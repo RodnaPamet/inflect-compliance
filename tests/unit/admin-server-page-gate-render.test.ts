@@ -701,12 +701,14 @@ describe('audit log — paged, so an entry older than one page can be reached', 
         const at = new Date('2026-10-29T12:00:00.000Z');
         reads.listAuditLogPage.mockResolvedValueOnce({
             rows: [
-                { id: 'a', createdAt: at, action: 'RISK_CREATED', entity: 'Risk', details: 'Created risk\n\nContext: {"requestId":"r-1"}', detailsJson: null, user: { name: 'Ivo' }, person: null },
-                { id: 'b', createdAt: at, action: 'INTEGRATION_CONNECTION_UPDATED', entity: 'IntegrationConnection', details: 'Context: {"requestId":"r-2"}', detailsJson: { summary: 'Updated integration: Jira' }, user: null, person: null },
+                { id: 'a', createdAt: at, action: 'RISK_CREATED', entity: 'Risk', details: 'Created risk\n\nContext: {"requestId":"r-1"}', detailsJson: null, user: { name: 'Ivo' }, person: null, agent: null },
+                { id: 'b', createdAt: at, action: 'INTEGRATION_CONNECTION_UPDATED', entity: 'IntegrationConnection', details: 'Context: {"requestId":"r-2"}', detailsJson: { summary: 'Updated integration: Jira' }, user: null, person: null, agent: null },
                 // #5950: the person a row names by id, as the read resolved it,
                 // and the bare id once that person no longer exists.
-                { id: 'c', createdAt: at, action: 'MEMBER_REMOVED', entity: 'TenantMembership', details: 'Removed member', detailsJson: { targetUserId: 'u-1' }, user: { name: 'Ivo' }, person: { id: 'u-1', label: 'Alice Example' } },
-                { id: 'd', createdAt: at, action: 'MEMBER_REMOVED', entity: 'TenantMembership', details: 'Removed member', detailsJson: { targetUserId: 'u-gone' }, user: { name: 'Ivo' }, person: { id: 'u-gone', label: null } },
+                { id: 'c', createdAt: at, action: 'MEMBER_REMOVED', entity: 'TenantMembership', details: 'Removed member', detailsJson: { targetUserId: 'u-1' }, user: { name: 'Ivo' }, person: { id: 'u-1', label: 'Alice Example' }, agent: null },
+                { id: 'd', createdAt: at, action: 'MEMBER_REMOVED', entity: 'TenantMembership', details: 'Removed member', detailsJson: { targetUserId: 'u-gone' }, user: { name: 'Ivo' }, person: { id: 'u-gone', label: null }, agent: null },
+                // A change that an agent made with nobody approving it names both.
+                { id: 'e', createdAt: at, action: 'PM_COMMENT_CREATED', entity: 'PmComment', details: 'Wrote a comment', detailsJson: null, user: { name: 'Ivo' }, person: null, agent: { approved: false, name: 'Drafter' } },
             ],
             nextCursor: null,
         });
@@ -716,6 +718,7 @@ describe('audit log — paged, so an entry older than one page can be reached', 
             { id: 'b', createdAt: at.toISOString(), action: 'INTEGRATION_CONNECTION_UPDATED', entity: 'IntegrationConnection', details: 'Updated integration: Jira', userName: null, person: null },
             { id: 'c', createdAt: at.toISOString(), action: 'MEMBER_REMOVED', entity: 'TenantMembership', details: 'Removed member', userName: 'Ivo', person: 'Alice Example' },
             { id: 'd', createdAt: at.toISOString(), action: 'MEMBER_REMOVED', entity: 'TenantMembership', details: 'Removed member', userName: 'Ivo', person: 'u-gone' },
+            { id: 'e', createdAt: at.toISOString(), action: 'PM_COMMENT_CREATED', entity: 'PmComment', details: 'Wrote a comment', userName: 'Drafter (agent) for Ivo, without an approval', person: null },
         ]);
     });
 

@@ -13,7 +13,8 @@ import { Prisma } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
 import { recordNotice } from '@/lib/pm/live/collector';
-import { SEARCH_ROW_CAP, containsPattern, prefixPattern } from '@/lib/pm/search/query';
+import { SEARCH_ROW_CAP } from '@/lib/pm/search/query';
+import { containsPattern, escapeLike, prefixPattern } from '@/lib/search/like';
 import type { RequestContext } from '@/app-layer/types';
 import { deletedProjectVisibilityWhere, projectRowVisibilityWhere, projectVisibilityArgs, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { projectNotices } from './work-item-notices';
@@ -255,7 +256,7 @@ export class ProjectRepository {
 
     /** Every prefix the workspace has held that begins with `start`, at most `PREFIXES_TAKE`. */
     static async prefixesFrom(db: PrismaTx, ctx: RequestContext, start: string): Promise<string[]> {
-        const rows = await db.projectKeyPrefix.findMany({ where: { tenantId: ctx.tenantId, prefix: { startsWith: start } }, take: PREFIXES_TAKE, select: { prefix: true } });
+        const rows = await db.projectKeyPrefix.findMany({ where: { tenantId: ctx.tenantId, prefix: { startsWith: escapeLike(start) } }, take: PREFIXES_TAKE, select: { prefix: true } });
         return rows.map((r) => r.prefix);
     }
 
@@ -265,6 +266,23 @@ export class ProjectRepository {
             where: { tenantId_prefix: { tenantId: ctx.tenantId, prefix } },
             select: { projectId: true, retiredAt: true },
         });
+    }
+
+    /** The projects these prefixes, current or retired, belong to, by prefix, of those that are visible; an archived one is. */
+    static async visibleByPrefixes(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, prefixes: readonly string[]): Promise<Map<string, string>> {
+        const rows = await db.projectKeyPrefix.findMany({
+            where: { tenantId: ctx.tenantId, prefix: { in: [...prefixes] } },
+            take: prefixes.length,
+            select: { prefix: true, projectId: true },
+        });
+        if (rows.length === 0) return new Map();
+        const seen = await db.project.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: rows.map((r) => r.projectId) }, AND: [projectRowVisibilityWhere(v, { includeArchived: true })] },
+            take: rows.length,
+            select: { id: true },
+        });
+        const ids = new Set(seen.map((p) => p.id));
+        return new Map(rows.flatMap((r) => (ids.has(r.projectId) ? [[r.prefix, r.projectId] as const] : [])));
     }
 
     /**

@@ -24,6 +24,7 @@ import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { parseBarcode } from '@/lib/erp/barcode';
 import { erpNameKey } from '@/lib/erp/normalize';
 import { BASE_RATIO, reduceRatio, type UnitRatio } from '@/lib/erp/quantity';
+import { escapeLike } from '@/lib/search/like';
 import { assertErpInventory, erpPageSize, erpStaleVersion, isErpRecordId } from './policy';
 import { runStockTx } from './stock-journal';
 import { lockErpStockMaster } from './warehouses';
@@ -80,7 +81,7 @@ export async function listErpStockItems(
                 itemKind: 'GOODS',
                 ...(query.ids ? { id: { in: query.ids.filter(isErpRecordId) } } : {}),
                 ...(query.status ? { status: query.status } : {}),
-                ...(key ? { OR: [{ itemLabelKey: { contains: key } }, { sku: { contains: query.q?.trim() ?? '', mode: 'insensitive' } }] } : {}),
+                ...(key ? { OR: [{ itemLabelKey: { contains: escapeLike(key) } }, { sku: { contains: escapeLike(query.q?.trim() ?? ''), mode: 'insensitive' } }] } : {}),
             },
             orderBy: [{ sku: 'asc' }, { id: 'asc' }],
             ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),

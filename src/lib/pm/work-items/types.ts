@@ -100,6 +100,8 @@ export interface WorkItemDetailData extends WorkItemRow {
     description: ItemTextDocument | null;
     /** Whom the description mentions (A12d): only they are shown as people. */
     descriptionMentions?: string[];
+    /** The agent that made the item by itself for whoever `createdByUserId` names (6.3e); absent on an item read before H7. */
+    byAgent?: WritingAgent | null;
     project: { id?: string; keyPrefix: string; name?: string; archivedAt?: string | null };
     state: { id: string; name: string; category: WorkflowStateCategory; archivedAt?: string | null };
     type: { id: string; name: string } | null;
@@ -468,7 +470,7 @@ export interface ActivityFirmWait {
 /** One entry of an item's Activity: a recorded change, or a comment. `automation`: a rule wrote it; `byAgent`: an agent did, by itself, as the entry's actor (6.3e); `firmWait`: it began or ended a wait on a firm. */
 export type ActivityEntry = { automation?: ActivityAutomation; byAgent?: WritingAgent; firmWait?: ActivityFirmWait } & (
     | { kind: 'change'; id: string; createdAt: string; actorUserId: string | null; action: string; detailsJson: unknown }
-    | { kind: 'comment'; id: string; createdAt: string; actorUserId: string; comment: { id: string; body: ItemTextDocument | null; askedAgent?: AskedAgent | null; editedAt: string | null } }
+    | { kind: 'comment'; id: string; createdAt: string; actorUserId: string; comment: { id: string; body: ItemTextDocument | null; askedAgent?: AskedAgent | null; drafted?: DraftedAnswer | null; editedAt: string | null } }
 );
 
 export interface ActivityPage {

@@ -23,7 +23,6 @@ export {
 
 // ─── Viewport / observer ──────────────────────────────────────────────
 export { useInViewport } from "@inflect/ui/components/ui/hooks/use-in-viewport";
-export { useIntersectionObserver } from "@inflect/ui/components/ui/hooks/use-intersection-observer";
 export { useMediaQuery } from "@inflect/ui/components/ui/hooks/use-media-query";
 export { useResizeObserver } from "@inflect/ui/components/ui/hooks/use-resize-observer";
 export {
@@ -54,9 +53,6 @@ export {
 } from "@inflect/ui/components/ui/hooks/use-enter-submit";
 export { useInputFocused } from "@inflect/ui/components/ui/hooks/use-input-focused";
 export { useKeyboardShortcut } from "./use-keyboard-shortcut";
-
-// ─── Dense-table ergonomics ───────────────────────────────────────────
-export { useColumnVisibility } from "@inflect/ui/components/ui/hooks/use-column-visibility";
 
 // ─── Clipboard / copy ─────────────────────────────────────────────────
 export {

@@ -56,7 +56,7 @@ function renderEditor(levelsInUse?: RiskLevelsInUse[]) {
 }
 
 const decrease = (id: string) =>
-    fireEvent.click(within(document.getElementById(id) as HTMLElement).getByLabelText(/decrease/i));
+    fireEvent.click(within(document.getElementById(id)!.closest<HTMLElement>('[role="group"]')!).getByLabelText(/decrease/i));
 
 beforeEach(() => {
     global.fetch = jest.fn();

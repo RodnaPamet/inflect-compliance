@@ -140,7 +140,6 @@ model AuditInventoryCount {
   evidence     AuditInventoryEvidence[]
   /// The runs that brought it to another day (7e).
   runs         AuditInventoryRun[]
-  cutoffTests  AuditInventoryCutoffTest[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, auditId, number])
@@ -332,12 +331,10 @@ model AuditInventorySignOff {
   id                  String   @id @default(cuid())
   tenantId            String
   auditId             String
-  /// `COUNT`, `RUN` or `CUTOFF`.
+  /// `COUNT` or `RUN`.
   source              String
   countId             String?
   runId               String?
-  /// A cut-off test (7e).
-  cutoffTestId        String?
   /// 1, 2, 3 of what it is about, both steps in one row of numbers.
   ordinal             Int
   /// `CONCLUDED` or `REVIEWED`.
@@ -356,15 +353,13 @@ model AuditInventorySignOff {
   commandKey          String   @db.VarChar(64)
   signedAt            DateTime @default(now())
 
-  tenant Tenant                    @relation(fields: [tenantId], references: [id])
-  audit  Audit                     @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  count  AuditInventoryCount?      @relation(fields: [tenantId, countId], references: [tenantId, id], onDelete: Cascade)
-  run    AuditInventoryRun?        @relation(fields: [tenantId, runId], references: [tenantId, id], onDelete: Cascade)
-  cutoff AuditInventoryCutoffTest? @relation(fields: [tenantId, cutoffTestId], references: [tenantId, id], onDelete: Cascade)
+  tenant Tenant               @relation(fields: [tenantId], references: [id])
+  audit  Audit                @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  count  AuditInventoryCount? @relation(fields: [tenantId, countId], references: [tenantId, id], onDelete: Cascade)
+  run    AuditInventoryRun?   @relation(fields: [tenantId, runId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([tenantId, countId, ordinal])
   @@unique([tenantId, runId, ordinal])
-  @@unique([tenantId, cutoffTestId, ordinal])
   @@unique([tenantId, commandKey])
   @@index([tenantId, auditId])
   @@schema("public")
@@ -481,182 +476,86 @@ model AuditInventoryRunSource {
 /// be under more than one, since each asks its own question. Prices are per piece,
 /// without VAT, in the currency of the list, rounded to be shown and never worked with.
 model AuditInventoryResult {
-  tenantId          String
-  runId             String
-  procedure         String
-  outcome           String
+  tenantId         String
+  runId            String
+  procedure        String
+  outcome          String
   /// 1 is the largest.
-  rank              Int
-  itemCode          String?
-  itemName          String?
-  productGroup      String?
-  unit              String?
-  quantity          Decimal?  @db.Decimal(30, 6)
+  rank             Int
+  itemCode         String?
+  itemName         String?
+  productGroup     String?
+  unit             String?
+  quantity         Decimal?  @db.Decimal(30, 6)
   /// What the client carries it at.
-  value             Decimal?  @db.Decimal(30, 6)
-  signs             String[]
+  value            Decimal?  @db.Decimal(30, 6)
+  signs            String[]
   /// Why it was not tested, or one side of it was not. Codes.
-  whyNot            String?
-  sellingWhyNot     String?
-  purchaseWhyNot    String?
+  whyNot           String?
+  sellingWhyNot    String?
+  purchaseWhyNot   String?
   // VALUATION
   /// The price of the list's day, after the usual discount, or what it was sold for.
-  netPrice          Decimal?  @db.Decimal(50, 6)
-  priceOn           DateTime? @db.Date
+  netPrice         Decimal?  @db.Decimal(50, 6)
+  priceOn          DateTime? @db.Date
   /// What the whole quantity can be sold for, less the cost of selling and completing.
-  realisable        Decimal?  @db.Decimal(50, 6)
-  excess            Decimal?  @db.Decimal(50, 6)
-  laterPrice        Decimal?  @db.Decimal(50, 6)
-  laterPriceOn      DateTime? @db.Date
+  realisable       Decimal?  @db.Decimal(50, 6)
+  excess           Decimal?  @db.Decimal(50, 6)
+  laterPrice       Decimal?  @db.Decimal(50, 6)
+  laterPriceOn     DateTime? @db.Date
   /// Sales that came back in full, line for line, are in neither: they are `quantityCancelled`.
-  quantitySold      Decimal?  @db.Decimal(30, 6)
-  quantityReturned  Decimal?  @db.Decimal(30, 6)
-  quantityCancelled Decimal?  @db.Decimal(30, 6)
+  quantitySold     Decimal?  @db.Decimal(30, 6)
+  quantityReturned Decimal?  @db.Decimal(30, 6)
+  quantityCancelled Decimal? @db.Decimal(30, 6)
   /// Credit and debit notes on the price alone, as the file has them. In the price.
-  priceCorrections  Decimal?  @db.Decimal(50, 6)
-  priceLow          Decimal?  @db.Decimal(50, 6)
-  priceHigh         Decimal?  @db.Decimal(50, 6)
-  purchaseCost      Decimal?  @db.Decimal(50, 6)
-  purchaseOn        DateTime? @db.Date
-  purchaseExcess    Decimal?  @db.Decimal(50, 6)
+  priceCorrections Decimal?  @db.Decimal(50, 6)
+  priceLow         Decimal?  @db.Decimal(50, 6)
+  priceHigh        Decimal?  @db.Decimal(50, 6)
+  purchaseCost     Decimal?  @db.Decimal(50, 6)
+  purchaseOn       DateTime? @db.Date
+  purchaseExcess   Decimal?  @db.Decimal(50, 6)
   /// The list's amount less its quantity by its cost, over the lines that have both.
-  multiplied        Decimal?  @db.Decimal(50, 6)
+  multiplied       Decimal?  @db.Decimal(50, 6)
   /// What the figures above were worked out from, as the file has it: with its VAT and
   /// in its currency. From sales, the price is that of the whole `quantitySold`; a cost
   /// is that of `costPieces`. With them an item can be worked out again by hand.
-  priceInFile       Decimal?  @db.Decimal(50, 6)
-  laterPriceInFile  Decimal?  @db.Decimal(50, 6)
-  costInFile        Decimal?  @db.Decimal(50, 6)
-  costPieces        Decimal?  @db.Decimal(30, 6)
+  priceInFile      Decimal?  @db.Decimal(50, 6)
+  laterPriceInFile Decimal?  @db.Decimal(50, 6)
+  costInFile       Decimal?  @db.Decimal(50, 6)
+  costPieces       Decimal?  @db.Decimal(30, 6)
   /// The rows of the list `multiplied` is about: how many, their quantity, quantity by
   /// unit cost and amount added up, and the differences of the single rows without a sign.
   /// The unit cost when it is one row.
-  rowsCompared      Int?
-  rowsQuantity      Decimal?  @db.Decimal(50, 6)
-  rowsUnitCost      Decimal?  @db.Decimal(50, 6)
-  rowsMultiplied    Decimal?  @db.Decimal(50, 6)
-  rowsAmount        Decimal?  @db.Decimal(50, 6)
-  rowsApart         Decimal?  @db.Decimal(50, 6)
+  rowsCompared     Int?
+  rowsQuantity     Decimal?  @db.Decimal(50, 6)
+  rowsUnitCost     Decimal?  @db.Decimal(50, 6)
+  rowsMultiplied   Decimal?  @db.Decimal(50, 6)
+  rowsAmount       Decimal?  @db.Decimal(50, 6)
+  rowsApart        Decimal?  @db.Decimal(50, 6)
   // AGEING
-  lastOutOn         DateTime? @db.Date
-  lastMovementOn    DateTime? @db.Date
-  agedFromOn        DateTime? @db.Date
-  ageDays           Int?
-  ageAtLeast        Boolean?
-  receivedSince     Decimal?  @db.Decimal(30, 6)
-  issuedInYear      Decimal?  @db.Decimal(30, 6)
-  yearsOfStock      Decimal?  @db.Decimal(50, 6)
+  lastOutOn        DateTime? @db.Date
+  lastMovementOn   DateTime? @db.Date
+  agedFromOn       DateTime? @db.Date
+  ageDays          Int?
+  ageAtLeast       Boolean?
+  receivedSince    Decimal?  @db.Decimal(30, 6)
+  issuedInYear     Decimal?  @db.Decimal(30, 6)
+  yearsOfStock     Decimal?  @db.Decimal(50, 6)
   // COUNT_COMPARISON
-  countLineId       String?
-  movedQuantity     Decimal?  @db.Decimal(30, 6)
-  adjustedQuantity  Decimal?  @db.Decimal(30, 6)
+  countLineId      String?
+  movedQuantity    Decimal?  @db.Decimal(30, 6)
+  adjustedQuantity Decimal?  @db.Decimal(30, 6)
   /// The day it was brought to the end of, from the count's own moment (7e).
-  edgeOn            DateTime? @db.Date
-  atListDay         Decimal?  @db.Decimal(30, 6)
-  listQuantity      Decimal?  @db.Decimal(30, 6)
-  listValue         Decimal?  @db.Decimal(30, 6)
-  comparedBy        String?
+  edgeOn           DateTime? @db.Date
+  atListDay        Decimal?  @db.Decimal(30, 6)
+  listQuantity     Decimal?  @db.Decimal(30, 6)
+  listValue        Decimal?  @db.Decimal(30, 6)
+  comparedBy       String?
 
   run       AuditInventoryRun        @relation(fields: [tenantId, runId, procedure], references: [tenantId, id, procedure], onDelete: Cascade)
   decisions AuditInventoryDecision[]
 
   @@id([tenantId, runId, outcome, rank])
   @@index([tenantId, runId, itemCode])
-  @@schema("public")
-}
-
-/// A cut-off test (Infleqt Audit 7e, part 2): the receipts and issues of a file of
-/// movements near the period end, and the window they were taken from, frozen when it was
-/// made, so what was in scope stands after the client's rows are removed. Added to, and
-/// set aside once.
-model AuditInventoryCutoffTest {
-  id                      String    @id @default(cuid())
-  tenantId                String
-  auditId                 String
-  /// 1, 2, 3 in the audit.
-  number                  Int
-  /// Which rules; another number when one changes.
-  formulaVersion          Int
-  /// The file of movements, and SHA-256 of its contents then.
-  datasetId               String
-  datasetHash             String
-  /// The file's currency, when it names one. Every amount of the test is in it.
-  currency                String?   @db.Char(3)
-  periodEndOn             DateTime  @db.Date
-  fromOn                  DateTime  @db.Date
-  toOn                    DateTime  @db.Date
-  /// A count whose day the window may reach, and whose last documents are looked for.
-  countId                 String?
-  /// By way and side of the period end: documents, their value without a sign, and how many have none. Amounts as text.
-  inScope                 Json
-  /// Lines of the window with no document number: in no document.
-  linesWithoutNumber      Int
-  /// Without a sign. NULL: one of them has no value.
-  linesWithoutNumberValue Decimal?  @db.Decimal(30, 6)
-  lastDayInFile           DateTime? @db.Date
-  /// Codes.
-  warnings                String[]
-  setAsideAt              DateTime?
-  setAsideByUserId        String?
-  /// `WRONG_DATA`, `WRONG_SETTINGS` or `OTHER_REASON`.
-  setAsideCode            String?
-  /// Encrypted.
-  setAsideNote            String?
-  commandKey              String    @db.VarChar(64)
-  createdByUserId         String
-  createdAt               DateTime  @default(now())
-
-  tenant   Tenant                      @relation(fields: [tenantId], references: [id])
-  audit    Audit                       @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  /// Asked at the end of the transaction, as a run's key to its list is.
-  dataset  AuditDataset                @relation(fields: [tenantId, datasetId], references: [tenantId, id], onDelete: NoAction)
-  count    AuditInventoryCount?        @relation(fields: [tenantId, countId], references: [tenantId, id], onDelete: Cascade)
-  checks   AuditInventoryCutoffCheck[]
-  signOffs AuditInventorySignOff[]
-
-  @@unique([tenantId, id])
-  @@unique([tenantId, auditId, number])
-  @@unique([tenantId, commandKey])
-  @@index([tenantId, datasetId])
-  @@index([tenantId, countId])
-  @@schema("public")
-}
-
-/// What the auditor read of one document of a cut-off test: the day the goods really
-/// moved, or that the paper was not produced. A correction is the next ordinal, and the
-/// last one counts. Unique by test, number, way, booked day and ordinal, a document nobody
-/// booked included (in SQL: NULLS NOT DISTINCT).
-model AuditInventoryCutoffCheck {
-  id               String    @id @default(cuid())
-  tenantId         String
-  testId           String
-  ordinal          Int
-  docNo            String    @db.VarChar(100)
-  /// `IN` or `OUT`.
-  flow             String
-  /// NULL: added from the paper, and in no line of the file.
-  bookedOn         DateTime? @db.Date
-  /// Read by the server in the same transaction, never taken from the request.
-  lineCount        Int?
-  /// As the file has it: an issue below zero. NULL when a line has none, or nothing was booked.
-  bookedValue      Decimal?  @db.Decimal(30, 6)
-  /// Without a sign: the part on the wrong side, or what a document nobody booked is worth. NULL: the whole.
-  wrongValue       Decimal?  @db.Decimal(30, 6)
-  severalDocuments Boolean   @default(false)
-  movedOn          DateTime? @db.Date
-  notProduced      Boolean   @default(false)
-  /// Encrypted: delivery terms, what was seen.
-  cutoffNote       String?
-  commandKey       String    @db.VarChar(64)
-  recordedByUserId String
-  recordedAt       DateTime  @default(now())
-
-  tenant Tenant                   @relation(fields: [tenantId], references: [id])
-  test   AuditInventoryCutoffTest @relation(fields: [tenantId, testId], references: [tenantId, id], onDelete: Cascade)
-
-  @@unique([tenantId, commandKey])
-  // NULLS NOT DISTINCT in the migration: Prisma declares the index and cannot say so.
-  @@unique([tenantId, testId, docNo, flow, bookedOn, ordinal], map: "AuditInventoryCutoffCheck_document_ordinal_key")
-  @@index([tenantId, testId, docNo])
   @@schema("public")
 }

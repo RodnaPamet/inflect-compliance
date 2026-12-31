@@ -13,6 +13,7 @@
 import { emailWording, htmlMessage } from '@/app-layer/notifications/email-wording';
 import { DEFAULT_LOCALE, resolveLocale, type Locale } from '@/lib/locale-constants';
 import { sendEmail } from '@/lib/mailer';
+import { supportLine } from '@/lib/support/support-line';
 import type { PmGuestLevel } from '@/lib/modules/pm/contract/guest-routes';
 import { logger } from '@/lib/observability/logger';
 import { prisma } from '@/lib/prisma';
@@ -57,13 +58,15 @@ export async function sendProjectGuestEmail(mail: ProjectGuestEmail, now: Date =
     const small = invited
         ? [t('projectGuest.forThisAddress'), ...(mail.expiresAt ? [t('invite.expires', { days: Math.max(1, Math.ceil((mail.expiresAt.getTime() - now.getTime()) / DAY_MS)) })] : []), t('invite.ignore')]
         : [t('projectGuest.why')];
+    const support = supportLine((address) => t('common.support', { address }));
 
-    const text = [t(line, { by, project: t('common.quoted', { text: mail.projectName }), space: workspace.name }), may, '', `${press}:`, mail.url, '', ...small].join('\n');
+    const text = [t(line, { by, project: t('common.quoted', { text: mail.projectName }), space: workspace.name }), may, '', `${press}:`, mail.url, '', ...small, ...support.text].join('\n');
     // Every value is escaped: people chose all of them, and this leaves from the deployment's own sender.
     const html = [
         `<p>${htmlMessage(t, line, { by: escapeHtml(by), project: `<strong>${escapeHtml(mail.projectName)}</strong>`, space: `<strong>${escapeHtml(workspace.name)}</strong>` }, escapeHtml)} ${escapeHtml(may)}</p>`,
         `<p><a href="${escapeHtml(mail.url)}">${escapeHtml(press)}</a></p>`,
         `<p style="color:#667085;font-size:13px">${escapeHtml(small.join(' '))}</p>`,
+        support.html,
     ].join('');
     try {
         const { delivered } = await sendEmail({ to: mail.to, subject: t(`projectGuest.subject.${mail.kind}`, { project: mail.projectName }), text, html });

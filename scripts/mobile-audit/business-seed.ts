@@ -33,10 +33,9 @@ import { at, MET, sickNote } from '../../tests/helpers/erp-benefits-fixtures';
 import { openFilingShop } from '../../tests/helpers/erp-declaration-review';
 import { openCrmFinanceWorkspace } from '../../tests/helpers/crm-finance-workspace';
 import { prismaTestClient } from '../../tests/helpers/db';
-import { MakeAgeingRunSchema, MakeComparisonRunSchema, MakeCutoffTestSchema, MakeInventoryRunSchema, StartInventoryCountSchema } from '@/app-layer/schemas/audit-inventory.schemas';
+import { MakeAgeingRunSchema, MakeComparisonRunSchema, MakeInventoryRunSchema, StartInventoryCountSchema } from '@/app-layer/schemas/audit-inventory.schemas';
 import { makeAgeingRun } from '@/app-layer/usecases/audit-inventory-ageing';
 import { makeComparisonRun } from '@/app-layer/usecases/audit-inventory-comparison';
-import { makeCutoffTest } from '@/app-layer/usecases/audit-inventory-cutoff';
 import { startInventoryCount } from '@/app-layer/usecases/audit-inventory-counts';
 import { makeInventoryRun } from '@/app-layer/usecases/audit-inventory-runs';
 import { prepareErpFilingPacket } from '@/app-layer/usecases/erp/filing/packets';
@@ -142,7 +141,7 @@ async function seedPeople(prisma: PrismaClient): Promise<string> {
     return tenantId;
 }
 
-/** An audit firm's client: imported stock, movements and prices, with a test count, a valuation, an ageing, a comparison and a cut-off test of them. */
+/** An audit firm's client: imported stock, movements and prices, with a test count, a valuation, an ageing and a comparison of them. */
 async function seedStock(prisma: PrismaClient): Promise<string> {
     // The builder checks its own work with Jest's global.
     Object.assign(globalThis, { expect });
@@ -175,13 +174,6 @@ async function seedStock(prisma: PrismaClient): Promise<string> {
     }));
     // Counted on the list's day, so no movement is needed to bring it there.
     await makeComparisonRun(ctxOf(), MakeComparisonRunSchema.parse({ auditId, procedure: 'COUNT_COMPARISON', countId: count.id, datasetId: stock, movements: [], leftOut: [], commandKey: randomUUID() }));
-    // The documents either side of the year end, with their numbers.
-    const documents = await dataset('STOCK_MOVEMENTS', [
-        { itemCode: 'K-20', onDate: '2025-12-30', flow: 'IN', quantity: '10', unitCost: '19.37', docNo: 'ПР-1001' },
-        { itemCode: 'K-3', onDate: '2026-01-02', flow: 'IN', quantity: '4', unitCost: '12.5', docNo: 'ПР-1002' },
-        { itemCode: 'G-7', onDate: '2025-12-31', flow: 'OUT', quantity: '-50', unitCost: '1.2', docNo: 'РК-2001' },
-    ], { label: 'Движения декември–януари', from: '2025-12-01', day: '2026-01-31' });
-    await makeCutoffTest(ctxOf(), MakeCutoffTestSchema.parse({ auditId, datasetId: documents, periodEndOn: '2025-12-31', commandKey: randomUUID() }));
     return A;
 }
 

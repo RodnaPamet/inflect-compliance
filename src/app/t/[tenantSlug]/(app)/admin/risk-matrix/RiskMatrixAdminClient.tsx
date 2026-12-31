@@ -401,7 +401,7 @@ export function RiskMatrixAdminClient({
                             {t('riskMatrix.dimensions')}
                         </Heading>
                         <div className="grid grid-cols-1 gap-default sm:grid-cols-2">
-                            <label className="block">
+                            <label className="block" htmlFor="rm-likelihood-levels">
                                 <span className="mb-1 block text-xs text-content-muted">
                                     {t('riskMatrix.likelihoodLevels')}
                                 </span>
@@ -414,7 +414,7 @@ export function RiskMatrixAdminClient({
                                     onChange={setLikelihoodLevels}
                                 />
                             </label>
-                            <label className="block">
+                            <label className="block" htmlFor="rm-impact-levels">
                                 <span className="mb-1 block text-xs text-content-muted">
                                     {t('riskMatrix.impactLevels')}
                                 </span>

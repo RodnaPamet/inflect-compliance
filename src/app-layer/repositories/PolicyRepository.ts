@@ -4,6 +4,7 @@ import { RequestContext } from '../types';
 import { Prisma, PolicyStatus } from '@prisma/client';
 import { buildCursorWhere, CURSOR_ORDER_BY, computePageInfo, clampLimit } from '@/lib/pagination';
 import type { PaginatedResponse } from '@/lib/dto/pagination';
+import { escapeLike } from '@/lib/search/like';
 import { parseEnumListFilter, parseIdListFilter } from '../domain/list-filter';
 
 /** Counts backing the six KPI filter cards on the Policies list page. */
@@ -361,8 +362,8 @@ export class PolicyRepository {
         if (filters?.language) where.language = filters.language;
         if (filters?.q) {
             where.OR = [
-                { title: { contains: filters.q, mode: 'insensitive' } },
-                { description: { contains: filters.q, mode: 'insensitive' } },
+                { title: { contains: escapeLike(filters.q), mode: 'insensitive' } },
+                { description: { contains: escapeLike(filters.q), mode: 'insensitive' } },
                 // A query typed in the reader's language finds the
                 // catalogue rows still holding the English (#5996).
                 ...translatedSearchConditions(filters.q, ['title', 'description']),

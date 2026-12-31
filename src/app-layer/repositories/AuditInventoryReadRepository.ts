@@ -14,14 +14,14 @@
  */
 import { Prisma } from '@prisma/client';
 import { movementFactsSql, movementTypesSql, type MovementFacts } from './AuditInventoryAgeingSql';
-import { CUTOFF_NUMBERS_MAX, CUTOFF_SAME_NUMBER_MAX, cutoffDocumentsOfNumberSql, cutoffDocumentsSql, cutoffEdgesSql, cutoffNumbersSql, cutoffScopeSql, type DocumentRow, type FileEdges, type ScopeRow } from './AuditInventoryCutoffSql';
 import { COMPARISON_LIST_ROWS_MAX, COMPARISON_MOVE_ROWS_MAX, comparisonLastDaySql, comparisonListSql, comparisonMovesSql, type ListOfItem, type MoveRow } from './AuditInventoryComparisonSql';
 import type { PrismaTx } from '@/lib/db-context';
 import { DATASET_KIND_SPECS, columnTypeOf, valueSql, type DatasetColumn } from '@/lib/audit-datasets/kinds';
 import { DATASETS_PER_AUDIT } from '@/lib/audit-datasets/limits';
 import { UNIT_KEY } from '@/lib/audit-datasets/summaries';
 import { COUNT_LINES_MAX, type DrawRound, type LeftOut } from '@/lib/audit-inventory/draw';
-import { likeText, type RegisterLook, type RegisterOrder, type RegisterSearch, type StoredItem } from '@/lib/audit-inventory/register';
+import { type RegisterLook, type RegisterOrder, type RegisterSearch, type StoredItem } from '@/lib/audit-inventory/register';
+import { containsPattern } from '@/lib/search/like';
 import type { RequestContext } from '../types';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
@@ -245,37 +245,6 @@ export class AuditInventoryReadRepository {
         return row?.lastDay ?? null;
     }
 
-    // ─── A cut-off test (Infleqt Audit 7e, part 2) ───
-
-    /** By way and side of the period end, what the window holds. */
-    static async cutoffScope(db: PrismaTx, ctx: Ctx, read: Parameters<typeof cutoffScopeSql>[1]): Promise<ScopeRow[]> {
-        return db.$queryRaw<ScopeRow[]>(cutoffScopeSql(ctx, read));
-    }
-
-    /** The lines of the window without a number, and the last day of the file. */
-    static async cutoffEdges(db: PrismaTx, ctx: Ctx, read: Parameters<typeof cutoffEdgesSql>[1]): Promise<FileEdges> {
-        const [row] = await db.$queryRaw<FileEdges[]>(cutoffEdgesSql(ctx, read));
-        return row ?? { linesWithoutNumber: 0, linesWithoutNumberValue: '0', lastDayInFile: null };
-    }
-
-    /** A page of the window's documents, nearest to the period end first. */
-    static async cutoffDocuments(db: PrismaTx, ctx: Ctx, read: Parameters<typeof cutoffDocumentsSql>[1]): Promise<{ rows: Array<DocumentRow & { distance: number }>; more: boolean }> {
-        const rows = await db.$queryRaw<Array<DocumentRow & { distance: number }>>(cutoffDocumentsSql(ctx, read));
-        return { rows: rows.slice(0, read.take), more: rows.length > read.take };
-    }
-
-    /** The documents of one number and way anywhere in the file. `more`: there are more than are read. */
-    static async cutoffDocumentsOfNumber(db: PrismaTx, ctx: Ctx, read: Parameters<typeof cutoffDocumentsOfNumberSql>[1]): Promise<{ rows: DocumentRow[]; more: boolean }> {
-        const rows = await db.$queryRaw<DocumentRow[]>(cutoffDocumentsOfNumberSql(ctx, read));
-        return { rows: rows.slice(0, CUTOFF_SAME_NUMBER_MAX), more: rows.length > CUTOFF_SAME_NUMBER_MAX };
-    }
-
-    /** The numbers of one way in the window. Null: too many to look for gaps between. */
-    static async cutoffNumbers(db: PrismaTx, ctx: Ctx, read: Parameters<typeof cutoffNumbersSql>[1]): Promise<string[] | null> {
-        const rows = await db.$queryRaw<Array<{ docNo: string }>>(cutoffNumbersSql(ctx, read));
-        return rows.length > CUTOFF_NUMBERS_MAX ? null : rows.map(({ docNo }) => docNo);
-    }
-
     /** The movement types of these files of movements (Infleqt Audit 7d), at most 101: one more says there are too many to tick. */
     static async movementTypes(db: PrismaTx, ctx: Ctx, datasetIds: readonly string[]): Promise<MovementType[]> {
         return db.$queryRaw<MovementType[]>(movementTypesSql(ctx, datasetIds));
@@ -343,7 +312,7 @@ export class AuditInventoryReadRepository {
         // Each reads as far as the page reaches, so that the page is right whatever the others find.
         const found = (what: Prisma.Sql) => sql`(SELECT ${ITEM}, i."value" AS "worth" FROM "AuditDatasetItem" i WHERE ${asked} AND ${what} ORDER BY ${order} LIMIT ${skip + take})`;
         const codes = search.codes.map(({ from, below }) => found(sql`i."itemCode" COLLATE "C" >= ${from} AND i."itemCode" COLLATE "C" < ${below}`));
-        const names = search.name === null ? [] : [found(sql`i."itemName" ILIKE ${likeText(search.name)}`)];
+        const names = search.name === null ? [] : [found(sql`i."itemName" ILIKE ${containsPattern(search.name)}`)];
         // An item two of them found is one: `UNION` keeps it once.
         return db.$queryRaw<StoredItem[]>`
             SELECT * FROM (${join([...codes, ...names], ' UNION ')}) f

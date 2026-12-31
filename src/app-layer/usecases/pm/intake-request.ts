@@ -548,7 +548,9 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
                 // guardrail-allow: n+1 — one watcher row per requester, bounded by the merged requests of one request.
                 await WorkItemWatcherRepository.add(db, ctx, created.id, userId);
             }
-            await auditTriage(db, ctx, r, 'accept', { workItemId: created.id, targetProjectId, mergedRequests: merged.length }, { workItemId: created.id });
+            // The suggestion the dialog was filled from, by the answer's id as the dialog names it: the decision log says what stood of it.
+            const suggested = input.suggestion ? { suggestionAnswerId: input.suggestion.answerId } : {};
+            await auditTriage(db, ctx, r, 'accept', { workItemId: created.id, targetProjectId, mergedRequests: merged.length, ...suggested }, { workItemId: created.id });
             const after = (await IntakeRepository.getRequest(db, ctx, v, id))!;
             return { detail: await detailOf(db, ctx, v, after), projectId: targetProjectId };
         }),

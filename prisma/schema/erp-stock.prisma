@@ -64,31 +64,31 @@ model ErpStockSerial {
 /// with exactly `lineCount` lines by the end of its transaction. Numbers are
 /// gapless per workspace.
 model ErpStockMovement {
-  id                 String               @id @default(cuid())
-  tenantId           String
-  movementNumber     Int
-  kind               ErpStockMovementKind
+  id                  String               @id @default(cuid())
+  tenantId            String
+  movementNumber      Int
+  kind                ErpStockMovementKind
   /// Plain id, and the code it had.
-  warehouseId        String
-  warehouseCode      String
+  warehouseId         String
+  warehouseCode       String
   /// When it happened; inside the warehouse's open ERP window.
-  occurredAt         DateTime
-  sourceKind         ErpStockSourceKind
+  occurredAt          DateTime
+  sourceKind          ErpStockSourceKind
   /// Plain id of the order, transfer, activation or correction. Null when DIRECT.
-  sourceId           String?
+  sourceId            String?
   /// The order this answers, as people call it (`SO-0001`).
-  orderReference     String?
+  orderReference      String?
   /// The paper it was recorded from (a waybill, a delivery note).
-  documentRef        String?
+  documentRef         String?
   /// The movement a REVERSAL correction undoes; each is undone once.
-  reversesMovementId String?
-  lineCount          Int
-  commandId          String
-  commandHash        String
-  createdByUserId    String
+  reversesMovementId  String?
+  lineCount           Int
+  commandId           String
+  commandHash         String
+  createdByUserId     String
   /// The second person, for an OPENING and a CORRECTION.
-  approvedByUserId   String?
-  recordedAt         DateTime             @default(now())
+  approvedByUserId    String?
+  recordedAt          DateTime             @default(now())
 
   tenant     Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   reverses   ErpStockMovement?      @relation("ErpStockReversal", fields: [tenantId, reversesMovementId], references: [tenantId, id], onDelete: NoAction)
@@ -107,35 +107,35 @@ model ErpStockMovement {
 /// What one movement did to one balance: an item in a bin, of a lot or a
 /// serial when it is tracked. The kind gives the signs (CHECK). Written once.
 model ErpStockMovementLine {
-  id             String               @id @default(cuid())
-  tenantId       String
-  movementId     String
-  lineNo         Int
+  id              String               @id @default(cuid())
+  tenantId        String
+  movementId      String
+  lineNo          Int
   /// Copied from the movement (trigger).
-  kind           ErpStockMovementKind
-  warehouseId    String
+  kind            ErpStockMovementKind
+  warehouseId     String
   /// Plain ids, and the codes they had (set by the trigger).
-  itemId         String
-  itemSku        String
-  binId          String
-  binCode        String
-  lotId          String?
-  lotCode        String?
-  serialId       String?
-  serialCode     String?
+  itemId          String
+  itemSku         String
+  binId           String
+  binCode         String
+  lotId           String?
+  lotCode         String?
+  serialId        String?
+  serialCode      String?
   /// `warehouse:bin:item:lot|-:serial|-`, set by the trigger.
-  balanceKey     String
-  onHandDelta    Decimal              @db.Decimal(20, 6)
-  reservedDelta  Decimal              @db.Decimal(20, 6)
+  balanceKey      String
+  onHandDelta     Decimal              @db.Decimal(20, 6)
+  reservedDelta   Decimal              @db.Decimal(20, 6)
   /// The quantity and unit as entered; worth the line's base quantity (trigger).
-  quantityText   String
-  unitCode       String
+  quantityText    String
+  unitCode        String
   /// The reservation this line opens, releases or consumes.
-  reservationId  String?
+  reservationId   String?
   /// Plain id of the source's line (an order or transfer line).
-  sourceLineId   String?
+  sourceLineId    String?
   /// The line a REVERSAL correction undoes, exactly.
-  reversesLineId String?
+  reversesLineId  String?
 
   tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   movement  ErpStockMovement @relation(fields: [tenantId, movementId], references: [tenantId, id], onDelete: NoAction)
@@ -223,34 +223,34 @@ model ErpStockReservation {
 /// person prepares it, another approves it; approval opens the ERP window and
 /// posts the opening in one transaction. Its content never changes (trigger).
 model ErpStockActivation {
-  id                      String                 @id @default(cuid())
-  tenantId                String
+  id                       String                 @id @default(cuid())
+  tenantId                 String
   /// Plain id.
-  warehouseId             String
-  cutoverAt               DateTime
+  warehouseId              String
+  cutoverAt                DateTime
   /// `[{ itemId, binId, lotCode, expiryDay, serialCode, quantity, externalReserved }]`
-  linesJson               Json
+  linesJson                Json
   /// SHA-256 of the canonical content; the approver names it.
-  contentHash             String
+  contentHash              String
   /// Whether it opens the warehouse with nothing in it, said outright.
-  emptyOpening            Boolean                @default(false)
+  emptyOpening             Boolean                @default(false)
   /// The other system's list of outstanding reservations, by its reference.
-  externalOutstandingRef  String?
+  externalOutstandingRef   String?
   /// The approver took every outstanding external reservation over as an ERP one.
-  outstandingAcknowledged Boolean                @default(false)
-  status                  ErpStockDecisionStatus @default(PREPARED)
-  preparedByUserId        String
-  preparedAt              DateTime               @default(now())
-  decidedByUserId         String?
-  decidedAt               DateTime?
+  outstandingAcknowledged  Boolean                @default(false)
+  status                   ErpStockDecisionStatus @default(PREPARED)
+  preparedByUserId         String
+  preparedAt               DateTime               @default(now())
+  decidedByUserId          String?
+  decidedAt                DateTime?
   /// The movements it posted, named when it is approved.
-  movementId              String?
-  reservationMovementId   String?
+  movementId               String?
+  reservationMovementId    String?
   /// Writes out what ERP still held from an earlier window.
-  writeOutMovementId      String?
-  commandId               String
-  commandHash             String
-  version                 Int                    @default(1)
+  writeOutMovementId       String?
+  commandId                String
+  commandHash              String
+  version                  Int                    @default(1)
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 

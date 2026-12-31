@@ -30,10 +30,10 @@ model CustomField {
   createdAt  DateTime        @default(now())
   updatedAt  DateTime        @updatedAt
 
-  tenant     Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  project    Project             @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  options    CustomFieldOption[]
-  values     CustomFieldValue[]
+  tenant  Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project Project             @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  options CustomFieldOption[]
+  values  CustomFieldValue[]
   /// A10b: the types that require this field or hide it.
   typeFields WorkItemTypeField[]
 

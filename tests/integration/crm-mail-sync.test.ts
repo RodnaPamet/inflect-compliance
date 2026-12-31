@@ -24,6 +24,7 @@ import { PrismaClient, Role } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
+import { withSeatsFor } from '../helpers/module-seats';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import type { RequestContext } from '@/app-layer/types';
@@ -500,6 +501,13 @@ describe('triage', () => {
             status: 400,
             details: { reason: 'CRM_MAIL_ASSIGNEE_NOT_ELIGIBLE' },
         });
+        // Nor somebody without a seat, where CRM is bought by the seat (#6939).
+        await withSeatsFor(prisma, manager.tenantId, 'CRM', [user.manager], () =>
+            expect(assignCrmMailThread(manager, thread.id, { expectedVersion: thread.version, assigneeUserId: user.seller2 })).rejects.toMatchObject({
+                status: 400,
+                details: { reason: 'CRM_PERSON_WITHOUT_SEAT', field: 'assigneeUserId' },
+            }),
+        );
         const given = await assignCrmMailThread(manager, thread.id, { expectedVersion: thread.version, assigneeUserId: user.seller2 });
         expect(given.thread.assigneeUserId).toBe(user.seller2);
 

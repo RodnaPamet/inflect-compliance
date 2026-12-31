@@ -28,7 +28,8 @@ import type { ChangeNotice } from '@/lib/pm/live/notice-schema';
 import { NOTICE_BATCH_MAX } from '@/lib/pm/live/publish';
 import type { PageStartingBody } from '@/lib/pm/sample/page-body';
 
-import { SEARCH_ROW_CAP, containsPattern, prefixPattern } from '@/lib/pm/search/query';
+import { SEARCH_ROW_CAP } from '@/lib/pm/search/query';
+import { containsPattern, prefixPattern } from '@/lib/search/like';
 
 import { markKnowledge, pageTexts } from './knowledge-marks';
 import { pageNotice, pageNotices } from './page-notices';

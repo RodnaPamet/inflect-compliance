@@ -23,6 +23,7 @@ import { parseBarcode } from '@/lib/erp/barcode';
 import { erpNameKey } from '@/lib/erp/normalize';
 import { purchaseOrderLabel } from '@/lib/erp/purchasing';
 import { salesOrderLabel } from '@/lib/erp/sales-orders';
+import { escapeLike } from '@/lib/search/like';
 import type { ModuleSearchAnswer, ModuleSearchHit } from '@/lib/search/module-search';
 import { erpGate, holdsErpInventoryKey, holdsErpKey, recordErpDenial } from './policy';
 
@@ -53,9 +54,6 @@ function numberOf(query: string, prefix: string): number | null {
     return value > 0 ? value : null;
 }
 
-/** Prisma sends a text to LIKE as it is: `_` and `%` would match anything, and stock codes carry `_`. */
-const literal = (text: string): string => text.replace(/[\\%_]/g, '\\$&');
-
 const hit = (type: string, id: string, title: string, subtitle: string | null, href: string, matchedIn: string): ModuleSearchHit =>
     ({ type, id, title, subtitle, href, matchedIn, snippet: null });
 
@@ -67,14 +65,14 @@ async function findItems(db: PrismaTx, ctx: RequestContext, query: string, base:
         where: {
             ...own,
             OR: [
-                { sku: { equals: literal(query), mode: 'insensitive' } },
+                { sku: { equals: escapeLike(query), mode: 'insensitive' } },
                 ...(code.ok ? [{ barcodes: { some: { barcode: code.barcode, active: true } } }] : []),
             ],
         },
         orderBy: [{ sku: 'asc' }, { id: 'asc' }], take: TAKE, select,
     });
     const rest = await db.erpItem.findMany({
-        where: { ...own, OR: [{ itemLabelKey: { contains: literal(erpNameKey(query)) } }, { sku: { contains: literal(query), mode: 'insensitive' } }] },
+        where: { ...own, OR: [{ itemLabelKey: { contains: escapeLike(erpNameKey(query)) } }, { sku: { contains: escapeLike(query), mode: 'insensitive' } }] },
         orderBy: [{ sku: 'asc' }, { id: 'asc' }], take: TAKE, select,
     });
     const { rows, cut } = firstOf(exact, rest);
@@ -127,8 +125,8 @@ async function findAccounts(db: PrismaTx, ctx: RequestContext, query: string, ba
     const select = { id: true, code: true, label: true, book: { select: { code: true } } } as const;
     const orderBy = [{ code: 'asc' as const }, { id: 'asc' as const }];
     const { rows, cut } = firstOf(
-        await db.erpAccount.findMany({ where: { tenantId: ctx.tenantId, code: { startsWith: literal(query) } }, orderBy, take: TAKE, select }),
-        await db.erpAccount.findMany({ where: { tenantId: ctx.tenantId, label: { contains: literal(query), mode: 'insensitive' } }, orderBy, take: TAKE, select }),
+        await db.erpAccount.findMany({ where: { tenantId: ctx.tenantId, code: { startsWith: escapeLike(query) } }, orderBy, take: TAKE, select }),
+        await db.erpAccount.findMany({ where: { tenantId: ctx.tenantId, label: { contains: escapeLike(query), mode: 'insensitive' } }, orderBy, take: TAKE, select }),
     );
     return { hits: rows.map((r) => hit('account', r.id, `${r.code} ${r.label}`, r.book.code, `${base}/ledger/accounts/${encodeURIComponent(r.id)}`, 'NAME')), cut };
 }
@@ -140,7 +138,7 @@ async function findAssets(db: PrismaTx, ctx: RequestContext, query: string, base
     const number = numberOf(query, 'F?A');
     const { rows, cut } = firstOf(
         number === null ? [] : await db.fixedAsset.findMany({ where: { tenantId: ctx.tenantId, assetNumber: number }, orderBy, take: TAKE, select }),
-        await db.fixedAsset.findMany({ where: { tenantId: ctx.tenantId, label: { contains: literal(query), mode: 'insensitive' } }, orderBy, take: TAKE, select }),
+        await db.fixedAsset.findMany({ where: { tenantId: ctx.tenantId, label: { contains: escapeLike(query), mode: 'insensitive' } }, orderBy, take: TAKE, select }),
     );
     const bookIds = [...new Set(rows.map((r) => r.bookId))];
     const books = new Map((await db.erpBook.findMany({ where: { tenantId: ctx.tenantId, id: { in: bookIds } }, take: bookIds.length + 1, select: { id: true, code: true } })).map((b) => [b.id, b.code]));

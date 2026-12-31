@@ -11,64 +11,17 @@
  * `useFilterContext` already performs at the page level.
  */
 
-import { isValidElement, type ReactNode } from "react";
 import type { ActiveFilterInput, Filter, FilterOption } from "./types";
 import { normalizeActiveFilter, parseRangeToken } from "./types";
 
 // ─── single-select decision ──────────────────────────────────────────
 
-/**
- * A filter is single-select when either:
- *  - its definition explicitly sets `singleSelect: true`, OR
- *  - the picker isn't in advanced mode *and* the filter isn't marked
- *    `multiple: true`.
- *
- * `isAdvancedFilter` is FilterSelect's page-level toggle for expert UX — in
- * that mode every non-explicitly-single-select filter becomes multi-select so
- * power users can stack `IS`/`IS_NOT` operators.
- */
+/** One value at a time: said so outright, or not said to take several. */
 export function isSingleSelect(
   filter: Pick<Filter, "singleSelect" | "multiple"> | null | undefined,
-  opts: { isAdvancedFilter?: boolean } = {},
 ): boolean {
   if (!filter) return false;
-  if (filter.singleSelect) return true;
-  return !opts.isAdvancedFilter && !filter.multiple;
-}
-
-// ─── per-filter empty-state resolution ───────────────────────────────
-
-/**
- * Type guard: distinguishes a `Record<filterKey, ReactNode>` override map
- * from a single shared `ReactNode` empty-state. Uses React's `isValidElement`
- * so that legitimate element objects don't accidentally read as records.
- */
-export function isEmptyStateObject(
-  emptyState: ReactNode | Record<string, ReactNode>,
-): emptyState is Record<string, ReactNode> {
-  return (
-    typeof emptyState === "object" &&
-    emptyState !== null &&
-    !isValidElement(emptyState)
-  );
-}
-
-/**
- * Resolve the empty state for the currently-drilled-in filter, falling back
- * to the shared empty state when no per-key override applies. Callers
- * typically pass `selectedFilterKey ?? "default"`.
- */
-export function resolveEmptyStateFor(
-  emptyState: ReactNode | Record<string, ReactNode> | undefined,
-  selectedFilterKey: string | null,
-  fallback: ReactNode = "No matching options",
-): ReactNode {
-  if (!emptyState) return fallback;
-  if (isEmptyStateObject(emptyState)) {
-    const key = selectedFilterKey ?? "default";
-    return emptyState[key] ?? fallback;
-  }
-  return emptyState;
+  return filter.singleSelect === true || !filter.multiple;
 }
 
 // ─── option membership ──────────────────────────────────────────────

@@ -33,6 +33,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import { conflict, forbidden, notFound } from '@/lib/errors/types';
 import { getPermissionsForRole } from '@/lib/permissions';
 import { isOwnerManagedRole, ownerManagedRoleMessage } from '@/lib/roles';
+import { escapeLike } from '@/lib/search/like';
 import { assertCanSetModuleRole, assertWorkspaceHoldsModuleInTx } from './module-roles';
 import {
     EntraGroupMappingCreateSchema,
@@ -69,7 +70,7 @@ export async function createEntraGroupMapping(ctx: RequestContext, raw: unknown)
         if (input.pmRole !== null) await assertWorkspaceHoldsModuleInTx(db, ctx.tenantId, 'PM');
         // The unique key takes one stored in another case, before the form lowered it, for another group.
         const same = await db.tenantEntraGroupMapping.findFirst({
-            where: { tenantId: ctx.tenantId, aadGroupId: { equals: input.aadGroupId, mode: 'insensitive' } },
+            where: { tenantId: ctx.tenantId, aadGroupId: { equals: escapeLike(input.aadGroupId), mode: 'insensitive' } },
             select: { id: true },
         });
         if (same) throw conflict('A mapping for this Entra group already exists');

@@ -13,6 +13,7 @@ import { ATTEMPT_STEPS, OPEN_ATTEMPTS, type AttemptEventKind, type AttemptServic
 import { attemptWaitingSince, effectiveAttemptStatus, notSentCodesFor } from '@/lib/erp/filing/attempt-rules';
 import type { ErpAttemptStatus } from '@/lib/erp/filing/contract';
 import { permissionsForMembership } from '@/lib/permissions';
+import { assertSeatsInTx } from '@/lib/server/module-seat-people';
 import { assertErpCommandId, erpFingerprint, erpStaleVersion, isErpRecordId } from '../../policy';
 import { certificateForAttemptInTx } from '../benefits/settle';
 import { assertNotOwnRecord } from '../own';
@@ -168,15 +169,18 @@ export async function signedFileRecordedInTx(db: PrismaTx, ctx: RequestContext, 
     return (await db.erpDeclarationAttemptEvent.count({ where: { tenantId: ctx.tenantId, attemptId, eventKind: 'HANDED_OFF', signedSha256: { not: null } } })) > 0;
 }
 
-/** Somebody always answers for an attempt: an active member who prepares payroll and may see it. */
-export async function assertOwnerInTx(db: PrismaTx, ctx: RequestContext, userId: string): Promise<void> {
+/**
+ * Somebody always answers for an attempt: an active member who prepares payroll and may see it.
+ * Whoever is `chosen` for it needs a seat too, where seats are counted; whoever answers for it already does not.
+ */
+export async function assertOwnerInTx(db: PrismaTx, ctx: RequestContext, userId: string, as: 'chosen' | 'already'): Promise<void> {
     const member = isErpRecordId(userId)
         ? await db.tenantMembership.findFirst({
             where: { tenantId: ctx.tenantId, userId, status: 'ACTIVE' },
             select: { role: true, restrictedAccess: true, customRole: { select: { permissionsJson: true, baseRole: true } } },
         })
         : null;
-    if (!member || !mayOwnFiling(permissionsForMembership(member))) {
-        throw new ConflictError('The owner of an attempt is an active member who prepares payroll.', { reason: 'ERP_DECLARATION_OWNER_NOT_ELIGIBLE' });
-    }
+    const notEligible = new ConflictError('The owner of an attempt is an active member who prepares payroll.', { reason: 'ERP_DECLARATION_OWNER_NOT_ELIGIBLE' });
+    if (!member || !mayOwnFiling(permissionsForMembership(member))) throw notEligible;
+    if (as === 'chosen') await assertSeatsInTx(db, ctx, 'ERP', [userId], notEligible);
 }

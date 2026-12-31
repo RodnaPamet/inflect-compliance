@@ -58,7 +58,7 @@
 /// SHA-256 of the plaintext chunk, so a re-chunk that yields the same text is
 /// a no-op and an embedding can say which text it was computed from.
 model KnowledgeChunk {
-  id              String         @id @default(cuid())
+  id              String   @id @default(cuid())
   tenantId        String
   /// The Prisma model the chunk was cut from, e.g. `PolicyVersion`.
   sourceModel     String
@@ -80,14 +80,14 @@ model KnowledgeChunk {
   /// document text. NULL before the first heading and for `paragraph@1`.
   sectionPath     String?
   /// `text` or `table` (a CHECK holds it): a table chunk is one table as Markdown.
-  kind            String         @default("text")
+  kind            String   @default("text")
   /// The granted module whose source this is; NULL = no module's.
   sourceModule    GrantedModule?
   /// The module's own scope (for PM, a project's id): opaque here. Only with a
   /// module (a CHECK holds it); NULL for a source the module files under none.
   moduleScopeId   String?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   tenant     Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   embeddings KnowledgeChunkEmbedding[]
@@ -177,28 +177,28 @@ model KnowledgeVault {
 /// keyed (`keyedChangeDigest`), so neither one can be matched against a guessed
 /// path or text.
 model KnowledgeNote {
-  id              String   @id @default(cuid())
-  tenantId        String
-  vaultId         String
+  id            String   @id @default(cuid())
+  tenantId      String
+  vaultId       String
   /// Folder and file name. ENCRYPTED (Epic B): both can name a person.
-  vaultNotePath   String
+  vaultNotePath String
   /// The note's cleaned text. ENCRYPTED (Epic B).
-  vaultNoteText   String
+  vaultNoteText String
   /// Keyed digest of the normalised path: how a later import finds the note.
-  pathDigest      String
+  pathDigest    String
   /// Keyed digest of path and text together, so a rename is indexed again.
-  contentDigest   String
+  contentDigest String
   /// The `contentDigest` the search index covers; NULL = not indexed. A CHECK
   /// holds it equal to `contentDigest`, so a changed text clears it.
-  indexedDigest   String?
+  indexedDigest String?
   /// UTF-8 bytes of the cleaned text.
-  noteBytes       Int
+  noteBytes     Int
   /// Passages the injection guard flagged. Their text is stored nowhere.
-  passagesLeftOut Int      @default(0)
+  passagesLeftOut Int    @default(0)
   /// The import that last named this note.
-  importId        String
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  importId      String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   vault  KnowledgeVault @relation(fields: [vaultId, tenantId], references: [id, tenantId], onDelete: Cascade)

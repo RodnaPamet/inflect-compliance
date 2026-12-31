@@ -164,9 +164,9 @@ describe('<RiskMatrixAdminClient>', () => {
         );
         // Default 5 likelihood labels; bumping to 6 should add an
         // input at index 5 with the numeric fallback "6".
-        const likelihoodStepper = document.getElementById(
-            'rm-likelihood-levels',
-        );
+        const likelihoodStepper = document
+            .getElementById('rm-likelihood-levels')
+            ?.closest('[role="group"]');
         expect(likelihoodStepper).toBeTruthy();
         const incrementBtn = within(
             likelihoodStepper as HTMLElement,

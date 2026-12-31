@@ -431,59 +431,59 @@ model ErpNoiMandate {
 /// employment. What it says is written once, encrypted; a correction or a
 /// deletion is another one. НОИ's answer is written once too.
 model ErpNoiCertificate {
-  id                 String    @id @default(cuid())
-  tenantId           String
-  bookId             String
-  employmentId       String
-  documentId         String
+  id                    String    @id @default(cuid())
+  tenantId              String
+  bookId                String
+  employmentId          String
+  documentId            String
   /// `ANNEX_9` or `ANNEX_10`.
-  annex              String
+  annex                 String
   /// `PRESENT`, `CORRECT` or `DELETE`.
-  recordCode         String
-  sequence           Int
+  recordCode            String
+  sequence              Int
   /// The accepted certificate a correction or a deletion is about.
-  aboutCertificateId String?
+  aboutCertificateId    String?
   /// Encrypted JSON of every field.
-  certificatePayload String
-  contentHash        String
+  certificatePayload    String
+  contentHash           String
   /// Keyed hash of the fields НОИ knows a certificate by.
-  keyHash            String
+  keyHash               String
   /// Keyed hash of the records it was worked out from.
-  sourceHash         String
+  sourceHash            String
   /// Keyed hash of the account it carries, when it carries one.
-  accountHash        String?
-  warningCodes       String[]
-  acceptedWarnings   String[]
-  dueOn              DateTime  @db.Date
+  accountHash           String?
+  warningCodes          String[]
+  acceptedWarnings      String[]
+  dueOn                 DateTime  @db.Date
   /// `DRAFT`, `PENDING_APPROVAL`, `APPROVED` or `DISCARDED`.
-  certificateStatus  String    @default("DRAFT")
-  preparedByUserId   String
-  submittedByUserId  String?
-  submittedAt        DateTime?
-  decidedByUserId    String?
-  decidedAt          DateTime?
+  certificateStatus     String    @default("DRAFT")
+  preparedByUserId      String
+  submittedByUserId     String?
+  submittedAt           DateTime?
+  decidedByUserId       String?
+  decidedAt             DateTime?
   /// `PREPARED_IN_ERROR`, `SOURCE_CHANGED` or `NOT_SUBMITTED`.
-  discardCode        String?
+  discardCode           String?
   /// НОИ's answer: `PENDING`, `ACCEPTED` or `RETURNED`.
-  certificateResult  String    @default("PENDING")
-  resultCodes        String[]
+  certificateResult     String    @default("PENDING")
+  resultCodes           String[]
   /// НОИ's incoming number it was accepted under.
-  acceptedReference  String?
-  resultAt           DateTime?
+  acceptedReference     String?
+  resultAt              DateTime?
   /// By when a returned certificate is filed again.
-  refileDueDay       DateTime? @db.Date
-  commandId          String
-  commandHash        String
-  version            Int       @default(1)
-  createdAt          DateTime  @default(now())
+  refileDueDay          DateTime? @db.Date
+  commandId             String
+  commandHash           String
+  version               Int       @default(1)
+  createdAt             DateTime  @default(now())
 
-  about      ErpNoiCertificate?      @relation("ErpNoiCertificateAbout", fields: [aboutCertificateId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  changes    ErpNoiCertificate[]     @relation("ErpNoiCertificateAbout")
-  book       ErpBook                 @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  document   ErpSickDocument         @relation(fields: [documentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  employment ErpEmployment           @relation(fields: [employmentId], references: [id], onDelete: Cascade)
-  tenant     Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  attempts   ErpDeclarationAttempt[]
+  about       ErpNoiCertificate?      @relation("ErpNoiCertificateAbout", fields: [aboutCertificateId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  changes     ErpNoiCertificate[]     @relation("ErpNoiCertificateAbout")
+  book        ErpBook                 @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  document    ErpSickDocument         @relation(fields: [documentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  employment  ErpEmployment           @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  tenant      Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  attempts    ErpDeclarationAttempt[]
 
   @@unique([tenantId, commandId])
   @@unique([documentId, sequence])

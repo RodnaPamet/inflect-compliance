@@ -31,9 +31,11 @@ import { POST } from '@/app/api/mcp/route';
 import { PmProposalResultRepository } from '@/app-layer/repositories/pm/PmProposalResultRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { GoalRepository } from '@/app-layer/repositories/pm/GoalRepository';
+import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { buildProposalDiffs } from '@/app-layer/usecases/agent-proposal-diff';
 import {
     approveAgentProposal,
+    bulkRejectAgentProposals,
     countAgentProposalsAwaitingReview,
     getAgentProposal,
     listAgentProposals,
@@ -41,6 +43,7 @@ import {
     rejectAgentProposal,
 } from '@/app-layer/usecases/agent-proposals';
 import { createApiKey } from '@/app-layer/usecases/api-keys';
+import { overtakenProposals } from '@/app-layer/usecases/module-proposal-overtaken';
 import { PM_PROPOSAL_STALE, readWorkItemChangeProposal, readWorkItemProposal } from '@/app-layer/usecases/pm/agent-proposals';
 import { AGENT_SETUP_GOALS, getAgentWorkItem, getAgentWorkSetup } from '@/app-layer/usecases/pm/agent-reads';
 import { createCustomField, listCustomFields, setWorkItemCustomFieldValue, updateCustomField, updateCustomFieldOption } from '@/app-layer/usecases/pm/custom-field';
@@ -53,7 +56,7 @@ import { createMilestone, setWorkItemMilestone } from '@/app-layer/usecases/pm/m
 import { createProject, setProjectArchived } from '@/app-layer/usecases/pm/project';
 import { makeProjectPrivate } from '@/app-layer/usecases/pm/project-access';
 import { createTeam, updateTeam } from '@/app-layer/usecases/pm/team';
-import { assignWorkItem, createWorkItem, deleteWorkItem, getWorkItem, setWorkItemWaitingOn, updateWorkItem, type WaitingOnInput } from '@/app-layer/usecases/pm/work-item';
+import { assignWorkItem, createWorkItem, deleteWorkItem, getWorkItem, setWorkItemState, setWorkItemWaitingOn, updateWorkItem, type WaitingOnInput } from '@/app-layer/usecases/pm/work-item';
 import { addComment, addWatcher, listComments } from '@/app-layer/usecases/pm/work-item-collab';
 import { setWorkItemEstimate } from '@/app-layer/usecases/pm/work-item-estimate';
 import { setWorkItemGoal } from '@/app-layer/usecases/pm/work-item-goal';
@@ -334,6 +337,97 @@ describeFn('what an agent proposes in the PM module', () => {
         await expectWaiting(gone!);
     });
 
+    it('a refusal of what nobody could approve any more is told apart from one of its quality (H7)', async () => {
+        const [stands, moves, goes] = [await newItem('Order the chairs'), await newItem('Order the tables'), await newItem('Order the lamps')];
+        const ask = async (workItem: string) => (await propose(token, 'pm_propose_work_item_change', { workItem, title: 'Order nothing' }))[0]!;
+        const first = [await ask(stands.key), await ask(moves.key), await ask(goes.key)];
+        const second = [await ask(stands.key), await ask(moves.key), await ask(goes.key)];
+        const third = await ask(moves.key);
+        await updateWorkItem(olive(), moves.id, { title: 'Order the desks' }, await versionOf(moves.id));
+        await deleteWorkItem(olive(), goes.id);
+
+        for (const id of first) await rejectAgentProposal(adam(), id);
+        expect((await bulkRejectAgentProposals(adam(), second)).rejected).toHaveLength(3);
+        // Whoever may not approve it cannot say how the record stands: an ordinary refusal.
+        await rejectAgentProposal(as('nora', A, 'VIEWER', 'ADMIN'), third);
+        const rows = await prisma.agentProposal.findMany({ where: { id: { in: [...first, ...second, third] } }, select: { id: true, status: true, overtaken: true } });
+        const of = (ids: string[]) => ids.map((id) => rows.find((r) => r.id === id)).map((r) => [r!.status, r!.overtaken]);
+        const told = [['REJECTED', false], ['REJECTED', true], ['REJECTED', true]];
+        expect(of(first)).toEqual(told);
+        expect(of(second)).toEqual(told);
+        expect(of([third])).toEqual([['REJECTED', false]]);
+
+        // It could not be asked: the refusal goes through, and counts as an ordinary one.
+        const last = await ask(stands.key);
+        const lost = jest.spyOn(WorkItemRepository, 'getById').mockRejectedValue(new Error('the connection was lost'));
+        try {
+            expect(await overtakenProposals(adam(), [await getAgentProposal(adam(), last)])).toEqual(new Set());
+            expect(lost).toHaveBeenCalled();
+            await rejectAgentProposal(adam(), last);
+        } finally {
+            lost.mockRestore();
+        }
+        expect(await prisma.agentProposal.findUniqueOrThrow({ where: { id: last }, select: { status: true, overtaken: true } })).toEqual({ status: 'REJECTED', overtaken: false });
+    });
+
+    describe('whose hand overtook it says whether a refusal is a word on the proposal (H7)', () => {
+        const change = async (workItem: string, to: object) => (await propose(token, 'pm_propose_work_item_change', { workItem, ...to }))[0]!;
+        const give = async (workItem: string, to: string) => (await propose(token, 'pm_propose_assignment', { workItem, assigneeId: to }))[0]!;
+        const rename = async (ctx: RequestContext, id: string, title: string) => updateWorkItem(ctx, id, { title }, await versionOf(id));
+        const overtakenFor = async (ctx: RequestContext, ids: string[]) => {
+            expect((await bulkRejectAgentProposals(ctx, ids)).rejected).toHaveLength(ids.length);
+            const rows = await prisma.agentProposal.findMany({ where: { id: { in: ids } }, select: { id: true, overtaken: true } });
+            return ids.map((id) => rows.find((r) => r.id === id)!.overtaken);
+        };
+
+        it('one where the refuser set just that to something else, and none where somebody else did', async () => {
+            const [named, given, moved] = [await newItem('Order the shelves'), await newItem('Order the rugs'), await newItem('Order the bins')];
+            const stateIn = (category: 'STARTED' | 'DONE') => prisma.workflowState.findFirstOrThrow({ where: { tenantId: A, teamId, category } });
+            const [started, done] = [await stateIn('STARTED'), await stateIn('DONE')];
+            const ask = async () => [await change(named.key, { title: 'Order nothing' }), await give(given.key, users.nora!), await change(moved.key, { statusId: done.id })];
+            const [mine, theirs] = [await ask(), await ask()];
+            await rename(adam(), named.id, 'Order the cupboards');
+            await assignWorkItem(adam(), given.id, { assigneeId: users.olive! }, await versionOf(given.id));
+            await setWorkItemState(adam(), moved.id, { stateId: started.id }, await versionOf(moved.id));
+            expect(await overtakenFor(adam(), mine)).toEqual([false, false, false]);
+            expect(await overtakenFor(olive(), theirs)).toEqual([true, true, true]);
+        });
+
+        it('none where the refuser touched something else of the item, or an agent’s proposal that they approved overtook it', async () => {
+            const [touched, twice] = [await newItem('Order the lamps'), await newItem('Order the desks')];
+            const first = await change(touched.key, { title: 'Order nothing' });
+            const [worse, better] = [await change(twice.key, { title: 'Order a desk' }), await change(twice.key, { title: 'Order six desks' })];
+            await updateWorkItem(adam(), touched.id, { priority: 'LOW' }, await versionOf(touched.id));
+            await rename(olive(), touched.id, 'Order twelve lamps');
+            await approveAgentProposal(adam(), better);
+            expect(await overtakenFor(adam(), [first, worse])).toEqual([true, true]);
+        });
+
+        it('none where the item reads as proposed already, by whoever’s hand, or is gone', async () => {
+            const [named, given, gone] = [await newItem('Order the vases'), await newItem('Order the plants'), await newItem('Order the clocks')];
+            const asked = [await change(named.key, { title: 'Order two vases' }), await give(given.key, users.nora!), await change(gone.key, { title: 'Order nothing' })];
+            await rename(adam(), named.id, 'Order two vases');
+            await assignWorkItem(olive(), given.id, { assigneeId: users.nora! }, await versionOf(given.id));
+            await deleteWorkItem(adam(), gone.id);
+            expect(await overtakenFor(adam(), asked)).toEqual([true, true, true]);
+        });
+    });
+
+    it('what waits while its skill is paused is approved and refused as ever (H7)', async () => {
+        const item = await newItem('Order the clocks');
+        const ask = async (title: string) => (await propose(token, 'pm_propose_work_item_change', { workItem: item.key, title }))[0]!;
+        const [taken, refused] = [await ask('Order two clocks'), await ask('Order ten clocks')];
+        await prisma.moduleSkillPause.create({ data: { tenantId: A, module: 'PM', skill: 'work_item_change', decided: 20, refused: 11 } });
+        try {
+            await rejectAgentProposal(adam(), refused);
+            await approveAgentProposal(adam(), taken);
+        } finally {
+            await prisma.moduleSkillPause.deleteMany({ where: { tenantId: A } });
+        }
+        expect((await getWorkItem(olive(), item.id)).title).toBe('Order two clocks');
+        expect(await prisma.agentProposal.findUniqueOrThrow({ where: { id: refused }, select: { status: true, overtaken: true } })).toEqual({ status: 'REJECTED', overtaken: false });
+    });
+
     it('an assignment names both people, and may leave the item with nobody', async () => {
         const item = await newItem('Count the stock', { assigneeId: users.nora });
         const [id] = await propose(token, 'pm_propose_assignment', { workItem: item.key, assigneeId: users.adam });
@@ -394,6 +488,20 @@ describeFn('what an agent proposes in the PM module', () => {
         expect(await refusal(token, 'pm_propose_work_item', { ...base, projectId: closed })).toMatch(/archived/i);
         await expect(approveAgentProposal(adam(), waiting!)).rejects.toMatchObject({ status: 409 });
         await expectWaiting(waiting!);
+    });
+
+    it('a comment names no key that no work item has: it would be the approver’s word (gate H7)', async () => {
+        const [one, two] = [await newItem('Paint'), await createWorkItem(olive(), { projectId: project.two!, typeId, title: 'Elsewhere' })];
+        const [here, there] = [one.key.split('-')[0]!, two.key.split('-')[0]!];
+        const before = await prisma.agentProposal.count({ where: { tenantId: A } });
+        expect(await refusal(token, 'pm_propose_comment', { workItem: one.key, comment: `Waits for ${here}-99999 and ${there}-88888, as ISO-27001 asks.` })).toContain(
+            `The comment names ${here}-99999, ${there}-88888, and no work item has that key.`,
+        );
+        // A key of a project the caller does not see is said to be neither.
+        const limited = await mint(PROPOSES, [project.one!]);
+        expect(await refusal(limited, 'pm_propose_comment', { workItem: one.key, comment: `Waits for ${here}-99999 and ${there}-88888.` })).toContain(`The comment names ${here}-99999, and no`);
+        expect(await prisma.agentProposal.count({ where: { tenantId: A } })).toBe(before);
+        await expect(propose(token, 'pm_propose_comment', { workItem: one.key, comment: `Waits for ${two.key}, by ISO-27001 and COVID-19.` })).resolves.toHaveLength(1);
     });
 
     it('a key proposes where it reads: its projects, its scopes, its workspace', async () => {

@@ -48,6 +48,7 @@ import {
     type CrmDealIdleEventData,
 } from '@/lib/crm/automation-rules';
 import { moduleTasksChanged } from '@/app-layer/usecases/task-module';
+import { seatedOf } from '@/lib/server/module-seat-people';
 import { configOfRevision, readCrmRuleAuthor } from './automation-rules';
 import { CRM_DEFAULT_TIME_ZONE, createCrmTaskInTx } from './tasks';
 import { visibleDealWhere } from './policy';
@@ -187,8 +188,8 @@ async function fireAsAuthor(
         if (decision !== 'FIRE') return { kind: 'SKIPPED', skip: decision === 'CLOSED' ? 'NO_LONGER_IDLE' : decision };
 
         // Who the follow-up goes to: a private account's owner (its tasks are
-        // only ever theirs), else the deal's owner while an ACTIVE member,
-        // else nobody yet.
+        // only ever theirs), else the deal's owner while an ACTIVE member with a
+        // seat, else nobody yet.
         let assigneeUserId: string | null = null;
         if (deal.account.visibility === 'PRIVATE') {
             assigneeUserId = deal.account.ownerUserId;
@@ -197,7 +198,7 @@ async function fireAsAuthor(
                 where: { tenantId: author.tenantId, userId: deal.ownerUserId, status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } },
                 select: { id: true },
             });
-            assigneeUserId = member ? deal.ownerUserId : null;
+            assigneeUserId = member ? ((await seatedOf(db, author.tenantId, 'CRM', [deal.ownerUserId]))[0] ?? null) : null;
         }
         const { task } = await createCrmTaskInTx(db, author, {
             account: deal.account,

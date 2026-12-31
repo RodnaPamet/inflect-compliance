@@ -21,6 +21,7 @@ import { asDate } from '../helpers/erp-hr-fixtures';
 import { FILING_ROUTES, askFiling, filingRouteName, loadFilingHandlers } from '../helpers/erp-declaration-routes';
 import { writeAs } from '../helpers/erp-declaration-review';
 import { openFilingWorld, type FilingWorld } from '../helpers/erp-declaration-world';
+import { exportedWithoutKeys } from '../helpers/erp-owner-export';
 import type { RequestContext } from '@/app-layer/types';
 import { __resetAuditStreamForTests, __setStreamPost, __setTenantStreamConfigResolver, flushAllAuditStreams } from '@/app-layer/events/audit-stream';
 import { eraseUser, ErasureBlockedError } from '@/app-layer/jobs/dsar-erasure';
@@ -37,7 +38,6 @@ import { readErpCashForecast } from '@/app-layer/usecases/erp/cash-forecast';
 import { listErpPaymentBatches, readErpPaymentBatch } from '@/app-layer/usecases/erp/payment-batches';
 import { getErpPaymentObligation, listErpPaymentObligations } from '@/app-layer/usecases/erp/payment-obligations';
 import { listErpPayees } from '@/app-layer/usecases/erp/payment-payees';
-import { exportModuleRecordsPage } from '@/app-layer/usecases/module-owner-export';
 import { listMyNotifications } from '@/app-layer/usecases/notification';
 import { getUnifiedSearch } from '@/app-layer/usecases/search';
 import { getTaskMetrics, listTasks } from '@/app-layer/usecases/task';
@@ -223,9 +223,9 @@ describe('what the filings know', () => {
             }
         }
         expect(['calendar', 'calendarPush', 'tasks', 'bell', 'dashboard', 'trail', 'search declaration'].filter((x) => !answered.has(x))).toEqual([]);
-        for (const kind of ['declarations', 'certificates', 'attempts']) {
-            await expect(exportModuleRecordsPage(await ws.ctxOf(one.boss), 'ERP', kind, null)).rejects.toMatchObject({ details: { reason: 'MODULE_EXPORT_NOTHING_TO_EXPORT' } });
-        }
+        // The owner's export gives an Owner without the keys none of it either.
+        const exported = await exportedWithoutKeys(await ws.ctxOf(await ws.addMember('exporter', Role.OWNER)));
+        expect([wordsIn(one.w, exported), amountsIn(exported, theirs)]).toEqual([[], []]);
         const bundle = asText(await exportTenantData({ tenantId: slug }));
         expect([bundle.length > 2, wordsIn(one.w, bundle), amountsIn(bundle, theirs)]).toEqual([true, [], []]);
         expect([...ERP_AGENT_TOOLS, ...READ_TOOLS].map((t) => t.name).filter((n) => /declar|filing|certific|sick|benefit|insur/i.test(n) && !n.includes('recertification'))).toEqual([]);

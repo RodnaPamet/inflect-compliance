@@ -50,6 +50,7 @@ import { sideDoorTenantWhere } from '@/lib/edition/edition';
 import { AppError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { CONFINED_ROLES } from '@/lib/roles';
+import { escapeLike } from '@/lib/search/like';
 import { buildSystemContext, resolveMemberContextWithReason } from '../context-system';
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
@@ -158,7 +159,7 @@ export async function handleInboundAgent365Message(req: InboundAgent365MessageRe
 
     const identity = await tenantDb((db) =>
         db.agentEntraIdentity.findFirst({
-            where: { tenantId: tenant.id, state: 'ACTIVE', entraAppId: { equals: activity.recipientAppId, mode: 'insensitive' } },
+            where: { tenantId: tenant.id, state: 'ACTIVE', entraAppId: { equals: escapeLike(activity.recipientAppId), mode: 'insensitive' } },
             select: { id: true, registeredAgentId: true, connectionId: true, entraTenantId: true, blueprintAppId: true, entraAppId: true },
         }),
     );
@@ -346,7 +347,7 @@ export async function resolveSenderMember(
                 provider: ENTRA_DIRECTORY_PROVIDER,
                 connectionId: { in: sameTenant },
                 status: 'ACTIVE',
-                externalUserId: { equals: senderObjectId, mode: 'insensitive' },
+                externalUserId: { equals: escapeLike(senderObjectId), mode: 'insensitive' },
             },
             select: { email: true },
             take: SENDER_ACCOUNT_CAP,

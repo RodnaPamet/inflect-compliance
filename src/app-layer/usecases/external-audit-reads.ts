@@ -30,6 +30,7 @@ import {
     clampLimit,
     computePageInfo,
 } from '@/lib/pagination';
+import { escapeLike } from '@/lib/search/like';
 import {
     assertCanReadExternalAuditArea,
     externalAuditAssetWhere,
@@ -217,7 +218,7 @@ function pageWhere<W>(area: ExternalAuditAreaName, scope: W, query: ExternalAudi
     const cursor = buildCursorWhere(query.cursor ?? null);
     if (cursor) parts.push(cursor);
     const q = query.q?.trim();
-    if (q) parts.push({ [Q_FIELD[area]]: { contains: q, mode: 'insensitive' } });
+    if (q) parts.push({ [Q_FIELD[area]]: { contains: escapeLike(q), mode: 'insensitive' } });
     return { AND: parts } as W;
 }
 

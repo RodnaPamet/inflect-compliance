@@ -117,7 +117,7 @@ export const AcceptIntakeRequestSchema = z
         dueDate: DateOnly.nullable().optional(),
         title: z.string().min(1).max(INTAKE_LIMITS.title).optional(),
         description: z.string().max(INTAKE_LIMITS.body * 2).nullable().optional(),
-        /** What an AI model had filled the dialog with, as the person saw it (7.2b): the accept is compared with it, and does nothing with it. */
+        /** What an AI model had filled the dialog with, as the person saw it (7.2b): the accept is compared with it and its audit entry keeps the answer's id, and nothing else follows from it. */
         suggestion: z
             .object({
                 answerId: AnswerId,
@@ -131,8 +131,8 @@ export const AcceptIntakeRequestSchema = z
     })
     .strict();
 
-/** A suggestion the person did not accept from (7.2b). */
-export const DismissSuggestionSchema = z.object({ answerId: AnswerId }).strict();
+/** A suggestion the person did not accept from (7.2b), and whether the dialog had shown it to them. */
+export const DismissSuggestionSchema = z.object({ answerId: AnswerId, shown: z.boolean() }).strict();
 
 export const DeclineIntakeRequestSchema = z
     .object({
