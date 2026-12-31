@@ -87,11 +87,13 @@ Where a plan can be paid by card, an Owner sees **{{ui:org.modules.plans.buy}}**
 2. Choose how many **{{ui:org.modules.buy.seats}}** you want, and click **{{ui:org.modules.buy.confirm}}**. You leave Inflect for the payment page of Stripe, which shows the price with VAT.
 3. Pay there. You come back to this page, and the plan shows in its row as soon as the payment is confirmed, usually within a minute. The payment page can be paid for an hour, and opening a new one closes the one before.
 
+Bought while a trial runs, the plan begins at once and your free days stay yours: the dialog and the payment page say when the first charge comes. Cancel before that day and nothing is charged.
+
 Then give people their seats, under **{{ui:org.modules.seats.title}}**: somebody without one cannot open the module. While a trial runs you can do that before you pay.
 
 ### Change the seats, the card or the plan, or cancel
 
-Click **{{ui:org.modules.plans.managePayment}}** in the row of the plan you pay for. On Stripe's page you change the number of seats, the card or the plan, download your invoices, and cancel. A cancelled plan runs to the end of the month you paid for. After that the module's data can be exported for a time.
+Click **{{ui:org.modules.plans.managePayment}}** in the row of the plan you pay for. On Stripe's page you change the number of seats, the card or the plan, download your invoices, and cancel. A cancelled plan runs to the end of the month you paid for, or of your free days. After that the module's data can be exported for a time.
 
 ## Empty and error states
 

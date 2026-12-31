@@ -5,13 +5,16 @@
  *
  * The dialog asks one thing, how many seats, and says what a plan that counts
  * them changes: whoever has no seat loses the module. It starts at the seats
- * given and held for invitations, and warns below the ones given. The price, the VAT and the card are on Stripe's own page, to
+ * given and held for invitations, and warns below the ones given. Bought during
+ * a trial, the plan is charged once the free days are over, and the dialog says
+ * after which day. The price, the VAT and the card are on Stripe's own page, to
  * which the person goes from here; nothing is charged before they confirm there.
  */
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
+import { formatDate } from '@inflect/ui/lib/format-date';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { NumberStepper } from '@/components/ui/number-stepper';
@@ -90,6 +93,11 @@ export function BuySeatsModal({
                             )}
                         </div>
                     </div>
+                    {plan.freeUntil && (
+                        <p className="text-sm text-content-default" data-testid="org-module-buy-free">
+                            {t('buy.free', { date: formatDate(new Date(plan.freeUntil)) })}
+                        </p>
+                    )}
                     <p className="text-sm text-content-muted">{t('buy.paymentNote')}</p>
                     {error && (
                         <p className="text-sm text-content-error" role="alert" data-testid="org-module-buy-error">

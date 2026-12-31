@@ -77,6 +77,8 @@ export interface SeatPurchase {
     readonly offer: ModuleOfferId;
     readonly priceId: string;
     readonly seats: number;
+    /** Whole days before the first charge; 0 charges at once. */
+    readonly freeDays: number;
     readonly successUrl: string;
     readonly cancelUrl: string;
 }
@@ -122,7 +124,11 @@ export async function openSeatCheckout(p: SeatPurchase): Promise<string> {
         // Stripe asks for both where it is to keep what the payer types for an existing customer.
         customer_update: { name: 'auto', address: 'auto' },
         // Read back where the price is no longer the configured one (`module-card-payments.ts`).
-        subscription_data: { metadata: { offer: p.offer } },
+        subscription_data: {
+            metadata: { offer: p.offer },
+            // In days and not as a moment, which Stripe takes only from 48 hours ahead. The card is asked for all the same.
+            ...(p.freeDays > 0 ? { trial_period_days: p.freeDays } : {}),
+        },
         expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_OPEN_SECONDS,
         success_url: p.successUrl,
         cancel_url: p.cancelUrl,

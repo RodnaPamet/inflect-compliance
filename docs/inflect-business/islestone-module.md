@@ -7668,6 +7668,10 @@ As built (8.7b, an owner opens the payment page), 2026-12-31:
   (`STRIPE_PORTAL_CONFIGURATION_ID_MODULES`) before a card can pay for it. The portal opens with checkout off too.
 - **The seats are the buyer's to choose.** The dialog starts at the seats given now, and says who loses the module when
   fewer are bought. Nobody gets a seat by the payment.
+- **Free days are kept** (decision 866). Whoever buys while a trial runs is charged when it would have ended
+  (`freeUntil`): the purchase carries the days left, whole ones, so a started day is given in full. Of several trials
+  that share a module the latest counts. The plan begins at once, with the seats bought. A plan that is cancelled in
+  those days costs nothing, and buying again is charged at once.
 - **Not paid twice.** A payment page lives for an hour, and opening one ends the customer's other open ones. Then Stripe
   is asked. A payment made a minute ago, whose event is still on its way, is recorded there and then, and the purchase
   refused. Two owners who ask for a page in the same second can still both pay. Both payments count, with the seats of
@@ -10215,3 +10219,17 @@ people decided 20 of its proposals within 30 days and refused more than half.
 - C. The same limits, and no pause for a poor skill.
 - *Decided on 31 December 2026, as recommended: A.* The first is for every agent of inflect, not only this
   module's (`AGENT_DEFAULT_CONCURRENT_RUNS`).
+
+**865. What is built next, once the parts that wait have merged.** The roadmap's phases that need nobody from
+outside are built.
+- A. Paying by card: a company pays for its seats in Islestone, CRM and ERP by itself. It stays switched off
+  until the terms of sale are approved.
+- B. Meetings (7.6).
+- C. Nothing new for now.
+- *Decided on 31 December 2026, as recommended: A.* Built as 8.7a to 8.7c.
+
+**866. When a company that buys during its 30 free days is charged first.**
+- A. Once the free days end. It gives its card now and keeps every day it was promised.
+- B. From the day it buys. The rest of the free days ends with the purchase.
+- *Decided on 31 December 2026, as recommended: A.* The plan and its seats begin with the purchase, only the
+  charge waits (8.7b).

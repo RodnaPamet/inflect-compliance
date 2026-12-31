@@ -3,6 +3,8 @@
  */
 import {
     MODULE_CHECKOUT_REFUSALS,
+    freeDaysFrom,
+    freeUntil,
     moduleCheckoutRefusal,
     sharesModule,
     type CheckoutSubscription,
@@ -23,6 +25,7 @@ const plan = (offer: string, over: Partial<CheckoutSubscription> = {}): Checkout
     status: 'ACTIVE',
     paymentHeldSince: null,
     stripeSubscriptionId: null,
+    trialEndsAt: null,
     ...over,
 });
 const refusal = (over: Partial<ModuleCheckoutFacts>) => moduleCheckoutRefusal(facts(over));
@@ -66,4 +69,35 @@ it('a trial, a plan that ended and a plan of another module keep nobody from buy
 
 it('offers share a module where one covers what the other covers', () => {
     expect([sharesModule('CRM', 'BUSINESS'), sharesModule('BUSINESS', 'ERP'), sharesModule('CRM', 'ERP'), sharesModule('CRM', 'PM')]).toEqual([true, true, false, false]);
+});
+
+describe('free days that are left (owner decision 866)', () => {
+    const now = new Date('2027-01-10T12:00:00Z');
+    const day = (iso: string) => new Date(`${iso}T12:00:00Z`);
+    const trial = (offer: string, end: string, over: Partial<CheckoutSubscription> = {}) => plan(offer, { status: 'TRIALING', trialEndsAt: day(end), ...over });
+
+    it('are those of a running trial that shares a module, the latest of several', () => {
+        expect(freeUntil('CRM', [trial('CRM', '2027-01-20')], now)).toEqual(day('2027-01-20'));
+        expect(freeUntil('BUSINESS', [trial('ERP', '2027-01-25'), trial('CRM', '2027-01-20')], now)).toEqual(day('2027-01-25'));
+        expect(freeUntil('CRM', [trial('BUSINESS', '2027-01-20'), trial('CRM', '2027-01-25')], now)).toEqual(day('2027-01-25'));
+    });
+
+    it('are none where no trial runs, it is of another module, or its days are over', () => {
+        for (const s of [
+            [],
+            [trial('ERP', '2027-01-20')],
+            // Its days of grace may run still: full use, and no free day.
+            [trial('CRM', '2027-01-10')],
+            [trial('CRM', '2027-01-20', { status: 'ENDED' })],
+            [plan('CRM', { status: 'TRIALING' })],
+        ]) {
+            expect(freeUntil('CRM', s, now)).toBeNull();
+        }
+    });
+
+    it('are counted whole, and a started one in full', () => {
+        expect(freeDaysFrom(now, day('2027-01-20'))).toBe(10);
+        expect(freeDaysFrom(now, new Date('2027-01-20T12:00:01Z'))).toBe(11);
+        expect(freeDaysFrom(now, new Date('2027-01-10T12:00:01Z'))).toBe(1);
+    });
 });

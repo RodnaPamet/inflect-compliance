@@ -24,6 +24,7 @@
 import * as React from 'react';
 import { render, screen, within, cleanup, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { formatDate } from '@inflect/ui/lib/format-date';
 
 jest.setTimeout(60_000);
 
@@ -138,7 +139,7 @@ afterEach(() => {
 
 function offer(o: ModuleOfferPlanView['offer'], over: Partial<ModuleOfferPlanView> = {}): ModuleOfferPlanView {
     const modules = o === 'BUSINESS' ? ['CRM', 'ERP'] : [o];
-    return { offer: o, modules: modules as ModuleOfferPlanView['modules'], subscription: null, trialRefusal: null, checkoutRefusal: null, paidByCard: false, ...over };
+    return { offer: o, modules: modules as ModuleOfferPlanView['modules'], subscription: null, trialRefusal: null, checkoutRefusal: null, freeUntil: null, paidByCard: false, ...over };
 }
 
 function plans(over: Partial<OrganizationModulePlansView> = {}): OrganizationModulePlansView {
@@ -356,6 +357,21 @@ describe('paying by card', () => {
         expect(calls).toEqual([{ url: '/api/org/acme/module-plans/checkout', method: 'POST', body: { offer: 'BUSINESS', seats: 2 } }]);
         // The plans behind the dialog are no longer as they were shown.
         expect(mockRefresh).toHaveBeenCalled();
+    });
+
+    it('says after which day the first charge comes, where free days are left', async () => {
+        const user = userEvent.setup();
+        stubFetch(() => ({ ok: true, body: {} }));
+        const offers = [offer('CRM', { freeUntil: '2027-01-20T09:00:00.000Z' }), offer('ERP')];
+        render(<ModulePlansSection plans={paying({ offers })} />);
+        await user.click(document.getElementById('org-module-plan-CRM-buy') as HTMLElement);
+        const free = await screen.findByTestId('org-module-buy-free');
+        expect(free).toHaveTextContent(EN.buy.free.replace('{date}', formatDate(new Date('2027-01-20T09:00:00.000Z'))));
+        await user.click(within(screen.getByTestId('org-module-buy-dialog').closest('[role=dialog]') as HTMLElement).getByRole('button', { name: EN.buy.cancel }));
+
+        await user.click(document.getElementById('org-module-plan-ERP-buy') as HTMLElement);
+        await screen.findByTestId('org-module-buy-dialog');
+        expect(screen.queryByTestId('org-module-buy-free')).toBeNull();
     });
 
     it('sends whole seats, whatever is typed', async () => {

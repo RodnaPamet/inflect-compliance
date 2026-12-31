@@ -168,6 +168,7 @@ describe('the payment page', () => {
             mode: 'subscription',
             line_items: [{ price: SETTINGS.STRIPE_PRICE_ID_MODULE_CRM, quantity: 5 }],
             automatic_tax: { enabled: true },
+            // Charged at once: no trial runs.
             subscription_data: { metadata: { offer: 'CRM' } },
             success_url: `${PAGE}?payment=done`,
             cancel_url: PAGE,
@@ -284,6 +285,25 @@ describe('who may, and when', () => {
         await organization(['CRM'], { productEdition: 'AUDIT' });
         expect(await refused(buy('CRM'))).toEqual({ status: 409, reason: 'MODULE_CHECKOUT_NOT_OFFERED' });
         expect(mockSessions).not.toHaveBeenCalled();
+    });
+
+    it('keeps the free days of a trial that runs: the plan begins, and the charge waits (owner decision 866)', async () => {
+        await recordModuleBillingEvent({
+            organizationSlug: slug, offer: 'CRM', kind: 'TRIAL_STARTED', provider: 'OPERATOR', providerEventId: `${slug}-trial`,
+            occurredAt: new Date(Date.now() - 60_000), trialDays: 10,
+        });
+        const { freeUntil, subscription } = (await planOf('CRM'))!;
+        expect(freeUntil).toBe(subscription!.trialEndsAt);
+        // Inflect Business has CRM in it, ERP has not.
+        expect((await planOf('BUSINESS'))?.freeUntil).toBe(freeUntil);
+        expect((await planOf('ERP'))?.freeUntil).toBeNull();
+
+        await buy('CRM', 3);
+        expect(mockSessions.mock.calls[0][0]).toMatchObject({ subscription_data: { metadata: { offer: 'CRM' }, trial_period_days: 10 } });
+        // Stripe calls the free days a trial, and here the plan runs with the seats bought.
+        await pays('CRM', 'trialing');
+        expect(await refused(buy('CRM'))).toMatchObject({ reason: 'MODULE_CHECKOUT_PAID_BY_CARD' });
+        expect(await planOf('CRM')).toMatchObject({ subscription: { status: 'ACTIVE', seats: 5, trialEndsAt: null }, paidByCard: true, freeUntil: null });
     });
 
     it('is refused beside a plan the provider gave, and open after a trial', async () => {

@@ -101,7 +101,7 @@ import { getBillingMode, type BillingMode } from '@/lib/billing/billing-mode';
 import { MODULE_PLAN_CHANGES_ACTIVE } from '@/lib/billing/module-plan-brake';
 import { MODULE_PAID_CHECKOUT_ACTIVE } from '@/lib/billing/module-checkout-brake';
 import { cardPaymentEvents, type CardPaymentEvent, type CardSubscription, type PaidForNothing } from '@/lib/billing/module-card-payments';
-import { moduleCheckoutRefusal, type ModuleCheckoutRefusal } from '@/lib/billing/module-checkout';
+import { freeUntil, moduleCheckoutRefusal, type ModuleCheckoutRefusal } from '@/lib/billing/module-checkout';
 import { isSoldByCard, offerOfPrice } from '@/lib/billing/module-prices';
 import { moduleTrialRefusal, type ModuleTrialRefusal } from '@/lib/billing/module-trial';
 import {
@@ -632,6 +632,8 @@ export interface ModuleOfferPlanView {
     readonly trialRefusal: ModuleTrialRefusal | null;
     /** Why it could not be bought by card now; `null` when it could. Asked with checkout off too: `paidCheckout` says that. */
     readonly checkoutRefusal: ModuleCheckoutRefusal | null;
+    /** Until when it would be free if it were bought now, during a trial; `null` when it is charged at once. */
+    readonly freeUntil: string | null;
     /** Whether a card pays for it: its seats, its card and its end are changed at Stripe. */
     readonly paidByCard: boolean;
 }
@@ -679,9 +681,13 @@ function checkoutRefusalOf(offer: ModuleOfferId, facts: PlanFacts): ModuleChecko
     return moduleCheckoutRefusal({ offer, ...facts, byCard: isSoldByCard(offer), subscriptions: facts.rows });
 }
 
-/** Why the organization could not buy the offer by card now, or `null` (`module-card-payments.ts`). */
-export async function readModuleCheckoutRefusal(organizationId: string, offer: ModuleOfferId): Promise<ModuleCheckoutRefusal | null> {
-    return checkoutRefusalOf(offer, await readTrialFacts(organizationId));
+/** Why the organization could not buy the offer by card now, or `null`, and until when it would be free (`module-card-payments.ts`). */
+export async function readModuleCheckout(
+    organizationId: string,
+    offer: ModuleOfferId,
+): Promise<{ readonly refusal: ModuleCheckoutRefusal | null; readonly freeUntil: Date | null }> {
+    const facts = await readTrialFacts(organizationId);
+    return { refusal: checkoutRefusalOf(offer, facts), freeUntil: freeUntil(offer, facts.rows, new Date()) };
 }
 
 /**
@@ -707,6 +713,7 @@ export async function readModulePlansForOrganization(ctx: OrgContext): Promise<O
             subscription: viewOf(facts.rows.find((r) => r.offer === offer) ?? null),
             trialRefusal: moduleTrialRefusal({ offer, ...facts }),
             checkoutRefusal: checkoutRefusalOf(offer, facts),
+            freeUntil: freeUntil(offer, facts.rows, new Date())?.toISOString() ?? null,
             paidByCard: facts.rows.some((r) => r.offer === offer && r.stripeSubscriptionId !== null),
         })),
         terms: commercialTermsOf(facts.rows, new Date(), facts.billingMode, facts.granted),

@@ -593,6 +593,8 @@ as of 2026-12-31.
      products of step 3 and no others;
    - changes charged at once in proportion (`always_invoice`), so that seats are
      paid for on the day they are used;
+   - a change during the free days goes on being free (`trial_update_behavior:
+     continue_trial`): by default Stripe ends them and charges at once;
    - cancelling on, **at the end of the period**;
    - pausing off: a paused subscription is owed here, so its people would lose
      the module after 7 days;
@@ -602,14 +604,18 @@ as of 2026-12-31.
    `.deleted`, `.paused` and `.resumed`, `invoice.payment_succeeded` and
    `invoice.payment_failed`. The daily comparison finds what is missing, a day
    late.
-6. **Emails.** In Stripe's settings: receipts, and the mails about a card that
-   failed or is about to expire. Inflect sends none about a card.
+6. **Emails.** In Stripe's settings: receipts, the mails about a card that
+   failed or is about to expire, and **the reminder before a free trial ends**,
+   which the card networks ask for because a plan bought during a trial is charged
+   when its free days are over. Inflect sends none about a card.
 7. **Walk it in the sandbox**, on a deployment with the sandbox's keys and
    checkout on: buy three seats with a VAT number and without one and read the
    VAT on the invoice (`not_collecting` as its reason means that a registration is
-   missing); add a seat; change the plan; in the portal change the card to
-   a test card that Stripe accepts and then declines (`4000 0000 0000 0341`) and
-   let a month pass; cancel, and let the period end, both with a test clock.
+   missing); buy during a trial, read the free days on the page, change the plan
+   and see that the first charge stays where it was; add a seat; in the portal
+   change the card to a test card that Stripe accepts and then declines
+   (`4000 0000 0000 0341`) and let a month pass; cancel, and let the period end,
+   both with a test clock.
    After each step the modules page and
    `GET /api/admin/organizations/:slug/module-subscriptions` say the same as
    Stripe. No test in this repository has talked to Stripe itself.

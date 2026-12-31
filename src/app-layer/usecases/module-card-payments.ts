@@ -45,7 +45,7 @@ import type Stripe from 'stripe';
 import prisma from '@/lib/prisma';
 import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
 import { offerPaymentsOf } from '@/lib/billing/module-card-payments';
-import { sharesModule, type ModuleCheckoutRefusal } from '@/lib/billing/module-checkout';
+import { freeDaysFrom, sharesModule, type ModuleCheckoutRefusal } from '@/lib/billing/module-checkout';
 import { MODULE_PAID_CHECKOUT_ACTIVE } from '@/lib/billing/module-checkout-brake';
 import { MODULE_PLAN_CHANGES_ACTIVE } from '@/lib/billing/module-plan-brake';
 import type { ModuleOfferId } from '@/lib/billing/module-plans';
@@ -62,7 +62,7 @@ import {
     openSeatCheckout,
 } from '@/lib/stripe-modules';
 import type { OrgContext } from '../types';
-import { applyCardPayments, assertMayManagePlans, assertOfferSold, readModuleCheckoutRefusal, type AppliedCardPayments } from './module-subscriptions';
+import { applyCardPayments, assertMayManagePlans, assertOfferSold, readModuleCheckout, type AppliedCardPayments } from './module-subscriptions';
 
 const COMPONENT = 'module-card-payments';
 
@@ -274,10 +274,10 @@ export async function openModuleCheckoutAsOwner(
         // Paused plan changes too: the payment would go through and give nothing until they go on.
         throw new ConflictError('Paying by card is not available yet. Plans are bought through your provider.', { reason: MODULE_PAID_CHECKOUT_OFF });
     }
-    let refusal = await readModuleCheckoutRefusal(ctx.organizationId, input.offer);
+    let { refusal, freeUntil } = await readModuleCheckout(ctx.organizationId, input.offer);
     if (refusal === 'PAID_BY_CARD' && (await recordWhatIsPaid(ctx.organizationId, 'checkout'))) {
         // An end whose event has not come yet keeps nobody from buying again.
-        refusal = await readModuleCheckoutRefusal(ctx.organizationId, input.offer);
+        ({ refusal, freeUntil } = await readModuleCheckout(ctx.organizationId, input.offer));
     }
     if (refusal !== null) throw checkoutRefusalError(refusal);
     const priceId = seatPriceOf(input.offer);
@@ -295,6 +295,8 @@ export async function openModuleCheckoutAsOwner(
         offer: input.offer,
         priceId,
         seats: input.seats,
+        // Bought during the trial, it is charged once the free days are over (owner decision 866).
+        freeDays: freeUntil === null ? 0 : freeDaysFrom(new Date(), freeUntil),
         successUrl: `${input.pageUrl}?payment=done`,
         cancelUrl: input.pageUrl,
     });

@@ -25,6 +25,8 @@
  * A trial and a plan that has ended keep nobody from buying. Nor does holding
  * the module with no plan (`HELD_WITHOUT_PLAN` for a trial): a purchase does not
  * end after 30 days. It does count seats, which the page says before it is made.
+ *
+ * Who buys during a trial keeps its free days (owner decision 866): `freeUntil`.
  */
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { BillingMode } from './billing-mode';
@@ -46,6 +48,7 @@ export interface CheckoutSubscription {
     readonly status: string;
     readonly paymentHeldSince: Date | null;
     readonly stripeSubscriptionId: string | null;
+    readonly trialEndsAt: Date | null;
 }
 
 export interface ModuleCheckoutFacts {
@@ -76,3 +79,21 @@ export function moduleCheckoutRefusal(f: ModuleCheckoutFacts): ModuleCheckoutRef
     if (sharing.some((s) => s.stripeSubscriptionId !== null)) return 'PAID_BY_CARD';
     return sharing.some((s) => s.paymentHeldSince !== null || !OVER_OR_TRIED.includes(s.status)) ? 'HAS_PLAN' : null;
 }
+
+/**
+ * Until when a purchase of the offer is free: the end of the organization's
+ * running trial of it, or of one that shares a module with it, the latest of
+ * several. `null` where no free day is left; what is bought is then charged at
+ * once.
+ */
+export function freeUntil(offer: ModuleOfferId, subscriptions: readonly CheckoutSubscription[], now: Date): Date | null {
+    return subscriptions.reduce<Date | null>((latest, s) => {
+        const end = s.status === 'TRIALING' && sharesModule(offer, s.offer) ? s.trialEndsAt : null;
+        return end !== null && end > now && (latest === null || end > latest) ? end : latest;
+    }, null);
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** The same in days, as Stripe counts them: whole ones, so a started day is given in full. */
+export const freeDaysFrom = (now: Date, until: Date): number => Math.max(1, Math.ceil((until.getTime() - now.getTime()) / DAY));
