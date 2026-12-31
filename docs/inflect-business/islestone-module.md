@@ -8789,8 +8789,10 @@ As built (6.3e2, the Owner's switch, and the write):
   the reviewer's pack names the Owner who allowed it and since when, and the page counts such tools.
 - Nothing turns itself on.
 - **An item from outside always waits for a person** (decision 858), whatever the switch says, and so
-  does a new item beneath it. `WorkItem.fromOutside` says so for good. It is written once, by
-  `createWorkItemInTx` and the insert below it, for an item made
+  does a new item beneath it. `WorkItem.fromOutside` says so for good. Its database default is TRUE,
+  so an item whose writer names no value (an older build during a rolling update or after a rollback)
+  counts as from outside; `WorkItemRepository.create` requires the value, so only Inflect's own create
+  path says false. It is written once, by `createWorkItemInTx` and the insert below it, for an item made
   - of a request, by an import, or with an API key, which passes on what some other program was given;
   - of a Slack message, whose author may be of another company or a program. `/islestone new` is a
     member's own words;
