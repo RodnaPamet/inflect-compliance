@@ -59,6 +59,7 @@ import { agentsToHand, askAgentInTx, cleanPrompt, followAsk, nothingLive, writeT
 import { mayDecideProposals, proposalsOfSessions } from './delegate-proposals';
 import { startDelegateRun, stopEndedRuns } from './delegate-runs';
 import { refusePm } from './policy';
+import { unknownKeysIn } from './unknown-keys';
 import { keyOf, loadVisibleItem, loadWritableItem, throwWriteConflict } from './work-item-shared';
 
 /** Whether the person may answer and stop the item's agent: whoever may delegate, and the item's assignee. */
@@ -69,7 +70,12 @@ function maySteer(ctx: RequestContext, item: Pick<WorkItemGateRow, 'assigneeId'>
 /** The entries the page shows of an item's sessions, by session; one written in a comment says whether that is still there. */
 async function entriesShown(db: PrismaTx, ctx: RequestContext, workItemId: string, sessions: readonly DelegateSessionRow[]): Promise<ReadonlyMap<string, DelegateEntryDto[]>> {
     const entries = await DelegateRepository.entriesOf(db, ctx, sessions, DELEGATE_LIMITS.entriesShown);
-    const comments = await CommentRepository.liveIds(db, ctx, workItemId, [...entries.values()].flat().flatMap((e) => e.commentId ?? []));
+    const all = [...entries.values()].flat();
+    const comments = await CommentRepository.liveIds(db, ctx, workItemId, all.flatMap((e) => e.commentId ?? []));
+    // Of an agent's own words alone. What a person wrote is theirs to know.
+    const byAgent = all.filter((e) => e.authorUserId === null);
+    const found = byAgent.length === 0 ? [] : await unknownKeysIn(db, ctx, await visibleProjects(ctx, db), byAgent.map((e) => e.entryText));
+    const unknownKeys = new Map(byAgent.map((e, i) => [e.id, found[i]!]));
     const toDto = (e: DelegateEntryRow): DelegateEntryDto => ({
         id: e.id,
         seq: e.seq,
@@ -79,6 +85,7 @@ async function entriesShown(db: PrismaTx, ctx: RequestContext, workItemId: strin
         proposalId: e.proposalId,
         commentId: e.commentId,
         commentDeleted: e.commentId !== null && !comments.has(e.commentId),
+        ...(unknownKeys.get(e.id)?.length ? { unknownKeys: unknownKeys.get(e.id) } : {}),
         createdAt: e.createdAt,
     });
     return new Map([...entries].map(([sessionId, rows]) => [sessionId, rows.map(toDto)]));
