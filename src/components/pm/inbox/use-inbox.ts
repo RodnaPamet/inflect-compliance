@@ -20,7 +20,7 @@ import useSWRInfinite from 'swr/infinite';
 
 import { useChangeNotices, useLiveResync } from '@/components/pm/live/live-updates';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
-import { apiGet } from '@/lib/api-client';
+import { useApiGet } from '@/lib/hooks/api-reads';
 import type { InboxPageData, InboxRowData, InboxView } from '@/lib/modules/pm/inbox';
 import type { PreferenceType } from '@/lib/modules/pm/notification-preferences';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
@@ -55,7 +55,8 @@ export function useInbox(view: InboxView, type: PreferenceType | null) {
         },
         [apiUrl, view, type],
     );
-    const { data, mutate, setSize, size, isLoading, error } = useSWRInfinite<InboxPageData, ApiClientError | Error>(getKey, (url: string) => apiGet<InboxPageData>(url), {
+    const get = useApiGet();
+    const { data, mutate, setSize, size, isLoading, error } = useSWRInfinite<InboxPageData, ApiClientError | Error>(getKey, (url: string) => get<InboxPageData>(url), {
         revalidateOnFocus: true,
         revalidateFirstPage: true,
     });

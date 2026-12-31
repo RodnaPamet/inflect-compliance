@@ -17,10 +17,12 @@ describe("the forecast's query string", () => {
             share: 75,
             basedOn: 'projects',
             historyProjectIds: ['p1', 'p2'],
+            record: false,
         });
-        expect(parseForecastQuery(params(''))).toEqual({ includeArchived: false, customFields: {} });
+        expect(parseForecastQuery(params(''))).toEqual({ includeArchived: false, customFields: {}, record: false });
+        expect(parseForecastQuery(params('record=1'))).toMatchObject({ record: true });
     });
-    it.each(['share=33', 'historyWeeks=13', 'basedOn=people', 'historyProjectIds=p1,', 'from=2026-01-01', 'to=2026-01-01', 'seed=7'])('refuses %s', (q) => {
+    it.each(['share=33', 'historyWeeks=13', 'basedOn=people', 'historyProjectIds=p1,', 'from=2026-01-01', 'to=2026-01-01', 'seed=7', 'record=yes'])('refuses %s', (q) => {
         expect(() => parseForecastQuery(params(q))).toThrow();
     });
 });

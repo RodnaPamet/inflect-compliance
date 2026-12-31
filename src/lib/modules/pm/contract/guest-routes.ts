@@ -82,6 +82,8 @@ export const PM_GUEST_API: Readonly<Record<string, Readonly<Partial<Record<Metho
     // The frame: whether the module is there, and what changes in what the guest sees.
     access: { GET: READ },
     'change-notices': { GET: READ },
+    // Several reads of a screen, each asked by its own entry here as well (`reads-together.ts`).
+    together: { GET: READ },
     // What they are told, each reading and marking their own (8.4g): a row whose record is out of their sight is not shown.
     inbox: { GET: READ },
     'inbox/unread-count': { GET: READ },

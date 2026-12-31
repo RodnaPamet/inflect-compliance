@@ -119,7 +119,8 @@ describeFn('the PM forecast read', () => {
     afterAll(() => w.close());
 
     it('forecasts a project from its own completions, with its due date, histogram, curve, seed and record', async () => {
-        const f = await getForecast(owner, { projectId: platform }, NOW);
+        const asked = { projectId: platform, record: true };
+        const f = await getForecast(owner, asked, NOW);
         expect(f).toMatchObject({
             refused: null,
             remaining: 30,
@@ -146,8 +147,10 @@ describeFn('the PM forecast read', () => {
         expect(record!.p85.scorable).toBeGreaterThanOrEqual(25);
         expect(record!.p50.held).toBeLessThanOrEqual(record!.p85.held);
         // The same data on the same day gives the same answer, seed included; another day draws again.
-        expect(await getForecast(owner, { projectId: platform }, new Date(NOW.getTime() + 3_600_000))).toEqual(f);
-        expect((await getForecast(owner, { projectId: platform }, new Date(NOW.getTime() + 86_400_000))).seed).not.toBe(f.seed);
+        expect(await getForecast(owner, asked, new Date(NOW.getTime() + 3_600_000))).toEqual(f);
+        expect((await getForecast(owner, asked, new Date(NOW.getTime() + 86_400_000))).seed).not.toBe(f.seed);
+        // A summary shows no record and asks for none; the rest is the same answer.
+        expect(await getForecast(owner, { projectId: platform }, NOW)).toEqual({ ...f, record: { status: 'NOT_ASKED' } });
     });
 
     it('takes a share, a window, the team and the workspace as the history, and says them', async () => {
@@ -217,7 +220,7 @@ describeFn('the PM forecast read', () => {
     });
 
     it('refuses with its counts, never a date: nothing open, too few completions, too few working days', async () => {
-        expect(await getForecast(owner, { projectId: web }, NOW)).toMatchObject({ remaining: 0, refused: { reason: 'NOTHING_REMAINING' }, likely: null, histogram: null, curve: null, record: { status: 'NONE' } });
+        expect(await getForecast(owner, { projectId: web, record: true }, NOW)).toMatchObject({ remaining: 0, refused: { reason: 'NOTHING_REMAINING' }, likely: null, histogram: null, curve: null, record: { status: 'NONE' } });
         await open(web, 4);
         // The items made now carry rows of the real day, years before NOW: keep only the planted history.
         await prisma.workItemTransition.deleteMany({ where: { projectId: web, at: { lt: dayAt(TODAY - 20) } } });

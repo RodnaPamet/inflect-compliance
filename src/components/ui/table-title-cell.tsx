@@ -92,6 +92,8 @@ export interface TableTitleCellProps {
      * (whole-row `onRowClick` handles navigation).
      */
     href?: string;
+    /** As Next's `<Link>`: `false` fetches the page only once the link is followed. */
+    prefetch?: false;
     /** Forwarded to the underlying Link / span (E2E selector). */
     id?: string;
     /** Forwarded as `data-testid` to the underlying Link / span. */
@@ -132,6 +134,7 @@ const TITLE_CELL_ROW_HOVER =
 export function TableTitleCell({
     children,
     href,
+    prefetch,
     id,
     testId,
     tintOn = 'row',
@@ -142,6 +145,7 @@ export function TableTitleCell({
         return (
             <Link
                 href={href}
+                prefetch={prefetch}
                 id={id}
                 data-testid={testId}
                 className={cn(
