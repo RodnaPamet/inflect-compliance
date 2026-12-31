@@ -900,7 +900,10 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // 2026-12-31 — Infleqt Audit 7f follow-ups: 372 -> 373. The one window that raises a
 // finding or asks the client from inventory exceptions has its own Save, the one primary act
 // in it; the tables that open it add none.
-const MAX_PRIMARY_COUNT = 373;
+// 2026-12-31 — paying for modules by card (8.7b): 373 -> 374. One is earned: "Go to
+// payment", the one commit of the dialog that chooses the seats. "Buy by card" and
+// "Manage payment" on the page are secondary.
+const MAX_PRIMARY_COUNT = 374;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

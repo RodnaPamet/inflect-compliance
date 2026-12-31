@@ -229,6 +229,16 @@ describe('the switch to the audit edition waits for what it would leave running'
         await setOrganizationModuleGrantAsPlatform({ organizationSlug: SETUP, module: granted, granted: false });
     });
 
+    it('a card that still pays for a module refuses it, also once its grant is withdrawn', async () => {
+        const plan = await prisma.organizationModuleSubscription.create({
+            data: { organizationId: orgIds[SETUP]!, offer: 'CRM', status: 'ACTIVE', provider: 'STRIPE', seats: 2, stripeSubscriptionId: `sub_${SUITE}`, lastEventAt: new Date() },
+        });
+        const error = await refusedSwitch();
+        expect(error.message).toContain('A card still pays for these module plans: CRM.');
+        expect(error.details).toMatchObject({ reason: 'EDITION_SWITCH_NOT_CLEAR', modules: [], paidByCard: ['CRM'] });
+        await prisma.organizationModuleSubscription.delete({ where: { id: plan.id } });
+    });
+
     it('an enabled integration connection in a live workspace refuses it, naming the workspace', async () => {
         const row = await prisma.integrationConnection.create({ data: { tenantId: LIVE, provider: 'entra-id', name: 'Directory' } });
         const error = await refusedSwitch();
