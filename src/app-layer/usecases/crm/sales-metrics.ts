@@ -19,6 +19,9 @@
  *  - outstanding invoices: issued invoices (an effective reference, linked or
  *    in review) for finance, or on deals the caller sees for anybody else,
  *    each judged by the invoice standing's own rules (`invoiceDimensions`).
+ *    What is unpaid and settled is finance's alone: for anybody else the
+ *    amounts are taken away as the invoice is judged (`withoutAmounts`), so
+ *    the figure, its records and its export carry the payment state only.
  *
  * Nothing here writes a record (the default pipeline apart, made on first use
  * exactly as the board makes it), and nothing is stored: every figure is
@@ -35,8 +38,11 @@ import { formatMinorAsDecimal, normaliseCurrency } from '@/lib/crm/money';
 import { csvForLocale, toCsv } from '@/lib/csv/format-csv';
 import {
     invoiceDimensions,
+    withoutAmounts,
+    type CrmInvoiceAmounts,
     type CrmInvoiceBalanceSource,
     type CrmInvoiceFactKind,
+    type CrmInvoicePaymentState,
     type InvoiceBalanceObservationFacts,
     type InvoiceStatusFactFacts,
 } from '@/lib/crm/invoice-status';
@@ -109,6 +115,7 @@ interface MetricScope {
     /** A member's id, `none`, or null for everybody. */
     owner: string | null;
     currency: string | null;
+    /** The caller reviews finance: every issued invoice, and what is unpaid and settled on them. */
     finance: boolean;
 }
 
@@ -419,6 +426,8 @@ type IntentFigureRow = Prisma.CrmInvoiceIntentGetPayload<{ select: typeof intent
 interface JudgedInvoice {
     row: IntentFigureRow;
     standing: CrmInvoiceMetricStanding;
+    payment: CrmInvoicePaymentState;
+    /** Null for anybody but finance, whatever the reading says. */
     unpaidMinor: number | null;
     settledMinor: number | null;
     readingCurrency: string | null;
@@ -428,9 +437,10 @@ interface JudgedInvoice {
 /**
  * Judge issued invoices by their effective reference's readings and facts,
  * read in a fixed number of statements; null when there were more readings or
- * facts than a report reads.
+ * facts than a report reads. The amounts are left out here for anybody but
+ * finance, so nothing built on the result can carry one.
  */
-async function judgeInvoices(db: PrismaTx, ctx: RequestContext, rows: IntentFigureRow[], now: Date): Promise<JudgedInvoice[] | null> {
+async function judgeInvoices(db: PrismaTx, ctx: RequestContext, rows: IntentFigureRow[], s: MetricScope): Promise<JudgedInvoice[] | null> {
     if (rows.length === 0) return [];
     const links = await db.crmInvoiceLink.findMany({
         where: { tenantId: ctx.tenantId, intentId: { in: rows.map((r) => r.id) }, state: 'EFFECTIVE' },
@@ -469,11 +479,13 @@ async function judgeInvoices(db: PrismaTx, ctx: RequestContext, rows: IntentFigu
     const statusFacts: InvoiceStatusFactFacts[] = facts.map((f) => ({ ...f, factKind: f.factKind as CrmInvoiceFactKind }));
     return rows.map((row) => {
         const linkId = linkOf.get(row.id) ?? null;
-        const dim = invoiceDimensions({ intentStatus: row.status, effectiveLinkId: linkId, observations: obsFacts, facts: statusFacts, now });
+        const read = invoiceDimensions({ intentStatus: row.status, effectiveLinkId: linkId, observations: obsFacts, facts: statusFacts, now: s.now });
+        const dim = s.finance ? read : withoutAmounts(read);
         const standing = invoiceStandingOf(dim);
         return {
             row,
             standing,
+            payment: dim.payment.state,
             unpaidMinor: dim.payment.unpaidMinor,
             settledMinor: dim.payment.settledMinor,
             readingCurrency: dim.payment.currency,
@@ -482,6 +494,8 @@ async function judgeInvoices(db: PrismaTx, ctx: RequestContext, rows: IntentFigu
     });
 }
 
+const amountsOf = (s: MetricScope): CrmInvoiceAmounts => (s.finance ? 'SHOWN' : 'FINANCE_ONLY');
+
 async function outstandingOf(db: PrismaTx, ctx: RequestContext, s: MetricScope): Promise<CrmOutstandingInvoicesMetric> {
     const rows = await db.crmInvoiceIntent.findMany({
         where: issuedInvoicesWhere(ctx, s),
@@ -489,15 +503,20 @@ async function outstandingOf(db: PrismaTx, ctx: RequestContext, s: MetricScope):
         orderBy: [{ offeredAt: 'desc' }, { id: 'desc' }],
         take: CRM_OUTSTANDING_READ_MAX + 1,
     });
+    const amounts = amountsOf(s);
+    const totalsOf = (money: MoneyByCurrency) => (s.finance ? money.totals() : null);
     const empty = {
-        outstanding: [],
-        settled: [],
+        amounts,
+        outstanding: totalsOf(new MoneyByCurrency()),
+        settled: totalsOf(new MoneyByCurrency()),
+        unpaid: 0,
+        partlyPaid: 0,
         paid: 0,
         voided: 0,
-        notObserved: { count: 0, gross: [] },
+        notObserved: { count: 0, gross: totalsOf(new MoneyByCurrency()) },
         stale: { count: 0, oldestAsOf: null },
     };
-    const judged = rows.length > CRM_OUTSTANDING_READ_MAX ? null : await judgeInvoices(db, ctx, rows, s.now);
+    const judged = rows.length > CRM_OUTSTANDING_READ_MAX ? null : await judgeInvoices(db, ctx, rows, s);
     if (judged === null) {
         return {
             state: 'UNAVAILABLE',
@@ -510,6 +529,8 @@ async function outstandingOf(db: PrismaTx, ctx: RequestContext, s: MetricScope):
     const outstanding = new MoneyByCurrency();
     const settled = new MoneyByCurrency();
     const notObservedGross = new MoneyByCurrency();
+    let unpaid = 0;
+    let partlyPaid = 0;
     let paid = 0;
     let voided = 0;
     let notObserved = 0;
@@ -531,18 +552,23 @@ async function outstandingOf(db: PrismaTx, ctx: RequestContext, s: MetricScope):
             // outstanding the ones that still owe something.
             const currency = j.readingCurrency ?? j.row.currency;
             if ((j.settledMinor ?? 0) > 0) settled.add(currency, j.settledMinor ?? 0);
-            if (j.standing === 'PAID') paid += 1;
-            else if ((j.unpaidMinor ?? 0) > 0) outstanding.add(currency, j.unpaidMinor ?? 0);
+            if (j.payment === 'PAID') paid += 1;
+            else if (j.payment === 'PARTIAL') partlyPaid += 1;
+            else unpaid += 1;
+            if ((j.unpaidMinor ?? 0) > 0) outstanding.add(currency, j.unpaidMinor ?? 0);
         }
     }
     return {
         ...outstandingStateOf(notObserved, stale),
         issued: judged.length,
-        outstanding: outstanding.totals(),
-        settled: settled.totals(),
+        amounts,
+        outstanding: totalsOf(outstanding),
+        settled: totalsOf(settled),
+        unpaid,
+        partlyPaid,
         paid,
         voided,
-        notObserved: { count: notObserved, gross: notObservedGross.totals() },
+        notObserved: { count: notObserved, gross: totalsOf(notObservedGross) },
         stale: { count: stale, oldestAsOf: oldestStale },
         freshness: { computedAt: s.now, sourceLatestAt: latestReading },
     };
@@ -621,6 +647,9 @@ export interface CrmMetricInvoiceRecord {
     grossMinor: number;
     gross: string;
     standing: CrmInvoiceMetricStanding;
+    /** What its latest reading says of it, a stale one (`standing: STALE`) included. */
+    payment: CrmInvoicePaymentState;
+    /** Null while nothing was read, and always for anybody but finance (the page's `amounts`). */
     unpaidMinor: number | null;
     settledMinor: number | null;
     /** The time the deciding reading states. */
@@ -633,7 +662,7 @@ export type CrmSalesMetricRecordPage =
     | { metricId: CrmSalesMetricId; kind: 'DEALS'; items: CrmMetricDealRecord[]; nextCursor: string | null }
     | { metricId: CrmSalesMetricId; kind: 'TASKS'; items: CrmTaskListItem[]; nextCursor: string | null }
     | { metricId: CrmSalesMetricId; kind: 'ACCEPTANCES'; items: CrmMetricAcceptanceRecord[]; nextCursor: string | null }
-    | { metricId: CrmSalesMetricId; kind: 'INVOICES'; items: CrmMetricInvoiceRecord[]; nextCursor: string | null };
+    | { metricId: CrmSalesMetricId; kind: 'INVOICES'; amounts: CrmInvoiceAmounts; items: CrmMetricInvoiceRecord[]; nextCursor: string | null };
 
 function metricOf(metricId: string): CrmSalesMetricId {
     if (!isCrmSalesMetricId(metricId)) throw notFound('Metric not found.', { reason: 'CRM_METRIC_NOT_FOUND' });
@@ -732,7 +761,7 @@ async function readInvoiceRecords(
         take: page.take,
         ...(page.cursor ? { cursor: { id: page.cursor }, skip: 1 } : {}),
     });
-    const judged = await judgeInvoices(db, ctx, rows, s.now);
+    const judged = await judgeInvoices(db, ctx, rows, s);
     if (judged === null) return null;
     const dealIds = [...new Set(rows.map((r) => r.dealId))];
     const seen = dealIds.length === 0
@@ -752,6 +781,7 @@ async function readInvoiceRecords(
         grossMinor: j.row.grossMinor,
         gross: formatMinorAsDecimal(j.row.grossMinor, j.row.currency),
         standing: j.standing,
+        payment: j.payment,
         unpaidMinor: j.unpaidMinor,
         settledMinor: j.settledMinor,
         readingAsOf: j.readingAsOf,
@@ -809,7 +839,7 @@ export async function listCrmSalesMetricRecords(
             });
         }
         const shown = items.slice(0, take);
-        return { metricId, kind: 'INVOICES', items: shown, nextCursor: items.length > take ? shown[shown.length - 1].intentId : null };
+        return { metricId, kind: 'INVOICES', amounts: amountsOf(s), items: shown, nextCursor: items.length > take ? shown[shown.length - 1].intentId : null };
     });
 }
 
@@ -884,6 +914,12 @@ async function exportTable(db: PrismaTx, ctx: RequestContext, metricId: CrmSales
     }
     const rows = await readInvoiceRecords(db, ctx, s, { take });
     if (rows === null || rows.length > CRM_METRIC_EXPORT_MAX) throw tooLarge();
+    if (!s.finance) {
+        return [
+            ['quote', 'revision_number', 'currency', 'gross', 'standing', 'payment', 'reading_as_of'],
+            ...rows.map((r) => [r.quoteReference, String(r.revisionNumber), r.currency, r.gross, r.standing, r.payment, iso(r.readingAsOf)]),
+        ];
+    }
     return [
         ['quote', 'revision_number', 'currency', 'gross', 'standing', 'unpaid', 'settled', 'reading_as_of'],
         ...rows.map((r) => [

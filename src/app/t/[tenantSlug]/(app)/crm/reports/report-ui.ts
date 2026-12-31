@@ -255,7 +255,7 @@ export function currenciesOf(report: CrmSalesReportRow): string[] {
         m.outstanding_invoices.settled,
         m.outstanding_invoices.notObserved.gross,
     ]) {
-        for (const t of list) all.add(t.currency);
+        for (const t of list ?? []) all.add(t.currency);
     }
     return [...all].sort((a, b) => (a === b ? 0 : a === 'EUR' ? -1 : b === 'EUR' ? 1 : a < b ? -1 : 1));
 }

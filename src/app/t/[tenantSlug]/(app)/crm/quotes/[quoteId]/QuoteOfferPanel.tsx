@@ -4,7 +4,9 @@
  * The current revision of a quote as offered (Inflect Business P06.3c): who
  * it is for and from, its terms, its lines and totals with the tax broken
  * down by rate, whether it needs an approval under the workspace's limits,
- * and its place in the finance queue once the customer accepted it.
+ * and its place in the finance queue once the customer accepted it, with
+ * whether the issued invoice is paid, partly paid or unpaid. How much of it is
+ * paid is finance's to read, and the card says so.
  *
  * Every figure is the server's stored one. A revision whose stored content
  * does not check out says so first: the server refuses every step on it.
@@ -22,6 +24,32 @@ import { useCrmHref, useCrmT } from '../../_shared/use-crm-ui';
 import { QuoteLinesTable } from '../QuoteLinesTable';
 import { ORDER_STATUS_VARIANT, orderPagePath, type OrderStatusValue } from '../../orders/order-ui';
 import { formatQuoteMinor, formatQuoteMoney, type QuoteDetailWire } from '../quote-ui';
+
+const PAYMENT_VARIANT = { UNPAID: 'warning', PARTIAL: 'info', PAID: 'success' } as const;
+
+/** The issued invoice as everybody who sees the quote reads it: its payment state and as of when, never an amount. */
+function InvoicePayment({ invoice }: { invoice: NonNullable<QuoteDetailWire['finance']['invoice']> }) {
+    const t = useCrmT();
+    const { payment, asOf, stale, voided } = invoice;
+    const read = !voided && payment !== 'NOT_OBSERVED' ? payment : null;
+    return (
+        <div className="space-y-tight text-sm" id="crm-quote-invoice">
+            <div className="flex flex-wrap items-center gap-compact">
+                <span className="text-content-muted">{t('crm.quotes.finance.invoice')}</span>
+                {voided || read ? (
+                    <StatusBadge variant={read ? PAYMENT_VARIANT[read] : 'neutral'} size="sm">
+                        {read ? t(`crm.finance.standing.payment.${read}`) : t('crm.reports.standing.VOID')}
+                    </StatusBadge>
+                ) : (
+                    <span className="text-content-default">{t('crm.finance.standing.paymentNotObserved')}</span>
+                )}
+                {read && asOf && <span className="text-content-muted">{t('crm.quotes.finance.invoiceAsOf', { when: formatDateTime(asOf) })}</span>}
+                {read && stale && <span className="text-content-warning">{t('crm.finance.standing.stale')}</span>}
+            </div>
+            {!voided && <p className="text-xs text-content-muted">{t('crm.common.financeSeesAmounts')}</p>}
+        </div>
+    );
+}
 
 export function QuoteOfferPanel({
     detail,
@@ -147,6 +175,7 @@ export function QuoteOfferPanel({
                             </p>
                         )
                     )}
+                    {finance.invoice && <InvoicePayment invoice={finance.invoice} />}
                     <div className="space-y-compact border-t border-border-subtle pt-compact" id="crm-quote-order">
                         <p className="text-sm text-content-muted">{t(`crm.quotes.order.policy.${finance.orderPolicy}`)}</p>
                         {finance.order ? (

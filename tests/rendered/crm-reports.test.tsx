@@ -9,6 +9,9 @@
  *   Filters       a change of period reads the figures again for it, keeps
  *                 it in the URL, and is remembered; opened with no period or
  *                 owner in the URL, the report restores the remembered ones.
+ *   Amounts paid  are finance's: a seller reads how many invoices are paid,
+ *                 partly paid and unpaid, each record's state, and who sees
+ *                 the amounts; finance reads the amounts as before.
  *   Invoices      link to the finance queue only for a finance reviewer.
  */
 import * as React from 'react';
@@ -127,7 +130,7 @@ const eur = (sum: string, count: number) => ({ currency: 'EUR', count, sumMinor:
 
 function report(over: Partial<CrmSalesReportRow['metrics']> = {}, filters: Partial<CrmSalesReportRow['filters']> = {}): CrmSalesReportRow {
     return {
-        dictionaryVersion: 1,
+        dictionaryVersion: 2,
         period: { from: '2026-09-21', to: '2026-12-19', timeZone: 'Europe/Sofia', start: '2026-09-20T21:00:00.000Z', end: '2026-12-19T22:00:00.000Z' },
         filters: { pipelineId: 'p-1', pipelineNamed: false, ownerUserId: null, currency: null, ...filters },
         computedAt: AT,
@@ -160,8 +163,11 @@ function report(over: Partial<CrmSalesReportRow['metrics']> = {}, filters: Parti
                 state: 'UNAVAILABLE',
                 reason: 'BALANCE_NOT_OBSERVED',
                 issued: 1,
+                amounts: 'SHOWN',
                 outstanding: [],
                 settled: [],
+                unpaid: 0,
+                partlyPaid: 0,
                 paid: 0,
                 voided: 0,
                 notObserved: { count: 1, gross: [eur('4800.00', 1)] },
@@ -279,6 +285,7 @@ describe('the drill-down', () => {
                     grossMinor: 480000,
                     gross: '4800.00',
                     standing: 'NOT_OBSERVED',
+                    payment: 'NOT_OBSERVED',
                     unpaidMinor: null,
                     settledMinor: null,
                     readingAsOf: null,
@@ -296,6 +303,71 @@ describe('the drill-down', () => {
         const again = document.getElementById('crm-report-records-table')!;
         expect(within(again).queryByRole('link', { name: /Q-0007/ })).toBeNull();
         expect(within(again).getByText(/Q-0007/)).toBeTruthy();
+    });
+});
+
+describe('what a customer paid', () => {
+    const byPayment = (over: Partial<CrmSalesReportRow['metrics']['outstanding_invoices']> = {}) =>
+        report({
+            outstanding_invoices: {
+                state: 'AVAILABLE', issued: 6, amounts: 'FINANCE_ONLY', outstanding: null, settled: null, unpaid: 1, partlyPaid: 2, paid: 3, voided: 0,
+                notObserved: { count: 0, gross: null }, stale: { count: 0, oldestAsOf: null }, freshness: fresh, ...over,
+            },
+        });
+    const card = () => document.getElementById('crm-report-outstanding_invoices')!;
+
+    it('is counted by state for a seller, with who sees the amounts and no money', () => {
+        renderReport({ initialReport: byPayment() });
+        const states = within(card()).getByLabelText('Issued invoices by payment');
+        for (const [label, count] of [['Paid', '3'], ['Partly paid', '2'], ['Unpaid', '1'], ['Not read yet', '0'], ['Reading out of date', '0'], ['Voided', '0']]) {
+            expect(within(states).getByText(label).parentElement!.textContent).toBe(`${label}${count}`);
+        }
+        expect(document.getElementById('crm-report-outstanding-withheld')!.textContent).toBe('Finance sees the amounts.');
+        expect(card().textContent).not.toMatch(/€|Still owed|Received|Nothing/);
+    });
+
+    it('says why when there is too much to read, and never counts zero of it', () => {
+        renderReport({ initialReport: byPayment({ state: 'UNAVAILABLE', reason: 'TOO_MANY_RECORDS', unpaid: 0, partlyPaid: 0, paid: 0 }) });
+        expect(card().textContent).toContain('too many records');
+        expect(document.getElementById('crm-report-outstanding-by-payment')).toBeNull();
+    });
+
+    it('is each invoice’s state in a seller’s records, a void and an old reading said, with no amount column', () => {
+        const row = (intentId: string, standing: string, payment: string) => ({
+            intentId, quoteNumber: 7, quoteReference: `Q-${intentId}`, revisionNumber: 1, currency: 'EUR', grossMinor: 480000, gross: '4800.00',
+            standing, payment, unpaidMinor: null, settledMinor: null, readingAsOf: AT, dealId: null,
+        });
+        mockSwrStore.set(recordsPath('outstanding_invoices', DEFAULT_QUERY), {
+            kind: 'INVOICES', amounts: 'FINANCE_ONLY', nextCursor: null,
+            items: [row('part', 'OUTSTANDING', 'PARTIAL'), row('none', 'OUTSTANDING', 'UNPAID'), row('all', 'PAID', 'PAID'), row('old', 'STALE', 'PARTIAL'), row('void', 'VOID', 'PAID'), row('unread', 'NOT_OBSERVED', 'NOT_OBSERVED')],
+        });
+        renderReport({ initialMetric: 'outstanding_invoices', initialReport: byPayment() });
+        const table = document.getElementById('crm-report-records-table')!;
+        const said = (reference: string) => {
+            const cells = within(table).getByText(new RegExp(`Q-${reference}\\b`)).closest('tr, li, [role="row"], [data-mobile-card]')!;
+            return cells.textContent!;
+        };
+        expect(said('part')).toContain('Partly paid');
+        expect(said('none')).toContain('Unpaid');
+        expect(said('all')).toContain('Paid');
+        expect(said('old')).toMatch(/Partly paid.*Reading out of date/);
+        expect(said('void')).toContain('Voided');
+        expect(said('void')).not.toContain('Paid');
+        expect(said('unread')).toContain('Not read yet');
+        for (const header of ['Unpaid', 'Received']) expect(within(table).queryByRole('columnheader', { name: header })).toBeNull();
+        expect(document.getElementById('crm-report-records-withheld')!.textContent).toBe('Finance sees the amounts.');
+    });
+
+    it('keeps finance’s amounts and columns', () => {
+        renderReport({
+            reviewsFinance: true,
+            initialMetric: 'outstanding_invoices',
+            initialReport: byPayment({ amounts: 'SHOWN', outstanding: [eur('1800.00', 1)], settled: [eur('3000.00', 1)], notObserved: { count: 0, gross: [] } }),
+        });
+        expect(within(card()).getByText('€1,800')).toBeTruthy();
+        expect(within(card()).getByText('€3,000')).toBeTruthy();
+        expect(document.getElementById('crm-report-outstanding-withheld')).toBeNull();
+        expect(document.getElementById('crm-report-records-withheld')).toBeNull();
     });
 });
 

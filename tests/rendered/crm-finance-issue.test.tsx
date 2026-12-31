@@ -248,8 +248,9 @@ function link(over: Partial<LinkWire> = {}): LinkWire {
 
 const NO_FACT = { factId: null, code: null, occurredAt: null };
 
-function status(over: { dimensions?: Partial<StatusWire['dimensions']>; history?: StatusWire['history'] } = {}): StatusWire {
+function status(over: { amounts?: StatusWire['amounts']; dimensions?: Partial<StatusWire['dimensions']>; history?: StatusWire['history'] } = {}): StatusWire {
     return {
+        amounts: over.amounts ?? 'SHOWN',
         dimensions: {
             issued: 'NOT_ISSUED',
             delivery: { state: 'NOT_RECORDED', ...NO_FACT },
@@ -597,6 +598,21 @@ describe('the invoice’s standing', () => {
         expect(document.getElementById('crm-finance-standing-dispute')!.textContent).toBe('No dispute recorded');
         expect(document.getElementById('crm-finance-balance-correct-o1')).toBeInTheDocument();
         expect(document.getElementById('crm-finance-fact-retract-f1')).toBeInTheDocument();
+    });
+
+    it('shows somebody other than finance the state and who sees the amounts, never a dash for a figure', () => {
+        const finance = standing();
+        const payment = { ...finance.status.dimensions.payment, amountMinor: null, unpaidMinor: null, settledMinor: null };
+        renderSheet({
+            ...finance,
+            status: status({ amounts: 'FINANCE_ONLY', dimensions: { ...finance.status.dimensions, payment }, history: null }),
+            can: NOTHING,
+        });
+        const text = document.getElementById('crm-finance-standing-payment')!.textContent!;
+        expect(text).toContain('Partly paid');
+        expect(text).toContain('Out of date');
+        expect(text).toContain('Finance sees the amounts.');
+        expect(text).not.toMatch(/€|—|unpaid of|record a fresh check/);
     });
 
     it('says no balance was read yet, never a zero, before anything was observed', () => {
