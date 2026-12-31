@@ -48,7 +48,18 @@ type Outcome =
     | { readonly kind: 'DONE'; readonly exportKind: string; readonly rows: number; readonly leftOut: number }
     | { readonly kind: 'FAILED'; readonly message: string };
 
-export function ModuleExportRow({ status, onChanged }: { readonly status: ModuleExportStatus; readonly onChanged: () => void }) {
+function takeLostFocus(line: HTMLParagraphElement | null): void {
+    if (document.activeElement === null || document.activeElement === document.body) line?.focus();
+}
+
+export interface ModuleExportRowProps {
+    readonly status: ModuleExportStatus;
+    /** The owner changed their own access here: with nothing left to show, the row says so. */
+    readonly accessChanged: boolean;
+    readonly onChanged: () => void;
+}
+
+export function ModuleExportRow({ status, accessChanged, onChanged }: ModuleExportRowProps) {
     const t = useTranslations('admin');
     const { tenantSlug } = useTenantContext();
     const [running, setRunning] = useState<{ readonly exportKind: string; readonly rows: number } | null>(null);
@@ -126,6 +137,12 @@ export function ModuleExportRow({ status, onChanged }: { readonly status: Module
                 <p className="text-sm text-content-muted" data-testid={`module-export-closed-${status.module}`}>
                     {t('modules.records.windowClosed')}
                 </p>
+                {accessChanged && !status.ownAccess && (
+                    // The button that had the focus is gone with the access.
+                    <p ref={takeLostFocus} tabIndex={-1} role="status" className="text-sm text-content-muted" data-testid={`module-export-access-gone-${status.module}`}>
+                        {t('modules.records.accessTakenBack')}
+                    </p>
+                )}
                 {status.ownAccess && (
                     <>
                         <p className="text-sm text-content-muted">{t('modules.records.accessKept')}</p>

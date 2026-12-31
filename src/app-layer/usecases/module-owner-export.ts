@@ -118,7 +118,7 @@ export type ModuleExportStatus =
           readonly module: GrantedModuleId;
           readonly open: false;
           readonly reason: ModuleExportRefusal;
-          /** After the window closed: the restricted access the owner still holds and may take back. */
+          /** The restricted access that the owner still holds and may take back. */
           readonly ownAccess?: OwnRestrictedAccess;
       };
 
@@ -236,7 +236,6 @@ export async function readModuleExportStatus(ctx: RequestContext, moduleIdValue:
     await assertExportingPerson(ctx, moduleId);
     const exporter = moduleExporter(moduleId);
     const standing = await standingOf(ctx.tenantId, moduleId, exporter);
-    if (!standing.open && standing.reason !== 'MODULE_EXPORT_WINDOW_CLOSED') return { module: moduleId, open: false, reason: standing.reason };
     const own = exporter?.needs ? await ownRestrictedAccess(ctx) : null;
     const mayGive = ctx.role === 'OWNER' && ctx.appPermissions?.admin?.owner_management === true;
     if (!standing.open) return { module: moduleId, open: false, reason: standing.reason, ...(mayGive && own && own.held.length > 0 && { ownAccess: own }) };

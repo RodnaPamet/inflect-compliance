@@ -93,6 +93,7 @@ import {
     type ModuleOffer,
 } from '@prisma/client';
 import prisma from '@/lib/prisma';
+import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
 import { logger } from '@/lib/observability/logger';
@@ -308,6 +309,17 @@ export function assertOfferSold(offer: ModuleOfferId): void {
     }
 }
 
+function assertPlanChangesOn(): void {
+    if (!MODULE_PLAN_CHANGES_ACTIVE) {
+        throw new ConflictError('Module plan changes are paused. Send the event again later.', {
+            reason: MODULE_PLAN_CHANGES_PAUSED,
+        });
+    }
+}
+
+const notOfferedToEdition = (): ConflictError =>
+    new ConflictError('An audit-edition organization is not offered a module.', { reason: MODULE_NOT_OFFERED_TO_EDITION });
+
 function codeOf(plan: ModuleBillingPlan): string | null {
     return plan.outcome === 'APPLIED' ? null : plan.code;
 }
@@ -319,11 +331,7 @@ function codeOf(plan: ModuleBillingPlan): string | null {
  */
 export async function recordModuleBillingEvent(input: ModuleBillingEventInput): Promise<ModuleBillingEventResult> {
     assertOfferSold(input.offer);
-    if (!MODULE_PLAN_CHANGES_ACTIVE) {
-        throw new ConflictError('Module plan changes are paused. Send the event again later.', {
-            reason: MODULE_PLAN_CHANGES_PAUSED,
-        });
-    }
+    assertPlanChangesOn();
     const org = await readOrganization(input.organizationSlug);
     const fingerprint = moduleBillingEventFingerprint(org.id, input);
 
@@ -332,95 +340,14 @@ export async function recordModuleBillingEvent(input: ModuleBillingEventInput): 
 
     // An end is recorded there too: a card that paid before the edition changed has to be able to stop.
     if (input.kind !== 'ENDED' && (await readTenantEdition({ organizationId: org.id })) === 'AUDIT') {
-        throw new ConflictError('An audit-edition organization is not offered a module.', {
-            reason: MODULE_NOT_OFFERED_TO_EDITION,
-        });
+        throw notOfferedToEdition();
     }
 
-    const offer = input.offer as ModuleOffer;
-    let written: { plan: ModuleBillingPlan; before: SubscriptionRow | null; after: SubscriptionRow | null } | 'DUPLICATE';
+    let written: WrittenEvent | 'DUPLICATE';
     try {
         written = await prisma.$transaction(async (tx) => {
-            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`org-module-subscription:${org.id}`}))`;
-            // A delivery of the same event that committed while this one waited.
-            const raced = await tx.moduleBillingEvent.count({
-                where: { provider: input.provider, providerEventId: input.providerEventId },
-            });
-            if (raced > 0) return 'DUPLICATE' as const;
-
-            const before = await tx.organizationModuleSubscription.findUnique({
-                where: { organizationId_offer: { organizationId: org.id, offer } },
-                select: SUBSCRIPTION_SELECT,
-            });
-            const sharing = MODULE_OFFERS.filter(
-                (o) => o !== input.offer && OFFER_MODULES[o].some((m) => OFFER_MODULES[input.offer].includes(m)),
-            );
-            // The organization's other subscriptions on a shared module, one per offer at most.
-            const others = await tx.organizationModuleSubscription.findMany({
-                where: { organizationId: org.id, offer: { in: sharing as ModuleOffer[] } },
-                select: { offer: true, status: true, paymentHeldSince: true, lastEventAt: true },
-                take: MODULE_OFFERS.length,
-            });
-            const now = new Date();
-            const plan = planModuleBillingEvent(before, input, now, billingContextOf(input.offer, others));
-
-            let after: SubscriptionRow | null = before;
-            if (plan.outcome === 'APPLIED' || plan.outcome === 'IGNORED') {
-                const state = {
-                    status: plan.next.status,
-                    seats: plan.next.seats,
-                    trialEndsAt: plan.next.trialEndsAt,
-                    graceEndsAt: plan.next.graceEndsAt,
-                    endedAt: plan.next.endedAt,
-                    exportUntil: plan.next.exportUntil,
-                    paymentHeldSince: plan.next.paymentHeldSince,
-                    lastEventAt: input.occurredAt,
-                    ...(input.stripeSubscriptionId !== undefined && { stripeSubscriptionId: input.stripeSubscriptionId }),
-                };
-                if (before === null) {
-                    after = await tx.organizationModuleSubscription.create({
-                        data: { organizationId: org.id, offer, provider: input.provider, ...state },
-                        select: SUBSCRIPTION_SELECT,
-                    });
-                } else {
-                    const moved = await tx.organizationModuleSubscription.updateMany({
-                        where: { id: before.id, version: before.version },
-                        data: { ...state, provider: input.provider, version: before.version + 1 },
-                    });
-                    if (moved.count !== 1) {
-                        // The lock makes this unreachable; never write the event over a lost race.
-                        throw new ConflictError('The module subscription changed meanwhile.', {
-                            reason: 'MODULE_SUBSCRIPTION_CHANGED_MEANWHILE',
-                        });
-                    }
-                    after = await tx.organizationModuleSubscription.findUnique({
-                        where: { id: before.id },
-                        select: SUBSCRIPTION_SELECT,
-                    });
-                }
-            }
-
-            await tx.moduleBillingEvent.create({
-                data: {
-                    organizationId: org.id,
-                    provider: input.provider,
-                    providerEventId: input.providerEventId,
-                    offer,
-                    kind: input.kind as ModuleBillingEventKind,
-                    occurredAt: input.occurredAt,
-                    seats: input.seats ?? null,
-                    seatsStated: input.seats !== undefined,
-                    trialDays: input.trialDays ?? null,
-                    graceDays: input.graceDays ?? null,
-                    exitWindowDays: input.exitWindowDays ?? null,
-                    fingerprint,
-                    outcome: plan.outcome,
-                    outcomeCode: codeOf(plan),
-                    subscriptionVersion:
-                        plan.outcome === 'APPLIED' || plan.outcome === 'IGNORED' ? (after?.version ?? null) : null,
-                },
-            });
-            return { plan, before, after };
+            await lockSubscriptions(tx, org.id);
+            return writeBillingEvent(tx, org.id, input, fingerprint);
         });
     } catch (err) {
         // The same provider and id committed by another organization's
@@ -437,6 +364,117 @@ export async function recordModuleBillingEvent(input: ModuleBillingEventInput): 
         });
     }
 
+    await announceBillingEvent(org, input, written);
+    const { plan, after } = written;
+    return {
+        organizationSlug: org.slug,
+        offer: input.offer,
+        kind: input.kind,
+        outcome: plan.outcome,
+        code: codeOf(plan),
+        duplicate: false,
+        subscription: viewOf(after),
+    };
+}
+
+/** An event as it was written: what it did, and the subscription before and after it. */
+interface WrittenEvent {
+    readonly plan: ModuleBillingPlan;
+    readonly before: SubscriptionRow | null;
+    readonly after: SubscriptionRow | null;
+}
+
+/** One at a time for an organization: what is read after it stands still until the transaction ends. */
+async function lockSubscriptions(tx: PrismaTx, organizationId: string): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`org-module-subscription:${organizationId}`}))`;
+}
+
+/** Reads, plans and writes one event, under the organization's lock (`lockSubscriptions`). */
+async function writeBillingEvent(tx: PrismaTx, organizationId: string, input: ModuleBillingEventInput, fingerprint: string): Promise<WrittenEvent | 'DUPLICATE'> {
+    const offer = input.offer as ModuleOffer;
+    // A delivery of the same event that committed while this one waited.
+    const raced = await tx.moduleBillingEvent.count({
+        where: { provider: input.provider, providerEventId: input.providerEventId },
+    });
+    if (raced > 0) return 'DUPLICATE' as const;
+
+    const before = await tx.organizationModuleSubscription.findUnique({
+        where: { organizationId_offer: { organizationId, offer } },
+        select: SUBSCRIPTION_SELECT,
+    });
+    const sharing = MODULE_OFFERS.filter(
+        (o) => o !== input.offer && OFFER_MODULES[o].some((m) => OFFER_MODULES[input.offer].includes(m)),
+    );
+    // The organization's other subscriptions on a shared module, one per offer at most.
+    const others = await tx.organizationModuleSubscription.findMany({
+        where: { organizationId, offer: { in: sharing as ModuleOffer[] } },
+        select: { offer: true, status: true, paymentHeldSince: true, lastEventAt: true },
+        take: MODULE_OFFERS.length,
+    });
+    const now = new Date();
+    const plan = planModuleBillingEvent(before, input, now, billingContextOf(input.offer, others));
+
+    let after: SubscriptionRow | null = before;
+    if (plan.outcome === 'APPLIED' || plan.outcome === 'IGNORED') {
+        const state = {
+            status: plan.next.status,
+            seats: plan.next.seats,
+            trialEndsAt: plan.next.trialEndsAt,
+            graceEndsAt: plan.next.graceEndsAt,
+            endedAt: plan.next.endedAt,
+            exportUntil: plan.next.exportUntil,
+            paymentHeldSince: plan.next.paymentHeldSince,
+            lastEventAt: input.occurredAt,
+            ...(input.stripeSubscriptionId !== undefined && { stripeSubscriptionId: input.stripeSubscriptionId }),
+        };
+        if (before === null) {
+            after = await tx.organizationModuleSubscription.create({
+                data: { organizationId, offer, provider: input.provider, ...state },
+                select: SUBSCRIPTION_SELECT,
+            });
+        } else {
+            const moved = await tx.organizationModuleSubscription.updateMany({
+                where: { id: before.id, version: before.version },
+                data: { ...state, provider: input.provider, version: before.version + 1 },
+            });
+            if (moved.count !== 1) {
+                // The lock makes this unreachable; never write the event over a lost race.
+                throw new ConflictError('The module subscription changed meanwhile.', {
+                    reason: 'MODULE_SUBSCRIPTION_CHANGED_MEANWHILE',
+                });
+            }
+            after = await tx.organizationModuleSubscription.findUnique({
+                where: { id: before.id },
+                select: SUBSCRIPTION_SELECT,
+            });
+        }
+    }
+
+    await tx.moduleBillingEvent.create({
+        data: {
+            organizationId,
+            provider: input.provider,
+            providerEventId: input.providerEventId,
+            offer,
+            kind: input.kind as ModuleBillingEventKind,
+            occurredAt: input.occurredAt,
+            seats: input.seats ?? null,
+            seatsStated: input.seats !== undefined,
+            trialDays: input.trialDays ?? null,
+            graceDays: input.graceDays ?? null,
+            exitWindowDays: input.exitWindowDays ?? null,
+            fingerprint,
+            outcome: plan.outcome,
+            outcomeCode: codeOf(plan),
+            subscriptionVersion:
+                plan.outcome === 'APPLIED' || plan.outcome === 'IGNORED' ? (after?.version ?? null) : null,
+        },
+    });
+    return { plan, before, after };
+}
+
+/** The audit row and the log line of an event that is committed. */
+async function announceBillingEvent(org: { id: string; slug: string }, input: ModuleBillingEventInput, written: WrittenEvent): Promise<void> {
     const { plan, before, after } = written;
     if (plan.outcome === 'APPLIED') {
         try {
@@ -480,15 +518,6 @@ export async function recordModuleBillingEvent(input: ModuleBillingEventInput): 
         outcome: plan.outcome,
         code: codeOf(plan),
     });
-    return {
-        organizationSlug: org.slug,
-        offer: input.offer,
-        kind: input.kind,
-        outcome: plan.outcome,
-        code: codeOf(plan),
-        duplicate: false,
-        subscription: viewOf(after),
-    };
 }
 
 export interface ModuleBillingEventView {
@@ -870,12 +899,17 @@ export interface AppliedCardPayments {
  * first purchase cancelled within seconds, whose newer reading finds nothing and
  * no row to say it on, before the older one is written.
  *
+ * ═══ ALL OF IT OR NOTHING ═══
+ *
+ * A change of plan is an end and a beginning, and what the new one begins with
+ * is read from the old one's row (`debtOf`). So a reading is judged and written
+ * under the organization's lock, in one transaction: no other reading sees the
+ * end without the beginning, and a delivery that fails leaves nothing behind.
+ *
  * ═══ SENT AGAIN ═══
  *
- * The event id is Stripe's own with the offer and the kind, so a delivery that
- * comes again repeats an event already recorded, at another time: the writer
- * refuses the id, and that is the answer. A delivery that failed half way goes
- * on with what it had not recorded.
+ * The event id is Stripe's own with the offer and the kind, so of a delivery
+ * that comes again only what is not recorded yet is written.
  *
  * ═══ WITH NO EVENT OF STRIPE'S BEHIND IT ═══
  *
@@ -891,24 +925,30 @@ export async function applyCardPayments(input: {
     readonly subscriptions: readonly CardSubscription[];
     readonly differencesOnly?: boolean;
 }): Promise<AppliedCardPayments> {
-    const org = await prisma.organization.findUniqueOrThrow({ where: { id: input.organizationId }, select: { slug: true } });
-    const rows = await prisma.organizationModuleSubscription.findMany({
-        where: { organizationId: input.organizationId },
-        select: SUBSCRIPTION_SELECT,
-        take: MODULE_OFFERS.length,
-    });
-    const { events, paidForNothing } = cardPaymentEvents(input.subscriptions, rows as (SubscriptionRow & { offer: ModuleOfferId })[], offerOfPrice, input.readAt);
+    const org = await prisma.organization.findUniqueOrThrow({ where: { id: input.organizationId }, select: { id: true, slug: true } });
+    const edition = await readTenantEdition({ organizationId: org.id });
+    const written: Array<{ readonly input: ModuleBillingEventInput; readonly event: WrittenEvent }> = [];
     const refused = new Map<ModuleOfferId, PaidForNothing>();
-    /** Offers moved by this reading: `rows` no longer says how they stand. */
-    const moved = new Set<ModuleOfferId>();
-    let recorded = 0;
-    for (const [i, e] of events.entries()) {
-        // One after the other: an offer that begins is judged against one that has just ended.
-        const occurredAt = new Date(input.readAt.getTime() + i);
-        let outcome = input.differencesOnly === true && !moved.has(e.offer) ? outcomeWithoutChange(rows, e, occurredAt) : null;
-        if (outcome === null) {
-            try {
-                ({ outcome } = await recordModuleBillingEvent({
+    const { events, paidForNothing, barred } = await prisma.$transaction(async (tx) => {
+        await lockSubscriptions(tx, org.id);
+        const rows = await tx.organizationModuleSubscription.findMany({
+            where: { organizationId: org.id },
+            select: SUBSCRIPTION_SELECT,
+            take: MODULE_OFFERS.length,
+        });
+        const reading = cardPaymentEvents(input.subscriptions, rows as (SubscriptionRow & { offer: ModuleOfferId })[], offerOfPrice, input.readAt);
+        /** Offers moved by this reading: `rows` no longer says how they stand. */
+        const moved = new Set<ModuleOfferId>();
+        for (const [i, e] of reading.events.entries()) {
+            // One after the other: an offer that begins is judged against one that has just ended.
+            const occurredAt = new Date(input.readAt.getTime() + i);
+            let outcome = input.differencesOnly === true && !moved.has(e.offer) ? outcomeWithoutChange(rows, e, occurredAt) : null;
+            if (outcome === null) {
+                // An audit firm is offered no module: what ended is recorded, and nothing begins.
+                if (edition === 'AUDIT' && e.kind !== 'ENDED') return { ...reading, barred: true };
+                assertOfferSold(e.offer);
+                assertPlanChangesOn();
+                const billing: ModuleBillingEventInput = {
                     organizationSlug: org.slug,
                     provider: 'STRIPE',
                     providerEventId: `${input.stripeEventId}:${e.offer}:${e.kind}`,
@@ -919,18 +959,22 @@ export async function applyCardPayments(input: {
                     ...(e.graceDays !== undefined && { graceDays: e.graceDays }),
                     stripeSubscriptionId: e.stripeSubscriptionId,
                     requestId: `stripe:${input.stripeEventId}`,
-                }));
-                recorded++;
-                moved.add(e.offer);
-            } catch (err) {
-                const reason = err instanceof ConflictError ? (err.details as { reason?: string } | undefined)?.reason : undefined;
-                if (reason !== MODULE_BILLING_EVENT_ID_REUSED) throw err;
+                };
+                const event = await writeBillingEvent(tx, org.id, billing, moduleBillingEventFingerprint(org.id, billing));
+                if (event !== 'DUPLICATE') {
+                    written.push({ input: billing, event });
+                    moved.add(e.offer);
+                    outcome = event.plan.outcome;
+                }
+            }
+            if (outcome === 'REFUSED' && e.stripeSubscriptionId !== null) {
+                refused.set(e.offer, { stripeSubscriptionId: e.stripeSubscriptionId, offer: e.offer, why: 'REFUSED' });
             }
         }
-        if (outcome === 'REFUSED' && e.stripeSubscriptionId !== null) {
-            refused.set(e.offer, { stripeSubscriptionId: e.stripeSubscriptionId, offer: e.offer, why: 'REFUSED' });
-        }
-    }
+        return { ...reading, barred: false };
+    });
+    for (const w of written) await announceBillingEvent(org, w.input, w.event);
+    if (barred) throw notOfferedToEdition();
     const begun = events.filter((e) => e.kind === 'ACTIVATED' && !refused.has(e.offer));
     const granted = begun.length === 0 ? [] : await readOrganizationGrantedModules(input.organizationId);
     const ungranted = begun.flatMap((e): PaidForNothing[] =>
@@ -938,7 +982,7 @@ export async function applyCardPayments(input: {
             ? []
             : [{ stripeSubscriptionId: e.stripeSubscriptionId, offer: e.offer, why: 'NOT_GRANTED' }],
     );
-    return { recorded, paidForNothing: [...paidForNothing, ...refused.values(), ...ungranted] };
+    return { recorded: written.length, paidForNothing: [...paidForNothing, ...refused.values(), ...ungranted] };
 }
 
 /**
@@ -966,21 +1010,6 @@ export interface LifecycleSubscriptionRow extends LifecycleSubscriptionFacts {
     readonly organizationSlug: string;
     readonly lastEventAt: Date;
     readonly version: number;
-}
-
-/**
- * The offers of this organization that a card still pays for in Stripe, for the
- * switch to the audit edition: an audit firm has no way to its plans, so they
- * are cancelled before it moves.
- */
-export async function readOffersPaidByCard(organizationId: string): Promise<string[]> {
-    const rows = await prisma.organizationModuleSubscription.findMany({
-        where: { organizationId, stripeSubscriptionId: { not: null } },
-        select: { offer: true },
-        orderBy: { offer: 'asc' },
-        take: MODULE_OFFERS.length,
-    });
-    return rows.map((r) => r.offer);
 }
 
 /**

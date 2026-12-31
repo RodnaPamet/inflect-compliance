@@ -11,7 +11,7 @@
  *
  * A large kind asks for more pages than the read limit lets one person ask for in a
  * minute. So the pages are asked for at a pace that leaves the owner's other pages room
- * (`paceOf`), an answer of 429 is waited out, and the same page is asked for again
+ * (`myTurn`), an answer of 429 is waited out, and the same page is asked for again
  * (Islestone module 8.3a). A lost connection or a release of the application in the
  * middle is waited out as well: a page is a read, so asking twice changes nothing. A
  * module with many kinds is also collected whole, into one file with a record a line
@@ -41,6 +41,15 @@ const WAITS_AFTER_A_500 = 2;
 const PAGES_AT_ONCE = 20;
 const MS_A_PAGE = 700;
 
+/** The turns that are left, below nothing once some are promised ahead, and when that was so. */
+export interface PageTurns {
+    left: number;
+    at: number;
+}
+export const allTurns = (): PageTurns => ({ left: PAGES_AT_ONCE, at: 0 });
+/** One pace for the whole page: two modules exported at once share the one read limit. */
+const TURNS = allTurns();
+
 const pause = (seconds: number) => new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000));
 
 /** How a collection waits, and who hears that nothing answers. */
@@ -50,6 +59,8 @@ export interface HowToCollect {
     readonly unansweredWaits?: readonly number[];
     /** `true` once a page went unanswered and will be asked for again, `false` once one is answered. */
     readonly onUnanswered?: (unanswered: boolean) => void;
+    /** The turns it takes its own from: the whole page's, but in a test. */
+    readonly turns?: PageTurns;
 }
 
 interface Answered {
@@ -72,6 +83,7 @@ async function answerTo(fetchPage: () => Promise<Response>): Promise<Answered | 
 /** The page, once the read limit lets it through and somebody answers; `null` when nobody did in all that time. */
 async function askUntilAnswered(fetchPage: () => Promise<Response>, { wait = pause, unansweredWaits = UNANSWERED_WAITS_S, onUnanswered }: HowToCollect): Promise<Answered | null> {
     let limited = 0;
+    let broken = 0;
     let unanswered = 0;
     for (;;) {
         const got = await answerTo(fetchPage);
@@ -81,8 +93,10 @@ async function askUntilAnswered(fetchPage: () => Promise<Response>, { wait = pau
             await wait(Number.isFinite(asked) && asked > 0 ? Math.min(asked, LONGEST_WAIT_S) : 10);
             continue;
         }
-        const waits = got === null || got.res.status > 500 ? unansweredWaits.length : got.res.status === 500 ? WAITS_AFTER_A_500 : 0;
-        if (unanswered >= Math.min(waits, unansweredWaits.length)) {
+        // Counted by itself: the first answers after a release may be a 502, a 502 and then one 500.
+        if (got?.res.status === 500) broken += 1;
+        const again = got === null || got.res.status > 500 || (got.res.status === 500 && broken <= WAITS_AFTER_A_500);
+        if (!again || unanswered >= unansweredWaits.length) {
             if (unanswered > 0) onUnanswered?.(false);
             return got;
         }
@@ -92,16 +106,12 @@ async function askUntilAnswered(fetchPage: () => Promise<Response>, { wait = pau
     }
 }
 
-/** Waits before a page until it is its turn; one pace for all the kinds of a file. */
-function paceOf({ wait = pause }: HowToCollect): () => Promise<void> {
-    let pages = 0;
-    let last = 0;
-    return async () => {
-        const early = last + MS_A_PAGE - performance.now();
-        if (pages >= PAGES_AT_ONCE && early > 0) await wait(early / 1000);
-        pages += 1;
-        last = performance.now();
-    };
+/** Waits before a page until it is its turn. A turn comes back every `MS_A_PAGE`. */
+async function myTurn({ wait = pause, turns = TURNS }: HowToCollect): Promise<void> {
+    const now = performance.now();
+    turns.left = Math.min(PAGES_AT_ONCE, turns.left + (now - turns.at) / MS_A_PAGE) - 1;
+    turns.at = now;
+    if (turns.left < 0) await wait((-turns.left * MS_A_PAGE) / 1000);
 }
 
 /** The text that is held in memory before it becomes a piece of the file. */
@@ -184,7 +194,6 @@ async function readEveryPage(
     fetchPage: (cursor: string | null) => Promise<Response>,
     onRows: (rows: ModuleExportPageResult['rows'], rowsSoFar: number) => void,
     how: HowToCollect,
-    myTurn: () => Promise<void>,
 ): Promise<{ readonly ok: true; readonly contract: string; readonly exportedAt: string; readonly readUntil: string; readonly rowCount: number } | NoExport> {
     const seen = new Set<string>();
     let cursor: string | null = null;
@@ -192,7 +201,7 @@ async function readEveryPage(
     let rowCount = 0;
     for (let pages = 0; pages < MODULE_EXPORT_MAX_PAGES; pages += 1) {
         const after = cursor;
-        await myTurn();
+        await myTurn(how);
         const answered = await askUntilAnswered(() => fetchPage(after), how);
         if (answered === null) return { ok: false, kind: 'FAILED' };
         const { res, body: page } = answered;
@@ -228,7 +237,6 @@ export async function collectModuleExport(
             onProgress?.(rowsSoFar);
         },
         how,
-        paceOf(how),
     );
     if (!read.ok) return read;
     const { contract, exportedAt, readUntil, rowCount } = read;
@@ -286,7 +294,6 @@ export async function collectWholeModuleExport(
     const withheld = status.withheld.map((w) => w.kind);
     const kinds = status.kinds.filter((kind) => !withheld.includes(kind));
     const text = pieceWriter();
-    const myTurn = paceOf(how);
     let rowCount = 0;
     let first: { readonly contract: string; readonly exportedAt: string } | null = null;
     let readUntil: string | null = null;
@@ -301,7 +308,6 @@ export async function collectWholeModuleExport(
                 onProgress?.(kind, before + rowsSoFar);
             },
             how,
-            myTurn,
         );
         if (!read.ok) return read;
         first ??= read;

@@ -96,18 +96,33 @@ describe('a plan that begins owed', () => {
     const owed = sub('sub_1', 'past_due', [['price_business', 5]]);
 
     it('is begun and then unpaid where nothing stands here for it: a change of plan that the card declined', () => {
+        // With the three seats that were paid for, not the five asked for.
         expect(read([owed], [row('CRM', 'sub_1')]).events).toEqual([
             { offer: 'CRM', kind: 'ENDED', stripeSubscriptionId: null },
-            { offer: 'BUSINESS', kind: 'ACTIVATED', seats: 5, stripeSubscriptionId: 'sub_1' },
+            { offer: 'BUSINESS', kind: 'ACTIVATED', seats: 3, stripeSubscriptionId: 'sub_1' },
             { offer: 'BUSINESS', kind: 'PAYMENT_FAILED', stripeSubscriptionId: 'sub_1' },
         ]);
-        expect(read([owed], [row('BUSINESS', null, { status: 'ENDED' })]).events.map((e) => e.kind)).toEqual(['ACTIVATED', 'PAYMENT_FAILED']);
+    });
+
+    it('has no days where nobody can say since when it is owed: they began under a plan that has ended', () => {
+        const noDays = [
+            { offer: 'BUSINESS', kind: 'ACTIVATED', seats: 5, stripeSubscriptionId: 'sub_1' },
+            { offer: 'BUSINESS', kind: 'PAYMENT_FAILED', graceDays: 0, stripeSubscriptionId: 'sub_1' },
+        ];
+        expect(read([owed], [row('BUSINESS', null, { status: 'ENDED' })]).events).toEqual(noDays);
+        expect(read([owed]).events).toEqual(noDays);
     });
 
     it('is only unpaid where it stands, also after it was ended for that', () => {
         for (const status of ['ACTIVE', 'PAST_DUE', 'ENDED']) {
             expect(read([owed], [row('BUSINESS', 'sub_1', { status, provider: 'LIFECYCLE' })]).events.map((e) => e.kind)).toEqual(['PAYMENT_FAILED']);
         }
+    });
+
+    it('is the same debt under another subscription of the same plan', () => {
+        expect(read([owed], [row('BUSINESS', 'sub_cancelled', { status: 'PAST_DUE', graceEndsAt: inHours(48) })]).events).toEqual([
+            { offer: 'BUSINESS', kind: 'PAYMENT_FAILED', stripeSubscriptionId: 'sub_1' },
+        ]);
     });
 });
 
@@ -128,8 +143,10 @@ describe('a plan changed while a payment is owed', () => {
         expect(after({ status: 'PAST_DUE', graceEndsAt: inHours(48), seats: null })).toEqual({ seats: 500, graceDays: 2 });
         // Ended by the daily job for not being paid.
         expect(after({ status: 'ENDED', provider: 'LIFECYCLE', graceEndsAt: null })).toEqual({ seats: 3, graceDays: 0 });
+        // Stopped by the operator, who gave it no days.
+        expect(after({ status: 'SUSPENDED' })).toEqual({ seats: 3, graceDays: 0 });
         // In good standing until now, the change itself is what was not paid.
-        expect(after({ status: 'ACTIVE' })).toEqual({ seats: 500, graceDays: undefined });
+        expect(after({ status: 'ACTIVE' })).toEqual({ seats: 3, graceDays: undefined });
     });
 
     it('is a plan like any other once it is paid, with the seats bought', () => {
@@ -173,6 +190,15 @@ describe('a payment for nothing', () => {
         expect(read([sub('sub_1', 'canceled', [['price_erp', 3]])], [ended]).events).toEqual([{ offer: 'CRM', kind: 'ENDED', stripeSubscriptionId: null }]);
         // Another subscription, bought since, is no part of it.
         expect(read([sub('sub_2', 'active', [['price_erp', 3]])], [ended]).events.map((e) => [e.offer, e.kind])).toEqual([['CRM', 'ENDED'], ['ERP', 'ACTIVATED']]);
+    });
+
+    it('is not one for a plan that the same subscription pays for beside the one ended by hand', () => {
+        const rows = [row('CRM', 'sub_1', { status: 'ENDED', provider: 'OPERATOR' }), row('ERP', 'sub_1')];
+        expect(read([sub('sub_1', 'active', [['price_erp', 5]])], rows)).toEqual({
+            events: [{ offer: 'ERP', kind: 'ACTIVATED', seats: 5, stripeSubscriptionId: 'sub_1' }],
+            paidForNothing: [],
+        });
+        expect(read([sub('sub_1', 'past_due', [['price_erp', 5]])], rows).events).toEqual([{ offer: 'ERP', kind: 'PAYMENT_FAILED', stripeSubscriptionId: 'sub_1' }]);
     });
 
     it('is one for an offer that is not on sale, and the rest is read all the same', () => {

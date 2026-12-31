@@ -419,6 +419,25 @@ describe('the records that need more access', () => {
         expect(within(screen.getByRole('dialog')).getByRole('checkbox', { name: en.admin.roles.actions.payroll_view })).toBeChecked();
     });
 
+    it('offers it as well where the module itself was taken from the organization, and says so once nothing is left', async () => {
+        const closed = NOT_GRANTED('ERP');
+        setStatuses(NOT_GRANTED('CRM'), { ...closed, ownAccess: { ...OWN, held: ['erp.payroll_view'] } });
+        (globalThis as { fetch?: unknown }).fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ restrictedAccess: [] }) }));
+        const { rerender } = render(<ModuleRecordsSection />);
+        fireEvent.click(screen.getByTestId('module-export-own-access'));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('checkbox', { name: en.admin.roles.actions.payroll_view }));
+        fireEvent.click(within(dialog).getByRole('button', { name: en.admin.members.save }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        // The server's next answer: nothing is held any more, and the button is gone.
+        setStatuses(NOT_GRANTED('CRM'), closed);
+        act(() => (document.activeElement as HTMLElement | null)?.blur());
+        rerender(<ModuleRecordsSection />);
+        expect(screen.queryByTestId('module-export-own-access')).toBeNull();
+        expect(screen.getByTestId('module-export-access-gone-ERP')).toHaveTextContent(records.accessTakenBack);
+        expect(screen.getByTestId('module-export-access-gone-ERP')).toHaveFocus();
+    });
+
     it('with every access held, nothing is withheld, and what was given can be taken back', () => {
         open({ withheld: [], ownAccess: { ...OWN, held: ['erp.payroll_view'] } });
         render(<ModuleRecordsSection />);

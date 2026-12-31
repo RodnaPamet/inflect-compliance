@@ -608,12 +608,18 @@ describe('<Combobox /> height', () => {
         jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
             return this.dataset.comboboxRoom === undefined ? 0 : px;
         });
+    const laidOut = () =>
+        jest.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+            return this.dataset.comboboxRoom === undefined ? 0 : 1;
+        });
 
     it.each([
         ['a long list fits a low window', 120, '120px'],
         ['and is no taller than it needs to be', 250, '250px'],
+        ['where no room is left it is one row to scroll in, and does not cover the page', 0, '36px'],
     ])('%s', async (_, px, height) => {
         const measured = roomOf(px);
+        const width = laidOut();
         try {
             await open(<One options={LONG} />);
             expect(listbox()).toHaveStyle({ height });
@@ -622,6 +628,7 @@ describe('<Combobox /> height', () => {
             expect(strip).toHaveClass('max-h-[min(50vh,250px,calc(var(--radix-popper-available-height,100vh)-3.5rem))]');
         } finally {
             measured.mockRestore();
+            width.mockRestore();
         }
     });
 });

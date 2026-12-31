@@ -115,6 +115,18 @@ function warnOfPaidForNothing(organizationId: string, payments: AppliedCardPayme
     logger.warn('An organization pays Stripe for something it does not get', { component: COMPONENT, organizationId, payments });
 }
 
+/**
+ * The plans Stripe charges the organization's card for now, asked of Stripe
+ * itself: one that gives nothing here (`PaidForNothing`) stands in no row. A
+ * payment for something that is no plan's is named by its subscription.
+ */
+export async function plansChargedByCard(organizationId: string): Promise<string[]> {
+    const account = await prisma.organizationBillingAccount.findUnique({ where: { organizationId }, select: { stripeCustomerId: true } });
+    if (account === null) return [];
+    const { payments, unnamed } = offerPaymentsOf(await cardSubscriptionsOf(account.stripeCustomerId), [], offerOfPrice);
+    return [...[...payments.keys()].sort(), ...unnamed];
+}
+
 // ─── The daily comparison (8.7c) ────────────────────────────────────
 
 export interface CardPayingOrganization {

@@ -10613,9 +10613,10 @@
         "withheldNeeds": "Needs: {access}.",
         "withheldChange": "Change my access",
         "doneExcept": "In one file, without the records that need more access: {count, plural, one {# record} other {# records}}. Check in your browser's downloads that it was saved.",
-        "unanswered": "The server does not answer just now. Leave this page open: it asks again for about five minutes.",
+        "unanswered": "The server does not give the next records just now. Leave this page open: it asks again, for up to five minutes.",
         "diskFull": "Your browser could not keep all the records, most likely because the disk is full, so nothing was saved. Free some space and try again.",
         "accessKept": "You still hold restricted access that these records asked for. Take it back once you no longer need it.",
+        "accessTakenBack": "You hold no restricted access any more.",
         "module": {
           "CRM": "CRM",
           "ERP": "ERP",

@@ -170,7 +170,10 @@ export function VirtualizedComboboxOptions<TMeta>({
         if (!strip) return;
         // Not what is painted: the popover grows into its place.
         const measure = () => {
-            if (strip.offsetHeight > 0) setRoom(Math.min(MAX_VIEWPORT_PX, strip.offsetHeight));
+            // One pixel wide wherever it is laid out: no height is then no room, and one row can still be scrolled.
+            if (strip.offsetWidth > 0 || strip.offsetHeight > 0) {
+                setRoom(Math.min(MAX_VIEWPORT_PX, Math.max(SINGLE_LINE_OPTION_HEIGHT, strip.offsetHeight)));
+            }
         };
         measure();
         if (typeof ResizeObserver === "undefined") return;

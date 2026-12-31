@@ -112,7 +112,7 @@ export interface CardPaymentEvent {
     readonly kind: Extract<ModuleBillingEventKindId, 'ACTIVATED' | 'PAYMENT_FAILED' | 'ENDED'>;
     /** The seats bought, on ACTIVATED alone. */
     readonly seats?: number;
-    /** On PAYMENT_FAILED, for a debt that is older than the offer: the whole days left. Without it the days of every plan. */
+    /** On PAYMENT_FAILED, for a debt that is older than the plan: the whole days left. Without it the days of every plan. */
     readonly graceDays?: number;
     /** What stands behind the offer after it; `null` once nothing does. */
     readonly stripeSubscriptionId: string | null;
@@ -183,18 +183,20 @@ const endedByHand = (row: CardPaidRow): boolean => row.status === 'ENDED' && BY_
 const DAY = 24 * 60 * 60 * 1000;
 
 /**
- * What a Stripe subscription that is owed owed already, under the offer it was
- * changed from: the days of grace left, rounded down so that no number of
- * changes makes them more, and the seats. `null` where it owed nothing.
+ * What a plan that begins owed begins with: a failed payment opens no plan that
+ * more is known of. Paid until this reading, the Stripe subscription has the
+ * days of every plan. Owed already under the offer it was changed from, it has
+ * those that are left, rounded down so that no number of changes makes them
+ * more. Anything else is a debt nobody can date (the plan before it has ended,
+ * or stood under one given by hand): it has no days, and its modules are read
+ * only until it is paid. The seats are never more than were paid for.
  */
-function olderDebt(offer: ModuleOfferId, p: OfferPayment, rows: readonly CardPaidRow[], now: Date): { readonly graceDays: number; readonly seats: number } | null {
-    const debtor = rows.find(
-        (r) => r.offer !== offer && r.stripeSubscriptionId === p.stripeSubscriptionId && (r.status === 'PAST_DUE' || (r.status === 'ENDED' && !endedByHand(r))),
-    );
-    if (debtor === undefined) return null;
-    // Ended for not being paid, all of them are used up.
-    const left = debtor.status === 'PAST_DUE' && debtor.graceEndsAt !== null ? debtor.graceEndsAt.getTime() - now.getTime() : 0;
-    return { graceDays: Math.max(0, Math.floor(left / DAY)), seats: Math.min(p.seats, debtor.seats ?? p.seats) };
+function debtOf(p: OfferPayment, rows: readonly CardPaidRow[], now: Date): { readonly graceDays?: number; readonly seats: number } {
+    const holders = rows.filter((r) => r.stripeSubscriptionId === p.stripeSubscriptionId);
+    const seats = Math.min(p.seats, ...holders.map((r) => r.seats ?? p.seats));
+    if (holders.some((r) => r.status === 'ACTIVE')) return { seats };
+    const until = holders.find((r) => r.status === 'PAST_DUE')?.graceEndsAt?.getTime() ?? 0;
+    return { seats, graceDays: Math.max(0, Math.floor((until - now.getTime()) / DAY)) };
 }
 
 /** What an offer that is paid for, or owed, makes of the organization's row for it. */
@@ -202,15 +204,19 @@ function readingOf(offer: ModuleOfferId, p: OfferPayment, rows: readonly CardPai
     const row = rows.find((r) => r.offer === offer);
     if (!isSoldOffer(offer)) return 'NOT_SOLD';
     const { stripeSubscriptionId, seats } = p;
+    const stands = row !== undefined && GIVEN.includes(row.status);
     const behind = row?.stripeSubscriptionId === stripeSubscriptionId;
-    if (row !== undefined && row.stripeSubscriptionId === null && GIVEN.includes(row.status)) return 'GIVEN_BY_HAND';
-    if ([...(row === undefined ? [] : [row]), ...left].some((r) => r.stripeSubscriptionId === stripeSubscriptionId && endedByHand(r))) return 'ENDED_BY_HAND';
+    if (stands && row.stripeSubscriptionId === null) return 'GIVEN_BY_HAND';
+    // A plan that this subscription pays for already is its own, whatever else it paid for once.
+    const before = stands && behind ? [] : [...(row === undefined ? [] : [row]), ...left];
+    if (before.some((r) => r.stripeSubscriptionId === stripeSubscriptionId && endedByHand(r))) return 'ENDED_BY_HAND';
     const begun: CardPaymentEvent = { offer, kind: 'ACTIVATED', seats, stripeSubscriptionId };
     if (p.paid) return [begun];
     const owed: CardPaymentEvent = { offer, kind: 'PAYMENT_FAILED', stripeSubscriptionId };
-    if (behind) return [owed];
-    const debt = olderDebt(offer, p, rows, now);
-    return debt === null ? [begun, owed] : [{ ...begun, seats: debt.seats }, { ...owed, graceDays: debt.graceDays }];
+    // Where a card stands behind the plan the days are the plan's, also when another of its subscriptions is the one still owed.
+    if (stands || behind) return [owed];
+    const debt = debtOf(p, rows, now);
+    return [{ ...begun, seats: debt.seats }, { ...owed, ...(debt.graceDays !== undefined && { graceDays: debt.graceDays }) }];
 }
 
 /**

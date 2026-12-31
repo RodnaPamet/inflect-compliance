@@ -110,6 +110,17 @@ const logged = () => prisma.moduleBillingEvent.findMany({ where: { organizationI
 const operator = (offer: ModuleOfferId, kind: 'ACTIVATED' | 'SUSPENDED' | 'ENDED' | 'PAYMENT_UNCERTAIN') =>
     recordModuleBillingEvent({ organizationSlug: slug, provider: 'OPERATOR', providerEventId: nextEventId(), offer, kind, occurredAt: new Date(), ...(kind === 'ACTIVATED' && { seats: null }) });
 
+/** What the organization may do with the module now. */
+const access = async (module: 'CRM' | 'ERP') =>
+    commercialTermsOf(await prisma.organizationModuleSubscription.findMany({ where: { organizationId } }), new Date(), 'SAAS', ['CRM', 'ERP']).find((t) => t.module === module)?.access;
+/** CRM with three seats, paid twenty days ago and owed for so many days. */
+async function owedFor(days: number): Promise<void> {
+    for (const [status, ago] of [['active', 20], ['past_due', days]] as const) {
+        const crm: CardSubscription = { id: 'sub_CRM', status, namedOffer: null, items: [{ priceId: PRICES.CRM, quantity: 3 }] };
+        await applyCardPayments({ organizationId, stripeEventId: nextEventId(), readAt: new Date(Date.now() - ago * DAY), subscriptions: [crm] });
+    }
+}
+
 beforeAll(() => {
     Object.assign(process.env, SETTINGS);
 });
@@ -208,12 +219,8 @@ describe('a card that pays', () => {
     });
 
     it('changing the plan while a payment is owed gives no new days of grace, and no more seats', async () => {
-        // Paid twenty days ago and owed for ten: the days are over, and CRM is read only.
-        const crm = (status: string): CardSubscription => ({ id: 'sub_CRM', status, namedOffer: null, items: [{ priceId: PRICES.CRM, quantity: 3 }] });
-        for (const [status, days] of [['active', 20], ['past_due', 10]] as const) {
-            await applyCardPayments({ organizationId, stripeEventId: nextEventId(), readAt: new Date(Date.now() - days * DAY), subscriptions: [crm(status)] });
-        }
-        const access = async (module: 'CRM' | 'ERP') => commercialTermsOf(await prisma.organizationModuleSubscription.findMany({ where: { organizationId } }), new Date(), 'SAAS', ['CRM', 'ERP']).find((t) => t.module === module)?.access;
+        // The days are over, and CRM is read only.
+        await owedFor(10);
         expect(await access('CRM')).toBe('READ_ONLY');
 
         has(pays('CRM', 500, { status: 'past_due', items: [[PRICES.ERP, 500]] }));
@@ -229,6 +236,31 @@ describe('a card that pays', () => {
         await deliver('invoice.payment_succeeded');
         expect(await row('CRM')).toMatchObject({ status: 'ACTIVE', seats: 8 });
         expect(await access('CRM')).toBe('FULL');
+    });
+
+    it('a detour through a plan that the operator gave makes an old debt no younger', async () => {
+        await operator('ERP', 'ACTIVATED');
+        await owedFor(10);
+        // Changed to the plan it was given, which the card pays for nothing, and back.
+        for (const [price, left] of [[PRICES.ERP, 'NONE'], [PRICES.CRM, 'READ_ONLY']] as const) {
+            has(pays('CRM', 500, { status: 'past_due', items: [[price, 500]] }));
+            expect(await deliver('customer.subscription.updated')).toBe(200);
+            expect(await access('CRM')).toBe(left);
+        }
+        expect(await row('CRM')).toMatchObject({ status: 'PAST_DUE', stripeSubscriptionId: 'sub_CRM' });
+        expect(await access('ERP')).toBe('FULL');
+    });
+
+    it('two events of one change that arrive at once give the days that were left, whichever is first', async () => {
+        await owedFor(4);
+        const until = (await row('CRM'))!.graceEndsAt!.getTime();
+        has(pays('CRM', 500, { status: 'past_due', items: [[PRICES.BUSINESS, 500]] }));
+        expect(await Promise.all(['customer.subscription.updated', 'invoice.payment_failed'].map((type) => deliver(type)))).toEqual([200, 200]);
+        const now = await row('BUSINESS');
+        expect(now).toMatchObject({ status: 'PAST_DUE', seats: 3, stripeSubscriptionId: 'sub_CRM' });
+        expect(now!.graceEndsAt!.getTime()).toBeLessThanOrEqual(until);
+        expect(now!.graceEndsAt!.getTime()).toBeGreaterThan(until - DAY - 60_000);
+        expect(await row('CRM')).toMatchObject({ status: 'ENDED' });
     });
 
     it('two checkouts that were both paid give the seats of both, and the end of one leaves the other', async () => {
@@ -277,6 +309,16 @@ describe('what the operator decided', () => {
         has();
         expect(await deliver('customer.subscription.deleted')).toBe(200);
         expect(await row('CRM')).toMatchObject({ status: 'ENDED', stripeSubscriptionId: null });
+    });
+
+    it('where the card changes the plan of an audit organization, the old one ends and the new one does not begin', async () => {
+        has(pays('CRM', 5));
+        await deliver('checkout.session.completed');
+        await prisma.organization.update({ where: { id: organizationId }, data: { productEdition: 'AUDIT' } });
+        has(pays('CRM', 5, { items: [[PRICES.BUSINESS, 5]] }));
+        expect(await deliver('customer.subscription.updated')).toBe(500);
+        expect(await row('CRM')).toMatchObject({ status: 'ENDED' });
+        expect(await row('BUSINESS')).toBeNull();
     });
 
     it('a suspension stays through the month’s next payment, and lifting it keeps the card behind it', async () => {
@@ -383,10 +425,10 @@ describe('events that come late, or half', () => {
         expect((await logged()).map((e) => e.outcome)).toEqual(['APPLIED', 'STALE', 'IGNORED']);
     });
 
-    it('a delivery that failed half way goes on where it stopped', async () => {
+    it('a delivery that comes again writes only what is not recorded yet', async () => {
         has(pays('CRM', 5));
         await deliver('checkout.session.completed');
-        // The first half of what `id` has to say: CRM ended. The other half was not written.
+        // Half of what `id` has to say is recorded already: CRM ended.
         const id = nextEventId();
         await recordModuleBillingEvent({ organizationSlug: slug, provider: 'STRIPE', providerEventId: `${id}:CRM:ENDED`, offer: 'CRM', kind: 'ENDED', occurredAt: new Date(), stripeSubscriptionId: null });
         has(pays('CRM', 5, { items: [[PRICES.BUSINESS, 5]] }));

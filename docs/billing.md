@@ -525,7 +525,7 @@ customer exists.
   | Stripe's status | Here |
   | --- | --- |
   | `active`, `trialing` | ACTIVE, with the seats bought |
-  | `past_due`, `unpaid`, `paused`, one this build does not know | PAST_DUE: full use for 7 days from the first failure, then reading only. The seats stay as they were until it is paid. Where nothing stood here for it (a change of plan that the card declined) it begins with the seats asked for. The 7 days belong to the debt: an owner who owes already and then changes the plan has what is left of them, in whole days, and no more seats than before |
+  | `past_due`, `unpaid`, `paused`, one this build does not know | PAST_DUE: full use for 7 days from the first failure, then reading only. The seats stay as they were until it is paid, also through a change of plan. The 7 days belong to the debt. A change of plan that the card declines begins the new one with all of them; an owner who owed already has what is left, in whole days; and where the plan before it has ended, or a debt was never seen begin, there are none, and its modules are read only until it is paid |
   | `incomplete` | nothing yet: the first payment is open |
   | gone, `canceled`, `incomplete_expired` | ENDED, with 30 days to export |
 
@@ -551,7 +551,8 @@ customer exists.
   the portal offers every customer the same plans), or `REFUSED` (a payment of a
   shared module is held). Settle it here or refund it in Stripe.
 * **The audit edition.** An organization cannot move to it while a card pays for a
-  module: cancel the plan in Stripe first.
+  module: cancel the plan in Stripe first. Stripe itself is asked, so a payment
+  that gives nothing here counts too, and without its answer nobody moves.
 * **A disputed payment.** No event about a dispute at the bank is listened for, so
   a customer who disputes a payment keeps the module until the subscription is
   cancelled in Stripe. Stripe writes to the account about each dispute: settle it
@@ -565,8 +566,7 @@ customer exists.
   (`GET /api/admin/organizations/:slug/module-subscriptions`).
 * **Answers.** `503` when Stripe could not be read, `500` for any other failure,
   a pause of plan changes (`MODULE_PLAN_CHANGES_ACTIVE`) included. Nothing is
-  written then, or only its first half, and Stripe sends the event again for up
-  to three days.
+  written then, and Stripe sends the event again for up to three days.
 
 * **Once a day** the lifecycle job (`module-subscription-lifecycle`, 07:35 UTC)
   reads every such customer from Stripe and records what is different, which is

@@ -101,19 +101,34 @@ describe('what a machine writes beside a record is no figure', () => {
         const given: WhatWasRead = { results: [{ args: {}, data: { items } }], texts: [] };
         expect(notReadIn(`Made on 17 October 2026: ${id(3)}, run 3f2504e0-4389-41d3-9a0c-0305e82c3301.`, given)).toEqual([]);
         expect(notReadIn('Made on 27 October 2026.', given)).toEqual(['27 October 2026']);
+        // Its day said alone, or with others beside one month.
+        const none = { ...given, results: [{ args: {}, data: { items: items.slice(0, 4) } }] };
+        expect(notReadIn('Made on the 17th, на 18-ти, October 17, 19 and 20, 17, 18 и 20 октомври.', none)).toEqual([]);
+        expect(notReadIn('Made on the 28th, October 17, 19 and 27.', none)).toEqual(['28th', '27']);
     });
 
     it('an estimate is no share: 5 does not stand for 500, and 0.42 does for 42', () => {
         const given: WhatWasRead = { results: [{ args: {}, data: { items: [{ estimate: 5, done: 0.42, all: 1 }] } }], texts: [] };
         expect(notReadIn('It costs 500 euro.', given)).toEqual(['500']);
-        expect(notReadIn('42% is done, and 100% of the other.', given)).toEqual([]);
+        expect(notReadIn('42% is done, 42 процента, and 100% of the other.', given)).toEqual([]);
+        expect(notReadIn('It costs 100 euro and takes 42 days.', given)).toEqual(['100', '42']);
+        expect(notReadIn('It costs 1250 euro.', { results: [{ args: {}, data: { estimate: 12.5 } }], texts: [] })).toEqual(['1250']);
     });
 
     it('a figure written against its unit is looked for, and a time of day is not', () => {
         const nothing: WhatWasRead = { results: ['nothing'], texts: [] };
         expect(notReadIn('Остават 77ч и 1250лв, or 77h.', nothing)).toEqual(['77', '1250']);
+        expect(notReadIn('It took 77days, 78mins, 79дни, 81лева, 82bgn, 83kg and 24-85h.', nothing)).toEqual(['77', '78', '79', '81', '82', '83', '24', '85']);
         expect(notReadIn('Срещата е в 14 ч., към 15 часа или в 16ч, at 11 am or 2pm, a 3D model.', nothing)).toEqual([]);
-        expect(notReadIn('Остават 14 часа.', nothing)).toEqual(['14']);
+        expect(notReadIn('At 11 AM, 12 PM, 11\u202fa.m., 11:30 am, from 11 to 12 pm, в 14.30 ч., от 14 до 16 ч., между 14.30 и 17 часа.', nothing)).toEqual([]);
+        expect(notReadIn('Остават 14 часа. От 14 души 12 са тук.', nothing)).toEqual(['14', '12']);
+    });
+
+    it('thousands written short are looked for as thousands', () => {
+        const given: WhatWasRead = { results: [{ args: {}, data: { value: 77_400, other: 1249.5 } }], texts: [] };
+        expect(notReadIn('It is 77k, €77.4k and 1.2k; a 4k screen.', given)).toEqual([]);
+        expect(notReadIn('It is 78k, or €77.6k.', given)).toEqual(['78k', '77.6k']);
+        expect(notReadIn('It is 50k.', { results: [], texts: ['a deal of €50k'] })).toEqual([]);
     });
 });
 
@@ -127,6 +142,8 @@ describe('a text says a thing in one way and the answer in another', () => {
         ['within 48h, up to 500MB', 'Within 48 hours, up to 500 MB.'],
         ['up to 500 MB', 'Up to 500MB.'],
         ['Fixed in v2.14, a deal of €50k', 'It is fixed in version 2.14, for €50,000.'],
+        ['It took 2h45m', '2 hours and 45 minutes.'],
+        ['Отнема 1ч45мин, 1d2h30m', '1 час и 45 минути, 1 day, 2 hours and 30 minutes.'],
         // Days.
         ['Доставка до 17.05.', 'Доставката е до 17 май.'],
         ['от 17.05 до 24.05.2026 г.', 'От 17 до 24 май 2026 г.'],
@@ -173,7 +190,7 @@ describe('a text says a thing in one way and the answer in another', () => {
     it('a long text that was written to be slow is read as fast as any other', () => {
         const long = (piece: string) => piece.repeat(Math.ceil(100_000 / piece.length));
         const began = performance.now();
-        for (const piece of ['a_', '1,', '15 ', '15, ', 'сто ', '1.1.', '1-', '9:0', 'june ', '_', '1 to ', 'v1']) nowhere(`${long(piece)}7`, 'Within 48 hours.');
+        for (const piece of ['1h', '1d2h', '7th ', '12 pm ', 'от 14 до ', '1k', '7-', 'a_', '1,', '15 ', '15, ', 'сто ', '1.1.', '1-', '9:0', 'june ', '_', '1 to ', 'v1']) nowhere(`${long(piece)}7`, 'Within 48 hours.');
         expect(performance.now() - began).toBeLessThan(10_000);
     });
 });

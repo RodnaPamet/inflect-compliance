@@ -24,7 +24,7 @@ import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
 import { logger } from '@/lib/observability/logger';
 import { coerceEdition, type ProductEdition } from '@/lib/edition/edition';
 import { readOrganizationLiveGrants, readTenantModulePolicy } from '@/lib/server/module-grants.server';
-import { readOffersPaidByCard } from './module-subscriptions';
+import { plansChargedByCard } from './module-card-payments';
 
 /** The refusal code for moving an organization to the audit edition with something still to clear. */
 export const EDITION_SWITCH_NOT_CLEAR = 'EDITION_SWITCH_NOT_CLEAR' as const;
@@ -47,7 +47,7 @@ async function assertClearForAuditEdition(organizationId: string): Promise<void>
     const [policy, modules, paidByCard, workspaces] = await Promise.all([
         readTenantModulePolicy({ organizationId }),
         readOrganizationLiveGrants(organizationId),
-        readOffersPaidByCard(organizationId),
+        plansChargedByCard(organizationId),
         prisma.tenant.findMany({
             where: {
                 organizationId,

@@ -4,6 +4,7 @@
  */
 import {
     MODULE_EXPORT_MAX_PAGES,
+    allTurns,
     collectModuleExport,
     moduleExportFileName,
     type ModuleExportCollection,
@@ -28,7 +29,7 @@ const answer = (body: unknown, status = 200) =>
 /** Waits nothing and says how long it was asked to. */
 function noWait() {
     const waited: number[] = [];
-    return { waited, wait: async (seconds: number) => void waited.push(seconds) };
+    return { waited, wait: async (seconds: number) => void waited.push(seconds), turns: allTurns() };
 }
 
 /** The rows of the file as somebody who opens it reads them. */
@@ -158,13 +159,37 @@ describe('collectModuleExport', () => {
         expect(broken.waited).toEqual([5, 15]);
     });
 
-    it('asks for the pages of a long export at a pace that leaves the owner’s other pages room', async () => {
+    it('counts the application’s own errors by themselves: a release may end in one', async () => {
         const how = noWait();
-        let n = 0;
-        await collectModuleExport('CRM', 'accounts', async () => answer(page([n], ++n < 60 ? `c${n}` : null)), undefined, how);
-        // The clock does not move here, so each page past the first twenty waits almost its whole turn: under 90 a minute.
-        expect(how.waited).toHaveLength(40);
-        expect(Math.min(...how.waited)).toBeGreaterThan(0.6);
+        const answers = [answer(null, 502), answer(null, 502), answer(null, 500), answer(page([1], null))];
+        expect(await collectModuleExport('CRM', 'accounts', async () => answers.shift()!, undefined, how)).toMatchObject({ ok: true });
+        expect(how.waited).toEqual([5, 15, 30]);
+    });
+
+    it('asks for the pages of all exports at one pace, which leaves the owner’s other pages room', async () => {
+        jest.useFakeTimers();
+        try {
+            const turns = allTurns();
+            const asked: number[] = [];
+            const began = Date.now();
+            const exportOf = (module: string) => {
+                let n = 0;
+                return collectModuleExport(module as 'CRM', 'accounts', async () => {
+                    asked.push(Date.now() - began);
+                    return answer(page([n], ++n < 100 ? `c${n}` : null, { module }));
+                }, undefined, { turns });
+            };
+            const both = Promise.all([exportOf('CRM'), exportOf('ERP')]);
+            await jest.advanceTimersByTimeAsync(180 * 700);
+            expect(await both).toMatchObject([{ ok: true, file: { rowCount: 100 } }, { ok: true, file: { rowCount: 100 } }]);
+            // Twenty at once and then one each 700 ms, however many exports ask.
+            expect(asked).toHaveLength(200);
+            const most = Math.max(...asked.map((from) => asked.filter((at) => at >= from && at < from + 60_000).length));
+            expect(most).toBeLessThanOrEqual(20 + 86);
+            expect(Math.max(...asked)).toBeGreaterThan(179 * 700);
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     it('says when the last page was read beside the first', async () => {
