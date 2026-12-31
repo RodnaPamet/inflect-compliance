@@ -2,7 +2,7 @@
  * Epic 68 — Combobox virtualization rollout tests.
  *
  * Coverage:
- *   - threshold (visible options > 50 → virtualized; ≤ 50 → cmdk path)
+ *   - threshold (visible options > 50 → virtualized; ≤ 50 → every row is drawn)
  *   - DOM-count contract (500 options render < 30 nodes)
  *   - keyboard navigation (ArrowDown/Up/Enter/Home/End) under virtualization
  *   - selection state visible on the active option
@@ -56,7 +56,7 @@ describe("Combobox — virtualization threshold", () => {
         expect(COMBOBOX_VIRTUALIZE_THRESHOLD).toBe(50);
     });
 
-    it("50 options: cmdk path renders, NOT virtualized", async () => {
+    it("50 options: every row is drawn, NOT virtualized", async () => {
         const user = userEvent.setup();
         render(<Harness count={50} />);
         await user.click(screen.getByRole("combobox"));
@@ -64,7 +64,6 @@ describe("Combobox — virtualization threshold", () => {
         expect(
             document.querySelector("[data-virtualized-combobox]"),
         ).toBeNull();
-        // cmdk renders all 50 items as `[cmdk-item]` (or role=option).
         const items = document.querySelectorAll('[role="option"]');
         expect(items.length).toBe(50);
     });
@@ -209,7 +208,7 @@ describe("Combobox — virtualized hover behaviour", () => {
         const fifth = document.querySelector(
             "[data-virtualized-option-index='4']",
         ) as HTMLElement;
-        fireEvent.mouseEnter(fifth);
+        await user.hover(fifth);
         expect(listbox.getAttribute("aria-activedescendant")).toBe(
             "combobox-virt-4",
         );
@@ -293,12 +292,11 @@ describe("Combobox — windowing holds at 1000 options", () => {
 describe("Combobox — virtualized vs non-virtualized parity", () => {
     /**
      * Compare the FIRST option's rendered markup at the threshold
-     * boundary (50 = cmdk path; 51 = virtualized path). Both branches
+     * boundary (50 = every row drawn; 51 = virtualized path). Both branches
      * must produce visually consistent rows: same flex structure, same
      * key padding/text classes, same label content. We don't compare
-     * the FULL markup verbatim because the role attribute legitimately
-     * differs (cmdk uses `[cmdk-item]` with `role="option"`; the
-     * virtualized branch uses a div with `role="option"`). Instead we
+     * the FULL markup verbatim because a virtualized row also says its
+     * place (`aria-posinset`) and stands in a positioned box. Instead we
      * compare the consumer-facing visual contract: text content + a
      * stable subset of class fragments + the `role`.
      */
@@ -310,8 +308,7 @@ describe("Combobox — virtualized vs non-virtualized parity", () => {
         const first50 = opts50[0] as HTMLElement;
         const expected = {
             text: first50.textContent?.trim() ?? "",
-            // cmdk path's Option div uses the same classes as the
-            // virtualized div for these visual fragments.
+            // Both draw the same row, so these classes are the same.
             cursorPointer: first50.className.includes("cursor-pointer"),
             flexItemsCenter:
                 first50.className.includes("flex") &&
