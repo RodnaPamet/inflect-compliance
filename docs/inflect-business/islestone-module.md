@@ -7491,7 +7491,7 @@ As built (9.2g, a copy to test the security of; decision 874), 2026-12-31:
 As built (9.2h, a request asks the database less), 2026-12-31:
 
 - **What the launch load ran into.** With 200 people in 50 workspaces the one server process spent its time on the
-  number of questions to the database, about 120 for each turn of a person, not on pages or on slow statements.
+  number of questions to the database, about 110 for each turn of a person, not on pages or on slow statements.
 - **Who is asking** (`src/lib/tenant-context.ts`, `src/lib/server/gate-facts.server.ts`). The seven facts the gates
   need beside the membership (module roles, grants, opt-outs, subscriptions, sign-in rule, edition) come in one
   statement and travel with the request's context. The gates decide as before, on the same facts; a caller without
@@ -7514,6 +7514,10 @@ As built (9.2h, a request asks the database less), 2026-12-31:
   once for each status, and the first steps fetch no page before anybody opens it.
 - **People arrive over five minutes in the load test,** not one: a sign-in checks the password twice on purpose,
   close to half a second of a processor (`scripts/pm-perf/launch.mjs`).
+- **The launch load holds** with it, also with the app held to production's 1.5 processors and 2 GB: 95 of 100
+  pages within 0.6 seconds, lists and changes within 0.3. A turn of a person is about 56 questions to the
+  database. The figures, and what happens when 200 people sign in within one minute, are in
+  `docs/sizing.md`.
 - **Tests.** `tests/integration/pm-work-item-rows.test.ts` compares the second statement with the relations; `tests/integration/gate-facts.test.ts` holds the one statement to what the tables say,
   `tests/unit/shared-read.test.ts` the sharing, and `tests/integration/pm-reads-together.test.ts` compares every
   read alone and together for an owner, a viewer, a guest and a private project.

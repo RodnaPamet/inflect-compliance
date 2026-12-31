@@ -135,7 +135,7 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     { name: 'list: workspace, waiting on a firm', methods: ['WorkItemRepository.list'], indexes: ['WorkItem_tenantId_waitingOnFirmId_stateCategory_dueDate_idx'], maxBuffers: 200, maxBuffers100k: 550 },
     // 6.3b: the "Delegate" filter naming an agent, and its options, which read an entry for each item handed over.
     // Measured at 10k: 216, 94 and, below, 341. The 100k budgets are estimates.
-    { name: "list: workspace, an agent's items", methods: ['WorkItemRepository.list'], indexes: ['WorkItem_delegated'], maxBuffers: 450, maxBuffers100k: 550 },
+    { name: "list: workspace, an agent's items", methods: ['WorkItemRepository.list'], indexes: ['WorkItem_delegated', 'DelegateSession_live_item'], maxBuffers: 450, maxBuffers100k: 550 },
     { name: 'list: the agents in use', methods: ['WorkItemRepository.delegateIdsInUse'], indexes: ['WorkItem_delegated'], maxBuffers: 200, maxBuffers100k: 2000 },
     // 6.3b: the waiting sessions, the oldest question first, then their items' rows by id.
     { name: 'my work: an agent asks you', methods: ['WorkItemRepository.listByQuestion', 'WorkItemRepository._rowsInOrder'], indexes: ['DelegateSession_awaiting', 'WorkItem_pkey|WorkItem_id_tenantId_key|WorkItem_id_projectId_tenantId_key|WorkItem_tenantId_id_covering|WorkItem_search_live_ids'], maxBuffers: 700, maxBuffers100k: 4500 },
@@ -404,19 +404,21 @@ export const PM_PLAN_CHECKED_QUERIES: readonly PlanCheckedQuery[] = [
     },
     // ── Files (A31b): Islestone's entries of the same names (4.4a, 4.4b), its budgets unchanged ──
     {
-        // What a list shows beside a page's rows, in one statement after the page (load, H8): labels, values, repeat, review,
-        // the agent's live session and the files (the paperclip, its owner decision 517), each item by item in its own index.
-        name: "list: what stands beside a page's rows",
+        // The list's paperclip (its owner decision 517): the first page of a project's list with the count of its items' own
+        // live files, item by item on the item's attachment index; never a `_count` in the list's own read. It comes in the
+        // one statement that brings what stands beside a page's rows (load, H8): labels, values, repeat, review, the agent's
+        // live session. The other lists are measured with files closed, as they were when the count was a read of its own.
+        // The repeat has its index too (`WorkItemRecurrence_sourceWorkItemId_tenantId_key`), but the seed holds no repeats.
+        name: "list: the page's paperclip counts",
         methods: ['WorkItemBesideRepository.of'],
         indexes: [
+            'Attachment_tenantId_workItemId_createdAt_idx',
             'WorkItemLabel_tenantId_workItemId_idx|WorkItemLabel_pkey',
             'CustomFieldValue_tenantId_workItemId_idx',
-            'WorkItemRecurrence_sourceWorkItemId_tenantId_key',
             'WorkItemReviewRound_workItemId_idx',
-            'Attachment_tenantId_workItemId_createdAt_idx',
         ],
-        maxBuffers: 3000,
-        maxBuffers100k: 3000,
+        maxBuffers: 600,
+        maxBuffers100k: 900,
     },
     {
         // A Jira import again (A39d): what each item an earlier import wrote holds already, a hundred items a read.

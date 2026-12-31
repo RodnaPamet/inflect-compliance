@@ -15,7 +15,7 @@ import { Prisma } from '@prisma/client';
 
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
-import { LIVE_DELEGATE_STATUSES, type LiveDelegateStatus } from '@/lib/pm/delegate/types';
+import type { LiveDelegateStatus } from '@/lib/pm/delegate/types';
 import { isPmFilesOpen } from '@/lib/pm/files/config';
 import { ITEM_VALUES_TAKE, type CustomFieldValueRow } from './CustomFieldRepository';
 import { FirmRepository } from './FirmRepository';
@@ -69,6 +69,8 @@ export class WorkItemBesideRepository {
         if (rows.length === 0) return [];
         const t = ctx.tenantId;
         const ids = rows.map((r) => r.id);
+        // The live statuses stand here word for word as in "DelegateSession_live_item", which holds one row an item: given as
+        // values they would read every session the item ever had.
         const found = await db.$queryRaw<BesideRow[]>`
             SELECT i."id", p."keyPrefix",
                    (SELECT r."id" FROM "pm"."WorkItemRecurrence" r WHERE r."tenantId" = ${t} AND r."sourceWorkItemId" = i."id") AS "repeatId",
@@ -85,7 +87,7 @@ export class WorkItemBesideRepository {
                    g."rounds",
                    CASE WHEN i."delegated"
                         THEN (SELECT s."status"::text FROM "pm"."DelegateSession" s
-                               WHERE s."tenantId" = ${t} AND s."workItemId" = i."id" AND s."status"::text = ANY(${[...LIVE_DELEGATE_STATUSES]}::text[])
+                               WHERE s."tenantId" = ${t} AND s."workItemId" = i."id" AND s."status" IN ('PENDING', 'ACTIVE', 'AWAITING_INPUT')
                                LIMIT 1) END AS "agentStatus",
                    CASE WHEN ${isPmFilesOpen()}
                         THEN (SELECT count(*)::int FROM "pm"."Attachment" a
