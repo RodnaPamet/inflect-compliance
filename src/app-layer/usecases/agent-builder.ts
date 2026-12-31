@@ -62,6 +62,7 @@ import { moduleOfSkill } from '@/lib/modules/agent-skills';
 import { BUILDER_VERSION_DEFAULTS } from '@/lib/modules/agent-template-types';
 import { agentTemplateFor, agentTemplatesFor } from '@/lib/modules/agent-templates';
 import type { GrantedModuleId } from '@/lib/modules/gate';
+import { escapeLike } from '@/lib/search/like';
 import type { AgentDataAccessScope, AgentProfileVersionStatus, AgentRiskTier, AgentStatus } from '@prisma/client';
 
 import type { RequestContext } from '../types';
@@ -474,7 +475,7 @@ export async function buildAgent(ctx: RequestContext, input: unknown) {
                 tenantId: ctx.tenantId,
                 deletedAt: null,
                 status: { not: 'RETIRED' },
-                name: { equals: registration.name, mode: 'insensitive' },
+                name: { equals: escapeLike(registration.name), mode: 'insensitive' },
             },
             select: { id: true },
         });

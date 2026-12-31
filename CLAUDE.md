@@ -7923,7 +7923,7 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   and assets for `erp_accounting.view`; a holder of one gets its groups alone.
   Employees, pay, the bank and payments are never searched, no figure is ever in
   the answer, and a customer's or supplier's name finds their orders, because
-  neither has a page. Prisma sends a text to LIKE as it is: escape it (`literal`).
+  neither has a page. Prisma sends a text to LIKE as it is: escape it (`escapeLike`).
 - **Commercial rights are an organization's, per offer, and grant nothing**
   (P12.1a, `prisma/schema/modules.prisma` `OrganizationModuleSubscription` /
   `ModuleBillingEvent`, `src/lib/billing/module-plans.ts`,

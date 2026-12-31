@@ -71,12 +71,12 @@ describe('the roster is reachable by name, not only by position', () => {
 
         // In the `where`, so Postgres does the narrowing over the WHOLE
         // roster. Filtering the returned page instead would be the bug.
-        expect(fn).toMatch(/email: \{ contains: q, mode: 'insensitive' as const \}/);
-        expect(fn).toMatch(/displayName: \{ contains: q, mode: 'insensitive' as const \}/);
+        expect(fn).toMatch(/email: \{ contains: escapeLike\(q\), mode: 'insensitive' as const \}/);
+        expect(fn).toMatch(/displayName: \{ contains: escapeLike\(q\), mode: 'insensitive' as const \}/);
         // The id an operator copies out of the provider's own console — the
         // only precise handle when two connections carry one human under one
         // email.
-        expect(fn).toMatch(/externalUserId: \{ contains: q, mode: 'insensitive' as const \}/);
+        expect(fn).toMatch(/externalUserId: \{ contains: escapeLike\(q\), mode: 'insensitive' as const \}/);
     });
 
     it('the usecase keeps the tenant scope beside the search, never instead of it', () => {

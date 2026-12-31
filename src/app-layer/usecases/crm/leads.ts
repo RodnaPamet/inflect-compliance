@@ -27,6 +27,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, internal, notFound } from '@/lib/errors/types';
 import { companyIdentifierValue, jurisdictionCode, nameKey } from '@/lib/crm/normalize';
 import { scoreNames } from '@/lib/identity/reconcile/similarity';
+import { escapeLike } from '@/lib/search/like';
 import {
     assertCrm,
     assertMayEditRecord,
@@ -752,7 +753,7 @@ export async function suggestCrmLeadMatches(
             const candidates = await db.crmAccount.findMany({
                 where: {
                     tenantId: ctx.tenantId,
-                    AND: [visibleRecordWhere(ctx), { OR: companyTokens.map((t) => ({ nameKey: { contains: t } })) }],
+                    AND: [visibleRecordWhere(ctx), { OR: companyTokens.map((t) => ({ nameKey: { contains: escapeLike(t) } })) }],
                 },
                 select: { id: true, name: true },
                 orderBy: { id: 'asc' },
@@ -789,7 +790,7 @@ export async function suggestCrmLeadMatches(
             const candidates = await db.crmPerson.findMany({
                 where: {
                     tenantId: ctx.tenantId,
-                    AND: [visiblePersonWhere(ctx), { OR: personTokens.map((t) => ({ nameKey: { contains: t } })) }],
+                    AND: [visiblePersonWhere(ctx), { OR: personTokens.map((t) => ({ nameKey: { contains: escapeLike(t) } })) }],
                 },
                 select: { id: true, fullName: true },
                 orderBy: { id: 'asc' },

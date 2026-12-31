@@ -12,6 +12,7 @@
 import { Prisma, AgentStatus, AgentDataAccessScope, AgentRiskTier } from '@prisma/client';
 import type { AgentProvenance, AgentReversibility } from '@prisma/client';
 import { PrismaTx } from '@/lib/db-context';
+import { escapeLike } from '@/lib/search/like';
 import { RequestContext } from '../types';
 import { parseEnumListFilter } from '../domain/list-filter';
 
@@ -200,7 +201,7 @@ export class RegisteredAgentRepository {
         if (filters.q) {
             // A term of its own rather than a second `OR`: the tier filter
             // above already owns `where.OR`, and the two must intersect.
-            where.name = { contains: filters.q, mode: 'insensitive' };
+            where.name = { contains: escapeLike(filters.q), mode: 'insensitive' };
         }
         return where;
     }
