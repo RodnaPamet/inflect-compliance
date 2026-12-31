@@ -177,11 +177,11 @@ function PopoverRoot({
             {/* Vaul's Drawer wraps Radix Dialog under the hood, which
                 requires a Title + Description for screen readers.
                 Popover contents are diverse (filter menus, date pickers,
-                action lists) so we ship a visually-hidden default pair
-                — content-specific titles still win via Drawer.Title
-                inside the `content` slot. */}
+                action lists) so we ship a visually-hidden pair: named by
+                `contentLabel` where the caller gives it, as the desktop
+                popover is, and "Menu" where not. */}
             <VisuallyHidden.Root>
-              <Drawer.Title>{t("menu")}</Drawer.Title>
+              <Drawer.Title>{contentLabel ?? t("menu")}</Drawer.Title>
               <Drawer.Description>{t("popoverContentDesc")}</Drawer.Description>
             </VisuallyHidden.Root>
             <div className="z-20 flex w-full shrink-0 items-center justify-center rounded-t-[10px] bg-inherit">
