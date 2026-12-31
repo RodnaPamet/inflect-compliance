@@ -30,7 +30,10 @@ import {
     CALENDAR_VENDOR_OPERATIONS,
 } from '@/app-layer/integrations/providers/calendar/vendor-observation';
 import { WORKSPACE_HEADER_TALLY_MESSAGE } from '@/lib/agentic/managed-agents/workspace-header';
+import { KNOWLEDGE_RERANK_POOL } from '@/app-layer/services/knowledge-search-revision';
 import { MANAGED_AGENTS_ENDPOINT_NAMES } from '@/lib/agentic/tool-runner/client';
+import { TEI_DEADLINE_MS } from '@/lib/ai/embeddings/tei-provider';
+import { MAX_CHUNK_CHARS } from '@/lib/knowledge/paragraph-chunker';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const read = (rel: string) => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
@@ -169,7 +172,7 @@ describe('the scripts it runs', () => {
         expect(reads.filter((l) => !/^\s*[a-z]+="\$\(docker logs /.test(l))).toEqual([]);
     });
 
-    it('docker exec runs only the read-only queries, the bcrypt probe, the tei-embed timing curl, two printenv reads and the pooler’s version', () => {
+    it('docker exec runs only the read-only queries, the bcrypt probe, the timing checks’ curl, two printenv reads and the pooler’s version', () => {
         const execs = remote.filter((l) => /\bdocker\s+exec\b/.test(l));
         const psql = execs.filter((l) => l.includes('need postgres'));
         // access-review-dates, automation-rules, migrate-role and
@@ -191,7 +194,7 @@ describe('the scripts it runs', () => {
         // +audit-domain (Infleqt Audit 5a): `node -e` reducing nine named
         // settings to shapes; it reads no other variable and runs no query.
         expect(execs.filter((l) => l.includes('need app'))).toHaveLength(3);
-        // tei-embed-timing: the timed request and the token count.
+        // The two timing checks share these: the timed request and the token count.
         const tei = execs.filter((l) => /docker exec -i "\$(1|id)" curl /.test(l));
         expect(tei).toHaveLength(2);
         // migrate-role: one named variable each, into a variable, never stdout.
@@ -210,7 +213,7 @@ describe('the scripts it runs', () => {
         expect(execs).toHaveLength(psql.length + app.length + tei.length + printenv.length + version.length);
     });
 
-    describe('tei-embed-timing', () => {
+    describe('tei-embed-timing and tei-rerank-timing', () => {
         const fn = (name: string) => {
             const lines = read('deploy/vm-check/remote.sh').split('\n');
             const start = lines.findIndex((l) => l.startsWith(`${name}() {`));
@@ -229,18 +232,21 @@ describe('the scripts it runs', () => {
         });
 
         it('no answer reaches stdout: the timed request discards it, the token count only counts it', () => {
-            const timed = teiExecs.filter((l) => l.includes('/v1/embeddings'));
+            const timed = teiExecs.filter((l) => l.includes('"$TEI_URL/$2"'));
             expect(timed).toHaveLength(1);
             expect(timed[0]).toContain("curl -sS -o /dev/null -w '%{http_code} %{time_total}\\n'");
             const counted = teiExecs.filter((l) => l.includes('/tokenize'));
             expect(counted).toHaveLength(1);
-            expect(counted[0]).toMatch(/^\s*tokens="\$\(tei_body tokenize \| docker exec .*\| grep -o '"id":' \| wc -l \|\| true\)"$/);
+            expect(counted[0]).toMatch(/^\s*tei_body "\$2" 1 "\$\{3:-0\}" \| docker exec .*\| grep -o '"id":' \| wc -l \|\| true$/);
+            // The route is always one of the two the seam itself calls.
+            const routes = remote.flatMap((l) => [...l.matchAll(/\btei_time "\$id" (\S+)/g)].map((m) => m[1]));
+            expect([...new Set(routes)].sort()).toEqual(['rerank', 'v1/embeddings']);
         });
 
         it('sends only text generated from a fixed word list, never anything read from the stack', () => {
             const body = fn('tei_body');
             // awk with no input file: everything it prints is built in BEGIN.
-            expect(body).toMatch(/awk -v kind="\$1" -v n="\$\{2:-0\}" -v words="\$TEI_PASSAGE_WORDS" -v model="\$TEI_MODEL" '/);
+            expect(body).toMatch(/awk -v kind="\$1" -v n="\$\{2:-0\}" -v chars="\$\{3:-0\}" -v words="\$TEI_PASSAGE_WORDS" -v model="\$TEI_MODEL" '/);
             expect(body).not.toMatch(/\$\(|getline|ENVIRON|docker|psql|\bcat\b|\bhead\b/);
         });
 
@@ -249,9 +255,13 @@ describe('the scripts it runs', () => {
             expect(remote).toContain('TEI_BATCH_SIZES="8 16 32 64"');
             expect(remote).toContain('TEI_BATCH_REPS=3');
             expect(remote).toContain('TEI_BUDGET_S=480');
+            expect(remote).toContain('RERANK_RUNS=10');
+            expect(remote).toContain('RERANK_TABLE_RUNS=3');
             const timing = fn('tei_timing');
-            expect(timing.split('\n').filter((l) => /&\s*$|\bxargs\b|\bparallel\b|\bwait\b/.test(l))).toEqual([]);
+            const reranking = fn('rerank_timing');
+            expect(`${timing}\n${reranking}`.split('\n').filter((l) => /&\s*$|\bxargs\b|\bparallel\b|\bwait\b/.test(l))).toEqual([]);
             expect((timing.match(/-ge "\$TEI_BUDGET_S"/g) ?? []).length).toBe(2);
+            expect((reranking.match(/-ge "\$TEI_BUDGET_S"/g) ?? []).length).toBe(1);
             // The worst case — every request cut at the timeout just inside the
             // budget — still ends well inside the job's time limit.
             expect((480 + 60 + 2 * 60 + 60) / 60).toBeLessThan(job['timeout-minutes'] ?? 0);
@@ -675,7 +685,13 @@ exec)
         printf 'usage_usec 90000000\\nnr_periods 900\\nnr_throttled 300\\nthrottled_usec 4000000\\n' > "$FAKE_CG/cpu.stat"
     fi
     if [ "$n" = "\${FAKE_TIMEOUT_AT:-none}" ]; then printf '000 60.001\\n'; exit 28; fi
-    awk -v n="$n" 'BEGIN { printf "200 %.6f\\n", (n == 0 ? 0.0123 : n * 0.3) }'
+    if [ "$n" = 0 ]; then
+        q="$(( $(cat "$FAKE_ROOT/queries" 2>/dev/null || echo 0) + 1 ))"; echo "$q" > "$FAKE_ROOT/queries"
+        # The warm-up is the first query, so counted call k is query k + 1.
+        if [ "$q" -gt "\${FAKE_QUERY_FAILS_AFTER:-999}" ]; then printf '503 0.001\\n'; exit 0; fi
+        if [ "$q" -gt "\${FAKE_QUERY_SLOW_AFTER:-999}" ]; then printf '200 0.250100\\n'; exit 0; fi
+    fi
+    awk -v n="$n" -v s="\${FAKE_QUERY_S:-0.0123}" 'BEGIN { printf "200 %.6f\\n", (n == 0 ? s : n * 0.3) }'
     ;;
 *) echo "fake docker: $1" >&2; exit 2 ;;
 esac
@@ -730,6 +746,27 @@ esac
         expect(rows).toContain('| Tokens in one synthetic passage | 600 (the model reads 512; --auto-truncate cuts the rest) |');
     });
 
+    // D-L4-10: the limit is on the p95 of the 20 counted calls.
+    const queryVerdict = (stdout: string) => stdout.split('\n').filter((l) => l.startsWith('- Query p95'));
+
+    it('judges the query’s p95 against the 250 ms limit, and the limit itself is within it', () => {
+        expect(queryVerdict(ok.stdout)).toEqual(['- Query p95: within 250 ms (12.3 ms of 20 calls)']);
+        expect(queryVerdict(run({ FAKE_QUERY_S: '0.25' }).stdout)).toEqual(['- Query p95: within 250 ms (250.0 ms of 20 calls)']);
+        // One slow call in 20 is above the p95; two are not.
+        expect(queryVerdict(run({ FAKE_QUERY_SLOW_AFTER: '20' }).stdout)).toEqual(['- Query p95: within 250 ms (12.3 ms of 20 calls)']);
+        expect(queryVerdict(run({ FAKE_QUERY_SLOW_AFTER: '19' }).stdout)).toEqual(['- Query p95: over 250 ms (250.1 ms of 20 calls)']);
+    });
+
+    it('never says a query is within the limit when the calls were not all answered', () => {
+        // The warm-up answers, then nothing does: no figure at all.
+        expect(queryVerdict(run({ FAKE_QUERY_FAILS_AFTER: '1' }).stdout)).toEqual([
+            '- Query p95: not judged against 250 ms (0 of 20 calls answered, HTTP 503)',
+        ]);
+        expect(queryVerdict(run({ FAKE_QUERY_FAILS_AFTER: '6' }).stdout)).toEqual([
+            '- Query p95: not judged against 250 ms (5 of 20 calls answered, HTTP 503)',
+        ]);
+    });
+
     it('reads the cgroup before and after: memory.peak and CPU throttling', () => {
         const rows = ok.stdout.split('\n');
         expect(rows).toContain('| memory.peak (MiB) | 1717 | 1812 |');
@@ -782,6 +819,140 @@ esac
         expect(r.status).toBe(1);
         expect(r.bodies).toBe('');
         expect(r.stderr).toContain('not healthy: no load sent');
+    });
+});
+
+/**
+ * tei-rerank-timing RUN, against the same kind of fake `docker`. The fake
+ * answers a pool of passages cut at 1,200 characters in FAKE_TEXT_S seconds and
+ * a pool of whole ones in FAKE_TABLE_S.
+ */
+describe('tei-rerank-timing, run against a fake docker', () => {
+    const SENTINEL = 'SENTINEL_FROM_THE_SERVICE';
+    const FAKE_DOCKER = `#!/usr/bin/env bash
+echo "$*" >> "$FAKE_ROOT/calls"
+case "$1" in
+ps) echo "$FAKE_ID" ;;
+inspect) case "$3" in *Health*) echo "\${FAKE_HEALTH:-healthy}" ;; *) echo 2026-12-17T10:00:00.123456Z ;; esac ;;
+exec)
+    body="$(cat)"; printf '%s\\n' "$body" >> "$FAKE_ROOT/bodies"
+    if [[ "\${*: -1}" == */tokenize ]]; then
+        printf '[['; for i in $(seq 1 "$(( \${#body} / 10 ))"); do printf '{"id":%d,"text":"${SENTINEL}"},' "$i"; done; printf ']]'; exit 0
+    fi
+    [[ " $* " == *" -o /dev/null "* ]] || printf '[{"index":0,"score":0.9,"text":"${SENTINEL}"}]'
+    n="$(grep -o 'synthetic passage' <<< "$body" | wc -l)"
+    if [ "$n" != 50 ]; then printf '200 0.500000\\n'; exit 0; fi
+    kind=text; [ "\${#body}" -lt 100000 ] || kind=table
+    q="$(( $(cat "$FAKE_ROOT/$kind" 2>/dev/null || echo 0) + 1 ))"; echo "$q" > "$FAKE_ROOT/$kind"
+    if [ "$kind" = table ]; then
+        if [ -n "\${FAKE_TABLE_CUT:-}" ]; then printf '000 60.001\\n'; exit 28; fi
+        printf '200 %s\\n' "\${FAKE_TABLE_S:-11.5}"; exit 0
+    fi
+    if [ "$q" -gt "\${FAKE_TEXT_FAILS_AFTER:-999}" ]; then printf '503 0.001\\n'; exit 0; fi
+    if [ "$q" -gt "\${FAKE_TEXT_SLOW_AFTER:-999}" ]; then printf '200 %s\\n' "\${FAKE_TEXT_SLOW_S:-6.01}"; exit 0; fi
+    printf '200 %s\\n' "\${FAKE_TEXT_S:-5.25}"
+    ;;
+*) echo "fake docker: $1" >&2; exit 2 ;;
+esac
+`;
+
+    function run(env: Record<string, string> = {}) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-check-rerank-'));
+        const bin = path.join(root, 'bin');
+        fs.mkdirSync(bin);
+        fs.writeFileSync(path.join(bin, 'docker'), FAKE_DOCKER, { mode: 0o755 });
+        const id = 'e'.repeat(64);
+        const cg = path.join(root, 'cgroup', 'system.slice', `docker-${id}.scope`);
+        fs.mkdirSync(cg, { recursive: true });
+        fs.writeFileSync(path.join(cg, 'memory.max'), '2147483648\n');
+        fs.writeFileSync(path.join(cg, 'memory.peak'), '1677721600\n');
+        const p = spawnSync('bash', [path.join(REPO_ROOT, 'deploy/vm-check/remote.sh'), 'tei-rerank-timing'], {
+            env: { NODE_ENV: 'test', PATH: `${bin}:/usr/bin:/bin`, FAKE_ROOT: root, FAKE_ID: id, CGROUP_ROOT: path.join(root, 'cgroup'), ...env },
+            encoding: 'utf8',
+        });
+        const readOr = (f: string) => (fs.existsSync(path.join(root, f)) ? fs.readFileSync(path.join(root, f), 'utf8') : '');
+        const result = { status: p.status, stdout: p.stdout, stderr: p.stderr, calls: readOr('calls'), bodies: readOr('bodies') };
+        fs.rmSync(root, { recursive: true, force: true });
+        return result;
+    }
+    const verdicts = (stdout: string) => stdout.split('\n').filter((l) => l.startsWith('- '));
+
+    const ok = run();
+
+    it('times the pool the search really re-orders, against the seam’s own deadline', () => {
+        const remote = read('deploy/vm-check/remote.sh');
+        const constant = (name: string) => Number(new RegExp(`^${name}=(\\d+)$`, 'm').exec(remote)?.[1]);
+        expect(constant('RERANK_POOL')).toBe(KNOWLEDGE_RERANK_POOL);
+        expect(constant('RERANK_TEXT_CHARS')).toBe(MAX_CHUNK_CHARS);
+        expect(constant('TEI_DEADLINE_S') * 1000).toBe(TEI_DEADLINE_MS);
+    });
+
+    it('prints both lengths’ figures, and judges the p50 against 6 s and the slowest against 15 s', () => {
+        expect(ok.status).toBe(0);
+        const rows = ok.stdout.split('\n');
+        expect(rows).toContain('| Text | 10 | 5.25 | 5.25 | 5.25 | 5.25 |');
+        expect(rows).toContain('| Table | 3 | 11.50 | 11.50 | 11.50 | 11.50 |');
+        expect(rows).toContain('| tei-rerank memory limit (MiB) | 2048 |');
+        expect(rows).toContain('| memory.peak (MiB) | 1600 | 1600 |');
+        expect(verdicts(ok.stdout)).toEqual([
+            '- Pool p50: within 6 s (5.25 s of 10 runs)',
+            '- Text passages: within 15 s (slowest 5.25 s of 10 runs)',
+            '- Table passages: within 15 s (slowest 11.50 s of 3 runs)',
+        ]);
+    });
+
+    it('the limit is on the p50: four slow runs of ten are within it, six are over', () => {
+        expect(verdicts(run({ FAKE_TEXT_S: '6.00' }).stdout)[0]).toBe('- Pool p50: within 6 s (6.00 s of 10 runs)');
+        expect(verdicts(run({ FAKE_TEXT_SLOW_AFTER: '6', FAKE_TEXT_SLOW_S: '9.5' }).stdout).slice(0, 2)).toEqual([
+            '- Pool p50: within 6 s (5.25 s of 10 runs)',
+            '- Text passages: within 15 s (slowest 9.50 s of 10 runs)',
+        ]);
+        expect(verdicts(run({ FAKE_TEXT_SLOW_AFTER: '4' }).stdout)[0]).toBe('- Pool p50: over 6 s (6.01 s of 10 runs)');
+    });
+
+    it('a slowest run past 15 s is over the deadline, whichever length it is', () => {
+        expect(verdicts(run({ FAKE_TEXT_SLOW_AFTER: '9', FAKE_TEXT_SLOW_S: '15.2' }).stdout)[1]).toBe(
+            '- Text passages: over 15 s (slowest 15.20 s of 10 runs)',
+        );
+        expect(verdicts(run({ FAKE_TABLE_S: '18.75' }).stdout)[2]).toBe('- Table passages: over 15 s (slowest 18.75 s of 3 runs)');
+        expect(verdicts(run({ FAKE_TABLE_CUT: '1' }).stdout)[2]).toBe('- Table passages: over 15 s (no answer within 60 s)');
+    });
+
+    it('never says the pool is within its limit when the runs were not all answered', () => {
+        const r = run({ FAKE_TEXT_FAILS_AFTER: '4' });
+        expect(r.status).toBe(0);
+        expect(verdicts(r.stdout)).toEqual([
+            '- Pool p50: not judged against 6 s (4 of 10 runs answered, HTTP 503)',
+            '- Text passages: over 15 s (HTTP 503)',
+            '- Table passages: not measured (the text ones stopped early)',
+        ]);
+    });
+
+    it('sends the seam’s request with synthetic text only, one at a time, and prints no answer', () => {
+        const bodies = ok.bodies.trim().split('\n').map((b) => JSON.parse(b) as { query?: string; texts?: string[]; inputs?: string });
+        // Two token counts, the warm-up of 10, then 10 pools of text and 3 of tables.
+        expect(bodies.filter((b) => b.texts === undefined)).toHaveLength(2);
+        const pools = bodies.filter((b) => b.texts !== undefined);
+        expect(pools.map((b) => b.texts?.length)).toEqual([10, ...Array(13).fill(50)]);
+        expect(Object.keys(pools[0]).sort()).toEqual(['query', 'raw_scores', 'return_text', 'texts', 'truncate']);
+        const longest = pools.map((b) => Math.max(...(b.texts ?? []).map((t) => t.length)));
+        expect(longest.slice(0, 11)).toEqual(Array(11).fill(1200));
+        expect(longest.slice(11).filter((l) => l < 3000)).toEqual([]);
+        const texts = bodies.flatMap((b) => [...(b.texts ?? []), b.query ?? '', b.inputs ?? '']);
+        expect(texts.filter((t) => !/^[a-z0-9 .]*$/.test(t))).toEqual([]);
+        const calls = ok.calls.split('\n').filter(Boolean);
+        expect(calls.filter((l) => !/^(ps|inspect|exec) /.test(l))).toEqual([]);
+        expect(calls.filter((l) => l.startsWith('exec ') && !/ curl .*--max-time 60 .*--data-binary @- http:\/\/127\.0\.0\.1:8080\/(rerank|tokenize)$/.test(l))).toEqual([]);
+        expect(calls.filter((l) => l.startsWith('ps '))).toEqual(['ps --no-trunc -qf label=com.docker.compose.service=tei-rerank']);
+        expect(ok.stdout).not.toContain(SENTINEL);
+        expect(ok.stdout).not.toContain('score');
+    });
+
+    it('sends nothing to a container that is not healthy', () => {
+        const r = run({ FAKE_HEALTH: 'unhealthy' });
+        expect(r.status).toBe(1);
+        expect(r.bodies).toBe('');
+        expect(r.stderr).toContain('tei-rerank is unhealthy, not healthy: no load sent');
     });
 });
 

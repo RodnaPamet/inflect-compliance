@@ -1,0 +1,12 @@
+{
+    "extends": "../../tsconfig.json",
+    "compilerOptions": {
+        "baseUrl": "../..",
+        "paths": {
+            "@/env": ["./tests/mocks/env.ts"],
+            "@/lib/audit-datasets/quiet-hours": ["./scripts/mobile-audit/no-quiet-hours.ts"],
+            "@/*": ["./src/*"],
+            "@inflect/ui/*": ["./packages/ui/src/*"]
+        }
+    }
+}

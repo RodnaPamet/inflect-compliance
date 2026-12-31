@@ -2,7 +2,7 @@
  * Pure evaluators for vendor monitoring — no DB, no network, no ctx.
  * Exhaustively unit-testable; the usecase + providers call these.
  */
-import type { BreachSignal, TlsFetchOutcome, TlsSignal } from './types';
+import type { BreachSignal, TlsFetchOutcome, TlsRefusalReason, TlsSignal } from './types';
 
 /** Security headers we grade a public site on, in weight order. */
 export const GRADED_SECURITY_HEADERS = [
@@ -130,6 +130,8 @@ export interface TlsObservation {
     /** Always written: what this run's fetch came to, and when. */
     tlsFetchOutcome: TlsFetchOutcome;
     tlsFetchOutcomeAt: Date;
+    /** Always written beside a REFUSED outcome's cause, and null for every other one. */
+    tlsRefusalReason: TlsRefusalReason | null;
 }
 
 /**
@@ -150,6 +152,7 @@ export function planTlsObservation(previousGrade: string | null, signal: TlsSign
             gradeChanged: signal.grade !== previousGrade,
             tlsFetchOutcome: 'GRADED',
             tlsFetchOutcomeAt: at,
+            tlsRefusalReason: null,
         };
     }
     return {
@@ -158,6 +161,9 @@ export function planTlsObservation(previousGrade: string | null, signal: TlsSign
         gradeChanged: false,
         tlsFetchOutcome: signal.outcome === 'GRADED' ? 'UNREACHABLE' : signal.outcome,
         tlsFetchOutcomeAt: at,
+        // Only a refusal has a reason: one left beside another outcome would
+        // read as the site's opt-out on a check that never met one.
+        tlsRefusalReason: signal.outcome === 'REFUSED' ? (signal.refusalReason ?? null) : null,
     };
 }
 

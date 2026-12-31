@@ -5,8 +5,9 @@
 # Runs ON the VM, as root, from `vm.sh`, which the dispatch-only `VM check`
 # workflow runs (.github/workflows/vm-check.yml). Read-only: it changes nothing
 # on the VM, and its database queries run in read-only transactions.
-# tei-embed-timing sends tei-embed a bounded, serial, synthetic load to time it;
-# that changes no state, and it starts, stops and recreates nothing.
+# tei-embed-timing and tei-rerank-timing send tei-embed and tei-rerank a bounded,
+# serial, synthetic load to time them; that changes no state, and they start,
+# stop and recreate nothing.
 # file-store starts one container of its own, removed when it ends, which writes
 # and removes objects under one prefix of the files bucket.
 #
@@ -28,9 +29,14 @@
 #                        one: what AUTOMATION_WEB_EVENTS_ENABLED would wake
 #   tei-embed-timing     tei-embed's latency and memory under a small, serial,
 #                        synthetic load (Retriever Phase 0.5): a query's
-#                        p50/p95, passage batches of 8/16/32/64 against the
-#                        seam's 15 s deadline, the cgroup's memory and CPU
-#                        throttling before and after
+#                        p50/p95 against its 250 ms limit (D-L4-10), passage
+#                        batches of 8/16/32/64 against the seam's 15 s
+#                        deadline, the cgroup's memory and CPU throttling
+#                        before and after
+#   tei-rerank-timing    tei-rerank's latency and memory the same way: a search's
+#                        pool of 50 passages, its p50 against the 6 s limit
+#                        (D-L4-10) and its slowest run against the seam's 15 s
+#                        deadline, for passages of text and for long tables
 #   migrate-role         the database role `prisma migrate deploy` runs as in
 #                        the app container, whether it is a superuser, and
 #                        whether the vector extension is available and
@@ -219,34 +225,52 @@ TEI_DEADLINE_S=15
 TEI_TIMEOUT_S=60
 TEI_BUDGET_S=480
 TEI_QUERY_CALLS=20
+# D-L4-10 (owner, 2026-12-29): the p95 of turning one question into numbers.
+# It is what this check judges, not a deadline: no search is refused by it.
+TEI_QUERY_LIMIT_MS=250
 TEI_BATCH_SIZES="8 16 32 64"
 TEI_BATCH_REPS=3
 TEI_PASSAGE_WORDS=600
 
 # One request body. kind: query (one 20-token query), passages (n passages of
 # 600 words, more than the model's 512 tokens, so --auto-truncate makes each
-# exactly 512) or tokenize (one passage, for the token count).
+# exactly 512), tokenize (one passage, for the token count), rerank (that query
+# and n passages, the shape of the seam's /rerank call) or rerank-tokenize.
+# chars cuts each passage; 0 leaves it whole. Only the embedder's texts carry
+# its "query: " and "passage: " prefixes.
 tei_body() {
-    awk -v kind="$1" -v n="${2:-0}" -v words="$TEI_PASSAGE_WORDS" -v model="$TEI_MODEL" '
+    awk -v kind="$1" -v n="${2:-0}" -v chars="${3:-0}" -v words="$TEI_PASSAGE_WORDS" -v model="$TEI_MODEL" '
         function passage(p,    s, i) {
-            s = "passage: synthetic passage " p "."
+            s = (kind ~ /^rerank/ ? "" : "passage: ") "synthetic passage " p "."
             for (i = 1; i <= words; i++) s = s " " v[1 + (i * 7 + p * 13) % k]
-            return s
+            return (chars + 0 ? substr(s, 1, chars) : s)
         }
         BEGIN {
             k = split("access account annual approval asset audit backup boundary change control data deadline device employee encryption evidence incident inventory key log monitoring notice owner password policy privilege process record recovery register review risk role schedule security service supplier system test training", v, " ")
-            if (kind == "tokenize") { printf "{\"inputs\":\"%s\"}", passage(1); exit }
+            question = "which supplier must notify the controller of a personal data breach within seventy two hours"
+            if (kind ~ /tokenize$/) { printf "{\"inputs\":\"%s\"}", passage(1); exit }
+            if (kind == "rerank") {
+                printf "{\"query\":\"%s\",\"texts\":[", question
+                for (p = 1; p <= n; p++) printf "%s\"%s\"", (p == 1 ? "" : ","), passage(p)
+                printf "],\"raw_scores\":false,\"return_text\":false,\"truncate\":true}"
+                exit
+            }
             printf "{\"model\":\"%s\",\"input\":[", model
-            if (kind == "query") printf "\"query: which supplier must notify the controller of a personal data breach within seventy two hours\""
+            if (kind == "query") printf "\"query: %s\"", question
             else for (p = 1; p <= n; p++) printf "%s\"%s\"", (p == 1 ? "" : ","), passage(p)
             printf "]}"
         }'
 }
 
-# One timed request to /v1/embeddings, the seam's route: prints
+# One timed request to the seam's route ($2: v1/embeddings or rerank): prints
 # "<http code> <seconds>". A request cut at the timeout prints code 000.
-tei_time() {
-    tei_body "$2" "${3:-0}" | docker exec -i "$1" curl -sS -o /dev/null -w '%{http_code} %{time_total}\n' --max-time "$TEI_TIMEOUT_S" -H 'content-type: application/json' --data-binary @- "$TEI_URL/v1/embeddings" 2>/dev/null || true
+tei_time() { # $1 = container, $2 = route, $3.. = tei_body's arguments
+    tei_body "$3" "${4:-0}" "${5:-0}" | docker exec -i "$1" curl -sS -o /dev/null -w '%{http_code} %{time_total}\n' --max-time "$TEI_TIMEOUT_S" -H 'content-type: application/json' --data-binary @- "$TEI_URL/$2" 2>/dev/null || true
+}
+
+# How many tokens the served model's tokenizer makes of one synthetic passage.
+tei_tokens() { # $1 = container, $2.. = tei_body's arguments
+    tei_body "$2" 1 "${3:-0}" | docker exec -i "$1" curl -sS --max-time "$TEI_TIMEOUT_S" -H 'content-type: application/json' --data-binary @- "$TEI_URL/tokenize" 2>/dev/null | grep -o '"id":' | wc -l || true
 }
 
 # min, median, p95 (nearest rank) and max of the seconds on stdin, times scale.
@@ -275,22 +299,36 @@ tei_snapshot() {
     echo "$(cg_read "$1/memory.current") $(cg_read "$1/memory.peak") $(cg_field "$1/memory.stat" anon) $(cg_field "$1/memory.stat" file) $(cg_field "$1/memory.events" oom_kill) $(cg_field "$1/cpu.stat" usage_usec) $(cg_field "$1/cpu.stat" nr_periods) $(cg_field "$1/cpu.stat" nr_throttled) $(cg_field "$1/cpu.stat" throttled_usec)"
 }
 
-tei_timing() {
-    local id health cg c started tokens start code secs i n r times ok why skip slowest
-    local b_cur b_peak b_anon b_file b_oom b_use b_per b_thr b_thu
-    local a_cur a_peak a_anon a_file a_oom a_use a_per a_thr a_thu
-    id="$(docker ps --no-trunc -qf "label=com.docker.compose.service=tei-embed" | head -n 1)"
-    [ -n "$id" ] || { echo "no running 'tei-embed' container" >&2; exit 1; }
+# The query's p95 against its limit. Judged only on every planned call: a run
+# cut short, or one that measured nothing, reads "not judged", never "within".
+tei_query_verdict() { # $1 = calls answered, $2 = p95 in ms, $3 = why it stopped, if it did
+    if [ "$1" -lt "$TEI_QUERY_CALLS" ]; then
+        echo "- Query p95: not judged against ${TEI_QUERY_LIMIT_MS} ms ($1 of $TEI_QUERY_CALLS calls answered${3:+, $3})"
+    elif awk -v p="$2" -v l="$TEI_QUERY_LIMIT_MS" 'BEGIN { exit !(p <= l) }'; then
+        echo "- Query p95: within ${TEI_QUERY_LIMIT_MS} ms ($2 ms of $1 calls)"
+    else
+        echo "- Query p95: over ${TEI_QUERY_LIMIT_MS} ms ($2 ms of $1 calls)"
+    fi
+}
+
+# The running, healthy container of service $1, or an end to the check. Sets the
+# caller's id, started and cg (its cgroup directory).
+tei_open() {
+    local health c
+    id="$(docker ps --no-trunc -qf "label=com.docker.compose.service=$1" | head -n 1)"
+    [ -n "$id" ] || { echo "no running '$1' container" >&2; exit 1; }
     health="$(docker inspect -f '{{.State.Health.Status}}' "$id")"
-    [ "$health" = healthy ] || { echo "tei-embed is $health, not healthy: no load sent" >&2; exit 1; }
+    [ "$health" = healthy ] || { echo "$1 is $health, not healthy: no load sent" >&2; exit 1; }
     started="$(docker inspect -f '{{.State.StartedAt}}' "$id" | cut -c1-19)"
     cg=""
     for c in "$CGROUP_ROOT/system.slice/docker-$id.scope" "$CGROUP_ROOT/docker/$id"; do
         if [ -d "$c" ]; then cg="$c"; break; fi
     done
+}
 
-    echo "## tei-embed timing (Retriever Phase 0.5)"
-    echo
+# The host's CPU and the limits service $1 runs with, from the caller's id,
+# started and cg. The caller ends the table.
+tei_facts() {
     echo "Synthetic text generated by this check, never tenant data. One request at a time, from inside the container to its own port; each cut at ${TEI_TIMEOUT_S} s. Times are curl's own, in the container."
     echo
     echo "| Fact | Value |"
@@ -298,32 +336,70 @@ tei_timing() {
     echo "| Host CPU | $(awk -F': *' '$1 ~ /^model name/ { print $2; exit }' /proc/cpuinfo) |"
     echo "| Host vCPUs | $(nproc) |"
     echo "| AVX2 / AVX-512F | $(grep -qw avx2 /proc/cpuinfo && echo yes || echo no) / $(grep -qw avx512f /proc/cpuinfo && echo yes || echo no) |"
-    echo "| tei-embed started (UTC) | $started |"
-    echo "| tei-embed memory limit (MiB) | $(cg_mib "$(cg_read "$cg/memory.max")") |"
-    echo "| tei-embed CPU quota (period) | $(cg_read "$cg/cpu.max") |"
-    tokens="$(tei_body tokenize | docker exec -i "$id" curl -sS --max-time "$TEI_TIMEOUT_S" -H 'content-type: application/json' --data-binary @- "$TEI_URL/tokenize" 2>/dev/null | grep -o '"id":' | wc -l || true)"
-    echo "| Tokens in one synthetic passage | $tokens (the model reads 512; --auto-truncate cuts the rest) |"
+    echo "| $1 started (UTC) | $started |"
+    echo "| $1 memory limit (MiB) | $(cg_mib "$(cg_read "$cg/memory.max")") |"
+    echo "| $1 CPU quota (period) | $(cg_read "$cg/cpu.max") |"
+}
+
+# Service $1's cgroup before and after its load, from the caller's two
+# snapshots and start.
+tei_cgroup_table() {
+    echo "## $1 cgroup, before and after the load"
+    echo
+    echo "memory.peak is the high-water mark since the container started; a rise means this load set it."
+    echo
+    echo "| Measure | Before | After |"
+    echo "| --- | --- | --- |"
+    echo "| memory.current (MiB) | $(cg_mib "$b_cur") | $(cg_mib "$a_cur") |"
+    echo "| memory.peak (MiB) | $(cg_mib "$b_peak") | $(cg_mib "$a_peak") |"
+    echo "| anon (MiB) | $(cg_mib "$b_anon") | $(cg_mib "$a_anon") |"
+    echo "| file (MiB) | $(cg_mib "$b_file") | $(cg_mib "$a_file") |"
+    echo "| OOM kills | $b_oom | $a_oom |"
+    echo
+    echo "| CPU during the load | Value |"
+    echo "| --- | --- |"
+    echo "| Wall time (s) | $((SECONDS - start)) |"
+    echo "| CPU used (core-seconds) | $(cg_delta "$b_use" "$a_use" 1000000 %.1f) |"
+    echo "| Throttled periods | $(cg_delta "$b_thr" "$a_thr" 1 %.0f) of $(cg_delta "$b_per" "$a_per" 1 %.0f) |"
+    echo "| Throttled time (s) | $(cg_delta "$b_thu" "$a_thu" 1000000 %.1f) |"
+}
+
+tei_timing() {
+    local id cg started start code secs i n r times ok why skip slowest
+    local b_cur b_peak b_anon b_file b_oom b_use b_per b_thr b_thu
+    local a_cur a_peak a_anon a_file a_oom a_use a_per a_thr a_thu
+    tei_open tei-embed
+
+    echo "## tei-embed timing (Retriever Phase 0.5)"
+    echo
+    tei_facts tei-embed
+    echo "| Tokens in one synthetic passage | $(tei_tokens "$id" tokenize) (the model reads 512; --auto-truncate cuts the rest) |"
     echo
 
     read -r b_cur b_peak b_anon b_file b_oom b_use b_per b_thr b_thu <<< "$(tei_snapshot "$cg")"
     start=$SECONDS
     # Warm-up, not counted: one query and one batch of 8.
-    tei_time "$id" query > /dev/null
-    tei_time "$id" passages 8 > /dev/null
+    tei_time "$id" v1/embeddings query > /dev/null
+    tei_time "$id" v1/embeddings passages 8 > /dev/null
 
     echo "## Query (one 20-token query, \"query: \" prefix)"
     echo
     times=""; why=""
     for i in $(seq 1 "$TEI_QUERY_CALLS"); do
         if [ $((SECONDS - start)) -ge "$TEI_BUDGET_S" ]; then why="time budget"; break; fi
-        read -r code secs <<< "$(tei_time "$id" query)"
+        read -r code secs <<< "$(tei_time "$id" v1/embeddings query)"
         if [ "${code:-}" != 200 ]; then why="HTTP ${code:-none}"; break; fi
         times+="$secs"$'\n'
     done
     echo "| Calls | Min ms | p50 ms | p95 ms | Max ms |"
     echo "| --- | --- | --- | --- | --- |"
-    echo "| $(printf '%s' "$times" | grep -c . || true) | $(printf '%s' "$times" | tei_stats 1000 %.1f | tr ' ' '|' | sed 's/|/ | /g') |"
+    ok="$(printf '%s' "$times" | grep -c . || true)"
+    echo "| $ok | $(printf '%s' "$times" | tei_stats 1000 %.1f | tr ' ' '|' | sed 's/|/ | /g') |"
     [ -z "$why" ] || echo "Stopped early: $why."
+    echo
+    echo "Against the limit for the first step of a search (D-L4-10):"
+    echo
+    tei_query_verdict "$ok" "$(printf '%s' "$times" | tei_stats 1000 %.1f | cut -d' ' -f3)" "$why"
     echo
 
     echo "## Passage batches (512 tokens each, \"passage: \" prefix)"
@@ -341,7 +417,7 @@ tei_timing() {
         times=""; ok=0; why=""
         for r in $(seq 1 "$TEI_BATCH_REPS"); do
             if [ $((SECONDS - start)) -ge "$TEI_BUDGET_S" ]; then why="time budget"; break; fi
-            read -r code secs <<< "$(tei_time "$id" passages "$n")"
+            read -r code secs <<< "$(tei_time "$id" v1/embeddings passages "$n")"
             if [ "${code:-}" = 200 ]; then
                 times+="$secs"$'\n'; ok=$((ok + 1))
             elif [ "${code:-}" = 000 ]; then
@@ -374,24 +450,105 @@ tei_timing() {
     printf '%s' "$verdicts"
     echo
 
-    echo "## tei-embed cgroup, before and after the load"
+    tei_cgroup_table tei-embed
+}
+
+# ── tei-rerank-timing ─────────────────────────────────────────────────────────
+#
+# Retriever Phase 0.5b: the second step of a search on THIS VM, re-ordering the
+# 50 passages the dense search returns (KNOWLEDGE_RERANK_POOL). Reached, bounded
+# and serial exactly as tei-embed-timing is, and with the same synthetic text.
+#
+# Two passage lengths. A chunk of text is at most MAX_CHUNK_CHARS, and D-L4-10's
+# budget is read on 50 of those. A table may pass that and is cut at the model's
+# 512 tokens: 50 of them are the most a search can ask for, so they are read
+# against the deadline alone. Past the deadline a search keeps its first order;
+# it does not fail.
+RERANK_POOL=50
+RERANK_TEXT_CHARS=1200
+# D-L4-10 (owner, 2026-12-11): the p50 of re-ordering the pool on one core.
+RERANK_LIMIT_S=6
+RERANK_RUNS=10
+RERANK_TABLE_RUNS=3
+
+# The pool's p50 against its limit, on every planned run or not at all.
+rerank_verdict() { # $1 = runs answered, $2 = p50 in s, $3 = why it stopped, if it did
+    if [ "$1" -lt "$RERANK_RUNS" ]; then
+        echo "- Pool p50: not judged against ${RERANK_LIMIT_S} s ($1 of $RERANK_RUNS runs answered${3:+, $3})"
+    elif awk -v p="$2" -v l="$RERANK_LIMIT_S" 'BEGIN { exit !(p <= l) }'; then
+        echo "- Pool p50: within ${RERANK_LIMIT_S} s ($2 s of $1 runs)"
+    else
+        echo "- Pool p50: over ${RERANK_LIMIT_S} s ($2 s of $1 runs)"
+    fi
+}
+
+# One length's slowest run against the seam's deadline. A failed run is over it.
+rerank_deadline_verdict() { # $1 = label, $2 = runs answered, $3 = runs planned, $4 = slowest in s, $5 = why it stopped
+    if [ "$2" -lt "$3" ] && [ "$5" != "time budget" ]; then
+        echo "- $1: over ${TEI_DEADLINE_S} s ($5)"
+    elif [ "$2" -lt "$3" ]; then
+        echo "- $1: not judged ($2 of $3 runs, $5)"
+    elif awk -v s="$4" -v d="$TEI_DEADLINE_S" 'BEGIN { exit !(s <= d) }'; then
+        echo "- $1: within ${TEI_DEADLINE_S} s (slowest $4 s of $2 runs)"
+    else
+        echo "- $1: over ${TEI_DEADLINE_S} s (slowest $4 s of $2 runs)"
+    fi
+}
+
+rerank_timing() {
+    local id cg started start code secs r times why label chars planned ok stats verdicts=""
+    local b_cur b_peak b_anon b_file b_oom b_use b_per b_thr b_thu
+    local a_cur a_peak a_anon a_file a_oom a_use a_per a_thr a_thu
+    tei_open tei-rerank
+
+    echo "## tei-rerank timing (Retriever Phase 0.5b)"
     echo
-    echo "memory.peak is the high-water mark since the container started; a rise means this load set it."
+    tei_facts tei-rerank
+    echo "| Tokens in one text passage | $(tei_tokens "$id" rerank-tokenize "$RERANK_TEXT_CHARS") |"
+    echo "| Tokens in one table passage | $(tei_tokens "$id" rerank-tokenize) (the model reads 512 with the question; --auto-truncate cuts the rest) |"
     echo
-    echo "| Measure | Before | After |"
-    echo "| --- | --- | --- |"
-    echo "| memory.current (MiB) | $(cg_mib "$b_cur") | $(cg_mib "$a_cur") |"
-    echo "| memory.peak (MiB) | $(cg_mib "$b_peak") | $(cg_mib "$a_peak") |"
-    echo "| anon (MiB) | $(cg_mib "$b_anon") | $(cg_mib "$a_anon") |"
-    echo "| file (MiB) | $(cg_mib "$b_file") | $(cg_mib "$a_file") |"
-    echo "| OOM kills | $b_oom | $a_oom |"
+
+    read -r b_cur b_peak b_anon b_file b_oom b_use b_per b_thr b_thu <<< "$(tei_snapshot "$cg")"
+    start=$SECONDS
+    # Warm-up, not counted.
+    tei_time "$id" rerank rerank 10 "$RERANK_TEXT_CHARS" > /dev/null
+
+    echo "## Re-ordering $RERANK_POOL passages for one question"
     echo
-    echo "| CPU during the load | Value |"
-    echo "| --- | --- |"
-    echo "| Wall time (s) | $((SECONDS - start)) |"
-    echo "| CPU used (core-seconds) | $(cg_delta "$b_use" "$a_use" 1000000 %.1f) |"
-    echo "| Throttled periods | $(cg_delta "$b_thr" "$a_thr" 1 %.0f) of $(cg_delta "$b_per" "$a_per" 1 %.0f) |"
-    echo "| Throttled time (s) | $(cg_delta "$b_thu" "$a_thu" 1000000 %.1f) |"
+    echo "| Passages | Runs | Min s | p50 s | p95 s | Max s |"
+    echo "| --- | --- | --- | --- | --- | --- |"
+    for label in Text Table; do
+        if [ "$label" = Text ]; then chars=$RERANK_TEXT_CHARS; planned=$RERANK_RUNS; else chars=0; planned=$RERANK_TABLE_RUNS; fi
+        times=""; why=""; ok=0
+        for r in $(seq 1 "$planned"); do
+            if [ $((SECONDS - start)) -ge "$TEI_BUDGET_S" ]; then why="time budget"; break; fi
+            read -r code secs <<< "$(tei_time "$id" rerank rerank "$RERANK_POOL" "$chars")"
+            if [ "${code:-}" = 000 ]; then why="no answer within ${TEI_TIMEOUT_S} s"; break; fi
+            if [ "${code:-}" != 200 ]; then why="HTTP ${code:-none}"; break; fi
+            times+="$secs"$'\n'; ok=$((ok + 1))
+        done
+        stats="$(printf '%s' "$times" | tei_stats 1 %.2f)"
+        echo "| $label | $ok | $(echo "$stats" | sed 's/ / | /g') |"
+        [ "$label" = Table ] || verdicts+="$(rerank_verdict "$ok" "$(echo "$stats" | cut -d' ' -f2)" "$why")"$'\n'
+        verdicts+="$(rerank_deadline_verdict "$label passages" "$ok" "$planned" "$(echo "$stats" | cut -d' ' -f4)" "$why")"$'\n'
+        # A pool of text that fails leaves nothing to learn from a longer one.
+        if [ "$label" = Text ] && [ -n "$why" ]; then
+            echo "| Table | 0 | - | - | - | - |"
+            verdicts+="- Table passages: not measured (the text ones stopped early)"$'\n'
+            break
+        fi
+    done
+    echo
+
+    read -r a_cur a_peak a_anon a_file a_oom a_use a_per a_thr a_thu <<< "$(tei_snapshot "$cg")"
+    echo "## Against the limit (D-L4-10) and the seam's deadline (TEI_DEADLINE_MS, ${TEI_DEADLINE_S} s)"
+    echo
+    echo "The limit is on the p50; the deadline binds every call, so it is read on the slowest."
+    echo
+    printf '%s' "$verdicts"
+    echo
+
+    tei_cgroup_table tei-rerank
 }
 
 # ── migrate-role ──────────────────────────────────────────────────────────────
@@ -926,6 +1083,10 @@ SQL
 
 tei-embed-timing)
     tei_timing
+    ;;
+
+tei-rerank-timing)
+    rerank_timing
     ;;
 
 migrate-role)

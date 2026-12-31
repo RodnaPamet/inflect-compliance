@@ -260,9 +260,6 @@ export async function runVendorMonitor(
     let newBreachAt: Date | null = null;
     let newTlsCheckedAt: Date | null = null;
     let tlsObservation: TlsObservation | null = null;
-    // Web Bot Auth Phase 2: `ROBOTS` when the site's robots.txt refused the
-    // monitor. Not a column yet: it reaches the metric and the audit row.
-    let tlsRefusalReason: string | null = null;
 
     // ── Signal 1: attestation expiry. ──
     if (monitor.checkAttestation) {
@@ -396,10 +393,9 @@ export async function runVendorMonitor(
         recordVendorTlsFetch({
             provider: signal.source,
             outcome: tlsObservation.tlsFetchOutcome,
-            reason: signal.refusalReason ?? 'NONE',
+            reason: tlsObservation.tlsRefusalReason ?? 'NONE',
             signed: signal.signed === true,
         });
-        tlsRefusalReason = signal.refusalReason ?? null;
         tlsGrade = tlsObservation.tlsGrade;
         newTlsCheckedAt = tlsObservation.tlsCheckedAt;
         if (tlsObservation.gradeChanged && tlsGrade && newTlsCheckedAt) {
@@ -474,7 +470,11 @@ export async function runVendorMonitor(
                 ...(tlsGrade ? { tlsGrade } : {}),
                 ...(newTlsCheckedAt ? { tlsCheckedAt: newTlsCheckedAt } : {}),
                 ...(tlsObservation
-                    ? { tlsFetchOutcome: tlsObservation.tlsFetchOutcome, tlsFetchOutcomeAt: tlsObservation.tlsFetchOutcomeAt }
+                    ? {
+                          tlsFetchOutcome: tlsObservation.tlsFetchOutcome,
+                          tlsFetchOutcomeAt: tlsObservation.tlsFetchOutcomeAt,
+                          tlsRefusalReason: tlsObservation.tlsRefusalReason,
+                      }
                     : {}),
                 attestationExpiresAt: extractions.length ? extractions[0].auditPeriodEnd : null,
             },
@@ -515,7 +515,7 @@ export async function runVendorMonitor(
             entityId: vendor.id,
             details: `Monitored ${vendor.name}: attestation=${attestationStatus}, reportCoverage=${reportCoverage}, breach=${breachDetected}, tls=${tlsGrade ?? 'n/a'} — ${evCreated} posture events, ${findingsCreated} findings`,
             detailsJson: { category: 'custom', event: 'vendor_monitor_run' },
-            metadata: { vendorId: vendor.id, attestationStatus, reportCoverage, breachDetected, tlsGrade, tlsFetchOutcome: tlsObservation?.tlsFetchOutcome ?? null, tlsRefusalReason, reassessmentTriggered, eventsCreated: evCreated, findingsCreated },
+            metadata: { vendorId: vendor.id, attestationStatus, reportCoverage, breachDetected, tlsGrade, tlsFetchOutcome: tlsObservation?.tlsFetchOutcome ?? null, tlsRefusalReason: tlsObservation?.tlsRefusalReason ?? null, reassessmentTriggered, eventsCreated: evCreated, findingsCreated },
         });
 
         return { eventsCreated: evCreated, notified: notifiedCount };
@@ -535,8 +535,12 @@ export async function runVendorMonitor(
     };
 }
 
-/** The monitor row + recent posture timeline for a vendor (read surface). */
-export async function getVendorPosture(ctx: RequestContext, vendorId: string) {
+/**
+ * The monitor row + recent posture timeline for a vendor (read surface).
+ * `now` decides which financial year is the last completed one, as it does in
+ * `runVendorMonitor`; the page never passes it.
+ */
+export async function getVendorPosture(ctx: RequestContext, vendorId: string, now: Date = new Date()) {
     assertCanReadVendors(ctx);
     return runInTenantContext(ctx, async (db) => {
         const vendor = await db.vendor.findFirst({
@@ -567,7 +571,7 @@ export async function getVendorPosture(ctx: RequestContext, vendorId: string) {
         // The same rule the monitor run judges with, so the page and the
         // timeline cannot disagree (#6017).
         const coverageInputs = await readReportCoverageInputs(db, ctx, vendorId);
-        const reportCoverage = coverageView(evaluateReportCoverage(coverageInputs.reports, coverageInputs.fye, new Date()));
+        const reportCoverage = coverageView(evaluateReportCoverage(coverageInputs.reports, coverageInputs.fye, now));
         return { vendor, monitor, events, providers, tlsGradeStale, reportCoverage };
     });
 }

@@ -284,13 +284,16 @@ describeFn("a PM page's versions", () => {
 
         it('an edit that only deletes text moves the time of the page like any other', async () => {
             const p = await page('Deletion');
-            await store(p.id, stateOf('kept', 'gone'), { now: new Date('2027-01-01T00:00:00Z') });
+            // A minute ago: under the ten quiet minutes that keep a version. A
+            // calendar date here goes red once that date is past.
+            const storedAt = new Date(Date.now() - 60_000);
+            await store(p.id, stateOf('kept', 'gone'), { now: storedAt });
             const a = connect('mia', p.id);
             await waitFor(() => a.provider.isSynced, 'synced');
             a.doc.getXmlFragment('default').delete(1, 1);
             await waitFor(async () => (await plainText(p.id)) === 'kept', 'the store of the deletion');
             const { currentAt, versions } = await listPageVersions(as('max'), p.id);
-            expect(new Date(currentAt!).getTime()).not.toBe(Date.UTC(2027, 0, 1));
+            expect(new Date(currentAt!).getTime()).toBeGreaterThan(storedAt.getTime());
             expect(versions).toEqual([]);
         });
 

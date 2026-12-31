@@ -20,7 +20,6 @@ import {
 import { hashForLookup } from '@/lib/security/encryption';
 import { POST } from '@/app/api/admin/organizations/[slug]/modules/route';
 import {
-    MODULE_COMBINATION_NOT_OFFERED,
     MODULE_NOT_OFFERED_TO_EDITION,
     getOrgModuleSettings,
     setOrganizationModuleGrantAsPlatform,
@@ -282,7 +281,7 @@ describe('TenantModuleOptOut — tenant isolation with RLS live', () => {
     });
 });
 
-describe('PM, Islestone’s module, is granted like any other (P3; decision 836)', () => {
+describe('PM, Islestone’s module, is granted like any other (P3; decisions 836 and 862)', () => {
     const reason = async (p: Promise<unknown>) => {
         try {
             await p;
@@ -312,34 +311,35 @@ describe('PM, Islestone’s module, is granted like any other (P3; decision 836)
         expect(await held(T.c)).toEqual(['PM']);
     });
 
-    it('refuses CRM or ERP beside PM, and PM beside CRM, writing nothing', async () => {
-        expect(await reason(setOrganizationModuleGrantAsPlatform({ organizationSlug: OTHER, module: 'CRM', granted: true }))).toBe(
-            MODULE_COMBINATION_NOT_OFFERED,
-        );
-        expect((await post(OTHER, { module: 'ERP', granted: true })).status).toBe(409);
-        // ORG holds CRM from the suite above.
+    it('is granted beside CRM and ERP, either way round, and each is withdrawn alone (decision 862)', async () => {
+        // OTHER holds PM; ORG holds CRM from the suite above.
+        expect((await post(OTHER, { module: 'CRM', granted: true })).status).toBe(200);
+        expect((await post(OTHER, { module: 'ERP', granted: true })).status).toBe(200);
+        expect([...(await held(T.c))].sort()).toEqual(['CRM', 'ERP', 'PM']);
         expect(await held(T.a)).toContain('CRM');
-        expect(await reason(setOrganizationModuleGrantAsPlatform({ organizationSlug: ORG, module: 'PM', granted: true }))).toBe(
-            MODULE_COMBINATION_NOT_OFFERED,
-        );
-        expect(await prisma.organizationModuleGrant.count({ where: { organizationId: orgIds[ORG], module: 'PM' } })).toBe(0);
-        expect(
-            await prisma.organizationModuleGrant.count({ where: { organizationId: orgIds[OTHER], module: { in: ['CRM', 'ERP'] } } }),
-        ).toBe(0);
+        expect((await setOrganizationModuleGrantAsPlatform({ organizationSlug: ORG, module: 'PM', granted: true })).changed).toBe(true);
+        expect(await held(T.a)).toEqual(expect.arrayContaining(['CRM', 'PM']));
+
+        await setOrganizationModuleGrantAsPlatform({ organizationSlug: ORG, module: 'PM', granted: false });
+        expect(await held(T.a)).not.toContain('PM');
+        expect(await held(T.a)).toContain('CRM');
+        await setOrganizationModuleGrantAsPlatform({ organizationSlug: OTHER, module: 'CRM', granted: false });
+        await setOrganizationModuleGrantAsPlatform({ organizationSlug: OTHER, module: 'ERP', granted: false });
+        expect(await held(T.c)).toEqual(['PM']);
     });
 
     it('a grant waits for another grant on the organization, then reads what it wrote', async () => {
-        await setOrganizationModuleGrantAsPlatform({ organizationSlug: OTHER, module: 'PM', granted: false });
+        await prisma.organizationModuleGrant.deleteMany({ where: { organizationId: orgIds[OTHER], module: 'PM' } });
         let releaseHolder!: () => void;
         const holderReleased = new Promise<void>((r) => (releaseHolder = r));
         let holderLocked!: () => void;
         const locked = new Promise<void>((r) => (holderLocked = r));
-        // Another grant in flight: it holds the organization's grant lock and
-        // has written CRM, not yet committed.
+        // The same grant in flight: it holds the organization's grant lock and
+        // has written its row, not yet committed.
         const holder = prisma.$transaction(
             async (tx) => {
                 await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`org-module-grant:${orgIds[OTHER]}`}))`;
-                await tx.organizationModuleGrant.create({ data: { organizationId: orgIds[OTHER], module: 'CRM', grantedAt: new Date() } });
+                await tx.organizationModuleGrant.create({ data: { organizationId: orgIds[OTHER], module: 'PM', grantedAt: new Date() } });
                 holderLocked();
                 await holderReleased;
             },
@@ -347,22 +347,16 @@ describe('PM, Islestone’s module, is granted like any other (P3; decision 836)
         );
         await locked;
         let settled = false;
-        const pm = reason(setOrganizationModuleGrantAsPlatform({ organizationSlug: OTHER, module: 'PM', granted: true })).finally(() => {
+        const second = setOrganizationModuleGrantAsPlatform({ organizationSlug: OTHER, module: 'PM', granted: true }).finally(() => {
             settled = true;
         });
         await new Promise((r) => setTimeout(r, 500));
         expect(settled).toBe(false);
         releaseHolder();
         await holder;
-        expect(await pm).toBe(MODULE_COMBINATION_NOT_OFFERED);
-        expect(await prisma.organizationModuleGrant.count({ where: { organizationId: orgIds[OTHER], module: 'PM', revokedAt: null } })).toBe(0);
-        await setOrganizationModuleGrantAsPlatform({ organizationSlug: OTHER, module: 'CRM', granted: false });
-    });
-
-    it('withdrawing never asks the combination', async () => {
-        expect(await reason(setOrganizationModuleGrantAsPlatform({ organizationSlug: ORG, module: 'PM', granted: false }))).toBe(
-            'no refusal',
-        );
+        // Not a second row, nor the unique key's refusal: it was granted already.
+        expect((await second).changed).toBe(false);
+        expect(await prisma.organizationModuleGrant.count({ where: { organizationId: orgIds[OTHER], module: 'PM', revokedAt: null } })).toBe(1);
     });
 
     it('refuses PM to an audit-edition organization (D14)', async () => {

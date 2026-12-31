@@ -26,6 +26,7 @@ import { randomUUID } from 'crypto';
 
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
+import { markFromOutside } from '../helpers/pm-from-outside-backfill';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { DB_AVAILABLE } from './db-helper';
 import { runInTenantContext } from '@/lib/db-context';
@@ -269,6 +270,36 @@ describeFn('the PM repeats', () => {
             expect((await getWorkItemSeries(member, src.id)).rule).toMatchObject({ nextOccurrenceOn: k(11), occurrenceCount: 2 });
             // The job's wiring runs the same for a workspace; its real "today" is earlier, so it makes nothing.
             expect(await runPmWorkItemRecurrence({ tenantId: A })).toMatchObject({ created: 0 });
+            await removeWorkItemRecurrence(member, src.id);
+        });
+
+        it('a copy of an item from outside is from outside too, with the sub-items it brings (6.3e2)', async () => {
+            const member = as('member', 'MEMBER');
+            const src = await item(`Asked by mail ${SUITE}`, 1);
+            await createWorkItem(member, { projectId, typeId, title: 'Look into it', parentId: src.id });
+            const rule = await setWorkItemRecurrence(member, src.id, { ...RULE });
+            const lastCopy = async () => {
+                const last = (await copiesOf(rule.id)).at(-1)!;
+                return { OR: [{ id: last.id }, { parentId: last.id }] };
+            };
+            const outside = async () => prisma.workItem.findMany({ where: await lastCopy(), orderBy: { number: 'asc' }, select: { title: true, fromOutside: true } });
+            expect(await run(2)).toMatchObject({ created: 1 });
+            expect(await outside()).toEqual([{ title: src.title, fromOutside: false }, { title: 'Look into it', fromOutside: false }]);
+            await prisma.workItem.update({ where: { id: src.id }, data: { fromOutside: true } });
+            expect(await run(3)).toMatchObject({ created: 1 });
+            const asked = [{ title: src.title, fromOutside: true }, { title: 'Look into it', fromOutside: true }];
+            expect(await outside()).toEqual(asked);
+            // What was copied before the mark is given it by the migration.
+            await prisma.workItem.updateMany({ where: await lastCopy(), data: { fromOutside: false } });
+            await markFromOutside(prisma);
+            expect(await outside()).toEqual(asked);
+            // A sub-item can be from outside beneath one that is not.
+            await prisma.workItem.update({ where: { id: src.id }, data: { fromOutside: false } });
+            await createWorkItem(member, { projectId, typeId, title: 'And answer', parentId: src.id });
+            await prisma.workItem.updateMany({ where: { parentId: src.id, title: 'Look into it' }, data: { fromOutside: true } });
+            expect(await run(4)).toMatchObject({ created: 1 });
+            const mixed = [{ title: src.title, fromOutside: false }, { title: 'Look into it', fromOutside: true }, { title: 'And answer', fromOutside: false }];
+            expect(await outside()).toEqual(mixed);
             await removeWorkItemRecurrence(member, src.id);
         });
 

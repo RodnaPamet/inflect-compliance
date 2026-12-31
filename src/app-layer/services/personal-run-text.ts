@@ -50,16 +50,9 @@ interface PersonalCall {
     readonly module: ReturnType<typeof moduleOfMcpTool>;
 }
 
-/** What these runs' step ledgers show of reads that are, or may be, a person's own. */
-async function personalCalls(db: PrismaTx, tenantId: string, runIds: readonly string[]): Promise<PersonalCall[]> {
-    if (runIds.length === 0) return [];
-    const calls = await db.workflowStep.groupBy({
-        by: ['runId', 'toolCalled'],
-        where: { tenantId, runId: { in: [...runIds] }, toolCalled: { not: null } },
-    });
-    const connectionIds = [
-        ...new Set(calls.flatMap((c) => (c.toolCalled ? (parseExternalToolName(c.toolCalled)?.connectionId ?? []) : []))),
-    ];
+/** Of these tools, those whose results are, or may be, a person's own, each with the module whose tool it is. */
+async function personalTools(db: PrismaTx, tenantId: string, tools: readonly string[]): Promise<ReadonlyMap<string, PersonalCall['module']>> {
+    const connectionIds = [...new Set(tools.flatMap((tool) => parseExternalToolName(tool)?.connectionId ?? []))];
     const connections = connectionIds.length
         ? await db.integrationConnection.findMany({
               where: { tenantId, id: { in: connectionIds } },
@@ -78,9 +71,21 @@ async function personalCalls(db: PrismaTx, tenantId: string, runIds: readonly st
         const connectionId = parseExternalToolName(tool)?.connectionId;
         return connectionId === undefined || !workspaceServers.has(connectionId);
     };
-    return calls.flatMap((c) =>
-        c.toolCalled && personal(c.toolCalled) ? [{ runId: c.runId, module: moduleOfMcpTool(c.toolCalled) }] : [],
-    );
+    return new Map(tools.filter(personal).map((tool) => [tool, moduleOfMcpTool(tool)]));
+}
+
+/** What these runs' step ledgers show of reads that are, or may be, a person's own. */
+async function personalCalls(db: PrismaTx, tenantId: string, runIds: readonly string[]): Promise<PersonalCall[]> {
+    if (runIds.length === 0) return [];
+    const calls = await db.workflowStep.groupBy({
+        by: ['runId', 'toolCalled'],
+        where: { tenantId, runId: { in: [...runIds] }, toolCalled: { not: null } },
+    });
+    const tools = await personalTools(db, tenantId, [...new Set(calls.flatMap((c) => c.toolCalled ?? []))]);
+    return calls.flatMap((c) => {
+        const owner = c.toolCalled === null ? undefined : tools.get(c.toolCalled);
+        return owner === undefined ? [] : [{ runId: c.runId, module: owner }];
+    });
 }
 
 /** Of the runs that never recorded it, those whose step ledger does not show they read nothing personal. */
@@ -138,6 +143,20 @@ export async function runsWithPersonalDataBeyond(
     const accounted = new Set(calls.map((c) => c.runId));
     const elsewhere = new Set(calls.flatMap((c) => (c.module === module ? [] : [c.runId])));
     return new Set(ids.filter((id) => personal.has(id) && (elsewhere.has(id) || !accounted.has(id))));
+}
+
+/**
+ * Whether any of these tools reads a person's own data anywhere but in
+ * `module`: for an agent that works through a key of its own, where no ledger
+ * says what one piece of its work has read.
+ */
+export async function toolsReadPersonalDataBeyond(
+    db: PrismaTx,
+    tenantId: string,
+    tools: readonly string[],
+    module: NonNullable<PersonalCall['module']>,
+): Promise<boolean> {
+    return [...(await personalTools(db, tenantId, tools)).values()].some((owner) => owner !== module);
 }
 
 /** Which of these runs keep their text from THIS caller. */

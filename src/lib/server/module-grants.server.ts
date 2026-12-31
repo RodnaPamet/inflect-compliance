@@ -356,7 +356,7 @@ export async function peopleWithoutSeatInTx(
 
 /**
  * Whether the person is a guest of the workspace's projects, who reaches the
- * Islestone module without a seat (question 39, as `seatHolderMembership` below).
+ * Islestone module without a seat (decision 860, as `seatHolderMembership` below).
  * Asked only of a person who holds none where the module is sold by the seat.
  */
 async function isGuestOfProjects(tenantId: string, person: SeatPerson): Promise<boolean> {
@@ -390,8 +390,8 @@ export async function readGuestSeatTerms(tenantId: string, now: Date): Promise<G
 /**
  * A membership that keeps a seat: ACTIVE, in a live workspace of the
  * organization, and not a confined role's (an External auditor or a Client
- * reaches no module; a project's guest costs no seat, question 39 of the owner's
- * list on its recommended answer, module map 8.4f). The same rule as the seat
+ * reaches no module; a project's guest costs no seat, owner decision 860, module
+ * map 8.4f). The same rule as the seat
  * count's sweep, `organization_module_seat_count`.
  */
 export function seatHolderMembership(organizationId: string) {

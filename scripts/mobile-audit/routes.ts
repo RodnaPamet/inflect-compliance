@@ -8,6 +8,7 @@
  */
 import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { businessSlugOf } from './business';
 
 export type RouteAudience =
     /** `/t/[tenantSlug]/…` — signed in as the seeded tenant OWNER. */
@@ -36,6 +37,13 @@ export type RouteAudience =
      * `acme-projects` and its organization, not in the audit's tenant.
      */
     | 'pm'
+    /**
+     * CRM's and ERP's pages, and the pages over a client's imported data: none
+     * opens in the audit's tenant. Signed in as the owner (`BUSINESS_OWNER_USER`)
+     * of the workspaces `business-seed.ts` makes; `business.ts` says which page
+     * is measured in which.
+     */
+    | 'business'
     /** Sign-in, invitations and the public pages: no session. */
     | 'anonymous';
 
@@ -73,6 +81,7 @@ export function audienceOf(pattern: string): RouteAudience {
     if (pattern === EXTERNAL_AUDIT_ROOT || pattern.startsWith(`${EXTERNAL_AUDIT_ROOT}/`)) return 'external-auditor';
     if (pattern === CLIENT_ROOT || pattern.startsWith(`${CLIENT_ROOT}/`)) return 'client';
     if (PM_ROOTS.some((root) => pattern === root || pattern.startsWith(`${root}/`))) return 'pm';
+    if (businessSlugOf(pattern)) return 'business';
     if (pattern === '/t/[tenantSlug]' || pattern.startsWith('/t/[tenantSlug]/')) return 'tenant';
     if (pattern === '/org/[orgSlug]' || pattern.startsWith('/org/[orgSlug]/')) return 'org';
     if (SESSION_ROUTES.has(pattern)) return 'session';

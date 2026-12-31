@@ -26,6 +26,7 @@ import {
     type FixtureApi,
     type SetupOutcome,
 } from '../../scripts/mobile-audit/fixtures';
+import { BUSINESS_SLUGS } from '../../scripts/mobile-audit/business';
 import { RESOLVERS, resolveRoute, type ResolveContext } from '../../scripts/mobile-audit/resolve';
 import { paramsOf, audienceOf, type AppRoute } from '../../scripts/mobile-audit/routes';
 import { LIBRARY_V1_PROCEDURE_IDS } from '@/lib/agentic/audit-procedure-library';
@@ -95,7 +96,7 @@ function fakeDb(rows: Record<string, unknown> = {}) {
 }
 
 function ctx(rows: Record<string, unknown> = {}, setup?: SetupOutcome): ResolveContext {
-    return { db: fakeDb(rows), tenantId: 't1', tenantSlug: 'acme-corp', orgId: 'o1', orgSlug: 'acme-org', pmTenantId: 'pm1', setup };
+    return { db: fakeDb(rows), tenantId: 't1', tenantSlug: 'acme-corp', orgId: 'o1', orgSlug: 'acme-org', pmTenantId: 'pm1', businessTenantIds: new Map(Object.values(BUSINESS_SLUGS).map((slug) => [slug, `id-of-${slug}`])), setup };
 }
 
 /** An API that answers each call from `answers` by the first matching path fragment, and records every call. */
@@ -491,6 +492,32 @@ describe('the PM module', () => {
         for (const pattern of ['/t/[tenantSlug]/pm', '/t/[tenantSlug]/pm/cycles/[cycleId]', '/org/[orgSlug]/pm']) {
             const r = await resolveRoute(route(pattern), { ...ctx(EVERYTHING), pmTenantId: null });
             expect('uncaptured' in r && r.uncaptured).toMatch(/^the database holds no acme-projects workspace/);
+        }
+    });
+});
+
+describe('the CRM, ERP and client-data pages', () => {
+    const url = async (pattern: string, rows: Record<string, unknown> = {}) => {
+        const r = await resolveRoute(route(pattern), ctx(rows));
+        return 'url' in r ? r.url : r.uncaptured;
+    };
+
+    it('are measured in the workspace that holds their records, as its owner', async () => {
+        expect(['/t/[tenantSlug]/crm', '/t/[tenantSlug]/admin/erp/tax', '/org/[orgSlug]/crm/templates', '/t/[tenantSlug]/audits/datasets'].map(audienceOf)).toEqual(['business', 'business', 'business', 'business']);
+        expect(['/t/[tenantSlug]/crmx', '/t/[tenantSlug]/audits', '/t/[tenantSlug]/admin'].map(audienceOf)).toEqual(['tenant', 'tenant', 'tenant']);
+        expect(await url('/t/[tenantSlug]/crm/deals')).toBe('/t/acme-sales/crm/deals');
+        expect(await url('/org/[orgSlug]/erp')).toBe('/org/acme-books/erp');
+        expect(await url('/t/[tenantSlug]/erp/hr')).toBe('/t/acme-people/erp/hr');
+        expect(await url('/t/[tenantSlug]/crm/leads/[leadId]', { crmLead: { id: 'l1' } })).toBe('/t/acme-sales/crm/leads/l1');
+        expect(await url('/t/[tenantSlug]/audits/inventory/ageing/[runId]', { auditInventoryRun: { id: 'r1' } })).toBe('/t/acme-stock/audits/inventory/ageing/r1');
+        expect(await url('/t/[tenantSlug]/audits/inventory/comparison/[runId]', { auditInventoryRun: { id: 'r2' } })).toBe('/t/acme-stock/audits/inventory/comparison/r2');
+        expect(await url('/t/[tenantSlug]/crm/leads/[leadId]')).toBe('the database holds no CRM lead');
+    });
+
+    it('are reported, every one of them, when the seed made no such workspace', async () => {
+        for (const pattern of ['/t/[tenantSlug]/crm', '/t/[tenantSlug]/erp/journals/[journalId]', '/t/[tenantSlug]/audits/datasets/[datasetId]']) {
+            const r = await resolveRoute(route(pattern), { ...ctx(EVERYTHING), businessTenantIds: new Map() });
+            expect('uncaptured' in r && r.uncaptured).toMatch(/run scripts\/mobile-audit\/business-seed\.ts first$/);
         }
     });
 });

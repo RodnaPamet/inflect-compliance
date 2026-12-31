@@ -42,7 +42,10 @@ the `VendorMonitor` row:
    to that origin waits its turn, retries, same-origin redirects and the next
    organisation's check included (`src/lib/web-bot-auth/crawl-pace.ts`). One
    grade waits at most 30 seconds in all; a site that asks for more is
-   `REFUSED` with reason `ROBOTS` too. The pace is remembered per process, so
+   `REFUSED` with reason `ROBOTS` too. The reason is kept on the monitor
+   (`tlsRefusalReason`), and the vendor page then says that the site's
+   `robots.txt` does not allow the check, rather than that the site refused the
+   monitor. The pace is remembered per process, so
    a check started by a person on the web tier does not know when the worker
    last asked. A refused, unreachable or invalid domain is left ungraded and
    its outcome recorded.

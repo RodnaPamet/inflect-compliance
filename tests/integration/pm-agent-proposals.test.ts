@@ -84,6 +84,11 @@ const TOOLS = MCP_MODULE_PROPOSE_TOOL_NAMES.PM.filter(toolMounted);
 const PROPOSES = ['mcp:read', 'mcp:propose', 'pm:read', 'pm_work_items:read'];
 const savedFlag = process.env.MODULE_PREVIEW_PM_TENANTS;
 
+/** A new cycle must end today or later, so these are counted from today, never written as dates. */
+const dayFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+const FIRST_CYCLE = { startsOn: dayFromNow(4), endsOn: dayFromNow(17) };
+const SECOND_CYCLE = { startsOn: dayFromNow(18), endsOn: dayFromNow(31) };
+
 const users: Record<string, string> = {};
 let agentId = '';
 let orgId = '';
@@ -441,9 +446,9 @@ describeFn('what an agent proposes in the PM module', () => {
             await updateTeam(olive(), teamId, { estimateUnit: 'POINTS' });
             for (const name of ['Bank', 'Paper', 'Urgent']) id[name] = (await createLabel(olive(), { name })).id;
             id.financeLabel = (await createLabel(olive(), { name: 'Payroll', teamId: otherTeamId })).id;
-            id.sprint = (await createCycle(olive(), { teamId, name: 'January', startsOn: '2027-01-04', endsOn: '2027-01-17' })).id;
-            id.nextSprint = (await createCycle(olive(), { teamId, startsOn: '2027-01-18', endsOn: '2027-01-31' })).id;
-            id.financeCycle = (await createCycle(olive(), { teamId: otherTeamId, name: 'Payroll run', startsOn: '2027-01-04', endsOn: '2027-01-17' })).id;
+            id.sprint = (await createCycle(olive(), { teamId, name: 'January', ...FIRST_CYCLE })).id;
+            id.nextSprint = (await createCycle(olive(), { teamId, ...SECOND_CYCLE })).id;
+            id.financeCycle = (await createCycle(olive(), { teamId: otherTeamId, name: 'Payroll run', ...FIRST_CYCLE })).id;
             id.beta = (await createMilestone(olive(), project.one!, { name: 'Beta' })).id;
             id.release = (await createMilestone(olive(), project.one!, { name: 'Release' })).id;
             id.auditDone = (await createMilestone(olive(), project.two!, { name: 'Audit done' })).id;
@@ -842,7 +847,7 @@ describeFn('what an agent proposes in the PM module', () => {
             await updateTeam(bea, theirTeam, { estimateUnit: 'POINTS' });
             const theirProject = (await createProject(bea, { teamId: theirTeam, name: 'Their book', keyPrefix: 'PRZ' })).id;
             const secret = {
-                cycleId: (await createCycle(bea, { teamId: theirTeam, name: 'Bea cycle', startsOn: '2027-01-04', endsOn: '2027-01-17' })).id,
+                cycleId: (await createCycle(bea, { teamId: theirTeam, name: 'Bea cycle', ...FIRST_CYCLE })).id,
                 milestoneId: (await createMilestone(bea, theirProject, { name: 'Bea stone' })).id,
                 goalId: (await createGoal(bea, { title: 'Bea goal' })).id,
                 waitingOnFirmId: (await createFirm(bea, { name: 'Bea firm' })).firmId,

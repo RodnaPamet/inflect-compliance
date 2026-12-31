@@ -172,6 +172,13 @@ DATABASE_URL=… npm run mobile:audit -- --base-url http://localhost:3006 --crea
   status report. A
   page of the module that answers 404 or sends the reader elsewhere is listed as
   not captured.
+  The CRM, ERP and client-data pages (`business.ts`) are measured the same way,
+  in four workspaces `business-seed.ts` makes after the ordinary seed:
+  `acme-sales` (CRM), `acme-books` and `acme-people` (ERP) and `acme-stock`
+  (datasets and inventory work, in an audit firm). Their records are made by the
+  app's own usecases. `MODULE_PREVIEW_CRM_TENANTS=acme-sales` and
+  `MODULE_PREVIEW_ERP_TENANTS=acme-books,acme-people` switch the modules on, for
+  the seed and for the app.
 - **Configurations** (`configs.ts`): 390 px dark Bulgarian, 390 px light
   English, and 360 px dark Bulgarian, all touch. `--configs` picks others.
 - **Open states** (`states.ts`): the navigation drawer, user menu, command

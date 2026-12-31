@@ -615,10 +615,9 @@ workspace.
 - Audit log entries about a module's records stay readable after the module is
   switched off (owner decision, 2026-12-22): the trail is evidence, and the
   entries stay complete.
-- PM, Islestone's module, is not granted beside CRM or ERP, either way round
-  (`MODULE_COMBINATION_NOT_OFFERED`; owner decision 836 in
-  [islestone-module.md](islestone-module.md)). U16 covers GRC, CRM and ERP and
-  says nothing about PM.
+- PM, Islestone's module, is granted beside CRM, ERP or both, as they are
+  beside each other (owner decision 862 in
+  [islestone-module.md](islestone-module.md)).
 
 ### D15. Restricted keys: payroll, bank, treasury
 
@@ -841,7 +840,8 @@ shared table it reaches, in the same pull request.
 ## Module combinations (U16)
 
 The owner decided U16 on 2026-12-22: an organization may hold any mix of GRC,
-CRM and ERP, and an audit firm's organization is refused CRM and ERP. The
+CRM and ERP, and an audit firm's organization is refused CRM and ERP. PM,
+Islestone's module, joined the mix on 2026-12-29 (owner decision 862). The
 conditions below still decide when each combination is switched on:
 
 | Combination | Position | Condition |
@@ -852,6 +852,7 @@ conditions below still decide when each combination is switched on:
 | ERP alone | Allowed once P27 passes | Explicit mode, CRM off |
 | CRM + ERP (Business) | Allowed only after the D8 contract tests pass (P10, P13) | Explicit mode |
 | CRM, ERP or both, with GRC | Allowed by U16 | The conditions of the CRM and ERP rows above |
+| PM alone, or with any of the above | Allowed by decisions 836 and 862 | `tests/integration/pm-beside-business-modules.test.ts` passes |
 | Anything + Audit in one workspace | Not offered | Audit independence: an audit firm's workspace never holds the client's books |
 
 ## Rollback

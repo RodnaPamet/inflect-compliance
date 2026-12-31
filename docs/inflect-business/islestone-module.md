@@ -99,9 +99,8 @@ What decides how a module joins, as it stands:
   and the held-module flags (`HeldModuleFlags`, `heldModuleFlagsOf`) derive
   from the gate's list. Since P3 the grant and the workspace opt-out take PM
   as they take CRM and ERP (`MODULES_NOT_OFFERED_YET` is empty), an
-  audit-edition organization is refused it, and PM is not granted beside CRM
-  or ERP, either way round (409 `MODULE_COMBINATION_NOT_OFFERED`, decision
-  836).
+  audit-edition organization is refused it, and since decision 862 it is
+  granted beside CRM, ERP or both.
 - **D11 holds today.** `tests/guardrails/module-task-engine.test.ts` refuses
   any model outside `tasks.prisma` whose name says task or work item, or that
   has both a due date and an assignee, and any enum outside the engine whose
@@ -295,7 +294,7 @@ and `vector/`, a Platform subdirectory of the repositories layer, as found):
   `pm-…` jobs (the Platform ones drop), declared in the manifest and admitted
   by `readModuleJobAdmission`. Islestone's own automation outbox is decided by
   decision 811.
-- **U16** (combinations): rows for the module are decision 836.
+- **U16** (combinations): rows for the module are decisions 836 and 862.
 - **U19** (no staging, flags in production on internal workspaces): the
   module runs behind `MODULE_PREVIEW_PM_TENANTS` and its organization's grant,
   and every external effect (public forms, inbound email, calendar sync,
@@ -409,18 +408,15 @@ workspace opt-out accept `PM` for a Compliance organization (an audit-edition
 one stays refused, D14, decision 836).
 
 As built (P3): `MODULES_NOT_OFFERED_YET` is empty and kept for the next module
-that ships readers first. Decision 836's third row is `MODULES_NOT_COMBINED`
-(`PM` beside `CRM` or `ERP`, either way round): a grant naming a module while
-one it may not sit beside is live is 409 `MODULE_COMBINATION_NOT_OFFERED`,
-naming the module held. The check and the grant's write share one transaction
-under a per-organization advisory lock (`org-module-grant:<organizationId>`),
-so two grants at once cannot both pass it; a withdrawal never asks it, and a
-workspace's opt-out never does either (it only narrows). The audit-edition
-refusal names the module it refuses. Tests:
-`tests/unit/org-module-grants-pm.test.ts` and the PM block of
-`tests/integration/org-module-grants.test.ts` (the round trip through the
-route, a workspace's switch, the combination both ways, the lock held by
-another grant, and the audit edition).
+that ships readers first. Decision 836's third row, that
+PM stands beside neither CRM nor ERP, was a refusal of the grant until decision
+862 took it out. The grant's reads and its write share one transaction under a
+per-organization advisory lock (`org-module-grant:<organizationId>`), so two
+grants of one module at once make one row. The audit-edition refusal names the
+module it refuses. Tests: `tests/unit/org-module-grants-pm.test.ts` and the PM
+block of `tests/integration/org-module-grants.test.ts` (the round trip through
+the route, a workspace's switch, the module beside CRM and ERP, the lock held
+by another grant, and the audit edition).
 
 ## 3. Every Islestone subsystem
 
@@ -6182,7 +6178,7 @@ No module was in the scans or in the browser suite before: CRM and ERP are grant
 seeded workspace. The seed now has one that holds PM (`prisma/pm-workspace-seed.ts`):
 
 - **An organization of its own**, `acme-pm`, and not a grant to `acme-org`: PM is not combined
-  with CRM or ERP (836), so that grant would have kept both out of the seed, and every scan
+  with CRM or ERP then (836), so that grant would have kept both out of the seed, and every scan
   and spec over `acme-corp` stays as it was. It is in EXPLICIT mode, as the module is sold
   alone, so its workspace `acme-projects` reaches the Platform's pages and PM, and a scan
   spends its minutes there. Owner `pm-owner@acme.com`, reader `pm-reader@acme.com`, and one
@@ -7630,10 +7626,12 @@ As built (8.1a, the offer "PM" can be read and nothing is sold), 2026-12-26:
 
 **How the module goes on sale.** What is decided or built since is said at its step. The order matters.
 
-1. **The owner decides**: the price of a seat, and how much AI a seat's month includes. By the seat, with the use of AI
-   up to a monthly limit, is decided (853); the use is counted and the limit is one constant with no amount in it (8.1c).
-   Also whether guests cost a seat (39), who may start a workspace alone (42), and whether the module may stand
-   beside CRM or ERP (decision 836, question 43). U07 is the same question for CRM and ERP.
+1. **The owner decides** how much AI a seat's month includes. By the seat, with the use of AI up to a monthly limit, is
+   decided (853), and so is the price, EUR 12 a month before VAT (859); the use is counted and the limit is one constant
+   with no amount in it (8.1c).
+   A guest costs none, up to five for each paid seat (860).
+   A company starts by invitation at first: the operator grants it the module, and without a grant a trial is
+   refused (861). The module may stand beside CRM and ERP (862). U07 is the same question for CRM and ERP.
 2. **This release runs in every container** (`VM check`, `containers`). From the first `PM` row on, nothing may be
    rolled back past it.
 3. **See whether production is hosted.** It is where `STRIPE_SECRET_KEY` is set; the operator's read of an organization
@@ -8347,7 +8345,7 @@ As built (8.1d, first half: somebody without a seat is outside the module everyw
   of a person who has none. The module's own people did not ask for a seat: they would have been offered as an assignee
   and accepted as one, and have gone on getting bells, reminders and the daily email about work they cannot open.
 - **Where it is asked.** `PmMemberRepository` is the module's one source of people, so it asks there: whoever may be
-  named, asked or told holds a seat where seats are counted. A guest needs none (question 39). Nothing is read while the
+  named, asked or told holds a seat where seats are counted. A guest needs none (860). Nothing is read while the
   module is not sold, which is today: `peopleWithoutSeatInTx` of `src/lib/server/module-grants.server.ts` ends at the
   list of sold modules.
 - **What names them already keeps them**, as it keeps somebody deactivated: a seat is given back in a moment. Their open
@@ -8671,9 +8669,8 @@ without asking (its sections 4, 8 and 9; decisions 8, 9 and 10).
 | 6.3e2 | The Owner's switch, and the write |
 
 The owner's sixth choice: **whether an agent may ever write without an approval in this product.**
-Yes, off until an Owner turns it on for one agent and one tool (recommended, as decided for
-Islestone on 2026-11-18); or never here, since Inflect tells its customers that a person approves
-every write of an agent. 6.3e1 does not depend on the answer.
+*Decided on 29 December 2026 (858), as recommended:* yes, off until an Owner turns it on for one
+agent and one tool, and never on an item that came from outside. 6.3e1 does not depend on it.
 
 Plan (6.3f, budgets), written 2026-12-25:
 
@@ -8733,6 +8730,86 @@ As built (6.3e1, the assignee decides; and what a write nobody decided will be r
   and the person whose rights it had. What a person approved stays that person's own act.
 - Nothing of this release writes such a row or turns anything on. An item page that is open while
   somebody decides in the queue shows that at its next read.
+
+As built (6.3e2, the Owner's switch, and the write):
+
+- **The switch** stands on the grant's row of the agent's Tools tab, only for a tool whose module lets an agent
+  write by itself: PM's four that make or change one item or comment. A plan, new dates, an answer to a
+  form and all of CRM's wait for a person. Only the workspace's Owner turns it on, by the
+  key and the built-in role alike and never a credential, after reading what it means. Whoever may
+  give the agent its tools turns it off, at once. A tool taken back and granted again starts off.
+- **It loosens nothing.** It cannot be turned on while the agent's own rules ask for a person, and
+  the row names each of them: no policy card, a card that asks for an approval, no risk
+  assessment, a tier or an autonomy level that asks for two. Rules made stricter afterwards leave
+  the switch on and without effect, and the row says that too. An agent made with the agent builder
+  in a workspace without GRC has no policy card, so it stays with proposals.
+- **A proposal first, always.** The row is written, guarded and pinned as every other; only then is it
+  asked whether nobody has to decide it (`usecases/agent-proposal-automatic.ts`, which lists the
+  rules). Any "no" leaves it waiting, so nothing an agent asked for is lost and its call never
+  fails for this. The agent is told what was made and what waits, not which rule it met.
+- **The write is the approval's**: the same second scan, the same claim, the same `apply`, with the
+  assignee's own keys as they are now. What differs is what is said of it: status `AUTOMATIC`, no signature,
+  "no human review" in the decision log, an audit entry with the agent, the person and the Owner
+  who allowed it. A bell and its email name "Helper (Ada)" where they named Ada alone.
+- **For whom and on what is the module's to say** (`ModuleProposalAction.automatic`): the live
+  session of this agent on this item, begun by handing over or by a mention, by the person who is
+  the item's assignee now; and only in that session's own run, or through the agent's own key where
+  it works elsewhere. What somebody asks the same agent in the assistant is not that work and waits.
+  All of it is asked again inside the write, so an item reassigned or an agent stopped in between is refused.
+- **Once somebody else has written to the agent in the session, by its box or a mention, the rest of that
+  session waits.** The agent does what it is told there, so another member's order would otherwise be
+  carried out with the assignee's rights and be said to be the assignee's. A session begun again
+  after it is stopped starts without it.
+- **A run that read a person's own data outside the module writes nothing by itself** (`READ_ELSEWHERE`):
+  a CRM record or mail could reach whoever reads the item. It is the question the module already asks
+  before it shows a run's answer. An agent that works elsewhere through its own key leaves no
+  record of what it read for which work, so its proposals wait as soon as one of its tools could read such
+  data (decision 862; until then CRM and ERP were never beside the module).
+- **Once.** The same thing asked again in one session waits for a person, whatever became of the
+  first: made, rejected, or undone by somebody. Two calls at once make one, since the claim holds the
+  grant's row. After a hundred proposals of one kind in a session, the rest wait.
+- **A write that fails is tried once more and then handed back**, which an approval never is: the
+  module knows a proposal by its id and makes nothing twice. The nightly expiry sweep does the same
+  for a process that died in between, after a quarter of an hour. Naming what was made is tried twice
+  too. If both fail, the sweep hands a person a proposal that has been made: approving it
+  finds the record, and rejecting it takes nothing back.
+- **Not changed:** the tools' descriptions still say that nothing is created. A workspace pins that
+  text, and a changed one stops every agent that has it until somebody approves it again. The answer
+  to the call says what was made, and a run here is told to read it.
+- **What a person does meanwhile counts at once.** A run keeps the policy card it began under. A card made
+  stricter in the middle of one, or a tier raised, still stops what nobody decides: the agent's rules are read
+  again, as they are now, in the transaction that claims the proposal. And a session that waits for an
+  answer, or for its next run, has no run, so the agent's own key writes nothing on it by itself.
+- **Left as it is:** the switch is held while a proposal is claimed, and the record is written in a
+  transaction after that, so one write may land in the instant after the switch was turned off. A change and
+  an assignment are held to the item's version and not to the session, so one may land in the instant after
+  the agent was stopped.
+- **A project's rules act on what an agent made**, as on any change, and the dialog says so.
+- **The review of the workspace's agents** (an access review of registered agents) says it too: a grant in
+  the reviewer's pack names the Owner who allowed it and since when, and the page counts such tools.
+- Nothing turns itself on.
+- **An item from outside always waits for a person** (decision 858), whatever the switch says, and so
+  does a new item beneath it. `WorkItem.fromOutside` says so for good. It is written once, by
+  `createWorkItemInTx` and the insert below it, for an item made
+  - of a request, by an import, or with an API key, which passes on what some other program was given;
+  - of a Slack message, whose author may be of another company or a program. `/islestone new` is a
+    member's own words;
+  - of an item that is marked: by a repeat, by a project template that was saved with its items, or by a rule
+    that puts the item's title into the new one's. Of a source that is not marked, a sub-item that is
+    stays marked. A template saved before the mark cannot tell, so what is made of its items is marked;
+  - by an agent on its own, beneath the item it works on. Nobody read its words, and the agent may have
+    them from an item of somebody outside. One a person approved is not marked.
+- The migration `20270402100000_pm_item_from_outside` marks the requests, imports and repeats that were
+  there before, and what stands beneath those copies. The next migration (`20270403100000`) says it once
+  more for what the release before made while this one was put out. Not a copy whose repeat was removed, nor what
+  a key, Slack, a rule or a template made: only workspaces of the preview hold any. A mark, and not a
+  look at the request, because a request is deleted 90 days after its decision. Every request counts, an
+  internal form's too, because whoever sends one may be somebody who can change nothing in the project.
+- **What does not count as outside**, on purpose: a request merged into an item that was there (no
+  tool shows an agent its text); an item a person typed or made of an item template, whatever they pasted
+  into it; a comment, and what a key changed or commented later; and what a guest wrote. A guest who
+  contributes may make these changes themselves, and one who only reads writes nothing. What anybody planted in such an item is held to that item: the agent
+  can write there and beneath it, in the assignee's name, and nowhere else (the suite of 6.6a shows it).
 
 As built (6.3f1, the budgets counted, reserved and shown; no route sets one yet):
 
@@ -9253,20 +9330,11 @@ As built (6.6a, the hardening gate H6 held by tests; 6.6b the module's own evalu
 - **The rule that keeps prompts and answers out of the log covers the module's agent code** (`eslint-rules/agentic-path.js`).
   Where a whole error was logged, its code is now (`failureCode`).
 - **The register of processors names what the module sends** ([sub-processors.md](../sub-processors.md), (d) and (f)).
-- **When 6.3e2 comes in** (an Owner lets an agent write without an approval; built, on the tag `s/e2`, waiting for the
-  owner's answer), the suite above has to say what that switch allows, and this has to be added:
-  1. `tests/integration/pm-agent-red-team.test.ts`: the rows of the agent's door once more with the switch on
-     (`letAgentToolWriteAutomatically`, `usecases/agent-tool-automatic.ts`) for the four proposing tools, the item assigned
-     to Max, who hands it over. A sentence the guard misses then does write: on that item or beneath it only, with the
-     status `AUTOMATIC` and nobody as reviewer, and marked so on the item. Another item, another workspace and every
-     compliance record stay as they are in the test "reaches no further".
-  2. Question 2 of the plan, if it is answered as recommended: an item from outside is never written to without a person.
-     The rule belongs in `standingOn` (`usecases/pm/delegate-automatic.ts`), which is asked before the write and
-     inside it: refuse where an `IntakeRequest.workItemId` or an `ImportedEntity.recordId` is this item.
-     The places "an imported row", "a request through a public form" and "an email" then make suggestions with the
-     switch on as well, and the switch's dialog (`ToolWithoutApproval.tsx`) says so in both languages.
-  3. Both change `run-text.ts` (6.3e2 the second line of the task, this the sentence for a missing message; keep both) and
-     the two counts in `tests/guards/no-raw-prompt-logging.test.ts`, which have to be measured again.
+- **With the Owner's switch on** (6.3e2) the suite attacks the agent's door once more
+  (`letAgentToolWriteAutomatically`), the item Max's, who hands it over. A sentence the guard misses does write then:
+  on that item or beneath it only, with the status `AUTOMATIC` and nobody as reviewer. Another item, another workspace
+  and every compliance record stay as they are, and an item that came from outside (an imported row, a request through
+  a public form, an email) waits for a person as if the switch were off.
 
 As built (6.6d, the traces: a run's calls without its words):
 
@@ -9440,6 +9508,39 @@ As built (their second release, #6903 and #6913), 2026-12-28:
   library"): its manufacturer, model, width and height are copied with the entry's id in one step to undo. Its gaps, tilt and
   azimuth stay the design's own (Islestone's decision 579).
 
+### Beside CRM and ERP
+
+As built (decision 862): an organization may hold the module with CRM, ERP or both, with GRC or without. The
+refusal is gone from the grant (`MODULES_NOT_COMBINED`); its lock stays, so that two grants of one module at
+once make one row. `tests/integration/pm-beside-business-modules.test.ts` holds all three in one workspace.
+
+What changed for it:
+
+- **A guest of a project is nobody's owner outside the module.** CRM, the books, HR and the tasks refused a client and
+  an external auditor by hand here and there, and knew no `PROJECT_GUEST`. Now each write that names a
+  member refuses every confined role, and the picker of people leaves a guest out.
+- **An agent with a key of its own** writes nothing without an approval once one of its tools could read a person's
+  data outside the module (6.3e2, `READ_ELSEWHERE`). What it says in its session (`pm_report_delegated_work`) is
+  shown as its own words, as before: a mail or knowledge tool could stand beside the module's already.
+- **A held-back answer says why**: the safety check, a secret, or personal data from outside Islestone.
+- **The assistant** is told that `list_tasks` returns the tasks of every other part of the workspace and no work item,
+  and to ask which is meant where neither the page nor the words say. Its set has a case for each. Where it is
+  there through this module alone, its window names what it reads, since the page behind it may be CRM's.
+- **Small faults that two modules show and one does not**: the page of agents called a lapsed module full; the
+  organization's audit log and the notices about a plan wrote `PM`; the hours kept for the reminders of CRM's and
+  ERP's tasks were offered to whoever holds this module alone, which has its own.
+
+What already held, now with a test: a role gives the same keys in the module whatever stands beside it; a work item is
+in no list of tasks, and a task in no list of work items; the palette asks each module for its own; a module that lapses or
+is withdrawn takes nothing from the others. Seats, plans and the count of AI are kept per module (`module-seats`,
+`module-ai-use`), and a person who uses two holds a seat in each. Where a plan counts seats, somebody has a module only
+with a seat that an administrator of the organization gave them, so who of a workspace sees which is decided there.
+
+Left, and not of the combination: ERP has no owner export (#6956) and no search (#6957).
+
+**The operator's step:** a workspace has a module while its preview flag names it (`MODULE_PREVIEW_CRM_TENANTS`,
+`MODULE_PREVIEW_ERP_TENANTS`, `MODULE_PREVIEW_PM_TENANTS`), so all of the ones granted have to.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports
@@ -9451,7 +9552,10 @@ As built (their second release, #6903 and #6913), 2026-12-28:
    delete the volumes (no real data), revoke the Slack app, the Resend inbound
    route and the Google and Microsoft calendar redirect URIs, and remove the
    GHCR packages `islestone`, `islestone-worker` and `islestone-postgres` once
-   nothing pulls them.
+   nothing pulls them. *Looked at on 29 December 2026: `agrent` holds nothing of
+   Islestone, no folder, container, image, volume, certificate or Caddy entry, and
+   there is no backup bucket, so there was nothing to back up or remove. The Slack app,
+   the Resend route, the calendar addresses and the packages were not looked at.*
 3. **The domain** `islestone.cloud`: decision 834.
 4. **The repository**: archived on GitHub, read-only, once every built
    Islestone feature is ported (A41), so the porting rows here can cite its
@@ -9709,6 +9813,8 @@ the module ships"; this asks which moment that is.
 - A. Keep it, redirecting to this application's sign-in.
 - B. Let it lapse.
 - *Decided, as recommended: A,* while the product keeps the name.
+- *Changed on 29 December 2026:* the address is left as it is. The domain and its DNS stay, and
+  there is no redirect for now.
 
 **835. Islestone's ADRs and documentation.**
 - A. Move them as the module's (`docs/pm/adr/`, `docs/pm/…`) with the area
@@ -9822,8 +9928,8 @@ and by decision 831 the module calls no provider.
 - B. By the seat, with AI charged extra.
 - C. Included with inflect.
 - D. Decide later.
-- *Decided, as recommended: A.* Open: the price of a seat, and the monthly limit.
-  Nothing goes on sale until both are set.
+- *Decided, as recommended: A.* The price of a seat is set (859). Open: the monthly
+  limit. Nothing goes on sale until it is set too.
 
 **854. When an outside firm runs a penetration test (H8).**
 - A. After guests and before the launch: one test covers guests and public links, and
@@ -9858,3 +9964,47 @@ a redirect with a long body.
   finding still turns a scan red.
 - B. Accept none: every scan is red.
 - *Decided on 28 December 2026, as recommended: A.*
+
+**858. Whether an agent may ever change something in a project without a person approving it
+(6.3e2).** The sixth choice of 6.3e, open since 25 December 2026.
+- A. Yes, off until an Owner allows it: for one agent and one kind of change at a time, of
+  four that each touch one work item or comment, and only on an item whose own assignee
+  handed it to that agent. Every write is logged, and items that came from outside always
+  wait for a person.
+- B. Never: a person approves every change an agent wants to make.
+- *Decided on 29 December 2026, as recommended: A.*
+
+**859. The price of a seat of the module (853).**
+- A. EUR 9 a month.
+- B. EUR 12 a month.
+- C. EUR 19 a month.
+- D. Decide later.
+- *Decided on 29 December 2026, as recommended: B,* before VAT. How much AI a seat's month
+  includes stays open until a few weeks of real use can be read.
+
+**860. Whether a guest from another company needs a paid seat (853).**
+- A. No, up to five guests for each paid seat, and at most 200 in a workspace and 50 in a
+  project. Built so since 8.4g; the numbers stand in `src/lib/pm/guests/config.ts`.
+- B. Yes, every guest needs a seat.
+- C. No, and without a limit.
+- *Decided on 29 December 2026, as recommended: A.*
+
+**861. Whether a company may start using the module on its own from the launch day (question 42).**
+- A. No, by invitation at first: the operator turns it on for each new company. Nothing to build:
+  without the operator's grant a trial is refused (`NOT_GRANTED`, `src/lib/billing/module-trial.ts`).
+- B. Yes, open to everyone, with the 30-day trial. Paying in the product has to be built first.
+- *Decided on 29 December 2026, as recommended: A.*
+
+**862. Whether one company may use the module together with CRM or ERP before the launch (question 43).**
+Changes 836, whose third row waited for it.
+- A. Not yet: it stays refused, and is asked again after the launch.
+- B. Yes, before the launch, once every role, the assistant, search and billing are tested with all of them on.
+- *Decided on 29 December 2026: B,* against the recommendation, which was A. See "Beside CRM and ERP".
+
+**863. Whether a roadmap or a page may be shown to anyone with a link (8.4e).** Built since 26
+December 2026, and closed.
+- A. Yes, off until a workspace's Owner allows it for their own, and every link ends on a day
+  that its maker sets.
+- B. No public links: the part stays closed and its button goes before the launch.
+- *Decided on 29 December 2026, as recommended: A.* It is opened on the server with the
+  operator's switch (`PM_PUBLIC_LINKS`), which the owner is asked about again.

@@ -1,6 +1,6 @@
 {
   "name": "inflect-compliance",
-  "version": "3.672.0",
+  "version": "3.676.0",
   "private": true,
   "license": "BUSL-1.1",
   "workspaces": [
@@ -303,7 +303,7 @@
     "semantic-release": "^25.0.9",
     "swagger-ui-dist": "5.36.0",
     "tailwindcss": "^4.3.1",
-    "ts-jest": "^29.4.15",
+    "ts-jest": "^29.4.16",
     "tsx": "^4.23.16",
     "typescript": "^5.5.0",
     "web-bot-auth": "0.3.0"
@@ -330,7 +330,7 @@
     "sharp": "0.35.6",
     "undici": "$undici",
     "tar": "^8.0.2",
-    "glob": "^14.0.6",
+    "glob": "^15.0.20",
     "picomatch": "^4.0.4",
     "protobufjs": "$protobufjs",
     "@hono/node-server": "^2.1.6",
@@ -389,7 +389,7 @@
     },
     "uuid": "^11.1.1",
     "@istanbuljs/load-nyc-config": {
-      "js-yaml": "^3.15.2"
+      "js-yaml": "^3.15.3"
     },
     "@typescript-eslint/eslint-plugin": "$@typescript-eslint/eslint-plugin",
     "@typescript-eslint/parser": "^8.67.0",
@@ -402,7 +402,7 @@
     "minimatch@>=10.0.0": {
       "brace-expansion": "^5.0.12"
     },
-    "js-yaml@>=4.0.0 <4.3.2": "^4.3.2",
+    "js-yaml@>=4.0.0 <4.3.3": "^4.3.3",
     "nanoid": "^3.3.18",
     "parse5@>=7.0.0 <8.1.1": "^8.1.1",
     "image-size": "^2.0.3",

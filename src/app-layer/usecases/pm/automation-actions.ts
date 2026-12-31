@@ -343,6 +343,7 @@ async function createItem(ctx: RequestContext, run: ActionRun, config: CreateWor
     const { asSubItem, dueInDays, title: words, ...fields } = config;
     const sourceEntityId = item?.id ?? run.event.entityId;
     const title = words === undefined ? undefined : sanitizePlainText(renderPlaceholders(words, item)).trim().slice(0, 200);
+    const copied = item && words?.includes('{title}') ? [item.id] : [];
     if (title === '') return { status: 'SKIPPED', code: 'NOTHING_TO_SAY' };
     try {
         const made = await createWorkItem(
@@ -359,6 +360,8 @@ async function createItem(ctx: RequestContext, run: ActionRun, config: CreateWor
                     const open = await AutomationCreatedWorkItemRepository.openItemFor(db, ctx, run.ruleId, sourceEntityId);
                     if (open) throw new OpenItemExists(open);
                 },
+                // It takes the title of an item from outside with it (6.3e2).
+                fromOutside: async (db) => (await WorkItemRepository.outsideAmong(db, ctx, copied)).size > 0,
                 after: (db, created) => AutomationCreatedWorkItemRepository.record(db, ctx, run.ruleId, sourceEntityId, created.id),
             },
         );
