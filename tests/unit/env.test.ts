@@ -383,4 +383,15 @@ describe('Environment Variable Validation', () => {
         expect(refused.success).toBe(false);
         expect(refused.error).toContain('PM_FEEDBACK_FORM_URL');
     });
+
+    it('should take one support address, or none, and refuse anything else', () => {
+        expect(runEnvScript({ SUPPORT_EMAIL: '' }).success).toBe(true);
+        expect(runEnvScript({ SUPPORT_EMAIL: 'help@example.com' }).success).toBe(true);
+        // Either would put more than an address into the link a person presses.
+        for (const wrong of ['help@example.com?subject=hello', 'help@example.com, sales@example.com', 'mailto:help@example.com']) {
+            const refused = runEnvScript({ SUPPORT_EMAIL: wrong });
+            expect(refused.success).toBe(false);
+            expect(refused.error).toContain('SUPPORT_EMAIL');
+        }
+    });
 });

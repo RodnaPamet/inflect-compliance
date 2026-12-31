@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { ErrorState } from '@/components/ui/error-state';
 import { Card } from '@/components/ui/card';
+import { SupportLine } from '@/components/layout/support-email';
 
 /**
  * Error boundary for the tenant-scoped app shell.
@@ -59,6 +60,7 @@ export default function AppSectionError({
                     }}
                     data-testid="app-section-error"
                 />
+                <SupportLine errorId={error.digest} className="pb-4 text-center text-sm text-content-muted" />
             </Card>
         </div>
     );
