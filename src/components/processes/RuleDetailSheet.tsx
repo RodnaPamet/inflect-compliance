@@ -628,7 +628,7 @@ export function RuleDetailSheet({ rule, open, onOpenChange, onEdit, canManage = 
                                     max={1000}
                                     disabled={!canManage || isArchived || patchMutation.isMutating}
                                     onChange={(value) => patchRule({ priority: value })}
-                                    aria-label={t('rules.priorityAria')}
+                                    ariaLabel={t('rules.priorityAria')}
                                 />
                             </div>
 

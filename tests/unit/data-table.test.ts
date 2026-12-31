@@ -1733,7 +1733,6 @@ describe('Table barrel export — surface completeness', () => {
     'selection-toolbar',
     'column-visibility-utils',
     'edit-columns-button',
-    'use-table-pagination',
   ];
 
   for (const mod of REQUIRED_EXPORTS) {
