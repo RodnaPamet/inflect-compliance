@@ -28,6 +28,9 @@
  * a safe id from a person's text is a judgement, and escaping an id costs
  * nothing. `in` / `notIn` are never asked: Prisma compares those with
  * `LOWER(…)`, where an escaped text would match nothing. Raw SQL is not seen.
+ *
+ * It cannot tell a query from another object: give an ordinary field another
+ * name than these.
  */
 
 const ALWAYS_LIKE = new Set(['contains', 'startsWith', 'endsWith']);
