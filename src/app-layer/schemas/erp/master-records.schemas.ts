@@ -25,6 +25,9 @@ export const ErpListQuery = z
     })
     .strip();
 
+/** The lists of customers and suppliers: a set of books adds each row's numbers and address state there. */
+export const ErpPartyListQuery = ErpListQuery.extend({ bookId: id.optional() });
+
 export const ErpTaxRegistrationBody = z
     .object({
         registrationKind: z.enum(['VAT', 'COMPANY']),

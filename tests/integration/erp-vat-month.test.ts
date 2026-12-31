@@ -26,7 +26,7 @@ import {
 import {
     getErpSelfChargeProtocol, issueErpSelfChargeProtocol, listErpSelfChargeProtocols, printErpSelfChargeProtocol, voidErpSelfChargeProtocol,
 } from '@/app-layer/usecases/erp/self-charge-protocols';
-import { approveErpSupplierBill, captureErpSupplierBill } from '@/app-layer/usecases/erp/supplier-bills';
+import { approveErpSupplierBill, captureErpSupplierBill, getErpSupplierBill, listErpSupplierBills } from '@/app-layer/usecases/erp/supplier-bills';
 import { postErpSupplierBill } from '@/app-layer/usecases/erp/document-posting';
 import { listErpTaxSources } from '@/app-layer/usecases/erp/tax-sources';
 import { readErpTaxFile } from '@/app-layer/usecases/erp/tax-packages';
@@ -164,13 +164,20 @@ describe('a service bought in dollars', () => {
 
     it('takes one protocol, numbered apart from the invoices, within fifteen days', async () => {
         const bill = await prisma.erpSupplierBill.findFirstOrThrow({ where: { tenantId: w.T1, billNumber: 'US-1' }, select: { id: true } });
+        // Read back, the bill names its supplier and says a protocol is still missing.
+        const readBill = async () => getErpSupplierBill(await t.as('reader'), bill.id);
+        expect(await readBill()).toMatchObject({ supplier: { legalName: expect.any(String), countryCode: 'US', paymentTermsDays: expect.any(Number) }, protocol: null, needsProtocol: true });
         expect(await reasonOf(protocolOf(bill.id, { protocolDay: '2027-02-16' }))).toBe('ERP_PROTOCOL_DAY');
         expect(await reasonOf(protocolOf(bill.id, { groundCode: 'SERVICE_FROM_EU' }))).toBe('ERP_PROTOCOL_GROUND');
         const wrong = await protocolOf(bill.id, { supplyLabel: 'Грешка' });
         expect(wrong).toMatchObject({ documentNumber: '0000000001', baseMinor: 10000, vatMinor: 2000, currency: 'EUR', protocolStatus: 'ISSUED' });
         expect(await reasonOf(protocolOf(bill.id))).toBe('ERP_PROTOCOL_EXISTS');
         await voidErpSelfChargeProtocol(await t.as('clerk'), wrong.id, { expectedVersion: 1, voidCode: 'ISSUED_IN_ERROR' });
+        expect(await readBill()).toMatchObject({ protocol: null, needsProtocol: true });
         expect(await protocolOf(bill.id)).toMatchObject({ documentNumber: '0000000002' });
+        expect(await readBill()).toMatchObject({ protocol: { documentNumber: '0000000002', protocolDay: '2027-02-05' }, needsProtocol: false });
+        const listed = (await listErpSupplierBills(await t.as('reader'), { bookId: book.bookId, status: 'APPROVED' })).items;
+        expect(listed.find((b) => b.id === bill.id)).toMatchObject({ supplier: { countryCode: 'US' }, protocol: { documentNumber: '0000000002' }, needsProtocol: false });
         const { items } = await listErpSelfChargeProtocols(await t.as('reader'), { bookId: book.bookId });
         expect(items.map((p) => [p.documentNumber, p.protocolStatus])).toEqual([['0000000002', 'ISSUED'], ['0000000001', 'VOIDED']]);
         const pdf = await printErpSelfChargeProtocol(await t.as('reader'), items[0].id, 'bg');

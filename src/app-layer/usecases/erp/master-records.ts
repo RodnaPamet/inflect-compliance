@@ -27,6 +27,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { erpCountryCode, erpCurrency, erpDecimal, erpNameKey, erpRegistrationNumber } from '@/lib/erp/normalize';
+import { withPartyFactsInTx } from './party-facts';
 import { assertErp, erpPageSize, erpStaleVersion, isErpRecordId } from './policy';
 
 // ─── Shapes ──────────────────────────────────────────────────────────────
@@ -236,13 +237,18 @@ export interface ErpListQuery {
     pageSize?: number;
 }
 
+/** A list of customers or suppliers. Naming a set of books adds each row's `facts` there. */
+export interface ErpPartyListQuery extends ErpListQuery {
+    bookId?: string;
+}
+
 function pageOf<T extends { id: string }>(rows: T[], take: number): { items: T[]; nextCursor: string | null } {
     const more = rows.length > take;
     const items = more ? rows.slice(0, take) : rows;
     return { items, nextCursor: more ? items[items.length - 1].id : null };
 }
 
-export async function listErpCustomers(ctx: RequestContext, query: ErpListQuery = {}) {
+export async function listErpCustomers(ctx: RequestContext, query: ErpPartyListQuery = {}) {
     await assertErp(ctx, 'view', 'ErpCustomer');
     const take = erpPageSize(query.pageSize);
     const key = query.q ? erpNameKey(query.q) : '';
@@ -258,7 +264,8 @@ export async function listErpCustomers(ctx: RequestContext, query: ErpListQuery 
             take: take + 1,
             select: customerSelect,
         });
-        return pageOf(rows, take);
+        const page = pageOf(rows, take);
+        return { ...page, items: await withPartyFactsInTx(db, ctx, 'CUSTOMER', query.bookId, page.items) };
     });
 }
 
@@ -433,7 +440,7 @@ export async function linkErpSupplierToVendor(ctx: RequestContext, supplierId: s
     });
 }
 
-export async function listErpSuppliers(ctx: RequestContext, query: ErpListQuery = {}) {
+export async function listErpSuppliers(ctx: RequestContext, query: ErpPartyListQuery = {}) {
     await assertErp(ctx, 'view', 'ErpSupplier');
     const take = erpPageSize(query.pageSize);
     const key = query.q ? erpNameKey(query.q) : '';
@@ -449,7 +456,8 @@ export async function listErpSuppliers(ctx: RequestContext, query: ErpListQuery 
             take: take + 1,
             select: supplierSelect,
         });
-        return pageOf(rows, take);
+        const page = pageOf(rows, take);
+        return { ...page, items: await withPartyFactsInTx(db, ctx, 'SUPPLIER', query.bookId, page.items) };
     });
 }
 

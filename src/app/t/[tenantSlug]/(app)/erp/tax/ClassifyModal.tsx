@@ -5,7 +5,8 @@
  *
  *   Include      a code for every line, how much of the tax is deducted for a
  *                purchase, the evidence a zero rate rests on, and the
- *                protocol's own number and day where the tax is ours to charge
+ *                protocol where the tax is ours to charge: the one issued
+ *                from the bill, or the number and day of one issued elsewhere
  *   Leave out    with a reason and what supports it; a second person confirms
  *   Not handled  a case this module does not work out, which stops the
  *                month's return until somebody decides it another way
@@ -36,7 +37,8 @@ import {
     type TaxRulesWire,
     type TaxSourceRow,
 } from '@/lib/erp/tax-ui';
-import { ChoiceField, DayField } from './fields';
+import { ChoiceField } from './fields';
+import { ProtocolFields, type ProtocolDraft } from './ProtocolFields';
 import { TaxFormModal } from './TaxFormModal';
 import { useTaxSend } from './use-tax-send';
 
@@ -83,9 +85,7 @@ export function ClassifyModal({
     );
     const [evidence, setEvidence] = useState<readonly string[]>([]);
     const [supportRef, setSupportRef] = useState('');
-    const [protocolNumber, setProtocolNumber] = useState('');
-    const [protocolDay, setProtocolDay] = useState('');
-    const [taxPointDay, setTaxPointDay] = useState(source.taxPointDay);
+    const [typed, setTyped] = useState<ProtocolDraft>({ number: '', day: '', taxPointDay: source.taxPointDay });
     const [reason, setReason] = useState('');
     const claimPeriods = useMemo(() => taxClaimPeriods(periods, source), [periods, source]);
     const [claimedIn, setClaimedIn] = useState(source.entry?.periodCode ?? source.naturalPeriodCode);
@@ -93,6 +93,8 @@ export function ClassifyModal({
     const chosen = lines.map((l, i) => choices[i].find((r) => r.code === l.taxCode));
     const rulesChosen = chosen.filter((r): r is TaxCodeRuleWire => r !== undefined);
     const protocol = decision === 'INCLUDE' && rulesChosen.some((r) => r.family === 'REVERSE_CHARGE');
+    // The server takes the bill's own protocol by itself, so only another one is asked for and sent.
+    const asksProtocol = protocol && !source.protocol;
     const wanted = decision === 'INCLUDE' ? taxEvidenceWanted(rulesChosen) : [];
     const asksPeriod = !source.voided && !protocol && claimPeriods.length > 1;
 
@@ -110,8 +112,8 @@ export function ClassifyModal({
         if (decision === 'UNSUPPORTED') return reason ? null : t('erp.tax.need.reason');
         if (chosen.some((r) => !r)) return t('erp.tax.need.codes');
         if (chosen.some((r, i) => r && r.deductions.length > 0 && !lines[i].deduction)) return t('erp.tax.need.deductions');
-        if (protocol && !/^\d{1,10}$/.test(protocolNumber.trim())) return t('erp.tax.need.protocolNumber');
-        if (protocol && !protocolDay) return t('erp.tax.need.protocolDay');
+        if (asksProtocol && !/^\d{1,10}$/.test(typed.number.trim())) return t('erp.tax.need.protocolNumber');
+        if (asksProtocol && !typed.day) return t('erp.tax.need.protocolDay');
         if (supportRef.trim() && !isTaxRef(supportRef)) return t('erp.tax.need.supportRef');
         return null;
     }
@@ -127,10 +129,10 @@ export function ClassifyModal({
         if (!source.voided && decision === 'INCLUDE') {
             body.lines = lines.map((l, i) => ({ lineNo: i + 1, taxCode: l.taxCode, ...(l.deduction ? { deduction: l.deduction } : {}) }));
             if (wanted.length > 0) body.evidenceCodes = evidence.filter((e) => wanted.includes(e));
-            if (protocol) {
-                body.protocolNumber = protocolNumber.trim();
-                body.protocolDay = protocolDay;
-                if (taxPointDay && taxPointDay !== source.taxPointDay) body.taxPointDay = taxPointDay;
+            if (asksProtocol) {
+                body.protocolNumber = typed.number.trim();
+                body.protocolDay = typed.day;
+                if (typed.taxPointDay && typed.taxPointDay !== source.taxPointDay) body.taxPointDay = typed.taxPointDay;
             }
         }
         if (decision === 'EXCLUDE') body.exclusionCode = reason;
@@ -157,6 +159,11 @@ export function ClassifyModal({
             onClose={onClose}
             onConfirm={() => void submit()}
         >
+            {source.sentIn && (
+                <p className="text-sm text-content-muted" id="erp-tax-classify-sent-in">
+                    {t('erp.tax.classify.sentIn', { amount: taxMoney(source.sentIn.netMinor * source.sign, source.sentIn.currency, locale), rate: source.sentIn.eurRate, currency: source.sentIn.currency })}
+                </p>
+            )}
             {source.voided ? (
                 <InlineNotice variant="info">{t('erp.tax.classify.voided')}</InlineNotice>
             ) : (
@@ -217,31 +224,7 @@ export function ClassifyModal({
                 </ol>
             )}
 
-            {protocol && (
-                <div className="space-y-default" id="erp-tax-classify-protocol">
-                    <p className="text-sm text-content-muted">{t('erp.tax.classify.protocolHint')}</p>
-                    <div className="grid grid-cols-1 gap-compact md:grid-cols-3">
-                        <FormField label={t('erp.tax.classify.protocolNumber')} required>
-                            <Input
-                                id="erp-tax-classify-protocol-number"
-                                inputMode="numeric"
-                                autoComplete="off"
-                                value={protocolNumber}
-                                onChange={(e) => setProtocolNumber(e.target.value)}
-                                maxLength={10}
-                            />
-                        </FormField>
-                        <DayField id="erp-tax-classify-tax-point" label={t('erp.tax.classify.taxPointDay')} value={taxPointDay} onChange={setTaxPointDay} />
-                        <DayField
-                            id="erp-tax-classify-protocol-day"
-                            label={t('erp.tax.classify.protocolDay')}
-                            value={protocolDay}
-                            onChange={setProtocolDay}
-                            before={taxPointDay || source.taxPointDay}
-                        />
-                    </div>
-                </div>
-            )}
+            {protocol && <ProtocolFields source={source} value={typed} onChange={(patch) => setTyped((held) => ({ ...held, ...patch }))} />}
 
             {wanted.length > 0 && (
                 <div className="space-y-compact" id="erp-tax-classify-evidence">

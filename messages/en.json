@@ -40787,7 +40787,8 @@
           "resourceSingular": "document",
           "emptyMatchingTitle": "No matching documents",
           "noDocuments": "No documents yet",
-          "noDocumentsDesc": "Sales documents and supplier bills appear here once they are posted in this month."
+          "noDocumentsDesc": "Sales documents and supplier bills appear here once they are posted in this month.",
+          "sentIn": "{amount} at {rate}"
         },
         "documentCode": {
           "01": "Invoice",
@@ -40877,7 +40878,11 @@
           "evidenceHint": "Tick what you hold on file.",
           "reason": "Reason",
           "reportIn": "Report in",
-          "reportInHint": "VAT credit may be used in its own month or in the next twelve."
+          "reportInHint": "VAT credit may be used in its own month or in the next twelve.",
+          "protocolIssued": "You charge this VAT yourself. The protocol was issued from the bill, so its number and days are used.",
+          "protocolMissing": "You charge this VAT yourself, and this bill has no protocol yet. If it was issued outside Inflect, enter it below.",
+          "protocolBill": "Open the bill and issue it",
+          "sentIn": "The bill was sent for {amount}. It is reported in euro at the rate you approved: 1 EUR = {rate} {currency}."
         },
         "deduction": {
           "FULL": "Full credit",
@@ -41209,7 +41214,8 @@
           "ERP_NAP_AUTHORITY_EXPIRED": "This authorisation has expired. Choose another.",
           "ERP_NAP_AUTHORITY_REVOKED": "This authorisation was withdrawn. Choose another.",
           "ERP_FILING_NOT_OPEN": "This filing was already handed off or closed. Close this window and read the return again.",
-          "ERP_TAX_APPROVER_OWNER_ONLY": "Only the workspace owner decides whether a second person is needed."
+          "ERP_TAX_APPROVER_OWNER_ONLY": "Only the workspace owner decides whether a second person is needed.",
+          "ERP_TAX_PROTOCOL_DIFFERS": "This bill has a protocol with another number. Close this window and open the document again to use it."
         },
         "approver": {
           "two": "Second person needed",
@@ -45629,10 +45635,1198 @@
           "erp_propose_bank_match": "Proposing a bank match"
         }
       },
-      "setup": {},
-      "parties": {},
-      "invoices": {},
-      "bills": {}
+      "setup": {
+        "title": "Books set-up",
+        "description": "What to do before the first invoice and the first VAT return",
+        "stepTitle": "{number}. {title}",
+        "progress": "{done} of {total} steps are done. Next: {next}.",
+        "progressDone": "{done} of {total} steps are done. There is nothing for you to do here now.",
+        "archived": "This company’s books are archived. They can be read, but not changed.",
+        "loadFailed": "The settings could not be read. Read the page again.",
+        "unread": "This could not be read. Read the page again.",
+        "checkField": "Check the field marked above.",
+        "formerMember": "A former member",
+        "close": "Close",
+        "filters": {
+          "book": "Company",
+          "bookDesc": "Whose settings are shown"
+        },
+        "state": {
+          "DONE": "Done",
+          "NEXT": "Next",
+          "TODO": "To do",
+          "WAITING": "Waiting for a second person",
+          "OPTIONAL": "Can wait",
+          "UNKNOWN": "Could not be read"
+        },
+        "blocked": {
+          "manage": "Somebody who keeps the books does this.",
+          "approve": "Somebody who approves in Accounting does this.",
+          "file": "Somebody who prepares the tax filings does this.",
+          "book": "Add the company first."
+        },
+        "steps": {
+          "books": {
+            "title": "Your company",
+            "description": "Whose books these are. The name and the numbers are printed on every invoice."
+          },
+          "months": {
+            "title": "Months",
+            "description": "Invoices and bills are recorded only in an open month. Open the next one when you get to it."
+          },
+          "policy": {
+            "title": "VAT and numbering",
+            "description": "Whether the company is registered for VAT, and the number its next invoice gets. A second person approves it."
+          },
+          "chart": {
+            "title": "Chart of accounts",
+            "description": "The accounts every invoice and bill is recorded in. We add the usual ones for you."
+          },
+          "route": {
+            "title": "Who issues the invoices",
+            "description": "Say from which day your invoices are issued in Inflect. Until then no invoice can be issued here."
+          },
+          "company": {
+            "title": "Address and bank account",
+            "description": "Printed on your invoices, so that customers know where to write and where to pay."
+          },
+          "opening": {
+            "title": "Opening balances",
+            "description": "What the company owned and owed on the day you start here. Your accountant supplies it, and it can wait: invoices and VAT work without it. A new company with nothing yet does not need it."
+          },
+          "authority": {
+            "title": "Who files with the NRA",
+            "description": "Inflect prepares the VAT return and sends nothing to the NRA. A person with an electronic signature files it on the NRA’s portal. Record here who that is and until when."
+          },
+          "rules": {
+            "title": "VAT rules for the year",
+            "description": "An accountant checks the VAT rates and rules used for the year, once a year. The first return needs it."
+          }
+        },
+        "vatStatus": {
+          "REGISTERED": "Registered for VAT",
+          "NOT_REGISTERED": "Not registered for VAT"
+        },
+        "book": {
+          "start": "Add your company",
+          "title": "Your company",
+          "description": "Copy the name and the numbers from the Commercial Register. They cannot be changed later.",
+          "confirm": "Add company",
+          "done": "{name} is added.",
+          "entityLabel": "Company name",
+          "entityLabelHint": "With the legal form, for example Example EOOD.",
+          "taxpayerId": "Company number (EIK)",
+          "registered": "Registered for VAT?",
+          "yes": "Yes",
+          "no": "No",
+          "vatNumber": "VAT number",
+          "vatNumberHint": "Usually BG and the company number.",
+          "openingPeriod": "First month",
+          "openingPeriodHint": "The first month you record here. Months before it cannot be added later.",
+          "trialMonth": "{month} (to try it out)",
+          "more": "Short code",
+          "code": "Short code",
+          "codeHint": "Tells your companies apart in lists. 2 to 12 Latin letters and digits.",
+          "need": {
+            "entityLabel": "Enter the company’s name, up to 200 characters.",
+            "taxpayerId": "The company number has 9 digits, or 13 for a branch.",
+            "vatNumber": "The VAT number is BG and 9 or 10 digits.",
+            "openingPeriod": "Choose the first month.",
+            "code": "Use 2 to 12 Latin letters and digits."
+          }
+        },
+        "month": {
+          "start": "Open {month}",
+          "title": "Open {month}",
+          "description": "Invoices and bills with a date in this month can then be recorded.",
+          "confirm": "Open month",
+          "done": "{month} is open.",
+          "open": "Open months",
+          "none": "No open month"
+        },
+        "policy": {
+          "start": "Set VAT and numbering",
+          "change": "Change",
+          "again": "Prepare it again",
+          "title": "VAT and numbering",
+          "description": "Another person approves this before it counts.",
+          "confirm": "Send for approval",
+          "done": "Sent for approval. Another person has to approve it.",
+          "vatStatus": "VAT",
+          "effectiveFrom": "In force from",
+          "effectiveFromHint": "Usually the first day of a month.",
+          "numbering": "Invoices and credit and debit notes share one sequence of ten-digit numbers with no gaps. If you issued invoices before, continue from the last one: after 0000000041 enter 42.",
+          "invoice": "Next invoice number",
+          "invoiceHint": "Digits only. Enter 1 if you have never issued an invoice.",
+          "protocol": "Next protocol number (Article 117)",
+          "protocolHint": "For services bought from abroad. Digits only; 1 if you have never made one.",
+          "preview": "It will read {number}.",
+          "invoicesFrom": "Invoices numbered from",
+          "protocolsFrom": "Protocols numbered from",
+          "waitsTitle": "Waiting for approval",
+          "waitsYours": "You prepared this, so somebody else who approves in Accounting has to approve it. Ask them to open this page.",
+          "waitsYou": "Prepared by {name}. Check it, then approve it or send it back.",
+          "waitsApprover": "Prepared by {name}. Somebody who approves in Accounting has to approve it.",
+          "sentBackTitle": "Sent back",
+          "sentBack": "{reason}. Prepare it again with the right values.",
+          "approve": "Approve",
+          "reject": "Reject",
+          "approveTitle": "Approve VAT and numbering",
+          "approveDescription": "Compare the numbers with the last invoice issued. Issued numbers cannot be taken back.",
+          "approveDone": "VAT and numbering are approved.",
+          "rejectTitle": "Reject VAT and numbering",
+          "rejectDescription": "It goes back to whoever prepared it, with your reason.",
+          "rejectDone": "It was sent back.",
+          "rejectReason": "What is wrong",
+          "need": {
+            "effectiveFrom": "Choose a day in a month that is not closed.",
+            "effectiveTaken": "Approved settings already start on this day. Choose a later day.",
+            "invoice": "Enter the number of the next invoice, digits only.",
+            "protocol": "Enter the number of the next protocol, digits only."
+          }
+        },
+        "rejection": {
+          "WRONG_VAT_STATUS": "The VAT registration is wrong",
+          "WRONG_SERIES": "The numbers are wrong",
+          "WRONG_DATE": "The date is wrong",
+          "OTHER": "Another reason"
+        },
+        "chart": {
+          "start": "Add the usual accounts",
+          "see": "See the accounts",
+          "title": "Add the usual accounts",
+          "description": "Adds the accounts a small services company needs, with their Bulgarian numbers. Your accountant can add more later.",
+          "confirm": "Add accounts",
+          "done": "Accounts added: {count}.",
+          "count": "Accounts in the chart: {count}",
+          "countMore": "Accounts in the chart: more than {count}"
+        },
+        "route": {
+          "start": "Issue invoices in Inflect",
+          "title": "Issue invoices in Inflect",
+          "description": "From this day your invoices get their numbers here. Stop issuing them anywhere else from the same day, so that no number is used twice.",
+          "confirm": "Save",
+          "done": "Your invoices are issued in Inflect.",
+          "effectiveFrom": "From",
+          "effectiveFromHint": "Usually the first day of your first month.",
+          "native": "Issued in Inflect from {date}.",
+          "outside": "Issued outside Inflect from {date}.",
+          "need": {
+            "effectiveFrom": "Choose a day."
+          }
+        },
+        "company": {
+          "start": "Enter the details",
+          "change": "Change",
+          "another": "Company",
+          "name": "Name",
+          "address": "Address",
+          "contact": "Contact",
+          "ibans": "Bank accounts",
+          "noIban": "No bank account, so customers do not see where to pay"
+        },
+        "opening": {
+          "start": "Enter the balances",
+          "see": "Open the entry",
+          "title": "Opening balances",
+          "formDescription": "Copy the balances your accountant gives you. Another person checks and posts them.",
+          "confirm": "Save for checking",
+          "done": "Saved. Another person has to check and post them.",
+          "entryDate": "As of",
+          "entryDateHint": "A day in an open month, usually the first day of your first month.",
+          "lines": "Balances",
+          "line": "Line",
+          "sums": "Debit {debit} · Credit {credit}. They must be equal.",
+          "balanced": "Debit {debit} · Credit {credit}. They agree.",
+          "customer": "Customer",
+          "supplier": "Supplier",
+          "pick_customer": "Choose a customer",
+          "pick_supplier": "Choose a supplier",
+          "search_customer": "Search customers…",
+          "search_supplier": "Search suppliers…",
+          "documentRef": "Invoice number, if known",
+          "whole_customer": "All customers owe (account {account})",
+          "whole_supplier": "Owed to all suppliers (account {account})",
+          "wholeHint": "The whole balance your accountant gave for this account. We compare it with the lines above.",
+          "chartFirst": "Add the chart of accounts first.",
+          "waits": "Entered as of {date}. Another person has to check and post them.",
+          "posted": "Posted as of {date}.",
+          "need": {
+            "entryDate": "Choose a day in an open month.",
+            "lines": "Enter at least two lines.",
+            "account": "Choose an account on every line.",
+            "amount": "Enter an amount above zero on every line, with at most two decimals.",
+            "customer": "Account {account} is kept by customer. Choose the customer.",
+            "supplier": "Account {account} is kept by supplier. Choose the supplier.",
+            "total": "Enter the whole balance of account {account}.",
+            "balance": "Debit and credit must be equal. Check the amounts and the sides.",
+            "mismatch": "The lines of account {account} do not add up to its whole balance. Correct the lines or the balance."
+          }
+        },
+        "authority": {
+          "start": "Record who files",
+          "title": "Who files with the NRA",
+          "formDescription": "The person or the accounting firm that files on the NRA’s portal for your company.",
+          "confirm": "Save",
+          "noSecrets": "Never enter a password, a PIN or the signature itself here. Inflect needs only names and document numbers.",
+          "representativeRef": "Who files",
+          "representativeRefHint": "The name of the person or the firm. No personal number.",
+          "services": "What they file",
+          "delegationEvidenceRef": "Power of attorney",
+          "delegationEvidenceRefHint": "Its number and date. If you file yourself, write “manager”.",
+          "keptAt": "Where the electronic signature is kept",
+          "keptAtHint": "Only the name of the place, in Latin letters, for example office-safe.",
+          "validFrom": "From",
+          "validTo": "Until",
+          "validToHint": "At most a year. Record it again when it ends.",
+          "need": {
+            "representativeRef": "Enter who files: letters, digits and . - / only.",
+            "services": "Choose at least one.",
+            "delegationEvidenceRef": "Enter the document’s number and date: letters, digits and . - / only.",
+            "secretRef": "Enter a short name of the place in Latin letters, for example office-safe.",
+            "validFrom": "Choose the first day.",
+            "validTo": "Choose a day after the first one, not in the past and at most a year later."
+          },
+          "codeTitle": "Give this code to a second person",
+          "codeDescription": "The record counts once somebody else confirms it on this page with the code.",
+          "codeLabel": "Confirmation code",
+          "copyCode": "Copy the code",
+          "codeCopied": "The code is copied.",
+          "codeOnce": "It is shown only now and works for 24 hours. If it is lost, end this record and make a new one.",
+          "codeSeen": "I have the code",
+          "rows": "Who files",
+          "span": "{from} to {to}",
+          "askedBy": "Recorded by {name}, who has the confirmation code.",
+          "askedByYou": "You recorded this. Somebody else has to confirm it with the code you were shown.",
+          "lastCheck": "Last checked {date}: {outcome}.",
+          "activate": "Confirm",
+          "check": "Record a check",
+          "revoke": "Revoke",
+          "activateOf": "Confirm {who}",
+          "checkOf": "Record a check of {who}",
+          "revokeOf": "Revoke {who}",
+          "activateTitle": "Confirm who files",
+          "activateDescription": "{who} will be recorded as the one who files with the NRA.",
+          "code": "Confirmation code",
+          "codeHint": "From the person who recorded it.",
+          "needCode": "Enter the confirmation code.",
+          "activated": "It is confirmed.",
+          "checkTitle": "Record a check",
+          "checkDescription": "Look on the NRA’s portal whether {who} may still file for the company, and record what you saw.",
+          "checkConfirm": "Save check",
+          "outcome": "What you saw",
+          "checked": "The check is saved.",
+          "revokeTitle": "Revoke the right to file",
+          "revokeDescription": "{who} will no longer be recorded as the one who files. This cannot be undone. Withdraw the right on the NRA’s portal as well.",
+          "revokeReason": "Why it ends",
+          "revoked": "It has ended."
+        },
+        "napService": {
+          "VAT_RETURN": "VAT return",
+          "VIES_RETURN": "VIES statement",
+          "CIT_ANNUAL_RETURN": "Annual tax return",
+          "SOCIAL_INSURANCE_DECLARATION": "Social insurance declarations",
+          "SAF_T": "SAF-T file",
+          "EMPLOYMENT_REGISTER": "Employment register"
+        },
+        "napState": {
+          "REQUESTED": "Waiting for a second person",
+          "ACTIVE": "In force",
+          "EXPIRED": "Expired",
+          "REVOKED": "Ended",
+          "NOT_YET_VALID": "Not in force yet"
+        },
+        "napOutcome": {
+          "OK": "The right is there",
+          "MISMATCH": "The right is missing or different",
+          "UNREACHABLE": "The portal did not open"
+        },
+        "napRevocation": {
+          "MANDATE_ENDED": "The mandate ended",
+          "SECRET_COMPROMISED": "Somebody else may have the signature",
+          "WRONG_SCOPE": "It was recorded wrongly",
+          "OTHER": "Another reason"
+        },
+        "rules": {
+          "see": "Open the VAT rules",
+          "monthFirst": "Open a month first.",
+          "reviewed": "Checked by an accountant for {month}.",
+          "notReviewed": "Not checked yet for {month}.",
+          "unknown": "The rules for {month} could not be read, or Inflect has none for that year yet."
+        },
+        "refusal": {
+          "ERP_BOOK_ARCHIVED": "This company’s books are archived and cannot be changed.",
+          "ERP_BOOK_CODE_TAKEN": "Another company already uses this short code. Enter a different one.",
+          "ERP_PERIOD_OUT_OF_ORDER": "Months open one after another, and this one is no longer the next. Read the page again.",
+          "ERP_PERIOD_NOT_OPEN": "Open a month first.",
+          "ERP_PERIOD_CLOSED": "That month is closed. Choose a day in an open month.",
+          "ERP_SERIES_DIGITS_ONLY": "The numbers have to be digits only. Another series of this company has letters; ask your accountant to correct it.",
+          "ERP_POLICY_HASH_MISMATCH": "It changed after you opened it. Close this window and read it again.",
+          "ERP_POLICY_DECIDED": "Somebody already decided on it. Close this window to see the answer.",
+          "ERP_POLICY_SELF_DECISION": "You prepared it, so somebody else has to approve it.",
+          "ERP_POLICY_IN_CLOSED_PERIOD": "It starts in a month that is already closed. Reject it and have it prepared with a later day.",
+          "ERP_POLICY_EFFECTIVE_TAKEN": "Approved settings already start on that day. Reject it and have it prepared with another day.",
+          "ERP_ROUTE_OVERLAP": "A later day is already recorded. Choose a day after it.",
+          "ERP_ROUTE_UNCHANGED": "Your invoices are already issued in Inflect. Close this window.",
+          "ERP_ROUTE_IN_CLOSED_PERIOD": "That month is closed. Choose a day in an open month.",
+          "ERP_ROUTE_BEHIND_BOUND_SOURCES": "Invoices after that day already have an issuer. Choose a later day.",
+          "ERP_OPENING_EXISTS": "The opening balances are already posted. Close this window to see them.",
+          "ERP_OPENING_IN_REVIEW": "Opening balances already wait to be checked. Close this window to see them.",
+          "ERP_ACCOUNT_UNKNOWN": "One of the accounts is not in the chart. Choose another.",
+          "ERP_ACCOUNT_NOT_POSTABLE": "One of the accounts takes no entries on that day. Choose another account or a later day.",
+          "ERP_ACCOUNT_CURRENCY": "One of the accounts is kept in another currency. Ask your accountant to enter its balance.",
+          "ERP_AMOUNT_PRECISION": "An amount has more than two decimals. Round it to cents.",
+          "ERP_JOURNAL_UNBALANCED": "Debit and credit must be equal. Check the amounts and the sides.",
+          "ERP_DIMENSION_REQUIRED": "One of the accounts asks for more than an amount. Ask your accountant to enter it.",
+          "ERP_PARTY_MISMATCH": "The lines of a customers’ or suppliers’ account do not add up to its whole balance. Correct the lines or the balance.",
+          "ERP_SECRET_REFUSED": "One of the fields looks like a password, a PIN or a key. Enter only names and document numbers.",
+          "ERP_NAP_AUTHORITY_TOO_LONG": "The right can last at most a year. Choose an earlier last day.",
+          "ERP_NAP_AUTHORITY_SAME_PERSON": "You recorded it, so somebody else has to confirm it.",
+          "ERP_NAP_AUTHORITY_NOT_REQUESTED": "It is no longer waiting for confirmation. Close this window and look again.",
+          "ERP_NAP_ACTIVATION_CODE_INVALID": "The code is wrong or older than 24 hours. Check it, or have a new record made.",
+          "ERP_STALE_VERSION": "Somebody changed it meanwhile. Look at it again, then repeat the change."
+        }
+      },
+      "parties": {
+        "CUSTOMER": {
+          "title": "Customers",
+          "one": "Customer",
+          "description": "The companies and people you invoice.",
+          "newAction": "Customer",
+          "searchPlaceholder": "Search customers…",
+          "resourceSingular": "customer",
+          "resourcePlural": "customers",
+          "emptyTitle": "No customers yet",
+          "emptyDesc": "Add the first company or person you invoice. You can also add one while writing an invoice.",
+          "emptyMatchingTitle": "No matching customers",
+          "noBookDesc": "Customers are invoiced from a set of books. Set yours up first, then add your customers.",
+          "created": "The customer is saved.",
+          "sheetDescription": "Whom you invoice, under which numbers and at what address."
+        },
+        "SUPPLIER": {
+          "title": "Suppliers",
+          "one": "Supplier",
+          "description": "The companies and people whose invoices you pay.",
+          "newAction": "Supplier",
+          "searchPlaceholder": "Search suppliers…",
+          "resourceSingular": "supplier",
+          "resourcePlural": "suppliers",
+          "emptyTitle": "No suppliers yet",
+          "emptyDesc": "Add the first company or person that invoices you. You can also add one while recording a bill.",
+          "emptyMatchingTitle": "No matching suppliers",
+          "noBookDesc": "Bills are recorded in a set of books. Set yours up first, then add your suppliers.",
+          "created": "The supplier is saved.",
+          "sheetDescription": "Who invoices you, under which numbers and from what address."
+        },
+        "emptyMatchingDesc": "Try another name or another state.",
+        "noBookTitle": "No books yet",
+        "noBookAction": "Set up your books",
+        "loadFailed": "The list could not be read. Try again.",
+        "addressThere": "Entered",
+        "addressMissing": "Address missing",
+        "checkField": "Check the marked field and try again.",
+        "saveAddress": "Save address",
+        "stillUnanswered": "There is still no answer, so it is not known whether the record was saved. Check your connection and try again. It will not be saved twice.",
+        "days": "{count, plural, one {# day} other {# days}}",
+        "status": {
+          "ACTIVE": "In use",
+          "ARCHIVED": "Archived"
+        },
+        "kind": {
+          "COMPANY": "Company",
+          "PERSON": "Person"
+        },
+        "filters": {
+          "status": "State",
+          "statusDesc": "Whether the record is still in use",
+          "book": "Books",
+          "bookDesc": "The books the addresses are kept in"
+        },
+        "field": {
+          "name": "Name",
+          "kind": "Company or person",
+          "country": "Country",
+          "currency": "Currency",
+          "status": "State",
+          "address": "Address",
+          "vatNumber": "VAT number",
+          "companyNumber": "Company number",
+          "companyNumberBg": "EIK (company number)",
+          "vatRegistered": "Registered for VAT",
+          "validFrom": "Numbers valid from",
+          "paymentTerms": "Days to pay",
+          "street": "Street and number",
+          "city": "Town",
+          "postalCode": "Postal code",
+          "addressCountry": "Country of the address"
+        },
+        "hint": {
+          "kind": "A sole trader or freelancer with an EIK or a BULSTAT number is a company here.",
+          "name": "As it is registered, with its legal form.",
+          "companyNumberBg": "9 digits, or 13 for a branch. A freelancer’s BULSTAT number has 10.",
+          "vatRegistered": "Turn this off when the company has no VAT number.",
+          "vatNumberBg": "Filled in from the EIK. Change it only if the VAT number is different.",
+          "vatNumberEu": {
+            "CUSTOMER": "Begins with {prefix}. Without it, a sale to this company is not invoiced at 0 % as a sale to a business in the EU.",
+            "SUPPLIER": "Begins with {prefix}. It is needed for what you buy from this company without VAT on its invoice."
+          },
+          "validFrom": "Starts at your books’ first day. A document dated before this day does not see the numbers.",
+          "paymentTerms": "How many days after its invoice you pay this supplier.",
+          "countryChange": "The numbers and the address on record stay as they are.",
+          "currency": "The currency you usually agree with them. Each document names its own.",
+          "address": {
+            "CUSTOMER": "Printed on every invoice. An invoice cannot be issued to a customer without an address.",
+            "SUPPLIER": "The SAF-T file for the revenue agency (НАП) asks for it. You can also add it later."
+          }
+        },
+        "problem": {
+          "name": "Write the name.",
+          "country": "Choose a country from the list.",
+          "companyNumberBg": "An EIK has 9 digits, or 13 for a branch; a BULSTAT number has 10.",
+          "companyNumber": "Use 2 to 20 letters and digits.",
+          "vatBgMissing": "Write the VAT number, or turn off “Registered for VAT”.",
+          "vatBg": "A Bulgarian VAT number is BG and 9 or 10 digits.",
+          "vatEu": "This is not how a VAT number of this country is written. Check it against the invoice.",
+          "paymentTerms": "Write a whole number of days from 0 to 365.",
+          "city": "Write the town.",
+          "addressPart": "Shorten this part, or remove unusual characters."
+        },
+        "create": {
+          "title": {
+            "CUSTOMER": "New customer",
+            "SUPPLIER": "New supplier"
+          },
+          "description": {
+            "CUSTOMER": "Whom you invoice, with what an invoice must show.",
+            "SUPPLIER": "Who invoices you, with what your books need."
+          },
+          "confirm": {
+            "CUSTOMER": "Add customer",
+            "SUPPLIER": "Add supplier"
+          },
+          "addressTitle": "Finish the address",
+          "addressDescription": "Only the address is still to be saved.",
+          "withoutAddress": "Finish without an address",
+          "savedWithoutAddress": {
+            "CUSTOMER": "The customer {name} is saved, but the address is not yet. Correct it below and save it again.",
+            "SUPPLIER": "The supplier {name} is saved, but the address is not yet. Correct it below and save it again."
+          }
+        },
+        "vendor": {
+          "ask": "A company of this name is already in your vendor register. Say below whether it is the same one, then add the supplier again.",
+          "label": "Is it the same company?",
+          "hint": "If it is, its risk assessment and its invoices belong to one supplier.",
+          "same": "Yes, the same company",
+          "different": "No, another company of the same name",
+          "missing": "Choose one of the two."
+        },
+        "sheet": {
+          "facts": "Details"
+        },
+        "edit": {
+          "action": "Edit",
+          "title": {
+            "CUSTOMER": "Edit customer",
+            "SUPPLIER": "Edit supplier"
+          },
+          "description": "Documents already issued keep what they printed.",
+          "confirm": "Save changes",
+          "done": "The changes are saved."
+        },
+        "archive": {
+          "action": "Archive",
+          "title": {
+            "CUSTOMER": "Archive customer",
+            "SUPPLIER": "Archive supplier"
+          },
+          "description": "{name} is no longer offered in new documents. Its documents stay, and you can bring it back at any time.",
+          "confirm": {
+            "CUSTOMER": "Archive customer",
+            "SUPPLIER": "Archive supplier"
+          },
+          "done": "The record is archived."
+        },
+        "restore": {
+          "action": "Restore",
+          "title": {
+            "CUSTOMER": "Restore customer",
+            "SUPPLIER": "Restore supplier"
+          },
+          "description": "{name} is offered in new documents again.",
+          "confirm": {
+            "CUSTOMER": "Restore customer",
+            "SUPPLIER": "Restore supplier"
+          },
+          "done": "The record is in use again."
+        },
+        "address": {
+          "title": "Address",
+          "add": "Add address",
+          "edit": "Change address",
+          "done": "The address is saved.",
+          "missing": {
+            "CUSTOMER": "There is no address yet. An invoice cannot be issued to this customer until there is one.",
+            "SUPPLIER": "There is no address yet. Bills can be recorded without one; the SAF-T file for the revenue agency (НАП) asks for it."
+          },
+          "unread": "The address could not be read. Reload the page and try again.",
+          "again": "The address on record can no longer be used. Write it again."
+        },
+        "numbers": {
+          "title": "VAT and company numbers",
+          "hint": "A document takes the number that was valid on its date.",
+          "none": "No number is on record.",
+          "add": "Add number",
+          "end": "End",
+          "endLabel": "End number {number}",
+          "from": "Valid from {from}",
+          "fromTo": "Valid from {from} to {to}",
+          "state": {
+            "LIVE": "Valid",
+            "LATER": "Not valid yet",
+            "ENDED": "Ended"
+          },
+          "addTitle": "Add number",
+          "addDescription": "One more VAT or company number of {name}.",
+          "addConfirm": "Add number",
+          "added": "The number is added.",
+          "kind": "Which number",
+          "country": "Country that gave it",
+          "countryHint": "A company may be registered for VAT in more than one country.",
+          "number": "Number",
+          "vatShape": "Begins with {prefix}.",
+          "endTitle": "End number",
+          "endDescription": "{number} stays on record with its last day. This cannot be undone.",
+          "endConfirm": "End number",
+          "lastDay": "Last valid day",
+          "lastDayHint": "Documents dated after this day no longer see the number.",
+          "ended": "The number has ended."
+        },
+        "refusal": {
+          "stale": "Somebody changed this record meanwhile. It has been read again: check it and try once more.",
+          "alreadyEnded": "This number has already ended.",
+          "vendorGone": "That company is no longer in the vendor register. Choose that it is another company.",
+          "vendorTaken": "Another supplier already stands for that company of the vendor register. Open that supplier and use it.",
+          "person": "Only a person who is signed in can do this.",
+          "forbidden": "Your access does not allow this change. Ask the owner of the workspace.",
+          "takenSame": {
+            "CUSTOMER": "Another customer already has this number. Close this form, find that customer in the list and use it.",
+            "SUPPLIER": "Another supplier already has this number. Close this form, find that supplier in the list and use it."
+          },
+          "takenOther": {
+            "CUSTOMER": "One of your suppliers already has this number, and for now a number can be on one record only. If the company is both your customer and your supplier, save the customer without the number, or end the number on the supplier first if you no longer buy from it.",
+            "SUPPLIER": "One of your customers already has this number, and for now a number can be on one record only. If the company is both your customer and your supplier, save the supplier without the number, or end the number on the customer first if you no longer sell to it."
+          }
+        }
+      },
+      "invoices": {
+        "title": "Invoices",
+        "description": "The invoices, credit notes and debit notes your company issues to customers.",
+        "newAction": "Invoice",
+        "loadFailed": "This could not be loaded. Check your connection and try again.",
+        "loadingAria": "Loading the invoice",
+        "noBookTitle": "No company books yet",
+        "noBookDesc": "Set up the company’s books first. Then you can issue invoices here.",
+        "openSetup": "Open accounting set-up",
+        "resourcePlural": "documents",
+        "resourceSingular": "document",
+        "emptyTitle": "No invoices yet",
+        "emptyDesc": "Issue the first one with the Invoice button. The number, the VAT and the PDF are made for you.",
+        "emptyReadDesc": "Invoices appear here once somebody in the company issues one.",
+        "emptyMatchingTitle": "No matching documents",
+        "emptyMatchingDesc": "Change or clear the filters to see more.",
+        "noNumber": "No number",
+        "advanceTag": "Advance payment",
+        "issued": "Issued under number {number}",
+        "yes": "Yes",
+        "lineSum": "{quantity} {unit} × {price} {currency}",
+        "lineDiscount": "less {discount} %",
+        "lineRate": "VAT {rate} %",
+        "voided": "Voided on {day}. Reason: {reason}. The number stays used.",
+        "col": {
+          "number": "Number",
+          "kind": "Document",
+          "total": "Total",
+          "status": "State",
+          "ledger": "Accounting entry"
+        },
+        "field": {
+          "customer": "Customer",
+          "taxPointDay": "Tax event day",
+          "issueDay": "Issue day",
+          "dueDay": "Due day",
+          "paymentChannel": "How the customer pays",
+          "iban": "Pay to (IBAN)",
+          "advance": "This is an advance payment",
+          "noteReason": "Reason",
+          "label": "Description",
+          "quantity": "Quantity",
+          "unit": "Unit",
+          "unitPrice": "Unit price before VAT",
+          "discount": "Discount, %",
+          "vatRate": "VAT",
+          "ground": "Why no VAT is charged"
+        },
+        "status": {
+          "HELD": "Held",
+          "ISSUED": "Issued",
+          "VOIDED": "Voided"
+        },
+        "kind": {
+          "INVOICE": "Invoice",
+          "CREDIT_NOTE": "Credit note",
+          "DEBIT_NOTE": "Debit note"
+        },
+        "ledger": {
+          "POSTED": "In the ledger",
+          "WAITING": "Not in the ledger yet"
+        },
+        "filters": {
+          "book": "Company books",
+          "bookDesc": "Which company’s documents to show",
+          "status": "State",
+          "statusDesc": "Held, issued or voided",
+          "kind": "Document",
+          "kindDesc": "Invoices, credit notes or debit notes"
+        },
+        "hold": {
+          "title": "Not issued: this sale is on hold",
+          "next": "No number was taken. Issue a new invoice with the right details.",
+          "PAYMENT_UNCLASSIFIED": "It is not stated how the customer pays, so Inflect cannot tell whether a fiscal receipt is due. Choose a bank or postal transfer.",
+          "FISCAL_RECEIPT_CHANNEL_OFF": "Cash and card payments need a fiscal receipt, and Inflect does not print one. Issue this sale from your cash register, or agree a bank transfer.",
+          "OUTLET_UNCLASSIFIED": "Cash and card payments need a fiscal receipt from a named shop or office, and Inflect does not print one. Choose a bank transfer.",
+          "CROSS_BORDER_UNSUPPORTED": "Inflect cannot issue this kind of sale abroad yet: goods, or a private customer in another country. Ask your accountant how to invoice it."
+        },
+        "holdShort": {
+          "PAYMENT_UNCLASSIFIED": "Payment way missing",
+          "FISCAL_RECEIPT_CHANNEL_OFF": "Needs a fiscal receipt",
+          "OUTLET_UNCLASSIFIED": "Needs a fiscal receipt",
+          "CROSS_BORDER_UNSUPPORTED": "Sale abroad not covered"
+        },
+        "form": {
+          "title": "New invoice",
+          "desc": "Fill in the sale. Nothing is issued until you have checked it on the next step.",
+          "confirm": "Check and issue",
+          "chooseCustomer": "Choose a customer",
+          "searchCustomers": "Search customers…",
+          "newCustomer": "New customer",
+          "sellerMissing": "An invoice prints your company’s address and bank account, and one of them is missing.",
+          "addressMissing": "This customer has no address yet, and an invoice must show it.",
+          "monthNotOpen": "The month of the issue day is not open in the books.",
+          "taxPointDesc": "The day the service was finished, or an advance was received. It decides the VAT month.",
+          "issueDayDesc": "The same day, or up to five days after it.",
+          "dueDayDesc": "The last day for the customer to pay.",
+          "paymentDesc": "Cash and card are not offered: they need a fiscal receipt, which Inflect does not print.",
+          "ibanDesc": "The account printed on the invoice.",
+          "ibanShown": "The invoice asks for payment to {iban}.",
+          "advanceDesc": "Turn this on when the customer pays before the service is done.",
+          "defaultUnit": "pcs",
+          "linesTitle": "What was sold",
+          "linesDesc": "Prices are in {currency}, before VAT.",
+          "line": "Line",
+          "lineHeading": "Line {line}",
+          "removeLine": "Remove line {line}",
+          "lineAmount": "{amount} before VAT",
+          "lineAmountWaiting": "The amount appears once the quantity and the price are filled in.",
+          "rate": "{rate} %",
+          "noVat": "0 % (no VAT)",
+          "groundDesc": "Printed on the invoice. The one that fits this customer is listed first."
+        },
+        "totals": {
+          "net": "Net at {rate} %",
+          "vat": "VAT {rate} %",
+          "netNoVat": "Net without VAT",
+          "gross": "Total to pay"
+        },
+        "review": {
+          "title": "Check the invoice",
+          "desc": "This is exactly what will be issued.",
+          "confirm": "Issue the invoice",
+          "back": "Back to editing",
+          "notice": "Issuing takes the next number. After that the invoice cannot be edited: a mistake is corrected with a credit or debit note."
+        },
+        "fix": {
+          "setup": "Open accounting set-up (new tab)",
+          "customer": "Open the customer (new tab)"
+        },
+        "channel": {
+          "BANK_TRANSFER": "Bank transfer",
+          "LICENSED_POSTAL_TRANSFER": "Postal money transfer",
+          "CASH": "Cash",
+          "CARD": "Card",
+          "COURIER_CASH": "Cash on delivery",
+          "NOT_CLASSIFIED": "Not stated"
+        },
+        "missing": {
+          "customer": "Choose the customer.",
+          "taxPointDay": "Give the day of the tax event.",
+          "issueDay": "Give the issue day.",
+          "issueDayRange": "The issue day must be the tax event day or up to five days after it.",
+          "dueDay": "Give the last day for payment.",
+          "dueDayEarly": "The due day cannot be before the issue day.",
+          "label": "Describe what was sold.",
+          "quantity": "Give a quantity above zero, with up to six decimals.",
+          "unit": "Give the unit, for example hours.",
+          "unitPrice": "Give the price of one unit before VAT, with up to six decimals.",
+          "discount": "The discount is a percentage from 0 to 100, with up to two decimals.",
+          "ground": "Choose why no VAT is charged. The law asks for it on the invoice.",
+          "lineAmount": "The amount of this line is too large. Check the quantity and the price.",
+          "total": "The total must be more than zero.",
+          "noteReason": "Choose the reason. It is printed on the note.",
+          "noteLine": "The amount must be more than zero. Remove the lines that do not change.",
+          "noteBefore": "A note cannot be dated before the invoice it corrects."
+        },
+        "note": {
+          "title": "Correct invoice {number}",
+          "desc": "A note changes the amount of an issued invoice. The invoice itself stays as it is.",
+          "kindLabel": "What changes",
+          "kind": {
+            "CREDIT_NOTE": "The customer owes less (credit note)",
+            "DEBIT_NOTE": "The customer owes more (debit note)"
+          },
+          "taxPointDesc": "The day the change was agreed, or the service was cancelled.",
+          "linesHint": {
+            "CREDIT_NOTE": "The lines are the invoice’s. Leave only what goes back, with the amount by which the invoice falls.",
+            "DEBIT_NOTE": "The lines are the invoice’s. Leave only what is added, with the amount by which the invoice rises."
+          },
+          "channelLabel": {
+            "CREDIT_NOTE": "How the money goes back",
+            "DEBIT_NOTE": "How the customer pays"
+          },
+          "review": {
+            "CREDIT_NOTE": "Check the credit note to invoice {number}",
+            "DEBIT_NOTE": "Check the debit note to invoice {number}"
+          },
+          "confirm": {
+            "CREDIT_NOTE": "Issue the credit note",
+            "DEBIT_NOTE": "Issue the debit note"
+          },
+          "notice": {
+            "CREDIT_NOTE": "Issuing takes the next number, and the note cannot be edited afterwards. It lowers your VAT for the month of its tax event.",
+            "DEBIT_NOTE": "Issuing takes the next number, and the note cannot be edited afterwards. It raises your VAT for the month of its tax event."
+          }
+        },
+        "noteReason": {
+          "PRICE_CHANGE": "The price was changed",
+          "RETURN": "The sale was returned",
+          "DISCOUNT": "A discount was agreed",
+          "CANCELLATION": "The service was cancelled",
+          "ERROR_CORRECTION": "A mistake is corrected"
+        },
+        "void": {
+          "title": "Void document {number}",
+          "desc": "Only for a document that should never have been issued and that the customer does not use. The number stays used and the document stays in the list.",
+          "reason": "Why it is voided",
+          "confirm": "Void document",
+          "done": "The document is voided"
+        },
+        "voidCode": {
+          "ISSUED_IN_ERROR": "Issued by mistake",
+          "DUPLICATE": "Issued twice",
+          "NOT_DELIVERED": "The sale did not happen"
+        },
+        "voidBlock": {
+          "PAUSED": "Voiding is paused for now. A mistake can be corrected later.",
+          "POSTED": "This document is already in the ledger, so it can no longer be voided. Correct a mistake with a note.",
+          "HAS_NOTES": "This invoice already has a note, so it can no longer be voided. Correct it with another note.",
+          "PERIOD_NOT_OPEN": "The month of this document is closed, so it can no longer be voided. Correct a mistake with a note.",
+          "REPORTED": "A VAT return already reports this document, so it can no longer be voided. Correct a mistake with a note."
+        },
+        "post": {
+          "title": "Enter {number} in the ledger",
+          "desc": "The usual accounts are filled in. Leave them unless your accountant uses others.",
+          "confirm": "Enter in the ledger",
+          "done": "Entered in the ledger",
+          "receivableAccount": "What the customer owes",
+          "receivableAccountDesc": "Usually 411 Customers.",
+          "revenueAccount": "Income",
+          "revenueAccountDesc": "Usually 703 Income from services.",
+          "vatAccount": "VAT on sales",
+          "vatAccountDesc": "Usually 4532.",
+          "accrualAccount": "Kept until the income day",
+          "accrualAccountDesc": "Holds the amount until the income is earned. Usually 751 or 412.",
+          "when": "When the income is earned",
+          "whenSame": "On the tax event day",
+          "whenOther": "On another day",
+          "recognitionDay": "Income day",
+          "recognitionDayDesc": "The day the service was really done.",
+          "missing": {
+            "receivableAccount": "Choose the account for what the customer owes.",
+            "revenueAccount": "Choose the income account.",
+            "vatAccount": "Choose the VAT account.",
+            "accrualAccount": "Choose where the amount is kept until the income day.",
+            "recognitionDay": "Give the income day.",
+            "accrualSame": "The income account and the account it is kept on until then must differ."
+          }
+        },
+        "step": {
+          "post": "Enter in the ledger",
+          "note": "Correct with a note",
+          "void": "Void"
+        },
+        "pdf": {
+          "bg": "PDF in Bulgarian",
+          "en": "PDF in English"
+        },
+        "party": {
+          "name": "Name",
+          "number": "Company number",
+          "vatNumber": "VAT number",
+          "address": "Address",
+          "seller": "Issued by"
+        },
+        "detail": {
+          "title": "{kind} {number}",
+          "titleNoNumber": "{kind} on hold",
+          "facts": "Details",
+          "ledger": "Accounting entry",
+          "notPosted": "Not in the ledger yet. Enter it to count this sale in the company’s accounts.",
+          "nothingPosted": "Nothing is in the ledger for this document.",
+          "journal": "Ledger entry {number}",
+          "journalDraft": "Ledger entry, draft",
+          "journalWaits": "waits for somebody to post it",
+          "corrections": "Corrections",
+          "corrects": "Corrects",
+          "relatedMore": "There are more notes than are shown here. Find the rest in the invoice list.",
+          "changed": "This document was changed meanwhile. It has been loaded again."
+        },
+        "fieldRefused": {
+          "lines": "One of the lines was not accepted. Check the descriptions, quantities and prices.",
+          "taxPointDay": "The tax event day was not accepted. Check it.",
+          "issueDay": "The issue day was not accepted. Check it.",
+          "dueDay": "The due day must be the issue day or later.",
+          "payToIban": "This bank account is no longer in your company’s details. Choose another one.",
+          "paymentChannel": "Choose how the customer pays.",
+          "noteReason": "Choose the reason for the note.",
+          "receivableAccount": "Choose another account for what the customer owes.",
+          "revenueAccount": "Choose another income account.",
+          "vatAccount": "Choose another VAT account.",
+          "accrualAccount": "Choose another account to keep the amount on until the income day.",
+          "recognitionDay": "The income day was not accepted. Check it."
+        },
+        "lineRefused": {
+          "QUANTITY": "A quantity was not accepted. Use a number above zero with up to six decimals.",
+          "UNIT": "Give the unit on every line.",
+          "UNIT_PRICE": "A unit price was not accepted. Use a number with up to six decimals.",
+          "DISCOUNT": "A discount was not accepted. Use a percentage from 0 to 100.",
+          "NET_DIFFERS": "An amount on screen does not match its quantity and price. Close this form and start again.",
+          "GROUND_MISSING": "Choose why no VAT is charged on every line at 0 %.",
+          "GROUND_NOT_EXPECTED": "A line with VAT cannot also say why no VAT is charged. Choose its rate again."
+        },
+        "groundProblem": {
+          "REGISTRATION": "The reason for no VAT does not match your company’s VAT registration. Choose another reason.",
+          "GROUND_FOR_ANOTHER_COUNTRY": "The reason for no VAT does not fit the country of this customer. Choose the one that names it.",
+          "BUYER_NOT_A_BUSINESS": "This reason is only for customers that are businesses, and this customer is a private person.",
+          "EU_VAT_NUMBER_MISSING": "For a business in the EU the invoice must show its EU VAT number. Add it to the customer first.",
+          "ABROAD_NOT_SUPPORTED": "Inflect issues only services to businesses abroad, without VAT. This sale needs your accountant’s advice."
+        },
+        "refusal": {
+          "ERP_SALES_SELLER_DETAILS": "Add your company’s address and bank account first: the invoice prints them.",
+          "ERP_SALES_BUYER_ADDRESS": "Add the customer’s address first: the invoice prints it.",
+          "ERP_CUSTOMER_INACTIVE": "This customer is no longer in use. Turn the customer on again, or choose another one.",
+          "ERP_PERIOD_NOT_OPEN": "The month of the issue day is not open in the books. Open it, or choose a day in an open month.",
+          "ERP_PERIOD_CLOSED": "That month is closed. Choose a day in an open month.",
+          "ERP_POLICY_MISSING": "The accounting set-up does not cover this day yet. Finish it first.",
+          "ERP_SERIES_MISSING": "No invoice numbering is set up. Finish the accounting set-up first.",
+          "ERP_SERIES_EXHAUSTED": "The invoice numbers have run out. Ask your accountant to start a new series.",
+          "ERP_SALES_VAT_NOT_REGISTERED": "Your company is not registered for VAT on this day, so every line must be at 0 %.",
+          "ERP_SALES_ISSUE_DAY": "The issue day must be the tax event day or up to five days after it.",
+          "ERP_BOOK_ARCHIVED": "These books are archived and take no new documents.",
+          "ERP_NO_ROUTE": "It is not set who issues the company’s invoices. Finish the accounting set-up first.",
+          "ERP_SOURCE_NOT_NATIVE": "The accounting set-up says invoices are issued in another program. Issue this one there, or change the set-up.",
+          "ERP_SOURCE_NOT_ISSUABLE": "This sale waits for a review or was cancelled, so it cannot be issued. Start a new invoice.",
+          "ERP_ROUTING_PAUSED": "Issuing is paused for now. Nothing was issued. Try again later.",
+          "ERP_ISSUANCE_PAUSED": "Issuing is paused for now. Nothing was issued. Try again later.",
+          "ERP_SALES_COMMAND_REUSED": "This form has already issued a document. Close it and look in the list before you start another.",
+          "ERP_SALES_NOTE_TARGET": "A note can be made only for an issued invoice. Load the page again to see its state.",
+          "ERP_SALES_NOTE_CURRENCY": "The invoice is in a currency no longer used on that day. Ask your accountant how to correct it.",
+          "ERP_SALES_CREDIT_EXCEEDS": "This is more than is left on the invoice after its earlier notes. Lower the amounts.",
+          "ERP_SALES_DOCUMENT_STATE": "This document has changed meanwhile, so this is no longer possible. Close the window to see its state.",
+          "ERP_SALES_CORRECT_BY_NOTE": "This document can no longer be voided. Correct it with a note.",
+          "ERP_STALE_VERSION": "Somebody changed this document meanwhile. It has been loaded again: check it and repeat.",
+          "ERP_ACCOUNT_UNKNOWN": "One of the accounts is not in this company’s books. Choose another one.",
+          "ERP_ACCOUNT_NOT_POSTABLE": "One of the accounts takes no entries on that day. Choose another one.",
+          "ERP_POSTING_ACCOUNT_ROLE": "One of the accounts does not fit its place. Put back the usual ones: 411, 703 and 4532.",
+          "ERP_POSTING_VAT_ACCOUNT_MISSING": "Choose the VAT account.",
+          "ERP_POSTING_ACCRUAL_ACCOUNT_MISSING": "Choose where the amount is kept until the income day.",
+          "ERP_CASH_BOX_ACCOUNT": "One of the accounts belongs to a cash box and cannot be used here. Choose another one.",
+          "ERP_CONTROL_ACCOUNT_PROTECTED": "One of the accounts is kept by the program itself and cannot be used here. Choose another one.",
+          "ERP_POSTING_PAUSED": "Ledger entries are paused for now. Nothing was entered. Try again later.",
+          "ERP_SOURCE_PAYLOAD_CHANGED": "This document was already entered with other accounts. Close the window to see the entry."
+        }
+      },
+      "bills": {
+        "title": "Supplier bills",
+        "description": "The bills your suppliers send you: upload each one, and a colleague checks it and approves it.",
+        "bill": "Bill",
+        "many": "bills",
+        "one": "bill",
+        "notReviewed": "Not reviewed yet",
+        "needsProtocol": "Needs a protocol",
+        "posted": "In the ledger",
+        "notPosted": "Not in the ledger",
+        "loadFailed": "The bills could not be read. Try again.",
+        "noBookTitle": "No books yet",
+        "noBookDescription": "Bills are recorded in a set of books. Set yours up first, then upload your bills.",
+        "toSetup": "Set up your books",
+        "nothingFound": "No matching bills",
+        "nothingFoundDescription": "Change the filters to see more.",
+        "emptyTitle": "No bills yet",
+        "emptyDescription": "Upload the first bill a supplier sent you, as a PDF or a photo. Inflect reads what it can and you check it.",
+        "filters": {
+          "book": "Books",
+          "bookDesc": "Which set of books the bill is in",
+          "status": "State",
+          "statusDesc": "Where the bill has got to",
+          "protocolStatusDesc": "Whether the protocol is still in force",
+          "supplier": "Supplier",
+          "supplierDesc": "Who sent the bill",
+          "supplierCut": "Who sent the bill. Only the first 100 suppliers are listed."
+        },
+        "status": {
+          "CAPTURED": "Waiting for review",
+          "APPROVED": "Approved",
+          "REJECTED": "Rejected"
+        },
+        "protocolStatus": {
+          "ISSUED": "Issued",
+          "VOIDED": "Voided"
+        },
+        "col": {
+          "number": "Number",
+          "supplier": "Supplier",
+          "day": "Bill day",
+          "due": "Due day",
+          "total": "Total",
+          "status": "State",
+          "posted": "Ledger"
+        },
+        "capture": {
+          "title": "New bill",
+          "description": "Upload the bill as you received it. Inflect reads the number, the days and the amounts where it can, and shows them for checking.",
+          "confirm": "Upload bill",
+          "file": "The bill",
+          "fileHint": "PDF, PNG or JPEG, up to 10 MB",
+          "chooseFile": "Choose the file with the bill",
+          "supplier": "Supplier",
+          "chooseSupplier": "Choose the supplier",
+          "supplierPlaceholder": "Choose a supplier",
+          "supplierSearch": "Search suppliers…",
+          "newSupplier": "New supplier",
+          "sameFile": "This file was uploaded before. The bill it belongs to is open."
+        },
+        "field": {
+          "billNumber": "Bill number",
+          "documentDay": "Bill day",
+          "dueDay": "Due day",
+          "currency": "Currency",
+          "eurRate": "How many {currency} one euro was",
+          "eurRateDay": "Day of that rate",
+          "vatRate": "VAT rate",
+          "net": "Amount without VAT",
+          "total": "Total on the bill",
+          "iban": "Supplier’s IBAN",
+          "expenseAccountCode": "What the money was spent on"
+        },
+        "detail": {
+          "loadingAria": "Loading the bill",
+          "title": "Bill {number}",
+          "titleUnread": "Bill not reviewed yet",
+          "ownUpload": "You uploaded this bill, so somebody else checks and approves it. Ask a colleague who may approve bills to open this page.",
+          "waitsForApprover": "This bill waits for somebody who may approve bills.",
+          "filePdf": "The bill as a PDF, {size}",
+          "fileImage": "A picture of the bill, {size}",
+          "uploaded": "Uploaded by {name} on {day}",
+          "formerMember": "somebody no longer in this workspace",
+          "openFile": "Open the bill",
+          "decided": "{name}, {day}",
+          "netAt": "Row {row}, without VAT, at {rate}%",
+          "rate": "Exchange rate",
+          "rateValue": "1 EUR = {rate} {currency} on {day}",
+          "approvedBy": "Approved by",
+          "openJournal": "Open the ledger entry",
+          "facts": "What the bill says",
+          "nextPost": "The bill is approved. The next step is to put it in the ledger."
+        },
+        "review": {
+          "title": "Check the bill",
+          "hintRead": "Inflect filled in what it could read. Compare every field with the bill and correct what differs.",
+          "hintUnread": "Inflect could not read this file, so copy the details from the bill.",
+          "twin": "Another bill from this supplier has the same number.",
+          "openTwin": "Open it",
+          "dueHint": "{count, plural, one {# day after the bill, as agreed with this supplier} other {# days after the bill, as agreed with this supplier}}",
+          "rateHint": "Use the last rate the European Central Bank or the Bulgarian National Bank published when the VAT became due. That is usually the day of the service.",
+          "vat": "VAT",
+          "inEuro": "In euro",
+          "ibanHint": "Leave it empty if the bill shows none. It is compared with the account you hold for this supplier.",
+          "expenseHint": "602 is the usual one for services.",
+          "flagsTitle": "Look at these before you approve",
+          "confirm": "Approve bill",
+          "done": "The bill is approved.",
+          "removeRow": "Remove row {row}",
+          "addRow": "Add another amount",
+          "rowsHint": "One row is enough for most bills. Add rows when the bill has more than one VAT rate, or when the total differs by a cent: then copy each line of the bill to its own row.",
+          "sum": "{net} without VAT + {vat} VAT = {gross}.",
+          "totalAgrees": "That is the total on the bill.",
+          "totalOff": "That is {difference} away from the total on the bill.",
+          "fix": {
+            "billNumber": "Enter the number printed on the bill.",
+            "documentDay": "Choose the day of the bill.",
+            "dueDay": "Choose a due day that is not before the bill.",
+            "currency": "Choose the currency of the bill.",
+            "eurRate": "Enter how many units of this currency one euro was, for example 1.0850.",
+            "eurRateDay": "Choose the day of the rate. It cannot be a day to come.",
+            "lines": "Enter an amount without VAT on every row.",
+            "total": "The rows and the total on the bill do not agree. Correct the one that differs from the bill.",
+            "iban": "This is not a complete IBAN. Copy it again from the bill, or leave it empty.",
+            "expenseAccountCode": "Choose what the money was spent on.",
+            "flags": "Tick each warning once you have checked it."
+          }
+        },
+        "flag": {
+          "DUPLICATE_NUMBER": "Another bill from this supplier has this number. I checked, and this is a different bill.",
+          "IBAN_CHANGED": "The bank account on the bill differs from the one you hold for this supplier. I called the supplier on a number I already had, and the new account is theirs.",
+          "IBAN_INVALID": "The bank account on the bill could not be read as a valid IBAN. I checked it against the bill.",
+          "SUPPLIER_MISMATCH": "The company numbers on the bill do not match this supplier. I checked that the bill is from them.",
+          "TOTALS_MISMATCH": "The amounts read from the bill did not add up. I compared them with the bill.",
+          "LOW_CONFIDENCE": "The file was hard to read. I compared every field with the bill.",
+          "NOTHING_READ": "Nothing could be read from the file. I copied the details from the bill myself."
+        },
+        "reject": {
+          "action": "Reject",
+          "title": "Reject this bill",
+          "description": "The bill and its file stay on record, but it is not paid and not put in the ledger. This cannot be undone.",
+          "confirm": "Reject bill",
+          "reason": "Reason",
+          "choose": "Choose a reason",
+          "done": "The bill is rejected.",
+          "code": {
+            "DUPLICATE": "We already have this bill",
+            "NOT_OURS": "It is not for our company",
+            "ILLEGIBLE": "It cannot be read",
+            "WRONG_SUPPLIER": "It was recorded under the wrong supplier",
+            "OTHER": "Another reason"
+          }
+        },
+        "post": {
+          "action": "Put in the ledger",
+          "title": "Put the bill in the ledger",
+          "description": "The cost goes to account {account}, and your books show that you owe the supplier {total}.",
+          "confirm": "Put in the ledger",
+          "payable": "Account for what you owe suppliers",
+          "withoutPayable": "Your chart of accounts has no account for suppliers. Add one first, usually 401.",
+          "recovered": "We use the VAT on this bill as VAT credit",
+          "vatAccount": "Account for VAT on purchases",
+          "withoutVat": "Your chart of accounts has no account for VAT on purchases. Add one first, usually 4531.",
+          "openMatches": "Open bills and orders",
+          "done": "The bill is in the ledger.",
+          "needsMatch": "You ordered from this supplier: {orders}. Say whether this bill is for that order, then come back here.",
+          "needsConfirm": "This bill was matched to {orders}, and a second person still has to confirm that. Then come back here.",
+          "fixVat": "Choose an account for VAT on purchases, usually 4531.",
+          "fixPayable": "Choose an account for what you owe suppliers, usually 401."
+        },
+        "protocol": {
+          "title": "Protocol for VAT you charge yourself",
+          "why": "This supplier is abroad and charged no Bulgarian VAT, so your company charges it to itself. You do that with a protocol, within 15 days of the tax day.",
+          "issuedHint": "Your company charged itself the VAT on this bill with this protocol. The VAT page uses it for your return.",
+          "issue": "Issue protocol",
+          "issueTitle": "Issue the protocol",
+          "issueConfirm": "Issue protocol",
+          "done": "The protocol is issued.",
+          "number": "Number",
+          "day": "Protocol day",
+          "dayHint": "On the tax day or up to 15 days after it.",
+          "taxPointDay": "Tax day",
+          "taxPointHint": "The day the VAT became due: usually when the service was done or, if you paid earlier, the day you paid.",
+          "supply": "What you bought",
+          "supplyHint": "It is printed on the protocol, for example “Online advertising, May”.",
+          "ground": "What kind of purchase it is",
+          "base": "Amount in euro",
+          "tax": "VAT 20%",
+          "beforeEuro": "Before 1 January 2026 the protocol is in leva. Inflect works the amounts out when you issue it.",
+          "void": "Void",
+          "voidTitle": "Void protocol {number}",
+          "voidDescription": "The protocol keeps its number and stays on record as voided. You can then issue a new one for the bill.",
+          "voidConfirm": "Void protocol",
+          "voidReason": "Reason",
+          "voidCode": {
+            "ISSUED_IN_ERROR": "It was issued in error",
+            "SUPPLY_CANCELLED": "The purchase was cancelled"
+          },
+          "groundName": {
+            "SERVICE_FROM_EU": "A service from another EU country",
+            "SERVICE_FROM_OUTSIDE_EU": "A service from outside the EU",
+            "GOODS_FROM_EU": "Goods from another EU country"
+          },
+          "pdf": {
+            "bg": "PDF in Bulgarian",
+            "en": "PDF in English"
+          },
+          "fix": {
+            "supplyLabel": "Say what you bought, in up to 200 characters.",
+            "taxPointDay": "Choose the tax day.",
+            "protocolDay": "Choose the day of the protocol."
+          }
+        },
+        "protocols": {
+          "title": "VAT protocols",
+          "description": "The VAT your company charged itself on purchases from abroad, one protocol for each bill.",
+          "loadFailed": "The protocols could not be read. Try again.",
+          "many": "protocols",
+          "one": "protocol",
+          "nothingFound": "No matching protocols",
+          "emptyTitle": "No protocols yet",
+          "emptyDescription": "A protocol is issued from an approved bill of a supplier abroad.",
+          "bill": "Bill",
+          "sheetTitle": "Protocol {number}",
+          "openBill": "Open bill {number}"
+        },
+        "refusal": {
+          "ERP_BOOK_ARCHIVED": "These books are archived, so nothing can be added to them.",
+          "ERP_STALE_VERSION": "Somebody changed this meanwhile. The latest version is shown now: check it and try again.",
+          "ERP_BILL_STATE": "This bill was decided meanwhile. Close this window to see where it stands.",
+          "ERP_COMMAND_REUSED": "This was sent before with other details. Close the window, open it again and repeat your change.",
+          "ERP_BILL_INTAKE_PAUSED": "Bills are paused for a while. What you have recorded is safe: try again later.",
+          "ERP_BILL_FILE_TYPE": "This kind of file is not taken. Upload the bill as a PDF, PNG or JPEG.",
+          "ERP_BILL_FILE_SIZE": "The file is empty or larger than 10 MB. Save a smaller copy and upload it.",
+          "ERP_BILL_FORM_INVALID": "The upload was not complete. Choose the file and the supplier again.",
+          "ERP_BILL_FILE_MISSING": "No file arrived. Choose the bill again.",
+          "ERP_BILL_COMMAND_REUSED": "Another file was already sent from this window. Close it and start again.",
+          "ERP_SUPPLIER_INACTIVE": "This supplier is no longer in use. Turn it on again under Suppliers, or choose another one.",
+          "ERP_BILL_FILE_INFECTED": "This file was found to be harmful before, so it is not taken. Ask the supplier to send the bill again.",
+          "ERP_BILL_FILE_ALTERED": "The file did not arrive whole. Upload it again.",
+          "ERP_BILL_RATE_MISSING": "Enter how many units of this currency one euro was, and the day of that rate.",
+          "ERP_BILL_TOTALS_MISMATCH": "The rows and the total on the bill do not agree. Correct the one that differs from the bill.",
+          "ERP_BILL_IBAN_INVALID": "This is not a complete IBAN. Copy it again from the bill, or leave it empty.",
+          "ERP_BILL_SECOND_PERSON": "You uploaded this bill, so somebody else has to approve it.",
+          "ERP_BILL_DUPLICATE": "An approved bill from this supplier already has this number. If it is the same bill, reject this one.",
+          "ERP_BILL_ACCOUNT_INVALID": "That account cannot take a cost. Choose another one.",
+          "ERP_BILL_FLAGS_UNACKNOWLEDGED": "There is something more to check on this bill. Read the warnings and tick each one.",
+          "ERP_ACCOUNT_UNKNOWN": "That account is not in your chart of accounts. Choose another one.",
+          "ERP_POSTING_ACCOUNT_ROLE": "One of the accounts cannot be used here. Choose another one.",
+          "ERP_POSTING_VAT_ACCOUNT_MISSING": "Choose an account for VAT on purchases, usually 4531.",
+          "ERP_POSTING_TOTALS": "The amounts of this bill cannot be put in the ledger as they are. Ask your accountant.",
+          "ERP_BILL_MATCH_HOLDS": "This bill differs from its order. A second person accepts the difference under Purchasing first.",
+          "ERP_BILL_MATCH_OUTDATED": "The order this bill was matched to has changed. Match it again under Purchasing first.",
+          "ERP_POSTING_PAUSED": "Nothing can be put in the ledger for a while. The bill stays approved: try again later.",
+          "ERP_PERIOD_CLOSED": "The books for that month are closed. Choose another day, or ask your accountant to open the month.",
+          "ERP_PERIOD_NOT_OPEN": "That month is not open in your books yet. Open it under Books set-up first.",
+          "ERP_ACCOUNT_NOT_POSTABLE": "One of the accounts takes no entries itself. Choose one of the accounts under it.",
+          "ERP_SOURCE_NEEDS_SECOND_PERSON": "One of these accounts needs a second person. Choose another account or ask your accountant.",
+          "ERP_PROTOCOL_DAY": "Choose a protocol day from the tax day up to 15 days after it.",
+          "ERP_PROTOCOL_BILL_HAS_VAT": "The supplier charged VAT on this bill, so no protocol is needed.",
+          "ERP_PROTOCOL_GROUND": "This kind of purchase does not fit the supplier’s country. Choose another, or correct the country under Suppliers.",
+          "ERP_PROTOCOL_SUPPLIER_VAT": "Goods from the EU need the supplier’s VAT number there. Add it under Suppliers, then issue the protocol.",
+          "ERP_PROTOCOL_NO_RATE": "This bill was approved without a euro rate, so the VAT cannot be worked out. Ask your accountant how to correct it.",
+          "ERP_ISSUANCE_PAUSED": "Nothing can be issued for a while. Try again later.",
+          "ERP_PROTOCOL_EXISTS": "This bill already has a protocol. Close this window to see it.",
+          "ERP_POLICY_MISSING": "Your books say nothing about VAT for that day. Complete this under Books set-up first.",
+          "ERP_PROTOCOL_NOT_REGISTERED": "Your books say the company was not registered for VAT on that day. Correct this under Books set-up, or ask your accountant.",
+          "ERP_PROTOCOL_SERIES_MISSING": "Protocols have no numbering yet. Choose one under Books set-up, then issue the protocol.",
+          "ERP_PROTOCOL_REPORTED": "An approved VAT return already includes this. Withdraw the return on the VAT page first.",
+          "ERP_SERIES_EXHAUSTED": "This numbering has no numbers left. Choose another one under Books set-up.",
+          "ERP_PROTOCOL_STATE": "This protocol was voided already."
+        }
+      }
     },
     "org": {
       "switcherTrigger": "Switch module in {org}",

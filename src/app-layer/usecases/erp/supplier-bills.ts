@@ -59,6 +59,7 @@ import { addDays } from '@/lib/erp/sales';
 import { hashForLookup } from '@/lib/security/encryption';
 import { buildStatutoryObjectKey, getProviderByName, getStorageProvider, type StorageProviderType } from '@/lib/storage';
 import { runWithWrittenFile } from '@/app-layer/services/written-file';
+import { withBillPartiesInTx } from './bill-parties';
 import { isDownloadAllowed, getBlockedReason } from '@/lib/storage/av-scan';
 import {
     assertErp,
@@ -481,8 +482,9 @@ export async function rejectErpSupplierBill(ctx: RequestContext, billId: string,
 
 export async function getErpSupplierBill(ctx: RequestContext, billId: string) {
     await assertErp(ctx, 'view', 'ErpSupplierBill', billId);
-    return supplierBillView(await runInTenantContext(ctx, (db) => readBill(db, ctx, billId)));
+    return runInTenantContext(ctx, async (db) => (await withBillPartiesInTx(db, ctx.tenantId, [supplierBillView(await readBill(db, ctx, billId))]))[0]);
 }
+export type ErpSupplierBillDetail = Awaited<ReturnType<typeof getErpSupplierBill>>;
 
 export interface ErpSupplierBillListQuery {
     bookId?: string;
@@ -495,20 +497,23 @@ export interface ErpSupplierBillListQuery {
 export async function listErpSupplierBills(ctx: RequestContext, query: ErpSupplierBillListQuery = {}) {
     await assertErp(ctx, 'view', 'ErpSupplierBill');
     const take = erpPageSize(query.limit);
-    const rows = await runInTenantContext(ctx, (db) => db.erpSupplierBill.findMany({
-        where: {
-            tenantId: ctx.tenantId,
-            ...(query.bookId ? { bookId: query.bookId } : {}),
-            ...(query.supplierId ? { supplierId: query.supplierId } : {}),
-            ...(query.status ? { status: query.status } : {}),
-        },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: take + 1,
-        ...(query.cursor && isErpRecordId(query.cursor) ? { cursor: { id: query.cursor }, skip: 1 } : {}),
-        select: billSelect,
-    }));
-    const page = rows.slice(0, take);
-    return { items: page.map(supplierBillView), nextCursor: rows.length > take ? page[page.length - 1].id : null };
+    return runInTenantContext(ctx, async (db) => {
+        const rows = await db.erpSupplierBill.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                ...(query.bookId ? { bookId: query.bookId } : {}),
+                ...(query.supplierId ? { supplierId: query.supplierId } : {}),
+                ...(query.status ? { status: query.status } : {}),
+            },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: take + 1,
+            ...(query.cursor && isErpRecordId(query.cursor) ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+            select: billSelect,
+        });
+        const page = rows.slice(0, take);
+        const items = await withBillPartiesInTx(db, ctx.tenantId, page.map(supplierBillView));
+        return { items, nextCursor: rows.length > take ? page[page.length - 1].id : null };
+    });
 }
 
 async function readStream(stream: NodeJS.ReadableStream, maxBytes: number): Promise<Buffer> {

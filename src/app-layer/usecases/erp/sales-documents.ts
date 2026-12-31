@@ -612,6 +612,30 @@ export async function issueErpSalesNote(ctx: RequestContext, invoiceId: string, 
 
 // ─── Voids ────────────────────────────────────────────────────────────────
 
+/** Why an issued document can no longer be voided, and a note corrects it instead. */
+export type ErpVoidInstead = 'POSTED' | 'HAS_NOTES' | 'PERIOD_NOT_OPEN' | 'REPORTED';
+
+/** The one rule the void asks and the document's page shows, in the order it is asked. */
+async function noteInsteadOfVoidInTx(db: PrismaTx, tenantId: string, d: ErpSalesDocumentRow): Promise<ErpVoidInstead | null> {
+    if (d.journalId) return 'POSTED';
+    // A posting writes its journals before it stamps the document, each
+    // under the book's lock (P16.3): a journal already written is a posting.
+    const posting = await db.erpSourceEvent.findFirst({
+        where: { tenantId, bookId: d.bookId, sourceSystem: ERP_SALES_SOURCE_SYSTEM, sourceId: d.id, journal: { status: { not: 'DISCARDED' } } },
+        select: { id: true },
+    });
+    if (posting) return 'POSTED';
+    const note = await db.erpSalesDocument.findFirst({
+        where: { tenantId, relatesToDocumentId: d.id, status: { not: 'HELD' } }, select: { id: true },
+    });
+    if (note) return 'HAS_NOTES';
+    const period = await db.erpFiscalPeriod.findFirst({
+        where: { tenantId, bookId: d.bookId, periodCode: periodOfDay(dateAsDay(d.taxPointDay)) }, select: { status: true },
+    });
+    if (period?.status !== 'OPEN') return 'PERIOD_NOT_OPEN';
+    return (await reportedInFrozenPackageInTx(db, tenantId, d.bookId, 'SALES_DOCUMENT', d.id)) ? 'REPORTED' : null;
+}
+
 /**
  * Void an issued document that is not posted, has no notes and whose
  * period is open. It keeps its number; nothing else may take it.
@@ -633,30 +657,17 @@ export async function voidErpSalesDocument(
         if (!ERP_ISSUANCE_ACTIVE) issuancePaused();
         if (fresh.version !== input.expectedVersion) throw erpStaleVersion('sales document', salesDocumentView(fresh));
         if (fresh.status !== 'ISSUED') throw new ConflictError('Only an issued document is voided.', { reason: 'ERP_SALES_DOCUMENT_STATE' });
-        if (fresh.journalId) {
+        const instead = await noteInsteadOfVoidInTx(db, ctx.tenantId, fresh);
+        if (instead === 'POSTED') {
             throw new ConflictError('A posted document is corrected by a note, not voided.', { reason: 'ERP_SALES_CORRECT_BY_NOTE' });
         }
-        // A posting writes its journals before it stamps the document, each
-        // under this lock (P16.3): a journal already written is a posting.
-        const posting = await db.erpSourceEvent.findFirst({
-            where: { tenantId: ctx.tenantId, bookId: fresh.bookId, sourceSystem: ERP_SALES_SOURCE_SYSTEM, sourceId: fresh.id, journal: { status: { not: 'DISCARDED' } } },
-            select: { id: true },
-        });
-        if (posting) {
-            throw new ConflictError('A posted document is corrected by a note, not voided.', { reason: 'ERP_SALES_CORRECT_BY_NOTE' });
+        if (instead === 'HAS_NOTES') {
+            throw new ConflictError('An invoice with notes is corrected by a note, not voided.', { reason: 'ERP_SALES_CORRECT_BY_NOTE' });
         }
-        const note = await db.erpSalesDocument.findFirst({
-            where: { tenantId: ctx.tenantId, relatesToDocumentId: fresh.id, status: { not: 'HELD' } }, select: { id: true },
-        });
-        if (note) throw new ConflictError('An invoice with notes is corrected by a note, not voided.', { reason: 'ERP_SALES_CORRECT_BY_NOTE' });
-        const period = await db.erpFiscalPeriod.findFirst({
-            where: { tenantId: ctx.tenantId, bookId: fresh.bookId, periodCode: periodOfDay(dateAsDay(fresh.taxPointDay)) }, select: { status: true },
-        });
-        if (period?.status !== 'OPEN') {
+        if (instead === 'PERIOD_NOT_OPEN') {
             throw new ConflictError('A document of a closed period is corrected by a note, not voided.', { reason: 'ERP_SALES_CORRECT_BY_NOTE' });
         }
-        const reported = await reportedInFrozenPackageInTx(db, ctx.tenantId, fresh.bookId, 'SALES_DOCUMENT', fresh.id);
-        if (reported) {
+        if (instead === 'REPORTED') {
             throw new ConflictError('A VAT return reports this document. Correct it by a note.', { reason: 'ERP_SALES_CORRECT_BY_NOTE' });
         }
         const moved = await db.erpSalesDocument.updateMany({
@@ -683,6 +694,42 @@ export async function voidErpSalesDocument(
 export async function getErpSalesDocument(ctx: RequestContext, documentId: string) {
     await assertErp(ctx, 'view', 'ErpSalesDocument', documentId);
     return runInTenantContext(ctx, async (db) => salesDocumentView(await readDocument(db, ctx, documentId)));
+}
+
+const RELATED_MAX = 100;
+
+/**
+ * One document with what its page shows beside it: the notes made for it, or
+ * the invoice it is a note for, its entries in the ledger, and whether a void
+ * would still be taken (`voidBlock` null) or why not.
+ */
+export async function getErpSalesDocumentPage(ctx: RequestContext, documentId: string) {
+    await assertErp(ctx, 'view', 'ErpSalesDocument', documentId);
+    return runInTenantContext(ctx, async (db) => {
+        const d = await readDocument(db, ctx, documentId);
+        const related = await db.erpSalesDocument.findMany({
+            where: { tenantId: ctx.tenantId, OR: [{ relatesToDocumentId: d.id }, ...(d.relatesToDocumentId ? [{ id: d.relatesToDocumentId }] : [])] },
+            select: documentSelect,
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: RELATED_MAX + 1,
+        });
+        const events = await db.erpSourceEvent.findMany({
+            where: { tenantId: ctx.tenantId, bookId: d.bookId, sourceSystem: ERP_SALES_SOURCE_SYSTEM, sourceId: d.id, journal: { status: { not: 'DISCARDED' } } },
+            select: { effectType: true, journal: { select: { id: true, number: true, status: true, entryDate: true } } },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: 10,
+        });
+        const voidBlock = d.status !== 'ISSUED' ? 'NOT_ISSUED' as const
+            : !ERP_ISSUANCE_ACTIVE ? 'PAUSED' as const
+                : await noteInsteadOfVoidInTx(db, ctx.tenantId, d);
+        return {
+            document: salesDocumentView(d),
+            related: related.slice(0, RELATED_MAX).map(salesDocumentView),
+            relatedTruncated: related.length > RELATED_MAX,
+            journals: events.map((e) => ({ effectType: e.effectType, id: e.journal.id, number: e.journal.number, status: e.journal.status, entryDate: dateAsDay(e.journal.entryDate) })),
+            voidBlock,
+        };
+    });
 }
 
 export interface ErpSalesDocumentListQuery {
