@@ -1,64 +1,51 @@
 /**
- * Pure utilities backing the range filter UI.
- *
- * Separated from `filter-range-panel.tsx` so the logic can be unit-tested
- * without loading React / JSX under the node-env jest runner. These are
- * internal helpers: keep them colocated with the panel, not exposed via the
- * barrel (consumers go through `FilterRangePanel`).
+ * The arithmetic of the range panel's two boxes. A bound is stored in whole
+ * units and may be shown in larger ones: with a scale of 100, a stored 550 is
+ * shown and typed as 5.5.
  */
 
-/**
- * Swap inverted min/max and drop undefined sides. Returns an empty object
- * when both bounds are absent so callers can short-circuit emit logic.
- */
-export function normalizeRangeBounds(
-    min?: number,
-    max?: number,
-): { min?: number; max?: number } {
-    if (min == null && max == null) {
-        return {};
+/** The bounds that were given, the smaller one first. */
+export function normalizeRangeBounds(min?: number, max?: number): { min?: number; max?: number } {
+    if (min !== undefined && max !== undefined) {
+        return min <= max ? { min, max } : { min: max, max: min };
     }
-    if (min != null && max != null && min > max) {
-        return { min: max, max: min };
-    }
-    return { ...(min != null ? { min } : {}), ...(max != null ? { max } : {}) };
+    if (min !== undefined) return { min };
+    return max !== undefined ? { max } : {};
 }
 
-/**
- * Convert a stored bound (storage units — e.g. cents) into the string shown
- * in the input. At `displayScale === 1` we truncate (integers only); otherwise
- * divide and normalise to two decimal places without trailing zeros.
- */
-export function storageToDraft(
-    storage: number | undefined,
-    displayScale: number,
-): string {
-    if (storage == null) {
-        return "";
-    }
-    if (displayScale === 1) {
-        return String(Math.trunc(storage));
-    }
-    const display = storage / displayScale;
-    return String(Number(display.toFixed(2)));
+/** A stored bound as the text of its box. */
+export function storageToDraft(storage: number | undefined, displayScale: number): string {
+    if (storage === undefined) return "";
+    if (displayScale === 1) return String(Math.trunc(storage));
+    // Through a number again, which drops the zeros at the end.
+    return String(Number((storage / displayScale).toFixed(2)));
 }
 
-/**
- * Filter a raw keystroke stream down to characters valid for the range input.
- * At `displayScale === 1` only integers are permitted; otherwise at most one
- * decimal point may survive.
- */
+/** What may stay of a typed text: digits, and with a scale one decimal point. */
 export function sanitizeNumericDraft(raw: string, displayScale: number): string {
-    if (raw === "") {
-        return "";
-    }
-    if (displayScale === 1) {
-        return raw.replace(/\D/g, "");
-    }
-    let s = raw.replace(/[^0-9.]/g, "");
-    const firstDot = s.indexOf(".");
-    if (firstDot !== -1) {
-        s = s.slice(0, firstDot + 1) + s.slice(firstDot + 1).replace(/\./g, "");
-    }
-    return s;
+    if (displayScale === 1) return raw.replace(/\D/g, "");
+    const [whole = "", ...decimals] = raw.replace(/[^\d.]/g, "").split(".");
+    return decimals.length > 0 ? `${whole}.${decimals.join("")}` : whole;
+}
+
+/**
+ * The stored bound that a text stands for: undefined for an empty box, null
+ * for a text that is no number.
+ */
+export function draftToStorage(
+    draft: string,
+    displayScale: number,
+    parse?: (typed: string) => number,
+): number | undefined | null {
+    const text = draft.trim();
+    if (text === "") return undefined;
+    // Rounded, because 0.29 * 100 is 28.999999999999996 and a token is cut.
+    const storage = parse ? parse(text) : Math.round(Number(text) * displayScale);
+    return Number.isFinite(storage) ? storage : null;
+}
+
+/** The text one step further, never below zero. An empty box counts from zero. */
+export function stepDraft(draft: string, step: number, displayScale: number): string {
+    const from = Number(draft) || 0;
+    return storageToDraft(Math.max(0, from + step) * displayScale, displayScale);
 }
