@@ -22,6 +22,7 @@ import { PrismaClient, Role } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
+import { withSeatsFor } from '../helpers/module-seats';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import type { RequestContext } from '@/app-layer/types';
@@ -330,6 +331,10 @@ describe('who sees a mailbox’s shared conversations', () => {
             await expect(updateCrmChannelConnection(manager, created.id, { expectedVersion: 2, assigneeUserIds: [user.seller, outsider] }))
                 .rejects.toMatchObject({ status: 400, details: { reason: 'CRM_CHANNEL_ASSIGNEE_NOT_ELIGIBLE', userIds: [outsider] } });
         }
+        // Nor somebody without a seat, where CRM is bought by the seat (#6939).
+        await withSeatsFor(prisma, T1, 'CRM', [user.manager], () =>
+            expect(updateCrmChannelConnection(manager, created.id, { expectedVersion: 2, assigneeUserIds: [user.manager, user.seller] }))
+                .rejects.toMatchObject({ status: 400, details: { reason: 'CRM_PERSON_WITHOUT_SEAT', field: 'assigneeUserIds' } }));
         const many = Array.from({ length: 51 }, (_, i) => `cl-member-${i}`);
         await expect(updateCrmChannelConnection(manager, created.id, { expectedVersion: 2, assigneeUserIds: many }))
             .rejects.toMatchObject({ status: 400, details: { reason: 'CRM_CHANNEL_ASSIGNEES_TOO_MANY' } });

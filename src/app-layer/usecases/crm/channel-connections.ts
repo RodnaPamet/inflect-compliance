@@ -45,6 +45,7 @@ import {
     type CrmChannelScope,
 } from '@/lib/crm/channels/contract';
 import { channelAdapterFor } from '@/lib/crm/channels/resolve';
+import { assertSeatsInTx } from '@/lib/server/module-seat-people';
 import { assertCrmChannelManager, isRecordId } from './policy';
 import { staleVersion } from './records';
 
@@ -264,8 +265,9 @@ async function labelTaken(db: PrismaTx, ctx: RequestContext, key: string, except
 }
 
 /**
- * The members named for a connection: each ACTIVE here and able to read CRM
- * now, at most `CRM_CHANNEL_ASSIGNEES_MAX`, in the order given, once each.
+ * The members named for a connection: each ACTIVE here, able to read CRM and
+ * with a seat now, at most `CRM_CHANNEL_ASSIGNEES_MAX`, in the order given,
+ * once each.
  */
 async function assigneesField(db: PrismaTx, ctx: RequestContext, value: unknown): Promise<string[]> {
     if (!Array.isArray(value) || !value.every((v) => typeof v === 'string' && isRecordId(v))) {
@@ -291,14 +293,15 @@ async function assigneesField(db: PrismaTx, ctx: RequestContext, value: unknown)
         take: ids.length,
     });
     const able = new Set(rows.filter((m) => permissionsForMembership(m).crm.view).map((m) => m.userId));
-    const refused = ids.filter((id) => !able.has(id));
-    if (refused.length > 0) {
-        throw badRequest('Each member named must be active here and able to read CRM.', {
+    const refuse = (userIds: string[]) =>
+        badRequest('Each member named must be active here and able to read CRM.', {
             reason: 'CRM_CHANNEL_ASSIGNEE_NOT_ELIGIBLE',
             field: 'assigneeUserIds',
-            userIds: refused,
+            userIds,
         });
-    }
+    const refused = ids.filter((id) => !able.has(id));
+    if (refused.length > 0) throw refuse(refused);
+    await assertSeatsInTx(db, ctx, 'CRM', ids, refuse(ids));
     return ids;
 }
 
