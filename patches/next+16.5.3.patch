@@ -200,3 +200,108 @@ index 0733c1c..3e298c3 100644
      }
      traceHookPair(spanName, startHook, stopHook, { parentSpan, attrs, onStart, onStop } = {}) {
          let span;
+diff --git a/node_modules/next/dist/server/lib/router-utils/resolve-routes.js b/node_modules/next/dist/server/lib/router-utils/resolve-routes.js
+index ef0af01..0830b27 100644
+--- a/node_modules/next/dist/server/lib/router-utils/resolve-routes.js
++++ b/node_modules/next/dist/server/lib/router-utils/resolve-routes.js
+@@ -2,9 +2,21 @@
+ Object.defineProperty(exports, "__esModule", {
+     value: true
+ });
+-Object.defineProperty(exports, "getResolveRoutes", {
+-    enumerable: true,
+-    get: function() {
++0 && (module.exports = {
++    dynamicRoutesThatMayMatch: null,
++    getResolveRoutes: null
++});
++function _export(target, all) {
++    for(var name in all)Object.defineProperty(target, name, {
++        enumerable: true,
++        get: all[name]
++    });
++}
++_export(exports, {
++    dynamicRoutesThatMayMatch: function() {
++        return dynamicRoutesThatMayMatch;
++    },
++    getResolveRoutes: function() {
+         return getResolveRoutes;
+     }
+ });
+@@ -39,6 +51,64 @@ function _interop_require_default(obj) {
+     };
+ }
+ const debug = (0, _debug.default)('next:router-server:resolve-routes');
++// Patched: a tree of the dynamic routes by the parts of their page, so that a request tries the patterns
++// that can match its path and not all of them. With 2,271 routes the trying took a quarter of the time of a
++// small request. It only leaves out: the routes come back in the order they were given, and the caller still
++// asks each one's own pattern. A part that is not plain text (a parameter, a marker) may be anything.
++const PLAIN_PART = /^[A-Za-z0-9_-]+$/;
++const dynamicRouteTrees = new WeakMap();
++function newBranch() {
++    return {
++        named: new Map(),
++        any: undefined,
++        ends: [],
++        rest: []
++    };
++}
++function treeOfDynamicRoutes(routes) {
++    const root = newBranch();
++    routes.forEach((route, place)=>{
++        let branch = root;
++        // A Pages route of `/_next/data` has a pattern that is not its page's: it may match anywhere.
++        const parts = route.dataRouteRegex ? [
++            '[...any]'
++        ] : route.page.split('/').slice(1);
++        for (const part of parts){
++            if (part.startsWith('[...') || part.startsWith('[[...')) {
++                branch.rest.push(place);
++                return;
++            }
++            if (PLAIN_PART.test(part)) {
++                let next = branch.named.get(part);
++                if (!next) branch.named.set(part, next = newBranch());
++                branch = next;
++            } else {
++                branch = branch.any ??= newBranch();
++            }
++        }
++        branch.ends.push(place);
++    });
++    return root;
++}
++function dynamicRoutesThatMayMatch(routes, pathname) {
++    let tree = dynamicRouteTrees.get(routes);
++    if (!tree) dynamicRouteTrees.set(routes, tree = treeOfDynamicRoutes(routes));
++    const parts = pathname.split('/').slice(1);
++    if (parts.length > 0 && parts[parts.length - 1] === '') parts.pop();
++    const places = [];
++    const walk = (branch, at)=>{
++        places.push(...branch.rest);
++        if (at === parts.length) {
++            places.push(...branch.ends);
++            return;
++        }
++        const named = branch.named.get(parts[at]);
++        if (named) walk(named, at + 1);
++        if (branch.any) walk(branch.any, at + 1);
++    };
++    walk(tree, 0);
++    return places.sort((a, b)=>a - b).map((place)=>routes[place]);
++}
+ function getResolveRoutes(fsChecker, config, getAssetPrefix, opts, renderServer, renderServerOpts, ensureMiddleware) {
+     let clientHashes = undefined;
+     if (process.env.__NEXT_TEST_MODE && process.env.IS_TURBOPACK_TEST) {
+@@ -194,7 +264,9 @@ function getResolveRoutes(fsChecker, config, getAssetPrefix, opts, renderServer,
+                 curPathname = (curPathname == null ? void 0 : curPathname.substring(config.basePath.length)) || '/';
+             }
+             const localeResult = fsChecker.handleLocale(curPathname || '');
+-            for (const route of dynamicRoutes){
++            // Patched: in development the list is changed in place, so there every route is tried.
++            const routePaths = localeResult.pathname === curPathname && !opts.dev ? dynamicRoutesThatMayMatch(dynamicRoutes, curPathname || '/') : dynamicRoutes;
++            for (const route of routePaths){
+                 // when resolving fallback: false the
+                 // render worker may return a no-fallback response
+                 // which signals we need to continue resolving.
