@@ -26,6 +26,7 @@ import { forbidden, badRequest, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
 import { logger } from '@/lib/observability/logger';
+import { escapeLike } from '@/lib/search/like';
 
 export const INITIATIVE_STATUSES = ['PLANNED', 'IN_PROGRESS', 'BLOCKED', 'COMPLETED', 'CANCELLED'] as const;
 export const INITIATIVE_LINK_TYPES = ['CONTROL', 'RISK', 'TASK', 'FINDING'] as const;
@@ -471,7 +472,7 @@ export async function searchLinkCandidates(
     });
     if (!tenant) throw badRequest('Linked work must belong to a workspace in this organization.');
     const q = input.q.trim().slice(0, 200);
-    const contains = q ? { contains: q, mode: 'insensitive' as const } : undefined;
+    const contains = q ? { contains: escapeLike(q), mode: 'insensitive' as const } : undefined;
     const take = 20;
     return withTenantDb(input.tenantId, async (db) => {
         switch (input.entityType) {

@@ -20,6 +20,7 @@ import { badRequest, forbidden, notFound } from '@/lib/errors/types';
 import { nameKey } from '@/lib/crm/normalize';
 import { normaliseCurrency } from '@/lib/crm/money';
 import { formatBpAsPercent } from '@/lib/crm/quote-pricing';
+import { escapeLike } from '@/lib/search/like';
 import { assertCrm, isRecordId, recordDenial } from './policy';
 import { pageSize, staleVersion } from './records';
 import { percentField, priceField, requiredQuoteText } from './quote-values';
@@ -98,7 +99,7 @@ export async function listCrmProducts(
             where: {
                 tenantId: ctx.tenantId,
                 ...(input.includeRetired ? {} : { active: true }),
-                ...(q ? { productNameKey: { contains: q } } : {}),
+                ...(q ? { productNameKey: { contains: escapeLike(q) } } : {}),
                 ...(currency ? { currency } : {}),
             },
             orderBy: [{ productNameKey: 'asc' }, { id: 'asc' }],

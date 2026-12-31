@@ -456,10 +456,6 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // Infleqt Audit 7c: why a calculation was set aside. Set once with it; the
     // trigger `audit_inventory_set_aside` then admits only the re-wrap.
     AuditInventoryRun: ['setAsideNote'],
-    // Infleqt Audit 7e part 2: why a cut-off test was set aside, and what the auditor
-    // saw of a document (delivery terms, the paper). The same two triggers.
-    AuditInventoryCutoffTest: ['setAsideNote'],
-    AuditInventoryCutoffCheck: ['cutoffNote'],
 
     // ─── Compliance audits (model: Audit, not AuditLog) ────
     Audit: [

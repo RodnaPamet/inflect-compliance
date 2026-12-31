@@ -33,7 +33,6 @@ import { assertCanCancelDatasets, assertCanReadDatasets, assertCanRemoveDatasets
 import { AuditDatasetRepository, type ViewedDataset } from '../repositories/AuditDatasetRepository';
 import { AuditInventoryCountRepository } from '../repositories/AuditInventoryCountRepository';
 import { AuditInventoryRunRepository } from '../repositories/AuditInventoryRunRepository';
-import { AuditInventoryCutoffRepository } from '../repositories/AuditInventoryCutoffRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
 import { clearDatasetLines } from '../services/audit-dataset-cleanup';
 import { measureEnd, tellImporter } from '../services/audit-dataset-end';
@@ -311,7 +310,7 @@ export async function cancelAuditDataset(ctx: RequestContext, datasetId: string)
 
 /** Work that stands on a dataset. */
 export interface DatasetUse {
-    kind: 'COUNT' | RunProcedure | 'CUT_OFF';
+    kind: 'COUNT' | RunProcedure;
     id: string;
     number: number;
 }
@@ -323,12 +322,7 @@ export interface DatasetUse {
 export async function readDatasetUses(db: PrismaTx, ctx: RequestContext, datasetId: string): Promise<DatasetUse[]> {
     const counts = await AuditInventoryCountRepository.standingOn(db, ctx, datasetId);
     const runs = await AuditInventoryRunRepository.standingOn(db, ctx, datasetId);
-    const cutoffs = await AuditInventoryCutoffRepository.standingOn(db, ctx, datasetId);
-    return [
-        ...counts.map(({ id, number }): DatasetUse => ({ kind: 'COUNT', id, number })),
-        ...runs.map(({ id, number, procedure }): DatasetUse => ({ kind: procedure as RunProcedure, id, number })),
-        ...cutoffs.map(({ id, number }): DatasetUse => ({ kind: 'CUT_OFF', id, number })),
-    ];
+    return [...counts.map(({ id, number }): DatasetUse => ({ kind: 'COUNT', id, number })), ...runs.map(({ id, number, procedure }): DatasetUse => ({ kind: procedure as RunProcedure, id, number }))];
 }
 
 /**

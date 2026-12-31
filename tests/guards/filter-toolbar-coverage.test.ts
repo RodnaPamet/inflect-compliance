@@ -258,8 +258,6 @@ const EXEMPTIONS: Record<string, string> = {
         "One valuation (Infleqt Audit 7c) — the items it lists, the largest first, with one choice above the table: what was found of them.",
     "src/app/t/[tenantSlug]/(app)/audits/inventory/ageing/[runId]/AgeingRows.tsx":
         "One ageing (Infleqt Audit 7d) — the items it lists, the largest first, with one choice above the table: what was found of them.",
-    "src/app/t/[tenantSlug]/(app)/audits/inventory/cut-off/[testId]/CutoffClient.tsx":
-        "One cut-off test (Infleqt Audit 7e) — the documents of its window, nearest to the period end first, read in pages; a section of its page, not a browse surface.",
     "src/app/t/[tenantSlug]/(app)/audits/inventory/comparison/[runId]/ComparisonRows.tsx":
         "One comparison (Infleqt Audit 7e) — the lines of a count, the largest difference first, with one choice above the table: what was found of them.",
     "src/app/t/[tenantSlug]/(app)/risks/import/page.tsx":

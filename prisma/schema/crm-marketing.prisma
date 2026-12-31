@@ -56,31 +56,31 @@ model CrmMarketingList {
 /// one stamps it, and adding the person again is a new row. Nothing else of a
 /// subscription changes (trigger).
 model CrmListSubscription {
-  id                 String                @id @default(cuid())
-  tenantId           String
-  listId             String
-  personId           String
+  id               String                @id @default(cuid())
+  tenantId         String
+  listId           String
+  personId         String
   /// The person's address's keyed hash when they were added, NULL if they had none.
-  contactHash        String?
+  contactHash      String?
   /// `bg` or `en`: the language of what they are sent.
-  language           String
-  status             CrmSubscriptionStatus @default(ACTIVE)
-  source             CrmSubscriptionSource
+  language         String
+  status           CrmSubscriptionStatus @default(ACTIVE)
+  source           CrmSubscriptionSource
   /// The grant the subscription rested on when it was made.
-  consentEventId     String?
-  consentAt          DateTime?
+  consentEventId   String?
+  consentAt        DateTime?
   /// The form version whose words were agreed to (`cif_…@v<n>`), and those words' SHA-256.
-  policyVersion      String?
-  labelHash          String?
+  policyVersion    String?
+  labelHash        String?
   subscribedByUserId String
-  subscribedAt       DateTime              @default(now())
-  removedAt          DateTime?
-  removedByUserId    String?
+  subscribedAt     DateTime              @default(now())
+  removedAt        DateTime?
+  removedByUserId  String?
 
-  tenant             Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  list               CrmMarketingList       @relation(fields: [tenantId, listId], references: [tenantId, id], onDelete: NoAction)
-  person             CrmPerson              @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: NoAction)
-  consentEvent       CrmConsentEvent?       @relation(fields: [tenantId, consentEventId], references: [tenantId, id], onDelete: NoAction)
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  list         CrmMarketingList @relation(fields: [tenantId, listId], references: [tenantId, id], onDelete: NoAction)
+  person       CrmPerson        @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: NoAction)
+  consentEvent CrmConsentEvent? @relation(fields: [tenantId, consentEventId], references: [tenantId, id], onDelete: NoAction)
   campaignRecipients CrmCampaignRecipient[]
 
   @@unique([tenantId, id])
@@ -138,8 +138,8 @@ model CrmSuppression {
   recordedByUserId String?
   occurredAt       DateTime             @default(now())
 
-  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  lifts    CrmSuppression?  @relation("CrmSuppressionLift", fields: [tenantId, liftsId], references: [tenantId, id], onDelete: NoAction)
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lifts  CrmSuppression? @relation("CrmSuppressionLift", fields: [tenantId, liftsId], references: [tenantId, id], onDelete: NoAction)
   liftedBy CrmSuppression[] @relation("CrmSuppressionLift")
 
   @@unique([tenantId, id])
@@ -158,21 +158,21 @@ model CrmSuppression {
 /// for (cleared by a new revision), and the audience is frozen once, with the
 /// freeze's hash and counts, which equal its recipient rows (trigger).
 model CrmCampaign {
-  id                  String            @id @default(cuid())
-  tenantId            String
-  campaignLabel       String
-  listId              String
-  segmentId           String?
-  purposeKey          String
-  channel             CrmContactChannel
-  status              CrmCampaignStatus @default(DRAFT)
-  version             Int               @default(1)
-  createdByUserId     String
-  createdAt           DateTime          @default(now())
-  updatedAt           DateTime          @updatedAt
+  id              String            @id @default(cuid())
+  tenantId        String
+  campaignLabel   String
+  listId          String
+  segmentId       String?
+  purposeKey      String
+  channel         CrmContactChannel
+  status          CrmCampaignStatus @default(DRAFT)
+  version         Int               @default(1)
+  createdByUserId String
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
   /// The newest revision of the message (P09.2), and the one approved.
-  currentRevisionId   String?
-  approvedRevisionId  String?
+  currentRevisionId  String?
+  approvedRevisionId String?
   /// The audience's freeze (P09.2): when, by whom, its hash, and its counts.
   audienceFrozenAt    DateTime?
   frozenByUserId      String?
@@ -236,8 +236,8 @@ model CrmCampaignRevision {
   commandFingerprint String
   createdAt          DateTime @default(now())
 
-  tenant     Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  campaign   CrmCampaign           @relation("CrmCampaignRevisions", fields: [tenantId, campaignId], references: [tenantId, id], onDelete: NoAction)
+  tenant    Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  campaign  CrmCampaign           @relation("CrmCampaignRevisions", fields: [tenantId, campaignId], references: [tenantId, id], onDelete: NoAction)
   form       CrmIntakeForm?        @relation(fields: [tenantId, formId], references: [tenantId, id], onDelete: NoAction)
   testSends  CrmCampaignTestSend[]
   deliveries CrmCampaignDelivery[]
@@ -333,10 +333,10 @@ model CrmCampaignRecipient {
   decision       CrmCampaignAudienceDecision
   frozenAt       DateTime                    @default(now())
 
-  tenant       Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  campaign     CrmCampaign          @relation(fields: [tenantId, campaignId], references: [tenantId, id], onDelete: NoAction)
-  person       CrmPerson            @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: NoAction)
-  subscription CrmListSubscription  @relation(fields: [tenantId, subscriptionId], references: [tenantId, id], onDelete: NoAction)
+  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  campaign     CrmCampaign         @relation(fields: [tenantId, campaignId], references: [tenantId, id], onDelete: NoAction)
+  person       CrmPerson           @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: NoAction)
+  subscription CrmListSubscription @relation(fields: [tenantId, subscriptionId], references: [tenantId, id], onDelete: NoAction)
   delivery     CrmCampaignDelivery?
 
   @@unique([tenantId, id])
@@ -374,7 +374,7 @@ model CrmMarketingSinkMessage {
   renderedHash String
   acceptedAt   DateTime @default(now())
 
-  tenant Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   events CrmMarketingSinkEvent[]
 
   @@unique([tenantId, id])

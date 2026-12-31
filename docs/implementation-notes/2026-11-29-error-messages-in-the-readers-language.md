@@ -48,7 +48,7 @@ message in toasts and banners (`apiErrorMessage`).
 | `src/lib/error-i18n/message-parts.ts` | Which part of a message is a sentence; placeholders. |
 | `src/lib/error-i18n/translate.ts` | The runtime translator. |
 | `src/lib/errors/api.ts` | Translates the response's message by the reader's cookie. |
-| `src/data/error-i18n/bg.json` | The Bulgarian dictionary, 1,140 sentences. |
+| `src/data/error-i18n/bg.json` | The Bulgarian dictionary, 1,140 sentences. One file per area since; see the end. |
 | `src/lib/api-response.ts`, `src/lib/observability/context.ts` | A route's own error body, worded by the request context's language. |
 
 ## Decisions
@@ -81,3 +81,21 @@ message in toasts and banners (`apiErrorMessage`).
   skipped. That is fixed, and the nine sentences it hid are translated.
 - Zod's own issue messages stay English; forms word those by field
   (`validationIssueFields`).
+
+## Since then: one file per area (#6712)
+
+The one sorted file met itself: 154 commits changed it in the second half of
+December 2026, and where two pull requests of two areas (PM and ERP, say) touched
+it, 7% of the pairs wrote at the same line and conflicted. A pull request that
+conflicts stands in the merge queue without a notice.
+
+- The dictionary is `src/data/error-i18n/bg/`: `audit.json`, `crm.json`,
+  `erp.json`, `pm.json`, and `platform.json` for everything else.
+- A sentence stands in the file of the area that raises it (`scripts/error-i18n/areas.ts`
+  tells the area from the path). One that several areas raise may stand in any of
+  theirs or in `platform.json`, so raising a sentence that is already translated
+  moves nothing.
+- `npx tsx scripts/error-i18n/sources.ts` names the missing sentences under the file
+  each belongs in. With `--place` it first moves every translation into its file and
+  sorts, so a branch from before the split puts its lines into any file and runs that.
+- Two pull requests of one area can still meet, and so can `platform.json`.

@@ -25,6 +25,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import { emailForLookup, nameKey, phoneForLookup } from '@/lib/crm/normalize';
 import { assertCrm, visibleDealWhere, visibleLeadWhere, visiblePersonWhere, visibleRecordWhere } from './policy';
 import type { ModuleSearchAnswer, ModuleSearchHit } from '@/lib/search/module-search';
+import { escapeLike } from '@/lib/search/like';
 import { crmEmailHash, crmPhoneHash } from './records';
 
 /** Hits per type by default, and at most. */
@@ -104,7 +105,7 @@ export async function searchCrm(
     return runInTenantContext(ctx, async (db) => {
         // Accounts: by name, or by an identifier they carry.
         const accountTerms: Prisma.CrmAccountWhereInput[] = [];
-        if (byName) accountTerms.push({ nameKey: { contains: byName } });
+        if (byName) accountTerms.push({ nameKey: { contains: escapeLike(byName) } });
         if (numbers.length > 0) {
             accountTerms.push({ identifiers: { some: { kind: { in: ['COMPANY_NUMBER', 'VAT_NUMBER'] }, value: { in: numbers } } } });
         }
@@ -131,7 +132,7 @@ export async function searchCrm(
 
         // People: by name, or by the hash of an address or a number.
         const personTerms: Prisma.CrmPersonWhereInput[] = [];
-        if (byName) personTerms.push({ nameKey: { contains: byName } });
+        if (byName) personTerms.push({ nameKey: { contains: escapeLike(byName) } });
         if (emailHash) personTerms.push({ emailHash });
         if (phoneHash) personTerms.push({ phoneHash });
         const people =
@@ -147,7 +148,7 @@ export async function searchCrm(
         // Leads: by person or company name, hash, or company number.
         const leadTerms: Prisma.CrmLeadWhereInput[] = [];
         if (byName) {
-            leadTerms.push({ personNameKey: { contains: byName } }, { companyNameKey: { contains: byName } });
+            leadTerms.push({ personNameKey: { contains: escapeLike(byName) } }, { companyNameKey: { contains: escapeLike(byName) } });
         }
         if (emailHash) leadTerms.push({ emailHash });
         if (phoneHash) leadTerms.push({ phoneHash });
@@ -176,7 +177,7 @@ export async function searchCrm(
         const deals = !byName
             ? []
             : await db.crmDeal.findMany({
-                  where: { tenantId: ctx.tenantId, AND: [visibleDealWhere(ctx), { titleKey: { contains: byName } }] },
+                  where: { tenantId: ctx.tenantId, AND: [visibleDealWhere(ctx), { titleKey: { contains: escapeLike(byName) } }] },
                   orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
                   take: take + 1,
                   select: { id: true, title: true, account: { select: { name: true } }, stage: { select: { kind: true } } },

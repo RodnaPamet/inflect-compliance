@@ -20,6 +20,7 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, internal, notFound } from '@/lib/errors/types';
 import { companyIdentifierValue, jurisdictionCode, nameKey } from '@/lib/crm/normalize';
+import { escapeLike } from '@/lib/search/like';
 import { assertCrm, assertMayEditRecord, assertMayPlaceRecord, maySwitchRecordVisibility, resolveRecordOwner, visiblePersonWhere, visibleRecordWhere } from './policy';
 import { appendTimeline, crmName, isUniqueViolation, pageSize, staleVersion } from './records';
 import { syncCrmAccountTaskReaders } from './tasks';
@@ -100,7 +101,7 @@ export async function listCrmAccounts(
                 tenantId: ctx.tenantId,
                 ...visibleRecordWhere(ctx),
                 ...(input.status ? { status: input.status } : {}),
-                ...(key ? { nameKey: { contains: key } } : {}),
+                ...(key ? { nameKey: { contains: escapeLike(key) } } : {}),
                 // Beside the visibility above, never instead of it: an id the caller may not see is simply not in the answer.
                 ...(input.ids ? { id: { in: [...input.ids] } } : {}),
             },

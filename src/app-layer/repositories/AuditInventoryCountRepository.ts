@@ -246,7 +246,7 @@ export class AuditInventoryCountRepository {
     // ─── Turns ───
 
     /** Those who write to one line, one row of a run, one place, the lines or the evidence of one count and those who send one command twice wait for each other, for milliseconds, and for nobody else. Held until the transaction ends. */
-    static async waitTurn(db: PrismaTx, ctx: Ctx, on: `line:${string}` | `result:${string}` | `place:${string}` | `lines:${string}` | `evidence:${string}` | `command:${string}` | `cutoff:${string}`): Promise<void> {
+    static async waitTurn(db: PrismaTx, ctx: Ctx, on: `line:${string}` | `result:${string}` | `place:${string}` | `lines:${string}` | `evidence:${string}` | `command:${string}`): Promise<void> {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('audit-inventory-count'), hashtext(${`${ctx.tenantId}:${on}`}))`;
     }
 }

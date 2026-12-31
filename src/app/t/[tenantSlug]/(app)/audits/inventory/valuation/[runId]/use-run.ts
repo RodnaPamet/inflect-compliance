@@ -69,28 +69,28 @@ export function useResults<Row extends Listed = ResultRow, Page extends PageOf<R
 }
 
 /** What the page shows is no longer so. It is read again, and the person decides on what it says then. */
-const STALE: ReadonlySet<string> = new Set(['DECISION_CHANGED', 'RESULTS_CHANGED', 'NOT_CONCLUDED', 'CONCLUSION_CHANGED', 'CONCLUSION_OUT_OF_DATE', 'ALREADY_REVIEWED', 'RUN_SET_ASIDE', 'AUDIT_CLOSED', 'CHECK_CHANGED', 'CUTOFF_SET_ASIDE']);
+const STALE: ReadonlySet<string> = new Set(['DECISION_CHANGED', 'RESULTS_CHANGED', 'NOT_CONCLUDED', 'CONCLUSION_CHANGED', 'CONCLUSION_OUT_OF_DATE', 'ALREADY_REVIEWED', 'RUN_SET_ASIDE', 'AUDIT_CLOSED']);
 
-/** One act on a run, or on what `path` names (a cut-off test); its refusal is said in the words given, a valuation's unless said. */
-export function useRunAct({ run, readAgain, refusal, path }: { run: { id: string }; readAgain: () => void; refusal?: (err: unknown) => string; path?: string }) {
+/** One act on a run; its refusal is said in the words given, a valuation's unless said. */
+export function useRunAct({ run, readAgain, refusal }: { run: { id: string }; readAgain: () => void; refusal?: (err: unknown) => string }) {
     const words = useValuationWords();
     const say = refusal ?? words.refusal;
     const apiUrl = useTenantApiUrl();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<{ reason: string | null; text: string } | null>(null);
     const sent = useRef<{ body: string; key: string } | null>(null);
-    const at = path ?? runPath(run.id);
+    const runId = run.id;
 
     /** What was answered. Null: it was not done, and `error` says why. */
     const act = useCallback(
-        async <T>(what: 'decisions' | 'conclusion' | 'review' | 'checks', body: object): Promise<T | null> => {
+        async <T>(what: 'decisions' | 'conclusion' | 'review', body: object): Promise<T | null> => {
             // An answer that was lost on the way is asked for again with the same key.
             const said = JSON.stringify([what, body]);
             if (sent.current?.body !== said) sent.current = { body: said, key: crypto.randomUUID() };
             setBusy(true);
             setError(null);
             try {
-                const answer = await apiPost<T>(apiUrl(`${at}/${what}`), { ...body, commandKey: sent.current.key }, undefined, { signal: AbortSignal.timeout(ANSWER_MS) });
+                const answer = await apiPost<T>(apiUrl(`${runPath(runId)}/${what}`), { ...body, commandKey: sent.current.key }, undefined, { signal: AbortSignal.timeout(ANSWER_MS) });
                 sent.current = null;
                 return answer;
             } catch (err) {
@@ -102,7 +102,7 @@ export function useRunAct({ run, readAgain, refusal, path }: { run: { id: string
                 setBusy(false);
             }
         },
-        [apiUrl, at, readAgain, say],
+        [apiUrl, runId, readAgain, say],
     );
     return { act, busy, error, clear: useCallback(() => setError(null), []) };
 }

@@ -7,6 +7,7 @@ import type { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
 import { stockCommand, stockTables, stockWorld, type StockItemRecord, type StockWarehouse, type StockWorld } from '../helpers/erp-stock-fixture';
+import { withSeatsFor } from '../helpers/module-seats';
 import { stockDayOf } from '@/lib/erp/stock';
 import { dispatchErpStock, receiveErpStock, reserveErpStock } from '@/app-layer/usecases/erp/stock-movements';
 import {
@@ -328,6 +329,11 @@ describe('what is refused', () => {
         expect(await reasonOf(reportMissingStock(clerk, {
             transferId: sent.transfer.id, transferLineId: sent.transfer.lines[0].id, quantity: '1', assigneeUserId: reader.userId, commandId: stockCommand(),
         }))).toBe('ERP_STOCK_ASSIGNEE_INELIGIBLE');
+        // Nor somebody without a seat, where ERP is bought by the seat (#6939).
+        const other = await world.ctxOf(T1, 'owner');
+        expect(await withSeatsFor(prisma, T1, 'ERP', [clerk.userId as string], () => reasonOf(reportMissingStock(clerk, {
+            transferId: sent.transfer.id, transferLineId: sent.transfer.lines[0].id, quantity: '1', assigneeUserId: other.userId, commandId: stockCommand(),
+        })))).toBe('ERP_PERSON_WITHOUT_SEAT');
         expect(await stock.balance(b.id, item.id)).toBe('1/0');
     });
 

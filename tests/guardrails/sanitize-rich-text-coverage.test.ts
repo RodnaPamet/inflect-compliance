@@ -121,8 +121,6 @@ const RICH_TEXT_COVERAGE: Readonly<
     AuditInventoryDecision: { usecases: ['src/app-layer/services/audit-inventory-records.ts'], sanitizer: 'sanitizePlainText' },
     AuditInventorySignOff: { usecases: ['src/app-layer/services/audit-inventory-records.ts'], sanitizer: 'sanitizePlainText' },
     AuditInventoryRun: { usecases: ['src/app-layer/services/audit-inventory-records.ts'], sanitizer: 'sanitizePlainText' },
-    AuditInventoryCutoffTest: { usecases: ['src/app-layer/services/audit-inventory-records.ts'], sanitizer: 'sanitizePlainText' },
-    AuditInventoryCutoffCheck: { usecases: ['src/app-layer/services/audit-inventory-records.ts'], sanitizer: 'sanitizePlainText' },
     // `protectionReason` is wholly operator-authored: a note saying why an
     // account must never be offboarded. It is read back by the roster page and
     // will be read by anything that later renders the protected set, so it is

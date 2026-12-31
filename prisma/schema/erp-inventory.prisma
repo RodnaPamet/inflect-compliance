@@ -13,28 +13,28 @@
 /// A place stock is kept. Its code never changes (trigger); it is archived,
 /// never deleted. FROZEN is the recovery state of P25.2b.
 model ErpWarehouse {
-  id                   String             @id @default(cuid())
-  tenantId             String
+  id              String             @id @default(cuid())
+  tenantId        String
   /// Upper case, unique in the workspace (`SOF-1`). Never changes.
-  warehouseCode        String
-  warehouseLabel       String
-  status               ErpWarehouseStatus @default(ACTIVE)
+  warehouseCode   String
+  warehouseLabel  String
+  status          ErpWarehouseStatus @default(ACTIVE)
   /// Set together while FROZEN, and only then (CHECK).
-  frozenAt             DateTime?
-  frozenByUserId       String?
-  freezeCode           String?
+  frozenAt        DateTime?
+  frozenByUserId  String?
+  freezeCode      String?
   /// The last unfreeze and who made it, never the person who froze it (trigger).
   lastUnfrozenAt       DateTime?
   lastUnfrozenByUserId String?
-  version              Int                @default(1)
-  createdByUserId      String?
-  createdAt            DateTime           @default(now())
-  updatedAt            DateTime           @updatedAt
+  version         Int                @default(1)
+  createdByUserId String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
 
-  tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  bins             ErpBin[]
-  authorities      ErpStockAuthority[]
-  reorderRules     ErpReorderRule[]
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bins        ErpBin[]
+  authorities ErpStockAuthority[]
+  reorderRules ErpReorderRule[]
   reorderProposals ErpReorderProposal[]
 
   @@unique([tenantId, id])
@@ -59,8 +59,8 @@ model ErpBin {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  warehouse ErpWarehouse      @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: NoAction)
+  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warehouse ErpWarehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: NoAction)
   balances  ErpStockBalance[]
 
   @@unique([tenantId, id])

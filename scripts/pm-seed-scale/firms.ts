@@ -43,6 +43,8 @@ export async function verifyFirms(tenantId: string, slug: string, openItems: num
     const firms = await prisma.firm.count({ where: { tenantId } });
     if (firms !== FIRMS) problems.push(`${slug} has ${firms} firms, the seed ${FIRMS}`);
     const waiting = await prisma.workItem.count({ where: { tenantId, waitingOnFirmId: { not: null } } });
-    if (waiting < openItems * WAITING_ON_FIRM * 0.5 || waiting > openItems * WAITING_ON_FIRM * 1.5) problems.push(`${slug} has ${waiting} items waiting on a firm, about ${Math.round(openItems * WAITING_ON_FIRM)} expected`);
+    const expected = openItems * WAITING_ON_FIRM;
+    // Half of it either way; of the few in a small workspace, what chance alone may do.
+    if (Math.abs(waiting - expected) > Math.max(expected * 0.5, 3 * Math.sqrt(expected))) problems.push(`${slug} has ${waiting} items waiting on a firm, about ${Math.round(expected)} expected`);
     return problems;
 }

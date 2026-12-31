@@ -13,7 +13,9 @@
  *   - `toolCalls`: the module tool calls an agent or a key made, counted from
  *     the hash-chained `MCP_TOOL_INVOKED` rows the tool funnel writes;
  *   - `proposals`: the agent proposals the module's actions queued
- *     (`AgentProposal.sourceModule`), by status.
+ *     (`AgentProposal.sourceModule`), by status;
+ *   - `skills`: what people did with the proposals of each skill, and which one is
+ *     paused here for it (`module-skill-brake.ts`).
  *
  * Counts only: no agent, person, tool argument or proposal content leaves
  * this read. A read of agent grants that reaches its cap says `truncated`
@@ -25,10 +27,13 @@
 import type { SuggestionItemStatus } from '@prisma/client';
 
 import type { RequestContext } from '@/app-layer/types';
-import { runInTenantReadContext } from '@/lib/db-context';
+import { MODULE_SKILL_BRAKE } from '@/lib/agentic/module-skill-brake';
+import { runInTenantContext, runInTenantReadContext } from '@/lib/db-context';
 import { forbidden } from '@/lib/errors/types';
 import { MCP_MODULE_PROPOSE_TOOL_NAMES, MCP_MODULE_READ_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
+
+import { mayLiftModuleSkill, readModuleSkills, type ModuleSkillRow } from './module-skill-brake';
 
 export const MODULE_AGENT_USAGE_WINDOW_DAYS = 30;
 
@@ -46,6 +51,11 @@ export interface ModuleAgentProposalCounts {
     readonly automatic: number;
 }
 
+/** A skill as the page reads it: its date as text. */
+export type ModuleSkillUsage = Omit<ModuleSkillRow, 'module' | 'paused'> & {
+    readonly paused: { readonly at: string; readonly decided: number; readonly refused: number } | null;
+};
+
 export interface ModuleAgentUsageRow {
     readonly module: GrantedModuleId;
     readonly access: 'FULL' | 'READ_ONLY';
@@ -53,6 +63,8 @@ export interface ModuleAgentUsageRow {
     readonly agentsGranted: number;
     readonly toolCalls: number;
     readonly proposals: ModuleAgentProposalCounts;
+    /** Every skill of the module, also one that proposed nothing yet. */
+    readonly skills: readonly ModuleSkillUsage[];
 }
 
 export interface ModuleAgentUsage {
@@ -61,6 +73,10 @@ export interface ModuleAgentUsage {
     readonly modules: readonly ModuleAgentUsageRow[];
     /** The grant read reached its cap: `agentsGranted` may be short. */
     readonly truncated: boolean;
+    /** When a skill is paused, for the sentence that says so. */
+    readonly skillRule: { readonly windowDays: number; readonly leastDecided: number; readonly refusedPercent: number };
+    /** This reader may let a paused skill propose again. */
+    readonly mayLiftSkills: boolean;
 }
 
 function moduleToolsOf(moduleId: GrantedModuleId): readonly string[] {
@@ -102,9 +118,13 @@ export async function readModuleAgentUsage(ctx: RequestContext, now: Date = new 
     const held = new Set<GrantedModuleId>(ctx.heldModules ?? []); // Those it may only read are among them.
     const readOnly = new Set<GrantedModuleId>(ctx.readOnlyModules ?? []);
     const shown = GRANTED_MODULES.filter((m) => held.has(m) || readOnly.has(m));
-    if (shown.length === 0) {
-        return { windowDays: MODULE_AGENT_USAGE_WINDOW_DAYS, since: since.toISOString(), modules: [], truncated: false };
-    }
+    const page = {
+        windowDays: MODULE_AGENT_USAGE_WINDOW_DAYS,
+        since: since.toISOString(),
+        skillRule: { windowDays: MODULE_SKILL_BRAKE.windowDays, leastDecided: MODULE_SKILL_BRAKE.leastDecided, refusedPercent: MODULE_SKILL_BRAKE.refusedShare * 100 },
+        mayLiftSkills: mayLiftModuleSkill(ctx),
+    };
+    if (shown.length === 0) return { ...page, modules: [], truncated: false };
 
     const toolOwner = new Map<string, GrantedModuleId>();
     for (const m of shown) for (const tool of moduleToolsOf(m)) toolOwner.set(tool, m);
@@ -151,6 +171,9 @@ export async function readModuleAgentUsage(ctx: RequestContext, now: Date = new 
         return { calls: callGroups, grants: grantRows, proposals: proposalGroups };
     });
 
+    // From the primary: whoever let a skill propose again reads the page at once, and must see it.
+    const skills = await runInTenantContext(ctx, (db) => readModuleSkills(db, ctx.tenantId, shown, now));
+
     const truncated = grants.length > MODULE_AGENT_GRANT_READ_CAP;
     const agentsByModule = new Map<GrantedModuleId, Set<string>>();
     for (const grant of grants.slice(0, MODULE_AGENT_GRANT_READ_CAP)) {
@@ -174,8 +197,7 @@ export async function readModuleAgentUsage(ctx: RequestContext, now: Date = new 
     }
 
     return {
-        windowDays: MODULE_AGENT_USAGE_WINDOW_DAYS,
-        since: since.toISOString(),
+        ...page,
         truncated,
         modules: shown.map((m) => ({
             module: m,
@@ -184,6 +206,9 @@ export async function readModuleAgentUsage(ctx: RequestContext, now: Date = new 
             agentsGranted: agentsByModule.get(m)?.size ?? 0,
             toolCalls: callsByModule.get(m) ?? 0,
             proposals: proposalsByModule.get(m) ?? NO_PROPOSALS,
+            skills: skills
+                .filter((s) => s.module === m)
+                .map(({ module: _module, paused, ...s }) => ({ ...s, paused: paused && { ...paused, at: paused.at.toISOString() } })),
         })),
     };
 }

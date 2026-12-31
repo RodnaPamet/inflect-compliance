@@ -20,6 +20,7 @@ import { addCalendarDays } from '@/lib/working-days';
 import { CONFINED_ROLES } from '@/lib/roles';
 import { dateAsDay, dayAsDate, ERP_DEFAULT_TIME_ZONE } from '@/lib/erp/books';
 import type { EmploymentCreateInput, EmploymentDetail, EmploymentRow, EmploymentStatus, HrPage, TerminationInput } from '@/lib/erp/hr/wire';
+import { escapeLike } from '@/lib/search/like';
 import { assertErpCommandId, erpPageSize, erpStaleVersion, isErpRecordId } from '../policy';
 import { assertSignedForRegister, checkPay, checkTerms, contractDigest, insertVersionInTx, refuseApprovedMonthsInTx } from './contracts';
 import {
@@ -62,12 +63,12 @@ export async function listEmployments(ctx: RequestContext, query: EmploymentList
         const q = query.q?.trim();
         if (q) {
             const people = await db.employee.findMany({
-                where: { tenantId: ctx.tenantId, fullName: { contains: q, mode: 'insensitive' } },
+                where: { tenantId: ctx.tenantId, fullName: { contains: escapeLike(q), mode: 'insensitive' } },
                 select: { id: true },
                 orderBy: { id: 'asc' },
                 take: NAME_MATCHES_MAX,
             });
-            and.push({ OR: [{ employmentNumber: { contains: q, mode: 'insensitive' } }, { employeeId: { in: people.map((p) => p.id) } }] });
+            and.push({ OR: [{ employmentNumber: { contains: escapeLike(q), mode: 'insensitive' } }, { employeeId: { in: people.map((p) => p.id) } }] });
         }
         if (query.deadline) {
             const today = todayIn(ERP_DEFAULT_TIME_ZONE, now);

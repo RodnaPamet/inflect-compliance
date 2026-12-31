@@ -28,6 +28,7 @@ import {
 } from '@/lib/security/totp-crypto';
 import { badRequest, conflict, ConflictError, forbidden, internal } from '@/lib/errors/types';
 import { sendEmail } from '@/lib/mailer';
+import { supportLine } from '@/lib/support/support-line';
 import {
     isOwnerManagedRole,
     OWNER_MANAGED_MFA_RESET_REFUSAL,
@@ -476,7 +477,8 @@ async function notifyMfaReset(ctx: RequestContext, targetUserId: string): Promis
                 `${by} reset your multi-factor authentication in ${workspace}.\n\n` +
                 'Your authenticator app and passkeys no longer work there. The next time you sign in to this '
                 + 'workspace, you will set up an authenticator app or a passkey again.\n\n' +
-                'If you did not ask for this, tell an Owner of the workspace straight away.',
+                'If you did not ask for this, tell an Owner of the workspace straight away.' +
+                supportLine().text.map((line) => `\n${line}`).join(''),
         });
     } catch (err) {
         logger.error('failed to send the MFA reset notice', {
