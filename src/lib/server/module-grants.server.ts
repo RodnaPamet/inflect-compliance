@@ -120,6 +120,7 @@ import { CONFINED_ROLES } from '@/lib/roles';
 import {
     MODULE_OFFERS,
     commercialTermsOf,
+    isKnownOffer,
     isCommerciallyGoverned,
     type CommercialAccess,
     type CommercialPhase,
@@ -135,6 +136,7 @@ import {
     type ModuleJobRefusal,
 } from '@/lib/modules/gate';
 import { moduleFlagAdmits, moduleNamesAnyWorkspace } from '@/lib/modules/tenant-modules';
+import { gateFactsOnce, type GateFacts } from '@/lib/server/gate-facts.server';
 import { requestReadThatItHolds } from '@/lib/server/request-module-access';
 import {
     coerceModulePolicy,
@@ -220,13 +222,17 @@ async function commercialAccessOf(
     organizationId: string,
     modules: readonly GrantedModuleId[],
     db?: Pick<PrismaTx, 'organizationModuleSubscription'>,
+    known?: GateFacts,
 ): Promise<Map<GrantedModuleId, { readonly access: CommercialAccess; readonly seats: number | null }>> {
     const access = new Map<GrantedModuleId, { readonly access: CommercialAccess; readonly seats: number | null }>(
         modules.map((m) => [m, { access: 'FULL', seats: null }]),
     );
     const governed = modules.filter(isCommerciallyGoverned);
     if (governed.length === 0) return access;
-    const subscriptions = await readOrganizationSubscriptions(organizationId, db);
+    const subscriptions = known?.subscriptions ?? (await readOrganizationSubscriptions(organizationId, db));
+    // The client's own read refuses an offer this build does not know; what stands in "known" was read as words.
+    const unknown = subscriptions.find((s) => !isKnownOffer(s.offer));
+    if (unknown) throw new Error(`module-grants: this build does not know the offer ${unknown.offer}`);
     for (const term of commercialTermsOf(subscriptions, new Date(), getBillingMode(), governed)) {
         access.set(term.module, { access: term.access, seats: term.access === 'FULL' ? term.seats : null });
     }
@@ -259,6 +265,7 @@ async function organizationAccessOf(
     organizationId: string,
     workspaces: readonly WorkspaceRow[],
     modules: readonly GrantedModuleId[] = GRANTED_MODULES,
+    known?: GateFacts,
 ): Promise<OrganizationAccess> {
     const access = new Map<string, WorkspaceModuleAccess>(workspaces.map((w) => [w.id, noAccess()]));
     const seatCapacity = new Map<GrantedModuleId, number>();
@@ -266,15 +273,17 @@ async function organizationAccessOf(
     const flagged = modules.filter((m) => workspaces.some((w) => moduleFlagAdmits(m, w.slug)));
     if (flagged.length === 0) return result;
 
-    const grants = await prisma.organizationModuleGrant.findMany({
-        where: { organizationId, revokedAt: null, module: { in: [...flagged] } },
-        select: { module: true },
-        take: GRANTED_MODULES.length,
-    });
+    const grants = known
+        ? known.granted.map((module) => ({ module }))
+        : await prisma.organizationModuleGrant.findMany({
+              where: { organizationId, revokedAt: null, module: { in: [...flagged] } },
+              select: { module: true },
+              take: GRANTED_MODULES.length,
+          });
     const granted = flagged.filter((m) => grants.some((g) => g.module === m));
     if (granted.length === 0) return result;
 
-    const commercial = await commercialAccessOf(organizationId, granted);
+    const commercial = await commercialAccessOf(organizationId, granted, undefined, known);
     const accessOf = (m: GrantedModuleId): CommercialAccess => commercial.get(m)?.access ?? 'NONE';
     const usable = granted.filter((m) => accessOf(m) !== 'NONE');
     if (usable.length === 0) return result;
@@ -284,11 +293,13 @@ async function organizationAccessOf(
     }
 
     const asked = workspaces.filter((w) => usable.some((m) => moduleFlagAdmits(m, w.slug)));
-    const optOuts = await prisma.tenantModuleOptOut.findMany({
-        where: { tenantId: { in: asked.map((w) => w.id) }, module: { in: [...usable] } },
-        select: { tenantId: true, module: true },
-        take: asked.length * usable.length,
-    });
+    const optOuts = known
+        ? known.optedOut.flatMap((module) => asked.map((w) => ({ tenantId: w.id, module })))
+        : await prisma.tenantModuleOptOut.findMany({
+              where: { tenantId: { in: asked.map((w) => w.id) }, module: { in: [...usable] } },
+              select: { tenantId: true, module: true },
+              take: asked.length * usable.length,
+          });
     const optedOut = new Set(optOuts.map((o) => `${o.module}:${o.tenantId}`));
     for (const w of asked) {
         const held = usable.filter((m) => moduleFlagAdmits(m, w.slug) && !optedOut.has(`${m}:${w.id}`));
@@ -616,26 +627,30 @@ export async function heldByWorkspace(
  * What the workspace holds of the granted modules, full and read-only. With a
  * `person`, what that person holds there (P12.1c): a module the organization
  * buys by the seat moves from `full` to `unseated` when they hold no seat
- * within the count.
+ * within the count. `known` are the facts a context builder read already.
  */
-export async function readModuleAccess(tenant: ModuleGrantTenant, person?: SeatPerson): Promise<WorkspaceModuleAccess> {
+export async function readModuleAccess(tenant: ModuleGrantTenant, person?: SeatPerson, known?: GateFacts): Promise<WorkspaceModuleAccess> {
     if (!tenant.organizationId) return noAccess();
     if (!GRANTED_MODULES.some((m) => moduleFlagAdmits(m, tenant.slug))) return noAccess();
+    if (person && known) return accessOfPerson(tenant.id, tenant.slug, tenant.organizationId, person, known);
     return accessOnce(tenant.id, tenant.slug, tenant.organizationId, person?.userId ?? null);
 }
 
 /** `readModuleAccess`'s reads, by plain values so that one render, or one request of several reads, asks them once. */
 const accessOnce = oncePerRequest(
     async (tenantId: string, slug: string, organizationId: string, userId: string | null): Promise<WorkspaceModuleAccess> => {
-        const { byWorkspace, seatCapacity } = await organizationAccessOf(organizationId, [{ id: tenantId, slug }]);
-        const access = byWorkspace.get(tenantId) ?? noAccess();
-        if (userId === null) return access;
-        const person: SeatPerson = { userId };
-        const without = await unseatedModulesOf(tenantId, person, access.full, seatCapacity);
-        const unseated = without.includes('PM') && (await isGuestOfProjects(tenantId, person)) ? without.filter((m) => m !== 'PM') : without;
-        return { full: access.full.filter((m) => !unseated.includes(m)), readOnly: access.readOnly, unseated };
+        if (userId !== null) return accessOfPerson(tenantId, slug, organizationId, { userId }, await gateFactsOnce(tenantId, organizationId, userId));
+        return (await organizationAccessOf(organizationId, [{ id: tenantId, slug }])).byWorkspace.get(tenantId) ?? noAccess();
     },
 );
+
+async function accessOfPerson(tenantId: string, slug: string, organizationId: string, person: SeatPerson, known: GateFacts): Promise<WorkspaceModuleAccess> {
+    const { byWorkspace, seatCapacity } = await organizationAccessOf(organizationId, [{ id: tenantId, slug }], GRANTED_MODULES, known);
+    const access = byWorkspace.get(tenantId) ?? noAccess();
+    const without = await unseatedModulesOf(tenantId, person, access.full, seatCapacity);
+    const unseated = without.includes('PM') && (await isGuestOfProjects(tenantId, person)) ? without.filter((m) => m !== 'PM') : without;
+    return { full: access.full.filter((m) => !unseated.includes(m)), readOnly: access.readOnly, unseated };
+}
 
 /**
  * The granted modules the workspace holds IN FULL, in registry order: what
