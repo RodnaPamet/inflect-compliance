@@ -34,6 +34,8 @@ export const ForecastQuerySchema = z
             .max(4000)
             .regex(/^[A-Za-z0-9_-]+(,[A-Za-z0-9_-]+)*$/)
             .optional(),
+        /** Taken and not acted on yet: the next release's pages say `0` when they do not show how earlier forecasts held, and may ask this one. */
+        record: z.enum(['0', '1']).optional(),
     })
     .strict();
 
