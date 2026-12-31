@@ -63,5 +63,9 @@ export type {
 export { getFrameworkEvidenceGaps, EVIDENCE_GAP_PANEL_HORIZON_DAYS } from './evidence-gaps';
 export type { FrameworkEvidenceGaps } from './evidence-gaps';
 
+// How one framework stood on two dates, from the coverage history
+export { compareCoverageOverTime } from './coverage-history';
+export type { FrameworkCoverageHistory, CoverageHistoryComparison, CoverageHistoryChangeView } from './coverage-history';
+
 // Requirements diff (read-only)
 export { computeRequirementsDiff } from './fixtures';

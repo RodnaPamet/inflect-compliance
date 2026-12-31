@@ -47,9 +47,19 @@ The requirements most at risk come first: those where no other linked control ke
 
 A control marked not applicable to this framework is left out of both lists, and so are requirements of packs you did not choose. The panel says when it was worked out, and it is worked out again each time you come back to the page. When a mapping between frameworks uses other requirement codes than the ones listed here, as those for NIS2 do, and you hold controls it starts from, the panel says that what it reaches is not shown. The panel is a warning, not coverage: nothing it says changes the figures on this page.
 
+**{{ui:frameworks.detail.history.heading}}.** On the Coverage tab, for everyone who can see the framework, once the workspace turns on **{{ui:admin.security.coverageHistory.title}}** on the [{{ui:admin.security.title}}](../admin/security.md) page. It is off by default. You choose two days, and it shows how the framework stood at the end of each: how many requirements had a control of their own, how many of those had current, approved evidence, and how many were reached only through a mapping. Today counts up to now.
+
+Below the figures is what changed for each requirement: controls linked, unlinked or deleted, controls marked applicable or not applicable, evidence that expired or was archived, deleted, unlinked or sent back for review, and mappings from other frameworks that became stronger or weaker. Requirements that stand worse come first. A link removed and put back between the two days is not a change.
+
+Three things to know when you read it. Days are in UTC. Both days are counted over the requirements the framework has today and the packs you use today, so a new version of the framework does not move the figures by itself. And the record starts on the day shown on the panel: earlier days cannot be shown, because links were not kept before then.
+
 **{{ui:frameworks.detail.isoEstimate.heading}}.** On ISO 27001's Coverage tab only, below the inherited coverage. For SOC 2 and NIS2, whichever your workspace does not use yet, it estimates how far your ISO 27001 controls already go, by the standard guidance that relates Annex A controls to SOC 2 criteria and NIS2 areas. Each framework shows how many of its criteria relate to one of your controls and the estimated implementation across those criteria. Open the list of criteria under each framework to see each criterion's estimate, how many related controls are implemented and how many carry evidence. A criterion that relates to none of your controls says so, and is left out of the estimate. These are estimates, not coverage: once you install SOC 2 or NIS2 and map controls to it, its own page shows its real coverage and it leaves this panel. When your workspace uses both, the panel does not appear.
 
 ## What you can do
+
+### Compare two days
+
+On **{{ui:frameworks.detail.coverageTab}}**, under **{{ui:frameworks.detail.history.heading}}**, choose the **{{ui:frameworks.detail.history.from}}**. The **{{ui:frameworks.detail.history.to}}** starts as today. Click a control or an evidence item in the list to open it. One that was deleted since has no name and no link.
 
 ### Find a requirement
 
@@ -112,6 +122,9 @@ On **{{ui:frameworks.detail.builderTab}}**, drag sections and requirements into 
 | **{{ui:frameworks.detail.evidenceGap.notAssessedTitle}}**, under Evidence gaps, saying that nothing holds current, approved evidence | No applicable control on this framework, or nobody in the workspace, has evidence that could run out. It does not mean there is no gap | Add evidence to your controls and have it approved |
 | **{{ui:frameworks.detail.evidenceGap.notAssessedTitle}}**, under Evidence gaps, naming a limit | There is more to read than the panel reads at once, so it gives no answer rather than part of one | Ask whoever runs Inflect for you |
 | No Evidence gaps panel | It is turned off, you are not an Owner or Admin, or it could not load | Check **{{ui:admin.security.evidenceGapPanel.title}}** on the [{{ui:admin.security.title}}](../admin/security.md) page, then reload |
+| **{{ui:frameworks.detail.history.notAssessed}}**, beside a day under {{ui:frameworks.detail.history.heading}} | On that day no control in the workspace reached this framework. It does not mean the coverage was nought | Choose another day |
+| **{{ui:frameworks.detail.history.nothingYetTitle}}** | The record began today | Come back tomorrow |
+| No {{ui:frameworks.detail.history.heading}} panel | It is turned off, or it could not load | Check **{{ui:admin.security.coverageHistory.title}}** on the [{{ui:admin.security.title}}](../admin/security.md) page, then reload |
 | **{{ui:frameworks.detail.isoEstimate.errorTitle}}** | The SOC 2 and NIS2 estimate could not load | Click **{{ui:frameworks.detail.isoEstimate.retry}}** |
 
 ## Related

@@ -46,3 +46,40 @@ it, by `id`, left out when that row says REMOVED.
   `expiredAt`: they say why an item was archived or sent back to review.
 - **`Control.deletedAt` is recorded** though the request did not name it: coverage leaves a deleted control out, so
   without it a past date would count controls that were gone.
+
+# Coverage on two dates
+
+What reads the record: a panel on a framework's Coverage tab that compares two days.
+
+```
+?action=history&from=&to=  →  compareCoverageOverTime (dates, permissions, the switch)
+                           →  CoverageHistoryRepository (each subject's last row up to each instant)
+                           →  compareCoverage (pure: the product's own rules, asked at each instant)
+```
+
+## Files
+
+| File | Role |
+| --- | --- |
+| `src/app-layer/repositories/CoverageHistoryRepository.ts` | the state at an instant, bounded |
+| `src/app-layer/services/coverage-over-time.ts` | the figures of each date and what changed between them |
+| `src/app-layer/usecases/framework/coverage-history.ts` | the dates it takes, the evidence permission, the read limits, the names |
+| `src/components/frameworks/CoverageHistoryPanel.tsx` | the panel |
+| `prisma/migrations/20270410110000_coverage_history_switch/` | `TenantSecuritySettings.coverageHistoryEnabled`, off by default |
+| `src/app/t/[tenantSlug]/(app)/admin/security/FrameworkReportSwitchCard.tsx` | the switch's card, and the evidence-gap panel's (it was `EvidenceGapPanelCard`) |
+| `tests/integration/coverage-over-time.test.ts` | the replay, then the dates, permissions, limits and the switch |
+
+## Decisions
+
+- **No rule of its own.** Covered is `computeCoverage`'s, evidence that counts is `isCoverageQualifyingEvidence`, and
+  what a mapping brings is `pairedRequirementReach` with no pairing, as the live figures have none. When coverage
+  follows NIS2's pairing, `PAIRS` in `coverage-over-time.ts` moves with it.
+- **The replay is the proof.** Seeded random writes, some rolled back, with the live tables and the product's own
+  figures read after each. The record is then asked for every one of those instants and must give the same.
+- **Both dates are counted over today's requirements and packs**, so a new version of a framework moves no figure by
+  itself. The record does not hold what the catalogue was.
+- **A day is a UTC day and stands for its end.** Today stands for now.
+- **Net change only.** A link removed and put back between the two days is not listed.
+- **A cut read gives no comparison.** From part of the links, a link past the limit would read as removed.
+- **Switched off by default**, which is the plan's rule for a new report. The record is kept either way.
+- **A deleted control or evidence item has no name here.** The record holds ids, and what was deleted is not shown again.

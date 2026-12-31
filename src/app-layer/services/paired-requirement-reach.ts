@@ -3,15 +3,17 @@
  * framework's two representations (`domain/mapping-report-alignment.ts`, NIS2
  * today) as the two mapping reports already do.
  *
- * NOTHING IN THE PRODUCT CALLS THIS YET, ON PURPOSE. The owner decided on 31
+ * NOTHING IN THE PRODUCT FOLLOWS A PAIRING YET, ON PURPOSE. Its one caller is
+ * coverage on two dates (`services/coverage-over-time.ts`), with no pairing, as
+ * the live figures have none. The owner decided on 31
  * December 2026 that both NIS2 representations shall count in coverage, and to
  * see before-and-after figures before any customer's figures move. Those come
  * from the read-only `nis-pairing-effect` check (`deploy/vm-check/remote.sh`),
  * which works the same rules out in SQL;
  * `tests/integration/nis-pairing-effect-check.test.ts` holds the SQL to this
  * module, and this module with no pairing to `computeInheritedCoverage`. When
- * the owner says yes this is the rule to wire in; if the answer is no, delete
- * it together with the check.
+ * the owner says yes this is the rule to wire in, there too; if the answer is
+ * no, the pairing goes, together with the check.
  *
  * THE RULE. A requirement is one obligation with its own code, plus the library
  * row that covers it. So a control on the library row counts as the

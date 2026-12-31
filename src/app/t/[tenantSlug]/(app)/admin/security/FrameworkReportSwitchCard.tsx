@@ -11,17 +11,24 @@ import { Heading } from '@/components/ui/typography';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { apiErrorMessage } from '@/lib/api-error';
 
+/** The setting each card writes, and the ids on it. */
+const REPORTS = {
+    evidenceGapPanel: { setting: 'evidenceGapPanelEnabled', id: 'evidence-gap-panel' },
+    coverageHistory: { setting: 'coverageHistoryEnabled', id: 'coverage-history' },
+} as const;
+
 /**
- * THE EVIDENCE-GAP PANEL SWITCH (`TenantSecuritySettings.evidenceGapPanelEnabled`,
- * owner decision 2026-12-18). Off by default. On, the framework Coverage tab
- * shows admins the controls that hold current evidence today and none in 30
- * days; off, the panel renders nothing and nothing is computed.
+ * THE SWITCH OF ONE FRAMEWORK REPORT, each a panel on the framework Coverage
+ * tab and off by default: the evidence-gap panel (owner decision 2026-12-18)
+ * and coverage on two dates (2026-12-31). Off, the panel renders nothing and
+ * nothing is worked out.
  *
  * Written through the security-settings patch, so the server audits it with
  * both values. The switch shows what the SERVER answered, never what was
  * clicked: a refused save leaves it where it was.
  */
-export function EvidenceGapPanelCard() {
+export function FrameworkReportSwitchCard({ report }: { report: keyof typeof REPORTS }) {
+    const { setting, id } = REPORTS[report];
     const t = useTranslations('admin');
     const apiUrl = useTenantApiUrl();
 
@@ -35,12 +42,12 @@ export function EvidenceGapPanelCard() {
         try {
             const res = await fetch(apiUrl('/admin/security-settings'));
             if (!res.ok) { setUnavailable(true); return; }
-            const body = (await res.json()) as { evidenceGapPanelEnabled?: boolean };
-            setStored(body.evidenceGapPanelEnabled === true);
+            const body = (await res.json()) as Record<string, unknown>;
+            setStored(body[setting] === true);
         } catch {
             setUnavailable(true);
         }
-    }, [apiUrl]);
+    }, [apiUrl, setting]);
 
     // eslint-disable-next-line react-hooks/set-state-in-effect
     useEffect(() => { void load(); }, [load]);
@@ -52,41 +59,41 @@ export function EvidenceGapPanelCard() {
             const res = await fetch(apiUrl('/admin/security-settings'), {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ evidenceGapPanelEnabled: next }),
+                body: JSON.stringify({ [setting]: next }),
             });
             const body = await res.json().catch(() => ({}));
             if (!res.ok) {
-                setError(apiErrorMessage(body, t('security.evidenceGapPanel.saveFailed')));
+                setError(apiErrorMessage(body, t(`security.${report}.saveFailed`)));
                 return;
             }
-            setStored((body as { evidenceGapPanelEnabled?: boolean }).evidenceGapPanelEnabled === true);
+            setStored((body as Record<string, unknown>)[setting] === true);
         } catch {
-            setError(t('security.evidenceGapPanel.saveFailed'));
+            setError(t(`security.${report}.saveFailed`));
         } finally {
             setBusy(false);
         }
     }
 
     return (
-        <Card data-testid="evidence-gap-panel-card">
+        <Card data-testid={`${id}-card`}>
             <div className="space-y-default">
                 <div>
-                    <Heading level={2} className="mb-1">{t('security.evidenceGapPanel.title')}</Heading>
-                    <p className="text-sm text-content-muted">{t('security.evidenceGapPanel.description')}</p>
+                    <Heading level={2} className="mb-1">{t(`security.${report}.title`)}</Heading>
+                    <p className="text-sm text-content-muted">{t(`security.${report}.description`)}</p>
                 </div>
 
                 {unavailable ? (
-                    <p className="text-sm text-content-muted">{t('security.evidenceGapPanel.unavailable')}</p>
+                    <p className="text-sm text-content-muted">{t(`security.${report}.unavailable`)}</p>
                 ) : stored === undefined ? null : (
                     <>
                         <div className="flex items-center gap-compact">
                             <Switch
-                                id="evidence-gap-panel-switch"
+                                id={`${id}-switch`}
                                 checked={stored}
                                 disabled={busy}
                                 onCheckedChange={(on) => void toggle(on)}
                             />
-                            <Label htmlFor="evidence-gap-panel-switch">{t('security.evidenceGapPanel.label')}</Label>
+                            <Label htmlFor={`${id}-switch`}>{t(`security.${report}.label`)}</Label>
                         </div>
                         {error && <InlineNotice variant="error" icon={null}>{error}</InlineNotice>}
                     </>

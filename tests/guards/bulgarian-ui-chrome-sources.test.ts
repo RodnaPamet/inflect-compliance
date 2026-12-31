@@ -764,6 +764,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         why: "auditImport(<action>), the import acts' one audit helper (A39a)",
     },
     'src/app-layer/usecases/org-members.ts': { sites: 1, codes: ['ORG_ADMIN_PROVISIONED', 'ORG_ADMIN_DEPROVISIONED'], why: 'TenantFanoutAuditAction' },
+    'src/app-layer/usecases/tenant-security-settings.ts': {
+        sites: 1,
+        codes: ['EVIDENCE_GAP_PANEL_SWITCH_CHANGED', 'COVERAGE_HISTORY_SWITCH_CHANGED'],
+        why: 'one loop over the switches of the framework reports, each with a code of its own',
+    },
     'src/app/t/[tenantSlug]/(app)/admin/audit-log/page.tsx': { sites: 2, codes: [], why: 'the page reads stored rows' },
     'src/lib/audit-log.ts': { sites: 2, codes: [], why: 'a pass-through writer' },
     'src/lib/audit/audit-writer.ts': { sites: 1, codes: [], why: 'the hash-chained writer itself' },
