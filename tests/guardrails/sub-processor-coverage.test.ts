@@ -321,6 +321,7 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     APP_HOSTS: 'own-host list for the main product',
     AUDIT_EDITION_SMTP_FROM: 'sender address config (same SMTP relay)',
     SUPPORT_EMAIL: 'the address people write to for support, shown as a link to their own mail program (unset: shown nowhere) — this deployment sends nothing to it; the host of that mailbox is registered by the operator beside the SMTP relay, `docs/sub-processors.md`',
+    STATUS_PAGE_URL: 'the address of the status page, hosted elsewhere and shown as a link that opens in a new tab (unset: shown nowhere) — this deployment sends nothing to it; its host is registered by the operator, `docs/sub-processors.md`',
     // Feature flags.
     AUTH_REQUIRE_EMAIL_VERIFICATION: 'feature flag',
     AUTH_TEST_MODE: 'test-only flag',
