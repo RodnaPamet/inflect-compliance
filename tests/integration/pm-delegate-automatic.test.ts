@@ -27,6 +27,7 @@ import { POST } from '@/app/api/mcp/route';
 import { recordProposalDecisionUnreviewed } from '@/app-layer/ai/decision-log';
 import { runAgentProposalExpiry } from '@/app-layer/jobs/agent-proposal-expiry';
 import { RegisteredAgentToolRepository } from '@/app-layer/repositories/RegisteredAgentToolRepository';
+import { DelegateRepository } from '@/app-layer/repositories/pm/DelegateRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { makeProposalAutomatically, type WaitsBecause } from '@/app-layer/usecases/agent-proposal-automatic';
 import { approveAgentProposal, getAgentProposal, rejectAgentProposal } from '@/app-layer/usecases/agent-proposals';
@@ -39,9 +40,17 @@ import { createLabel } from '@/app-layer/usecases/pm/label';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { createTeam } from '@/app-layer/usecases/pm/team';
 import { assignWorkItem, createWorkItem, getWorkItem, updateWorkItem } from '@/app-layer/usecases/pm/work-item';
-import { getWorkItemActivity, listComments } from '@/app-layer/usecases/pm/work-item-collab';
+import { addComment, getWorkItemActivity, listComments } from '@/app-layer/usecases/pm/work-item-collab';
+import { saveGuestSettings } from '@/app-layer/usecases/pm/guest-settings';
 import { updateMyPmNotificationPreferences } from '@/app-layer/usecases/pm/notification-preferences';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
+import { listAuditLogPage } from '@/app-layer/usecases/auditLog';
+import { getAgentWorkItem, listAgentWorkItemComments } from '@/app-layer/usecases/pm/agent-reads';
+import { readPmExportPage } from '@/app-layer/usecases/pm/owner-export';
+import { GET as v1Comments } from '@/app/api/t/[tenantSlug]/pm/v1/work-items/[workItemId]/comments/route';
+import { GET as v1Item } from '@/app/api/t/[tenantSlug]/pm/v1/work-items/[workItemId]/route';
+import { Comment, WorkItem } from '@/lib/pm/api/v1/schemas';
+import { pmGuestPermissions } from '@/lib/modules/pm/contract/guest-routes';
 import { PM_AGENT_PROPOSALS } from '@/lib/modules/pm/agent-proposals';
 import { getPermissionsForRole, withModuleRoles } from '@/lib/permissions';
 import { runInPmContext } from '@/lib/pm/db-context';
@@ -67,6 +76,7 @@ const ASSIGNMENT = 'pm_propose_assignment';
 const COMMENT = 'pm_propose_comment';
 const PROPOSES = [NEW_ITEM, CHANGE, ASSIGNMENT, COMMENT];
 const savedFlag = process.env.MODULE_PREVIEW_PM_TENANTS;
+const savedGuests = process.env.PM_PROJECT_GUESTS;
 
 const users: Record<string, string> = {};
 let orgId = '';
@@ -105,6 +115,19 @@ async function tool<T = Reply>(name: string, args: Record<string, unknown>): Pro
     return JSON.parse(reply.result.content![0]!.text) as T;
 }
 const propose = (name: string, ...items: unknown[]) => tool(name, { items });
+
+/** Somebody of another company, let into the project at a level that reads and comments. */
+async function guest(): Promise<RequestContext & { userId: string }> {
+    if (!users.gus) {
+        await saveGuestSettings(olive(), { guestsOn: true, levels: ['COMMENT'] });
+        const email = `pm-dau-gus-${SUITE}@partner.test`;
+        users.gus = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name: 'gus' } })).id;
+        await prisma.tenantMembership.create({ data: { tenantId: A, userId: users.gus, role: 'PROJECT_GUEST' } });
+        await prisma.projectMember.create({ data: { tenantId: A, projectId, userId: users.gus, addedById: users.olive!, guestLevel: 'COMMENT' } });
+    }
+    const appPermissions = { ...getPermissionsForRole('PROJECT_GUEST'), ...pmGuestPermissions({ needs: 'READ' }) };
+    return { ...as('gus', 'PROJECT_GUEST', 'GUEST'), userId: users.gus, projectGuest: { needs: 'READ' }, appPermissions };
+}
 
 let n = 0;
 async function handed(by = ada(), assignee = 'ada') {
@@ -151,6 +174,7 @@ const world = async () => ({
 describeFn('what an agent writes by itself', () => {
     beforeAll(async () => {
         process.env.MODULE_PREVIEW_PM_TENANTS = A;
+        process.env.PM_PROJECT_GUESTS = '1';
         orgId = (await prisma.organization.create({ data: { name: A, slug: A } })).id;
         await prisma.tenant.create({ data: { id: A, name: A, slug: A, organizationId: orgId } });
         await prisma.organizationModuleGrant.create({ data: { organizationId: orgId, module: 'PM' } });
@@ -189,6 +213,8 @@ describeFn('what an agent writes by itself', () => {
     afterAll(async () => {
         if (savedFlag === undefined) delete process.env.MODULE_PREVIEW_PM_TENANTS;
         else process.env.MODULE_PREVIEW_PM_TENANTS = savedFlag;
+        if (savedGuests === undefined) delete process.env.PM_PROJECT_GUESTS;
+        else process.env.PM_PROJECT_GUESTS = savedGuests;
         const mine = { where: { tenantId: A } };
         await deleteAuditRowsForTenants(prisma, [A]);
         await prisma.agentKillSwitch.deleteMany(mine);
@@ -298,6 +324,98 @@ describeFn('what an agent writes by itself', () => {
             expect(mail!.bodyText).toContain('Helper (ada)');
         });
 
+        it('a guest of the project hears of it as an agent’s, without its name', async () => {
+            await turnOn(COMMENT);
+            const { item } = await handed();
+            const gus = await guest();
+            await prisma.workItemWatcher.create({ data: { tenantId: A, workItemId: item.id, userId: gus.userId } });
+            await updateMyPmNotificationPreferences(gus, [{ type: 'PM_WORK_ITEM_COMMENTED', inApp: true, email: 'IMMEDIATE' }]);
+            await prisma.notification.deleteMany({ where: { tenantId: A } });
+            await prisma.notificationOutbox.deleteMany({ where: { tenantId: A } });
+            await propose(COMMENT, { workItem: item.key, comment: 'The delivery is late.' });
+            const [bell, ...more] = await prisma.notification.findMany({ where: { tenantId: A, userId: gus.userId }, select: { message: true } });
+            expect(more).toEqual([]);
+            expect(bell!.message).toMatch(/^An agent \(ada\) commented on /);
+            const mails = await prisma.notificationOutbox.findMany({ where: { tenantId: A, type: 'PM_WORK_ITEM_COMMENTED' }, select: { bodyText: true } });
+            expect(mails.map((m) => m.bodyText).join()).toContain('An agent (ada) commented');
+            expect(mails.map((m) => m.bodyText).join()).not.toContain('Helper');
+        });
+
+        describe('is named as the agent’s wherever it is read', () => {
+            const byAgent = () => ({ id: agentId, name: 'Helper' });
+            let made = { itemId: '', childId: '', commentId: '', proposals: ['', ''], approvedId: '', approvedProposal: '' };
+            const ofChild = <T extends { id: string }>(rows: readonly T[]) => rows.find((r) => r.id === made.childId)!;
+
+            beforeAll(async () => {
+                await turnOn(NEW_ITEM, COMMENT);
+                const { item } = await handed();
+                const child = await propose(NEW_ITEM, { projectId, typeId, title: 'Call the supplier', parent: item.key });
+                const comment = await propose(COMMENT, { workItem: item.key, comment: 'They were called.' });
+                await turnOff();
+                // Beside them one of each a person approved, which is that person's own act.
+                const asked = (await propose(NEW_ITEM, { projectId, typeId, title: 'Write to the supplier', parent: item.key })).proposalIds[0]!;
+                await approveAgentProposal(adam(), asked);
+                const row = async (id: string) => prisma.pmProposalResult.findFirstOrThrow({ where: { tenantId: A, proposalId: id } });
+                made = {
+                    itemId: item.id,
+                    childId: (await row(child.madeProposalIds![0]!)).workItemId,
+                    commentId: (await row(comment.madeProposalIds![0]!)).commentId!,
+                    proposals: [child.madeProposalIds![0]!, comment.madeProposalIds![0]!],
+                    approvedId: (await row(asked)).workItemId,
+                    approvedProposal: asked,
+                };
+                await addComment(ada(), item.id, { body: 'And they answered.' });
+            });
+
+            it('on the item’s page, to a guest without the name', async () => {
+                expect(await getWorkItem(ada(), made.childId)).toMatchObject({ createdByUserId: users.ada, byAgent: byAgent() });
+                expect(await getWorkItem(ada(), made.approvedId)).toMatchObject({ createdByUserId: users.adam, byAgent: null });
+                // A comment an agent wrote on it does not make the item the agent's.
+                expect(await getWorkItem(ada(), made.itemId)).toMatchObject({ byAgent: null });
+                expect(await getWorkItem(await guest(), made.childId)).toMatchObject({ byAgent: { id: agentId, name: null } });
+            });
+
+            it('in the public API, on an item and on a comment', async () => {
+                const { plaintext } = await createApiKey(olive(), { name: 'reads', scopes: ['pm_work_items:read'] } as never);
+                const get = async (handler: typeof v1Item, workItemId: string, path = '') => {
+                    const req = new NextRequest(`http://localhost/api/t/${A}/pm/v1/work-items/${workItemId}${path}`, { headers: { authorization: `Bearer ${plaintext}` } });
+                    return (await (await handler(req, { params: Promise.resolve({ tenantSlug: A, workItemId }) })).json()) as Record<string, unknown>;
+                };
+                expect(WorkItem.parse(await get(v1Item, made.childId))).toMatchObject({ createdById: users.ada, writtenByAgent: byAgent() });
+                expect(WorkItem.parse(await get(v1Item, made.approvedId))).toMatchObject({ createdById: users.adam, writtenByAgent: null });
+                const { items } = (await get(v1Comments, made.itemId, '/comments')) as { items: Array<{ id: string }> };
+                expect(items.map((c) => Comment.parse(c))).toEqual([
+                    expect.objectContaining({ bodyText: 'And they answered.', authorId: users.ada, writtenByAgent: null }),
+                    expect.objectContaining({ id: made.commentId, bodyText: 'They were called.', authorId: users.ada, writtenByAgent: byAgent() }),
+                ]);
+            });
+
+            it('to an agent as before: its answers stand in evaluation sets', async () => {
+                expect(await getAgentWorkItem(ada(), made.childId)).not.toHaveProperty('writtenByAgent');
+                for (const c of (await listAgentWorkItemComments(ada(), made.itemId, {})).items) expect(c).not.toHaveProperty('writtenByAgent');
+            });
+
+            it('in the export of the module, with the proposal each came from', async () => {
+                const page = async (kind: 'items' | 'comments') =>
+                    (await runInPmContext(olive(), (db) => readPmExportPage(db, { tenantId: A, userId: users.olive! }, kind, null, 500))).rows as Array<{ id: string; pmProposalResults: unknown }>;
+                const items = await page('items');
+                expect(ofChild(items).pmProposalResults).toEqual([{ proposalId: made.proposals[0], automaticAgentId: agentId }]);
+                expect(items.find((r) => r.id === made.approvedId)!.pmProposalResults).toEqual([{ proposalId: made.approvedProposal, automaticAgentId: null }]);
+                expect(items.find((r) => r.id === made.itemId)!.pmProposalResults).toEqual([]);
+                expect((await page('comments')).find((r) => r.id === made.commentId)!.pmProposalResults).toEqual([{ proposalId: made.proposals[1], automaticAgentId: agentId }]);
+            });
+
+            it('in the Audit log, which says of an approved one that it was carried out', async () => {
+                const rows = (await listAuditLogPage(olive())).rows;
+                const agentOf = (entityId: string, action: string) => rows.filter((r) => r.entityId === entityId && r.action === action).map((r) => [r.user?.name, r.agent]);
+                expect(agentOf(made.childId, 'WORK_ITEM_CREATED')).toEqual([['ada', { approved: false, name: 'Helper' }]]);
+                expect(agentOf(made.approvedId, 'WORK_ITEM_CREATED')).toEqual([['adam', { approved: true, name: null }]]);
+                expect(agentOf(made.itemId, 'WORK_ITEM_CREATED')).toEqual([['olive', null]]);
+                // Nothing else of the stamp leaves the read.
+                expect(JSON.stringify(rows.filter((r) => r.agent !== null).map((r) => ({ ...r, details: null })))).not.toContain('delegateSessionId');
+            });
+        });
+
         it('a mention asks as handing over does', async () => {
             await turnOn(COMMENT);
             const { item } = await begun({ invocation: 'MENTION' });
@@ -358,6 +476,11 @@ describeFn('what an agent writes by itself', () => {
         await turnOff();
         const id = (await propose(COMMENT, { workItem: at.item.key, comment })).proposalIds[0]!;
         await prisma.agentProposal.update({ where: { id }, data: over as Prisma.AgentProposalUncheckedUpdateInput });
+        // One made in the session's own run would have been named in it as it was queued.
+        if (over.runId) {
+            const { lastSeq: seq } = await prisma.delegateSession.update({ where: { id: at.sessionId }, data: { lastSeq: { increment: 1 } } });
+            await prisma.delegateEntry.create({ data: { tenantId: A, sessionId: at.sessionId, seq, kind: 'ACTION', entryText: 'Asked.', proposalId: id } });
+        }
         await prisma.registeredAgentTool.update({ where: { id: on.id }, data: { automaticByUserId: on.automaticByUserId ?? users.olive!, automaticAt: on.automaticAt ?? new Date() } });
         return id;
     }
@@ -541,6 +664,112 @@ describeFn('what an agent writes by itself', () => {
             expect(await propose(CHANGE, { workItem: item.key, title: 'By Friday' })).not.toHaveProperty('made');
             expect((await getWorkItem(ada(), item.id)).title).toBe(item.title);
             expect(await propose(CHANGE, { workItem: item.key, title: 'By Monday' })).toMatchObject({ made: 1 });
+        });
+    });
+
+    describe('what it proposed through its own key stands in its session, though it reports nothing (H7)', () => {
+        const NAMED = 'Proposed a change.';
+        /** The session's entries, as the page shows them, by what each says and names. */
+        const told = async (at: Handed) => (await getWorkItemDelegate(ada(), at.item.id)).sessions.find((s) => s.id === at.sessionId)!.entries.map((e) => [e.kind, e.text, e.proposalId]);
+        const marks = async (entityId: string) =>
+            (await prisma.auditLog.findMany({ where: { tenantId: A, entityId }, select: { metadataJson: true } })).map((e) => e.metadataJson as Record<string, unknown> | null).filter((m) => m?.agentProposalId);
+        const live = (id: string) => prisma.delegateSession.findUniqueOrThrow({ where: { id }, select: { status: true, lastSeq: true, pickedUpAt: true, lastSignAt: true } });
+
+        it.each([
+            ['closes the item', CHANGE, 'ITEM_CLOSED', async () => ({ statusId: (await prisma.workflowState.findFirstOrThrow({ where: { tenantId: A, category: 'DONE' } })).id })],
+            ['gives it to somebody else', ASSIGNMENT, 'ASSIGNEE_CHANGED', async () => ({ assigneeId: users.bob })],
+        ])('a write that %s ends the session, which names it all the same', async (_what, name, endReason, to) => {
+            await turnOn(name);
+            const at = await handed();
+            const id = (await propose(name, { workItem: at.item.key, ...(await to()) })).madeProposalIds![0]!;
+            expect((await getWorkItemDelegate(ada(), at.item.id)).sessions[0]).toMatchObject({ id: at.sessionId, status: 'COMPLETE', endReason });
+            expect(await told(at)).toEqual([['ACTION', NAMED, id]]);
+            const made = await marks(at.item.id);
+            expect(made.length).toBeGreaterThan(0);
+            for (const mark of made) expect(mark).toMatchObject({ via: 'agent-automatic', agentProposalId: id, delegateSessionId: at.sessionId });
+        });
+
+        it('a change, a comment and an item beneath it are named, each once; an item beneath nothing and what is about another item are not', async () => {
+            const at = await handed();
+            const other = await createWorkItem(olive(), { projectId, typeId, title: 'Elsewhere', assigneeId: users.ada } as never);
+            const ids: string[] = [];
+            for (const [name, ask] of [
+                [CHANGE, { workItem: at.item.key, priority: 'HIGH' }],
+                [COMMENT, { workItem: at.item.key, comment: 'Which floor?' }],
+                [NEW_ITEM, { projectId, typeId, title: 'Call them', parent: at.item.key }],
+                [NEW_ITEM, { projectId, typeId, title: 'Loose' }],
+                [COMMENT, { workItem: other.key, comment: 'There' }],
+            ] as const) ids.push((await propose(name, ask)).proposalIds[0]!);
+            expect(await told(at)).toEqual(ids.slice(0, 3).map((id) => ['ACTION', NAMED, id]));
+
+            // Approved, each leads to the session it stands in, and what stands in none names none.
+            for (const id of ids) await approveAgentProposal(adam(), id);
+            const child = await prisma.workItem.findFirstOrThrow({ where: { tenantId: A, parentId: at.item.id } });
+            for (const entityId of [at.item.id, child.id]) {
+                const made = await marks(entityId);
+                expect(made.length).toBeGreaterThan(0);
+                for (const mark of made) expect(mark).toMatchObject({ via: 'agent-proposal', delegateSessionId: at.sessionId });
+            }
+            const [loose, ...more] = await marks((await row(ids[3]!)).createdEntityId!);
+            expect(more).toEqual([]);
+            expect(loose).toMatchObject({ via: 'agent-proposal', agentProposalId: ids[3] });
+            expect(loose).not.toHaveProperty('delegateSessionId');
+        });
+
+        it('it is a sign of life, and not the picking up of what was handed over', async () => {
+            const at = await handed();
+            const long = new Date(Date.now() - 20 * 60_000);
+            await prisma.delegateSession.update({ where: { id: at.sessionId }, data: { lastSignAt: long } });
+            await propose(COMMENT, { workItem: at.item.key, comment: 'Which floor?' });
+            expect((await live(at.sessionId)).lastSignAt!.getTime()).toBeGreaterThan(long.getTime());
+
+            const item = await createWorkItem(olive(), { projectId, typeId, title: 'Not read yet', assigneeId: users.ada } as never);
+            const sessionId = (await delegateWorkItem(ada(), item.id, { agentId })).sessions[0]!.id;
+            const id = (await propose(COMMENT, { workItem: item.key, comment: 'Which floor?' })).proposalIds[0]!;
+            expect(await live(sessionId)).toEqual({ status: 'PENDING', lastSeq: 1, pickedUpAt: null, lastSignAt: null });
+            expect(await told({ item, sessionId })).toEqual([['ACTION', NAMED, id]]);
+        });
+
+        it('a session that is over, or whose work is a run of ours, takes nothing from it, and nothing fails', async () => {
+            const over = await handed();
+            await stopDelegate(ada(), over.item.id);
+            const ours = await begun({ runsHere: true });
+            for (const at of [over, ours]) {
+                expect((await propose(COMMENT, { workItem: at.item.key, comment: 'Which floor?' })).proposalIds).toHaveLength(1);
+                expect(await told(at)).toEqual([]);
+            }
+            // Nor is one that waits for a person the agent's to write in through its key.
+            await turnOn(COMMENT);
+            expect(await propose(COMMENT, { workItem: ours.item.key, comment: 'And which door?' })).not.toHaveProperty('made');
+        });
+
+        it('told of again, also twice at once, it stays named once, and the agent’s own words are kept once', async () => {
+            const at = await handed();
+            const id = (await propose(COMMENT, { workItem: at.item.key, comment: 'Which floor?' })).proposalIds[0]!;
+            const report = (text: string) => tool<{ seq: number; status: string }>(REPORT, { sessionId: at.sessionId, kind: 'ACTION', text, proposalId: id });
+            const both = await Promise.all([report('I asked for the floor.'), report('I asked for the floor.')]);
+            expect(both.map((r) => r.seq)).toEqual([2, 2]);
+            expect(await report('I asked for the floor.')).toMatchObject({ seq: 2, status: 'ACTIVE' });
+            expect(await report(NAMED)).toMatchObject({ seq: 1 });
+            expect(await told(at)).toEqual([['ACTION', NAMED, id], ['ACTION', 'I asked for the floor.', null]]);
+        });
+
+        it('one the server could not place is named by the agent, once, also when it tells of it twice at once', async () => {
+            const at = await handed();
+            const id = (await propose(NEW_ITEM, { projectId, typeId, title: 'Loose' })).proposalIds[0]!;
+            const report = () => tool(REPORT, { sessionId: at.sessionId, kind: 'ACTION', text: 'I proposed an item.', proposalId: id });
+            await Promise.all([report(), report(), report()]);
+            expect(await told(at)).toEqual([['ACTION', 'I proposed an item.', id]]);
+        });
+
+        it('without its entry the proposal is not queued either', async () => {
+            const at = await handed();
+            const waiting = () => prisma.agentProposal.count({ where: { tenantId: A } });
+            const before = await waiting();
+            jest.spyOn(DelegateRepository, 'nameProposal').mockRejectedValueOnce(new Error('the connection was lost'));
+            await expect(propose(COMMENT, { workItem: at.item.key, comment: 'Which floor?' })).rejects.toThrow();
+            expect(await waiting()).toBe(before);
+            expect(await told(at)).toEqual([]);
         });
     });
 

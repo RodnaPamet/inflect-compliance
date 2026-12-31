@@ -296,6 +296,12 @@ export const RESOLVERS: Readonly<Record<string, Resolver>> = {
         one('countId', 'test count', (await db.auditInventoryCount.findFirst({ where: { tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
     [`${T}/audits/inventory/counts/[countId]/enter`]: async ({ db, tenantId }) =>
         one('countId', 'test count', (await db.auditInventoryCount.findFirst({ where: { tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
+    // Infleqt Audit 7c: the same, measured by `mobile-valuation.spec.ts`.
+    [`${T}/audits/inventory/valuation/[runId]`]: async ({ db, tenantId }) =>
+        one('runId', 'valuation', (await db.auditInventoryRun.findFirst({ where: { tenantId, procedure: 'VALUATION' }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
+    // Infleqt Audit 7d: the newest ageing.
+    [`${T}/audits/inventory/ageing/[runId]`]: async ({ db, tenantId }) =>
+        one('runId', 'ageing', (await db.auditInventoryRun.findFirst({ where: { tenantId, procedure: 'AGEING' }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
     [`${T}/audits/nis2-gap/external/[assessmentId]`]: async ({ db, tenantId }) =>
         one('assessmentId', 'external NIS2 assessment', (await db.nis2ExternalAssessment.findFirst({ where: { tenantId }, orderBy: { createdAt: 'desc' }, select: { id: true } }))?.id),
     [`${T}/audits/nis2-gap/respond/[assignmentId]`]: async ({ db, tenantId }) =>

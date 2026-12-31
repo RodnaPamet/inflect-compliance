@@ -69,7 +69,7 @@ jest.mock('@/app-layer/usecases/crm/timeline', () => ({
     listCrmTimeline: stub('listCrmTimeline', { items: [], nextCursor: null }),
     addCrmNote: stub('addCrmNote', { id: 'note-1' }),
 }));
-jest.mock('@/app-layer/usecases/crm/search', () => ({ searchCrm: stub('searchCrm'), searchCrmForPalette: stub('searchCrmForPalette', { hits: [], meta: {} }) }));
+jest.mock('@/app-layer/usecases/crm/search', () => ({ searchCrm: stub('searchCrm'), quickSearchCrm: stub('quickSearchCrm', { hits: [], meta: {} }) }));
 jest.mock('@/app-layer/usecases/crm/consent', () => ({
     recordCrmConsentWithdrawal: stub('recordCrmConsentWithdrawal', { id: 'c-1' }),
     readCrmConsentEligibility: stub('readCrmConsentEligibility', { eligible: false }),
@@ -102,7 +102,7 @@ import * as convert from '@/app/api/t/[tenantSlug]/crm/leads/[leadId]/convert/ro
 import * as matches from '@/app/api/t/[tenantSlug]/crm/leads/[leadId]/matches/route';
 import * as leadTimeline from '@/app/api/t/[tenantSlug]/crm/leads/[leadId]/timeline/route';
 import * as search from '@/app/api/t/[tenantSlug]/crm/search/route';
-import * as searchPalette from '@/app/api/t/[tenantSlug]/crm/search/palette/route';
+import * as quickSearch from '@/app/api/t/[tenantSlug]/crm/search/quick/route';
 import * as withdrawals from '@/app/api/t/[tenantSlug]/crm/consent/withdrawals/route';
 import * as eligibility from '@/app/api/t/[tenantSlug]/crm/consent/eligibility/route';
 import * as forms from '@/app/api/t/[tenantSlug]/crm/forms/route';
@@ -180,8 +180,8 @@ const CASES: Case[] = [
     { name: 'matches GET', handler: matches.GET, method: 'GET', key: 'view', usecase: 'suggestCrmLeadMatches' },
     { name: 'lead timeline GET', handler: leadTimeline.GET, method: 'GET', key: 'view', usecase: 'listCrmTimeline' },
     { name: 'lead timeline POST', handler: leadTimeline.POST, method: 'POST', key: 'leads_manage', usecase: 'addCrmNote', body: { text: 'Rang' } },
+    { name: 'quick search GET', handler: quickSearch.GET, method: 'GET', key: 'view', usecase: 'quickSearchCrm', query: '?q=%D0%9F%D0%B5%D1%82%D1%80%D0%BE%D0%B2' },
     { name: 'search GET', handler: search.GET, method: 'GET', key: 'view', usecase: 'searchCrm', query: '?q=%D0%9F%D0%B5%D1%82%D1%80%D0%BE%D0%B2' },
-    { name: 'search for the palette GET', handler: searchPalette.GET, method: 'GET', key: 'view', usecase: 'searchCrmForPalette', query: '?q=acme' },
     {
         name: 'withdrawals POST',
         handler: withdrawals.POST,
@@ -237,7 +237,7 @@ describe('CRM seller routes', () => {
         // Each module exports exactly the handlers its cases name.
         const exported = [
             accounts, account, identifiers, accountPeople, accountTimeline, verify, people, person, personTimeline,
-            leads, lead, assign, qualify, disqualify, convert, matches, leadTimeline, search, searchPalette, withdrawals, eligibility,
+            leads, lead, assign, qualify, disqualify, convert, matches, leadTimeline, search, quickSearch, withdrawals, eligibility,
             forms, form, versions, formStatus,
         ].flatMap((m) => Object.values(m).filter((v) => typeof v === 'function'));
         expect(new Set(CASES.map((c) => c.handler))).toEqual(new Set(exported));
@@ -277,6 +277,18 @@ describe('CRM seller routes', () => {
         calls.length = 0;
         await call(CASES.find((c) => c.name === 'accounts GET') as Case);
         expect(calls[0].args[1]).toEqual({ status: 'CUSTOMER', q: 'acme' });
+    });
+
+    it('takes a list of accounts by id, each once and a page of them at most', async () => {
+        getTenantCtxMock.mockResolvedValue(ctxWithout(null));
+        const asked = (ids: string) => ({ ...(CASES.find((x) => x.name === 'accounts GET') as Case), query: `?ids=${ids}` });
+        expect((await call(asked('a1,b2,a1'))).status).toBe(200);
+        expect(calls[0].args[1]).toEqual({ ids: ['a1', 'b2'] });
+        calls.length = 0;
+        const many = (n: number) => Array.from({ length: n }, (_, i) => `a${i}`).join(',');
+        for (const refused of ['', 'a1,', 'a%201', "a1'", many(101)]) expect((await call(asked(refused))).status).toBe(400);
+        expect(calls).toEqual([]);
+        expect((await call(asked(many(100)))).status).toBe(200);
     });
 
     it('refuses an unknown status in a list query', async () => {

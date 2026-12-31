@@ -1,7 +1,6 @@
 /**
  * Evidence maintenance jobs:
  * - Reconcile unlinked evidence
- * - Cleanup failed/pending uploads
  * - Detect broken evidence (missing files)
  *
  * NOTE: These are background/cron operations that receive a raw tenantId
@@ -10,8 +9,6 @@
  */
 import { appendAuditEntry } from '@/lib/audit/audit-writer';
 import { withTenantDb } from '@/lib/db-context';
-import { deleteStoredObject } from '@/lib/storage';
-import { heldFileIds, lockFiles } from '../services/stored-file-release';
 
 /**
  * Find FILE evidence not linked to any control after N minutes.
@@ -56,46 +53,6 @@ export async function reconcileUnlinkedEvidence(
         }
 
         return { flagged: unlinked.length, items: unlinked };
-    });
-}
-
-/**
- * Cleanup old PENDING/FAILED FileRecords: delete temp files and mark FAILED.
- * One a record still points at (a quarantined file an admin may clear) is left alone.
- */
-export async function cleanupFailedOrPendingUploads(
-    tenantId: string,
-    olderThanMinutes: number = 30,
-) {
-    const cutoff = new Date(Date.now() - olderThanMinutes * 60_000);
-
-    return withTenantDb(tenantId, async (db) => {
-        const pending = await db.fileRecord.findMany({
-            where: {
-                tenantId,
-                status: { in: ['PENDING', 'FAILED'] },
-                createdAt: { lt: cutoff },
-            },
-        });
-
-        await lockFiles(db, tenantId, pending.map((r) => r.id));
-        const held = await heldFileIds(pending, tenantId);
-
-        let cleaned = 0;
-        for (const record of pending) {
-            if (held.has(record.id)) continue;
-            try {
-                await deleteStoredObject(record.pathKey, (record.storageProvider || 'local') as 'local' | 's3');
-            } catch { /* best effort */ }
-
-            await db.fileRecord.update({
-                where: { id: record.id },
-                data: { status: 'FAILED' },
-            });
-            cleaned++;
-        }
-
-        return { cleaned };
     });
 }
 

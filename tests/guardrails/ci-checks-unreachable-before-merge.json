@@ -69,6 +69,11 @@
         "reason": "Weekly full/active ZAP scan; same constraint as the baseline scan and considerably more expensive.",
         "coveredBy": "Same as dast.yml:zap-baseline \u2014 static analysis at PR time, dynamic scanning accepted as post-merge."
     },
+    "dast.yml:build": {
+        "kind": "never",
+        "reason": "Builds, once for all roles, the application that the nightly ZAP baseline scan attacks; it runs with that scan and for nothing else.",
+        "coveredBy": "ci.yml's Build job makes the same production build on every pull request."
+    },
     "dast.yml:zap-baseline": {
         "kind": "never",
         "reason": "Nightly ZAP baseline scan against a booted stack; it has no pull_request trigger because it needs the full app running and takes far longer than a PR check should.",
@@ -83,6 +88,11 @@
         "kind": "conditional",
         "reason": "`Build docs site` runs only on pull requests that touch docs/, site/, CONTRIBUTING.md, messages/en.json, src/, prisma/schema/enums.prisma, scripts/docs-reference/ or the workflow itself. Those paths are the whole input of the build: the stager reads the allowlisted docs, the landing page, the manifest, the English message catalogue (for `{{ui:\u2026}}` labels) and the page files under src/app/ (for a guide's `route:`), and the reference generator reads src/ (permissions, error classes, the sidebar, every page's API calls) and the Role enum, so a PR outside them cannot change what the site builds from.",
         "coveredBy": "tests/guardrails/docs-site-publication.test.ts runs in Ratchets on EVERY pull request, unfiltered, and holds the publication policy (allowlist, never-publish list, no production coordinates, landing-page links). RESIDUAL: a source file that a published doc links to can be deleted by a PR outside the filter; the next docs build renders that link as plain text and logs a warning rather than failing."
+    },
+    "evaluation-switches.yml:read": {
+        "kind": "never",
+        "reason": "Manual dispatch only: it asks production whether each weekly evaluation is switched on, with a repository secret. That is a claim about an operator's switch at one moment, not about the diff, and a pull request must never hold the token.",
+        "coveredBy": "tests/unit/evaluation-nightlies.test.ts runs the job's own script on every PR against a stand-in curl: each answer, every failure it must refuse to call an answer, and that neither the token nor the response body is printed. RESIDUAL: what production answers is known only when somebody runs it."
     },
     "garak.yml:garak": {
         "kind": "never",

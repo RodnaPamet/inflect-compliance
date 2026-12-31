@@ -104,6 +104,14 @@ describe("the PM emails to members (A12e)", () => {
         expect((await buildPmEmail('PM_WORK_ITEM_WAITING_ON', { ...act, who: null }, 'en')).bodyText).toContain('A work item is now waiting on you:');
     });
 
+    it('say of a comment of an agent without a name that an agent wrote it, for whom, in both languages (6.3e)', async () => {
+        const by = { ...act, who: 'An agent (Boris)' };
+        expect((await buildPmEmail('PM_WORK_ITEM_COMMENTED', by, 'en')).bodyText).toContain('An agent (Boris) commented');
+        const bg = (await buildPmEmail('PM_WORK_ITEM_COMMENTED', by, 'bg')).bodyText;
+        expect(bg).toContain('Агент (Boris)');
+        expect(bg).not.toContain('An agent');
+    });
+
     it('ask for a review and tell a return, naming the step and who, in both languages (A13d)', async () => {
         const review = { ...act, step: 'Legal: "final"' };
         const asked = await buildPmEmail('PM_WORK_ITEM_REVIEW_REQUESTED', review, 'en');

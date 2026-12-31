@@ -10,7 +10,7 @@ import path from 'node:path';
 import { bindDateLocale, dateFormattersFor, setDateLocaleRenderScope } from '@inflect/ui/lib/format-date';
 
 import { moduleInAppNotificationTypes, moduleNotificationTitleKey } from '@/lib/modules/notification-sentences';
-import { A_WORK_ITEM, dateChangePhrase, estimatePhrase, PM_BELLS, SOMEBODY, WATCH_PHRASES, watchPhrase, type PmBellKind, type WatchPhrase } from '@/lib/modules/pm/notification-sentences';
+import { A_WORK_ITEM, agentForPerson, dateChangePhrase, estimatePhrase, PM_BELLS, SOMEBODY, WATCH_PHRASES, watchPhrase, type PmBellKind, type WatchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { localizedStockNotification, recordLabel } from '@/lib/notifications/stock-notifications';
 import { fillSentence } from '@/lib/notifications/sentence-template';
 
@@ -122,6 +122,8 @@ describe('what the module stores reads back', () => {
         PM_AUTOMATION_RULE_HELD_SEAT: { rule: 'Tell: "Legal"' },
         PM_AUTOMATION_LIMIT_RULE: { rule: 'Tell Legal' },
         PM_AUTOMATION_LIMIT_WORKSPACE: {},
+        PM_AUTOMATION_AGENT_LIMIT_RULE: { rule: 'Tell: "Legal"', limit: '20' },
+        PM_AUTOMATION_AGENT_LIMIT_WORKSPACE: { limit: '60' },
         PM_AUTOMATION_AUTHOR_LEFT: { rules: '"Tell Legal", "Cut and paste"' },
         PM_AUTOMATION_AUTHOR_LEFT_MORE: { rules: '"One", "Two", "Three"', count: '4' },
         PM_WEBHOOK_HELD_FAILURES: { webhook: 'Billing (new): "main"', host: 'hooks.example.com' },
@@ -238,6 +240,18 @@ describe('what the module stores reads back', () => {
         expect(read(EN, row)?.message).toBe(row.message);
         expect(read(BG, row)?.message).toBe(fillSentence(BG.notificationBodies.stock.PM_WORK_ITEM_MENTIONED_COMMENT!, { who: BG.notificationBodies.stock.pmSomebody!, label: LABEL }));
         expect(BG.notificationBodies.stock.pmSomebody).toMatch(CYRILLIC);
+    });
+
+    it('what an agent did for somebody names both, and an agent without a name is one in the reader’s language (6.3e)', () => {
+        const s = PM_BELLS.PM_WORK_ITEM_COMMENTED;
+        const said = (m: ReturnType<typeof catalogue>, who: string) => read(m, { type: s.type, title: s.title, message: fillSentence(s.body, { who, label: LABEL }) })?.message;
+        const worded = (m: ReturnType<typeof catalogue>, who: string) => fillSentence(m.notificationBodies.stock.PM_WORK_ITEM_COMMENTED!, { who, label: LABEL });
+        expect(said(BG, agentForPerson('Helper', 'Ада'))).toBe(worded(BG, 'Helper (Ада)'));
+        expect(said(EN, agentForPerson(null, 'Ada'))).toBe(worded(EN, 'An agent (Ada)'));
+        expect(said(BG, agentForPerson(null, 'Ада'))).toBe(worded(BG, 'Агент (Ада)'));
+        expect(said(BG, agentForPerson(null, null))).toBe(worded(BG, 'Агент'));
+        // A person's own name is never taken for it.
+        expect(said(BG, 'An agent of Acme')).toBe(worded(BG, 'An agent of Acme'));
     });
 
     it('a day is written as the reader writes a date, and a title that is one is left alone', () => {

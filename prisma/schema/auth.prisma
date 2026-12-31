@@ -331,6 +331,10 @@ model Tenant {
   auditDatasetMappings                 AuditDatasetMapping[]
   auditInventoryLedgerBalances         AuditInventoryLedgerBalance[]
   auditInventoryCounts                 AuditInventoryCount[]
+  auditInventoryRuns                   AuditInventoryRun[]
+  auditInventoryDecisions              AuditInventoryDecision[]
+  auditInventorySignOffs               AuditInventorySignOff[]
+  auditInventoryEvidence               AuditInventoryEvidence[]
   taskLinks                            TaskLink[]
   taskWatchers                         TaskWatcher[]
   identityProviders                    TenantIdentityProvider[]
@@ -347,6 +351,7 @@ model Tenant {
   identityLinks                        UserIdentityLink[]
   mfaEnrollments                       UserMfaEnrollment[]
   passkeys                             UserPasskey[]
+  passkeyPhoneLinks                    PasskeyPhoneLink[]
   userNotificationPrefs                UserNotificationPreference[]
   vendors                              Vendor[]
   vendorAssessments                    VendorAssessment[]
@@ -1843,6 +1848,7 @@ model User {
   identityLinks                 UserIdentityLink[]
   mfaEnrollments                UserMfaEnrollment[]
   passkeys                      UserPasskey[]
+  passkeyPhoneLinks             PasskeyPhoneLink[]
   notificationPreferences       UserNotificationPreference[]
   ownedVendors                  Vendor[]                        @relation("VendorOwner")
   assessmentsDecided            VendorAssessment[]              @relation("AssessmentDecider")
@@ -2353,8 +2359,9 @@ model TenantSecuritySettings {
   /// A CHECK refuses a negative value: a limit whose surprising value is the
   /// permissive one is how a typo becomes a bypass.
   agentMonthlyTokenBudget           Int?
-  /// HOW MANY AGENTIC RUNS MAY EXECUTE AT ONCE for this tenant. NULL = no cap,
-  /// which is every tenant until somebody sets one.
+  /// HOW MANY AGENTIC RUNS MAY EXECUTE AT ONCE for this tenant. NULL = nobody
+  /// set a number, and the deployment's default holds, over the runs at work only
+  /// (`AGENT_DEFAULT_CONCURRENT_RUNS`; launch gate H7).
   ///
   /// A SECOND axis, not a second spelling of the budget. The budget bounds
   /// SPEND OVER A MONTH; nothing bounded SIMULTANEITY, so a tenant inside its
@@ -2363,7 +2370,7 @@ model TenantSecuritySettings {
   /// else's queue depth.
   ///
   /// Counted over the statuses a run can still progress from
-  /// (RUNNING / PENDING / PAUSED / AWAITING_APPROVAL), because a cap that
+  /// (RUNNING / PAUSED / AWAITING_APPROVAL), because a cap that
   /// counted terminal runs would refuse a tenant for work that finished.
   /// See `src/lib/agentic/run-concurrency.ts`.
   ///
@@ -2375,9 +2382,9 @@ model TenantSecuritySettings {
   ///
   /// NOT NULLABLE, AND THAT IS THE ONE DIFFERENCE FROM ITS TWO NEIGHBOURS
   /// ABOVE — read it before copying their shape. For `agentMonthlyTokenBudget`
-  /// and `agentMaxConcurrentRuns`, NULL is the configured meaning of "no cap":
-  /// they bound something already authorised, so defaulting every existing
-  /// tenant to a number would refuse work that runs today.
+  /// NULL is the configured meaning of "no budget": it bounds something already
+  /// authorised. For `agentMaxConcurrentRuns` NULL is "nobody set a number", and
+  /// the deployment's default holds (launch gate H7).
   ///
   /// Delegation is the opposite case. Nothing can delegate yet — the `task`
   /// tool is in every run's tool list and has no valid target until a subagent
@@ -2385,7 +2392,7 @@ model TenantSecuritySettings {
   /// the owner's decision (2026-10-15) was a tenant-configurable cap
   /// DEFAULTING LOW. A nullable column could not deliver that: NULL would have
   /// to mean "the product default", and a NULL that means "unlimited" in the
-  /// column above and "3" in this one is how somebody reads the wrong one at
+  /// budget above and "3" in this one is how somebody reads the wrong one at
   /// the wrong moment.
   ///
   /// So the default lives in the DATABASE and every tenant has a value. The
@@ -2488,7 +2495,7 @@ model TenantSecuritySettings {
   /// left; the hash-chained audit row is what preserves who it was. `RESTRICT`
   /// would be worse still — it would block a GDPR erasure.
   ///
-  /// Written only by `acknowledgeExternalAiBusinessData` behind `admin.manage` —
+  /// Written only by `setExternalAiBusinessDataAcknowledgement` behind `admin.manage` —
   /// the same key that chooses `aiResidency` itself, because this accepts the
   /// consequence of that choice rather than a separate one. Withdrawable: a
   /// transfer somebody consented to can be un-consented, and every change is
@@ -2848,6 +2855,43 @@ model UserPasskey {
   @@schema("public")
 }
 
+/// An open QR code through which a person's phone adds a passkey, or answers the
+/// sign-in challenge with one (`src/app-layer/usecases/passkey-phone.ts`). It
+/// lives five minutes, for one answer; the next start by anybody deletes the
+/// expired ones. At most one per person, workspace and use.
+model PasskeyPhoneLink {
+  id         String   @id @default(cuid())
+  userId     String
+  tenantId   String
+  /// `enroll` or `challenge` (a CHECK holds it to these).
+  ///
+  /// Not called `purpose`: a column of that name is encrypted
+  /// (`encryptedColumns()`).
+  use        String
+  /// The sign-in that asked, the only one the answer counts for.
+  sessionId  String
+  /// The host it was asked on.
+  rpId       String
+  /// SHA-256 of the secret in the QR code.
+  tokenHash  String   @unique
+  /// Set once the phone's passkey was accepted: a hash of that secret and the
+  /// number the phone shows, which the person types on the computer.
+  numberHash String?
+  tries      Int      @default(0)
+  /// `enroll`: the public half of the passkey the phone made, kept as a
+  /// `UserPasskey` only when the number is right.
+  newPasskey Json?
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId, use])
+  @@index([userId])
+  @@index([expiresAt])
+  @@schema("public")
+}
+
 /// A single user's consent to push THEIR compliance deadlines into THEIR
 /// personal Google or Outlook calendar.
 ///
@@ -3108,6 +3152,9 @@ model TenantScimToken {
   lastUsedAt DateTime?
   revokedAt  DateTime?
   createdAt  DateTime  @default(now())
+  /// Who made it, by id. NULL on a token made before 2026-12-29: not recorded,
+  /// and shown so. The token goes on working after they leave (owner decision).
+  createdByUserId String?
   updatedAt  DateTime  @updatedAt
   tenant     Tenant    @relation(fields: [tenantId], references: [id])
 

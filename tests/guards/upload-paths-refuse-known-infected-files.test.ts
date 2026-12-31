@@ -66,6 +66,7 @@ const ASKED_BY_THE_JOB = [
     'src/app-layer/services/nis2-external-unpack.ts#NIS2_EXTERNAL_IMPORT',
     'src/app-layer/services/stored-upload-purposes.ts#STAFF_PURPOSES',
     'src/app-layer/services/stored-upload-purposes.ts#evidencePurpose',
+    'src/app-layer/usecases/audit-inventory-count-evidence.ts#INVENTORY_COUNT_UPLOAD',
     'src/app-layer/usecases/client-evidence-requests.ts#CLIENT_UPLOADS',
     // The archive itself: no evidence holds it, and it is deleted once its files were taken.
     'src/app-layer/usecases/evidence-bulk-import.ts#startEvidenceImport',

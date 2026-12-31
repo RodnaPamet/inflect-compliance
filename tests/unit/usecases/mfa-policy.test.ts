@@ -449,6 +449,7 @@ describe('getUserMfaStatus', () => {
         const out = await getUserMfaStatus(makeRequestContext('EDITOR', { userId: 'u-9', tenantId: 't-9' }), null, {
             rpId: 'app.example.com',
             origins: ['https://app.example.com'],
+            related: [],
         });
         expect(out.passkeysAvailable).toBe(true);
         expect(out.passkeys).toEqual([

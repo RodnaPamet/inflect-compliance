@@ -20,7 +20,8 @@ What still stands between today and the launch:
 2. Selling, which is not built (part 3).
 3. Five checks that need a person: a restore, a screen reader, a walk in a browser,
    an outside penetration test, and one real run of each connection (parts 1 and 5).
-4. A second copy of uploaded files, and of the key that opens encrypted text.
+4. Two trials: bringing files back from their second copy, and opening a database with the
+   second copy of its key. Both copies exist since the end of December 2026.
 5. A support address, a status page and a price page. How the first two are set up is
    decided; there is none of the three yet.
 
@@ -34,15 +35,15 @@ What still stands between today and the launch:
 | Pages can be edited live: the Compose file is applied, then the Caddyfile | Operator | `VM apply`: `apply`, then `caddy-apply`. Write in a page ([deployment.md](../deployment.md), "The collaboration server (`collab`)") | Not checked |
 | The database can be restored, the module's tables and records with it | Owner approves the run | `Restore drill`, mode `drill`: `PASS` on "tables" and on "project module" | It passed once, on 24 December 2026, without comparing tables or the module's records. It runs by itself on the 1st of each month |
 | Uploaded files have a second copy | Owner approves the run | `VM check`: `continuous-backup` says ON. `Restore drill`, mode `continuous`, passes | On since 28 December 2026. Bringing files back from it has not been tried ([disaster-recovery.md](../disaster-recovery.md)) |
-| The key that opens encrypted text is kept in a second place. Without it a restored database cannot be read | Owner | A dated note in [disaster-recovery.md](../disaster-recovery.md): that there is one, never where or what | No second copy is recorded |
+| The key that opens encrypted text is kept in a second place. Without it a restored database cannot be read | Owner | A dated note in [disaster-recovery.md](../disaster-recovery.md): that there is one, never where or what | Yes, since 29 December 2026 ([the note](../disaster-recovery.md#the-copy-of-the-encryption-key)). No database has been restored with it yet |
 | Somebody hears of it when the app is down | Operator | The probe and the container alerts, `infra/alerts/` | Recorded as running for the whole app. One person, no rotation. None is the module's own |
 | Our own workspaces use the module every day for some weeks | Owner | The weekly numbers in the business dashboard; "Send feedback" in the module | Not checked |
 
 ### 2. What the owner decides
 
-Eight answers, of 26 and 29 December 2026, stand in the
-[module map](../inflect-business/islestone-module.md) as decisions 851 to 855 and 858 to 860,
-each as recommended. What each of them leaves open:
+Eleven answers, of 26 and 29 December 2026, stand in the
+[module map](../inflect-business/islestone-module.md) as decisions 851 to 855 and 858 to 863,
+each as recommended but for 862. What each of them leaves open:
 
 | Decided | Still open | What waits for it |
 |---|---|---|
@@ -51,6 +52,7 @@ each as recommended. What each of them leaves open:
 | A new company starts by invitation at first: the operator turns the module on for it (861, 29 December 2026) | When it is opened to everyone | Nothing |
 | A company may use it together with CRM or ERP (862, 29 December 2026) | Nothing | Nothing |
 | An agent may write without somebody's approval, off until an Owner allows it for one agent and one tool, and never on an item from outside (858, 29 December 2026) | Nothing | Nothing |
+| A roadmap or a page may be shown to anyone with a link, off until a workspace's Owner allows it, always with an end date (863, 29 December 2026) | When it is opened on the server | The switch of that part (part 6) |
 | One outside penetration test, after guests and before the launch (854) | The company, the budget | Part 5, and the launch itself |
 | One support address for the whole product, a status page hosted outside our own server (855) | The address, the provider | Part 7 |
 | The runs that test what an agent writes are paid for, once and then every week (851) | Nothing | The scores of H7 |
@@ -60,7 +62,6 @@ Not decided yet:
 
 | Decision | Recommended | What waits for it |
 |---|---|---|
-| May a roadmap or a page be shown to anyone with a link? | Yes, off until a workspace's Owner allows it, always with an end date | The switch of that part |
 | Two pages read more of the database than their limit. Raise the limit, or change the reads? | Keep the limit. Change them when a workspace grows past 10,000 items | Nothing. Both are held where they are |
 
 ### 3. What must be built
@@ -87,7 +88,7 @@ and "(H8, …)".
 | Gate | Asks | Today |
 |---|---|---|
 | H0 | Licences, and where copied code came from | Held on every pull request. Before the launch somebody other than its writer reads [PROVENANCE.md](../../PROVENANCE.md) and `NOTICE` once: not done |
-| H1 | Workspaces kept apart, sign-in, scans, a restore | Proved by tests. The security scan signed in to the module passed when it was made, on 28 December 2026, started by hand. Its first night on `main` is still to come: the one of 28 December ran an hour before the fix, signed out. The restore: part 1 |
+| H1 | Workspaces kept apart, sign-in, scans, a restore | Proved by tests. The security scan signed in to the module passed when it was made, on 28 December 2026, started by hand. On `main` it passed as the module's owner and as its reader, signed in, in the nights of 29 and 30 December 2026. In both nights some of the other roles ran out of time, because each built the application for itself; since then it is built once for all of them. The restore: part 1 |
 | H2 | Speed at 10,000 and 100,000 items, every role against every route, forms under attack | Proved at 10,000 by tests and the nightly `PM perf`, but for the two reads of part 2. The night of 28 December 2026 passed; the two before it ran out of time while they made their data. At 100,000 three more reads are over their limit |
 | H3 | The scheduler, forecasts, calendar sync | Proved by tests |
 | H4 | Live editing, uploads | Proved by tests |

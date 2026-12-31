@@ -177,6 +177,7 @@ record's own write scope.
      scope grants
    → generateApiKey() produces plaintext + SHA-256 hash
    → Hash stored in DB, plaintext returned ONCE to the UI
+   → The maker's own ACTIVE membership is held while the row is written
    → UI shows plaintext in a copy-once warning box
 
 2. Machine uses key
@@ -185,8 +186,8 @@ record's own write scope.
    → Checks revokedAt, expiresAt
    → Builds RequestContext with scopes
 
-3. Admin revokes key
-   → Sets revokedAt = now()
+3. Admin revokes key, or its maker's membership of the workspace ends
+   → Sets revokedAt = now(); final, also when the maker comes back
    → All future auth attempts fail immediately
    → An evidence ZIP import the key queued is refused when the worker runs it
 ```
@@ -216,6 +217,8 @@ Scopes use the format `resource:action`:
 | `evidence:write` | evidence.upload, evidence.edit |
 | `policies:admin` | policies.approve |
 | `admin:write` | admin.manage, admin.members, admin.sso, admin.scim |
+| `crm:read` / `:write` / `:admin` | CRM's records and CRM's section of the admin console. Finance, marketing, the inbox, fulfilment and quote approval are in no scope: they are a person's |
+| `erp_accounting:read` / `:write`, `erp_inventory:read` / `:write` | ERP's books, and ERP's stock and purchasing. They open the routes of that area under `/erp/`; bank, payments, cash and people records are a person's, and so is every approval |
 | `processes:read` | No REST permission. It is the resource scope of the MCP tool `propose_process_map` (#5055): a propose key carries it so it never needs `processes:write`, which would let it overwrite maps over REST |
 | `pm:read` | Islestone's configuration in the PM module's public API: projects, teams, statuses, types, labels, cycles, members |
 | `pm_work_items:read` / `:write` / `:delete`, `pm_comments:write` | Work items in the PM module's public API; see below |

@@ -182,6 +182,9 @@ const ADMIN_ONLY_ROUTES = [
     'admin/members/[membershipId]/restricted-access/route.ts',
     // A member's module role (owner decisions 802 and 818), `admin.members`.
     'admin/members/[membershipId]/module-roles/route.ts',
+    // What stops with a membership, and what leavers still have (owner decisions 2026-12-29), `admin.members`.
+    'admin/members/leaver-access/route.ts',
+    'admin/members/left-access/route.ts',
     'admin/settings/route.ts',
     'admin/scim/route.ts',
     'admin/integrations/route.ts',

@@ -88,28 +88,58 @@ export class AuditInventoryCountRepository {
         return count === 1 ? this.get(db, ctx, countId) : null;
     }
 
-    /** How far each count is, by the rule of `standingOf` (`lib/audit-inventory/count.ts`). */
+    /** How far each count is, by the rule of `standingOf` (`lib/audit-inventory/count.ts`). The entries are read once, not once a line. */
     static async progressOf(db: PrismaTx, ctx: Ctx, countIds: readonly string[]): Promise<Map<string, CountProgress>> {
         if (countIds.length === 0) return new Map();
         const rows = await db.$queryRaw<Array<CountProgress & { countId: string }>>`
+            WITH e AS MATERIALIZED (
+                    SELECT "id", "lineId", "round", "kind", "quantity", "replacesEntryId", max("round") OVER (PARTITION BY "lineId") AS "last"
+                      FROM "AuditInventoryCountEntry" WHERE "tenantId" = ${ctx.tenantId} AND "countId" = ANY (${[...countIds]}::text[])),
+                 s AS (
+                    SELECT e."lineId", CASE WHEN bool_or(e."kind" = 'WITHDRAWN') THEN 'WITHDRAWN' WHEN bool_or(e."quantity" IS NOT NULL) THEN 'COUNTED'
+                                            WHEN bool_or(e."kind" = 'NOT_COUNTED') THEN 'NOT_COUNTED' END AS "state"
+                      FROM e WHERE e."round" = e."last" AND e."id" NOT IN (SELECT c."replacesEntryId" FROM e c WHERE c."replacesEntryId" IS NOT NULL)
+                     GROUP BY e."lineId")
             SELECT l."countId", count(*)::int AS "all", count(*) FILTER (WHERE s."state" = 'COUNTED')::int AS "counted", count(*) FILTER (WHERE s."state" = 'NOT_COUNTED')::int AS "notCounted",
-                   count(*) FILTER (WHERE s."state" = 'WITHDRAWN')::int AS "withdrawn", count(*) FILTER (WHERE s."state" = 'TO_COUNT')::int AS "toCount"
-              FROM "AuditInventoryCountLine" l CROSS JOIN LATERAL (
-                    SELECT CASE WHEN bool_or(e."kind" = 'WITHDRAWN') THEN 'WITHDRAWN' WHEN bool_or(e."quantity" IS NOT NULL) THEN 'COUNTED'
-                                WHEN bool_or(e."kind" = 'NOT_COUNTED') THEN 'NOT_COUNTED' ELSE 'TO_COUNT' END AS "state"
-                      FROM "AuditInventoryCountEntry" e
-                     WHERE e."tenantId" = ${ctx.tenantId} AND e."lineId" = l."id"
-                       AND e."round" = (SELECT max(o."round") FROM "AuditInventoryCountEntry" o WHERE o."tenantId" = ${ctx.tenantId} AND o."lineId" = l."id")
-                       AND NOT EXISTS (SELECT 1 FROM "AuditInventoryCountEntry" c WHERE c."tenantId" = ${ctx.tenantId} AND c."replacesEntryId" = e."id")) s
+                   count(*) FILTER (WHERE s."state" = 'WITHDRAWN')::int AS "withdrawn", count(*) FILTER (WHERE s."state" IS NULL)::int AS "toCount"
+              FROM "AuditInventoryCountLine" l LEFT JOIN s ON s."lineId" = l."id"
              WHERE l."tenantId" = ${ctx.tenantId} AND l."countId" = ANY (${[...countIds]}::text[])
              GROUP BY l."countId"`;
         return new Map(rows.map(({ countId, ...progress }) => [countId, progress]));
+    }
+
+    /**
+     * Everything recorded in each count, as one text that is another as soon as there is
+     * one record more. Records are never changed, so their ids are enough.
+     */
+    static async markOfRecords(db: PrismaTx, ctx: Ctx, countIds: readonly string[]): Promise<Map<string, string>> {
+        if (countIds.length === 0) return new Map();
+        const ids = [...countIds];
+        const rows = await db.$queryRaw<Array<{ countId: string; mark: string }>>`
+            SELECT "countId", encode(sha256(convert_to(string_agg("id", ' ' ORDER BY "id" COLLATE "C"), 'UTF8')), 'hex') AS "mark"
+              FROM (SELECT "countId", "id" FROM "AuditInventoryCountLine" WHERE "tenantId" = ${ctx.tenantId} AND "countId" = ANY (${ids}::text[])
+                    UNION ALL SELECT "countId", "id" FROM "AuditInventoryCountEntry" WHERE "tenantId" = ${ctx.tenantId} AND "countId" = ANY (${ids}::text[])
+                    UNION ALL SELECT "countId", "id" FROM "AuditInventoryCountPlace" WHERE "tenantId" = ${ctx.tenantId} AND "countId" = ANY (${ids}::text[])) r
+             GROUP BY "countId"`;
+        return new Map(rows.map(({ countId, mark }) => [countId, mark]));
     }
 
     // ─── Lines ───
 
     static async lines(db: PrismaTx, ctx: Ctx, countId: string): Promise<StoredLine[]> {
         return db.auditInventoryCountLine.findMany({ where: { tenantId: ctx.tenantId, countId }, orderBy: [{ listLineNo: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }, { id: 'asc' }], take: COUNT_LINES_MAX });
+    }
+
+    /** What was taken for certain or drawn, of each of these counts. */
+    static async sampleOf(db: PrismaTx, ctx: Ctx, countIds: readonly string[]): Promise<StoredLine[]> {
+        if (countIds.length === 0) return [];
+        return db.auditInventoryCountLine.findMany({ where: { tenantId: ctx.tenantId, countId: { in: [...countIds] }, basis: { in: ['CERTAIN', 'DRAWN'] } }, orderBy: [{ countId: 'asc' }, { id: 'asc' }], take: countIds.length * COUNT_LINES_MAX });
+    }
+
+    /** The lines of these counts with goods that somebody called damaged, whether or not that still counts. */
+    static async linesWithDamage(db: PrismaTx, ctx: Ctx, countIds: readonly string[]): Promise<StoredLine[]> {
+        if (countIds.length === 0) return [];
+        return db.auditInventoryCountLine.findMany({ where: { tenantId: ctx.tenantId, countId: { in: [...countIds] }, itemCode: { not: null }, entries: { some: { damaged: { gt: 0 } } } }, orderBy: [{ countId: 'asc' }, { id: 'asc' }], take: countIds.length * COUNT_LINES_MAX });
     }
 
     static async blindLines(db: PrismaTx, ctx: Ctx, countId: string): Promise<BlindLine[]> {
@@ -120,6 +150,10 @@ export class AuditInventoryCountRepository {
         return db.auditInventoryCountLine.findFirst({ where: { tenantId: ctx.tenantId, countId, id: lineId }, select: BLIND_LINE_SELECT });
     }
 
+    static async line(db: PrismaTx, ctx: Ctx, countId: string, lineId: string): Promise<StoredLine | null> {
+        return db.auditInventoryCountLine.findFirst({ where: { tenantId: ctx.tenantId, countId, id: lineId } });
+    }
+
     static async lineByCommand(db: PrismaTx, ctx: Ctx, commandKey: string): Promise<StoredLine | null> {
         return db.auditInventoryCountLine.findUnique({ where: { tenantId_commandKey: { tenantId: ctx.tenantId, commandKey } } });
     }
@@ -128,9 +162,10 @@ export class AuditInventoryCountRepository {
         return db.auditInventoryCountLine.findFirst({ where: { tenantId: ctx.tenantId, countId, itemCode, place }, select: BLIND_LINE_SELECT });
     }
 
-    /** The lines an item has in these counts, by count and place. */
-    static async linesOfItem(db: PrismaTx, ctx: Ctx, countIds: readonly string[], itemCode: string): Promise<Array<{ countId: string; place: string }>> {
-        return db.auditInventoryCountLine.findMany({ where: { tenantId: ctx.tenantId, countId: { in: [...countIds] }, itemCode }, orderBy: [{ countId: 'asc' }, { place: 'asc' }], take: COUNT_LINES_MAX, select: { countId: true, place: true } });
+    /** The lines these items have in these counts, by count and place. */
+    static async linesOfItems(db: PrismaTx, ctx: Ctx, countIds: readonly string[], itemCodes: readonly string[]): Promise<StoredLine[]> {
+        if (countIds.length === 0 || itemCodes.length === 0) return [];
+        return db.auditInventoryCountLine.findMany({ where: { tenantId: ctx.tenantId, countId: { in: [...countIds] }, itemCode: { in: [...itemCodes] } }, orderBy: [{ countId: 'asc' }, { place: 'asc' }], take: COUNTS_PER_AUDIT * COUNT_LINES_MAX });
     }
 
     static async howManyLines(db: PrismaTx, ctx: Ctx, countId: string): Promise<number> {
@@ -155,6 +190,22 @@ export class AuditInventoryCountRepository {
         return db.auditInventoryCountEntry.findMany({ where: { tenantId: ctx.tenantId, lineId }, orderBy: { ordinal: 'asc' }, take: ENTRIES_PER_LINE });
     }
 
+    /** Of each of these lines, the first one first. */
+    static async entriesOfLines(db: PrismaTx, ctx: Ctx, lineIds: readonly string[]): Promise<StoredEntry[]> {
+        if (lineIds.length === 0) return [];
+        return db.auditInventoryCountEntry.findMany({ where: { tenantId: ctx.tenantId, lineId: { in: [...lineIds] } }, orderBy: [{ lineId: 'asc' }, { ordinal: 'asc' }], take: lineIds.length * ENTRIES_PER_LINE });
+    }
+
+    /** Of every line of each of these counts, of each line the first one first. */
+    static async entriesOfCounts(db: PrismaTx, ctx: Ctx, countIds: readonly string[]): Promise<StoredEntry[]> {
+        if (countIds.length === 0) return [];
+        return db.auditInventoryCountEntry.findMany({ where: { tenantId: ctx.tenantId, countId: { in: [...countIds] } }, orderBy: [{ lineId: 'asc' }, { ordinal: 'asc' }], take: countIds.length * COUNT_LINES_MAX * ENTRIES_PER_LINE });
+    }
+
+    static async hasEntry(db: PrismaTx, ctx: Ctx, countId: string, entryId: string): Promise<boolean> {
+        return (await db.auditInventoryCountEntry.findFirst({ where: { tenantId: ctx.tenantId, countId, id: entryId }, select: { id: true } })) !== null;
+    }
+
     static async entryByCommand(db: PrismaTx, ctx: Ctx, commandKey: string): Promise<StoredEntry | null> {
         return db.auditInventoryCountEntry.findUnique({ where: { tenantId_commandKey: { tenantId: ctx.tenantId, commandKey } } });
     }
@@ -168,6 +219,12 @@ export class AuditInventoryCountRepository {
     /** Every record of a count's places, of each the newest first. A count takes no more than this reads. */
     static async placeRecords(db: PrismaTx, ctx: Ctx, countId: string): Promise<StoredPlace[]> {
         return db.auditInventoryCountPlace.findMany({ where: { tenantId: ctx.tenantId, countId }, orderBy: [{ place: 'asc' }, { ordinal: 'desc' }], take: PLACE_RECORDS_PER_COUNT });
+    }
+
+    /** Those that correct the day of what was counted there, of all these counts. */
+    static async dayCorrections(db: PrismaTx, ctx: Ctx, countIds: readonly string[]): Promise<StoredPlace[]> {
+        if (countIds.length === 0) return [];
+        return db.auditInventoryCountPlace.findMany({ where: { tenantId: ctx.tenantId, countId: { in: [...countIds] }, countedOn: { not: null } }, orderBy: [{ countId: 'asc' }, { place: 'asc' }, { ordinal: 'desc' }], take: countIds.length * PLACE_RECORDS_PER_COUNT });
     }
 
     static async howManyPlaceRecords(db: PrismaTx, ctx: Ctx, countId: string): Promise<number> {
@@ -188,8 +245,8 @@ export class AuditInventoryCountRepository {
 
     // ─── Turns ───
 
-    /** Those who write to one line, one place or the lines of one count wait for each other, for milliseconds, and for nobody else. Held until the transaction ends. */
-    static async waitTurn(db: PrismaTx, ctx: Ctx, on: `line:${string}` | `place:${string}` | `lines:${string}`): Promise<void> {
+    /** Those who write to one line, one row of a run, one place, the lines or the evidence of one count and those who send one command twice wait for each other, for milliseconds, and for nobody else. Held until the transaction ends. */
+    static async waitTurn(db: PrismaTx, ctx: Ctx, on: `line:${string}` | `result:${string}` | `place:${string}` | `lines:${string}` | `evidence:${string}` | `command:${string}`): Promise<void> {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('audit-inventory-count'), hashtext(${`${ctx.tenantId}:${on}`}))`;
     }
 }

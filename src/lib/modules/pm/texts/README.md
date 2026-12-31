@@ -10,7 +10,7 @@ The text itself stays where it is used; its set carries its hash. The rules are 
 | `pm-agent-overdue-review` | `../agent-templates.ts` | of 27 December 2026, every case passed |
 | `pm-agent-planner` | `../agent-templates.ts` | of 27 December 2026, every case passed |
 | `pm-agent-question-answering` | `../agent-templates.ts` | of 27 December 2026, every case passed |
-| `pm-assistant-rules` | `../assistant.ts` | of 27 December 2026, every case passed |
+| `pm-assistant-rules` | `../assistant.ts` | of 29 December 2026, every case passed |
 | `pm-handed-over-run` | `src/lib/pm/delegate/run-text.ts` | of 27 December 2026, every case passed |
 
 A changed text fails its test, which prints the new hash. Read the cases again before writing it

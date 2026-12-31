@@ -85,6 +85,9 @@ model ErpPurchaseOrder {
   /// Which set of lines is the order's. Each edit of a draft writes a new set;
   /// earlier ones stay as they were written.
   revision          Int                    @default(1)
+  /// Who wrote the current revision; null while it is the first, the author's.
+  /// The database writes it on every edit, whatever the writer names.
+  revisedByUserId   String?
   lineCount         Int
   /// The sum of its lines, in minor units, without VAT.
   netMinor          Int

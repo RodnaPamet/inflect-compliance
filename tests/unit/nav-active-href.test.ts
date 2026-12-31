@@ -8,6 +8,7 @@ it.each([
     ['/t/a/audits/inventory', '/t/a/audits/inventory'],
     ['/t/a/audits/datasets/new', '/t/a/audits'],
     ['/t/a/audits/inventory/counts/1', '/t/a/audits/inventory'],
+    ['/t/a/audits/inventory/valuation/1', '/t/a/audits/inventory'],
     // A whole part of the path, not some of its letters.
     ['/t/a/audits/inventory-x', '/t/a/audits'],
     ['/t/a/test', null],

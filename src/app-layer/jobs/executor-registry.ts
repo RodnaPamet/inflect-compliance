@@ -535,6 +535,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         purgeRetiredAgentMemories,
         purgeExpiredAssistantChats,
         finishFileReleases,
+        releaseAbandonedUploads,
         purgeTrustCenterAgentVisitsOlderThan,
         purgeClientFilesPastPeriod,
         runRetentionSweep,
@@ -602,6 +603,9 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         tenantId: payload.tenantId,
         dryRun: payload.dryRun,
     });
+
+    // Files of uploads that never finished, claimed and released.
+    const abandonedUploads = payload.dryRun ? null : await releaseAbandonedUploads({ tenantId: payload.tenantId });
 
     // Stored files claimed for deletion whose bytes are still there. Before
     // the tenant purge, which takes the rows that name them.
@@ -733,6 +737,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
             webhookRulesSealed,
             assistantChatPurge, agentVisitPurge, clientFilePurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
             fileReleases,
+            abandonedUploads,
             storedUploads,
             archiveImports,
             heldKeyRotations,
@@ -2497,15 +2502,18 @@ executorRegistry.register('agent-run-execute', async (payload) => {
     const { tenantId, runId, clockBase, segment, pausedAt } = payload;
     const forwarded: NamesEveryField<JobPayload<'agent-run-execute'>> = { tenantId, runId, clockBase, segment, pausedAt };
     const r = await runAgentRunExecute(forwarded);
-    return makeResult(
+    const ran = r.wait || r.skipped ? 0 : 1;
+    const result = makeResult(
         'agent-run-execute',
         startedAt,
         startMs,
         1,
-        r.skipped ? 0 : 1,
-        r.skipped ? 1 : 0,
-        { tenantId, runId, ...(r.skipped ? { reason: r.skipped } : { status: r.status }) },
+        ran,
+        1 - ran,
+        { tenantId, runId, ...(r.wait ? { reason: 'NO_PLACE' } : r.skipped ? { reason: r.skipped } : { status: r.status }) },
     );
+    // No place was free (launch gate H7): nothing ran, and its clock goes back with it.
+    return r.wait ? { ...result, putBackMs: r.wait.ms, putBackWith: { clockBase: r.wait.clockBase } } : result;
 });
 
 executorRegistry.register('automation-event-dispatch', async (payload) => {

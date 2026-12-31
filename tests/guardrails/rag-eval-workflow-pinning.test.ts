@@ -484,7 +484,7 @@ describe('the judge image', () => {
         expect(ragas).toBeDefined();
         expect(lock.get('ragas')).toBe(ragas);
         const deps = /^dependencies = (\[.*\])$/m.exec(pyproject)?.[1];
-        expect(JSON.parse(deps ?? '[]')).toEqual([`ragas==${ragas}`, `anthropic==${lock.get('anthropic')}`]);
+        expect(JSON.parse(deps ?? '[]')).toEqual([`ragas==${ragas}`, `anthropic==${lock.get('anthropic')}`, `instructor==${lock.get('instructor')}`]);
         expect(docker).toMatch(/^RUN grep -q "\^ragas==\$\{RAGAS_VERSION\} " requirements\.lock \\$/m);
         expect(docker).toMatch(/RAGAS_DO_NOT_TRACK=true/);
     });

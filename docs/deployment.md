@@ -363,6 +363,12 @@ Until all of step 1 and step 2 are done every scheduled nightly is off and its
 run says why in a warning; that is the fail-closed direction, not a fault.
 Rotating the token is the same two edits, `.env.prod` first.
 
+**To see which are on**, run the **Evaluation switches** workflow
+(`evaluation-switches.yml`, Actions, "Run workflow"). It asks the same endpoint
+once and prints on or off for each of the three, starts no evaluation and costs
+nothing. It fails when it could not read them. Run it after moving a switch: a
+scheduled run that is skipped ends green, so the runs list does not show it.
+
 ### The Managed Agents engine (`AGENT_MANAGED_AGENTS`), an operator override
 
 Whether a workspace may run agents on the Managed Agents engine, in its own
@@ -409,6 +415,16 @@ not offered the tool on its next segment. Grants and versions already made are
 kept. On is never enough by itself: an agent also needs the grant and an
 approved profile version naming the tool, and the source-code brake
 `CODE_EXECUTION_ACTIVE` refuses every call until Step 6 turns it on.
+
+### Agent runs at once (`AGENT_DEFAULT_CONCURRENT_RUNS`)
+
+How many agent runs may be at work at once in a workspace whose administrator
+set no number on the Agents page. Unset (or blank) it is 2; a whole number from
+1 to 1000 changes it for every such workspace. A workspace's own number wins,
+also a higher one, and 0 can only be set there. Runs that wait for a person do
+not count against the default. It bounds one workspace. What bounds them all is
+in the code: at most 3 of a worker's 5 places hold agent runs
+(`src/app-layer/jobs/agent-run-places.ts`), so the other jobs always have two.
 
 ### The Islestone module's switches
 
@@ -822,14 +838,25 @@ Ask page. Each person may ask 20 questions an hour, and each run counts towards 
 agent's monthly budget. Switched off, the window offers the assistant alone and the Ask
 page refuses by name; runs already started finish.
 
-### The assistant through the PM module (`AI_ASSISTANT_MODULE_ACCESS`)
+### The assistant through a module (`AI_ASSISTANT_MODULE_ACCESS`)
 
 Closed, the assistant is for Editors, Admins and Owners of a workspace that has the
-compliance product. Open, it is also for a workspace that holds the PM module and
-not the compliance product, and for everyone whose role in the module may write
-(Member and above), whatever their role in Inflect. Those people ask about projects
-alone: they are offered the module's tools and nothing of the compliance product
-([`docs/assistant.md`](assistant.md)).
+compliance product. Open, it is also for a workspace that holds a module and not the
+compliance product, and for everyone who may write in the module, whatever their role
+in Inflect. That counts for each module that tells the assistant about itself
+([`docs/assistant.md`](assistant.md)):
+
+| Module | Who may open it | Who may write in it |
+| --- | --- | --- |
+| PM | A role in the module | Member and above |
+| CRM | `crm.view` | `crm.accounts_manage` |
+| ERP | A person an Owner gave the bank key (`erp.bank_view`) | `erp_accounting.accounting_manage` |
+
+Those people ask about the module alone: they are offered its tools and nothing of the
+compliance product. The switch is one for all three: opened for PM, it also sends CRM
+deals and bank transactions of the workspaces that hold those modules to the model.
+Closed, it does not keep them from the model: beside the compliance product, a person
+who already has the assistant can ask it about each of the three they may open.
 
 1. **The cost.** More people ask, and what they ask goes to the same model on the
    same key. The bound is unchanged: `AI_RISK_DAILY_QUOTA` requests a day (50 by
@@ -903,7 +930,8 @@ has, which is how to see that a changed limit is live.
 `apply.sh` recreates containers, so run it in a service window: expect a short
 502 on `app` and a Redis restart (AOF-persisted, so queued BullMQ jobs
 survive). It health-verifies `/api/readyz` on **every** public origin —
-`app.inflect.bg`, `audit.infleqt.io` (Infleqt Audit, 5a) and the sslip.io
+`app.inflect.bg`, `app.infleqt.io` ([where the product moves to](runbooks/app-domain-move.md)),
+`audit.infleqt.io` (Infleqt Audit, 5a) and the sslip.io
 host — because Caddy serves each as its own vhost and checking one would
 report another's outage as a clean deploy. One that
 [waits for its DNS record](#a-hostname-that-waits-for-its-dns-record) is named
@@ -1163,8 +1191,8 @@ be looked up. So a record comes first and its site block second.
 
 `DNS_PENDING` in `deploy/apply.sh` is the exception: a short reviewed list of
 hostnames in the Caddyfile whose record does not exist, each with the date and
-the reason. It is empty since 2026-12-29, when `audit.infleqt.io` got its
-record. While the VM's resolver
+the reason. **`app.infleqt.io` is on it** (2026-12-29); `audit.infleqt.io` left it
+that day, when it got its record. While the VM's resolver
 answers that a listed host has no address record at all, the preflight says the
 host is left unchecked, and the apply goes through without asking it. The entry
 excuses nothing else. Once the host has an address it is checked like any other,
@@ -1888,7 +1916,7 @@ runs in the `production` GitHub environment, whose reviewer approves every run.
 | `Scanner VM` (`scanner-vm.yml`) | Configures, checks and starts the harness scanner (`deploy/harness-scanner/README.md`). |
 | `Restore drill` (`restore-drill.yml`) | `mode: preflight` checks that a recent database backup exists and that there is room to restore it; `mode: drill` restores it into a throwaway container on the VM, checks the copy and removes it (`deploy/restore-drill/`). `mode: continuous` restores the database as it was 15 minutes ago from continuous backup, with the same checks, and fails saying so while that is off. It also starts itself on the 1st of each month, in `drill` mode, and waits for the same approval. |
 | `VM capacity` (`vm-capacity.yml`) | `mode: snapshot` prints memory, CPU and disk per container now, and the memory and CPU limit each one runs with; `mode: history` prints what the capacity recorder wrote over the last `hours` (`deploy/capacity/`). |
-| `VM check` (`vm-check.yml`) | Runs one check from a fixed list that changes nothing on the VM (`deploy/vm-check/remote.sh`): `containers` (names, images and states, plus the image digest and version of the connection pooler, to compare with the release its Compose line names), `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851), `audit-web-writes` (whether a change somebody makes in the application leaves its automatic audit row, #6923), `parser-window`, `disk` (space and inodes per filesystem, what `/tmp` is mounted as, and the sizes of the directories that grow; added when a `VM apply` failed writing to `/tmp`, #6124; and the type of each disk the VM has, which decides how large an import of client data it can take), `images` (every Docker image's repository, tag, short digest, size and age, the containers that use it, running or stopped, and Docker's own disk-use summary; what a prune would take, #6178. It reads `docker images --all`, marks each row the default listing hides, and prints the default count, the `--all` count and Docker's total, so an image neither listing names shows as a gap), `watchtower-cleanup` (what Watchtower's `--cleanup` did since its container started: updates found, image removals tried, and its error lines per day sorted into fixed kinds; counts only, #6178), `image-prune` (the unnamed-image prune's timer and its last 8 days of `image-prune:` lines, #6178; see "The unnamed-image prune"), `knowledge-index` (the evidence PDFs the knowledge index should hold, per size band: indexed, indexed with a page on every passage, and not indexed; plus passages against vectors; counts only, see `docs/ai-architecture/ragflow.md`), `evidence-gap-prevalence` (how often the evidence-gap panel would have something to say: one row counting the tenants and controls that hold current evidence, the ones that lose their last in 30 days or rest on evidence due for review by then, and the tenants with the panel on; see `docs/reasoning/ROADMAP.md`), `evidence-chain-prevalence` (how often CRM's invoice evidence chain would have something to say: per gap code, the finance entries or accepted quotes that could have the gap and how many do, with "NOT ASSESSED" where there are none and "NOT COUNTED" for the one code SQL cannot work out; then, per read of the chain and for two reads of the evidence-gap panel, how many workspaces would be past half its limit and past it, whether or not the panel is on or CRM is released to them), `workspace-purge` (whether the nightly purge empties deleted workspaces: how many are within their 90 days and how many past them; it fails if a table of the project module still holds rows of one past them, and names it; see `docs/data-retention.md`, "Proof of a purge"), `pm-without-subscription` (how many organizations hold a live grant of the project module, how many of those have no subscription for it, and how many of those still have a workspace: one row of counts, who is left before its sale is complete; see `docs/inflect-business/islestone-module.md`, "How the module goes on sale"), `backup-sizes` (the database's size, how much change log it writes a day, and the uploaded files' number and size: what continuous backup has to copy), `continuous-backup` (whether continuous backup is on; if it is, how old the newest change, whole copy and file copy in the bucket are, and it fails on a fault; if it is off, whether anything of it is left behind), `audit-domain` (Infleqt Audit 5a: the A records `audit.infleqt.io` resolves to from the VM and whether they are its address, what HTTPS `/api/readyz` answers on it, the app's settings for the domain and for client files reduced to shapes (the audit hosts, the senders' domains, whether the project module's scanner host is set, the upload limit, how many file types are allowed), and the scanner container's health; see `docs/runbooks/infleqt-audit-first-firm.md`), `firm-leavers` (Infleqt Audit 5H: who still opens a client of an audit firm after leaving the firm, a leftover from before 26 December 2026, plus staff on a client outside the Team panel, API keys and audit pack links whose maker left, and SCIM tokens; one row of counts; what the counts mean and what removes a leftover are in `docs/security/infleqt-audit-security-review.md`), `file-store` (whether the files bucket works from the app's image, step by step; it says so and passes while the bucket is not set up; see `docs/runbooks/files-bucket.md`). |
+| `VM check` (`vm-check.yml`) | Runs one check from a fixed list that changes nothing on the VM (`deploy/vm-check/remote.sh`): `containers` (names, images and states, plus the image digest and version of the connection pooler, to compare with the release its Compose line names), `library-sync`, `log-errors`, `access-review-dates`, `bcrypt`, `automation-rules`, `posture-provider-names`, `tei-embed-timing`, `migrate-role`, `calendar-observations` (counts of the calendar push's vendor answers, #5957; see `docs/runbooks/calendar-vendor-verification.md`), `managed-agents-workspace-header` (the Managed Agents engine's workspace-header tally lines summed per endpoint, #5962; see `docs/claude-managed-agents-design.md`), `audit-job-writes` (whether a scheduled job's audit row is landing, #2851), `audit-web-writes` (whether a change somebody makes in the application leaves its automatic audit row, #6923), `parser-window`, `disk` (space and inodes per filesystem, what `/tmp` is mounted as, and the sizes of the directories that grow; added when a `VM apply` failed writing to `/tmp`, #6124; and the type of each disk the VM has, which decides how large an import of client data it can take), `images` (every Docker image's repository, tag, short digest, size and age, the containers that use it, running or stopped, and Docker's own disk-use summary; what a prune would take, #6178. It reads `docker images --all`, marks each row the default listing hides, and prints the default count, the `--all` count and Docker's total, so an image neither listing names shows as a gap), `watchtower-cleanup` (what Watchtower's `--cleanup` did since its container started: updates found, image removals tried, and its error lines per day sorted into fixed kinds; counts only, #6178), `image-prune` (the unnamed-image prune's timer and its last 8 days of `image-prune:` lines, #6178; see "The unnamed-image prune"), `knowledge-index` (the evidence PDFs the knowledge index should hold, per size band: indexed, indexed with a page on every passage, and not indexed; plus passages against vectors; counts only, see `docs/ai-architecture/ragflow.md`), `evidence-gap-prevalence` (how often the evidence-gap panel would have something to say: one row counting the tenants and controls that hold current evidence, the ones that lose their last in 30 days or rest on evidence due for review by then, and the tenants with the panel on; see `docs/reasoning/ROADMAP.md`), `evidence-chain-prevalence` (how often CRM's invoice evidence chain would have something to say: per gap code, the finance entries or accepted quotes that could have the gap and how many do, with "NOT ASSESSED" where there are none and "NOT COUNTED" for the one code SQL cannot work out; then, per read of the chain and for two reads of the evidence-gap panel, how many workspaces would be past half its limit and past it, whether or not the panel is on or CRM is released to them), `workspace-purge` (whether the nightly purge empties deleted workspaces: how many are within their 90 days and how many past them; it fails if a table of the project module still holds rows of one past them, and names it; see `docs/data-retention.md`, "Proof of a purge"), `pm-without-subscription` (how many organizations hold a live grant of the project module, how many of those have no subscription for it, and how many of those still have a workspace: one row of counts, who is left before its sale is complete; see `docs/inflect-business/islestone-module.md`, "How the module goes on sale"), `backup-sizes` (the database's size, how much change log it writes a day, and the uploaded files' number and size: what continuous backup has to copy), `continuous-backup` (whether continuous backup is on; if it is, how old the newest change, whole copy and file copy in the bucket are, and it fails on a fault; if it is off, whether anything of it is left behind), `app-domain` ([the move to app.infleqt.io](runbooks/app-domain-move.md): the same address questions about that name, and counts of the passkeys, customer sign-in set-ups, connections and waiting emails tied to the old one), `audit-domain` (Infleqt Audit 5a: the A records `audit.infleqt.io` resolves to from the VM and whether they are its address, what HTTPS `/api/readyz` answers on it, the app's settings for the domain and for client files reduced to shapes (the audit hosts, the senders' domains, whether the project module's scanner host is set, the upload limit, how many file types are allowed), and the scanner container's health; see `docs/runbooks/infleqt-audit-first-firm.md`), `firm-leavers` (Infleqt Audit 5H: who still opens a client of an audit firm after leaving the firm, a leftover from before 26 December 2026, plus staff on a client outside the Team panel, API keys and audit pack links whose maker left, and SCIM tokens; one row of counts; what the counts mean and what removes a leftover are in `docs/security/infleqt-audit-security-review.md`), `file-store` (whether the files bucket works from the app's image, step by step; it says so and passes while the bucket is not set up; see `docs/runbooks/files-bucket.md`). |
 
 `VM check` is how a Claude Code session looks at production without holding a
 credential: the session dispatches it, the reviewer approves, and the session
@@ -2065,6 +2093,8 @@ owner's to make.
 | `retire-tei-rerank` | the same, for the `tei-rerank` service and its `inflect_tei-rerank-data` volume (one function, `retire_tei_service`, carries both) |
 | `dsar-erase-preflight` | `deploy/vm-apply/remote.sh`: checks the running app image carries `dist/dsar-erase.mjs`, then `docker compose exec -T app node dist/dsar-erase.mjs --due`: the DSAR erasure's plan for the ONE erasure request the register holds as due, writing nothing but the preflight stamp on that request, and failing unless exactly one is due and the erasure would be admitted (#5940) |
 | `dsar-erase` | the same image check, then `--due --check` (the erase's own decision, writing nothing), then — only if it passed — `--due --confirm`: the erasure of that request's subject, which completes the request. Both refuse a request the preflight did not stamp in the last 24 hours. The runbook is `docs/runbooks/dsar-erasure.md` |
+| `audit-firm-preflight` | `deploy/vm-apply/remote.sh`: `docker compose exec -T app node dist/audit-firm.mjs`: whether the one organization named in `scripts/audit-firm.ts` can be made an audit firm. Refuses unless it exists, has one member, its owner, and no workspace. Prints its edition, when it was created and the two counts; changes nothing |
+| `audit-firm` | the same report, then, only if it passed, the same command with `--confirm`: the organization's edition becomes `AUDIT`, with one row on its audit trail. A firm already set up is left as it is. See `docs/runbooks/infleqt-audit-first-firm.md` |
 | `postgres-refresh-preflight` | `deploy/vm-apply/remote.sh`: the running `postgres` container's image digest (its `RepoDigests`) and the digest `ghcr.io/rodnapamet/postgres-pgvector:16-alpine` names in the registry (`docker buildx imagetools inspect`); pulls nothing, changes nothing |
 | `postgres-refresh` | `deploy/vm-apply/remote.sh`: the same report, then, only if the digests differ, `docker compose pull postgres` and `docker compose up -d --no-deps postgres` on the same volume (never `down`, never `-v`); fails unless `postgres` is healthy within 90 s on the digest it pulled. See "Reaching the VM" under the Postgres image |
 | `audit-entity-index-preflight` | `deploy/vm-apply/remote.sh` (decision 846): whether `AuditLog_tenantId_entityId_createdAt_idx` exists and is valid, and `AuditLog`'s estimated row count; changes nothing |

@@ -418,6 +418,12 @@ export const SUBPAGES: readonly string[] = [
     '/audits/inventory/counts/new', // 7b — beginning one
     '/audits/inventory/counts/[countId]', // 7b — one test count
     '/audits/inventory/counts/[countId]/enter', // 7b — counting, on a phone or from paper
+    '/audits/inventory/valuation', // Infleqt Audit 7c — cost against what the goods can be sold for
+    '/audits/inventory/valuation/new', // 7c — making one
+    '/audits/inventory/valuation/[runId]', // 7c — one valuation
+    '/audits/inventory/ageing', // Infleqt Audit 7d — slow-moving and obsolete stock
+    '/audits/inventory/ageing/new', // 7d — making one
+    '/audits/inventory/ageing/[runId]', // 7d — one ageing
 
     // Auth (in-app)
     '/auth/mfa',

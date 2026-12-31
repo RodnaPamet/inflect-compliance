@@ -286,7 +286,8 @@ describe('DAST workflow scope', () => {
         // answers 200: a workspace that lost the module answers a redirect, and
         // a scan of what it leads to would go green. That the seeded workspace
         // does hold the module is tests/integration/pm-seeded-workspace.test.ts.
-        const jobs = DAST_WORKFLOWS.map((rel) => Object.values(loadWorkflow(rel).jobs ?? {})[0]);
+        const scans = (job: { steps?: { uses?: string }[] }) => (job.steps ?? []).some((s) => (s.uses ?? '').startsWith('zaproxy/action-'));
+        const jobs = DAST_WORKFLOWS.map((rel) => Object.values(loadWorkflow(rel).jobs ?? {}).find(scans));
         const shape = jobs.map((job) => {
             const login = (job?.steps ?? []).find((s) => (s.name ?? '').startsWith('Log in as'));
             const scan = (job?.steps ?? []).find((s) => (s.uses ?? '').startsWith('zaproxy/action-'));

@@ -65,6 +65,7 @@ import {
     reportAuditorsOfEndedMembersInTx,
     standingClearedDetails,
 } from './membership-standing';
+import { recordStoppedAccess, stopLeaverAccessInTx } from './leaver-access';
 
 // Safety cap on the two whole-tenant membership scans below. Both feed
 // surfaces that legitimately want every member (the admin roster, and the
@@ -618,6 +619,8 @@ export async function deactivateTenantMember(
         });
         // What was given to this membership ends with it, and the row says so.
         const cleared = await clearStandingInTx(db, { tenantId: ctx.tenantId, userId: membership.userId });
+        // So do the keys and links they made.
+        const stopped = await stopLeaverAccessInTx(db, ctx, { tenantIds: [ctx.tenantId], userIds: [membership.userId] });
 
         await logEvent(db, ctx, {
             action: 'MEMBER_DEACTIVATED',
@@ -638,6 +641,7 @@ export async function deactivateTenantMember(
                 ...standingClearedDetails(cleared[0]),
             },
         });
+        await recordStoppedAccess(db, ctx, 'MEMBER_DEACTIVATED', stopped);
         await reportAuditorsOfEndedMembersInTx(db, ctx, cleared);
 
         return deactivated;
@@ -768,6 +772,8 @@ async function deleteMembershipInTx(db: PrismaTx, ctx: RequestContext, membershi
     await db.tenantMembership.delete({
         where: { id: membership.id },
     });
+    // The keys and links they made end with it.
+    const stopped = await stopLeaverAccessInTx(db, ctx, { tenantIds: [ctx.tenantId], userIds: [membership.userId] });
 
     await logEvent(db, ctx, {
         action: 'MEMBER_REMOVED',
@@ -790,6 +796,7 @@ async function deleteMembershipInTx(db: PrismaTx, ctx: RequestContext, membershi
             ...standingClearedDetails(ended[0]),
         },
     });
+    await recordStoppedAccess(db, ctx, 'MEMBER_REMOVED', stopped);
     await reportAuditorsOfEndedMembersInTx(db, ctx, ended);
     return left;
 }

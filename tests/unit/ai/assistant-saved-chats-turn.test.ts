@@ -22,7 +22,7 @@ jest.mock('@/app-layer/ai/risk-assessment/feature-gate', () => ({
 }));
 jest.mock('@/app-layer/ai/risk-assessment/rate-limiter', () => ({
     checkRateLimit: jest.fn(),
-    recordGeneration: jest.fn(),
+    takeGeneration: jest.fn(async () => async () => undefined),
 }));
 jest.mock('@/app-layer/ai/guard', () => ({
     guardUntrustedInput: jest.fn().mockResolvedValue({ blocked: false, reviewRequired: false }),
@@ -50,6 +50,7 @@ jest.mock('@/lib/server/module-policy-surface.server', () => ({
     ...jest.requireActual('@/lib/server/module-policy-surface.server'),
     readPolicyOf: async () => 'LEGACY',
 }));
+jest.mock('@/app-layer/usecases/task-reminders', () => ({ ownReminderTimeZone: async () => 'Europe/Sofia' }));
 jest.mock('@/app-layer/usecases/dashboard', () => ({
     getDashboardData: jest.fn().mockResolvedValue({ stats: {}, recentActivity: [] }),
 }));

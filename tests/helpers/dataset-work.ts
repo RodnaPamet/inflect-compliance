@@ -27,7 +27,15 @@ export const worker = {
     workerStopping: { get aborted() { return machine.stopping; } },
 };
 
-export const disk = {
-    ...jest.requireActual<typeof import('@/app-layer/services/upload-disk-room')>('@/app-layer/services/upload-disk-room'),
-    ownDisk: async () => ({ freeBytes: machine.freeBytes, totalBytes: 250 * GIB }),
+const room = jest.requireActual<typeof import('@/app-layer/services/upload-disk-room')>('@/app-layer/services/upload-disk-room');
+type Store = Parameters<typeof room.couldEverFit>[0];
+const space = async () => ({ freeBytes: machine.freeBytes, totalBytes: 250 * GIB });
+/** A store that has a disk, as a local one has, has the disk of the machine that is stated. */
+const stated = (store: Store): Store => ({ diskSpace: async () => (await store.diskSpace()) && space() });
+export const disk: typeof room = {
+    ...room,
+    ownDisk: space,
+    hasRoomForUpload: (store, ...rest) => room.hasRoomForUpload(stated(store), ...rest),
+    hasRoomForPart: (store, ...rest) => room.hasRoomForPart(stated(store), ...rest),
+    couldEverFit: (store, ...rest) => room.couldEverFit(stated(store), ...rest),
 };

@@ -15,6 +15,7 @@
  * Each text is asked in the very place it has in the product, by the product's own
  * functions, on the model and at the effort its runs use.
  */
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { assistantSystemPrompt } from '../src/app-layer/ai/assistant/system-prompt';
@@ -54,11 +55,13 @@ const withSkills = (instructions: string, skillNames: readonly string[]): string
 
 /** The member who asks in the assistant's cases. */
 export const ASKER = 'mem_ana';
+/** The day it is in them. */
+const CASES_TODAY = '2026-05-12';
 
 /** What a person with every key is told, while every tool is offered: the most a turn can say of the module. */
 function assistantText(module: GrantedModuleId, assistant: ModuleAssistant): AskedModelText {
     const yes = () => true;
-    const scope = { compliance: true, modules: [{ module, assistant }], routes: moduleRail(module).map((e) => `/${e.href}`), holds: yes, offers: yes, tenantSlug: undefined };
+    const scope = { compliance: true, modules: [{ module, assistant }], routes: moduleRail(module).map((e) => `/${e.href}`), holds: yes, offers: yes, tenantSlug: undefined, ...(assistant.needsToday ? { today: CASES_TODAY } : {}) };
     return {
         name: `${module.toLowerCase()}-assistant-rules`,
         // Beside the compliance product and without it: a few lines differ, and each is part of the text.
@@ -94,5 +97,9 @@ const fileOf = (name: string, file: string): string | null => {
     const dir = modelTextDirectory(name);
     return dir === null ? null : path.join(dir, file);
 };
-export const modelTextSetPath = (name: string): string | null => fileOf(name, MODEL_TEXT_SET_FILE);
+/** The text's set, or null where none is written: a module's directory may hold sets for some of its texts and not for others. */
+export const modelTextSetPath = (name: string): string | null => {
+    const file = fileOf(name, MODEL_TEXT_SET_FILE);
+    return file !== null && fs.existsSync(file) ? file : null;
+};
 export const modelTextRecordPath = (name: string): string | null => fileOf(name, EVALUATION_RECORD_FILE);

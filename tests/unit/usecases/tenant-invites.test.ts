@@ -28,6 +28,7 @@
  *      at a transaction that rolled back.
  */
 
+jest.mock('@/app-layer/usecases/active-maker', () => jest.requireActual('../../helpers/leaver-access-double').anActiveMaker());
 // Infleqt Audit 1c: this suite's workspaces are Inflect Compliance ones, and
 // its mocked client has no organization to read the edition from. The
 // edition's role rule is proven against the database in

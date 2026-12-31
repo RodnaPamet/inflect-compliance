@@ -24,7 +24,8 @@
  * ## Why PATCH, and why `null` is a value in the body
  *
  * PATCH because the row is `TenantSecuritySettings`, which carries many other
- * settings; this writes one field of it. `cap: null` CLEARS the cap and
+ * settings; this writes one field of it. `cap: null` CLEARS the cap (the
+ * deployment's default holds then, `defaultCap` of the GET) and
  * `cap: 0` sets "no agentic run may start" — two different instructions, so
  * the body distinguishes them rather than treating a missing field as either.
  * A DELETE for "clear" would have been a second way to say one thing.
@@ -32,11 +33,7 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
 
-import {
-    setConcurrencyCap,
-    evaluateConcurrencyForRun,
-    inFlightRunCount,
-} from '@/lib/agentic/run-concurrency-policy';
+import { readConcurrencyStanding, setConcurrencyCap } from '@/lib/agentic/run-concurrency-policy';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { requirePermission } from '@/lib/security/permission-middleware';
 import { jsonResponse } from '@/lib/api-response';
@@ -45,7 +42,8 @@ type Params = { tenantSlug: string };
 
 const Body = z.object({
     /**
-     * `null` clears the cap. `0` is legal and means no run may start.
+     * `null` clears the cap, and the deployment's default holds. `0` is legal
+     * and means no run may start.
      *
      * Only the TYPE is checked here. The range — a whole number from 0 to
      * `MAX_CONCURRENCY_CAP`, a sanity rail — is the setter's
@@ -60,18 +58,7 @@ const Body = z.object({
 export const GET = withApiErrorHandling(
     requirePermission<Params>(
         'admin.agent_registry',
-        async (_req: NextRequest, _routeArgs, ctx) => {
-            // The REAL in-flight count, not the verdict's.
-            // `evaluateConcurrencyForRun` short-circuits before counting when
-            // no cap is set — correct on the run-start hot path, and a FALSE
-            // ZERO as a reported figure, which is exactly the caveat
-            // `spentThisMonth` carries about its own short circuit.
-            const [verdict, inFlight] = await Promise.all([
-                evaluateConcurrencyForRun(ctx),
-                inFlightRunCount(ctx),
-            ]);
-            return jsonResponse({ cap: verdict.cap, inFlight });
-        },
+        async (_req: NextRequest, _routeArgs, ctx) => jsonResponse(await readConcurrencyStanding(ctx)),
     ),
 );
 

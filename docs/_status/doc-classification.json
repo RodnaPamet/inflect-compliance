@@ -338,6 +338,9 @@
         "docs/inflect-business/acceptance-cases.md": {
             "class": "living"
         },
+        "docs/inflect-business/bulgaria-roadmap.md": {
+            "class": "historical"
+        },
         "docs/inflect-business/islestone-module.md": {
             "class": "living"
         },
@@ -705,6 +708,9 @@
             "class": "authoritative"
         },
         "docs/rsc-guidelines.md": {
+            "class": "authoritative"
+        },
+        "docs/runbooks/app-domain-move.md": {
             "class": "authoritative"
         },
         "docs/runbooks/calendar-vendor-verification.md": {

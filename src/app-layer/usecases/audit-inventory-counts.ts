@@ -6,7 +6,8 @@
  *   - Drawn from one stock list, by value or at random, or begun without a list.
  *   - Everything another person needs to draw the same lines from the client's file
  *     is kept and shown: the list's hash, the places, the size and its reason, the
- *     start or the seed, and what was left out.
+ *     seed, and what was left out. A count by value drawn before version 2 of that
+ *     method has a start in its place, and is read by its own rules.
  *   - Drawing again is always seen: each count says how many draws exist in the audit
  *     from its list, whatever became of them, and from the second on a reason is asked
  *     for. A list is the same by its rows or by the client's file, however it was read.
@@ -25,7 +26,7 @@ import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { canonicalText, fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
 import { inventoryReadiness } from '@/lib/audit-datasets/column-uses';
-import { REASON_MAX, standingOf, type CountMoment, type EntryKind, type LineState, type SetAsideCode } from '@/lib/audit-inventory/count';
+import { REASON_MAX, standingOf, type EntryKind, type LineState } from '@/lib/audit-inventory/count';
 import {
     COUNTS_PER_AUDIT,
     COUNT_LINES_MAX,
@@ -44,11 +45,12 @@ import {
     type LeftOut,
 } from '@/lib/audit-inventory/draw';
 import { assertCanReadInventory, assertCanRecordInventory, mayRecordInventory } from '../policies/audit-inventory.policies';
-import { AuditInventoryCountRepository, type CountProgress, type StoredCount, type StoredDraw } from '../repositories/AuditInventoryCountRepository';
+import { AuditInventoryCountRepository, type StoredCount } from '../repositories/AuditInventoryCountRepository';
 import { AuditInventoryReadRepository, type DatasetForInventory, type Drawable, type Drawn, type DrawnByValue, type ListToDraw, type PlaceOfList } from '../repositories/AuditInventoryReadRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
 import { logEvent } from '../events/audit';
 import { factsOf } from '../services/audit-inventory-facts';
+import { toSummaries, type CountSummary } from '../services/audit-inventory-count-summary';
 import { cleanOrNull, cleanText, drawsLike, markOfDraw, peopleNamed, type Person } from '../services/audit-inventory-records';
 import { StoredMappingSchema, StoredReadingSchema } from '../schemas/audit-dataset.schemas';
 import type { SetInventoryCountAsideInput, StartInventoryCountInput } from '../schemas/audit-inventory.schemas';
@@ -67,26 +69,7 @@ const PLACES_SHOWN = 500;
 
 // ─── What a page reads ───
 
-/** Amounts are decimal text, days `YYYY-MM-DD`. */
-export interface CountSummary {
-    id: string;
-    number: number;
-    label: string;
-    method: CountMethod;
-    /** The list it was drawn from; null for a count without one. */
-    list: null | { datasetId: string; label: string; day: string; currency: string | null; contentHash: string; deleted: boolean; fileKey: string };
-    /** The places chosen; empty is all of them. */
-    places: string[];
-    countedOn: string;
-    countMoment: CountMoment;
-    progress: CountProgress;
-    /** Every draw of this audit from the same rows or the same file of the client, this one included; 0 without a list. */
-    drawsFromList: number;
-    setAside: null | { at: string; by: Person; code: SetAsideCode; note: string | null };
-    drawnAt: string;
-    drawnBy: Person;
-    version: number;
-}
+export type { CountSummary };
 
 export interface CountsView {
     audit: { id: string; title: string; status: string };
@@ -94,39 +77,6 @@ export interface CountsView {
     /** The newest first. */
     counts: CountSummary[];
     can: { start: boolean };
-}
-
-const NONE: CountProgress = { all: 0, toCount: 0, counted: 0, notCounted: 0, withdrawn: 0 };
-
-/** `draws`: every one of the audit. */
-async function toSummaries(db: PrismaTx, ctx: RequestContext, counts: readonly StoredCount[], draws: readonly StoredDraw[]): Promise<CountSummary[]> {
-    const progress = await AuditInventoryCountRepository.progressOf(db, ctx, counts.map(({ id }) => id));
-    const called = await AuditInventoryReadRepository.namesOf(db, ctx, [...new Set(counts.flatMap(({ datasetId }) => datasetId ?? []))]);
-    const named = await peopleNamed(db, counts.flatMap(({ drawnByUserId, setAsideByUserId }) => [drawnByUserId, setAsideByUserId]));
-    return counts.map((count) => ({
-        id: count.id,
-        number: count.number,
-        label: count.label,
-        method: count.method as CountMethod,
-        list: count.datasetId === null ? null : {
-            datasetId: count.datasetId,
-            label: called.get(count.datasetId)?.label ?? '',
-            day: isoDay(count.listDay!),
-            currency: count.currency,
-            contentHash: count.datasetHash!,
-            deleted: called.get(count.datasetId)?.deleted ?? true,
-            fileKey: markOfDraw(draws.find(({ id }) => id === count.id)!).fileKey,
-        },
-        places: count.places,
-        countedOn: isoDay(count.countedOn),
-        countMoment: count.countMoment as CountMoment,
-        progress: progress.get(count.id) ?? NONE,
-        drawsFromList: drawsLike(count.id, draws).length,
-        setAside: count.setAsideAt && { at: count.setAsideAt.toISOString(), by: named(count.setAsideByUserId!), code: count.setAsideCode as SetAsideCode, note: count.setAsideNote },
-        drawnAt: count.createdAt.toISOString(),
-        drawnBy: named(count.drawnByUserId),
-        version: count.version,
-    }));
 }
 
 async function readAudit(db: PrismaTx, ctx: RequestContext, auditId: string) {
@@ -162,6 +112,8 @@ export interface CountLineView {
     /** Its first line in the client's file. */
     listLineNo: number | null;
     hitAt: string | null;
+    /** The next step's hit fell on it too: one line, and it stands for both steps. */
+    secondHitAt: string | null;
     runningTo: string | null;
     addedBy: Person | null;
     addedAt: string;
@@ -192,6 +144,7 @@ export interface DrawRecord {
     reading: FileReading | null;
     /** The unit of the sample: an item in a place, or an item. */
     byPlace: boolean;
+    /** By value 1 has one start for the whole list, and 2 a new one in each step. */
     methodVersion: number;
     /** By value only. */
     tolerable: string | null;
@@ -207,9 +160,9 @@ export interface DrawRecord {
     /** By value only. */
     rounds: DrawRound[];
     interval: string | null;
-    /** Null: everything was certain. */
+    /** The hit in the first step. Null: nothing was left to chance. */
     startAt: string | null;
-    /** At random only. */
+    /** What chance was made from. Null: nothing was left to it, or by value of version 1. */
     seed: string | null;
     redrawReason: string | null;
 }
@@ -299,6 +252,7 @@ async function toView(db: PrismaTx, ctx: RequestContext, count: StoredCount): Pr
             inList: line.inList as CountLineView['inList'],
             listLineNo: line.listLineNo,
             hitAt: text(line.hitAt),
+            secondHitAt: text(line.secondHitAt),
             runningTo: text(line.runningTo),
             addedBy: line.addedByUserId === null ? null : named(line.addedByUserId),
             addedAt: line.createdAt.toISOString(),
@@ -452,7 +406,7 @@ const HOUR = 3_600_000;
 /** A draw reads the whole list, so a workspace makes one at a time, and so many an hour. */
 async function takeTurn(db: PrismaTx, ctx: RequestContext): Promise<void> {
     if (!(await AuditInventoryReadRepository.takeDrawTurn(db, ctx))) {
-        throw new ConflictError('Another draw is being made in this workspace. Try again in a minute.', { reason: 'DRAW_BUSY' });
+        throw new ConflictError('Another draw or calculation is running in this workspace. Try again in a minute.', { reason: 'DRAW_BUSY' });
     }
     const drawn = await AuditInventoryCountRepository.drawnSince(db, ctx, new Date(Date.now() - HOUR), DRAWS_AN_HOUR);
     if (drawn.length >= DRAWS_AN_HOUR) {
@@ -469,8 +423,9 @@ function assertCanBeCounted(drawn: Drawn, places: readonly string[], interval: s
     if (interval !== null && toMillionths(drawn.value!) < toMillionths(interval)) {
         throw new ConflictError('The whole list is worth less than one step of the draw. Type how many lines to draw, or choose them by hand.', { reason: 'LIST_SMALLER_THAN_INTERVAL', interval, value: drawn.value });
     }
+    // Lines, because they are what somebody counts: one that two hits fell on is one.
     if (drawn.linesDrawn > COUNT_LINES_MAX) {
-        throw new ConflictError(`This would draw ${drawn.linesDrawn} lines, and a count holds up to ${COUNT_LINES_MAX}.`, { reason: 'SAMPLE_TOO_LARGE', lines: drawn.linesDrawn, max: COUNT_LINES_MAX });
+        throw new ConflictError(`This would draw about ${drawn.linesDrawn} lines, and a count holds up to ${COUNT_LINES_MAX}.`, { reason: 'SAMPLE_TOO_LARGE', lines: drawn.linesDrawn, max: COUNT_LINES_MAX });
     }
 }
 
@@ -478,16 +433,16 @@ const inOrder = (leftOut: readonly LeftOut[]) => [...leftOut].sort((a, b) => LEF
 
 /** Draw the lines. Reads the whole list, and holds nothing but the workspace's turn. */
 async function drawLines(db: PrismaTx, ctx: RequestContext, from: ListToDraw, draw: Draw): Promise<{ drawn: Drawn | DrawnByValue; seed: string | null }> {
+    const seed = randomBytes(16).toString('hex');
     if (draw.method === 'RANDOM') {
-        const seed = randomBytes(16).toString('hex');
         const drawn = await AuditInventoryReadRepository.drawAtRandom(db, ctx, from, draw.asked, seed);
         assertCanBeCounted(drawn, from.places, null);
         return { drawn, seed };
     }
     const interval = draw.asked === null ? intervalFromMisstatement(draw.tolerable, draw.certainty) : null;
-    const drawn = await AuditInventoryReadRepository.drawByValue(db, ctx, from, interval === null ? { asked: draw.asked! } : { interval }, BigInt(`0x${randomBytes(16).toString('hex')}`));
+    const drawn = await AuditInventoryReadRepository.drawByValue(db, ctx, from, interval === null ? { asked: draw.asked! } : { interval }, { seed });
     assertCanBeCounted(drawn, from.places, interval);
-    return { drawn, seed: null };
+    return { drawn, seed: drawn.startAt === null ? null : seed };
 }
 
 /** Draw a test count, or begin one without a list. The same request sent again answers with the first one. */
@@ -496,7 +451,7 @@ export async function startInventoryCount(ctx: RequestContext, input: StartInven
     await assertInEdition(ctx);
     const asked = cleaned(input);
     const { draw } = input;
-    const shared = { auditId: input.auditId, label: asked.label, places: asked.places, countedOn: new Date(input.countedOn), countMoment: input.countMoment, method: draw.method, methodVersion: DRAW_METHOD_VERSION, commandKey: input.commandKey };
+    const shared = { auditId: input.auditId, label: asked.label, places: asked.places, countedOn: new Date(input.countedOn), countMoment: input.countMoment, method: draw.method, methodVersion: DRAW_METHOD_VERSION[draw.method], commandKey: input.commandKey };
 
     if (draw.method === 'NO_LIST') {
         return runInTenantContext(ctx, async (db) => {
@@ -565,6 +520,7 @@ export async function startInventoryCount(ctx: RequestContext, input: StartInven
                 inList: 'YES',
                 listLineNo: line.line,
                 hitAt: line.hitAt,
+                secondHitAt: line.secondHitAt,
                 runningTo: line.runningTo,
             })),
         );

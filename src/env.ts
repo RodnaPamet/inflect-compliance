@@ -16,6 +16,7 @@ import { checkProductionPmSlack } from '@/lib/security/startup-pm-slack-check';
 import { checkProductionPmFiles } from '@/lib/security/startup-pm-files-check';
 import { checkProductionPmImports } from '@/lib/security/startup-pm-imports-check';
 import { checkProductionPmIntakeEmail } from '@/lib/security/startup-pm-intake-email-check';
+import { MAX_CONCURRENCY_CAP } from '@/lib/agentic/run-concurrency';
 import { AGENT_FLUE_MODEL_DEFAULT } from '@/lib/ai/model-defaults';
 import { checkWebBotAuthSeed, seedRefusalMessage } from '@/lib/web-bot-auth/seed';
 import { templatePasswordRefusal, templateSecretRefusal } from '@/lib/security/template-secrets';
@@ -273,10 +274,6 @@ export const env = createEnv({
         // ingest usecase normalises it. Absent ⇒ every receipt is flagged
         // verified:false (fail-safe: unverifiable, never auto-trusted).
         PIPELOCK_PUBLIC_KEY: z.string().optional(),
-        // Strict-mode hook (default OFF). When "1", the MCP guard seam may
-        // reject agent tool actions that arrive without a valid verified
-        // receipt. Off by default — balanced (detect+sign) is the norm.
-        PIPELOCK_STRICT_MODE: z.enum(["0", "1"]).default("0"),
 
         // Data Protection (Epic 8) — GAP-03 enforcement.
         //
@@ -426,6 +423,11 @@ export const env = createEnv({
         // picks the sign-in page's name and switches public sign-up off: what
         // a signed-in person may reach is the organization's edition.
         AUDIT_EDITION_HOSTS: z.string().optional(),
+        // The host names the main product is served on besides the one in
+        // APP_URL, comma-separated and exact (lib/http/own-hosts.ts); unset
+        // means the default there. A sign-in, a passkey and a page's editing
+        // connection then work on each of them, not only on APP_URL's.
+        APP_HOSTS: z.string().optional(),
         // The address an audit-edition workspace's own email is sent from
         // when the workspace has saved none. Unset falls back to SMTP_FROM.
         // It must be an address the mail provider has verified.
@@ -528,9 +530,9 @@ export const env = createEnv({
         AI_RISK_SUGGESTIONS_ENABLED: z.string().default('true'),
         AI_ASSISTANT_ENABLED: z.string().default('true'),
         // Who has the assistant through a module (Islestone module 6.4d). '1'
-        // opens it in a workspace that holds the PM module and not the
-        // compliance product, and to everyone whose role in the module may
-        // write; anything else, and it is for whom it was: Editors and above
+        // opens it in a workspace that holds PM, CRM or ERP and not the
+        // compliance product, and to everyone who may write in the module;
+        // anything else, and it is for whom it was: Editors and above
         // of a workspace that has the compliance product. More people share
         // the same AI_RISK_DAILY_QUOTA.
         AI_ASSISTANT_MODULE_ACCESS: z.enum(['0', '1']).optional(),
@@ -680,6 +682,12 @@ export const env = createEnv({
         // human in the loop, so it is a third, separate key: only '1'/'true'
         // turns it on, and without it threshold B raises the finding only.
         AGENT_BEHAVIOUR_DETECTOR_LATCH: z.string().optional(),
+        // How many agent runs may be at work at once in a workspace whose
+        // administrator set no number of their own (launch gate H7). Unset: 2
+        // (`DEFAULT_CONCURRENT_RUNS`, src/lib/agentic/run-concurrency.ts). A
+        // workspace's own number wins, also a higher one. No 0: a workspace is
+        // stopped by its own setting or a kill switch, never by a default.
+        AGENT_DEFAULT_CONCURRENT_RUNS: emptyToUndefined(z.coerce.number().int().min(1).max(MAX_CONCURRENCY_CAP).optional()),
         // RUNS STARTED BY A PERSON IN A BROWSER (#3868 step 2) — opt-in.
         //
         // Every Flue run today is started by a job, a credential or an
@@ -1270,7 +1278,6 @@ export const env = createEnv({
         DERIVED_SUBKEY_KEY: process.env.DERIVED_SUBKEY_KEY,
 
         PIPELOCK_PUBLIC_KEY: process.env.PIPELOCK_PUBLIC_KEY,
-        PIPELOCK_STRICT_MODE: process.env.PIPELOCK_STRICT_MODE,
 
         DATA_ENCRYPTION_KEY: process.env.DATA_ENCRYPTION_KEY,
         DATA_ENCRYPTION_KEY_PREVIOUS: process.env.DATA_ENCRYPTION_KEY_PREVIOUS,
@@ -1285,6 +1292,7 @@ export const env = createEnv({
         SMTP_PASS: process.env.SMTP_PASS,
         SMTP_FROM: process.env.SMTP_FROM,
         AUDIT_EDITION_HOSTS: process.env.AUDIT_EDITION_HOSTS,
+        APP_HOSTS: process.env.APP_HOSTS,
         AUDIT_EDITION_SMTP_FROM: process.env.AUDIT_EDITION_SMTP_FROM,
 
         STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
@@ -1334,6 +1342,7 @@ export const env = createEnv({
         AGENT_BEHAVIOUR_DETECTOR: process.env.AGENT_BEHAVIOUR_DETECTOR,
         AGENT_BEHAVIOUR_DETECTOR_TENANTS: process.env.AGENT_BEHAVIOUR_DETECTOR_TENANTS,
         AGENT_BEHAVIOUR_DETECTOR_LATCH: process.env.AGENT_BEHAVIOUR_DETECTOR_LATCH,
+        AGENT_DEFAULT_CONCURRENT_RUNS: process.env.AGENT_DEFAULT_CONCURRENT_RUNS,
         AGENT_INTERACTIVE_RUNS: process.env.AGENT_INTERACTIVE_RUNS,
         AGENT_PROFILES: process.env.AGENT_PROFILES,
         AGENT_PROFILES_TENANTS: process.env.AGENT_PROFILES_TENANTS,

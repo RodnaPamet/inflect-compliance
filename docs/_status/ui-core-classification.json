@@ -147,7 +147,7 @@
  "src/components/layout/org-workspace-switcher.tsx": {
   "classification": "MIXED",
   "derivation": "audited",
-  "reason": "Generic in shape — a popover of two membership sections plus a footer link, tokens-only styling, no storage key, no GRC vocabulary (the \"control\" hit at line 4 is the UI-widget sense). This file imports no next-intl at all, so every one of its strings is untranslated; it is the worst copy offender in the slice alongside its tenant twin, and the two share the identical strings so they are one fix. Eight strings in all: the popover `aria-label` at :89, both section headings (:96, :140), both empty states (:100, :144), the `org · ` connective at :122, the footer link at :181 and the trigger `aria-label` at :190. Two notes on the mechanical axes. `useOrgContext` comes from `@/lib/org-context-provider` (:41), a domain `src/lib` module, so `domain-import` fires here as well as the copy finding. And `text-[var(--brand-default)]` at :128 does trip the `brand-as-text` regex but is NOT a finding — it rides an `aria-hidden` lucide `<Check>` whose stroke resolves through `currentColor`, the non-text paint the rule permits, exactly as at the tenant twin's :214."
+  "reason": "The organization pill and its popover. Every string goes through next-intl and the rows come from tenant-switcher.tsx, so what binds it here is the org context it reads its own label from (`useOrgContext`)."
  },
  "src/components/layout/session-expired-notice.tsx": {
   "classification": "MIXED",
@@ -162,7 +162,7 @@
  "src/components/layout/tenant-switcher.tsx": {
   "classification": "MIXED",
   "derivation": "audited",
-  "reason": "Generic in shape (popover over JWT memberships, tokens-only styling, no storage key, no GRC vocabulary) but imports no next-intl, so every visible string is hardcoded English — the same five strings as org-workspace-switcher, which is why the pair should be fixed together. NON-FINDING: `text-[var(--brand-default)]` at line 214 is on an `aria-hidden` lucide `<Check>` icon — a non-text fill, permitted under rule 4 on reading — though the mechanical `BRAND_AS_TEXT` regex DOES match that class, so this is an audited override and not a clean grep: the class is the icon's `currentColor` fill and the icon is `aria-hidden`, so nothing textual is painted at 4.03:1. The five are `Organizations` (line 148), the `org · ` role prefix (166), `Workspaces` (176), `No workspaces in this session.` (186) and `Manage workspaces` (233); the popover `aria-label` at line 139 is byte-identical in the org file too, and the trigger label at 242 differs from its twin there only in the noun. The one `@/lib` import, `@/lib/tenant-context-provider` (52), is the app/infra seam this audit does not count as a domain module."
+  "reason": "The workspace pill, and the list of organizations and workspaces that it, the organization pill and the phone's account menu share. Every string goes through next-intl. What binds it is the tenant context the pill reads its label from (`useTenantContext`), the role names from `@/lib/edition/roles`, and this product's own routes."
  },
  "src/components/layout/use-calendar-badge.ts": {
   "classification": "COUPLED",

@@ -6,6 +6,9 @@
  * for every other workspace the session still owes a code to, as the edge has it
  * wait. The challenge and enrolment stay reachable, and each refusal is paired
  * with the same call admitted once the code is given.
+ *
+ * The last block is the address: an Infleqt Audit one sends an ordinary
+ * workspace's pages to the main product, asked before the code is.
  */
 const sessionMock = jest.fn();
 jest.mock('@/lib/auth', () => ({
@@ -43,6 +46,9 @@ const db = {
     passes: [] as string[],
     /** The person's memberships the capped claim does not name. */
     pastTheClaim: [] as Array<{ tenantId: string; role: string; tenant: { slug: string } }>,
+    /** The person's workspaces with their editions, as the audit address reads them. */
+    destinations: [] as Array<{ role: string; tenant: { id: string; slug: string; name: string; organization: { productEdition: string } | null } }>,
+    orgEdition: null as string | null,
 };
 jest.mock('@/lib/prisma', () => {
     const prisma = {
@@ -56,12 +62,16 @@ jest.mock('@/lib/prisma', () => {
         },
         userMfaEnrollment: { findMany: jest.fn(async () => []) },
         userPasskey: { findMany: jest.fn(async () => []) },
-        tenantMembership: { findMany: jest.fn(async () => db.pastTheClaim) },
+        tenantMembership: {
+            findMany: jest.fn(async ({ where, include }: { where?: { status?: string }; include?: object } = {}) =>
+                include ? (where?.status === 'ACTIVE' ? db.destinations : []) : db.pastTheClaim,
+            ),
+        },
         userSession: {
             findUnique: jest.fn(async () => ({ userId: 'user-1', mfaPassedTenantIds: db.passes })),
         },
-        organization: { findUnique: jest.fn(async () => ({ id: 'org-o', slug: 'omega', name: 'Omega' })) },
-        orgMembership: { findUnique: jest.fn(async () => ({ role: 'ORG_ADMIN' })) },
+        organization: { findUnique: jest.fn(async () => ({ id: 'org-o', slug: 'omega', name: 'Omega', productEdition: db.orgEdition ?? 'COMPLIANCE' })) },
+        orgMembership: { findUnique: jest.fn(async () => ({ role: 'ORG_ADMIN' })), findMany: jest.fn(async () => []) },
         tenantIdentityProvider: { findMany: jest.fn(async () => []) },
     };
     return { __esModule: true, default: prisma, prisma };
@@ -79,8 +89,9 @@ jest.mock('next/navigation', () => ({
     },
 }));
 let stampedPath: string | null = null;
+let host = 'app.example.com';
 jest.mock('next/headers', () => ({
-    headers: async () => new Headers(stampedPath ? { 'x-inflect-pathname': stampedPath } : {}),
+    headers: async () => new Headers({ host, ...(stampedPath ? { 'x-inflect-pathname': stampedPath } : {}) }),
 }));
 jest.mock('next/cache', () => ({ unstable_noStore: () => undefined }));
 const authMock = jest.fn();
@@ -168,6 +179,9 @@ beforeEach(() => {
     db.policies = {};
     db.passes = [];
     db.pastTheClaim = [];
+    db.destinations = [];
+    db.orgEdition = null;
+    host = 'app.example.com';
 });
 
 describe('the primary workspace still wants its code', () => {
@@ -262,6 +276,52 @@ describe('a session that owes no code', () => {
         await expect(getLegacyCtx(api('/api/controls'))).resolves.toBeTruthy();
         await expect(getOrgCtx({ orgSlug: 'omega' }, api('/api/org/omega/tenants'))).resolves.toBeTruthy();
         await expect(tenantPage('beta', '/t/beta/dashboard')).resolves.toBeTruthy();
+        await expect(orgPage()).resolves.toBeTruthy();
+    });
+});
+
+describe('an Infleqt Audit address', () => {
+    const saved = process.env.APP_URL;
+    const ordinary = { role: 'EDITOR', tenant: { id: 'tenant-a', slug: 'alpha', name: 'Alpha', organization: null } };
+    const client = { role: 'EDITOR', tenant: { id: 'tenant-b', slug: 'beta', name: 'Beta', organization: { productEdition: 'AUDIT' } } };
+    beforeEach(() => {
+        process.env.APP_URL = 'https://app.example.com/';
+        host = 'audit.infleqt.io';
+        db.destinations = [ordinary, client];
+        signedIn({});
+    });
+    afterEach(() => {
+        if (saved === undefined) delete process.env.APP_URL;
+        else process.env.APP_URL = saved;
+    });
+
+    it("opens a member's ordinary workspace in the main product, at the same page", async () => {
+        await expect(tenantPage('alpha', '/t/alpha/risks/r1')).rejects.toThrow(/^NEXT_REDIRECT https:\/\/app\.example\.com\/t\/alpha\/risks\/r1$/);
+        await expect(tenantPage('beta', '/t/beta/dashboard')).resolves.toBeTruthy();
+        host = 'app.example.com';
+        await expect(tenantPage('alpha', '/t/alpha/risks/r1')).resolves.toBeTruthy();
+    });
+
+    it('says nothing about a workspace the person is not in', async () => {
+        await expect(tenantPage('far', '/t/far/dashboard')).resolves.toBeTruthy();
+    });
+
+    it('keeps the code of the first workspace here for somebody who also has a client', async () => {
+        signedIn({ primary: true });
+        await expect(tenantPage('alpha', '/t/alpha/auth/mfa')).resolves.toBeTruthy();
+        await expect(tenantPage('alpha', '/t/alpha/security/mfa')).resolves.toBeTruthy();
+    });
+
+    it('sends somebody with ordinary workspaces only on before the code is asked', async () => {
+        signedIn({ primary: true });
+        db.destinations = [ordinary];
+        await expect(tenantPage('alpha', '/t/alpha/auth/mfa')).rejects.toThrow(/^NEXT_REDIRECT https:\/\/app\.example\.com\/$/);
+    });
+
+    it('opens an ordinary organization in the main product, and an audit firm here', async () => {
+        stampedPath = '/org/omega/tenants';
+        await expect(orgPage()).rejects.toThrow('NEXT_REDIRECT https://app.example.com/org/omega/tenants');
+        db.orgEdition = 'AUDIT';
         await expect(orgPage()).resolves.toBeTruthy();
     });
 });

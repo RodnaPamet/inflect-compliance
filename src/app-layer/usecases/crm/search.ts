@@ -1,6 +1,6 @@
 /**
- * CRM search (Inflect Business P03.2): one query over the accounts, people and
- * leads the caller may see.
+ * CRM search (Inflect Business P03.2): one query over the accounts, people,
+ * leads and deals the caller may see.
  *
  * - Names are searched by their name key (Latin accents folded, Cyrillic kept
  *   as its own letters), so `Петров` finds `ПЕТРОВ` and `Muller` finds
@@ -10,9 +10,10 @@
  * - A company number is matched exactly, after the same normalisation as an
  *   identifier, on an account's identifiers and on a lead.
  * - Every type is read with the caller's own scope: a private account or
- *   person is its owner's alone, and a lead is its owner's or a sales
- *   manager's. A record the caller cannot see is never a hit, and never
- *   counted.
+ *   person is its owner's alone, a deal is seen as its account is, and a lead
+ *   is its owner's or a sales manager's. A record the caller cannot see is
+ *   never a hit, and never counted.
+ * - A deal is found by its own title. Its account's name finds the account.
  * - A hit names the record, never its contact detail.
  *
  * Each type is read one past its cap, so `truncated` is a fact the caller
@@ -21,9 +22,9 @@
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext } from '@/lib/db-context';
-import type { ModuleSearchAnswer, ModuleSearchHit } from '@/lib/search/module-search';
 import { emailForLookup, nameKey, phoneForLookup } from '@/lib/crm/normalize';
-import { assertCrm, visibleLeadWhere, visiblePersonWhere, visibleRecordWhere } from './policy';
+import { assertCrm, visibleDealWhere, visibleLeadWhere, visiblePersonWhere, visibleRecordWhere } from './policy';
+import type { ModuleSearchAnswer, ModuleSearchHit } from '@/lib/search/module-search';
 import { crmEmailHash, crmPhoneHash } from './records';
 
 /** Hits per type by default, and at most. */
@@ -38,11 +39,11 @@ export type CrmSearchBasis = 'NAME' | 'EMAIL' | 'PHONE' | 'COMPANY_NUMBER';
 
 export interface CrmSearchHit {
     id: string;
-    /** The account's or person's name; a lead's person, else its company. */
+    /** The account's or person's name, a deal's title; a lead's person, else its company, else empty. */
     title: string;
-    /** A lead's company, when its title is the person. */
+    /** A lead's company, when its title is the person; a deal's account. */
     subtitle: string | null;
-    /** An account's or a lead's status; null for a person. */
+    /** An account's or a lead's status, or the kind of a deal's stage; null for a person. */
     status: string | null;
     /** Every way the query matched this record. */
     basis: CrmSearchBasis[];
@@ -53,8 +54,9 @@ export interface CrmSearchResult {
     accounts: CrmSearchHit[];
     people: CrmSearchHit[];
     leads: CrmSearchHit[];
+    deals: CrmSearchHit[];
     /** A type with more hits than were returned. */
-    truncated: { accounts: boolean; people: boolean; leads: boolean };
+    truncated: { accounts: boolean; people: boolean; leads: boolean; deals: boolean };
 }
 
 /** A company number as typed, upper case and separators removed, or null. */
@@ -75,7 +77,7 @@ function cap(perType: number | undefined): number {
 }
 
 function emptyResult(query: string): CrmSearchResult {
-    return { query, accounts: [], people: [], leads: [], truncated: { accounts: false, people: false, leads: false } };
+    return { query, accounts: [], people: [], leads: [], deals: [], truncated: { accounts: false, people: false, leads: false, deals: false } };
 }
 
 /** Search the CRM records the caller may see. */
@@ -170,6 +172,16 @@ export async function searchCrm(
                       },
                   });
 
+        // Deals: by title, at the accounts the caller may see.
+        const deals = !byName
+            ? []
+            : await db.crmDeal.findMany({
+                  where: { tenantId: ctx.tenantId, AND: [visibleDealWhere(ctx), { titleKey: { contains: byName } }] },
+                  orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+                  take: take + 1,
+                  select: { id: true, title: true, account: { select: { name: true } }, stage: { select: { kind: true } } },
+              });
+
         const nameHit = (k: string | null | undefined) => (byName && k ? k.includes(byName) : false);
         return {
             query,
@@ -206,29 +218,44 @@ export async function searchCrm(
                     ...(l.companyNumber && numbers.includes(l.companyNumber) ? (['COMPANY_NUMBER'] as const) : []),
                 ],
             })),
-            truncated: { accounts: accounts.length > take, people: people.length > take, leads: leads.length > take },
+            deals: deals.slice(0, take).map((d) => ({
+                id: d.id,
+                title: d.title,
+                subtitle: d.account.name,
+                status: d.stage.kind,
+                basis: ['NAME' as const],
+            })),
+            truncated: {
+                accounts: accounts.length > take,
+                people: people.length > take,
+                leads: leads.length > take,
+                deals: deals.length > take,
+            },
         };
     });
 }
 
-/** What the command palette shows of each kind: a few, since CRM's own search page has the rest. */
-const PALETTE_PER_TYPE = 5;
+/** Hits per type in the command palette. */
+export const CRM_QUICK_SEARCH_PER_TYPE = 5;
 
 /**
- * The same search for the command palette, as every module answers it
- * (`ModuleSearchAnswer`): accounts, then people, then leads, each with the
- * address of its page. CRM's own search page says how each one matched.
+ * The same search as the command palette reads it: one ranked list, accounts
+ * first, each hit a link to its record. `moreHref` is set only when a type had
+ * more hits than it shows, and opens the CRM search page with the same words.
  */
-export async function searchCrmForPalette(ctx: RequestContext, rawQuery: string): Promise<ModuleSearchAnswer> {
-    const found = await searchCrm(ctx, rawQuery, { perType: PALETTE_PER_TYPE });
-    const hitsOf = (type: string, hits: readonly CrmSearchHit[], hrefOf: (id: string) => string): ModuleSearchHit[] =>
-        hits.map(({ id, title, subtitle }) => ({ type, id, title, subtitle, href: hrefOf(id), matchedIn: 'title', snippet: null }));
+export async function quickSearchCrm(ctx: RequestContext, rawQuery: string): Promise<ModuleSearchAnswer> {
+    const found = await searchCrm(ctx, rawQuery, { perType: CRM_QUICK_SEARCH_PER_TYPE });
+    const base = `/t/${encodeURIComponent(ctx.tenantSlug ?? '')}/crm`;
+    const hitsOf = (type: string, hits: CrmSearchHit[], hrefOf: (id: string) => string): ModuleSearchHit[] =>
+        hits.map((h) => ({ type, id: h.id, title: h.title, subtitle: h.subtitle, href: `${base}/${hrefOf(encodeURIComponent(h.id))}`, matchedIn: h.basis[0] ?? 'NAME', snippet: null }));
+    const cut = Object.values(found.truncated).some(Boolean);
     return {
         hits: [
-            ...hitsOf('account', found.accounts, (id) => `/t/${ctx.tenantSlug}/crm/accounts/${id}`),
-            ...hitsOf('person', found.people, (id) => `/t/${ctx.tenantSlug}/crm/people/${id}`),
-            ...hitsOf('lead', found.leads, (id) => `/t/${ctx.tenantSlug}/crm/leads/${id}`),
+            ...hitsOf('account', found.accounts, (id) => `accounts/${id}`),
+            ...hitsOf('person', found.people, (id) => `people/${id}`),
+            ...hitsOf('lead', found.leads, (id) => `leads/${id}`),
+            ...hitsOf('deal', found.deals, (id) => `deals?deal=${id}`),
         ],
-        meta: {},
+        meta: cut ? { moreHref: `${base}/search?q=${encodeURIComponent(found.query)}` } : {},
     };
 }

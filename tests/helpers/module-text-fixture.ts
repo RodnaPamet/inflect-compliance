@@ -1,6 +1,6 @@
 /**
- * The project module's texts as if a model had passed them (Islestone module
- * 6.6b), in a directory of the test's own that stands in for the module's
+ * The modules' texts as if a model had passed them (Islestone module 6.6b), in
+ * one directory of the test's own that stands in for each module's
  * (`MODEL_TEXT_DIRECTORIES`, `src/lib/modules/model-texts.ts`).
  *
  * The committed sets are copied, and a record carries the answers written by hand
@@ -13,7 +13,8 @@ import * as path from 'node:path';
 
 import { EVALUATION_RECORD_FILE } from '@/lib/agentic/flue/skills/mount-gate';
 import { toolRunnerModelFor } from '@/lib/agentic/tool-runner/client';
-import { MODEL_TEXT_DIRECTORIES, MODEL_TEXT_SET_FILE } from '@/lib/modules/model-texts';
+import type { GrantedModuleId } from '@/lib/modules/gate';
+import { MODEL_TEXT_DIRECTORIES, modelTextDirectory, MODEL_TEXT_SET_FILE } from '@/lib/modules/model-texts';
 
 import fixture from '../fixtures/module-text-evaluation-answers.json';
 
@@ -22,17 +23,17 @@ export const TEXT_ANSWERS = fixture.answers as Readonly<Record<string, Readonly<
 /** A record's answers for one text: the right ones, or the likely wrong ones. */
 export const textAnswers = (name: string, side: 'right' | 'wrong' = 'right') => Object.entries(TEXT_ANSWERS[name]!).map(([caseId, a]) => ({ caseId, answer: a[side] }));
 
-const directories = MODEL_TEXT_DIRECTORIES as { PM: string };
+const directories = MODEL_TEXT_DIRECTORIES as Partial<Record<GrantedModuleId, string>>;
 
-/** Stand a copy of the module's sets, with no record, in for the module's directory, until `restore`. */
+/** Stand a copy of every set, with no record, in for the modules' directories, until `restore`. */
 export function moduleTextDirectory() {
-    const shipped = directories.PM;
+    const shipped = { ...directories };
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'module-texts-'));
     for (const name of Object.keys(TEXT_ANSWERS)) {
         fs.mkdirSync(path.join(dir, name));
-        fs.copyFileSync(path.join(shipped, name, MODEL_TEXT_SET_FILE), path.join(dir, name, MODEL_TEXT_SET_FILE));
+        fs.copyFileSync(path.join(modelTextDirectory(name)!, MODEL_TEXT_SET_FILE), path.join(dir, name, MODEL_TEXT_SET_FILE));
     }
-    directories.PM = dir;
+    for (const owner of Object.keys(shipped) as GrantedModuleId[]) directories[owner] = dir;
     return {
         dir,
         /** The committed set with these answers for its record. */
@@ -42,7 +43,7 @@ export function moduleTextDirectory() {
             fs.writeFileSync(path.join(dir, name, EVALUATION_RECORD_FILE), JSON.stringify(made));
         },
         restore(): void {
-            directories.PM = shipped;
+            Object.assign(directories, shipped);
             fs.rmSync(dir, { recursive: true, force: true });
         },
     };

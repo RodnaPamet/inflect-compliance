@@ -7,7 +7,8 @@
  * evidence-request pages, in a client workspace of the seeded audit firm) and
  * `mobile-client-data.spec.ts` (the client data imported there), and
  * `mobile-inventory.spec.ts` (the inventory register over it),
- * `mobile-stock-count.spec.ts` (a test count of that list).
+ * `mobile-stock-count.spec.ts` (a test count of that list) and
+ * `mobile-valuation.spec.ts` (its valuation).
  * Every metric is defined ONCE, in `scripts/mobile-audit/measure.ts`, which
  * the whole-product audit uses too.
  *
@@ -122,8 +123,15 @@ export const INVENTORY_ROUTES: readonly FixedRoute[] = [
 export const COUNT_ROUTES: readonly FixedRoute[] = [
     { route: `${T}/audits/inventory/counts`, covers: 'the counts as cards, the audit picker' },
     { route: `${T}/audits/inventory/counts/new`, covers: 'the form of a draw with its estimate' },
-    { route: `${T}/audits/inventory/counts/[countId]`, covers: 'the tabs, the lines as cards, how it was drawn: hashes and the steps to repeat it' },
+    { route: `${T}/audits/inventory/counts/[countId]`, covers: 'the tabs, the lines as cards, the results with their conclusion, how it was drawn: hashes and the steps to repeat it' },
     { route: `${T}/audits/inventory/counts/[countId]/enter`, covers: 'the cards with their number fields, a long item name' },
+];
+
+/** The valuation (Infleqt Audit 7c), over the workspace `mobile-valuation.spec.ts` opens. */
+export const VALUATION_ROUTES: readonly FixedRoute[] = [
+    { route: `${T}/audits/inventory/valuation`, covers: 'the valuations as cards, the audit picker' },
+    { route: `${T}/audits/inventory/valuation/new`, covers: 'the form: the files, the percents, the days' },
+    { route: `${T}/audits/inventory/valuation/[runId]`, covers: 'the figures, the reasons, the items as cards: a long item name, the conclusion' },
 ];
 
 /** The key a route or open state is reported under: `pattern` or `pattern#state`. */
@@ -227,6 +235,12 @@ export const CLIENT_DATA_BASELINE: Baseline = {
 
 /** Routes in `COUNT_ROUTES` failing each metric. */
 export const COUNT_BASELINE: Baseline = {
+    '390-dark-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
+    '360-light-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
+};
+
+/** Routes in `VALUATION_ROUTES` failing each metric. */
+export const VALUATION_BASELINE: Baseline = {
     '390-dark-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
     '360-light-bg': { clipped: 0, inputUnder16: 0, overlayCoversControl: 0, overlayCoversText: 0, tabsNoCue: 0, tapUnder24: 0, englishLeaks: 0 },
 };

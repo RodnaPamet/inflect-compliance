@@ -487,10 +487,14 @@ erasure. After it, the id resolves to nobody.
 
 **A test count names people** (`AuditInventoryCountPlace`, Infleqt Audit 7b): who
 counted at a place and who stood by for the client, as the auditor typed it. Those
-two texts are encrypted and are not searched, and a warehouse, an item or a note can
-name a person too. The erasure finds none of them and changes nothing: like the
+two texts are encrypted and are not searched, and a warehouse, an item, a note, a
+decision about a difference or the conclusion can name a person too. The erasure finds none of them and changes nothing: like the
 rest, the record is what the auditor concluded from. Each workspace looks for the
 person in its own counts and decides about them.
+
+**A calculation over a stock list** (`AuditInventoryRun`, Infleqt Audit 7c) asks for no
+person. An item it lists, the note of a decision, a conclusion and the reason it was set
+aside can name one. The erasure neither finds nor changes them, for the same reason.
 
 ## Employment records kept by law
 

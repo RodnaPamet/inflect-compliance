@@ -736,8 +736,9 @@ describe('a deal moved while CRM is held, then CRM switched off (P04.H)', () => 
 });
 
 describe('CRM’s background work follows the grant, and nothing of CRM is in the legacy search', () => {
-    it('every registered crm- job is one CRM declares, and CRM answers the command palette on a route of its own', () => {
-        expect(CRM_MANIFEST.search).toEqual(['crm.search.palette']);
+    it('every registered crm- job is one CRM declares, and the palette asks CRM on CRM’s own route', () => {
+        expect(CRM_MANIFEST.search).toEqual(['crm.search.quick']);
+        expect(CRM_MANIFEST.apis).toContain('crm/search/quick');
         const registered = executorRegistry.listRegistered();
         expect(registered.length).toBeGreaterThan(0);
         expect(registered.filter((name) => /^crm-/.test(name)).sort()).toEqual([...CRM_MANIFEST.jobs].sort());

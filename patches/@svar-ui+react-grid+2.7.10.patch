@@ -1,0 +1,37 @@
+diff --git a/node_modules/@svar-ui/react-grid/dist/index.es.js b/node_modules/@svar-ui/react-grid/dist/index.es.js
+index 7484196..3287fc9 100644
+--- a/node_modules/@svar-ui/react-grid/dist/index.es.js
++++ b/node_modules/@svar-ui/react-grid/dist/index.es.js
+@@ -1525,7 +1525,7 @@ function Ro(t) {
+   }, [g, we, l]);
+   const ge = C(() => g ? E || [] : (E || []).slice(we.start, we.end), [g, E, we]), Ae = C(() => (i || []).filter(
+     (o) => (ge || []).some((h) => h.id === o)
+-  ), [v, ge]), lt = C(() => we.start, [we.start]), nn = K((o) => {
++  ), [v, ge]), isTree = C(() => ce || (E || []).some((o) => o.open !== void 0), [ce, E]), lt = C(() => we.start, [we.start]), nn = K((o) => {
+     const h = o.target.scrollTop, S = o.target.scrollLeft, T = l.getState();
+     (h !== T.scrollTop || S !== T.scrollLeft) && l.exec("scroll-to", { top: h, left: S });
+   }, [l]), on = K((o) => {
+@@ -1782,9 +1782,9 @@ function Ro(t) {
+             ref: O,
+             className: "wx-4VuBwK2D wx-table-box",
+             style: un,
+-            role: ce ? "treegrid" : "grid",
++            role: isTree ? "treegrid" : "grid",
+             "aria-colcount": Y.data.length,
+-            "aria-rowcount": ge.length,
++            "aria-rowcount": g ? g.rowCount : (E || []).length,
+             "aria-multiselectable": ce && p ? !0 : void 0,
+             children: /* @__PURE__ */ oe(
+               "div",
+@@ -1839,9 +1839,9 @@ function Ro(t) {
+                                   draggable: j(o) ? !0 : void 0,
+                                   style: V,
+                                   role: "row",
+-                                  "aria-rowindex": h,
++                                  "aria-rowindex": we.start + h + 1,
+                                   "aria-expanded": o.open,
+-                                  "aria-level": ce ? o.$level + 1 : void 0,
++                                  "aria-level": ce ? o.$level + 1 : isTree ? o.$level : void 0,
+                                   "aria-selected": ce ? S : void 0,
+                                   tabIndex: -1,
+                                   children: [

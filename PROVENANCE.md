@@ -26,17 +26,17 @@ Installed for the module and pinned exactly. Each licence is the one in the inst
 
 | Package | Version | Licence | Where it is used |
 |---|---|---|---|
-| `@svar-ui/react-gantt`, with the `@svar-ui` packages it brings | 2.8.5 | MIT, Copyright (c) 2025 XB Software Sp. z o.o | The timeline and the roadmap, through `src/components/pm/work-items/timeline/svar-adapter.tsx` alone. The free core only: never the paid edition, never a version before 2.4.3 (GPL-3.0 until then), never the vendor's hosted fonts (`tests/guards/pm-svar-core-only.test.ts`). `patches/` changes five lines of its grid for screen readers. |
-| `@atlaskit/pragmatic-drag-and-drop`, `-hitbox`, `-auto-scroll` | 4.0.0, 3.0.0, 3.2.1 | Apache-2.0, Copyright 2022 Atlassian Pty Ltd | Dragging on the board and in the checklist editor |
+| `@svar-ui/react-gantt`, with the `@svar-ui` packages it brings | 2.8.6 | MIT, Copyright (c) 2025 XB Software Sp. z o.o | The timeline and the roadmap, through `src/components/pm/work-items/timeline/svar-adapter.tsx` alone. The free core only: never the paid edition, never a version before 2.4.3 (GPL-3.0 until then), never the vendor's hosted fonts (`tests/guards/pm-svar-core-only.test.ts`). `patches/` changes five lines of its grid for screen readers. |
+| `@atlaskit/pragmatic-drag-and-drop`, `-hitbox`, `-auto-scroll` | 4.0.2, 3.0.1, 3.2.3 | Apache-2.0, Copyright 2022 Atlassian Pty Ltd | Dragging on the board and in the checklist editor |
 | `yjs`, `y-protocols` | 13.6.33, 1.0.7 | MIT, Copyright (c) 2023 and 2019 Kevin Jahns | The documents of pages and canvases |
-| `@hocuspocus/server`, `@hocuspocus/provider` | 4.9.0 | MIT, Copyright (c) 2023 Tiptap GmbH | The collaboration server and its client |
-| `@tiptap/y-tiptap` and the extensions `collaboration`, `collaboration-caret`, `details`, `table`, `table-of-contents` | 3.3.1; 3.35.1 | MIT, Tiptap GmbH; `y-tiptap` also Kevin Jahns | The page editor. The paid `@tiptap-pro` packages are not used. |
-| `@uppy/core`, `@uppy/tus`, with `tus-js-client` and `combine-errors` | 6.3.2, 6.0.1 | MIT, Copyright (c) 2018 Transloadit; `combine-errors` declares no licence and ships the MIT text ([NOTICE](NOTICE)) | Uploading a file, loaded when a person chooses one |
-| `@tus/server`, `@tus/file-store` | 2.4.7, 2.1.2 | MIT, Copyright (c) 2015 tus | Receiving an upload in pieces (`src/lib/pm/files/tus.ts`) |
-| `file-type` | 22.3.0 | MIT, Sindre Sorhus | A file's type, read from its bytes (`src/lib/pm/files/detect.ts`) |
-| `sharp` | 0.35.5 | Apache-2.0; its libvips binaries LGPL-3.0-or-later, a separate library loaded unmodified | Thumbnails and pictures in a PDF. It was in the tree before, through `next`. |
+| `@hocuspocus/server`, `@hocuspocus/provider` | 4.11.0 | MIT, Copyright (c) 2023 Tiptap GmbH | The collaboration server and its client |
+| `@tiptap/y-tiptap` and the extensions `collaboration`, `collaboration-caret`, `details`, `table`, `table-of-contents` | 3.3.3; 3.35.3 | MIT, Tiptap GmbH; `y-tiptap` also Kevin Jahns | The page editor. The paid `@tiptap-pro` packages are not used. |
+| `@uppy/core`, `@uppy/tus`, with `tus-js-client` and `combine-errors` | 6.5.0, 6.0.3 | MIT, Copyright (c) 2018 Transloadit; `combine-errors` declares no licence and ships the MIT text ([NOTICE](NOTICE)) | Uploading a file, loaded when a person chooses one |
+| `@tus/server`, `@tus/file-store` | 2.4.11, 2.1.4 | MIT, Copyright (c) 2015 tus | Receiving an upload in pieces (`src/lib/pm/files/tus.ts`) |
+| `file-type` | 22.4.0 | MIT, Sindre Sorhus | A file's type, read from its bytes (`src/lib/pm/files/detect.ts`) |
+| `sharp` | 0.35.6 | Apache-2.0; its libvips binaries LGPL-3.0-or-later, a separate library loaded unmodified | Thumbnails and pictures in a PDF. It was in the tree before, through `next`. |
 | `pdfjs-dist` | 6.5.438 | Apache-2.0 ([NOTICE](NOTICE)) | The preview of a PDF |
-| `write-excel-file`, with `fflate` | 4.1.1 | MIT | Exporting time as a workbook (`src/lib/pm/time/export-xlsx.ts`) |
+| `write-excel-file`, with `fflate`, `archiver-node` and what they bring | 4.1.23 | MIT; under `archiver-node` also Apache-2.0, BSD-3-Clause and BlueOak-1.0.0 | Exporting time as a workbook (`src/lib/pm/time/export-xlsx.ts`) |
 
 Already in this product and used by the module too: `tldraw` (below), `@dagrejs/dagre` (MIT; "Tidy up" on a canvas and the drawing of a rule; `elkjs` is not used by the module, decision 381), `@xyflow/react` (MIT; the drawing of a rule, its attribution shown), `pdfkit` (MIT), `diff` (BSD-3-Clause), `@visx/*` (MIT) and `jose` (MIT).
 

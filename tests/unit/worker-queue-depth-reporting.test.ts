@@ -301,7 +301,7 @@ describe('the BullMQ worker registers the queue-depth gauge', () => {
 });
 
 describe('a job whose turn has not come', () => {
-    const job = () => ({ id: 'j', name: 'stored-upload-finish', data: { tenantId: 't', uploadId: 'u' }, attemptsMade: 0, moveToDelayed: jest.fn(async () => undefined) });
+    const job = () => ({ id: 'j', name: 'stored-upload-finish', data: { tenantId: 't', uploadId: 'u' }, attemptsMade: 0, moveToDelayed: jest.fn(async () => undefined), updateData: jest.fn(async () => undefined) });
 
     it('goes back to the queue for as long as it says, with the token of this run, and is no failure', async () => {
         await bootWorker();
@@ -315,6 +315,16 @@ describe('a job whose turn has not come', () => {
         const [[at]] = waiting.moveToDelayed.mock.calls as unknown as [[number]];
         expect(at - before).toBeGreaterThanOrEqual(40_000);
         expect(at - before).toBeLessThan(45_000);
+        expect(waiting.updateData).not.toHaveBeenCalled();
+    });
+
+    it('takes along what changes in its payload while it waits, before it is moved, and leaves the rest', async () => {
+        await bootWorker();
+        executed.mockResolvedValueOnce({ success: true, putBackMs: 40_000, putBackWith: { clockBase: 7, segment: undefined } });
+        const waiting = job();
+        await expect(workers[0].processor(waiting, 'token')).rejects.toThrow();
+        expect(waiting.updateData).toHaveBeenCalledWith({ tenantId: 't', uploadId: 'u', clockBase: 7 });
+        expect(waiting.updateData.mock.invocationCallOrder[0]).toBeLessThan(waiting.moveToDelayed.mock.invocationCallOrder[0]!);
     });
 
     it('leaves every other job as it was', async () => {

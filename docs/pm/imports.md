@@ -124,7 +124,7 @@ The transition trigger copies the transaction's import id onto an item's insert 
 `GET` and `POST /pm/import-sources`, `DELETE /pm/import-sources/:sourceId` and `GET /pm/import-sources/:sourceId/catalogue`, all `pm_admin.manage`:
 
 - **Connect**: for Jira the site (`<name>.atlassian.net`), an Atlassian account's email and an API token; for Linear a personal API key. The credential is checked at the source before it is stored, encrypted under the workspace's key. An answer shows its last four characters only.
-- **It is destroyed** when the source is removed, when the member who gave it leaves the workspace, and after 30 days unused (`pm-import-source-expiry`, nightly, whatever the switches say). Nothing is revoked at Atlassian or Linear; the page says so.
+- **It is destroyed** when the source is removed, when the member who gave it stops being an active member of the workspace, and after 30 days unused (`pm-import-source-expiry`, nightly, whatever the switches say). Nothing is revoked at Atlassian or Linear; the page says so.
 - **A refusal is remembered**: the source is marked, its page asks for the token again, and an import reading it stops `SOURCE_REFUSED`.
 
 `src/app-layer/integrations/providers/pm-import/provider-http.ts` is the one file of the importer that makes a request, through the Platform's `safeFetch`: to a `<name>.atlassian.net` site, Atlassian's gateway under a cloud id, Atlassian's media origin as the one redirect of an attachment (sent no credential), `https://api.linear.app/graphql` and `https://uploads.linear.app`. A limited read (429) makes the import wait as long as the source asked. Links in a text are links: nothing else is fetched. `tests/guards/pm-import-egress.test.ts` holds this.

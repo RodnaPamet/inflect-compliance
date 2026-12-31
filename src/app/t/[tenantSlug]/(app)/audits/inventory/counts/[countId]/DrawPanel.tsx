@@ -15,11 +15,12 @@ import { TextLink } from '@/components/ui/text-link';
 import { TOUCH_HIT_AREA_CLASS } from '@inflect/ui/components/ui/hit-area';
 import { Heading } from '@/components/ui/typography';
 import type { CountLineView, CountView } from '@/app-layer/usecases/audit-inventory-counts';
+import { recipeOf } from '@/lib/audit-inventory/draw-recipe';
 import { restNotDrawnFrom } from '@/lib/audit-inventory/draw';
+import { drawnTwiceSaid } from '@/lib/audit-inventory/results-words';
 
 import { datasetHref } from '../../../datasets/_components/dataset-ui';
 import { countHref, saidByDraw, useCountWords } from '../_components/count-ui';
-import { recipeOf } from './draw-recipe';
 
 const SHOWN_AT_ONCE = 100;
 
@@ -62,7 +63,7 @@ export function DrawPanel({ tenantSlug, count }: { tenantSlug: string; count: Co
                 { id: 'row', header: t('draw.row'), accessorFn: (l) => l.listLineNo ?? 0, cell: ({ row: { original: l } }) => <span className="tabular-nums">{l.listLineNo === null ? '—' : number(l.listLineNo)}</span> },
                 { id: 'value', header: t('lines.bookValue'), accessorFn: (l) => l.bookValue ?? '', cell: ({ row: { original: l } }) => <span className="tabular-nums">{l.bookValue === null ? '—' : decimal(l.bookValue, 2)}</span> },
                 { id: 'running', header: t('draw.running'), accessorFn: (l) => l.runningTo ?? '', cell: ({ row: { original: l } }) => <span className="tabular-nums">{l.runningTo === null ? '—' : decimal(l.runningTo, 2)}</span> },
-                { id: 'hit', header: t('draw.hit'), accessorFn: (l) => l.hitAt ?? '', cell: ({ row: { original: l } }) => <span className="tabular-nums">{l.hitAt === null ? t('basis.CERTAIN') : decimal(l.hitAt, 2)}</span> },
+                { id: 'hit', header: t('draw.hit'), accessorFn: (l) => l.hitAt ?? '', cell: ({ row: { original: l } }) => <span className="tabular-nums">{l.hitAt === null ? t('basis.CERTAIN') : [l.hitAt, l.secondHitAt].flatMap((at) => (at === null ? [] : [decimal(at, 2)])).join('; ')}</span> },
             ]),
         [words, t, number, decimal],
     );
@@ -78,6 +79,10 @@ export function DrawPanel({ tenantSlug, count }: { tenantSlug: string; count: Co
     const byValue = count.method === 'VALUE';
     const [last] = draw.rounds.slice(-1);
     const rest = byValue ? restNotDrawnFrom(draw) : null;
+    // Drawn before each step had a start of its own.
+    const oneStart = byValue && draw.methodVersion === 1;
+    const noChance = t(rest ? 'draw.usedUp' : 'draw.allCertain');
+    const twice = drawnTwiceSaid(count.lines.filter(({ secondHitAt }) => secondHitAt !== null).length, words);
     const itemsOf = (units: number) => t('draw.leftOutOf', { count: units, units: number(units) });
     const facts: [string, ReactNode][] = [
         [t('draw.drawn'), by],
@@ -95,9 +100,8 @@ export function DrawPanel({ tenantSlug, count }: { tenantSlug: string; count: Co
             : []),
         ...(draw.asked !== null ? ([[t('form.asked'), number(draw.asked)], [t('form.sizeReason'), draw.sizeReason]] as [string, ReactNode][]) : []),
         ...(draw.interval ? ([[t('draw.interval'), money(draw.interval, currency)]] as [string, ReactNode][]) : []),
-        ...(byValue ? ([[t('draw.start'), draw.startAt === null ? t(rest ? 'draw.usedUp' : 'draw.allCertain') : money(draw.startAt, currency)]] as [string, ReactNode][]) : []),
+        oneStart ? [t('draw.start'), draw.startAt === null ? noChance : money(draw.startAt, currency)] : [t('draw.seed'), draw.seed === null ? noChance : <Hash key="seed" value={draw.seed} />],
         ...(draw.redrawReason ? ([[t('form.redrawReason'), draw.redrawReason]] as [string, ReactNode][]) : []),
-        ...(draw.seed ? ([[t('draw.seed'), <Hash key="seed" value={draw.seed} />]] as [string, ReactNode][]) : []),
         ...(draw.file ? ([[t('draw.fileHash'), <Hash key="hash" value={draw.file.sha256} />]] as [string, ReactNode][]) : []),
         [t('draw.listHash'), <Hash key="content" value={list.contentHash} />],
     ];
@@ -121,6 +125,7 @@ export function DrawPanel({ tenantSlug, count }: { tenantSlug: string; count: Co
                     {rest && <p className="text-sm text-content-default">{t('draw.rest', { count: rest.units, units: number(rest.units), value: money(rest.value, currency) })}</p>}
                     {!rest && <p className="text-sm text-content-default">{saidByDraw(count, words)?.text ?? t('draw.limitAll')}</p>}
                     <p className="text-sm text-content-muted">{t('draw.notUnderstated')}</p>
+                    {oneStart && draw.startAt !== null && <p className="text-sm text-content-muted" id="count-repeats">{t('draw.repeats')}</p>}
                 </Section>
             )}
 
@@ -151,12 +156,13 @@ export function DrawPanel({ tenantSlug, count }: { tenantSlug: string; count: Co
                             </li>
                         ))}
                     </ol>
-                    {draw.startAt !== null && last && <p className="text-sm text-content-muted">{t('draw.hits', { start: decimal(draw.startAt, 2), interval: decimal(last.interval, 2) })}</p>}
+                    {draw.startAt !== null && last && <p className="text-sm text-content-muted">{t(oneStart ? 'draw.hits' : 'draw.hitsInSteps', { start: decimal(draw.startAt, 2), interval: decimal(last.interval, 2) })}</p>}
                 </Section>
             )}
 
             {byValue && drawnLines.length > 0 && (
                 <Section id="count-hits" title={t('draw.drawnLines')}>
+                    {twice && <p className="text-sm text-content-default" id="count-drawn-twice">{twice}</p>}
                     <DataTable data-testid="count-hits-table" data={drawnLines.slice(0, shown)} columns={columns} getRowId={(line) => line.id} selectionEnabled={false} resourceName={(plural) => tInventory(plural ? 'resourcePlural' : 'resourceSingular')} />
                     {drawnLines.length > shown && (
                         <Button variant="secondary" size="sm" onClick={showMore}>
@@ -167,7 +173,7 @@ export function DrawPanel({ tenantSlug, count }: { tenantSlug: string; count: Co
             )}
 
             <Section id="count-recipe" title={t('recipe.title')}>
-                <p className="text-sm text-content-muted">{t(byValue ? 'recipe.hintValue' : 'recipe.hintRandom')}</p>
+                <p className="text-sm text-content-muted">{t(!byValue ? 'recipe.hintRandom' : oneStart || draw.seed === null ? 'recipe.hintValue' : 'recipe.hintSeed')}</p>
                 <ol className="list-decimal space-y-1 pl-5 text-sm text-content-default">
                     {steps.map((step, i) => (
                         <li key={i} className="wrap-anywhere">

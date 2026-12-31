@@ -93,7 +93,12 @@ describeFn('somebody without a seat', () => {
     let theirs = '';
     const owner = () => w.as('owner');
     const id = (key: string) => w.users[key]!;
-    const plan = (data: { seats?: number | null; status?: 'ACTIVE' | 'PAST_DUE'; graceEndsAt?: Date | null }) => prisma.organizationModuleSubscription.update({ where: { id: planId }, data: { ...data, version: { increment: 1 }, lastEventAt: new Date() } });
+    let planAt = 0;
+    /** Change the plan. The database takes only a later event, and two changes can fall in one millisecond, so each is told at least one after the last. */
+    const plan = (data: { seats?: number | null; status?: 'ACTIVE' | 'PAST_DUE'; graceEndsAt?: Date | null }) => {
+        planAt = Math.max(Date.now(), planAt + 1);
+        return prisma.organizationModuleSubscription.update({ where: { id: planId }, data: { ...data, version: { increment: 1 }, lastEventAt: new Date(planAt) } });
+    };
     /** Run `act` on a day when the module is sold and three seats are bought. Outside it no seat is counted, as before the organization had a plan. */
     async function onSale<T>(act: () => Promise<T>): Promise<T> {
         await plan({ seats: 3 });

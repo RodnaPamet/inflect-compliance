@@ -2,17 +2,19 @@
  * IMPORTED CLIENT DATA HAS ONE DOOR, AND WHAT IT HOLDS NEVER LEAVES BY ANOTHER
  * (Infleqt Audit 6a).
  *
- *   1. Only three repositories touch the tables, through a delegate, a relation
+ *   1. Only four repositories touch the tables, through a delegate, a relation
  *      of another model or raw SQL. Two write: one the imports and their lines,
- *      the other the summaries. The inventory work (7a) reads and writes nothing.
+ *      the other the summaries. The inventory work (7a), and the calculations over
+ *      whole lists (7c), read and write nothing.
  *      So a dataset cannot be read half-loaded, changed after its seal, or
  *      written past its lease by a file that did not know the rule.
  *   2. Inside it, the statements that name a table of lines are listed, each
  *      with the state it asks for.
  *   3. What a line is worth is spelled in `kinds.ts` alone.
  *   4. What the auditor adds to it is added by one repository each and never
- *      changed: the balance in the accounts, and the test counts (7b), of which a
- *      count is set aside once.
+ *      changed: the balance in the accounts, the test counts (7b), of which a count is
+ *      set aside once, what the auditor makes of them, of which evidence is taken off
+ *      again, and the calculations (7c), of which a run is set aside once.
  *   5. No log line, thrown sentence or audit row of the dataset files names a
  *      cell, a header, a file or an error's own message: a database error
  *      quotes the row it refused.
@@ -25,8 +27,12 @@ import { codeOf } from '../helpers/source-blocks';
 const REPOSITORY = 'src/app-layer/repositories/AuditDatasetRepository.ts';
 const SUMMARIES = 'src/app-layer/repositories/AuditDatasetSummaryRepository.ts';
 const READS = 'src/app-layer/repositories/AuditInventoryReadRepository.ts';
+const VALUATION = 'src/app-layer/repositories/AuditInventoryValuationSql.ts';
+const AGEING = 'src/app-layer/repositories/AuditInventoryAgeingSql.ts';
 const LEDGER = 'src/app-layer/repositories/AuditInventoryLedgerRepository.ts';
 const COUNTS = 'src/app-layer/repositories/AuditInventoryCountRepository.ts';
+const JUDGEMENT = 'src/app-layer/repositories/AuditInventoryJudgementRepository.ts';
+const RUNS = 'src/app-layer/repositories/AuditInventoryRunRepository.ts';
 const TOUCHES = /\.auditDataset(?:Item|ItemMonth|GroupMonth|StockRow|MovementRow|SalesRow|CostRow|PriceRow|Refusal|Mapping)?\s*\.|\b(?:FROM|JOIN|INTO|UPDATE)\s+(?:ONLY\s+)?(?:public\.)?"AuditDataset\w*"/;
 
 /** The way in from another model: `include: { datasets: … }` on an audit, `salesRows` on a dataset. */
@@ -35,11 +41,11 @@ const BY_RELATION = /\b(?:datasets|auditDatasets|auditDatasetMappings|stockRows|
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }).map((abs) => ({ rel: repoRelative(abs), code: codeOf(readFileSync(abs, 'utf8')) }));
 const datasetFiles = sources.filter(({ rel }) => /audit-?(?:dataset|inventory)|audits\/(?:datasets|inventory)/i.test(rel));
 const codeOfFile = (path: string) => sources.find(({ rel }) => rel === path)!.code;
-const [repository, summaries, reads, ledger, counts] = [REPOSITORY, SUMMARIES, READS, LEDGER, COUNTS].map(codeOfFile) as [string, string, string, string, string];
+const [repository, summaries, reads, ledger, counts, judgement, valuation, runs, ageing] = [REPOSITORY, SUMMARIES, READS, LEDGER, COUNTS, JUDGEMENT, VALUATION, RUNS, AGEING].map(codeOfFile) as [string, string, string, string, string, string, string, string, string];
 
 describe('the tables of imported client data', () => {
-    it('are touched by three repositories and nothing else', () => {
-        expect(sources.filter(({ code }) => TOUCHES.test(code)).map(({ rel }) => rel).sort()).toEqual([REPOSITORY, SUMMARIES, READS].sort());
+    it('are touched by five repositories and nothing else', () => {
+        expect(sources.filter(({ code }) => TOUCHES.test(code)).map(({ rel }) => rel).sort()).toEqual([REPOSITORY, SUMMARIES, READS, VALUATION, AGEING].sort());
     });
 
     it('are only read by the inventory work, which asks each time that the import is complete', () => {
@@ -59,6 +65,45 @@ describe('the tables of imported client data', () => {
         expect(naming.find((text) => text.startsWith('itemLines'))).toMatch(/d\."linesRemovedAt" IS NULL/);
     });
 
+    it('are read by a valuation through one condition each, that they are complete and there', () => {
+        // It writes nothing, and runs nothing: whoever keeps what it finds puts it into their own statement.
+        expect(valuation).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|TRUNCATE|MERGE)\b|\$(?:execute|query)Raw|\bdb\b/);
+        // The rows of any file.
+        expect(valuation.match(/DATASET_KIND_SPECS\[kind\]\.table/g)).toHaveLength(1);
+        expect(valuation).toMatch(/"\$\{DATASET_KIND_SPECS\[kind\]\.table\}"`\)\} r WHERE [^`]*d\."datasetKind" = \$\{kind\} AND d\."status" = 'COMPLETE' AND d\."linesRemovedAt" IS NULL/);
+        expect(valuation).not.toMatch(/"AuditDataset(?:Stock|Movement|Sales|Cost|Price)Row"/);
+        // The items, and what those that are listed are called.
+        expect(valuation.match(/"AuditDatasetItem"/g)).toHaveLength(2);
+        expect(valuation).toMatch(/FROM "AuditDatasetItem" i\s+WHERE [^`]*d\."datasetKind" = 'STOCK_LIST' AND d\."status" = 'COMPLETE' AND d\."summaryStatus" = 'READY'/);
+        expect(valuation).toMatch(/called AS \(SELECT [^`]*FROM "AuditDatasetItem" i WHERE i\."tenantId" = \$\{ctx\.tenantId\} AND i\."datasetId" = \$\{stockDatasetId\}\)`/);
+    });
+
+    it('are read by an ageing through one condition each, that they are complete and there', () => {
+        // It writes nothing and runs nothing: the run repository keeps what it finds, the read repository runs what the form reads.
+        expect(ageing).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|TRUNCATE|MERGE)\b|\$(?:execute|query)Raw|\bdb\b/);
+        // The lines of the movements, through one condition that every file chosen is complete and has its lines.
+        expect(ageing.match(/"AuditDatasetMovementRow"/g)).toHaveLength(1);
+        expect(ageing).toMatch(/const movementRows = [^`]*`\s*"AuditDatasetMovementRow" r WHERE [^`]*d\."datasetKind" = 'STOCK_MOVEMENTS' AND d\."status" = 'COMPLETE' AND d\."linesRemovedAt" IS NULL\) = \$\{datasetIds\.length\}`/);
+        expect(ageing).not.toMatch(/"AuditDataset(?:Stock|Sales|Cost|Price)Row"/);
+        // The items of the list: as an ageing and its facts read them, and what those listed are called.
+        expect(ageing.match(/"AuditDatasetItem"/g)).toHaveLength(3);
+        expect(ageing.match(/FROM "AuditDatasetItem" i\s+WHERE [^`]*d\."datasetKind" = 'STOCK_LIST' AND d\."status" = 'COMPLETE' AND d\."summaryStatus" = 'READY'/g)).toHaveLength(2);
+        expect(ageing).toMatch(/called AS \(SELECT [^`]*FROM "AuditDatasetItem" i WHERE i\."tenantId" = \$\{ctx\.tenantId\} AND i\."datasetId" = \$\{stockDatasetId\}\)`/);
+        // Every use of the lines goes through that condition.
+        expect(ageing.match(/\$\{movementRows\(ctx, [^)]*\)\}/g)).toHaveLength(3);
+    });
+
+    it('have the calculations over them beside them, added by one repository, of which a run is only set aside', () => {
+        const TOUCHES_RUNS = /\.auditInventory(?:Run|RunSource|Result)\s*\.|"AuditInventory(?:Run|RunSource|Result)"|\b(?:inventoryRuns|inventoryRunSources|auditInventoryRuns)\s*:\s*(?:true\b|\{)/;
+        const touching = sources.filter(({ rel, code }) => TOUCHES_RUNS.test(code) && !/route-permissions|encrypted-fields|person-columns/.test(rel)).map(({ rel }) => rel);
+        expect(touching).toEqual([RUNS]);
+        expect([...runs.matchAll(/\.(update|upsert|delete|create)\w*\(/g)].map((match) => match[0])).toEqual(['.updateMany(']);
+        expect(runs).toMatch(/\.auditInventoryRun\.updateMany\(\{\s*where: \{[^}]*setAsideAt: null \}/);
+        // The three are added by one statement.
+        expect([...runs.matchAll(/\b(INSERT INTO|UPDATE|DELETE FROM) "(\w+)"/g)].map((match) => `${match[1]} ${match[2]}`)).toEqual(['INSERT INTO AuditInventoryRun', 'INSERT INTO AuditInventoryRunSource', 'INSERT INTO AuditInventoryResult']);
+        expect(runs).not.toMatch(/\$executeRaw/);
+    });
+
     it('have the balance in the accounts beside them, added by one repository and never changed', () => {
         const TOUCHES_LEDGER = /\.auditInventoryLedgerBalance(?:List)?\s*\.|"AuditInventoryLedgerBalance(?:List)?"|\binventoryLedgerBalances\s*:/;
         const touching = sources.filter(({ rel, code }) => TOUCHES_LEDGER.test(code) && !/route-permissions|encrypted-fields/.test(rel)).map(({ rel }) => rel);
@@ -76,6 +121,19 @@ describe('the tables of imported client data', () => {
         expect(counts).toMatch(/\.auditInventoryCount\.updateMany\(\{\s*where: \{ id: countId, tenantId: ctx\.tenantId, version, setAsideAt: null \}/);
         expect([...counts.matchAll(/\$executeRaw`([^`]*)/g)].map((match) => match[1])).toEqual([expect.stringMatching(/^SELECT pg_advisory_xact_lock\(/)]);
         expect(counts).not.toMatch(/\b(?:INSERT|UPDATE|DELETE)\b/);
+    });
+
+    it('have what the auditor makes of them beside them, added by one repository, of which only evidence is marked as taken off', () => {
+        const TOUCHES_JUDGEMENT = /\.auditInventory(?:Decision|SignOff|Evidence)\s*\.|"AuditInventory(?:Decision|SignOff|Evidence)"|\b(?:inventoryDecisions|inventorySignOffs|inventoryEvidence|auditInventoryDecisions|auditInventorySignOffs|auditInventoryEvidence|inventoryWorkLinks)\s*:\s*(?:true\b|\{)/;
+        const touching = sources.filter(({ rel, code }) => TOUCHES_JUDGEMENT.test(code) && !/route-permissions|encrypted-fields|person-columns/.test(rel)).map(({ rel }) => rel);
+        // The register of evidence asks how often a record is attached now, and nothing more.
+        expect(touching.sort()).toEqual([JUDGEMENT, 'src/app-layer/usecases/evidence.ts'].sort());
+        expect(codeOfFile('src/app-layer/usecases/evidence.ts').match(/inventoryWorkLinks\s*:\s*(?:true\b|\{.*?\}\s*\}|\{)/g)).toEqual(['inventoryWorkLinks: { where: { takenOffAt: null } }']);
+        // Nor from a count, whose own repository leaves them alone.
+        expect(counts.match(/\b(?:decisions|signOffs|evidence)\s*:\s*(?:true\b|\{)/g)).toBeNull();
+        expect([...judgement.matchAll(/\.(\w+)\.(update|upsert|delete)\w*\(/g)].map((match) => match[1])).toEqual(['auditInventoryEvidence']);
+        expect(judgement).not.toMatch(/\.delete\w*\(/);
+        expect(judgement.match(/\$executeRaw|\b(?:INSERT|UPDATE|DELETE)\b/g)).toBeNull();
     });
 
     it('are shared between the two that write: one writes imports and lines, the other the summaries', () => {

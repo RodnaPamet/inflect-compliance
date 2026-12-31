@@ -20,7 +20,8 @@ the agent-proposal queue, which a person approves. The orchestration is
 | `GET`, `DELETE /api/t/:slug/assistant/chats` | The caller's saved chats: a page, a search with `q`, all deleted |
 | `GET`, `DELETE /api/t/:slug/assistant/chats/:chatId` | One of them |
 
-Both answering routes take `controls.view` or `pm.view`, and a turn then passes, in order:
+Both answering routes take `controls.view` or the opening key of a module that
+declares itself (`crm.view`, `erp.bank_view`, `pm.view`), and a turn then passes, in order:
 
 1. **The feature gate** (`enforceFeatureGate(ctx, 'assistant')`): the global
    `AI_RISK_ENABLED` switch, `AI_ASSISTANT_ENABLED`, a role that has the
@@ -30,7 +31,10 @@ Both answering routes take `controls.view` or `pm.view`, and a turn then passes,
 2. **Who has it, and what for** (`requireAssistantAccess`, below).
 3. **The rate limit** (`checkRateLimit`): a per-user burst limit
    (`AI_RISK_USER_RPM`, 5 a minute by default) and a daily quota per tenant
-   (`AI_RISK_DAILY_QUOTA`, 50 by default), shared with the other AI features. `spend-ceiling.ts` derives the worst-case token cost this admits
+   (`AI_RISK_DAILY_QUOTA`, 50 by default), shared with the other AI features. The turn is
+   counted right before the model is asked, in the step that compares, so of many
+   questions at once only as many are asked as there are places. With Redis down each
+   process counts for itself. `spend-ceiling.ts` derives the worst-case token cost this admits
    from the live constants; it is a statement of the bound, not a limiter.
 4. **The input guard** over the question, the person's standing instructions and
    every earlier turn (below).
@@ -138,7 +142,7 @@ sends to Anthropic is recorded in `docs/sub-processors.md`.
 
 A module the workspace holds adds itself to the assistant by declaring data
 (`src/lib/modules/<module>/assistant.ts`, listed in `src/lib/modules/assistant.ts`;
-the project-management module does today). `module-scope.ts` turns the
+CRM, ERP and the project-management module do). `module-scope.ts` turns the
 declarations into what one person's turn carries: the module's subject in the
 scope rule, its own fixed rules, its rail among the pages an answer may name, and
 the record a page of it shows, as a key or an id. A person without the module's
@@ -164,8 +168,33 @@ page can show exactly that list (`list.page`); "Open this list" is absent
 otherwise. A sentence the server composed itself, such as the outcome of a
 proposal, names no records.
 
+CRM and ERP declare what their read tools reach, and that is less than the modules
+hold (#6958). CRM's are the deals, the six sales figures and the records behind
+one. A signed-in person's assistant also reads customers, contacts and orders,
+through narrow reads of their own (`usecases/crm/assistant-reads.ts`) under the
+screens' own visibility rules. Leads, notes, mail, bookings and marketing are named
+in its rules as what it cannot read; an agent and an API key are told the shorter
+list. An answer about a customer links the account, which the sheet names again
+from CRM's own list as the person (`GET /crm/accounts?ids=`), and figures link to
+the reports page with the filters they were read with. **A contact's e-mail address
+and telephone number never enter a tool result**: the model is told only whether one
+is on record (from its lookup hash), and the card under the answer reads them in the
+browser (`GET /crm/people?ids=`). `tests/integration/crm-assistant-reads.test.ts`
+searches everything the provider was sent for both. ERP's are
+the bank transactions still to be matched and what one may have paid. Its opening
+key is `erp.bank_view`, which no role brings, so nobody else is told anything of
+ERP. Its tools read one book by id, so the bank pages report the book they show
+(`useAssistantBook`), and anywhere else the assistant asks the person to open Bank.
+Both modules turn on what day it is, so the prompt says it (`needsToday`), and
+neither passes on what a person typed into a search (`hidesSearch`).
+
+A read result reaches the model only when the AI Guard finds nothing in it, and
+the guard reads the keys of a result too: `"state":` is one it takes for a forged
+envelope. A tool of a module does not return that key
+(`tests/integration/crm-agent-tools.test.ts` scans every CRM tool's real answer).
+
 A module may give a signed-in person's assistant read tools that agents do not
-have (`MCP_MODULE_PERSON_TOOL_NAMES`; today PM's seven: the figures of its
+have (`MCP_MODULE_PERSON_TOOL_NAMES`; today CRM's five, for customers, contacts and orders, and PM's seven: the figures of its
 Analytics page, the progress of a cycle, a forecast, the search and the text of
 written pages, why a work item or a milestone is late, and a list of work items
 shown to the person). They are ordinary read tools, with the same funnel, the same

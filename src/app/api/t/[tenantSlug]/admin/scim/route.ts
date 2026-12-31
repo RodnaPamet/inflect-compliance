@@ -43,15 +43,28 @@ export const GET = withApiErrorHandling(
                 lastUsedAt: true,
                 revokedAt: true,
                 createdAt: true,
+                createdByUserId: true,
             },
             orderBy: { createdAt: 'desc' },
         });
+        // Who to ask about a token, and whether they are still here: it goes
+        // on working after its maker leaves (owner decision 2026-12-29).
+        const makerIds = [...new Set(tokens.flatMap((t) => t.createdByUserId ?? []))];
+        const makers = await prisma.user.findMany({
+            where: { id: { in: makerIds } },
+            select: { id: true, name: true, email: true, tenantMemberships: { where: { tenantId: ctx.tenantId, status: 'ACTIVE' }, select: { id: true } } },
+        });
+        const madeBy = new Map(makers.map((u) => [u.id, { name: u.name ?? u.email, hasLeft: u.tenantMemberships.length === 0 }]));
 
         // Also return the SCIM endpoint base URL for admin visibility
         const baseUrl = publicBaseUrl(req);
 
         return jsonResponse({
-            tokens,
+            tokens: tokens.map(({ createdByUserId, ...token }) => ({
+                ...token,
+                // Null on a token made before its maker was recorded.
+                madeBy: createdByUserId ? (madeBy.get(createdByUserId) ?? { name: null, hasLeft: true }) : null,
+            })),
             scimEndpoint: `${baseUrl}/api/scim/v2`,
             isEnabled: tokens.some((t) => !t.revokedAt),
         });
@@ -76,6 +89,8 @@ export const POST = withApiErrorHandling(
                 tenantId: ctx.tenantId,
                 label,
                 tokenHash,
+                // Who to ask about it, and so that it is found when they leave.
+                createdByUserId: ctx.userId,
             },
             select: { id: true, label: true, createdAt: true },
         });

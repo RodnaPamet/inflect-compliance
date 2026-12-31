@@ -1498,7 +1498,7 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     DelegateEntry:
         "repositories/pm/DelegateRepository.ts reads each session's last entries in order (equality on tenantId and sessionId, a range on seq), and the proposals those entries name (6.3e), served by the unique [tenantId, sessionId, seq] (6.3a).",
     PmProposalResult:
-        "repositories/pm/PmProposalResultRepository.ts reads the agent that wrote each comment of one page by itself (equality on tenantId, commentId in a page, take the page), served by [commentId, workItemId, tenantId] (6.3e).",
+        "repositories/pm/PmProposalResultRepository.ts reads the agent that wrote each comment of one page by itself (equality on tenantId, commentId in a page, take the page), served by [commentId, workItemId, tenantId] (6.3e), and the one that made an item (equality on tenantId and workItemId, one row), served by [workItemId, tenantId] (H7).",
     PmPlanResult:
         'repositories/pm/PmPlanResultRepository.ts asks which of a few named proposals made their plan (equality on tenantId, proposalId in them, take their count), served by the unique [tenantId, proposalId] (7.1a).',
     ProjectKeyPrefix:
@@ -2112,6 +2112,7 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     EvidenceTag: 'Tag filter + option list read (tenantId, tag) — covered by @@index([tenantId, tag]); the distinct read is bounded by take: 500.',
     ConnectedIdentityAccount: 'personnel provider reads all accounts for a tenant (offboarded-access join) — covered by @@index([tenantId, status]); bounded take ≤10000.',
     Device: 'listDevices + device provider read by tenantId (+platform) — covered by @@index([tenantId, platform]); bounded take ≤10000.',
+    TenantScimToken: 'leaver-access.ts reads the live tokens of a workspace by tenantId and their maker: covered by @@index([tenantId]), a handful of rows per workspace.',
     TenantDeviceToken: 'listDeviceTokens by tenantId — covered by @@index([tenantId]) / @@index([tenantId, revokedAt]); bounded take ≤200.',
     BackgroundCheck: 'listBackgroundChecks + training provider by tenantId (+status) — covered by @@index([tenantId, status]) / @@index([tenantId, employeeId]); bounded take ≤10000.',
     AccessReviewConnectedDecision: 'listConnectedDecisions + close by (tenantId, accessReviewId) — covered by @@index([tenantId, accessReviewId]); bounded take ≤5000.',
@@ -2542,6 +2543,20 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     AuditInventoryCountEntry:
         'read whole for one count by [tenantId, countId, lineId], or for one line by the unique ' +
         '[tenantId, lineId, ordinal]; at most 100 a line (Infleqt Audit 7b).',
+    AuditInventoryDecision:
+        'read whole for one count by @@index([tenantId, countId]), or for one line by the unique [tenantId, countLineId, ' +
+        'source, ordinal]; at most 50 a line, and a few in practice (Infleqt Audit 7b-2).',
+    AuditInventorySignOff:
+        'read for one count, or for the counts of one audit, by the unique [tenantId, countId, ordinal]; at most 100 a ' +
+        'count (Infleqt Audit 7b-2).',
+    AuditInventoryRun:
+        'listed by one audit and procedure, newest first, by the unique [tenantId, auditId, number], and by its list through ' +
+        '@@index([tenantId, stockDatasetId]); at most a few hundred an audit (Infleqt Audit 7c).',
+    AuditInventoryResult:
+        'paged for one run and outcome in the order of rank, which is the primary key [tenantId, runId, outcome, rank], and by ' +
+        'a few item codes through @@index([tenantId, runId, itemCode]); at most 10,000 an outcome (Infleqt Audit 7c).',
+    AuditInventoryEvidence:
+        'read whole for one count by the unique [tenantId, countId, entryId, evidenceId]; at most 200 a count (Infleqt Audit 7b-2).',
     AuditDataset:
         'listed by one audit, newest first, through @@index([tenantId, auditId, createdAt]), 50 a page; an audit has a ' +
         'few tens. Its lines are read by raw SQL along the primary key (tenantId, datasetId, lineNo) (Infleqt Audit 6a).',

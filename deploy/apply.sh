@@ -169,7 +169,7 @@ VM_NAME="${VM_NAME:-inflect-compliance}"
 VM_ZONE="${VM_ZONE:-europe-west1-b}"
 REMOTE_DIR="${REMOTE_DIR:-/opt/inflect}"
 COMPOSE_BASENAME="${COMPOSE_BASENAME:-docker-compose.prod.yml}"
-HEALTH_ORIGINS="${HEALTH_ORIGINS:-https://app.inflect.bg https://audit.infleqt.io https://inflect.34-140-180-255.sslip.io}"
+HEALTH_ORIGINS="${HEALTH_ORIGINS:-https://app.inflect.bg https://app.infleqt.io https://audit.infleqt.io https://inflect.34-140-180-255.sslip.io}"
 
 # Hostnames this repo serves whose DNS record does not exist yet, one per line:
 # "<hostname>|<date listed>|<why>". While the VM's resolver answers that such a
@@ -178,8 +178,9 @@ HEALTH_ORIGINS="${HEALTH_ORIGINS:-https://app.inflect.bg https://audit.infleqt.i
 # blocks every other edge change. The entry excuses nothing else: once the host
 # has an address, or when the lookup fails, it is checked like any other. Take
 # the line out when the record exists. Never set from the environment.
-# Empty since 2026-12-29, when audit.infleqt.io got its record.
-DNS_PENDING=()
+DNS_PENDING=(
+    "app.infleqt.io|2026-12-29|the owner adds its A record (docs/runbooks/app-domain-move.md)"
+)
 
 # The two host env files, in interpolation precedence order (later wins).
 # `.env` holds POSTGRES_PASSWORD; `.env.prod` holds DATA_ENCRYPTION_KEY and

@@ -461,6 +461,27 @@ describeFn('a module asks a model one question', () => {
             expect(await getUsageInfo(w.tenantId)).toMatchObject({ used: 0 });
             await expect(checkRateLimit(w.tenantId, owner.userId)).resolves.toBeUndefined();
         });
+
+        it.each([
+            ['the workspace’s day', MODULE_ANSWERS_BUDGET.daily, (i: number) => `somebody-${i}`, 'AI_DAILY_LIMIT_REACHED'],
+            ['a person’s minute', MODULE_ANSWERS_BUDGET.perMinute, () => owner.userId, 'AI_TOO_MANY_REQUESTS'],
+        ])('twenty at once with one place left in %s make one call (launch gate H7)', async (_what, places, who, reason) => {
+            const { recordGeneration } = await import('@/app-layer/ai/risk-assessment/rate-limiter');
+            await Promise.all(Array.from({ length: places - 1 }, (_, i) => recordGeneration(w.tenantId, who(i), MODULE_ANSWERS_BUDGET)));
+            const settled = await Promise.allSettled(Array.from({ length: 20 }, () => ask()));
+            const refused = settled.flatMap((s) => (s.status === 'rejected' ? [(s.reason as { details?: { reason?: string } }).details?.reason] : []));
+            expect(refused).toEqual(Array.from({ length: 19 }, () => reason));
+            expect(model.sent).toHaveLength(1);
+        });
+
+        it('a call that failed keeps its place', async () => {
+            const { recordGeneration } = await import('@/app-layer/ai/risk-assessment/rate-limiter');
+            await Promise.all(Array.from({ length: MODULE_ANSWERS_BUDGET.perMinute - 1 }, () => recordGeneration(w.tenantId, owner.userId, MODULE_ANSWERS_BUDGET)));
+            say = () => 'not an answer';
+            expect(await refusal(ask())).toMatchObject({ reason: 'AI_NO_ANSWER' });
+            expect(await refusal(ask())).toMatchObject({ reason: 'AI_TOO_MANY_REQUESTS' });
+            expect(model.sent).toHaveLength(1);
+        });
     });
 
     it('takes the facts of a status with something in every list, and more items than one ever names', async () => {

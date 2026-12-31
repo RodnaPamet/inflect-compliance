@@ -124,6 +124,26 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         noKeys();
     });
 
+    it('says of each count how far its conclusion is, and how many need one', () => {
+        const { lines: _lines, draws: _draws, ...one } = countView();
+        const given = (outOfDate: boolean, reviewed: boolean) => ({ at: one.drawnAt, by: one.drawnBy, outOfDate, reviewed: reviewed ? { at: one.drawnAt, by: one.drawnBy } : null });
+        const states = [null, given(true, true), given(false, false), given(false, true)];
+        answers[COUNTS] = counts({
+            closed: true, can: { start: false }, audit: { id: 'a-1', title: 'FY2025', status: 'COMPLETED' },
+            // The last was set aside: nobody has to conclude it.
+            counts: [...states.map((conclusion, i) => ({ ...one, id: `c-${i}`, number: i + 1, setAside: null, conclusion })), { ...one, id: 'c-9', number: 9, conclusion: null, setAside: { at: one.drawnAt, by: one.drawnBy, code: 'WRONG_LIST', note: null } }],
+        });
+        render(<CountsClient tenantSlug="acme" initialAuditId="a-1" />);
+        const { state } = words().conclusion;
+        for (const key of ['none', 'outOfDate', 'notReviewed', 'reviewed'] as const) expect(said().split(state[key]).length - 1).toBe(1);
+        expect(document.getElementById('counts-to-conclude')!.textContent).toBe(
+            locale === 'en'
+                ? '1 test count has no conclusion. 1 conclusion was given before the last change. 1 conclusion is not reviewed.'
+                : '1 контролно преброяване е без заключение. 1 заключение е дадено преди последната промяна. 1 заключение не е прегледано.',
+        );
+        noKeys();
+    });
+
     it('says what a draw would give before it is made, and warns when it is too few', async () => {
         render(<NewCountClient tenantSlug="acme" initialAuditId="a-1" />);
         noKeys();
@@ -135,8 +155,12 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         press('count-size-NUMBER');
         type('count-asked', '60');
         expect(byId('count-estimate')!.textContent).toContain('60');
+        // By value an item can be drawn twice, so 60 asked for can be fewer to count. At random they are 60.
+        const fewer = locale === 'en' ? 'There can be fewer lines: an item can be drawn twice, and it is then one line that stands for both.' : 'Редовете може да са по-малко: един артикул може да бъде изтеглен два пъти и тогава е един ред, който се отнася и за двата пъти.';
+        expect(said()).toContain(fewer);
         noKeys();
         press('count-method-RANDOM');
+        expect(said()).not.toContain(fewer);
         expect(byId('count-tolerable')).toBeNull();
         expect(byId('count-estimate')!.textContent).toBe('');
         noKeys();
@@ -171,12 +195,10 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         ];
         for (const one of shown) {
             answers['/audits/inventory/counts/c-1'] = one;
-            for (const tab of ['lines', 'places', 'draw']) {
+            for (const tab of ['lines', 'results', 'places', 'draw']) {
                 render(<CountDetailClient tenantSlug="acme" countId="c-1" initialTab={tab} />);
                 noKeys();
                 expect(primaries()).toEqual(one.can.count ? ['count-enter'] : []);
-                // That the results are still to come is said wherever they would be looked for.
-                expect(said().includes(words().resultsLater)).toBe(one.setAside === null);
                 cleanup();
             }
         }
@@ -325,7 +347,7 @@ describe('the estimate of a draw', () => {
         // The list adds up to 300,000 and 900,000 of it can be drawn: 60 lines are too few, not enough.
         answers[READINESS] = readiness({ lists: [stock({ total: '300000' })] });
         answers[PLACES] = canBeDrawn({ drawable: { units: 38_000, value: '900000' } });
-        expect(estimated('30000')).toMatch(/^About 90 lines\..*At 95%, with no error found, they are enough to say the books are not too high by more than 30,000\.00 EUR/);
+        expect(estimated('30000')).toMatch(/^Up to 90 lines\..*At 95%, with no error found, they are enough to say the books are not too high by more than 30,000\.00 EUR/);
         expect(estimated('30000', '60')).toMatch(/^At 95%, 60 lines may not be enough for 30,000\.00 EUR/);
         expect(estimated('30000', '90')).toMatch(/90 lines are enough to say the books are not too high by more than 30,000\.00 EUR/);
         answers[PLACES] = canBeDrawn({ drawable: { units: 0, value: '0' } });
@@ -335,7 +357,7 @@ describe('the estimate of a draw', () => {
     it('waits for the list to be read, also of one that names no places, and says when it could not be', () => {
         answers[READINESS] = readiness({ lists: [stock({ readiness: [{ procedure: 'COUNT', why: null, without: ['NO_PLACE_COLUMN'] }] })] });
         answers[PLACES] = canBeDrawn({ byPlace: false, places: [] });
-        expect(estimated('30000')).toMatch(/^About 250 lines/);
+        expect(estimated('30000')).toMatch(/^Up to 250 lines/);
         delete answers[PLACES];
         expect(estimated('30000')).toBe(en.auditInventoryCount.form.reading);
         failing = PLACES;
@@ -383,8 +405,37 @@ describe('what a draw can say', () => {
         expect(said()).toContain(en.auditInventoryCount.draw.usedUp);
         expect(said()).not.toContain(en.auditInventoryCount.draw.allCertain);
         cleanup();
+        // Nothing left to chance has no seed either, whichever version it is.
+        drawTab({ methodVersion: 2, seed: null, startAt: null, populationUnits: 5, rounds: [round] });
+        expect(said()).toContain(en.auditInventoryCount.draw.usedUp);
+        expect(byId('count-recipe')!.textContent).toContain(en.auditInventoryCount.recipe.hintValue);
+        cleanup();
         // At random nothing is worked out.
         expect(drawTab({}, { method: 'RANDOM' })).toBeNull();
+    });
+
+    it('has one start for the whole list in version 1, and in version 2 a seed, a new start in each step and lines drawn twice', () => {
+        const seed = '0123456789abcdef0123456789abcdef';
+        const { repeats, hintSeed, hintValue, start } = { ...en.auditInventoryCount.draw, ...en.auditInventoryCount.recipe };
+        // A list that repeats can still agree with the one step.
+        expect(drawTab()).toContain(repeats);
+        expect(said()).toContain('In the rest, the item whose running total first reaches 4,000.50, then 4,000.50 plus 10,000.00, and so on, was drawn.');
+        expect(byId('count-recipe')!.textContent).toContain(hintValue);
+        expect(byId('count-drawn-twice')).toBeNull();
+        // Exact in both versions: what is certain is said apart, and a chance is one of being hit, not of being drawn.
+        const { aboutValue } = en.auditInventoryCount.draw;
+        expect(aboutValue).toBe('Items worth a whole step or more were taken for certain. In the rest, every cent of value had the same chance of being hit.');
+        expect(said()).toContain(aboutValue);
+        cleanup();
+        const twice = [bookLine({ hitAt: '9829.47', secondHitAt: '14544.71' }), bookLine({ id: 'l-2', code: 'K-200' })];
+        expect(drawTab({ methodVersion: 2, seed }, { lines: twice })).not.toContain(repeats);
+        expect(byId('count-draw-facts')!.textContent).toContain(seed);
+        expect(byId('count-draw-facts')!.textContent).not.toContain(start);
+        expect(byId('count-rounds')!.textContent).toContain('was cut into steps of 10,000.00. Each step has one hit, at a new random place in it.');
+        expect(byId('count-drawn-twice')!.textContent).toBe('1 line was drawn twice, by the hits of two steps in a row. It is counted once, and in the figures it stands for both steps.');
+        expect(byId('count-hits-table')!.textContent).toContain('9,829.47; 14,544.71');
+        expect(byId('count-recipe')!.textContent).toContain(hintSeed);
+        for (const part of [seed, 'divide it by 1000000', 'In step 0 it is at 4,000.5', 'COUNTIFS(H:H, ">"&P, H:H, "<="&R)']) expect(byId('count-recipe')!.textContent).toContain(part);
     });
 
     it('begins the steps at the client’s own rows and columns', () => {
@@ -406,7 +457,7 @@ it('never estimates more lines than there are items to draw, when one is worth m
     answers[PLACES] = canBeDrawn({ drawable: { units: 12, value: '11859300' } });
     render(<NewCountClient tenantSlug="acme" initialAuditId="a-1" />);
     type('count-tolerable', '3000');
-    expect(byId('count-estimate')!.textContent).toMatch(/^About 12 lines\./);
+    expect(byId('count-estimate')!.textContent).toMatch(/^Up to 12 lines\./);
 });
 
 it('adds an item of the list by hand, by its place', async () => {

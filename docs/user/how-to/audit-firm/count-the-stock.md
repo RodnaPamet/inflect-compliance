@@ -13,7 +13,7 @@ You count a part of the client's goods yourself, on your phone in the store, and
 1. Open **{{ui:nav.inventory}}** in the sidebar and click **{{ui:auditInventory.testCounts}}**.
 2. Click **{{ui:auditInventoryCount.newAction}}**.
 3. Give the count a name. If you visit only some of the places, choose them.
-4. Under **{{ui:auditInventoryCount.form.method}}**, leave **{{ui:auditInventoryCount.method.VALUE}}**, write the tolerable misstatement and choose how sure you want to be. The page says about how many lines that gives.
+4. Under **{{ui:auditInventoryCount.form.method}}**, leave **{{ui:auditInventoryCount.method.VALUE}}**, write the tolerable misstatement and choose how sure you want to be. The page says how many lines that gives at most.
 5. Set the day of the count, and whether the numbers stand for the start or the end of that day.
 6. Click **{{ui:auditInventoryCount.form.draw}}**.
 
@@ -22,6 +22,8 @@ The sample is drawn once. Open **{{ui:auditInventoryCount.tab.draw}}** to see wh
 ### What the sample shows and does not show
 
 If you find no error, you can say at the certainty you chose that the books are not too high by more than the amount on that page. The sample says nothing about items that were left out, or about places you did not choose. It says little about goods that are written too low or not at all: for those, add things you find in the store, as described below.
+
+A sample by value cuts the list, in the order of the file, into steps of equal value and draws at a new random place in each step. So the order of the list does no harm. An item that lies across two steps can be drawn twice, once by each: you count it once, and it stands for both. So there can be fewer lines than you asked for. An older count, drawn with one start for all its steps, is different: open **{{ui:auditInventoryCount.tab.draw}}** and check there whether its list repeats in a fixed order.
 
 ## Before you go to the store
 
@@ -52,9 +54,9 @@ Open the count and click **{{ui:auditInventoryCount.enter.paper}}**. Set the day
 3. Answer the questions. An answer you do not know stays **{{ui:auditInventoryCount.memo.none}}**.
 4. If a place was counted on another day than the one you recorded, tick **{{ui:auditInventoryCount.place.otherDay}}** and correct it there.
 
-## What comes later
+## What comes next
 
-The comparison of your numbers with the client's list comes with a later update. Everything you record now is kept for it.
+Back at the desk, compare your numbers with the client's list and conclude. See [Evaluate a count](evaluate-a-count.md).
 
 ## If something goes wrong
 

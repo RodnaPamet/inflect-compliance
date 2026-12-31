@@ -17,6 +17,16 @@ Above the text box, **{{ui:assistant.agent.label}}** lists who can answer: the a
 
 To tell the assistant how to answer you every time, or see what it remembers about you, open [{{ui:assistant.mine.title}}](../account/my-assistant.md) from the link at the top of its window.
 
+### {{ui:modules.names.CRM}} and {{ui:modules.names.ERP}} in the assistant's window
+
+If your workspace has these modules, the assistant answers about part of them too. Open the page your question is about first, because it takes "this" from there.
+
+- **{{ui:modules.names.CRM}}**: deals and the sales figures, for example "Which deals are expected to close this month?" or "How much do customers still owe us?". It also finds your customers, contacts and orders: "How many customers do we have?", "What is Maria's telephone number?" or "Which orders are delivered in part?". You see only what you can open in {{ui:modules.names.CRM}} yourself. Amounts stay in their own currency. The names of customers and contacts under an answer open them.
+  - **Telephone numbers and e-mail addresses** appear on a card under the answer. Your browser reads them from Inflect; they are never sent to the AI.
+- **{{ui:modules.names.ERP}}**: bank transactions that still need a match, and what each may have paid. It is there only for people an Owner gave access to the bank. Ask from the bank pages, because the assistant needs to know which book you mean. What it suggests is not a match until people decide it.
+
+It cannot read leads, notes, mail, stock, the ledger or payroll. Ask about one of these and it says so.
+
 ### Charts and files in the assistant's window
 
 Ask the assistant for a chart or a file in your own words, for example "Show our risks by status as a chart" or "Give me the overdue tasks in Excel".

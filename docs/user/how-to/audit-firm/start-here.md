@@ -23,7 +23,10 @@ Infleqt Audit is the edition of Inflect for audit firms. Your firm is an organiz
 5. Import the files that are tables, such as stock lists and sales, into the audit as data. See [Import the client's data](import-client-data.md).
 6. Check the client's stock list against the accounts, item by item. See [Check the client's stock list](check-the-stock-list.md).
 7. Count a part of the client's stock yourself, with your phone in the store. See [Count a client's stock](count-the-stock.md).
-8. Keep track of what is waiting: the request list, {{ui:myDay.title}}, the dashboards, notifications and the Excel export. See [Stay on top of requests](stay-on-top-of-requests.md).
+8. Compare what you counted with the client's list, and conclude. See [Evaluate a count](evaluate-a-count.md).
+9. Compare what the client's stock is carried at with what it can be sold for. See [Value a client's stock](value-the-stock.md).
+10. Find the items that have not been issued for a long time. See [Find slow-moving stock](age-the-stock.md).
+11. Keep track of what is waiting: the request list, {{ui:myDay.title}}, the dashboards, notifications and the Excel export. See [Stay on top of requests](stay-on-top-of-requests.md).
 
 ## What happens next
 

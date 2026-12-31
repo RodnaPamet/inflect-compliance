@@ -78,7 +78,9 @@ describe('1. every set is for the text in use', () => {
         expect(TEXTS.map((t) => t.name).sort()).toEqual([
             'crm-agent-pipeline-review',
             'crm-agent-sales-brief',
+            'crm-assistant-rules',
             'erp-agent-bank-matching',
+            'erp-assistant-rules',
             'pm-agent-overdue-review',
             'pm-agent-planner',
             'pm-agent-project-status',
@@ -132,8 +134,8 @@ describe('1. every set is for the text in use', () => {
         }
     });
 
-    it('the assistant is asked with every line it is told of the module, and sends no thinking configuration', () => {
-        const { system, effort, text } = textNamed('pm-assistant-rules');
+    it.each(['crm-assistant-rules', 'erp-assistant-rules', 'pm-assistant-rules'])('%s: the assistant is asked with every line it is told of the module, and sends no thinking configuration', (name) => {
+        const { system, effort, text } = textNamed(name);
         expect(effort).toBeNull();
         const beside = text.split('\n\n').slice(0, 3).flatMap((part) => part.split('\n'));
         expect(beside.length).toBeGreaterThan(5);
@@ -254,7 +256,7 @@ describe('4. the gate', () => {
         expect(agentTemplateFor(['PM'], KEY)).toBeNull();
     });
 
-    it('opens no text of a module that keeps no sets, unless it is on the list', () => {
+    it('opens no text that has no set, unless it is on the list', () => {
         expect(modelTextVerdict({ name: 'crm-agent-new', text: 'x' })).toMatchObject({ ok: false, reason: 'NOT_EVALUATED' });
         expect(modelTextOffered({ name: 'crm-agent-new', text: 'x' })).toBe(false);
         expect(modelTextOffered({ name: 'toString', text: 'x' })).toBe(false);

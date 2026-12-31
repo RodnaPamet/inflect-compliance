@@ -26,6 +26,7 @@ dependency in either direction.
 | [journeys.md](journeys.md) | The two published lead-to-invoice journeys, the standalone CRM journeys used as acceptance references, and the video exclusion |
 | [acceptance-cases.md](acceptance-cases.md) | Acceptance cases and rollback owners for both legacy profiles, CRM only, ERP only and the bundle |
 | [nap-responsibilities.md](nap-responsibilities.md) | Taxpayer, issuer, filer and outlet kept apart; each direct-submission claim classified by evidence |
+| [bulgaria-roadmap.md](bulgaria-roadmap.md) | Research of 30 December 2026, not reviewed by an accountant: what Bulgarian law asks of a VAT-registered company with employees, which state services software may file to, and a plan for running such a company from Inflect Business. A historical record, not kept up to date |
 | [sales-metrics.md](sales-metrics.md) | CRM's sales metric dictionary (P11.1): owner, scope, time basis, denominator, exclusions and freshness of the six report figures, held to the code by a test |
 | [islestone-module.md](islestone-module.md) | How Islestone, the project-management product, becomes a fifth module (owner decisions 798 to 802, 2026-12-17): its identity, every subsystem's disposition, its own work-item engine beside the Task engine (D11 reversed), the module role layer, the pull requests and Islestone's retirement, and the owner's decisions 807 to 862 on its questions |
 

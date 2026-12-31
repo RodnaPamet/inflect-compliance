@@ -4,6 +4,10 @@
  * slow the whole product. The others go back to the queue and ask again. Nobody
  * has a turn in the quiet hours.
  *
+ * A large calculation of the inventory work (7c) is as heavy. It has no lease and
+ * takes its own place, and whichever of the two comes second sees the first
+ * (`services/audit-inventory-calculation-turn.ts`).
+ *
  * A turn is a lease on the dataset's own row, moved on while its lines go by, so
  * a worker that died gives its turn back within two minutes. That one is
  * counted. Waiting never is: it is written down as `nextTryAt` and nothing else.
@@ -30,7 +34,7 @@ export async function nextTurnAt(owner: PrismaTx, needMs = 0): Promise<Date | nu
     if (paused) return paused;
     const { working, waiting } = await AuditDatasetRepository.countTurns(owner);
     // The more that wait, the longer each does: together they ask six times a minute.
-    return working === 0 ? null : new Date(Date.now() + Math.max(DATASET_ASK_AGAIN_MS, waiting * DATASET_ASK_AGAIN_PER_WAITING_MS));
+    return working === 0 && (await AuditDatasetRepository.takeCalculationPlace(owner)) ? null : new Date(Date.now() + Math.max(DATASET_ASK_AGAIN_MS, waiting * DATASET_ASK_AGAIN_PER_WAITING_MS));
 }
 
 /** A turn for this dataset, how long to wait before asking again, or null when it is no longer to be imported. */

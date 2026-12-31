@@ -22,6 +22,7 @@ import type { Role } from '@prisma/client';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mockTx: Record<string, any> = {};
 
+jest.mock('@/app-layer/usecases/active-maker', () => jest.requireActual('../helpers/leaver-access-double').anActiveMaker());
 jest.mock('@/lib/db-context', () => ({
     runInTenantContext: jest.fn(async (_ctx: unknown, fn: (db: unknown) => unknown) => {
         return fn(mockTx);

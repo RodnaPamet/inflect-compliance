@@ -30,6 +30,7 @@ import PDFDocument from 'pdfkit';
 import { countSheetPages, renderCountSheets } from '@/lib/pdf/inventory-count-sheet';
 import { runInTenantContext } from '@/lib/db-context';
 import { MEMO_QUESTIONS, standingOf, type EntryKind } from '@/lib/audit-inventory/count';
+import { AuditInventoryReadRepository } from '@/app-layer/repositories/AuditInventoryReadRepository';
 import { AuditRepository } from '@/app-layer/repositories/AuditRepository';
 import { removeAuditDatasetLines } from '@/app-layer/usecases/audit-datasets';
 import { getInventoryCount, listInventoryCounts, listInventoryPlaces, setInventoryCountAside, startInventoryCount, type CountView } from '@/app-layer/usecases/audit-inventory-counts';
@@ -269,6 +270,17 @@ describe('a number sent again', () => {
 });
 
 describe('it is blind', () => {
+    it('the sheet does not say how chance chose its lines either', async () => {
+        // None is certain: three steps. From this seed the hits of the first two both fall on the second line.
+        const seed = '1efedcba9876543210fedcba98765432';
+        const asItIs = AuditInventoryReadRepository.drawByValue.bind(AuditInventoryReadRepository);
+        jest.spyOn(AuditInventoryReadRepository, 'drawByValue').mockImplementation((db, ctx, from, size) => asItIs(db, ctx, from, size, { seed }));
+        const view = await drawn(LIST, { tolerable: '600000' });
+        expect(view.draw).toMatchObject({ seed: expect.stringMatching(/^[0-9a-f]{32}$/), startAt: '189326.74', interval: '200000.00' });
+        expect(view.lines.map(({ hitAt, secondHitAt, runningTo }) => [hitAt, secondHitAt, runningTo])).toEqual([['189326.74', '200558.9', '287179.62'], ['416380.17', null, '430769.43']]);
+        expectBlind(await getInventoryCountSheet(boris(), view.id), view.draw!.seed!, seed, '189326.74', '200558.9', '200558.90', '287179.62', '416380.17', '430769.43', '200000');
+    });
+
     it('the sheet has these keys and no others, and says nothing of the book or of another’s number', async () => {
         const view = await drawn();
         const his = await count(boris(), view.id, lineOf(view, 'K-3'), '8641', { note: 'Seen by Boris' });
@@ -462,7 +474,7 @@ it('an item of the list says which counts have it, and where', async () => {
     const again = await startInventoryCount(ann(), starting({ method: 'RANDOM', datasetId: view.list!.datasetId, places: ['Shop'], asked: 1, sizeReason: 'One place', redrawReason: 'A second look' }));
     await add(ann(), again.id, { code: 'K-20', place: 'Yard' });
     await setInventoryCountAside(ann(), view.id, SetInventoryCountAsideSchema.parse({ setAside: { code: 'WRONG_LIST' }, expectedVersion: 1 }));
-    const countsOf = async (code: string) => (await getInventoryItem(ann(), { datasetId: view.list!.datasetId, code })).counts.map(({ number, places, setAside }) => [number, places, setAside]);
+    const countsOf = async (code: string) => (await getInventoryItem(ann(), { datasetId: view.list!.datasetId, code })).counts.map(({ number, lines, setAside }) => [number, lines.map(({ place }) => place), setAside]);
     expect(await countsOf('K-3')).toEqual([[2, ['Shop'], false], [1, ['Main', 'Shop'], true]]);
     expect(await countsOf('K-20')).toEqual([[2, ['Yard'], false], [1, ['Main'], true]]);
 });
@@ -531,6 +543,10 @@ describe('the printed sheet', () => {
         for (const { can } of [await getInventoryCount(ann(), view.id), await getInventoryCountSheet(ann(), view.id)]) expect(can).toMatchObject({ count: false, print: true });
         for (const query of [{}, { empty: '1' as const }, { place: 'Yard' }]) expect((await printInventoryCount(ann(), view.id, query, wording)).pdf.length).toBeGreaterThan(5_000);
         const said = jest.spyOn(PDFDocument.prototype, 'text');
+        // The audit firm is named whoever prints: Ann is no member of its organization.
+        await printInventoryCount(ann(), view.id, { place: 'Yard' }, wording);
+        expect(said.mock.calls.map(([text]) => String(text))).toContainEqual(expect.stringMatching(/^Одиторско предприятие: .*-firm$/));
+        said.mockClear();
         const memo = MEMO_QUESTIONS.map((question) => ({ question, answers: ['Да', 'Не', 'Неприложимо'].map((text) => ({ text, chosen: false })), note: 'Дълга бележка, която минава на още един ред. '.repeat(10) }));
         const pdf = await renderCountSheets(
             { client: 'Клиент ООД', firm: null, memoTitle: 'Записка', audit: 'Одит', number: 1, label: 'Край на годината', day: null, drawsFromList: 5, printedAt: new Date(), sheets: [{ place: 'Склад', lines: Array.from({ length: 120 }, (_, i) => ({ code: `К-${i}`, name: `Артикул с дълго наименование, което минава на втори ред ${i}`, unit: 'бр.' })), lastReceiptNo: null, lastIssueNo: null, countedByNames: null, attendedByNames: null, memo, day: null }] },

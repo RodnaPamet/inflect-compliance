@@ -269,6 +269,28 @@ describe('the chart (the widget, read-only)', () => {
         expect(await screen.findByTestId('pm-timeline-schedule-table')).toBeInTheDocument();
     });
 
+    it("counts the rows of the chart's list from 1 over all of them, and gives a list with sub-items its levels (patches/@svar-ui+react-grid)", async () => {
+        // The list also holds the project's own due date, as its first row.
+        const gridOf = async (rows: TimelineRow[]) => {
+            installFetch({ [ROUTE]: { body: encodeTimeline({ ...RESPONSE, rows, edges: [] }) } });
+            const { container, unmount } = renderTimeline(<Harness initialMode="chart" />);
+            await waitFor(() => expect(container.querySelectorAll('.wx-table-box [role="row"][data-id]')).toHaveLength(rows.length + 1));
+            const table = container.querySelector('.wx-table-box')!;
+            const read = {
+                role: table.getAttribute('role'),
+                rowCount: table.getAttribute('aria-rowcount'),
+                rows: [...table.querySelectorAll('[role="row"][data-id]')].map((r) => [r.getAttribute('aria-rowindex'), r.getAttribute('aria-level')]),
+            };
+            unmount();
+            return read;
+        };
+        const w1 = item('w1', 1, { startDate: '2026-03-02', dueDate: '2026-03-03' });
+        const parent = item('w5', 5, { startDate: '2026-03-04', dueDate: '2026-03-06' });
+        const child = item('w6', 6, { parentId: 'w5', startDate: '2026-03-05', dueDate: '2026-03-06' });
+        expect(await gridOf([w1, parent])).toEqual({ role: 'grid', rowCount: '3', rows: [['1', null], ['2', null], ['3', null]] });
+        expect(await gridOf([w1, parent, child])).toEqual({ role: 'treegrid', rowCount: '4', rows: [['1', '1'], ['2', '1'], ['3', '1'], ['4', '2']] });
+    });
+
     it('says of a parent with dates of its own that its sub-items have none (#6736)', async () => {
         const rows = [item('w1', 1, { startDate: '2026-03-02', dueDate: '2026-03-03' }), item('w5', 5, { startDate: '2026-03-04', dueDate: '2026-03-05' }), item('w6', 6, { parentId: 'w5' })];
         installFetch({ [ROUTE]: { body: encodeTimeline({ ...RESPONSE, rows, edges: [] }) } });

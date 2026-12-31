@@ -39,13 +39,16 @@ import {
     verifyPasskeyChallenge,
 } from '@/app-layer/usecases/passkeys';
 import { removeMfaEnrollment } from '@/app-layer/usecases/mfa-enrollment';
+import type { PasskeyHost } from '@/lib/auth/passkey-host';
 import { workspacesAskingForCode } from '@/lib/auth/workspace-mfa';
 
 const describeFn = DB_AVAILABLE ? describe : describe.skip;
 
-const HOST = { rpId: 'app.example.test', origins: ['https://app.example.test'] };
+const HOST = { rpId: 'app.example.test', origins: ['https://app.example.test'], related: ['audit.example.test'] };
 const HERE = { rpId: HOST.rpId, origin: HOST.origins[0] };
-const OTHER_HOST = { rpId: 'audit.example.test', origins: ['https://audit.example.test'] };
+const OTHER_HOST = { rpId: 'audit.example.test', origins: ['https://audit.example.test'], related: ['app.example.test'] };
+/** A host of another deployment, or of this one before the two knew each other. */
+const STRANGE_HOST: PasskeyHost = { rpId: 'else.example.test', origins: ['https://else.example.test'], related: [] };
 
 describeFn('a passkey as the second factor', () => {
     let prisma: PrismaClient;
@@ -129,9 +132,9 @@ describeFn('a passkey as the second factor', () => {
         return finishAdding(device.create({ challenge, ...HERE }), person);
     }
 
-    const ask = (over: { tenantId?: string; host?: typeof HOST } = {}) =>
+    const ask = (over: { tenantId?: string; host?: PasskeyHost } = {}) =>
         startPasskeyChallenge({ userId, tenantId, sessionId, host: HOST, ...over });
-    const answer = (response: ReturnType<PasskeyDevice['get']>, over: { tenantId?: string; sessionId?: string } = {}) =>
+    const answer = (response: ReturnType<PasskeyDevice['get']>, over: { tenantId?: string; sessionId?: string; host?: PasskeyHost } = {}) =>
         verifyPasskeyChallenge({ userId, tenantId, sessionId, host: HOST, response, remaining: 4, ...over });
 
     describe('adding one', () => {
@@ -295,11 +298,37 @@ describeFn('a passkey as the second factor', () => {
             expect(await answer(response, { tenantId: otherTenantId })).toMatchObject({ success: false });
         });
 
-        it('says when the passkey was made on another address', async () => {
-            await expect(ask({ host: OTHER_HOST })).rejects.toMatchObject({
+        it('works on another address of this deployment, from a page there', async () => {
+            const { challenge, rpId } = await ask({ host: OTHER_HOST });
+            expect(rpId).toBe(HOST.rpId);
+            const there = { rpId: HOST.rpId, origin: OTHER_HOST.origins[0] };
+            expect(await answer(device.get({ challenge, ...there }), { host: OTHER_HOST })).toMatchObject({ success: true });
+            expect(await listPasskeys(ctx(), OTHER_HOST)).toEqual([
+                expect.objectContaining({ madeOn: HOST.rpId, usableHere: true }),
+            ]);
+        });
+
+        it('takes there no answer given on a page of the first address, nor one signed for the wrong host', async () => {
+            const first = await ask({ host: OTHER_HOST });
+            expect(await answer(device.get({ challenge: first.challenge, ...HERE }), { host: OTHER_HOST })).toMatchObject({ success: false });
+            const second = await ask({ host: OTHER_HOST });
+            const wrong = { rpId: OTHER_HOST.rpId, origin: OTHER_HOST.origins[0] };
+            expect(await answer(device.get({ challenge: second.challenge, ...wrong }), { host: OTHER_HOST })).toMatchObject({ success: false });
+        });
+
+        it('asks for the one made on this address first', async () => {
+            await prisma.userPasskey.create({
+                data: { userId, tenantId, rpId: OTHER_HOST.rpId, credentialId: `${uniq}-there`, publicKey: 'AA', signCount: 0 },
+            });
+            expect((await ask({ host: OTHER_HOST })).rpId).toBe(OTHER_HOST.rpId);
+            expect((await ask()).rpId).toBe(HOST.rpId);
+        });
+
+        it('says when the passkey was made on an address that is not ours', async () => {
+            await expect(ask({ host: STRANGE_HOST })).rejects.toMatchObject({
                 details: { reason: 'NO_PASSKEY_ON_THIS_ADDRESS' },
             });
-            expect(await listPasskeys(ctx(), OTHER_HOST)).toEqual([
+            expect(await listPasskeys(ctx(), STRANGE_HOST)).toEqual([
                 expect.objectContaining({ madeOn: HOST.rpId, usableHere: false }),
             ]);
         });

@@ -93,12 +93,18 @@
 // tokenizers it reads through, and `@tus/server` with its file store and its
 // request adapter (`srvx`), are ESM only. The product loads both by a dynamic
 // import; compiled for Jest that is a `require`.
+//
+// The workbook cluster (2026-12, write-excel-file 4.1.1 → 4.1.23). Its Node entry
+// writes the archive through `archiver-node`, whose CommonJS build requires these,
+// each ESM only. Production requires them the same way, through Node 24's
+// `require(esm)`.
 const ESM_TRANSFORM_ALLOW_LIST =
     'jose|preact|preact-render-to-string|marked' +
     '|sanitize-html|htmlparser2|domhandler|domutils|dom-serializer|domelementtype|entities' +
     '|@tanstack/(?:react-table|table-core)' +
     '|fontkit|brotli|dfa|unicode-properties|unicode-trie|linebreak|@noble/(?:ciphers|hashes)' +
-    '|file-type|strtok3|token-types|uint8array-extras|@tokenizer/inflate|@borewit/text-codec|@tus/(?:server|file-store|utils)|srvx';
+    '|file-type|strtok3|token-types|uint8array-extras|@tokenizer/inflate|@borewit/text-codec|@tus/(?:server|file-store|utils)|srvx' +
+    '|is-stream|zip-stream|compress-commons|crc32-stream';
 
 /**
  * Where the `@svar-ui/*` packages are installed, for the jsdom project's

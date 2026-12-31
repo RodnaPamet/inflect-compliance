@@ -728,8 +728,9 @@ describe('a price is read by whoever buys, sells, approves or reads the books', 
         ] as const) {
             expect({ name, ...(await readsAs(caller)) }).toEqual({ name, priced: buys ? [...all, TO_MATCH].sort() : all, withheld: [] });
         }
-        // A key that names its scopes opens none of these addresses yet; what it would read is the unit test's.
-        expect(await readsAs(who.keyStockRead)).toEqual({ priced: [], withheld: [] });
+        // A key that names the stock scope reads what a person who only reads stock does; one for the books opens none of it.
+        expect(await readsAs(who.keyStockRead)).toEqual({ priced: all, withheld: [] });
+        expect(await readsAs(who.keyBooks)).toEqual({ priced: [], withheld: [] });
     });
 
     test('a warehouse worker reads every order and no price of either side: null and said, never zero', async () => {

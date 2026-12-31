@@ -2,7 +2,7 @@ import { getTranslations } from 'next-intl/server';
 import { listAuditLogPage } from '@/app-layer/usecases/auditLog';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { ListPageShell } from '@/components/layout/ListPageShell';
-import { auditLogDetailsText } from '@/lib/audit/audit-log-display';
+import { auditLogActor, auditLogDetailsText } from '@/lib/audit/audit-log-display';
 import { auditPersonDisplay } from '@/lib/audit/audit-person';
 import { gateAdminPage } from '../_lib/admin-page-gate';
 import { ADMIN_PAGE_REQUIREMENTS, admitsAdminPage } from '../_lib/admin-page-requirements';
@@ -64,7 +64,7 @@ export default async function AuditLogPage({
         // The writer's sentence without logEvent's request reference, or the
         // entry's `detailsJson.summary` when it has no sentence.
         details: auditLogDetailsText(r.details, r.detailsJson),
-        userName: r.user?.name ?? null,
+        userName: auditLogActor(t, r.user?.name ?? null, r.agent),
         // The person the row is about. Rows name them by id only (#5950), so
         // the read resolved it; once they no longer exist only the id is left.
         // An entry of the retired auditor list reads as such (#6046).

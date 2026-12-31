@@ -6,6 +6,7 @@ import {
     assertCanSharePack, assertCanViewPack,
 } from '../../policies/audit-readiness.policies';
 import { logEvent } from '../../events/audit';
+import { lockActiveMaker } from '../active-maker';
 import { createFinding } from '../finding';
 import { createSourceRemediationTask } from '../task';
 import { runInTenantContext, runInGlobalContext, withTenantDb, type PrismaTx } from '@/lib/db-context';
@@ -53,6 +54,8 @@ export async function generateShareLink(ctx: RequestContext, packId: string, exp
         if (!pack) throw notFound('Audit pack not found');
         if (pack.status === 'DRAFT') throw badRequest('Cannot share a draft pack. Freeze it first.', { reason: 'PACK_DRAFT_NOT_SHAREABLE' satisfies AuditPackRefusal });
 
+        // The link ends with its maker's membership (`usecases/leaver-access.ts`).
+        await lockActiveMaker(tdb, ctx);
         await tdb.auditPackShare.create({
             data: {
                 tenantId: ctx.tenantId,
@@ -104,11 +107,14 @@ export async function revokeShare(ctx: RequestContext, packId: string, shareId: 
     });
 }
 
+/** A share an address may open: not revoked, and its workspace not removed, which takes everything of it off every surface. */
+const LIVE_SHARE = { revokedAt: null, tenant: { deletedAt: null } } as const;
+
 export async function getPackByShareToken(token: string) {
     const hash = hashToken(token);
     const share = await runInGlobalContext((db) =>
         db.auditPackShare.findFirst({
-            where: { tokenHash: hash, revokedAt: null },
+            where: { ...LIVE_SHARE, tokenHash: hash },
             select: { id: true, auditPackId: true, expiresAt: true, tenantId: true },
         }),
     );
@@ -342,7 +348,7 @@ export async function getShareLinkLocale(token: string): Promise<Locale> {
     try {
         const share = await runInGlobalContext((db) =>
             db.auditPackShare.findFirst({
-                where: { tokenHash: hashToken(token), revokedAt: null },
+                where: { ...LIVE_SHARE, tokenHash: hashToken(token) },
                 select: { tenantId: true },
             }),
         );
@@ -392,7 +398,7 @@ export async function addShareComment(token: string, input: AddShareCommentInput
     // Resolve share cross-tenant (unauthenticated) — mirrors getPackByShareToken.
     const share = await runInGlobalContext(async (db) => {
         const row = await db.auditPackShare.findFirst({
-            where: { tokenHash: hash, revokedAt: null },
+            where: { ...LIVE_SHARE, tokenHash: hash },
             select: { id: true, tenantId: true, auditPackId: true, expiresAt: true },
         });
         if (!row) throw notFound('Invalid or expired share link');

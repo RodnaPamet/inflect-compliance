@@ -5,7 +5,9 @@
  * client, and the staff who could be. A partner or manager (the firm's
  * Owners and Admins, `canManageMembers`) adds a staff member, who becomes an
  * Auditor in the client's workspace, or takes one off. Taking one off
- * removes their access to the client as soon as the undo window closes.
+ * removes their access to the client as soon as the undo window closes. When
+ * that stops keys or links they made there, or leaves some behind, a dialog
+ * says so first; nearly always there are none, and nothing is asked.
  *
  * Loaded on demand from the Clients table, so the Combobox and the sheet sit
  * in no page's First Load JS.
@@ -19,10 +21,13 @@ import { FormField } from '@/components/ui/form-field';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Heading } from '@/components/ui/typography';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { LeaverAccessNotice } from '@/components/members/LeaverAccessNotice';
 import { useToastWithUndo } from '@/components/ui/hooks';
 import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { apiDelete, apiGet, apiPost } from '@/lib/api-client';
 import { extractMutationError } from '@/lib/mutations';
+import type { LeaverAccessPreview } from '@/lib/leaver-access/kinds';
 import type { ClientTeam, FirmStaffMember } from '@/app-layer/usecases/firm-client-team';
 
 interface Props {
@@ -116,6 +121,22 @@ export default function ClientTeamSheet({ orgSlug, tenantId, clientName, onClose
         });
     }, [base, clientName, triggerUndoToast, t]);
 
+    // Whom a removal is being asked about, and in whose dialog it is confirmed.
+    const [looking, setLooking] = useState<string | null>(null);
+    const [confirming, setConfirming] = useState<FirmStaffMember | null>(null);
+    const [checking, setChecking] = useState(false);
+    const previewUrl = (person: FirmStaffMember) =>
+        `/api/org/${orgSlug}/members/leaver-access?${new URLSearchParams({ act: 'unassign', userId: person.userId, tenantId }).toString()}`;
+    const askToRemove = async (person: FirmStaffMember) => {
+        setLooking(person.userId);
+        const leavesNothing = await apiGet<LeaverAccessPreview>(previewUrl(person))
+            .then(({ stops, staying }) => stops.length + staying.length === 0)
+            .catch(() => false);
+        setLooking(null);
+        if (leavesNothing) handleRemove(person);
+        else setConfirming(person);
+    };
+
     return (
         <Sheet open onOpenChange={(open) => { if (!open) onClose(); }}>
             <Sheet.Header title={t('clientTeam.title', { client: clientName })} description={t('clientTeam.description')} />
@@ -146,7 +167,9 @@ export default function ClientTeamSheet({ orgSlug, tenantId, clientName, onClose
                                                     variant="ghost"
                                                     size="sm"
                                                     icon={<UserMinus className="size-4" aria-hidden="true" />}
-                                                    onClick={() => handleRemove(person)}
+                                                    onClick={() => void askToRemove(person)}
+                                                    loading={looking === person.userId}
+                                                    disabled={looking !== null}
                                                     aria-label={t('clientTeam.removeLabel', { name: displayName(person) })}
                                                     data-testid={`client-team-remove-${person.userId}`}
                                                 >
@@ -191,6 +214,21 @@ export default function ClientTeamSheet({ orgSlug, tenantId, clientName, onClose
                         </>
                     )}
                 </div>
+                <ConfirmDialog
+                    showModal={confirming !== null}
+                    setShowModal={(open) => {
+                        if (!open) setConfirming(null);
+                    }}
+                    tone="danger"
+                    title={confirming ? t('clientTeam.removeTitle', { name: displayName(confirming), client: clientName }) : ''}
+                    confirmLabel={t('clientTeam.remove')}
+                    confirmDisabled={checking}
+                    onConfirm={() => {
+                        if (confirming) handleRemove(confirming);
+                    }}
+                >
+                    {confirming && <LeaverAccessNotice urls={[previewUrl(confirming)]} onChecking={setChecking} />}
+                </ConfirmDialog>
             </Sheet.Body>
         </Sheet>
     );

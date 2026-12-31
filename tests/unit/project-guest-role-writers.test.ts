@@ -26,6 +26,7 @@
  */
 import { strictMock } from '../helpers/strict-mock';
 
+jest.mock('@/app-layer/usecases/active-maker', () => jest.requireActual('../helpers/leaver-access-double').anActiveMaker());
 jest.mock('@/lib/db-context', () => ({ runInTenantContext: jest.fn() }));
 jest.mock('@/app-layer/events/audit', () => ({ logEvent: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('@/lib/audit', () =>

@@ -238,7 +238,10 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // `pm-perf.yml:latency` before `pm-perf.yml:plans` ('l' < 'p'). One
         // mid-file insert, +5/-0.
         // Both are in the digest, recomputed over the merged file.
-        keyOrderSha: '418d56ed2bbd0a4965d459292520ea6c22b44ea981aa6740b9d376bb2fdf147f',
+        //
+        // Updated 2026-12-29: one entry added for `evaluation-switches.yml:read`,
+        // the dispatch-only read of the three evaluation switches. 61 keys, +5/-0.
+        keyOrderSha: 'df75fe78f63f6f1df40cdde28be10722634408c108ce45e6851ef283d77a476f',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,
@@ -506,7 +509,8 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // cases.md, expected-answers.md and moderator-script.md (the F2 study
         // kit), 'RO' < 'f2' < 'req', +12/-0; recomputed
         // with the guard's own `keyOrderSha`.
-        keyOrderSha: 'c1c8a222b655f51cb8bf6d862f10c7c6f589df7f08bb83ece7284e879acd54af',
+        // +docs/runbooks/app-domain-move.md: one entry, inserted in its place.
+        keyOrderSha: 'c09c43121abb42124ef2316796162d00d1e898e9076151d2b8115941a06ddde9',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

@@ -1,11 +1,11 @@
 import { getTenantCtx } from '@/app-layer/context';
-import { CRM_SEARCH_QUERY_MAX, searchCrm } from '@/app-layer/usecases/crm/search';
+import { CRM_SEARCH_PER_TYPE_MAX, CRM_SEARCH_QUERY_MAX, searchCrm } from '@/app-layer/usecases/crm/search';
 import { CrmSearchClient } from './CrmSearchClient';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * CRM search (Inflect Business P03.2b): leads, accounts and people the caller
+ * CRM search (Inflect Business P03.2b): leads, deals, accounts and people the caller
  * may see, through the same usecase the search API answers from. A name
  * matches in any case and script; an address, a number or a company number
  * matches only whole, and the results never show the address or number that
@@ -22,6 +22,6 @@ export default async function CrmSearchPage({
     const raw = (await searchParams).q;
     const query = (Array.isArray(raw) ? raw[0] : raw ?? '').trim().slice(0, CRM_SEARCH_QUERY_MAX);
     const ctx = await getTenantCtx({ tenantSlug });
-    const result = await searchCrm(ctx, query);
+    const result = await searchCrm(ctx, query, { perType: CRM_SEARCH_PER_TYPE_MAX });
     return <CrmSearchClient query={query} result={query ? result : null} />;
 }

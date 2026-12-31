@@ -187,7 +187,7 @@ const REVIEWED: Record<string, { major: number }> = {
     '@simplewebauthn/server': { major: 14 },
     '@simplewebauthn/browser': { major: 14 },
     // Reviewed 2026-12-22 on adoption, for the PM timeline's chart, and again
-    // 2026-12-24 at 2.8.5 (#6753). The reason is a LICENCE, as with tldraw: the
+    // 2026-12-24 (#6753) and 2026-12-29 (#6897, at 2.8.6). The reason is a LICENCE, as with tldraw: the
     // MIT core is what was read, at the exact version, beside a PRO edition and
     // a GPL-3.0 predecessor. The exact versions and the one importing file are
     // held by tests/guards/pm-svar-core-only.test.ts; this entry keeps it in

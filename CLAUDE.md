@@ -262,7 +262,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings; the notes vault (KnowledgeVault, KnowledgeNote)
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
-                            audit-inventory.prisma — AuditInventoryLedgerBalance and the stock lists it covers, AuditInventoryCount with its places, lines and entries: the auditor's inventory work, added and never changed (Infleqt Audit 7a, 7b)
+                            audit-inventory.prisma — AuditInventoryLedgerBalance and the stock lists it covers, AuditInventoryCount with its places, lines and entries, AuditInventoryRun with its sources and results (valuation, 7c; ageing, 7d), and what the auditor decides, concludes and attaches (AuditInventoryDecision, SignOff, Evidence): the auditor's inventory work, added and never changed (Infleqt Audit 7a to 7d)
                             audit-datasets.prisma — AuditDataset, its five kinds of line, its refused lines, the saved mappings and its three summaries: client data imported for an audit (Infleqt Audit 6a, 6d)
                             assistant.prisma    — AssistantProfile, AssistantChat, AssistantChatTurn, AssistantMemory: what one person tells the in-product assistant, what it remembers of them and their saved chats with it, theirs alone (row policy on `app.user_id`; deleted by trigger when the membership ends)
                             modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3, beside CRM and ERP too since decision 862), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written only by setMembershipModuleRole, P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
@@ -443,11 +443,12 @@ existing tenants get one via `scripts/generate-tenant-deks.ts`.
 Ciphertexts carry `v1:` (global KEK, legacy) or `v2:` (per-tenant
 DEK) envelope — the middleware dispatches per-value on read.
 A wrapped DEK has two forms and `unwrapDek` reads both: `v1:`, and `dk1:`
-under a derivation of its own (`wrapKeyMaterial`). Which one is WRITTEN is
-the constant `DEK_WRAPPED_UNDER_OWN_KEY` in
-`src/lib/security/dek-wrap-activation.ts`, `false` until every container
-reads the new form; turning it on is a one-line change of its own, and the
-next master-key rotation then re-wraps every existing DEK.
+under a derivation of its own (`wrapKeyMaterial`). `dk1:` is the one WRITTEN,
+for a new tenant and a rotated DEK, while `DEK_WRAPPED_UNDER_OWN_KEY` in
+`src/lib/security/dek-wrap-activation.ts` is `true`; an existing DEK keeps its
+`v1:` wrap until the next master-key rotation re-wraps it. Setting the
+constant to `false` rolls the writer back; never deploy a build from before
+that file, because its `unwrapDek` refuses `dk1:`.
 
 **GAP-03 — production fail-fast.** The master KEK is REQUIRED in
 production. Three independent checks each refuse to start a prod
@@ -1438,7 +1439,48 @@ new tenant-membership creation path).
   knew plus itself, never the total of the server's answer, so a colleague's part saved
   meanwhile is asked about and never added to in silence. A part of their OWN they did
   not know of (`areMine`: a lost answer) is corrected, not added. The entry is on the page,
-  never in a window (#6915). Every sign-out goes through `useSignOut` or
+  never in a window (#6915).
+  **What a count found** (7b-2; `docs/implementation-notes/2026-12-29-audit-inventory-count-results.md`)
+  is worked out on every read by `lib/audit-inventory/results.ts` and stored nowhere, in
+  whole millionths with one sign: minus is a shortage, or books that are too high. The
+  register and an item ask the same rules (`judgeStoredLines`). `AuditInventoryJudgementRepository`
+  is the one writer of `AuditInventoryDecision`, `…SignOff` and `…Evidence`; the first two
+  are only added to, and evidence is marked as taken off once, never deleted. A decision
+  names the difference it speaks of and stands while that is still the difference and
+  somebody counted it; a conclusion carries `standsOn`, the digest of every record under
+  it, the figures it was given on (`figures`) and `rulesVersion`: a change of the rules
+  raises `RESULTS_VERSION` and makes no conclusion old. A review is by another person
+  with `audits.manage`. The page sends what is on the screen and never what it read again
+  in silence, with the last decision or sign-off it showed (`after`), so nobody writes over
+  a colleague unseen. The sentences are `results-words.ts`'s, for the page and the Excel
+  file; each names what the sample is about, and whatever makes a shortage go without a
+  decision (checked another way, another number before) is said beside the figures. Nothing is said of the whole while a line it needs has no answer or no
+  comparison, a line that could not be counted is a whole error until it is checked another
+  way, and too low is never set against too high. The program concludes nothing, and help
+  texts do not call the methods confirmed (decision 201).
+  **A valuation** (7c, #6257; `docs/implementation-notes/2026-12-29-audit-inventory-valuation.md`)
+  is one SQL statement over every item (`AuditInventoryValuationSql.ts`), held to a plain
+  walk in fractions (`tests/helpers/inventory-valuation-reference.ts`), and its rows are
+  never changed: measure at a million items before changing it. `AuditInventoryRunRepository`
+  is the one writer of a run; 7d and 7e hand it their own statement. Never set one item off
+  against another. What cannot be tested has one reason and its value, and nothing tested
+  never reads as nothing found. The words are "carried above what it can be sold for",
+  never that something must be written down, and that materials for production need another
+  test is always said. The form never fills in a cost of selling, a discount, a VAT rate or
+  whether a cost includes VAT. Every listed figure can be worked out again by hand from what
+  the file says (`valuation-steps.ts`), so a new step of the calculation is a new step there.
+  A decision and a conclusion are the test count's, in the same tables.
+  **An ageing** (7d, #6258; `docs/implementation-notes/2026-12-30-audit-inventory-ageing.md`)
+  is one SQL statement too (`AuditInventoryAgeingSql.ts`), held to a plain walk
+  (`tests/helpers/inventory-ageing-reference.ts`) over the one statement of its rules,
+  `judgeAgeing` (`lib/audit-inventory/ageing.ts`). Both dates are always shown side by side;
+  "at least" is never read as an age; an item step 1 calls moving is not counted back; a
+  ticked movement type is in no date and no quantity; years of stock need 90 days covered.
+  The thresholds are the auditor's, never a standard's, and a decision speaks of the item's
+  value (owner decision, 2026-12-30): how much of it needs no writing down. The routes are
+  the valuation's, and dispatch by `procedureOfRun`; a valuation's reader never reads an
+  ageing as its own (`readRun`'s procedure).
+  Every sign-out goes through `useSignOut` or
   `SignOutForm`, which ask while anything waits; the lint rule
   `local/sign-out-single-seam` holds that.
   **What only an audit firm has** (4UH, decision 168): My Day, notes, template
@@ -1644,6 +1686,37 @@ new tenant-membership creation path).
   one-writer file holds a clear-only function that only that module calls. Take
   `lockAuditorIndependence` first, before the owner lock.
   `tests/guards/ended-membership-clears-its-standing.test.ts` lists every such act.
+- **What a leaver made that would go on without them stops with the membership**
+  (owner decisions, 2026-12-29; `usecases/leaver-access.ts`): their API keys,
+  shared audit pack links, open invitations, peer invitations, quote links,
+  public PM links and import connections, on every path, in the transaction that
+  ends the membership, once, after all of its membership writes. It is decided by
+  "no ACTIVE membership of the workspace is left", never by "a row was deleted":
+  a promotion in an organization deletes and remakes one. Nothing brings them
+  back. SCIM and device tokens, supplier links and the agents' own keys
+  (`STAYING_KINDS`) go on, with a warning. Rules that are easy to undo:
+  - `leaverAccessSources()` holds, per kind, the one where clause that counts, reads
+    and stops it, and the dialogs' preview words its answer
+    (`usecases/leaver-access-views.ts`): never compute what stops anywhere else.
+    It stops BY MAKER, one statement a kind, never by a list of ids: a person may
+    have made more than a statement takes parameters, and an invitation a colleague
+    sent again meanwhile is the colleague's.
+  - Pending invitations to the ORGANIZATION stop with their sender's
+    administration of it, removed or demoted (`revokeSentOrgInvitesInTx`), in both
+    editions: redeeming one would bring them back under a second address.
+  - Whoever makes one of these holds their own ACTIVE membership first
+    (`lockActiveMaker`, `usecases/active-maker.ts`); a new way to make one asks too.
+  - NO check at use on ordinary keys: it would stop at once the keys of people who
+    left before the rule, which an administrator stops one at a time from the list
+    on the Members and API keys pages. For the same reason a directory that repeats
+    itself about somebody already deactivated stops nothing.
+  - A module declares its own (`src/lib/modules/<m>/leaver-access.ts`, a SEAM), and
+    its records are counted, never named. Any other name goes only to a reader who
+    may open the record (`mayNameIn`).
+  - A directory (SCIM) asks nobody first, so Owners and Admins get a bell with how
+    many stopped.
+  - One audit row per person and workspace, `MEMBER_KEYS_AND_LINKS_STOPPED`, with
+    ids; a removed workspace's are in its `TENANT_REMOVED` row (`accessStopped`).
 - **Organization roles are `OrgRole`: `ORG_OWNER`, `ORG_ADMIN`, `ORG_READER`**
   (`OrgPermissionSet` from `getOrgPermissions`). `ORG_OWNER` (#4576) lands in two
   deploys, as `AI_ADMIN` did. Deploy 1 added the value and taught every reader:
@@ -1921,7 +1994,8 @@ next-auth's public handler in its Pages Router form (`NextAuth(req, res,
 options)`, which reaches `AuthHandler` with no await first) with `NEXTAUTH_URL`
 reading as `signInOrigin`'s choice while it computes its origin: the request's
 host when it is EXACTLY one
-of `AUDIT_EDITION_HOSTS`, the configured origin for any other host. Google and
+of `AUDIT_EDITION_HOSTS` or `APP_HOSTS` (the product's own two addresses during
+and after its move to `app.infleqt.io`, `docs/runbooks/app-domain-move.md`), the configured origin for any other host. Google and
 Microsoft are sent back to that host, and the four SSO routes build their
 callbacks from `signInBaseUrl`. Every await happens before the swap and the
 variable is restored as the call returns, because `AuthHandler` reads it in its
@@ -6162,6 +6236,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   tab offers one only where it does; a grant row left after a module goes
   still resolves nothing, because the registry offers the tool only for a
   held module.
+  Customers, contacts and orders are five more, a signed-in person's assistant's
+  alone (`MCP_MODULE_PERSON_TOOL_NAMES`), over narrow reads of their own
+  (`usecases/crm/assistant-reads.ts`). A contact's e-mail address and telephone
+  number never enter a tool result (owner decision, 2026-12-30): the model is
+  told whether one is on record, and the card under the answer reads them in the
+  browser. Never return either from a tool.
   A module PROPOSES through the one proposal queue (P11.3c3), never a queue
   of its own: kind `MODULE`, with the row naming `sourceModule` and
   `moduleAction` (CHECK-paired, frozen by trigger). A module declares its
@@ -6330,8 +6410,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   case, any script, accents folded), an address or number only WHOLE by its
   keyed hash (never partial, and no contact detail or hash is returned), a
   company number only exactly, per workspace. Each type reads one past its
-  cap and says `truncated`. It is not in the legacy global search: feeding
-  it there needs a seam in the module-boundary rule.
+  cap and says `truncated`. Deals are found by their own title. The command
+  palette asks it as a module's search provider (`crm.search.quick`,
+  `src/lib/search/module-search.ts`, #6957), and only for a person holding
+  `crm.view` (`MODULE_SEARCH_PERMISSION`): a refused request writes an
+  `AUTHZ_DENIED` row for every search they type. A module that joins the
+  palette names its key there.
 - **CRM's screens** (P03.2b, `src/app/t/[tenantSlug]/(app)/crm/`). The
   P01.3 synthetic accounts are gone: the home, the lead inbox, the customer
   list, the lead page, the account profile (People, Timeline, Deals,
@@ -7809,8 +7893,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   Keys are `erp_inventory.*`: `view`, `warehouse` (moves stock), `purchasing`,
   `sales` (writes, confirms, cancels and closes sales orders: OWNER, ADMIN and
   EDITOR, a person, in no API-key scope), `manage` and `approve` (OWNER and
-  ADMIN). A purchase order is approved by somebody who neither wrote nor
-  submitted it. A SALES ORDER is confirmed by whoever writes it, unless the
+  ADMIN). A purchase order is approved by somebody who neither wrote,
+  last edited (`revisedByUserId`, stamped on every edit by the guard trigger from
+  `app.user_id`, so an older build cannot leave it stale) nor submitted it. A SALES ORDER is confirmed by whoever writes it, unless the
   workspace asks a second person (`ErpPurchasingPolicy.salesOrderSecondPerson`,
   off by default, set by a person holding `manage` on the sales orders page):
   then by an `approve` holder who wrote neither the order nor its last edit.

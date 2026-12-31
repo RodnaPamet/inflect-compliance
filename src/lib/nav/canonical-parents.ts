@@ -61,6 +61,8 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.auditInventory',
     'parentLabels.auditTestCounts',
     'parentLabels.auditTestCount',
+    'parentLabels.auditValuations',
+    'parentLabels.auditAgeings',
     'parentLabels.businessContinuity',
     'parentLabels.crmAccounts',
     'parentLabels.crmLeads',
@@ -375,6 +377,12 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/audits/inventory/counts/new': { href: '/audits/inventory/counts', labelKey: 'parentLabels.auditTestCounts' }, // 7b
     '/audits/inventory/counts/[countId]': { href: '/audits/inventory/counts', labelKey: 'parentLabels.auditTestCounts' }, // 7b
     '/audits/inventory/counts/[countId]/enter': { href: '/audits/inventory/counts/[countId]', labelKey: 'parentLabels.auditTestCount' }, // 7b
+    '/audits/inventory/valuation': { href: '/audits/inventory', labelKey: 'parentLabels.auditInventory' }, // Infleqt Audit 7c
+    '/audits/inventory/valuation/new': { href: '/audits/inventory/valuation', labelKey: 'parentLabels.auditValuations' }, // 7c
+    '/audits/inventory/valuation/[runId]': { href: '/audits/inventory/valuation', labelKey: 'parentLabels.auditValuations' }, // 7c
+    '/audits/inventory/ageing': { href: '/audits/inventory', labelKey: 'parentLabels.auditInventory' }, // Infleqt Audit 7d
+    '/audits/inventory/ageing/new': { href: '/audits/inventory/ageing', labelKey: 'parentLabels.auditAgeings' }, // 7d
+    '/audits/inventory/ageing/[runId]': { href: '/audits/inventory/ageing', labelKey: 'parentLabels.auditAgeings' }, // 7d
     '/audits/datasets/new': { href: '/audits/datasets', labelKey: 'parentLabels.auditClientData' }, // 6b
     '/audits/datasets/[datasetId]': { href: '/audits/datasets', labelKey: 'parentLabels.auditClientData' }, // 6b
 

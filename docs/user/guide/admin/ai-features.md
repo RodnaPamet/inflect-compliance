@@ -18,6 +18,7 @@ Click **{{ui:nav.admin}}** at the bottom of the sidebar. Under {{ui:admin.sectio
 | Turn AI features on or off | Owner |
 | Change {{ui:admin.assistantSettings.heading}} | Owner |
 | Change {{ui:admin.aiResidency.title}} | Owner, Admin |
+| Confirm or withdraw {{ui:admin.externalAiData.title}} | Owner, Admin |
 | See whether the {{ui:admin.managedAgentsSwitch.heading}} is on | Owner, Admin |
 | Turn the {{ui:admin.managedAgentsSwitch.heading}} on or off | Owner |
 | Read {{ui:admin.agentEngines.title}} | Owner, Admin |
@@ -28,7 +29,7 @@ An Admin sees the sentence **{{ui:admin.aiFeatures.forbidden}}** in place of the
 
 ## What you see
 
-The page has six parts, one under the other.
+The page has these parts, one under the other.
 
 ### The AI switches
 
@@ -80,6 +81,12 @@ A change is saved at once, applies from each person's next question, and is reco
 | {{ui:admin.aiResidency.localLabel}} | {{ui:admin.aiResidency.localDesc}} |
 
 When **{{ui:admin.aiResidency.localLabel}}** is selected, a note explains what that means on this deployment: whether it has a local model gateway, and which features stop rather than send data out.
+
+### {{ui:admin.externalAiData.title}}
+
+{{ui:admin.externalAiData.description}}
+
+A badge shows **{{ui:admin.externalAiData.confirmed}}** or **{{ui:admin.externalAiData.notConfirmed}}**. When it is confirmed, the line below says who confirmed it and when. It starts not confirmed.
 
 ### {{ui:admin.managedAgentsSwitch.heading}}
 
@@ -152,6 +159,12 @@ If the change fails, **{{ui:admin.aiFeatures.saveFailedHeading}}** appears with 
 
 Select **{{ui:admin.aiResidency.externalLabel}}** or **{{ui:admin.aiResidency.localLabel}}**, then click **{{ui:admin.aiResidency.save}}**. **{{ui:admin.aiResidency.saved}}** confirms it. The button stays greyed out until the selection differs from what is saved.
 
+### Confirm that business data may go to an external model
+
+Under **{{ui:admin.externalAiData.title}}**, click **{{ui:admin.externalAiData.confirm}}**. A dialog says what may then be sent; click **{{ui:admin.externalAiData.confirm}}** again. Your name and the date are kept with the confirmation and recorded in the workspace's audit log. An API key or an agent cannot confirm it, only an Owner or Admin signed in.
+
+Click **{{ui:admin.externalAiData.withdraw}}** to take it back. From then on, a new agent run that would send business data to an external model is refused, and so is a new external NIS2 evaluation. What was already sent is not called back.
+
 ### Change an agent oversight switch
 
 Click **{{ui:admin.agentOversight.turnOff}}** or **{{ui:admin.agentOversight.turnOn}}** beside it. The change is saved at once and recorded in the workspace's audit log. Each button changes only its own switch. An API key or an agent cannot change these, only an Owner signed in.
@@ -179,6 +192,8 @@ Select an engine. A dialog asks you to confirm, and explains what changes: runs 
 | **{{ui:admin.aiFeatures.saveFailedHeading}}**, with the reason the server gave | A switch did not change | Fix what it names, or try again |
 | **{{ui:admin.aiResidency.loadFailed}}** | The setting did not load | Click **{{ui:common.error.tryAgain}}** |
 | **{{ui:admin.aiResidency.saveFailed}}**, or the reason the server gave | The choice was not saved | Try again |
+| **{{ui:admin.externalAiData.loadFailed}}** | The confirmation did not load | Click **{{ui:common.error.tryAgain}}** |
+| **{{ui:admin.externalAiData.saveFailedHeading}}**, with the reason | The confirmation stays as it was | Try again |
 | **{{ui:admin.managedAgentsSwitch.loadFailed}}** | The Managed Agents setting did not load | Click **{{ui:common.error.tryAgain}}** |
 | **{{ui:admin.managedAgentsSwitch.saveFailedHeading}}**, with the reason | The switch did not change | Try again |
 | **{{ui:admin.agentEngines.loadFailed}}** | The engine setting did not load | Click **{{ui:common.error.tryAgain}}** |

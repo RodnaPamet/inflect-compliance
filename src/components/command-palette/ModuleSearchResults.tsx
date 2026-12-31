@@ -4,8 +4,8 @@
  * The command palette's results from the modules the workspace holds
  * (Islestone module A11c; Islestone's palette, sub-phases 2.7b and 2.7f, same
  * licensor): one group per module and kind, each row with where it matched and
- * a line of the matched text, and a note when only the most recent texts were
- * searched. Each module answers its own route, which gates and filters; this
+ * a line of the matched text, a note when only the most recent texts were
+ * searched, and a last row to the module's own search page when it holds more. Each module answers its own route, which gates and filters; this
  * asks and draws.
  *
  * Loaded with `next/dynamic` on the first search in a workspace that holds a
@@ -56,7 +56,7 @@ async function ask(tenantSlug: string, provider: string, query: string, signal: 
 function together(answers: readonly ModuleSearchAnswer[]): ModuleSearchAnswer {
     const found = new Map<string, ModuleSearchHit>();
     for (const hit of answers.flatMap((a) => a.hits)) if (!found.has(`${hit.type}:${hit.id}`)) found.set(`${hit.type}:${hit.id}`, hit);
-    return { hits: [...found.values()], meta: { contentMatchesBounded: answers.some((a) => a.meta.contentMatchesBounded && a.hits.length > 0) } };
+    return { hits: [...found.values()], meta: { contentMatchesBounded: answers.some((a) => a.meta.contentMatchesBounded && a.hits.length > 0), moreHref: answers.find((a) => a.meta.moreHref)?.meta.moreHref } };
 }
 
 /** The hits of one answer by kind, in the order each kind first appears (the API ranks). */
@@ -113,7 +113,7 @@ export default function ModuleSearchResults({ tenantSlug, query, modules, onSele
                                     data-href={hit.href}
                                 >
                                     <span className="min-w-0 flex-1 break-words">
-                                        {hit.title}
+                                        {hit.title || t('noName')}
                                         {TEXT_SOURCES.has(hit.matchedIn) && (
                                             <span className="block text-xs text-content-muted">
                                                 {t(`matchedIn.${hit.matchedIn}`)}
@@ -126,6 +126,17 @@ export default function ModuleSearchResults({ tenantSlug, query, modules, onSele
                             ))}
                         </Command.Group>
                     ))}
+                    {answer.meta.moreHref && (
+                        <Command.Item
+                            value={`${module}:more`}
+                            onSelect={() => onSelect(answer.meta.moreHref!)}
+                            className="cursor-pointer rounded-md px-2 py-2 text-sm text-content-muted data-[selected=true]:bg-bg-muted data-[selected=true]:text-content-emphasis"
+                            data-testid={`command-palette-more-${module}`}
+                            data-href={answer.meta.moreHref}
+                        >
+                            {t(`moreIn.${module}`)}
+                        </Command.Item>
+                    )}
                     {answer.meta.contentMatchesBounded && (
                         <p role="note" className="px-2 py-1.5 text-xs text-content-muted">
                             {t('recentMatches')}

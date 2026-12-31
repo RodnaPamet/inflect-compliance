@@ -2403,11 +2403,6 @@ alone):
   words. The results load with `next/dynamic` on the first search in a
   workspace that holds a module with one. They are not kept among the recent
   records and step aside while a kind chip is on.
-  CRM answers since 29 December 2026 (#6957): accounts, people and leads, by its
-  own search (`searchCrmForPalette`), so a private record is its owner's alone
-  and a contact detail is never in a hit. A module is asked only for somebody who
-  holds its key: a refusal is an entry in the audit trail, and the palette asks
-  while a person types. ERP has no search yet.
 - **The lists** say when a `q` matched more texts than are ranked, on the list,
   the board and My Work (`RecentMatchesNote`).
 
@@ -3864,7 +3859,7 @@ As built (A20g, the time export as Excel; Islestone's 3.4d and decision 275):
   and language, days as dates and hours, minutes and money as numbers. A text
   is never a formula and carries the CSV's prefix. CSV stays the answer when no
   format is named. The audit row names the format.
-- **Written by `write-excel-file` 4.1.1**, pinned as Islestone pins it, in one
+- **Written by `write-excel-file` 4.1.23**, pinned exactly, in one
   file (`src/lib/pm/time/export-xlsx.ts`); its review is in
   `docs/dependency-risk-review.md`. The platform's own `write-xlsx.ts` holds no
   dates and no number formats.
@@ -3973,7 +3968,7 @@ As built (A15b, the timeline in the browser):
   with `If-Match`; ticked it is `POST /pm/work-items/bulk/dates` behind the
   undo toast. A drawn link asks "WEB-1 blocks WEB-2?" and goes through the
   relation route, whose refusal of a cycle is shown.
-- **The chart is `@svar-ui/react-gantt` 2.8.5** (built on 2.8.3, moved 2026-12-24), MIT core only, pinned exactly
+- **The chart is `@svar-ui/react-gantt` 2.8.6** (built on 2.8.3), MIT core only, pinned exactly
   and imported by one file (`timeline/svar-adapter.tsx`; decision 182). It
   never writes: every action that would change a task or a link is refused in
   the adapter and handed to the module. No request goes to the vendor. Critical
@@ -8798,7 +8793,7 @@ As built (6.3e2, the Owner's switch, and the write):
   - of an item that is marked: by a repeat, by a project template that was saved with its items, or by a rule
     that puts the item's title into the new one's. Of a source that is not marked, a sub-item that is
     stays marked.
-- The migration `20270326100000_pm_item_from_outside` marks the requests, imports and repeats that were
+- The migration `20270402100000_pm_item_from_outside` marks the requests, imports and repeats that were
   there before, and what stands beneath those copies. Not a copy whose repeat was removed, nor what
   a key, Slack, a rule or a template made: only workspaces of the preview hold any. A mark, and not a
   look at the request, because a request is deleted 90 days after its decision. Every request counts, an
@@ -9534,11 +9529,73 @@ is withdrawn takes nothing from the others. Seats, plans and the count of AI are
 `module-ai-use`), and a person who uses two holds a seat in each. Where a plan counts seats, somebody has a module only
 with a seat that an administrator of the organization gave them, so who of a workspace sees which is decided there.
 
-Left, and not of the combination: ERP has no owner export (#6956) and no search (#6957), and the assistant is offered
-CRM's tools while its scope rule does not name sales (#6958).
+Left, and not of the combination: ERP has no owner export (#6956) and no search (#6957).
 
 **The operator's step:** a workspace has a module while its preview flag names it (`MODULE_PREVIEW_CRM_TENANTS`,
 `MODULE_PREVIEW_ERP_TENANTS`, `MODULE_PREVIEW_PM_TENANTS`), so all of the ones granted have to.
+
+As built (H7, S: every change of an agent stands in its session), 2026-12-29:
+
+- **The server names a proposal in its session in the transaction that queues it** (`usecases/pm/delegate-entry.ts`, asked by
+  the Platform's queue through the action's `queued` in `src/lib/modules/agent-proposal-types.ts`), so neither stands
+  without the other. Until now a run's proposals were written down when it ended and only while its session lived: an agent
+  that closed or reassigned its item by itself, or was stopped by a person, left a session that did not tell of it.
+- **Which session:** for a run of ours the one that waits on this run; for an agent with a key of its own its live session on
+  the item, or on the one a new item would stand beneath. Without one nothing is written and nothing fails, and the agent
+  may still name the proposal itself.
+- **What it says:** a run's own reason, by the rules a run's end had. The reason an agent gives through its own key is written
+  for the reviewer, and what it read elsewhere nobody here knows: the entry then says "Proposed a change."
+- **Nothing twice.** The run's result and `pm_report_delegated_work` ask, with the session's row held, what is named already.
+  Words the agent adds to such a proposal are kept once, as an ACTION beside it. No unique index: an agent could name
+  a proposal twice before, those entries are write-once, and a container of the release before may still add one.
+  Every reader counts a proposal once. `DelegateEntry_proposal` finds the session of a proposal.
+- **A write that nobody decides is refused without its entry** (a session that holds its 500 entries), and a person decides.
+- **The mark on the item's audit entries carries `delegateSessionId`,** for an approved proposal too, so the trail leads to the
+  session after the run's rows are deleted.
+- An agent's call through its key no longer passes for the work of a session that runs here and waits for a person.
+
+As built (H7, B: limits on what agents may use), 2026-12-29:
+
+- **The workspace's monthly budget holds as the agent's and the project's do.** It was asked once, before the run existed, of
+  what was recorded; a run that worked or waited for a person had recorded little, so the next start passed too. Now it is
+  asked again as the run's row is written, under the workspace's start lock, over what runs used and what live ones may still
+  use. The pages show what was used, as before. No budget is still no limit, and costs nothing.
+- **Two runs at work at once** where an administrator set no number (`AGENT_DEFAULT_CONCURRENT_RUNS` changes it for the
+  installation). It counts only runs at work, not those that wait for a person: two forgotten approvals must not stop a
+  workspace that never chose a limit. An administrator's own number counts both, as before, and wins, a higher one too. A2A
+  still asks for both numbers to be set.
+- **Agent runs hold at most 3 of a worker's 5 places** (`agent-run-places.ts`). A further one is put back in the queue without
+  spending an attempt; the oldest goes first, however many newer ones ask. While it waits it says that it is alive, so the
+  reaper leaves it, and its hour does not run.
+- **A refused start says what is used up and what to do,** in both languages and without a code in front, on the Runs and the
+  Ask page too. The code travels as the error's `reason`.
+- **Rules hand at most 20 items an hour to an agent each, and 60 together** (`AUTOMATION_AGENT_LIMITS`), within the 500 and
+  5,000 for executions. What is over is skipped as `AGENT_LIMIT_REACHED`, with a bell of its own once an hour. That bounds a
+  request from outside that becomes an item, which goes to an agent.
+- **The assistant and the module's questions take their place before the call,** in the step that compares
+  (`takeGeneration`). With Redis down each process counts for itself; it used to let everything through.
+
+As built (H7, M: what an agent wrote is named as such), 2026-12-29:
+
+- **An agent's own act is named wherever the person's name stands for it:** `writtenByAgent` on an item's own answer and
+  on a comment in the public API, "Made by: Helper for Ada (without an approval)" on the item's page, the User column of
+  the Audit log, `via: "agent"` with `agentId` beside `memberId` in a webhook, and in the module's export. Each has
+  the person beside it, whose rights it had. What a person approved is still that person's (6365, 8735, 7005): only the
+  Audit log says that they carried out an agent's proposal, and the export names the proposal.
+- **An item asks one row more** (`PmProposalResult` by the item), and the agent's name only where there is one. A list of
+  items does not ask, so `WorkItemSummary` leaves the field out.
+- **The Audit log reads two words of an entry's metadata,** `via` and `agentId` (`AuditLogRepository.agentsBehind`).
+- **The outbox's row carries `viaAgentId`** beside the event's ids. A container of the release before sends it on
+  inside `data` for the minutes that both run; this one takes it out and says it of the actor.
+- **The export** nests `pmProposalResults` in an item and a comment, so an entry's `proposalId` leads to what was made.
+- **The Activity goes back a page at a time,** each page from the end of the one before, so nothing is skipped when the
+  first one moves. A drafted answer says so there too.
+- **A guest is told "an agent"** on the page, in the bell and in the mail, also of a comment that asks one. Bells and mails
+  gave its name until now, against 8.4f. An agent that left the register is the same in a bell: "An agent (Ada)".
+- An accepted request's audit entry keeps the id of the suggestion its dialog was filled from.
+- **Left out on purpose:** `pm_get_work_item` and `pm_list_work_item_comments`, whose answers stand in the evaluation sets of
+  eight texts: a field more there is measured with the next paid run. A copy made by a repeat or a template does not
+  say that an agent wrote its source: nothing on an item holds that, and the source says it.
 
 ### Retirement of Islestone
 
@@ -9999,3 +10056,11 @@ Changes 836, whose third row waited for it.
 - A. Not yet: it stays refused, and is asked again after the launch.
 - B. Yes, before the launch, once every role, the assistant, search and billing are tested with all of them on.
 - *Decided on 29 December 2026: B,* against the recommendation, which was A. See "Beside CRM and ERP".
+
+**863. Whether a roadmap or a page may be shown to anyone with a link (8.4e).** Built since 26
+December 2026, and closed.
+- A. Yes, off until a workspace's Owner allows it for their own, and every link ends on a day
+  that its maker sets.
+- B. No public links: the part stays closed and its button goes before the launch.
+- *Decided on 29 December 2026, as recommended: A.* It is opened on the server with the
+  operator's switch (`PM_PUBLIC_LINKS`), which the owner is asked about again.

@@ -175,10 +175,8 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     // Compose stack (not a third-party SaaS). PIPELOCK_PUBLIC_KEY is the PUBLIC
     // half of the mediator's Ed25519 signing keypair, used only to VERIFY
     // ingested receipts — no customer/personal data is ever sent to a third
-    // party, so pipelock is not a sub-processor. PIPELOCK_STRICT_MODE is an
-    // operator feature flag.
+    // party, so pipelock is not a sub-processor.
     PIPELOCK_PUBLIC_KEY: 'public Ed25519 verify key for the self-hosted pipelock MCP mediator — verify-only, no data sent externally, not a sub-processor',
-    PIPELOCK_STRICT_MODE: 'operator feature flag toggling strict receipt enforcement — not an external endpoint',
     // Agent DRIVER seam — selects which engine executes an agentic run. `flue`
     // names `@flue/runtime`, an IN-PROCESS framework library (an npm package we
     // import and run ourselves), not a hosted service: turning this flag on
@@ -212,6 +210,7 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     AUTOMATION_WEB_EVENTS_ENABLED: 'operator switch letting automation events emitted in the web process reach this deployment\'s own job queue — no external endpoint and not a sub-processor; the rules it wakes act through the existing WEBHOOK, NOTIFY and agent paths, whose destinations are triaged on their own',
     AGENT_MANAGED_AGENTS: 'operator override of the per-workspace Managed Agents switch (#5964; unset leaves it to each workspace\'s owner) — a switch in this deployment, not an endpoint; the endpoint it opens is the customer\'s OWN Anthropic workspace, listed in the inventory as the opt-in per-tenant row `anthropic-workspace`',
     AGENT_CODE_EXECUTION: 'operator override of the per-workspace agent code execution switch (Step 4 of docs/agent-code-execution-design.md; unset leaves it to each workspace\'s owner) — a switch in this deployment, not an endpoint; the programs it lets agents run execute on Inflect\'s own OpenShell gateway VM, in the same GCP project and region, which the Google Cloud row already covers',
+    AGENT_DEFAULT_CONCURRENT_RUNS: 'how many agent runs may be at work at once in a workspace that set no number; a number read in-process, not an endpoint, and not a sub-processor',
     AGENT_PROFILES_TENANTS: 'operator allowlist of tenant slugs that opens the same agent profile surface to named tenants only — a list of this deployment\'s own tenants, not an external endpoint, and not a sub-processor',
     MODULE_PREVIEW_CRM_TENANTS: 'operator allowlist of tenant slugs that hold the CRM module while it is a preview behind the module gate — a list of this deployment\'s own tenants, read by no request to anywhere, not an external endpoint, and not a sub-processor',
     MODULE_PREVIEW_ERP_TENANTS: 'operator allowlist of tenant slugs that hold the ERP module while it is a preview behind the module gate — a list of this deployment\'s own tenants, read by no request to anywhere, not an external endpoint, and not a sub-processor',
@@ -317,6 +316,7 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     // the sender address its workspaces' email defaults to. Both are sent
     // through the SMTP relay already listed; neither names a new service.
     AUDIT_EDITION_HOSTS: 'own-host list for the Infleqt Audit edition',
+    APP_HOSTS: 'own-host list for the main product',
     AUDIT_EDITION_SMTP_FROM: 'sender address config (same SMTP relay)',
     // Feature flags.
     AUTH_REQUIRE_EMAIL_VERIFICATION: 'feature flag',

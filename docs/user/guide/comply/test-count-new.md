@@ -22,10 +22,10 @@ People who do audit fieldwork on this client, while the audit is planned or in p
 
 | Choice | What it means |
 | --- | --- |
-| {{ui:auditInventoryCount.method.VALUE}} | An item worth more is likelier to be drawn, and the largest are always taken |
+| {{ui:auditInventoryCount.method.VALUE}} | As a rule an item worth more is likelier to be drawn, and the largest are always taken |
 | {{ui:auditInventoryCount.method.RANDOM}} | Every item has the same chance. No limit of error is worked out from it. It is the only way when the list has no values |
 
-For a sample by value, write the tolerable misstatement and choose how sure you want to be. Under the answers you see about how many lines that gives, from what can be drawn: items with one unit, a quantity and a value above zero. If you choose the number yourself, say why. The page warns you when that number may not be enough for the misstatement you wrote.
+For a sample by value, write the tolerable misstatement and choose how sure you want to be. Under the answers you see how many lines that gives at most, from what can be drawn: items with one unit, a quantity and a value above zero. If you choose the number yourself, say why. There can be fewer lines than you ask for: an item can be drawn twice, and it is then one line that stands for both. The page warns you when that number may not be enough for the misstatement you wrote.
 
 If lines were already drawn from the same list in this audit, the earlier draws are named and you say why you draw again.
 

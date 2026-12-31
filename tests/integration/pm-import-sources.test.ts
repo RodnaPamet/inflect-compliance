@@ -179,7 +179,7 @@ describeFn("the PM imports' sources and history", () => {
         const rows = await prisma.importSource.findMany({ where: { id: { in: [theirs, others] } }, select: { id: true, removedAt: true, credentialEncrypted: true } });
         expect(Object.fromEntries(rows.map((r) => [r.id, [r.removedAt !== null, r.credentialEncrypted === null]]))).toEqual({ [theirs]: [true, true], [others]: [false, false] });
         const [audit] = await prisma.auditLog.findMany({ where: { tenantId: b.tenantId, action: 'IMPORT_SOURCES_REMOVED_ON_MEMBER_REMOVAL' } });
-        expect(audit).toMatchObject({ entityId: membership.id });
+        expect(audit).toMatchObject({ entityId: theirs, metadataJson: { targetUserId: leaver, sources: [theirs] } });
     });
 
     // Last: it empties the workspace.

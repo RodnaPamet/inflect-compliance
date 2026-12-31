@@ -132,7 +132,8 @@ type VatBasis = 'EXCLUDED' | 'INCLUDED';
 /** `ALL` and `TRY` are currencies too, so a code in small letters counts only where it is no word. */
 const currenciesIn = (header: string) =>
     header.split(/[^\p{L}€$£]+/u).flatMap((word) => (/^[a-z]{3}$/i.test(word) && word !== word.toUpperCase() && !/^(?:eur|bgn|usd|gbp|ron|chf)$/i.test(word) ? [] : (currencyWritten(word) ?? [])));
-function vatIn(header: string): VatBasis | null {
+/** What a header says of VAT. */
+export function vatIn(header: string): VatBasis | null {
     const words = ` ${header.toLowerCase().replace(/[^\p{L}]+/gu, ' ')} `;
     if (/ (?:без ддс|excl(?:uding)? vat|net|without vat|ex vat) /.test(words)) return 'EXCLUDED';
     return / (?:с ддс|вкл(?:ючен[оа]?)? ддс|incl(?:uding)? vat|gross|with vat) /.test(words) ? 'INCLUDED' : null;

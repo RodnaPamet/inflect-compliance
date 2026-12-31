@@ -43,7 +43,7 @@ jest.mock('@/lib/hooks/use-tenant-swr', () => ({
 }));
 
 import { InventoryClient } from '@/app/t/[tenantSlug]/(app)/audits/inventory/InventoryClient';
-import type { InventoryReadinessView, StockListView } from '@/app-layer/usecases/audit-inventory';
+import type { InventoryItemView, InventoryReadinessView, StockListView } from '@/app-layer/usecases/audit-inventory';
 import type { LedgerBalanceView } from '@/app-layer/usecases/audit-inventory-ledger';
 import { INVENTORY_ASKS } from '@/lib/audit-inventory/asks';
 import { REGISTER_LOOKS } from '@/lib/audit-inventory/register';
@@ -57,19 +57,20 @@ const all = (text: string, id: string) => expect(byId(id)?.textContent?.replace(
 
 const READY = INVENTORY_PROCEDURES.map((procedure) => ({ procedure, why: null, without: [] }));
 const list = (over: Partial<StockListView> = {}): StockListView => ({
-    id: 'd-1', label: 'Stock at year end', day: '2025-12-31', currency: 'EUR', total: '2500000', lines: 41_200, linesWithoutValue: 0, why: null, contentHash: 'h1', fileKey: 'f1', importedAt: '2026-01-10T09:00:00.000Z', rowsRemoved: null, readiness: READY as StockListView['readiness'], ...over,
+    id: 'd-1', label: 'Stock at year end', day: '2025-12-31', currency: 'EUR', total: '2500000', lines: 41_200, linesWithoutValue: 0, why: null, contentHash: 'h1', fileKey: 'f1', importedAt: '2026-01-10T09:00:00.000Z', rowsRemoved: null, readiness: READY as StockListView['readiness'], valuation: null, ...over,
 });
 const view = (over: Partial<InventoryReadinessView> = {}): InventoryReadinessView => ({
-    audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false, lists: [list()], withoutList: [], can: { record: true, import: true, request: true }, ...over,
+    audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false, lists: [list()], withoutList: [], counts: { all: 0, withoutConclusion: 0, conclusionOutOfDate: 0, notReviewed: 0 }, valuations: { all: 0, withoutConclusion: 0, conclusionOutOfDate: 0, notReviewed: 0 }, can: { record: true, import: true, request: true }, ...over,
 });
+const lineFound = (over: Partial<InventoryItemView['counts'][number]['lines'][number]>): InventoryItemView['counts'][number]['lines'][number] => ({ place: 'Main', unit: 'pcs', bookQuantity: '7', state: 'COUNTED', counted: null, why: null, difference: null, differenceValue: null, error: null, decision: null, ...over });
 const balance = (over: Partial<LedgerBalanceView> = {}): LedgerBalanceView => ({
     id: 'b-1', number: 1, day: '2025-12-31', currency: 'EUR', balance: '2512000', accounts: '302, 303', readFrom: 'TB 31.12', note: null, recordedAt: '2026-01-11T10:00:00.000Z', recordedBy: { id: 'u', name: 'Ana' },
     lists: [{ datasetId: 'd-1', label: 'Stock at year end', contentHash: 'h1', total: '2500000', linesWithoutValue: 0, deleted: false }], listTotal: '2500000', difference: '-12000', ...over,
 });
 const ITEMS = [
-    { code: 'K-1', name: 'Kettle', group: 'Kitchen', unit: 'pcs', severalUnits: false, lines: 1, quantity: { value: '7', whole: true }, value: { value: '21.5', whole: true }, unitCost: '3.071429' },
-    { code: 'K-2', name: null, group: null, unit: null, severalUnits: true, lines: 3, quantity: { value: '9', whole: true }, value: { value: '4', whole: false }, unitCost: null },
-    { code: 'K-3', name: 'Pan', group: null, unit: null, severalUnits: false, lines: 1, quantity: { value: '2', whole: true }, value: { value: null, whole: false }, unitCost: null },
+    { code: 'K-1', name: 'Kettle', group: 'Kitchen', unit: 'pcs', severalUnits: false, lines: 1, quantity: { value: '7', whole: true }, value: { value: '21.5', whole: true }, unitCost: '3.071429', tested: null },
+    { code: 'K-2', name: null, group: null, unit: null, severalUnits: true, lines: 3, quantity: { value: '9', whole: true }, value: { value: '4', whole: false }, unitCost: null, tested: null },
+    { code: 'K-3', name: 'Pan', group: null, unit: null, severalUnits: false, lines: 1, quantity: { value: '2', whole: true }, value: { value: null, whole: false }, unitCost: null, tested: null },
 ];
 const [READINESS, LEDGER, FACETS, FIRST] = ['/audits/inventory/readiness?auditId=a-1', '/audits/inventory/ledger?auditId=a-1', '/audits/inventory/facets?datasetId=d-1', '/audits/inventory/items?datasetId=d-1&order=code'];
 
@@ -188,14 +189,32 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
                 { datasetId: 'd-2', datasetKind: 'SALES_LINES', label: 'Sales', periodStart: '2025-01-01', periodEnd: '2025-12-31', currency: 'EUR', vatBasis: 'INCLUDED', linesRemoved: false, unit: null, unitVariants: 0, lastInOn: null, lastOutOn: '2025-11-02', latestUnitValue: '5', latestUnitValueOn: '2025-11-02' },
                 { datasetId: 'd-3', datasetKind: 'PRICE_LIST', label: 'Prices', periodStart: null, periodEnd: '2025-12-31', currency: null, vatBasis: 'EXCLUDED', linesRemoved: false, unit: null, unitVariants: 0, lastInOn: null, lastOutOn: null, latestUnitValue: null, latestUnitValueOn: null },
             ],
-            counts: [{ id: 'c-2', number: 2, label: 'Year end', places: ['Main', 'Yard'], setAside: false }, { id: 'c-1', number: 1, label: 'First try', places: [''], setAside: true }],
+            counts: [
+                {
+                    id: 'c-2', number: 2, label: 'Year end', currency: 'EUR', setAside: false,
+                    lines: [
+                        lineFound({ place: 'Main', counted: '5', difference: '-2', differenceValue: '-6.142858' }),
+                        lineFound({ place: 'Yard', counted: '9', difference: '2', differenceValue: null }),
+                        lineFound({ place: 'Shop', counted: '7', difference: '0', differenceValue: '0' }),
+                        lineFound({ place: 'Port', counted: '6', why: 'COUNT_NEEDS_COMPARISON' }),
+                        lineFound({ place: 'Van', state: 'NOT_COUNTED' }),
+                    ],
+                },
+                { id: 'c-1', number: 1, label: 'First try', currency: null, setAside: true, lines: [lineFound({ place: '', bookQuantity: null, counted: '4', why: 'NO_LIST' })] },
+            ],
+            valuations: [],
         };
         show({ initialItem: 'K-1' });
         const sheet = byId('inventory-item')!;
         expect([...byId('inventory-item-counts')!.querySelectorAll('li')].map((li) => [li.textContent, li.querySelector('a')!.getAttribute('href')])).toEqual([
-            ['2. Year end, Main, Yard', '/t/acme/audits/inventory/counts/c-2'],
-            [`1. First try, ${words().item.countSetAside}`, '/t/acme/audits/inventory/counts/c-1'],
+            [expect.stringMatching(/^2\. Year end/), '/t/acme/audits/inventory/counts/c-2?tab=results'],
+            [expect.stringMatching(new RegExp(`^1\\. First try, ${words().item.countSetAside}`)), '/t/acme/audits/inventory/counts/c-1?tab=results'],
         ]);
+        const [found, of, short, over, same, wait, cannot, noList] =
+            locale === 'en'
+                ? ['Counted 5 pcs', 'book quantity 7 pcs', 'shortage: 2 pcs, 6.14 EUR', 'surplus: 2 pcs', 'pcs; no difference', en.auditInventoryCount.results.notCompared.COUNT_NEEDS_COMPARISON, 'Could not be counted', en.auditInventoryCount.results.notCompared.NO_LIST]
+                : ['Преброено 5 pcs', 'по счетоводни данни 7 pcs', 'липса: 2 pcs, 6,14 EUR', 'излишък: 2 pcs', 'pcs; няма разлика', bg.auditInventoryCount.results.notCompared.COUNT_NEEDS_COMPARISON, 'Не може да се преброи', bg.auditInventoryCount.results.notCompared.NO_LIST];
+        for (const said of [found!, of!, short!, over!, same!, wait!, cannot!, noList!]) all(said, 'inventory-item-counts');
         expect(sheet.textContent).toContain('Main');
         expect(within(byId('inventory-item-elsewhere')!).getByRole('link', { name: 'Sales' }).getAttribute('href')).toBe('/t/acme/audits/datasets/d-2');
         all(words().item.lastSale, 'inventory-item-elsewhere');
@@ -207,10 +226,51 @@ describe.each(['en', 'bg'] as const)('in %s', (locale) => {
         expect(sheet.textContent).toContain(words().item.unitCostHint);
         noKeys();
         cleanup();
-        answers['/audits/inventory/item?datasetId=d-1&code=K-1'] = { item: { ...ITEMS[0], quantity: { value: '-4', whole: true }, unitCost: null, lastMovementOn: null, severalNames: false, severalGroups: false }, currency: 'EUR', rows: { columns: [], lines: [], more: false, removed: true }, elsewhere: [], counts: [] };
+        answers['/audits/inventory/item?datasetId=d-1&code=K-1'] = { item: { ...ITEMS[0], quantity: { value: '-4', whole: true }, unitCost: null, lastMovementOn: null, severalNames: false, severalGroups: false }, currency: 'EUR', rows: { columns: [], lines: [], more: false, removed: true }, elsewhere: [], counts: [], valuations: [] };
         show({ initialItem: 'K-1' });
         expect(byId('inventory-item-counts')).toBeNull();
         all(words().item.noUnitCost.QUANTITY_NOT_ABOVE_ZERO, 'inventory-item');
+        noKeys();
+    });
+
+    it('says how many counts are not concluded, and which items were counted, once there is a count', () => {
+        show();
+        expect([byId('counts-to-conclude'), byId('inventory-table')!.textContent!.includes(words().testCount)]).toEqual([null, false]);
+        cleanup();
+
+        answers[READINESS] = view({ closed: true, counts: { all: 4, withoutConclusion: 2, conclusionOutOfDate: 1, notReviewed: 1 }, can: { record: false, import: false, request: false } });
+        answers[FIRST] = { ...(answers[FIRST] as object), items: [...(['DIFFERENCE', 'TO_COUNT', 'NOT_COMPARED', 'NO_DIFFERENCE', null] as const).map((tested, i) => ({ ...ITEMS[0], code: `T-${i}`, name: `Item ${i}`, tested }))] };
+        show();
+        expect(byId('counts-to-conclude')!.textContent).toBe(
+            locale === 'en'
+                ? '2 test counts have no conclusion. 1 conclusion was given before the last change. 1 conclusion is not reviewed.'
+                : '2 контролни преброявания са без заключение. 1 заключение е дадено преди последната промяна. 1 заключение не е прегледано.',
+        );
+        all(words().testCount, 'inventory-table');
+        for (const key of ['DIFFERENCE', 'TO_COUNT', 'NOT_COMPARED', 'NO_DIFFERENCE'] as const) all(words().tested[key], 'inventory-table');
+        noKeys();
+        cleanup();
+
+        answers[READINESS] = view({ counts: { all: 1, withoutConclusion: 0, conclusionOutOfDate: 0, notReviewed: 0 } });
+        show();
+        expect(byId('counts-to-conclude')).toBeNull();
+    });
+
+    it('says what the newest valuation of the list found, and leads to the valuations', () => {
+        const nothing = { items: 0, amount: '0' };
+        show();
+        expect(byId('inventory-valuation')).toBeNull();
+        expect(byId('inventory-valuations')!.getAttribute('href')).toBe('/t/acme/audits/inventory/valuation?audit=a-1');
+        cleanup();
+        answers[READINESS] = view({
+            lists: [list({ valuation: { id: 'r-1', number: 3, someGroups: false, tested: { all: { items: 40, value: '100000' }, selling: { items: 30, value: '75000' }, purchases: null, ownRows: 60 }, found: { ABOVE_SELLING_PRICE: { items: 2, amount: '461' }, ABOVE_LAST_PURCHASE: nothing, DOES_NOT_MULTIPLY: nothing }, notTested: { items: 7, value: '25000', unknown: 0 }, conclusion: 'none' } })],
+            valuations: { all: 1, withoutConclusion: 1, conclusionOutOfDate: 0, notReviewed: 0 },
+        });
+        show();
+        all(locale === 'en' ? '461.00 EUR' : '461,00 EUR', 'inventory-valuation');
+        all('7', 'inventory-valuation');
+        expect(byId('inventory-valuation')!.querySelector('a')!.getAttribute('href')).toBe('/t/acme/audits/inventory/valuation/r-1');
+        all('1', 'valuations-to-conclude');
         noKeys();
     });
 
