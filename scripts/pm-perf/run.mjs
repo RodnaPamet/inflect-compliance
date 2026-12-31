@@ -202,7 +202,8 @@ export function runners(s, w, api, slug, { inside = false } = {}) {
         })[id];
         const started = performance.now();
         if (page !== undefined) {
-            const opened = await call(s, 'GET', `/t/${slug}/pm${page}${inside ? `${page.includes('?') ? '&' : '?'}_rsc=1` : ''}`, inside ? { headers: fromInside(slug) } : {});
+            const router = inside ? fromInside(slug) : null;
+            const opened = await call(s, 'GET', `/t/${slug}/pm${page}${router ? `${page.includes('?') ? '&' : '?'}${router.search}` : ''}`, router ? { headers: router.headers } : {});
             if (opened.status !== 200) return { ok: false, status: opened.status, ms: NaN, problem: 'the page did not answer (signed out, or not found?)' };
         }
         for (const moment of moments) {

@@ -7,6 +7,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { computeCacheBustingSearchParam } from 'next/dist/shared/lib/router/utils/cache-busting-search-param';
+
 import { isAbout } from '../../../scripts/pm-seed-scale/draws';
 import { READS_TOGETHER_ADDRESS_MAX, READS_TOGETHER_MAX, readTogetherOf } from '../../../src/lib/modules/pm/contract/reads-together';
 import { memberEmail, moduleRoleOf, SHAPES, workspaceSlugs } from '../../../scripts/pm-seed-scale/shapes';
@@ -59,6 +61,11 @@ describe('what a screen asks for', () => {
             expect(list.length).toBeLessThanOrEqual(READS_TOGETHER_MAX);
             expect(inLib<string>('lib.addressOf(input)', list, 'screens.mjs').length).toBeLessThanOrEqual(READS_TOGETHER_ADDRESS_MAX);
         }
+    });
+
+    it('asks for a page inside the app with the mark Next itself puts on such a request', async () => {
+        const { search, headers } = inLib<{ search: string; headers: Record<string, string> }>('lib.fromInside(input)', 'pm-perf-launch-1', 'screens.mjs');
+        expect(search).toBe(`_rsc=${await computeCacheBustingSearchParam(undefined, undefined, headers['next-router-state-tree'], headers['next-url'])}`);
     });
 
     it('is there: every page, every read and every token', () => {

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 /**
  * What the module's screens ask the server for in a browser: the measure of a screen is worth
  * nothing when it asks for something else. Recorded from the built app on 31 December 2026
@@ -64,12 +66,17 @@ export function screensOf(of) {
 export const addressOf = (request) => (Array.isArray(request) ? `/together?${request.map((read) => `read=${encodeURIComponent(read)}`).join('&')}` : `/${request.post ?? request}`);
 
 /**
- * The headers Next's router sends for a page opened from inside the app: the answer is what
- * changes on the screen, not the whole document. It says where the person comes from, here
- * another page of the module, in the form this version of Next writes it.
+ * How Next's router asks for a page opened from inside the app: the answer is what changes on
+ * the screen, not the whole document. The headers say where the person comes from, here another
+ * page of the module, in the form this version of Next writes it. `_rsc` is Next's digest of
+ * those headers (`computeCacheBustingSearchParam`): without it the server answers with a
+ * redirect, which the load counts as no answer.
  */
 export function fromInside(slug) {
     const within = (segment, below) => [segment, { children: below }, null, null, 0];
     const from = ['', { children: within('t', within(['tenantSlug', slug, 'd', null], within('(app)', within('pm', within('time', ['__PAGE__', {}, null, null, 0]))))) }, null, null, 16];
-    return { rsc: '1', 'next-router-state-tree': encodeURIComponent(JSON.stringify(from)), 'next-url': `/t/${slug}/pm/time`, accept: '*/*' };
+    const tree = encodeURIComponent(JSON.stringify(from));
+    const url = `/t/${slug}/pm/time`;
+    const digest = createHash('sha256').update(`0,0,${tree},${url}`).digest().subarray(0, 12).toString('base64url');
+    return { search: `_rsc=${digest}`, headers: { rsc: '1', 'next-router-state-tree': tree, 'next-url': url, accept: '*/*' } };
 }
