@@ -7461,6 +7461,19 @@ As built (9.2e, a screen asks the server for less; #7026), 2026-12-31:
   `tests/rendered/pm-reads-together.test.tsx`, `tests/rendered/data-table-row-link.test.tsx`,
   `tests/guards/pm-links-fetch-nothing-ahead.test.ts`.
 
+As built (9.2f, an address finds its route at once), 2026-12-31:
+
+- **Next.js finds a route by trying the pattern of every dynamic route in turn.** The product has 2,271 of
+  them and the module's stand near the end, so each of its requests tried about 1,500: a quarter of the time
+  of a small request, on the one thread that serves everybody.
+- **A patch of `next`** (`patches/next+16.5.3.patch`, `resolve-routes.js`): a tree of the routes by the parts
+  of their addresses says which can fit, three at most, and Next tries those alone and in the same order.
+  Whether one fits is still decided by its own pattern. In development every route is tried, as before.
+- **An update of Next** stops at `npm ci` when the patch no longer fits; `docs/dependency-risk-review.md`
+  says what to look at.
+- **Tests.** `tests/guardrails/next-route-lookup.test.ts` runs the patched code over every route of the
+  product and compares it with trying them all.
+
 As built (8.4b, a project can be private and every read knows it), 2026-12-26:
 
 - **Readers only.** `Project.isPrivate` and `ProjectMember` exist, and every read asks them. In this part no
