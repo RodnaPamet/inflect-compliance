@@ -23,6 +23,7 @@ import { formatBpAsPercent } from '@/lib/crm/quote-pricing';
 import { assertCrm, isRecordId, recordDenial } from './policy';
 import { pageSize, staleVersion } from './records';
 import { percentField, priceField, requiredQuoteText } from './quote-values';
+import { escapeLike } from '@/lib/db/like-text';
 
 export const CRM_PRODUCT_NAME_MAX = 200;
 export const CRM_UNIT_LABEL_MAX = 20;
@@ -98,7 +99,7 @@ export async function listCrmProducts(
             where: {
                 tenantId: ctx.tenantId,
                 ...(input.includeRetired ? {} : { active: true }),
-                ...(q ? { productNameKey: { contains: q } } : {}),
+                ...(q ? { productNameKey: { contains: escapeLike(q) } } : {}),
                 ...(currency ? { currency } : {}),
             },
             orderBy: [{ productNameKey: 'asc' }, { id: 'asc' }],

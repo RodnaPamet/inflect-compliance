@@ -33,6 +33,7 @@ import type {
 } from '@/lib/modules/stock-read-types';
 import { isErpRecordId } from './policy';
 import { quantityText, warehousesWithWriter } from './stock-reads';
+import { escapeLike } from '@/lib/db/like-text';
 
 const itemSelect = { id: true, sku: true, itemLabel: true, unit: { select: { unitCode: true } } } as const;
 
@@ -51,7 +52,7 @@ export async function listStockItems(
             itemKind: 'GOODS',
             status: 'ACTIVE',
             ...(input.search
-                ? { OR: [{ sku: { contains: input.search, mode: 'insensitive' as const } }, { itemLabel: { contains: input.search, mode: 'insensitive' as const } }] }
+                ? { OR: [{ sku: { contains: escapeLike(input.search), mode: 'insensitive' as const } }, { itemLabel: { contains: escapeLike(input.search), mode: 'insensitive' as const } }] }
                 : {}),
         },
         orderBy: [{ sku: 'asc' }, { id: 'asc' }],

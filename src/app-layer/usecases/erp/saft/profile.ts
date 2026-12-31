@@ -20,6 +20,7 @@ import type { SaftPartyKind, SaftPartyListItem } from '@/lib/erp/saft/contract';
 import { erpNameKey } from '@/lib/erp/normalize';
 import { assertErp, assertErpPerson, erpPageSize, holdsErpKey, isErpPerson, isErpRecordId } from '../policy';
 import { lockTaxBook, oneOf, readTaxBook } from '../tax-support';
+import { escapeLike } from '@/lib/db/like-text';
 
 const PARTY_KINDS = ['CUSTOMER', 'SUPPLIER'] as const;
 
@@ -193,7 +194,7 @@ export async function listErpSaftParties(
         const batch = wanted ? LOOK_AT_ONCE : take;
         for (let looked = 0; more && items.length < take && looked < LOOKED_THROUGH_MAX; looked += batch) { // guardrail-allow: n+1 — at most ten batches, and one when every state is asked for
             const args = {
-                where: { tenantId: ctx.tenantId, ...(key ? { legalNameKey: { contains: key } } : {}), ...(after ? { id: { gt: after } } : {}) },
+                where: { tenantId: ctx.tenantId, ...(key ? { legalNameKey: { contains: escapeLike(key) } } : {}), ...(after ? { id: { gt: after } } : {}) },
                 orderBy: { id: 'asc' as const }, take: batch + 1, select: { id: true, legalName: true, countryCode: true },
             };
             const rows = partyKind === 'CUSTOMER' ? await db.erpCustomer.findMany(args) : await db.erpSupplier.findMany(args);

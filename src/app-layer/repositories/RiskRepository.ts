@@ -7,6 +7,7 @@ import type { PaginatedResponse } from '@/lib/dto/pagination';
 import { traceRepository } from '@/lib/observability/repository-tracing';
 import { parseEnumListFilter, parseIdListFilter } from '../domain/list-filter';
 import { withDeleted } from '@/lib/soft-delete';
+import { escapeLike } from '@/lib/db/like-text';
 
 export interface RiskKpiCounts {
     total: number;
@@ -321,9 +322,9 @@ export class RiskRepository {
         }
         if (filters.q) {
             where.OR = [
-                { title: { contains: filters.q, mode: 'insensitive' } },
-                { description: { contains: filters.q, mode: 'insensitive' } },
-                { category: { contains: filters.q, mode: 'insensitive' } },
+                { title: { contains: escapeLike(filters.q), mode: 'insensitive' } },
+                { description: { contains: escapeLike(filters.q), mode: 'insensitive' } },
+                { category: { contains: escapeLike(filters.q), mode: 'insensitive' } },
                 // A query typed in the reader's language finds the
                 // catalogue rows still holding the English (#5996).
                 ...translatedSearchConditions(filters.q, ['title', 'description', 'category']),

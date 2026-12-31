@@ -28,6 +28,7 @@ import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { erpCountryCode, erpCurrency, erpDecimal, erpNameKey, erpRegistrationNumber } from '@/lib/erp/normalize';
 import { assertErp, erpPageSize, erpStaleVersion, isErpRecordId } from './policy';
+import { escapeLike } from '@/lib/db/like-text';
 
 // ─── Shapes ──────────────────────────────────────────────────────────────
 
@@ -245,7 +246,7 @@ export async function listErpCustomers(ctx: RequestContext, query: ErpListQuery 
             where: {
                 tenantId: ctx.tenantId,
                 ...(query.status ? { status: query.status } : {}),
-                ...(key ? { legalNameKey: { contains: key } } : {}),
+                ...(key ? { legalNameKey: { contains: escapeLike(key) } } : {}),
             },
             orderBy: [{ customerNumber: 'asc' }, { id: 'asc' }],
             ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
@@ -435,7 +436,7 @@ export async function listErpSuppliers(ctx: RequestContext, query: ErpListQuery 
             where: {
                 tenantId: ctx.tenantId,
                 ...(query.status ? { status: query.status } : {}),
-                ...(key ? { legalNameKey: { contains: key } } : {}),
+                ...(key ? { legalNameKey: { contains: escapeLike(key) } } : {}),
             },
             orderBy: [{ supplierNumber: 'asc' }, { id: 'asc' }],
             ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
@@ -651,7 +652,7 @@ export async function listErpItems(ctx: RequestContext, query: ErpListQuery = {}
             where: {
                 tenantId: ctx.tenantId,
                 ...(query.status ? { status: query.status } : {}),
-                ...(key ? { OR: [{ itemLabelKey: { contains: key } }, { sku: { contains: query.q?.trim() ?? '', mode: 'insensitive' } }] } : {}),
+                ...(key ? { OR: [{ itemLabelKey: { contains: escapeLike(key) } }, { sku: { contains: escapeLike(query.q?.trim() ?? ''), mode: 'insensitive' } }] } : {}),
             },
             orderBy: [{ sku: 'asc' }, { id: 'asc' }],
             ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),

@@ -57,6 +57,7 @@ import { ENTRA_GUID_SHAPE } from '../integrations/config-schema';
 import { readAgentActivity, type AgentMessageActivity } from '../integrations/providers/microsoft-agent-365/activity';
 import { verifyBotFrameworkToken } from '../integrations/providers/microsoft-agent-365/bot-framework-token';
 import { readAgent365Connection, resolveOwnerSponsor, type WithDb } from './agent-entra-identity';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** The roles that run no agent: their reach is a namespace of their own, or the projects that name them. */
 const ROLES_THAT_RUN_NO_AGENT: ReadonlySet<string> = new Set(CONFINED_ROLES);
@@ -158,7 +159,7 @@ export async function handleInboundAgent365Message(req: InboundAgent365MessageRe
 
     const identity = await tenantDb((db) =>
         db.agentEntraIdentity.findFirst({
-            where: { tenantId: tenant.id, state: 'ACTIVE', entraAppId: { equals: activity.recipientAppId, mode: 'insensitive' } },
+            where: { tenantId: tenant.id, state: 'ACTIVE', entraAppId: { equals: escapeLike(activity.recipientAppId), mode: 'insensitive' } },
             select: { id: true, registeredAgentId: true, connectionId: true, entraTenantId: true, blueprintAppId: true, entraAppId: true },
         }),
     );
@@ -346,7 +347,7 @@ export async function resolveSenderMember(
                 provider: ENTRA_DIRECTORY_PROVIDER,
                 connectionId: { in: sameTenant },
                 status: 'ACTIVE',
-                externalUserId: { equals: senderObjectId, mode: 'insensitive' },
+                externalUserId: { equals: escapeLike(senderObjectId), mode: 'insensitive' },
             },
             select: { email: true },
             take: SENDER_ACCOUNT_CAP,

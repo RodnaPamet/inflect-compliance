@@ -26,6 +26,7 @@ import { assertNotOwnRecord, ownEmployeeIdsInTx } from './own';
 import { assertErpHr, holdsHrKey, openEmploymentWhere } from './policy';
 import { actorId, asHrRefusal, employeeNamesInTx, lockTimeMonthsInTx, pageGone, requireDay } from './records';
 import { readTimeEmploymentsInTx, type TimeEmployment } from './time-employments';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** The longest span one planning command covers. */
 export const PLAN_DAYS_MAX = 62;
@@ -424,8 +425,8 @@ export async function planShifts(ctx: RequestContext, input: PlanShiftsInput): P
     const stem = `${prefix}${erpFingerprint({ employmentId: input.employmentId, from, to, by: ctx.userId }).slice(0, 16)}:`;
     return writeShifts(() => runInTenantContext(ctx, async (db) => {
         const e = await lockedEmploymentInTx(db, ctx, input.employmentId);
-        const planned = (startsWith: string) => db.erpShift.findMany({
-            where: { tenantId: ctx.tenantId, commandId: { startsWith } },
+        const planned = (start: string) => db.erpShift.findMany({
+            where: { tenantId: ctx.tenantId, commandId: { startsWith: escapeLike(start) } },
             select: { ...shiftSelect, commandId: true }, orderBy: { startsAt: 'asc' }, take: PLAN_DAYS_MAX,
         });
         const earlier = await planned(prefix);

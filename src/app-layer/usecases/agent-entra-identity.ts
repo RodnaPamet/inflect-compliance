@@ -61,6 +61,7 @@ import {
     readAgentIdentity,
     type AgentIdentityGraphFailure,
 } from '../integrations/providers/microsoft-agent-365/agent-identity';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** The provider whose accounts carry Entra object ids (`externalUserId`). */
 const ENTRA_DIRECTORY_PROVIDER = 'entra-id';
@@ -182,7 +183,7 @@ export async function resolveOwnerSponsor(
                 provider: ENTRA_DIRECTORY_PROVIDER,
                 connectionId: { in: sameTenant },
                 status: 'ACTIVE',
-                email: { equals: key, mode: 'insensitive' },
+                email: { equals: escapeLike(key), mode: 'insensitive' },
             },
             select: { externalUserId: true, email: true },
             take: SPONSOR_CANDIDATE_CAP,

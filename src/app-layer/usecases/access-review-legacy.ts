@@ -79,6 +79,7 @@ import { AccessReviewRepository } from '../repositories/AccessReviewRepository';
 // The input schema lives beside the HTTP body it is the base of:
 // `POST /access-reviews/legacy` parses the same fields `.strict()`.
 import { CreateLegacyAccessReviewSchema } from '../schemas/access-review.schemas';
+import { escapeLike } from '@/lib/db/like-text';
 
 /**
  * The same window the rest of the subsystem uses.
@@ -293,7 +294,7 @@ export async function createLegacyAccessReview(
                 tenantId: ctx.tenantId,
                 scope: 'LEGACY_APP',
                 status: 'CLOSED',
-                connectedDecisions: { some: { subjectRef: { startsWith: subjectPrefix } } },
+                connectedDecisions: { some: { subjectRef: { startsWith: escapeLike(subjectPrefix) } } },
             },
             orderBy: { createdAt: 'desc' },
             select: { id: true },
@@ -304,7 +305,7 @@ export async function createLegacyAccessReview(
                 where: {
                     tenantId: ctx.tenantId,
                     accessReviewId: priorReview.id,
-                    subjectRef: { startsWith: subjectPrefix },
+                    subjectRef: { startsWith: escapeLike(subjectPrefix) },
                 },
                 select: { subjectRef: true, snapshotJson: true },
             });
