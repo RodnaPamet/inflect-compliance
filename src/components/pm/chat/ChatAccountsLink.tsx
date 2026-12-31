@@ -8,7 +8,7 @@
  */
 import { useTranslations } from 'next-intl';
 
-import { TextLink } from '@/components/ui/text-link';
+import { TextLink } from '@/components/pm/links';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Card } from '@inflect/ui/components/ui/card';
 import { Heading } from '@inflect/ui/components/ui/typography';
