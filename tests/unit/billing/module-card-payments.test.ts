@@ -1,0 +1,137 @@
+/**
+ * What an organization's card payments say about its module subscriptions, and
+ * which price is a seat of which offer. Pure: no database and no Stripe.
+ */
+import {
+    cardPaymentEvents,
+    offerPaymentsOf,
+    type CardPaidRow,
+    type CardSubscription,
+} from '@/lib/billing/module-card-payments';
+import { offerOfPrice, seatPriceOf } from '@/lib/billing/module-prices';
+import type { ModuleOfferId } from '@/lib/billing/module-plans';
+
+const PRICES: Record<string, ModuleOfferId> = { price_crm: 'CRM', price_erp: 'ERP', price_business: 'BUSINESS' };
+const byPrice = (id: string) => PRICES[id] ?? null;
+
+function sub(id: string, status: string, items: Array<[price: string | null, quantity: number | null]>, namedOffer: ModuleOfferId | null = null): CardSubscription {
+    return { id, status, namedOffer, items: items.map(([priceId, quantity]) => ({ priceId, quantity })) };
+}
+const row = (offer: ModuleOfferId, stripeSubscriptionId: string | null): CardPaidRow => ({ offer, stripeSubscriptionId });
+const read = (subs: CardSubscription[], rows: CardPaidRow[] = []) => cardPaymentEvents(subs, rows, byPrice);
+
+describe('what the customer pays for', () => {
+    it.each(['active', 'trialing'])('%s: the offer, with the seats bought', (status) => {
+        expect(read([sub('sub_1', status, [['price_crm', 5]])])).toEqual({
+            events: [{ offer: 'CRM', kind: 'ACTIVATED', seats: 5, stripeSubscriptionId: 'sub_1' }],
+            unnamed: [],
+        });
+    });
+
+    it.each(['past_due', 'unpaid', 'paused', 'a_status_of_next_year'])('%s: a payment is owed, and the seats are not touched', (status) => {
+        expect(read([sub('sub_1', status, [['price_crm', 9]])], [row('CRM', 'sub_1')]).events).toEqual([
+            { offer: 'CRM', kind: 'PAYMENT_FAILED', stripeSubscriptionId: 'sub_1' },
+        ]);
+    });
+
+    it.each(['incomplete', 'incomplete_expired', 'canceled'])('%s: nothing', (status) => {
+        expect(read([sub('sub_1', status, [['price_crm', 5]])])).toEqual({ events: [], unnamed: [] });
+    });
+
+    it('adds up the seats of two subscriptions of one offer, and names the first', () => {
+        expect(read([sub('sub_2', 'active', [['price_crm', 3]]), sub('sub_1', 'active', [['price_crm', 5]])]).events).toEqual([
+            { offer: 'CRM', kind: 'ACTIVATED', seats: 8, stripeSubscriptionId: 'sub_2' },
+        ]);
+    });
+
+    it('counts the paid one of two, whichever Stripe lists first', () => {
+        const paid = sub('sub_paid', 'active', [['price_crm', 5]]);
+        const owed = sub('sub_owed', 'past_due', [['price_crm', 50]]);
+        for (const subs of [[paid, owed], [owed, paid]]) {
+            expect(read(subs).events).toEqual([{ offer: 'CRM', kind: 'ACTIVATED', seats: 5, stripeSubscriptionId: 'sub_paid' }]);
+        }
+    });
+
+    it('reads each item of a subscription that holds several offers', () => {
+        expect(read([sub('sub_1', 'active', [['price_crm', 5], ['price_erp', 2]])]).events).toEqual([
+            { offer: 'CRM', kind: 'ACTIVATED', seats: 5, stripeSubscriptionId: 'sub_1' },
+            { offer: 'ERP', kind: 'ACTIVATED', seats: 2, stripeSubscriptionId: 'sub_1' },
+        ]);
+    });
+
+    it.each([0, null])('an item with %s seats buys nothing', (quantity) => {
+        expect(read([sub('sub_1', 'active', [['price_crm', quantity]])])).toEqual({ events: [], unnamed: [] });
+    });
+});
+
+describe('what ended', () => {
+    it('ends an offer that no subscription pays for any more', () => {
+        expect(read([], [row('CRM', 'sub_1')]).events).toEqual([{ offer: 'CRM', kind: 'ENDED', stripeSubscriptionId: null }]);
+    });
+
+    it('never ends one that no card ever paid for', () => {
+        expect(read([], [row('ERP', null)]).events).toEqual([]);
+        expect(read([sub('sub_1', 'active', [['price_crm', 5]])], [row('ERP', null)]).events.map((e) => e.offer)).toEqual(['CRM']);
+    });
+
+    it('a change of offer in the portal ends the old one first', () => {
+        expect(read([sub('sub_1', 'active', [['price_business', 5]])], [row('CRM', 'sub_1')]).events).toEqual([
+            { offer: 'CRM', kind: 'ENDED', stripeSubscriptionId: null },
+            { offer: 'BUSINESS', kind: 'ACTIVATED', seats: 5, stripeSubscriptionId: 'sub_1' },
+        ]);
+    });
+});
+
+describe('a price that is not configured', () => {
+    it('is the offer the subscription already stands behind, before what its checkout wrote', () => {
+        const old = sub('sub_1', 'active', [['price_last_year', 5]], 'CRM');
+        expect(read([old], [row('BUSINESS', 'sub_1')]).events).toEqual([
+            { offer: 'BUSINESS', kind: 'ACTIVATED', seats: 5, stripeSubscriptionId: 'sub_1' },
+        ]);
+        expect(read([old]).events).toEqual([{ offer: 'CRM', kind: 'ACTIVATED', seats: 5, stripeSubscriptionId: 'sub_1' }]);
+    });
+
+    it('is nobody’s where neither says it, or where the subscription holds several things', () => {
+        expect(read([sub('sub_1', 'active', [['price_other', 1]])])).toEqual({ events: [], unnamed: ['sub_1'] });
+        expect(read([sub('sub_2', 'active', [['price_other', 1], ['price_crm', 5]], 'ERP')])).toEqual({
+            events: [{ offer: 'CRM', kind: 'ACTIVATED', seats: 5, stripeSubscriptionId: 'sub_2' }],
+            unnamed: ['sub_2'],
+        });
+    });
+
+    it('says nothing of one that has ended', () => {
+        expect(offerPaymentsOf([sub('sub_1', 'canceled', [['price_other', 1]])], [], byPrice).unnamed).toEqual([]);
+    });
+});
+
+describe('the prices this deployment names', () => {
+    const NAMES = ['CRM', 'ERP', 'BUSINESS', 'PM'].map((offer) => `STRIPE_PRICE_ID_MODULE_${offer}`);
+    const saved = NAMES.map((name) => process.env[name]);
+    beforeEach(() => NAMES.forEach((name) => delete process.env[name]));
+    afterAll(() =>
+        NAMES.forEach((name, i) => {
+            if (saved[i] === undefined) delete process.env[name];
+            else process.env[name] = saved[i];
+        }),
+    );
+
+    it('is each price’s own offer, and none where none is set', () => {
+        expect(seatPriceOf('CRM')).toBeNull();
+        process.env.STRIPE_PRICE_ID_MODULE_CRM = 'price_a';
+        process.env.STRIPE_PRICE_ID_MODULE_PM = 'price_b';
+        expect([offerOfPrice('price_a'), offerOfPrice('price_b'), offerOfPrice('price_c')]).toEqual(['CRM', 'PM', null]);
+        expect([seatPriceOf('CRM'), seatPriceOf('ERP'), seatPriceOf('PM')]).toEqual(['price_a', null, 'price_b']);
+    });
+
+    it('a price named twice is nobody’s: one offer would be sold as the other', () => {
+        process.env.STRIPE_PRICE_ID_MODULE_CRM = 'price_a';
+        process.env.STRIPE_PRICE_ID_MODULE_BUSINESS = 'price_a';
+        expect(offerOfPrice('price_a')).toBeNull();
+        expect([seatPriceOf('CRM'), seatPriceOf('BUSINESS')]).toEqual([null, null]);
+    });
+
+    it('an empty setting is no price', () => {
+        process.env.STRIPE_PRICE_ID_MODULE_CRM = '';
+        expect(seatPriceOf('CRM')).toBeNull();
+    });
+});

@@ -470,6 +470,56 @@ succeeds, so an event that failed is not recorded and its re-delivery is
 processed rather than skipped as a duplicate. A failure is logged with
 the event id and type and the error's class and code, never the payload.
 
+### How a card pays for modules
+
+An organization pays CRM, ERP, Inflect Business and Islestone as a Stripe
+customer of its own (`OrganizationBillingAccount`), never as one of its
+workspaces. The customer an event names says which of the two it is about:
+`/api/stripe/webhook` asks `applyModuleCardEvent`
+([`usecases/module-card-payments.ts`](../src/app-layer/usecases/module-card-payments.ts))
+first, and only what is no organization's goes to the workspace plans above.
+
+**Nobody can pay by card yet.** No page or route makes such a customer, and
+`MODULE_PAID_CHECKOUT_ACTIVE` is off. This is the part that has to run in every
+container before the first customer exists.
+
+* **A price for a seat.** Each offer has one monthly price in Stripe, whose
+  quantity is the number of seats. Its id is set as
+  `STRIPE_PRICE_ID_MODULE_CRM`, `_ERP`, `_BUSINESS` or `_PM`. One price set for
+  two offers is nobody's. When a price is raised, the setting names the new one;
+  who bought at the old one keeps it, and is still recognised: by the offer the
+  subscription already pays for here, then by `metadata.offer`, which checkout
+  writes. That works for a subscription with one item. One that names no module
+  at all changes nothing and logs one warning ("pays Stripe for something that
+  names no module") with its id.
+* **An event is a reason to look.** Whatever it says, every subscription of the
+  customer is read from Stripe, and what they pay for together is written: two
+  subscriptions of one offer give the seats of both, and a change of offer in the
+  customer portal ends the old one and begins the new one. So the order in which
+  events arrive decides nothing.
+
+  | Stripe's status | Here |
+  | --- | --- |
+  | `active`, `trialing` | ACTIVE, with the seats bought |
+  | `past_due`, `unpaid`, `paused`, one this build does not know | PAST_DUE: full use for 7 days from the first failure, then reading only. The seats stay as they were until it is paid |
+  | `incomplete` | nothing yet: the first payment is open |
+  | gone, `canceled`, `incomplete_expired` | ENDED, with 30 days to export |
+
+* **What the operator decided stays.** A subscription given by hand
+  (`OPERATOR`) has no Stripe subscription behind it, so no card can end it. A
+  suspension is not lifted by next month's payment: only the seats move. To stop
+  serving a customer who pays by card, cancel the subscription in Stripe as well,
+  or the card goes on being charged; to move one from card to invoice, cancel it
+  in Stripe first and give the subscription by hand after that has ended it here.
+* **The log.** Every change is a `STRIPE` event in `ModuleBillingEvent`, with
+  Stripe's event id, the offer and the kind as its id and the time at which
+  Stripe was read. The operator's read shows it
+  (`GET /api/admin/organizations/:slug/module-subscriptions`).
+* **Answers.** `503` when Stripe could not be read, `500` for any other failure,
+  a pause of plan changes (`MODULE_PLAN_CHANGES_ACTIVE`) included. Nothing is
+  written then, or only its first half, and Stripe sends the event again for up
+  to three days.
+
 ### "We just added a new gated resource and limits aren't applying"
 
 Three things to verify in order:

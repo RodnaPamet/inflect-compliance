@@ -4,6 +4,7 @@
  */
 import { MODULE_PLAN_DEFAULTS } from '@/lib/billing/module-plans';
 import {
+    CARD_PROVIDER,
     FUTURE_SKEW_MS,
     MODULE_BILLING_EVENT_KINDS,
     RECONCILING_PROVIDER,
@@ -425,5 +426,25 @@ describe('an offer sharing a module with another subscription (P12.H)', () => {
             heldOnSharedModule: false,
             sharedOfferLastEventAt: null,
         });
+    });
+});
+
+describe('a suspension and a card that goes on being charged', () => {
+    const suspended = current({ status: 'SUSPENDED' });
+    const card = { provider: CARD_PROVIDER };
+
+    it('takes the seats bought and stays suspended', () => {
+        expect(planModuleBillingEvent(suspended, event('ACTIVATED', { ...card, seats: 9 }), NOW)).toMatchObject({
+            outcome: 'APPLIED',
+            next: { status: 'SUSPENDED', seats: 9 },
+        });
+        for (const e of [event('ACTIVATED', { ...card, seats: 5 }), event('ACTIVATED', card), event('PAYMENT_SUCCEEDED', card)]) {
+            expect(planModuleBillingEvent(suspended, e, NOW)).toMatchObject({ outcome: 'IGNORED', code: 'ALREADY_SUSPENDED', next: { status: 'SUSPENDED' } });
+        }
+    });
+
+    it('is lifted by the operator, and ended by either', () => {
+        expect(planModuleBillingEvent(suspended, event('ACTIVATED', { provider: RECONCILING_PROVIDER }), NOW)).toMatchObject({ outcome: 'APPLIED', next: { status: 'ACTIVE' } });
+        expect(planModuleBillingEvent(suspended, event('ENDED', card), NOW)).toMatchObject({ outcome: 'APPLIED', next: { status: 'ENDED' } });
     });
 });

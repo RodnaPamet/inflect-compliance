@@ -24501,6 +24501,7 @@
       "tenant_module_role": "Member module role",
       "organization_module_subscription": "Organization module subscription",
       "module_billing_event": "Module billing event",
+      "organization_billing_account": "Organization payment account",
       "organization_module_seat": "Organization module seat",
       "crm_account": "CRM account",
       "crm_person": "CRM contact",

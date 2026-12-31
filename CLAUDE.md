@@ -7927,8 +7927,11 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   never restores a withdrawn grant (the reader intersects it, from P12.1b).
   ONE writer, `recordModuleBillingEvent`, reached only by the platform
   operator's route (`admin/organizations/[slug]/module-subscriptions`,
-  platform key, `SANDBOX` / `OPERATOR` events; no `STRIPE` caller while U07
-  is open). Under the organization's advisory lock it logs every event with
+  platform key, `SANDBOX` / `OPERATOR` events) and, for what a card pays
+  for, by the Stripe webhook through `applyCardPayments` (`STRIPE`, 8.7a:
+  the customer's subscriptions as Stripe holds them now, never the event's;
+  `docs/billing.md`, "How a card pays for modules"; paid checkout itself is
+  off while U07 is open). Under the organization's advisory lock it logs every event with
   its outcome beside the subscription it moved: the same provider and id
   again replays the first outcome, the same id with other content is 409
   `MODULE_BILLING_EVENT_ID_REUSED`, an event no later than the

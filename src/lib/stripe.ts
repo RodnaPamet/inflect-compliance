@@ -363,7 +363,7 @@ export class SubscriptionRefetchError extends DomainError {
 }
 
 /** Stripe's own answer that the object does not exist. */
-function isResourceMissing(err: unknown): boolean {
+export function isResourceMissing(err: unknown): boolean {
     return (
         typeof err === 'object' &&
         err !== null &&
@@ -503,7 +503,7 @@ async function applyLiveSubscription(
 // ─── Which subscription an event is about ───
 
 /** A Stripe reference: an id, or an expanded object carrying one. */
-function idOf(ref: unknown): string | null {
+export function idOf(ref: unknown): string | null {
     if (typeof ref === 'string') return ref || null;
     if (typeof ref === 'object' && ref !== null) {
         const id = (ref as { id?: unknown }).id;

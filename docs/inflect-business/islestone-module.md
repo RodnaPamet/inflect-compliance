@@ -7624,6 +7624,32 @@ As built (8.1a, the offer "PM" can be read and nothing is sold), 2026-12-26:
   offer in both languages) and the units in `tests/unit/billing/`. `withModuleOnSale` (`tests/helpers/module-on-sale.ts`)
   runs the real readers as on the day of the switch.
 
+As built (8.7a, what a card pays for reaches the subscriptions), 2026-12-31:
+
+- **What it is.** The half of paying by card that listens. Nothing here can start a payment: no route makes a customer,
+  no price is set, and checkout is off. It goes out first, because from the first customer on every container has to
+  understand what Stripe says of them.
+- **Two kinds of customer.** An organization pays its modules as a Stripe customer of its own
+  (`OrganizationBillingAccount`, two ids and nothing else; no workspace reads it). A workspace pays its plan as another.
+  The customer an event names says whose it is, so nothing has to be guessed from prices or from what stands on a
+  subscription.
+- **All of the customer, not one event.** Whatever an event says, every subscription of the customer is read
+  from Stripe, and what they pay for together is recorded (`src/lib/billing/module-card-payments.ts`). Two checkouts
+  that were both paid give the seats of both. CRM changed to Inflect Business in the portal ends one and begins the
+  other. A price that was raised leaves whoever bought at the old one with what they have.
+- **The time is the reading's.** The writer refuses an event no later than the last one it saw. Stripe stamps its events
+  by the second and sends several within one, so with Stripe's time a payment could be refused as older than the
+  creation it belongs to. Recorded is therefore when the reading began. A reading that arrives late is stale, and
+  nothing is lost by it: whatever changed after a reading has an event of its own, whose reading begins later.
+- **Who has the last word.** The end of a card's payments ends only what a card pays for
+  (`OrganizationModuleSubscription.stripeSubscriptionId`), never what the operator gave by hand. A suspension is the
+  operator's: next month's payment moves the seats and leaves it standing. While a payment is owed the seats stay as
+  they were, so nobody gets fifty seats for seven days by a card that fails.
+- **Migration** `20270406100000_organization_billing_account`: a table that starts empty and a nullable column.
+- **Tests.** `tests/integration/module-card-payments.test.ts` sends events signed by Stripe's own library to the real
+  route over the real database, with a stand-in for what Stripe answers. No test here has talked to Stripe itself; that
+  is a step of the owner's with test keys, before checkout is turned on.
+
 **How the module goes on sale.** What is decided or built since is said at its step. The order matters.
 
 1. **The owner decides** how much AI a seat's month includes. By the seat, with the use of AI up to a monthly limit, is
@@ -7657,12 +7683,15 @@ As built (8.1a, the offer "PM" can be read and nothing is sold), 2026-12-26:
    subscription in its own transaction, `PM` leaves `MODULES_HELD_BEFORE_SALE`. Not needed for selling.
 8. **Payment in the product** is a project of its own for CRM, ERP and this module together. There is no Stripe product,
    price or mapping for any of them. It needs, in this order:
-   - a Stripe customer for the organization: today's belong to a workspace (`BillingAccount.tenantId`);
+   - a Stripe customer for the organization, since a workspace's belongs to its plan: **its table is built (8.7a)**;
    - the webhook tells a workspace's plan from anything else (issue 6852): **built in 8.1b.** What names no plan of a
-     workspace is acknowledged and writes nothing. A module's own events still need their reader, two points on;
+     workspace is acknowledged and writes nothing;
    - one product for each offer with a monthly price for a seat, whose id is set in the environment like
-     `STRIPE_PRICE_ID_PRO` and never written in the source; the seats are the quantity;
-   - the webhook hands each event to `recordModuleBillingEvent` as provider `STRIPE`, with Stripe's own event id and time;
+     `STRIPE_PRICE_ID_PRO` and never written in the source; the seats are the quantity: **the settings are built
+     (8.7a)**, the products are made by hand in Stripe;
+   - the webhook reads what the customer pays for and hands it to `recordModuleBillingEvent` as provider `STRIPE`:
+     **built (8.7a)**. With Stripe's event id, but not its time, as was planned here first: see there why;
+   - an Owner opens checkout and the customer portal; the page; a daily comparison with Stripe;
    - `MODULE_PAID_CHECKOUT_ACTIVE` last, in a change of its own.
 9. **Going back**: taking `PM` off both lists gives everybody full use at once and keeps every row.
 

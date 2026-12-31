@@ -438,6 +438,12 @@ export const env = createEnv({
         STRIPE_WEBHOOK_SECRET: z.string().optional(),
         STRIPE_PRICE_ID_PRO: z.string().optional(),
         STRIPE_PRICE_ID_ENTERPRISE: z.string().optional(),
+        // A month's price of one seat of each module offer
+        // (lib/billing/module-prices.ts). An offer without one is not sold by card.
+        STRIPE_PRICE_ID_MODULE_CRM: z.string().optional(),
+        STRIPE_PRICE_ID_MODULE_ERP: z.string().optional(),
+        STRIPE_PRICE_ID_MODULE_BUSINESS: z.string().optional(),
+        STRIPE_PRICE_ID_MODULE_PM: z.string().optional(),
         APP_URL: z.string().url().optional(),
         // The commit the running image was built from, baked in by the
         // Dockerfile from the publish workflow's build argument (#4477).
@@ -1299,6 +1305,10 @@ export const env = createEnv({
         STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
         STRIPE_PRICE_ID_PRO: process.env.STRIPE_PRICE_ID_PRO,
         STRIPE_PRICE_ID_ENTERPRISE: process.env.STRIPE_PRICE_ID_ENTERPRISE,
+        STRIPE_PRICE_ID_MODULE_CRM: process.env.STRIPE_PRICE_ID_MODULE_CRM,
+        STRIPE_PRICE_ID_MODULE_ERP: process.env.STRIPE_PRICE_ID_MODULE_ERP,
+        STRIPE_PRICE_ID_MODULE_BUSINESS: process.env.STRIPE_PRICE_ID_MODULE_BUSINESS,
+        STRIPE_PRICE_ID_MODULE_PM: process.env.STRIPE_PRICE_ID_MODULE_PM,
         APP_URL: process.env.APP_URL,
         BUILD_SHA: process.env.BUILD_SHA,
         DOC_PARSER_BASE_URL: process.env.DOC_PARSER_BASE_URL,

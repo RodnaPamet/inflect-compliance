@@ -34,6 +34,11 @@
  *   PAYMENT_UNCERTAIN  any subscription → the same status, the payment HELD
  *                                         from the event (P12.2b)
  *
+ * A suspension is the operator's, and a card does not lift it: Stripe goes on
+ * charging and reports it every month. From `STRIPE`, ACTIVATED moves a
+ * suspended subscription's seats and leaves it suspended, and
+ * PAYMENT_SUCCEEDED is IGNORED.
+ *
  * With no subscription, only TRIAL_STARTED and ACTIVATED create one; any
  * other kind is REFUSED NO_SUBSCRIPTION. An event more than
  * `FUTURE_SKEW_MS` ahead of the server's clock is REFUSED FROM_THE_FUTURE:
@@ -110,6 +115,9 @@ export type ModuleBillingEventKindId = (typeof MODULE_BILLING_EVENT_KINDS)[numbe
 
 /** The one provider whose payment result ends a hold: the platform operator, reconciling. */
 export const RECONCILING_PROVIDER = 'OPERATOR' as const;
+
+/** The provider that reports what a card paid. It never lifts a suspension. */
+export const CARD_PROVIDER = 'STRIPE' as const;
 
 /** How far ahead of the server's clock an event may claim to have happened. */
 export const FUTURE_SKEW_MS = 5 * 60 * 1000;
@@ -349,6 +357,11 @@ function planOnSubscription(current: CurrentModuleSubscription, e: ModuleBilling
         case 'TRIAL_STARTED':
             return { outcome: 'REFUSED', code: 'TRIAL_ALREADY_USED' };
         case 'ACTIVATED':
+            if (current.status === 'SUSPENDED' && e.provider === CARD_PROVIDER) {
+                return e.seats === undefined || e.seats === current.seats
+                    ? ignored('ALREADY_SUSPENDED')
+                    : applied({ ...now0, seats: e.seats });
+            }
             if (current.status === 'ACTIVE' && (e.seats === undefined || e.seats === current.seats)) {
                 return ignored('ALREADY_ACTIVE');
             }
@@ -368,6 +381,7 @@ function planOnSubscription(current: CurrentModuleSubscription, e: ModuleBilling
         case 'PAYMENT_SUCCEEDED':
             if (current.status === 'ACTIVE') return ignored('ALREADY_ACTIVE');
             if (current.status === 'ENDED') return ignored('ENDED_NEEDS_ACTIVATION');
+            if (current.status === 'SUSPENDED' && e.provider === CARD_PROVIDER) return ignored('ALREADY_SUSPENDED');
             return applied(active(current.seats, held));
         case 'PAYMENT_UNCERTAIN':
             if (held !== null) return ignored('ALREADY_HELD');

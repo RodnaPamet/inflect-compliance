@@ -24501,6 +24501,7 @@
       "tenant_module_role": "Роля на член в модул",
       "organization_module_subscription": "Абонамент на организация за модул",
       "module_billing_event": "Събитие по плащането за модул",
+      "organization_billing_account": "Платежна сметка на организация",
       "organization_module_seat": "Място на организация в модул",
       "crm_account": "Клиент",
       "crm_person": "Контакт",
