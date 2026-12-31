@@ -240,7 +240,7 @@ page	erp/hr/payroll/own	-	REFUSE	REFUSE	REFUSE
 page	erp/hr/team	-	REFUSE	REFUSE	REFUSE
 page	erp/inventory	-	REFUSE	REFUSE	REFUSE
 page	erp/invoices	-	REFUSE	REFUSE	REFUSE
-page	erp/invoices/[documentId]	-	REFUSE	REFUSE	REFUSE
+page	erp/invoices/[invoiceId]	-	REFUSE	REFUSE	REFUSE
 page	erp/journals	-	REFUSE	REFUSE	REFUSE
 page	erp/journals/[journalId]	-	REFUSE	REFUSE	REFUSE
 page	erp/ledger	-	REFUSE	REFUSE	REFUSE

@@ -18,8 +18,8 @@ export const dynamic = 'force-dynamic';
  * its entries in the ledger, and the steps the server would take from this
  * person now. A document of another workspace is a 404 here as in the API.
  */
-export default async function ErpInvoicePage({ params }: { params: Promise<{ tenantSlug: string; documentId: string }> }) {
-    const { tenantSlug, documentId } = await params;
+export default async function ErpInvoicePage({ params }: { params: Promise<{ tenantSlug: string; invoiceId: string }> }) {
+    const { tenantSlug, invoiceId } = await params;
     const ctx = await getTenantCtx({ tenantSlug });
     if (!holdsErpKey(ctx, 'view')) {
         const t = await getTranslations('modules');
@@ -27,7 +27,7 @@ export default async function ErpInvoicePage({ params }: { params: Promise<{ ten
     }
     let detail;
     try {
-        detail = await getErpSalesDocumentPage(ctx, documentId);
+        detail = await getErpSalesDocumentPage(ctx, invoiceId);
     } catch (err) {
         if (err instanceof NotFoundError) notFound();
         throw err;

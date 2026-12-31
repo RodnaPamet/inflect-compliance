@@ -1,5 +1,5 @@
 /**
- * What the page of one sales document reads (/erp/invoices/[documentId]):
+ * What the page of one sales document reads (/erp/invoices/[invoiceId]):
  * the notes made for it, its entries in the ledger, and whether a void would
  * still be taken. The page's answer is held to the void itself, so the page
  * never offers what the server refuses.

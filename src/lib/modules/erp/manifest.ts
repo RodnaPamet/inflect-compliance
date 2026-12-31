@@ -50,7 +50,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/hr/team',
         'erp/inventory',
         'erp/invoices',
-        'erp/invoices/[documentId]',
+        'erp/invoices/[invoiceId]',
         'erp/journals',
         'erp/journals/[journalId]',
         'erp/ledger',

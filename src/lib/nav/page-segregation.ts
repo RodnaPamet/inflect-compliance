@@ -474,7 +474,7 @@ export const SUBPAGES: readonly string[] = [
     '/erp/bank/matches',
     '/erp/tax/packages/[packageId]',
     // An invoice and a bill open from their lists; the protocols beside the bills.
-    '/erp/invoices/[documentId]',
+    '/erp/invoices/[invoiceId]',
     '/erp/bills/[billId]',
     '/erp/bills/protocols',
     '/erp/assets/[assetId]',

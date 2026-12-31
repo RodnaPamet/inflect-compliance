@@ -94,7 +94,7 @@ jest.mock('@/components/ui/tooltip', () => ({
 }));
 
 import { InvoicesClient } from '@/app/t/[tenantSlug]/(app)/erp/invoices/InvoicesClient';
-import { InvoiceClient } from '@/app/t/[tenantSlug]/(app)/erp/invoices/[documentId]/InvoiceClient';
+import { InvoiceClient } from '@/app/t/[tenantSlug]/(app)/erp/invoices/[invoiceId]/InvoiceClient';
 import { customerSearchPath, invoiceListPath, type InvoiceDetail } from '@/lib/erp/invoices-ui';
 
 const TODAY = '2027-01-13';
