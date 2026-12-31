@@ -38,6 +38,8 @@ When you were given access to a workspace after you signed in, your session does
 
 To get into a workspace, ask one of its admins to invite you, to reactivate your membership, or, for Entra, to check its group mappings and allowed domains.
 
+If you think the page is wrong, write to support: the address stands under **{{ui:noTenant.signOut}}** where your service names one.
+
 ## Related
 
 - [Workspaces](workspaces.md), the workspaces you belong to.
