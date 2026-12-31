@@ -11,7 +11,8 @@
  *   - only `src/app-layer/usecases/module-roles.ts` calls a write on the
  *     `tenantModuleRole` delegate (create, update, upsert, delete, and their
  *     Many forms) in `src/`;
- *   - no raw SQL in `src/` names the table;
+ *   - no raw SQL in `src/` names the table, but the gates' one read
+ *     (`isGateFactsRead`);
  *   - what a person sets has exactly one caller, the module-roles route, which
  *     carries a literal `requirePermission('admin.members')`;
  *   - what a directory group gives (Islestone, part 8.3b) has exactly one
@@ -27,6 +28,7 @@
  */
 import * as fs from 'node:fs';
 
+import { isGateFactsRead } from '../helpers/gate-facts';
 import { repoFiles, repoRelative } from '../helpers/repo-files';
 import { codeOf } from '../helpers/source-blocks';
 
@@ -52,8 +54,8 @@ describe('TenantModuleRole', () => {
         expect(offenders).toEqual([]);
     });
 
-    it('no raw SQL in src names the table', () => {
-        const offenders = sources.filter((s) => /"TenantModuleRole"/.test(s.code)).map((s) => s.rel);
+    it('no raw SQL in src names the table, but the gates’ one read', () => {
+        const offenders = sources.filter((s) => /"TenantModuleRole"/.test(s.code) && !isGateFactsRead(s)).map((s) => s.rel);
         expect(offenders).toEqual([]);
     });
 
