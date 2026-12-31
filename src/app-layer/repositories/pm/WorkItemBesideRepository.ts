@@ -10,8 +10,11 @@
  * (`tests/integration/pm-work-item-rows.test.ts` compares the two).
  *
  * A firm's name is sealed, so it comes through the client, and only for a page that names one.
+ *
+ * An item's details ask for more, in one more statement (`detailsOf`): the names of its project,
+ * state, type and labels, its parent and what it counts.
  */
-import { Prisma } from '@prisma/client';
+import { Prisma, type WorkflowStateCategory } from '@prisma/client';
 
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
@@ -55,6 +58,31 @@ export interface Beside {
     reviewRounds: readonly ReviewGlanceRound[];
     /** The status of its agent's live session, and the live files of its own (0 while `PM_FILES` is closed). */
     glance: { agentStatus: LiveDelegateStatus | null; files: number };
+}
+
+/** What an item's details show beside what a list does. */
+export interface Details {
+    project: { id: string; name: string; keyPrefix: string; archivedAt: Date | null };
+    state: { id: string; name: string; category: WorkflowStateCategory };
+    type: { id: string; name: string; icon: string | null; color: string | null };
+    labels: Array<{ labelId: string; label: { id: string; name: string; color: string | null } }>;
+    /** Null for none, and for one that is deleted. */
+    parent: { id: string; number: number; title: string; keyPrefix: string } | null;
+    /** Its live sub-items, its live comments and its watchers. */
+    counts: { subItems: number; comments: number; watchers: number };
+}
+
+interface DetailsRow {
+    name: string;
+    keyPrefix: string;
+    archivedAt: Date | null;
+    state: Details['state'];
+    type: Details['type'];
+    labels: Array<Details['labels'][number]['label']> | null;
+    parent: Details['parent'];
+    subItems: number;
+    comments: number;
+    watchers: number;
 }
 
 const valueOf = (v: ValueInJson): CustomFieldValueRow => ({
@@ -117,5 +145,41 @@ export class WorkItemBesideRepository {
                 glance: { agentStatus: beside.agentStatus, files: beside.files },
             }];
         });
+    }
+
+    /** What an item's details show beside {@link WorkItemBesideRepository.of}; null once its project is gone. */
+    static async detailsOf(db: PrismaTx, ctx: RequestContext, item: { id: string; projectId: string; stateId: string; typeId: string; parentId: string | null }): Promise<Details | null> {
+        const t = ctx.tenantId;
+        const [row] = await db.$queryRaw<DetailsRow[]>`
+            SELECT p."name", p."keyPrefix", p."archivedAt",
+                   jsonb_build_object('id', s."id", 'name', s."name", 'category', s."category") AS "state",
+                   jsonb_build_object('id', y."id", 'name', y."name", 'icon', y."icon", 'color', y."color") AS "type",
+                   (SELECT jsonb_agg(jsonb_build_object('id', b."id", 'name', b."name", 'color', b."color") ORDER BY b."id")
+                      FROM (SELECT l."labelId" FROM "pm"."WorkItemLabel" l
+                             WHERE l."tenantId" = ${t} AND l."workItemId" = ${item.id}
+                             ORDER BY l."labelId" LIMIT ${ITEM_LABELS_TAKE}) n
+                      JOIN "pm"."Label" b ON b."tenantId" = ${t} AND b."id" = n."labelId") AS "labels",
+                   (SELECT jsonb_build_object('id', w."id", 'number', w."number", 'title', w."title", 'keyPrefix', q."keyPrefix")
+                      FROM "pm"."WorkItem" w JOIN "pm"."Project" q ON q."tenantId" = ${t} AND q."id" = w."projectId"
+                     WHERE w."tenantId" = ${t} AND w."id" = ${item.parentId} AND w."deletedAt" IS NULL) AS "parent",
+                   (SELECT count(*)::int FROM "pm"."WorkItem" c
+                     WHERE c."tenantId" = ${t} AND c."parentId" = ${item.id} AND c."deletedAt" IS NULL) AS "subItems",
+                   (SELECT count(*)::int FROM "pm"."PmComment" c
+                     WHERE c."tenantId" = ${t} AND c."workItemId" = ${item.id} AND c."deletedAt" IS NULL) AS "comments",
+                   (SELECT count(*)::int FROM "pm"."WorkItemWatcher" c
+                     WHERE c."tenantId" = ${t} AND c."workItemId" = ${item.id}) AS "watchers"
+              FROM "pm"."Project" p
+              JOIN "pm"."WorkflowState" s ON s."tenantId" = ${t} AND s."id" = ${item.stateId}
+              JOIN "pm"."WorkItemType" y ON y."tenantId" = ${t} AND y."id" = ${item.typeId}
+             WHERE p."tenantId" = ${t} AND p."id" = ${item.projectId}`;
+        if (!row) return null;
+        return {
+            project: { id: item.projectId, name: row.name, keyPrefix: row.keyPrefix, archivedAt: row.archivedAt },
+            state: row.state,
+            type: row.type,
+            labels: (row.labels ?? []).map((label) => ({ labelId: label.id, label })),
+            parent: row.parent,
+            counts: { subItems: row.subItems, comments: row.comments, watchers: row.watchers },
+        };
     }
 }
