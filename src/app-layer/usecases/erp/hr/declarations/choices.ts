@@ -9,6 +9,7 @@ import { runInTenantReadContext } from '@/lib/db-context';
 import { dateAsDay } from '@/lib/erp/books';
 import { napAuthorityState } from '@/lib/erp/nap-authority';
 import { permissionsForMembership, type PermissionSet } from '@/lib/permissions';
+import { seatedOf } from '@/lib/server/module-seat-people';
 import { sofiaDay } from '../../tax-support';
 import { assertPayrollPrepare } from '../payroll/gate';
 import { readPayrollBookInTx } from '../payroll/setup';
@@ -38,7 +39,7 @@ export async function readFilingChoices(ctx: RequestContext, bookId: string, now
             where: { tenantId: ctx.tenantId, status: 'ACTIVE' },
             select: { userId: true, role: true, restrictedAccess: true, customRole: { select: { permissionsJson: true, baseRole: true } } }, orderBy: { id: 'asc' }, take: MEMBERS_TAKE,
         });
-        const owners = members.filter((m) => mayOwnFiling(permissionsForMembership(m))).map((m) => m.userId);
+        const owners = await seatedOf(db, ctx.tenantId, 'ERP', members.filter((m) => mayOwnFiling(permissionsForMembership(m))).map((m) => m.userId));
         const names = await memberNamesInTx(db, ctx.tenantId, owners);
         const today = sofiaDay(now);
         return {

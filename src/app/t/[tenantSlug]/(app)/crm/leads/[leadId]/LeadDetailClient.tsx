@@ -179,6 +179,7 @@ export function LeadDetailClient({ lead, timeline, timelineCapped, converted, ma
                             <p className="text-xs text-content-muted">{t('crm.leads.assignHint')}</p>
                             <UserCombobox
                                 tenantSlug={tenantSlug}
+                                seatsOf="CRM"
                                 id="crm-lead-owner"
                                 selectedId={lead.ownerUserId}
                                 disabled={busy}
