@@ -7527,6 +7527,20 @@ As built (9.2h, a request asks the database less), 2026-12-31:
   `tests/unit/shared-read.test.ts` the sharing, and `tests/integration/pm-reads-together.test.ts` compares every
   read alone and together for an owner, a viewer, a guest and a private project.
 
+As built (9.2i, an item's details ask the database less), 2026-12-31:
+
+- **Why.** With 9.2h the launch load held on GitHub's slower machine too, but 95 of 100 changes took up to 0.97 of
+  the one second they may. A change answers with the item's details, which were read relation by relation.
+- **An item's details are three statements** (`WorkItemRepository.getById`): the item, what a list shows beside it
+  (`WorkItemBesideRepository.of`), and what the details alone show (`detailsOf`: the names of its project, state,
+  type and labels, its live parent, and how many sub-items, comments and watchers it has). It was up to twelve.
+  Opening an item, changing it, moving it and placing it anew all read them.
+  They carry up to 200 labels, not a list's twenty: a repeat's copy takes its labels from here.
+- **A new item's row** comes back in two statements instead of up to six.
+- **The counter of a project's item numbers leaves no audit entry of its own.** It went up by one with every new
+  item, and each time an entry was written beside the item's own, which say who made it, when and as which number.
+- **Tests.** `tests/integration/pm-work-item-rows.test.ts` compares the details with the relations they replace.
+
 As built (8.4b, a project can be private and every read knows it), 2026-12-26:
 
 - **Readers only.** `Project.isPrivate` and `ProjectMember` exist, and every read asks them. In this part no
