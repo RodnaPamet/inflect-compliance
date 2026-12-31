@@ -1394,6 +1394,23 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpNoiCertificate:
         'usecases/erp/hr/benefits/certificates.ts lists a book\'s certificates, newest first, a page at a time, served by ' +
         '[tenantId, bookId, certificateStatus], and one document\'s by [tenantId, documentId].',
+    // ── ERP's owner export (#6956) lists these tables whole: a page of ids after the last one, in one workspace ──
+    ErpTaxFilerProfile:
+        'usecases/erp/owner-export.ts pages the revisions of a book\'s filer (equality on tenantId, id after the cursor, ORDER BY id, bounded); a few in ' +
+        'a book\'s life, served by the unique [tenantId, bookId, revision].',
+    ErpTaxPackageFile:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded by number and by size); three files a month and book, ' +
+        'served by [tenantId, packageId].',
+    ErpCitYear:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded); one row a book and year, served by the unique [tenantId, bookId, taxYear].',
+    ErpSaftProfile:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded); a book has a few revisions, served by [tenantId, bookId].',
+    ErpPayrollPostingMap:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded); a book has a few maps, served by [tenantId, bookId].',
+    ErpDeclarationEmployerDetail:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded); one row a book, served by [tenantId].',
+    ErpDeclarationProtocol:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded by number and by size); one or two an attempt, served by [tenantId, attemptId].',
     // ── The PM module's work configuration (Islestone module A2a) ──
     Team:
         'repositories/pm/TeamRepository.ts lists a workspace\'s teams (equality on tenantId, ORDER BY name, id, take 200), ' +
