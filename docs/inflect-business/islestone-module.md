@@ -8879,8 +8879,10 @@ As built (6.3e2, the Owner's switch, and the write):
   the reviewer's pack names the Owner who allowed it and since when, and the page counts such tools.
 - Nothing turns itself on.
 - **An item from outside always waits for a person** (decision 858), whatever the switch says, and so
-  does a new item beneath it. `WorkItem.fromOutside` says so for good. It is written once, by
-  `createWorkItemInTx` and the insert below it, for an item made
+  does a new item beneath it. `WorkItem.fromOutside` says so for good. Its database default is TRUE,
+  so an item whose writer names no value (an older build during a rolling update or after a rollback)
+  counts as from outside; `WorkItemRepository.create` requires the value, so only Inflect's own create
+  path says false. It is written once, by `createWorkItemInTx` and the insert below it, for an item made
   - of a request, by an import, or with an API key, which passes on what some other program was given;
   - of a Slack message, whose author may be of another company or a program. `/islestone new` is a
     member's own words;
@@ -9648,7 +9650,8 @@ before ERP is sold by card (decision 865).
   in it is named with its reason in `src/lib/erp/export/left-out.ts`, and a new table or column fails a guard until it is decided.
 - **Payroll, medical, bank and treasury records only for an Owner who holds that access** (U20), eight areas of the nineteen. The
   page names them with what each needs, and an Owner gives themselves the access there, also after the plan has ended.
-- **Not yet:** more than 100,000 records of one area (#7019).
+- **A million records of an area** make one file (#7019). The browser puts it together in pieces and waits out the read limit, so a
+  full one takes some three quarters of an hour.
 
 Left, and not of the combination: nothing. ERP's items, orders, accounts and assets are in the search since #6957.
 

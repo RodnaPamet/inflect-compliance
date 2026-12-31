@@ -246,8 +246,13 @@ export const figuresOf = (run: StoredRun) => run.figures as unknown as Valuation
 export const parametersOf = (run: StoredRun) => run.parameters as unknown as ValuationParameters;
 
 /** The difference a row is about; the columns of the outcomes are its own. Null: there is nothing to decide. */
-export function differenceOf(row: Pick<StoredResult, 'outcome' | 'excess' | 'purchaseExcess' | 'multiplied' | 'value'>): string | null {
+export function differenceOf(row: Pick<StoredResult, 'outcome' | 'excess' | 'purchaseExcess' | 'multiplied' | 'value' | 'atListDay' | 'listQuantity' | 'signs'>): string | null {
     switch (row.outcome) {
+        // A count on another day: in quantity. Goods nobody saw are a whole error, which no decision explains.
+        case 'SHORTAGE':
+        case 'SURPLUS':
+            if (row.atListDay === null || row.listQuantity === null || row.signs.includes('NOT_COUNTED')) return null;
+            return fromMillionths(toMillionths(row.atListDay.toFixed()) - toMillionths(row.listQuantity.toFixed()));
         // An item that does not move has no difference: a decision speaks of what it is carried at (owner decision, 2026-12-30).
         case 'OBSOLETE':
         case 'SLOW':
@@ -301,6 +306,8 @@ const damagedIn = (run: StoredRun, damaged: readonly DamagedAtCount[]): DamagedA
  */
 export async function runsStandOn(db: PrismaTx, ctx: RequestContext, runs: readonly StoredRun[]): Promise<Map<string, string>> {
     const decisions = await AuditInventoryJudgementRepository.markOfRunDecisions(db, ctx, runs.map(({ id }) => id));
+    // A comparison stands on what was recorded in its count too.
+    const counted = await AuditInventoryCountRepository.markOfRecords(db, ctx, [...new Set(runs.flatMap(({ countId }) => (countId === null ? [] : [countId])))]);
     const damaged = new Map<string, DamagedAtCount[]>();
     for (const { auditId, stockDatasetHash, procedure } of runs) {
         if (procedure !== 'VALUATION') continue;
@@ -311,7 +318,8 @@ export async function runsStandOn(db: PrismaTx, ctx: RequestContext, runs: reado
         runs.map((run) => {
             // What a count found damaged is said beside a valuation, and of no other procedure.
             const found = run.procedure === 'VALUATION' ? damagedIn(run, damaged.get(JSON.stringify([run.auditId, run.stockDatasetHash]))!).map(toMark) : [];
-            return [run.id, createHash('sha256').update(JSON.stringify([run.id, decisions.get(run.id) ?? '', found])).digest('hex')];
+            const count = run.countId === null ? [] : [counted.get(run.countId) ?? ''];
+            return [run.id, createHash('sha256').update(JSON.stringify([run.id, decisions.get(run.id) ?? '', found, ...count])).digest('hex')];
         }),
     );
 }

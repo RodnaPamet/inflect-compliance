@@ -512,6 +512,7 @@ describeFn('what an agent writes by itself', () => {
         const another = () => createWorkItem(olive(), { projectId, typeId, title: 'Elsewhere', assigneeId: users.ada } as never);
         // Who marks an item so is held where such an item is made (`pm-intake`, `pm-import-csv`, `pm-repeats`, `pm-chat-acts` and others).
         const fromOutside = (at: Handed) => prisma.workItem.update({ where: { id: at.item.id }, data: { fromOutside: true } });
+        const madeByAnOlderBuild = (at: Handed) => prisma.$executeRaw`UPDATE "pm"."WorkItem" SET "fromOutside" = DEFAULT WHERE "id" = ${at.item.id}`;
         const reassign = async (at: Handed) => assignWorkItem(olive(), at.item.id, { assigneeId: users.bob! }, (await getWorkItem(olive(), at.item.id)).version);
 
         const CASES: Case[] = [
@@ -533,6 +534,8 @@ describeFn('what an agent writes by itself', () => {
             },
             { why: 'somebody asked for it in the assistant', because: 'OTHER_WORK', then: (_at, id) => prisma.agentProposal.update({ where: { id }, data: { proposedViaKeyId: null } }) },
             { why: 'the item came from outside', because: 'NOT_THEIR_WORK', then: fromOutside },
+            // A build that does not know the mark names no value, and the column's default answers for it.
+            { why: 'an older build made the item, naming no mark', because: 'NOT_THEIR_WORK', then: madeByAnOlderBuild },
             {
                 why: 'the new item stands beneath one from outside', because: 'NOT_THEIR_WORK',
                 what: (at) => [NEW_ITEM, { projectId, typeId, title: 'Loose', parent: at.item.key }], then: fromOutside,
@@ -576,6 +579,15 @@ describeFn('what an agent writes by itself', () => {
             } finally {
                 await undo?.();
             }
+        });
+
+        it('an item whose writer names no mark counts as from outside, and Inflect’s own items say they are not', async () => {
+            const [column] = await prisma.$queryRaw<Array<{ column_default: string | null }>>`
+                SELECT column_default FROM information_schema.columns
+                 WHERE table_schema = 'pm' AND table_name = 'WorkItem' AND column_name = 'fromOutside'`;
+            expect(column?.column_default).toBe('true');
+            const made = await createWorkItem(olive(), { projectId, typeId, title: 'Mine', assigneeId: users.ada } as never);
+            expect((await prisma.workItem.findUniqueOrThrow({ where: { id: made.id }, select: { fromOutside: true } })).fromOutside).toBe(false);
         });
 
         it('the agent reads that it waits, and a person decides it as ever', async () => {

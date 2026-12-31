@@ -10,7 +10,7 @@
  *            ─ hydrate under RLS: the chunk's text from `KnowledgeChunk`
  *              (decrypted by the manifest), the citation from the source row
  *            ─ with a reranker (Retriever Phase 2.2-2.3): the store is asked
- *              for the rerank pool (`KNOWLEDGE_RERANK_POOL`, 50), the WHOLE
+ *              for the rerank pool (`KNOWLEDGE_RERANK_POOL`, 30), the WHOLE
  *              pool is hydrated as above, and only the passages that survive
  *              hydration are sent to the cross-encoder, which orders them
  *            → hits: { sourceModel, sourceId, chunkIndex, score, text, citation }

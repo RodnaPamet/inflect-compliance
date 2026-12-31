@@ -34,7 +34,7 @@
 #                        deadline, the cgroup's memory and CPU throttling
 #                        before and after
 #   tei-rerank-timing    tei-rerank's latency and memory the same way: a search's
-#                        pool of 50 passages, its p50 against the 6 s limit
+#                        pool of 30 passages, its p50 against the 6 s limit
 #                        (D-L4-10) and its slowest run against the seam's 15 s
 #                        deadline, for passages of text and for long tables
 #   migrate-role         the database role `prisma migrate deploy` runs as in
@@ -456,17 +456,17 @@ tei_timing() {
 # ── tei-rerank-timing ─────────────────────────────────────────────────────────
 #
 # Retriever Phase 0.5b: the second step of a search on THIS VM, re-ordering the
-# 50 passages the dense search returns (KNOWLEDGE_RERANK_POOL). Reached, bounded
+# 30 passages the dense search returns (KNOWLEDGE_RERANK_POOL). Reached, bounded
 # and serial exactly as tei-embed-timing is, and with the same synthetic text.
 #
 # Two passage lengths. A chunk of text is at most MAX_CHUNK_CHARS, and D-L4-10's
-# budget is read on 50 of those. A table may pass that and is cut at the model's
-# 512 tokens: 50 of them are the most a search can ask for, so they are read
+# budget is read on a pool of those. A table may pass that and is cut at the model's
+# 512 tokens: a pool of them is the most a search can ask for, so they are read
 # against the deadline alone. Past the deadline a search keeps its first order;
 # it does not fail.
-RERANK_POOL=50
+RERANK_POOL=30
 RERANK_TEXT_CHARS=1200
-# D-L4-10 (owner, 2026-12-11): the p50 of re-ordering the pool on one core.
+# D-L4-10 (owner, 2026-12-11): the p50 of re-ordering the pool.
 RERANK_LIMIT_S=6
 RERANK_RUNS=10
 RERANK_TABLE_RUNS=3

@@ -97,6 +97,17 @@ describe('change-management-policy doc', () => {
         expect(block).toMatch(/merge_group|pull_request/);
     });
 
+    it('reads the description live, so a re-run sees a corrected one', () => {
+        // The event payload is frozen when a run is created and a re-run
+        // reuses it, so a gate reading it stays red after the text is fixed.
+        const ci = fs.readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf-8');
+        const job = ci.split(/^ {2}change-class:$/m)[1]?.split(/^ {2}[\w-]+:$/m)[0] ?? '';
+        expect(job).toMatch(/check-significant-change-analysis\.mjs pr-body\.txt/);
+        expect(job).toMatch(/gh api "repos\/\$\{REPO\}\/pulls\/\$\{PR_NUMBER\}" > pr\.json/);
+        expect(job).toMatch(/gh api "repos\/\$\{REPO\}\/pulls\/\$\{PR_NUMBER\}" --jq '\.body \/\/ ""' > pr-body-access\.txt/);
+        expect(job).not.toMatch(/github\.event\.pull_request\.(body|title)/);
+    });
+
     it('presents the gate as built, not as a follow-up', () => {
         // Tested as an ACTIVE CLAIM rather than as the absence of a phrase.
         // The first draft of this test forbade the old justification outright

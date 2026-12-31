@@ -24,6 +24,7 @@ import { ExportCount } from './ExportCount';
 import { LineSheet } from './LineSheet';
 import { OtherDraws } from './OtherDraws';
 import { ResultLines } from './ResultLines';
+import { newComparisonHref } from '../../../comparison/_components/comparison-ui';
 import { SampleSays } from './SampleSays';
 
 export function ResultsPanel({ tenantSlug, count, onChanged, onPlaces }: { tenantSlug: string; count: CountView; onChanged: () => void; onPlaces: () => void }) {
@@ -80,6 +81,7 @@ export function ResultsPanel({ tenantSlug, count, onChanged, onPlaces }: { tenan
                 results={results}
                 currency={currency}
                 onPlaces={onPlaces}
+                compareHref={newComparisonHref(tenantSlug, count.audit.id, count.id)}
                 onShow={(next) => {
                     show(next);
                     document.getElementById('count-result-lines')?.scrollIntoView({ block: 'start' });

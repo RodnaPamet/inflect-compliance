@@ -50,7 +50,7 @@ export const MAX_EMBED_BATCH = 64;
  */
 export const INDEX_EMBED_BATCH = 8;
 
-/** At most this many passages per `rerank` call (the hybrid top-50). */
+/** At most this many passages per `rerank` call. A search sends fewer (`KNOWLEDGE_RERANK_POOL`). */
 export const MAX_RERANK_PASSAGES = 50;
 
 /**

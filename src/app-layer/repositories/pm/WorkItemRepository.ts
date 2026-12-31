@@ -2375,8 +2375,12 @@ export class WorkItemRepository {
             occurrenceOn?: Date | null;
             /** A39a: when an imported item was made in its source; else now. */
             createdAt?: Date;
-            /** 6.3e2: its first words came from outside. */
-            fromOutside?: boolean;
+            /**
+             * 6.3e2: its first words came from outside. Required: the column's
+             * default is TRUE, so that a writer naming no value (an older build)
+             * never makes an item that an agent may write on by itself.
+             */
+            fromOutside: boolean;
         },
     ) {
         const row = await db.workItem.create({

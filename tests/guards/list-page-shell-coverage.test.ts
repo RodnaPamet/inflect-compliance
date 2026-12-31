@@ -305,6 +305,8 @@ const EXEMPTIONS: Record<string, string> = {
         'detail-page section',
     'audits/inventory/ageing/[runId]/AgeingRows.tsx':
         'detail-page section',
+    'audits/inventory/comparison/[runId]/ComparisonRows.tsx':
+        'detail-page section',
 
     // Epic 66 — frameworks client island that owns the table/cards
     // view toggle. Cards mode is a responsive grid (no clamping

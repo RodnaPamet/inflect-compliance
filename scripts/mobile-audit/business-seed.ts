@@ -33,8 +33,9 @@ import { at, MET, sickNote } from '../../tests/helpers/erp-benefits-fixtures';
 import { openFilingShop } from '../../tests/helpers/erp-declaration-review';
 import { openCrmFinanceWorkspace } from '../../tests/helpers/crm-finance-workspace';
 import { prismaTestClient } from '../../tests/helpers/db';
-import { MakeAgeingRunSchema, MakeInventoryRunSchema, StartInventoryCountSchema } from '@/app-layer/schemas/audit-inventory.schemas';
+import { MakeAgeingRunSchema, MakeComparisonRunSchema, MakeInventoryRunSchema, StartInventoryCountSchema } from '@/app-layer/schemas/audit-inventory.schemas';
 import { makeAgeingRun } from '@/app-layer/usecases/audit-inventory-ageing';
+import { makeComparisonRun } from '@/app-layer/usecases/audit-inventory-comparison';
 import { startInventoryCount } from '@/app-layer/usecases/audit-inventory-counts';
 import { makeInventoryRun } from '@/app-layer/usecases/audit-inventory-runs';
 import { prepareErpFilingPacket } from '@/app-layer/usecases/erp/filing/packets';
@@ -140,7 +141,7 @@ async function seedPeople(prisma: PrismaClient): Promise<string> {
     return tenantId;
 }
 
-/** An audit firm's client: imported stock, movements and prices, with a test count, a valuation and an ageing of them. */
+/** An audit firm's client: imported stock, movements and prices, with a test count, a valuation, an ageing and a comparison of them. */
 async function seedStock(prisma: PrismaClient): Promise<string> {
     // The builder checks its own work with Jest's global.
     Object.assign(globalThis, { expect });
@@ -159,7 +160,7 @@ async function seedStock(prisma: PrismaClient): Promise<string> {
         { itemCode: 'K-3', onDate: '2025-05-04', flow: 'OUT', quantity: '-1' },
         { itemCode: 'G-7', onDate: '2024-10-02', flow: 'OUT', quantity: '-5' },
     ], { label: 'Движения 2025', from: '2024-01-01' });
-    await startInventoryCount(ctxOf(), StartInventoryCountSchema.parse({
+    const count = await startInventoryCount(ctxOf(), StartInventoryCountSchema.parse({
         auditId, label: 'Year end', countedOn: '2025-12-31', countMoment: 'END_OF_DAY', commandKey: randomUUID(),
         draw: { method: 'VALUE', datasetId: stock, tolerable: '100', certainty: 95 },
     }));
@@ -171,6 +172,8 @@ async function seedStock(prisma: PrismaClient): Promise<string> {
         auditId, procedure: 'AGEING', datasetId: stock, groups: null, slowDays: 180, obsoleteDays: 365, yearsLimit: '2', commandKey: randomUUID(),
         source: { from: 'MOVEMENTS', datasetIds: [moves], basis: 'LAST_ISSUE', leftOut: [] },
     }));
+    // Counted on the list's day, so no movement is needed to bring it there.
+    await makeComparisonRun(ctxOf(), MakeComparisonRunSchema.parse({ auditId, procedure: 'COUNT_COMPARISON', countId: count.id, datasetId: stock, movements: [], leftOut: [], commandKey: randomUUID() }));
     return A;
 }
 

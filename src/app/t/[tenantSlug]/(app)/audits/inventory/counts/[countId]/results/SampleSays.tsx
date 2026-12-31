@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { DataTable, createColumns } from '@/components/ui/table';
+import { TextLink } from '@/components/ui/text-link';
 import { Heading } from '@/components/ui/typography';
 import type { CountResultsView } from '@/app-layer/usecases/audit-inventory-count-results';
 import type { ResultGroup } from '@/lib/audit-inventory/result-groups';
@@ -78,7 +79,7 @@ interface Row {
     after: ReactNode;
 }
 
-export function SampleSays({ results, currency, onShow, onPlaces }: { results: CountResultsView; currency: string | null; onShow: (group: ResultGroup) => void; onPlaces: () => void }) {
+export function SampleSays({ results, currency, onShow, onPlaces, compareHref }: { results: CountResultsView; currency: string | null; onShow: (group: ResultGroup) => void; onPlaces: () => void; /** Where the count is brought to the list's day (Infleqt Audit 7e). */ compareHref?: string }) {
     const words = useCountWords();
     const { t, number, cents } = words;
     const said = words.said(currency);
@@ -115,6 +116,11 @@ export function SampleSays({ results, currency, onShow, onPlaces }: { results: C
                                 <Button variant="ghost" size="sm" onClick={onPlaces}>
                                     {t('results.toPlaces')}
                                 </Button>
+                                {compareHref && (
+                                    <TextLink href={compareHref} id="count-to-comparison" className="ml-1 inline-flex min-h-11 items-center text-sm">
+                                        {t('results.toComparison')}
+                                    </TextLink>
+                                )}
                             </p>
                         )}
                     </div>

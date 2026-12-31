@@ -57,7 +57,7 @@ export class InvalidRetrieverRevisionError extends Error {
     }
 }
 
-/** The largest `k` a revision may name. The rerank pool is 50; k never exceeds it. */
+/** The largest `k` a revision may name. A reranker is sent at most 50; k never exceeds it. */
 export const MAX_RETRIEVER_K = 50;
 
 /** The largest dimension count a revision may name (the record's own bound). */

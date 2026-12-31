@@ -26,8 +26,8 @@ export function PaletteScopeBridge() {
     // Not to ask a module's search for somebody it would refuse (`MODULE_SEARCH_PERMISSION`).
     const searched = heldGrantedModulesOfKey(held)
         .filter((m) => {
-            const key = MODULE_SEARCH_PERMISSION[m];
-            return key === undefined || holdsDottedKey(appPermissions, key);
+            const keys = MODULE_SEARCH_PERMISSION[m];
+            return keys === undefined || keys.some((key) => holdsDottedKey(appPermissions, key));
         })
         .join(',');
 

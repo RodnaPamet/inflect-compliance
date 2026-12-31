@@ -379,7 +379,7 @@ services:
   #
   # The same patched TEI image as tei-embed, serving the cross-encoder D-L4-3
   # chose as amended (owner, 2026-12-11): cross-encoder/mmarco-mMiniLMv2-L12-
-  # H384-v1, re-ordering the 50 passages the dense search returns
+  # H384-v1, re-ordering the 30 passages the dense search returns
   # (KNOWLEDGE_RERANK_POOL). It is the backend of the rerank seam in
   # src/lib/ai/embeddings/, which dials it only while the operator sets
   # AI_RERANK_LOCAL_BASE_URL (http://tei-rerank:8080) and AI_RERANK_LOCAL_MODEL
@@ -411,10 +411,13 @@ services:
     # the working set plus the model file (1.5 x 880 + 465 = 1,785), rounded
     # up to 2,048. Re-size from the capacity recorder on the VM, not this.
     mem_limit: 2048m
-    # CPU-bound: one /rerank of the 50-passage pool took 3.9-4.1 s p50 on one
-    # core (6.7 s on a slower runner CPU), so capped at one core with half the
-    # CPU weight, and the request path keeps the other.
-    cpus: 1.0
+    # CPU-bound, and a person waits for it, so it is not held to the batch
+    # services' one core. On one core of this VM a pool of 50 took 16.4 s p50
+    # (VM check tei-rerank-timing, run 52918000961), past the seam's 15 s
+    # deadline; a second core halved that on the machines it was measured on
+    # (run 52948753116). Two of the host's four, at half the CPU weight: the
+    # request path keeps the other two and wins any contest for these.
+    cpus: 2.0
     cpu_shares: 512
     # tei-embed's image, by the same digest (see its comment).
     image: ghcr.io/rodnapamet/tei-embed@sha256:f091b2adb8533c189da31cb32bc54c82fd31d0b049fa56afddf94749474d0aba

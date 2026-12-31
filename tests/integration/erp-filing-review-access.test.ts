@@ -392,7 +392,8 @@ describe('a right that ends while the work goes on', () => {
     });
 
     test('nothing of a filing is found by search or run as a job', async () => {
-        expect(ERP_MANIFEST.search).toEqual([]);
+        // The palette's search reads items, orders, accounts and assets alone (tests/unit/erp/search-reads.test.ts).
+        expect(ERP_MANIFEST.search).toEqual(['erp.search.quick']);
         expect(ERP_MANIFEST.jobs.filter((job) => /filing|saft|cit|packet/i.test(JSON.stringify(job)))).toEqual([]);
         const search = (await import('@/app/api/t/[tenantSlug]/search/route')) as unknown as Record<string, Handler>;
         const taxpayer = (await prisma.erpBook.findUniqueOrThrow({ where: { id: id.bookId } })).taxpayerId;

@@ -17,6 +17,7 @@ import { askFor } from '@/lib/audit-inventory/asks';
 import { countsHref } from '../counts/_components/count-ui';
 import { valuationsHref } from '../valuation/_components/valuation-ui';
 import { ageingsHref } from '../ageing/_components/ageing-ui';
+import { comparisonsHref } from '../comparison/_components/comparison-ui';
 import { askHref, useInventoryWords } from './inventory-ui';
 
 export function ReadinessPanel({ tenantSlug, auditId, listId, readiness, mayRequest, closed }: { tenantSlug: string; auditId: string; listId?: string; readiness: readonly Readiness[]; mayRequest: boolean; closed: boolean }) {
@@ -53,6 +54,11 @@ export function ReadinessPanel({ tenantSlug, auditId, listId, readiness, mayRequ
                                     {procedure === 'COUNT' && (
                                         <TextLink href={countsHref(tenantSlug, auditId)} id="inventory-ready-counts" className="inline-flex min-h-11 items-center text-sm">
                                             {t('readiness.toCounts')}
+                                        </TextLink>
+                                    )}
+                                    {procedure === 'COUNT' && (
+                                        <TextLink href={comparisonsHref(tenantSlug, auditId)} id="inventory-ready-comparisons" className="inline-flex min-h-11 items-center text-sm">
+                                            {t('readiness.toComparisons')}
                                         </TextLink>
                                     )}
                                     {procedure === 'SLOW_MOVING' && (

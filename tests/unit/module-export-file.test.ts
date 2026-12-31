@@ -6,6 +6,7 @@ import {
     MODULE_EXPORT_MAX_PAGES,
     collectModuleExport,
     moduleExportFileName,
+    type ModuleExportCollection,
 } from '@/app/t/[tenantSlug]/(app)/admin/modules/module-export-file';
 
 function page(rows: number[], nextCursor: string | null, over: Record<string, unknown> = {}) {
@@ -24,6 +25,12 @@ function page(rows: number[], nextCursor: string | null, over: Record<string, un
 const answer = (body: unknown, status = 200) =>
     ({ ok: status < 400, status, json: async () => body }) as unknown as Response;
 
+/** The rows of the file as somebody who opens it reads them. */
+async function rowsOf(result: ModuleExportCollection): Promise<{ id: string }[]> {
+    if (!result.ok) throw new Error(result.kind);
+    return JSON.parse(`[${await new Blob([...result.file.rows]).text()}]`) as { id: string }[];
+}
+
 describe('collectModuleExport', () => {
     it('reads every page in order and makes one file', async () => {
         const asked: (string | null)[] = [];
@@ -40,22 +47,28 @@ describe('collectModuleExport', () => {
         );
         expect(asked).toEqual([null, 'c1', 'c2']);
         expect(progress).toEqual([2, 3, 4]);
-        expect(result).toEqual({
+        expect(result).toMatchObject({
             ok: true,
-            file: {
-                contract: 'inflect-crm-export/1',
-                module: 'CRM',
-                kind: 'accounts',
-                exportedAt: '2026-12-19T10:00:00.000Z',
-                rowCount: 4,
-                rows: [{ id: 'r1' }, { id: 'r2' }, { id: 'r3' }, { id: 'r4' }],
-            },
+            file: { contract: 'inflect-crm-export/1', module: 'CRM', kind: 'accounts', exportedAt: '2026-12-19T10:00:00.000Z', rowCount: 4 },
         });
+        expect(await rowsOf(result)).toEqual([{ id: 'r1' }, { id: 'r2' }, { id: 'r3' }, { id: 'r4' }]);
     });
 
     it('an empty kind is a file of no rows, not a refusal', async () => {
         const result = await collectModuleExport('CRM', 'accounts', async () => answer(page([], null)));
         expect(result).toMatchObject({ ok: true, file: { rowCount: 0, rows: [] } });
+        expect(await rowsOf(result)).toEqual([]);
+    });
+
+    it('keeps the text of a long kind as pieces, and loses nothing between two', async () => {
+        const long = 'x'.repeat(1024 * 1024);
+        let n = 0;
+        const result = await collectModuleExport('CRM', 'accounts', async () => {
+            n += 1;
+            return answer(page([], n < 10 ? `c${n}` : null, { rows: [{ id: `r${n}`, long }] }));
+        });
+        expect(result.ok && result.file.rows.length).toBeGreaterThan(1);
+        expect((await rowsOf(result)).map((r) => r.id)).toEqual(Array.from({ length: 10 }, (_, i) => `r${i + 1}`));
     });
 
     it('a refusal part way makes no file and hands back the server body', async () => {

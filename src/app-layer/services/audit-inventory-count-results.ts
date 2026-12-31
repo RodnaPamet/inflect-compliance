@@ -215,7 +215,7 @@ export const theDay = (count: StoredCount) => ({ countMoment: count.countMoment 
 export const toPlaceDay = (record: StoredPlace) => ({ countedOn: record.countedOn && isoDay(record.countedOn), countMoment: record.countMoment as CountMoment | null, recordedAt: record.recordedAt.toISOString() });
 const toDecision = ({ about, explained }: StoredDecision) => ({ about: about.toFixed(), explained: explained.toFixed() });
 
-const toDraw = (count: StoredCount): DrawToProject | null =>
+export const toDraw = (count: StoredCount): DrawToProject | null =>
     count.datasetId === null ? null : {
         method: count.method as CountMethod,
         certainty: count.certainty as Certainty | null,

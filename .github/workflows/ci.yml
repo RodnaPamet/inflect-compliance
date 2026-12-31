@@ -461,12 +461,13 @@ jobs:
       - name: Self-test the change classifier
         run: node scripts/check-significant-change-analysis.mjs --self-test
       - name: Require the rollback plan and risk assessment
-        # The body and title go through `env`, never into `run` via `${{ }}`:
-        # a PR description is attacker-controlled text, and interpolating it
-        # into a shell would execute whatever it contains.
+        # The description and title are read from the API, as they are now. The
+        # event payload keeps the text from when the run was created, and a
+        # re-run reuses that payload, so a corrected description stayed red
+        # until somebody pushed (#6643, #7009). Never put either into `run` via
+        # `${{ }}`: they are attacker-controlled text, and interpolating them
+        # into a shell would execute whatever they contain.
         env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
           EVENT: ${{ github.event_name }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -479,7 +480,9 @@ jobs:
             echo "The gate runs on the pull request; this reports so the check is never ABSENT."
             exit 0
           fi
-          printf '%s' "$PR_BODY" > pr-body.txt
+          gh api "repos/${REPO}/pulls/${PR_NUMBER}" > pr.json
+          jq -r '.body // ""' pr.json > pr-body.txt
+          PR_TITLE=$(jq -r '.title' pr.json)
           # `--paginate` is load-bearing: this endpoint returns 30 files a page,
           # so without it a PR touching more than 30 files silently reports a
           # TRUNCATED list — and a truncated list is how `prisma/` goes missing
@@ -509,7 +512,6 @@ jobs:
         # analysis still hears about an undeclared widening in the same run.
         if: ${{ !cancelled() }}
         env:
-          PR_BODY: ${{ github.event.pull_request.body }}
           EVENT: ${{ github.event_name }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -550,7 +552,8 @@ jobs:
               BASE_ARGS=(--base base-baseline.tsv) ;;
           esac
           gh api -H 'Accept: application/vnd.github.raw' "repos/${REPO}/contents/${BASELINE}?ref=${HEAD_SHA}" > head-baseline.tsv
-          printf '%s' "$PR_BODY" > pr-body-access.txt
+          # The description as it is now, for the reason the step above gives.
+          gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '.body // ""' > pr-body-access.txt
           node scripts/check-legacy-access-widening.mjs pr-body-access.txt "${BASE_ARGS[@]}" --head head-baseline.tsv
 
   lint:

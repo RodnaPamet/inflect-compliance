@@ -58,6 +58,7 @@ import {
     recordErpDenial,
     seesPurchasePrices,
 } from './policy';
+import { lockErpBook } from './book-lock';
 
 /** An order whose content is settled: approved, however much of it came. */
 const MATCHABLE: readonly ErpPurchaseOrderStatusCode[] = ['APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CLOSED'];
@@ -194,7 +195,7 @@ export async function lockBillInTx(db: PrismaTx, ctx: RequestContext, billId: st
     });
     const named = isErpRecordId(billId) ? await read() : null;
     if (!named) throw notFound('Supplier bill not found.');
-    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-book:${named.bookId}`);
+    await lockErpBook(db, named.bookId);
     const bill = await read();
     if (!bill || bill.status !== 'APPROVED' || !bill.currency || bill.netMinor === null || !bill.dueDay) return { bill: null, posted: false };
     const posted = bill.journalId !== null || (await db.erpSourceEvent.findFirst({
