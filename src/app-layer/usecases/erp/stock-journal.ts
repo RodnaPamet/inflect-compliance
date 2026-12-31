@@ -204,6 +204,8 @@ export function rethrowStockGuard(err: unknown): never {
             throw new ConflictError('Stock is still reserved here. Dispatch or release it first.', { reason });
         case 'ERP_STOCK_HANDBACK_IN_TRANSIT':
             throw new ConflictError('A transfer of this warehouse is still on its way.', { reason });
+        case 'ERP_TRANSFER_BETWEEN_COMPANIES':
+            throw new ConflictError('These warehouses are in the books of two companies. Goods between companies are sold, not transferred.', { reason });
         case 'ERP_STOCK_TRANSFER_EXCEEDED':
             throw new ConflictError('No more than what is still on its way can arrive or be missing.', { reason });
         case 'ERP_STOCK_TRANSFER_BEFORE_DISPATCH':

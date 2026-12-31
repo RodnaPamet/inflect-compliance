@@ -17,6 +17,7 @@ import { asJson, lockTaxBook } from '../tax-support';
 import { invalidateStatementsInTx } from '../statements/invalidate';
 import { refreshCloseRunInTx, type RefreshedClose } from './items';
 import { closeRunDetailInTx } from './runs';
+import { leavingOpen } from './stock-costed';
 import { assertVersion, assertWorking, closeAudit, closeRunView, readCloseRunInTx, type CloseRunRow } from './support';
 import { approvedAloneInTx } from './approver';
 
@@ -137,7 +138,7 @@ export async function lockErpCloseRun(ctx: RequestContext, bookId: string, runId
             where: { id: run.id },
             data: { closeStatus: 'LOCKED', lockedByUserId: ctx.userId, approvedAlone, lockedAt: now, lockedPeriodVersion: period.version + 1, version: run.version + 1 },
         });
-        await db.erpFiscalPeriod.update({ where: { id: period.id }, data: { status: 'CLOSED', version: period.version + 1, closedAt: now, closedByUserId: ctx.userId } });
+        await leavingOpen(() => db.erpFiscalPeriod.update({ where: { id: period.id }, data: { status: 'CLOSED', version: period.version + 1, closedAt: now, closedByUserId: ctx.userId } }));
         await logEvent(db, ctx, {
             action: 'ERP_CLOSE_LOCKED', entityType: 'ErpCloseRun', entityId: run.id,
             detailsJson: closeAudit('erp_close_locked', run, { snapshotNo: run.snapshotNo, frozenHash: run.frozenHash, periodVersion: period.version + 1, approvedAlone }),

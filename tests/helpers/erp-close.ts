@@ -55,6 +55,17 @@ export interface CloseCompany {
     closeMonth(periodCode: string): Promise<string>;
 }
 
+/** What a close and its statements write, children first, for a fixture that takes down the rest itself. */
+export function closeTables(prisma: PrismaClient): NonNullable<Parameters<LedgerWorld['tearDown']>[0]> {
+    return [
+        (q) => prisma.erpPublicationPackage.deleteMany(q), (q) => prisma.erpStatementSignature.deleteMany(q), (q) => prisma.erpStatementSet.deleteMany(q),
+        (q) => prisma.erpStatementComparative.deleteMany(q), (q) => prisma.erpStatementMapping.deleteMany(q), (q) => prisma.erpReportingProfile.deleteMany(q),
+        (q) => prisma.taskLink.deleteMany(q), (q) => prisma.task.deleteMany(q),
+        (q) => prisma.erpPeriodReopening.deleteMany(q), (q) => prisma.erpCloseAdjustment.deleteMany(q), (q) => prisma.erpCloseImport.deleteMany(q),
+        (q) => prisma.erpCloseItem.deleteMany(q), (q) => prisma.erpCloseSnapshot.deleteMany(q), (q) => prisma.erpCloseRun.deleteMany(q), (q) => prisma.erpCloseApproverSetting.deleteMany(q),
+    ];
+}
+
 export function closeWorld(prisma: PrismaClient, w: LedgerWorld) {
     let seq = 0;
 
@@ -102,12 +113,7 @@ export function closeWorld(prisma: PrismaClient, w: LedgerWorld) {
 
     /** Statement tables first: they name the runs and periods the close keeps. */
     const tearDown = (after: Parameters<LedgerWorld['tearDown']>[0] = []) => w.tearDown([
-        (q) => prisma.erpPublicationPackage.deleteMany(q), (q) => prisma.erpStatementSignature.deleteMany(q), (q) => prisma.erpStatementSet.deleteMany(q),
-        (q) => prisma.erpStatementComparative.deleteMany(q), (q) => prisma.erpStatementMapping.deleteMany(q), (q) => prisma.erpReportingProfile.deleteMany(q),
-        (q) => prisma.taskLink.deleteMany(q), (q) => prisma.task.deleteMany(q),
-        (q) => prisma.erpPeriodReopening.deleteMany(q), (q) => prisma.erpCloseAdjustment.deleteMany(q), (q) => prisma.erpCloseImport.deleteMany(q),
-        (q) => prisma.erpCloseItem.deleteMany(q), (q) => prisma.erpCloseSnapshot.deleteMany(q), (q) => prisma.erpCloseRun.deleteMany(q), (q) => prisma.erpCloseApproverSetting.deleteMany(q),
-        ...after, (q) => prisma.erpTaxPackage.deleteMany(q), (q) => prisma.erpAllocation.deleteMany(q), (q) => prisma.erpOpenItem.deleteMany(q),
+        ...closeTables(prisma), ...after, (q) => prisma.erpTaxPackage.deleteMany(q), (q) => prisma.erpAllocation.deleteMany(q), (q) => prisma.erpOpenItem.deleteMany(q),
         (q) => prisma.erpSourceEvent.deleteMany(q), (q) => prisma.erpJournalLine.deleteMany(q), (q) => prisma.erpJournal.deleteMany(q), (q) => prisma.erpAccount.deleteMany(q),
         (q) => prisma.erpTaxRegistration.deleteMany(q), (q) => prisma.erpCustomer.deleteMany(q),
     ]);

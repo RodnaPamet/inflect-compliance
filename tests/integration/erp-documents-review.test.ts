@@ -593,7 +593,17 @@ describe('boundaries', () => {
         expect(ERP_MANIFEST.jobs).toEqual(['erp-crm-request-answer']);
         // The palette's search reads items, orders, accounts and assets alone (tests/unit/erp/search-reads.test.ts).
         expect(ERP_MANIFEST.search).toEqual(['erp.search.quick']);
-        expect(ERP_MANIFEST.apis.filter((a) => /export|download|csv/i.test(a))).toEqual(['erp/books/[bookId]/assets/export']);
+        expect(ERP_MANIFEST.apis.filter((a) => /export|download|csv/i.test(a))).toEqual([
+            'erp/books/[bookId]/assets/export',
+            // The versioned stock files for an auditor (P26.3).
+            'erp/books/[bookId]/stock-costing/exports',
+            'erp/stock-costing/exports/[exportId]',
+            'erp/stock-costing/exports/[exportId]/approve',
+            'erp/stock-costing/exports/[exportId]/files/[fileKind]',
+            'erp/stock-costing/exports/[exportId]/parts',
+            'erp/stock-costing/exports/[exportId]/reject',
+            'erp/stock-costing/exports/[exportId]/withdraw',
+        ]);
         // Another workspace sees nothing of these books.
         const owner2 = await w.ctxOf(w.T2, 'owner2');
         expect(await reasonOf(getErpAging(owner2, bookId, { counterparty: 'CUSTOMER' }))).toBe('status-404');

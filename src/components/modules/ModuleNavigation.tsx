@@ -110,6 +110,8 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'erp/ledger': Book2,
     'erp/journals': BulletList,
     'erp/assets': Cube,
+    'erp/stock-value': MoneyBills2,
+    'erp/stock-reconciliation': BadgeCheck,
     'erp/sales-orders': PaperPlane,
     'erp/inventory': BoxArchive,
     'erp/warehouse': SquareCheck,

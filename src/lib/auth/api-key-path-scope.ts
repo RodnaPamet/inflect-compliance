@@ -107,7 +107,7 @@ export const API_KEY_SUB_PATH_RESOURCES: ReadonlyArray<{ prefix: string; resourc
     ...[
         'accounts', 'allocations', 'books', 'customers', 'dimension-values', 'disputes', 'filings', 'imports', 'items',
         'journal-lines', 'journals', 'nap-authorities', 'open-items', 'periods', 'policies', 'record-mappings',
-        'protocols', 'registrations', 'routed-sources', 'sales-documents', 'supplier-bills', 'suppliers', 'tax', 'units',
+        'protocols', 'registrations', 'routed-sources', 'sales-documents', 'stock-costing', 'supplier-bills', 'suppliers', 'tax', 'units',
     ].map((segment) => ({ prefix: `erp/${segment}`, resource: 'erp_accounting' })),
     ...['inventory', 'outlets', 'purchasing', 'sales-orders'].map((segment) => ({ prefix: `erp/${segment}`, resource: 'erp_inventory' })),
 ];

@@ -902,7 +902,13 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // both), the open invoice's one next step, "Approve bill" under the review form, and
 // the button of the books' set-up step a person is at. Every other step, dialog
 // opener and PDF is secondary.
-const MAX_PRIMARY_COUNT = 378;
+// 2026-12-31 — Inflect Business P26, stock value and stock check: 378 -> 384.
+// Six primaries are earned, one per surface. Stock value: the changes list's
+// one create, the one commit of the page's shared form dialog, and the
+// approval in the sheet of a change and in the sheet of a policy. Stock check:
+// "Export", the one create of the exports view, and the commit of the one
+// dialog shell its acts use. "Value stock" and the setup's adds are secondary.
+const MAX_PRIMARY_COUNT = 384;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

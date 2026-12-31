@@ -169,6 +169,9 @@ export const MAIN_PAGES: readonly string[] = [
     // P15.3b: the general ledger and its journals, rail destinations.
     '/erp/journals',
     '/erp/ledger',
+    // P26: what the stock is worth, and its check against the ledger with the Audit export.
+    '/erp/stock-reconciliation',
+    '/erp/stock-value',
     '/erp/tax',
     // The invoices, the bills, whom they are from and for, and the books' set-up.
     '/erp/invoices',

@@ -345,6 +345,7 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'AuditDatasetItem.itemName': "A product's name in the client's file, one of those its lines give (Infleqt Audit 6d).",
     'AuditInventoryCountLine.itemName': "A product's name, from the client's file or as somebody typed it in the store (Infleqt Audit 7b).",
     'AuditInventoryResult.itemName': "A product's name, from the client's file (Infleqt Audit 7c).",
+    'ErpStockExportFile.exportFileName': 'The fixed name of one file of a stock evidence export, decided by the format and never typed (Inflect Business P26).',
 };
 
 /** The person columns of one model, as a set; empty for a model with none. */
