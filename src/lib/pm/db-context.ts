@@ -90,7 +90,7 @@ export async function runPmPartOfTransaction(tx: PrismaTx, ctx: RequestContext, 
 }
 
 /** A module read transaction: Platform's `runInTenantReadContext` with a refusing collector. */
-export async function runInPmReadContext<T>(ctx: RequestContext, callback: (db: PrismaTx) => Promise<T>, options?: TxOptions): Promise<T> {
+export async function runInPmReadContext<T>(ctx: RequestContext, callback: (db: PrismaTx) => Promise<T>, options?: TxOptions & { primary?: boolean }): Promise<T> {
     return runInTenantReadContext(
         ctx,
         async (tx) => {
