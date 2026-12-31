@@ -3,7 +3,7 @@
  *
  * Behavioural proof for the shared `Combobox` (the most-used dropdown), in BOTH
  * its rendering branches:
- *   - cmdk path (≤ 50 options)
+ *   - every row drawn (≤ 50 options)
  *   - virtualized path (> 50 options) — the branch that used to apply a
  *     fixed-height row + `truncate`.
  *
@@ -49,7 +49,7 @@ function Harness({ count }: { count: number }) {
 }
 
 describe("Combobox options never truncate the option name", () => {
-    it("cmdk path (≤50 options): long label renders in full, no truncating class", async () => {
+    it("every row drawn (≤50 options): long label renders in full, no truncating class", async () => {
         const user = userEvent.setup();
         render(<Harness count={5} />);
         await user.click(screen.getByRole("combobox"));
