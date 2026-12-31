@@ -24,6 +24,7 @@ import { parentsThatFit } from '@/app-layer/usecases/erp/owner-export-rows';
 import { captureErpSupplierBill } from '@/app-layer/usecases/erp/supplier-bills';
 import { setMembershipRestrictedAccess } from '@/app-layer/usecases/membership-restricted-access';
 import { exportModuleRecordsPage, readModuleExportStatus } from '@/app-layer/usecases/module-owner-export';
+import { setOrganizationModuleGrantAsPlatform } from '@/app-layer/usecases/org-module-grants';
 import { recordModuleBillingEvent, type ModuleBillingEventInput } from '@/app-layer/usecases/module-subscriptions';
 import * as exportRoute from '@/app/api/t/[tenantSlug]/admin/module-exports/[moduleId]/route';
 import { runInTenantReadContext } from '@/lib/db-context';
@@ -236,12 +237,24 @@ describe('once the plan has ended', () => {
         expect(await refusal(taken(bare, 'payroll'))).toBe('403 MODULE_EXPORT_NEEDS_RESTRICTED_ACCESS');
     });
 
-    it('gives nobody the access once the exit window has closed', async () => {
+    it('gives nobody the access once the exit window has closed, and takes back what was given', async () => {
         // Bought again, and ended with a window of one day that is long over.
         const bought = Date.now() - 5 * DAY;
         expect(await plan('ACTIVATED', {}, new Date(bought))).toMatchObject({ outcome: 'APPLIED' });
+        await set(['erp.payroll_view', 'erp.bank_view']);
         expect(await plan('ENDED', { exitWindowDays: 1 }, new Date(bought + 60_000))).toMatchObject({ outcome: 'APPLIED' });
-        expect(await readModuleExportStatus(await ctxOf(bare), 'erp')).toEqual({ module: 'ERP', open: false, reason: 'MODULE_EXPORT_WINDOW_CLOSED' });
+        const closed = { module: 'ERP', open: false, reason: 'MODULE_EXPORT_WINDOW_CLOSED' };
+        expect(await readModuleExportStatus(await ctxOf(bare), 'erp')).toMatchObject({ ...closed, ownAccess: { membershipId: await own(), held: expect.arrayContaining(['erp.payroll_view', 'erp.bank_view']) } });
+        expect(await set(['erp.bank_view'])).toMatchObject({ changed: true, removed: ['erp.payroll_view'] });
+        // Also where the operator has taken the module from the organization.
+        const erp = { organizationSlug: world.slug, module: 'ERP' } as const;
+        await setOrganizationModuleGrantAsPlatform({ ...erp, granted: false });
+        expect(await readModuleExportStatus(await ctxOf(bare), 'erp')).toMatchObject({ open: false, reason: 'MODULE_EXPORT_NOT_GRANTED', ownAccess: { held: ['erp.bank_view'] } });
+        expect(await set([])).toMatchObject({ changed: true, removed: ['erp.bank_view'] });
+        expect(await readModuleExportStatus(await ctxOf(bare), 'erp')).toEqual({ module: 'ERP', open: false, reason: 'MODULE_EXPORT_NOT_GRANTED' });
+        await setOrganizationModuleGrantAsPlatform({ ...erp, granted: true });
+        // Nothing left to take back: the closed line says no more than before.
+        expect(await readModuleExportStatus(await ctxOf(bare), 'erp')).toEqual(closed);
         expect(await refusal(set(['erp.payroll_view']))).toBe('409 RESTRICTED_ACCESS_MODULE_NOT_HELD');
     });
 });
