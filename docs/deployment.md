@@ -1413,7 +1413,7 @@ The measurements behind the limit and the record of the pins are in
 serving `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, the cross-encoder D-L4-3
 chose as amended on 2026-12-11, as the backend of the rerank seam in
 `src/lib/ai/embeddings/` (Retriever Phase 2). Knowledge search asks the vector
-store for 50 passages and has this service re-order them. It is a sibling
+store for 30 passages and has this service re-order them. It is a sibling
 container rather than a second model in `tei-embed`: TEI serves one model per
 router, and its own limit keeps a rerank burst from starving indexing.
 
@@ -1422,21 +1422,27 @@ router, and its own limit keeps a rerank burst from starving indexing.
 | Image | `tei-embed`'s, by the same digest |
 | Model | `--model-id cross-encoder/mmarco-mMiniLMv2-L12-H384-v1 --revision 1427fd652930e4ba29e8149678df786c240d8825` |
 | Weights | fetched from the Hugging Face Hub on the first start into the `tei-rerank-data` volume (466 MB: `onnx/model.onnx`, the tokenizer and configs) |
-| Batch | `--max-client-batch-size 64`: one `/rerank` carries the whole pool of 50 (TEI's default of 32 would refuse it) |
+| Batch | `--max-client-batch-size 64`: one `/rerank` carries the whole pool, and the seam sends at most 50 (TEI's default of 32 would refuse that) |
 | Network | the project's default network, `http://tei-rerank:8080`; no published port, no Caddy site |
-| Limits | `mem_limit: 2048m`, `cpus: 1.0`, `cpu_shares: 512` |
+| Limits | `mem_limit: 2048m`, `cpus: 2.0`, `cpu_shares: 512` |
 | Hardening | `tei-embed`'s: read-only root, `/tmp` on tmpfs, every capability dropped, `no-new-privileges`, `pids_limit: 256` |
 | Secrets | none: no `env_file`, no `environment`, nothing interpolated |
 | Updates | not Watchtower's |
 
-**The limit** (owner, 2026-12-11) is 1.5 times its working set plus the model
+**The memory limit** (owner, 2026-12-11) is 1.5 times its working set plus the model
 file, rounded up: measured on CI runners with these flags at 1.0 CPU, on this
 digest, after 30 requests of 50 passages and 50 of 10 at 1,200 characters,
 `memory.peak` was 1,592–1,602 MiB, of which 871–880 anonymous and 465 the
 model file in the page cache; under a 1,536 MiB limit it held at the limit by
-trimming the page cache, at the same speed and with no OOM kill. One
-50-passage `/rerank` took 3.9–4.1 s p50 on one core (6.7 s on a slower runner
-CPU), inside the seam's 15 s deadline.
+trimming the page cache, at the same speed and with no OOM kill.
+
+**The CPU cap** is two of the host's four cores at half the CPU weight, so the
+request path keeps the other two and wins any contest for these. On one core of
+the VM, 50 passages took 16.4 s p50 (2026-12-31), past the seam's 15 s deadline,
+after which a search keeps its first order; a second core halved the time on the
+machines it was measured on, and the pool went from 50 to 30. `VM check` →
+`tei-rerank-timing` times it on the VM. The figures are in
+`docs/ai-architecture/nemotron-retriever.md`.
 
 **Reaching the VM** is the `tei-embed` order: `VM apply` → `preflight` (the
 diff and `up -d --dry-run`, which should create `tei-rerank` and its volume and
@@ -1951,7 +1957,7 @@ quiet hour, and not twice in a row.
 the first step found, in the running `tei-rerank` container. It reaches the
 service the same way, with the same generated words and under the same bounds,
 so run it at a quiet hour too. Each request has the shape a search sends: one
-question and 50 passages (`KNOWLEDGE_RERANK_POOL`). Ten runs use
+question and 30 passages (`KNOWLEDGE_RERANK_POOL`). Ten runs use
 passages of 1,200 characters, the longest a chunk of text is, and three use
 passages the model cuts at its 512 tokens, as a long table is. It prints each
 length's min/p50/p95/max, a line saying whether the first length's p50 is within

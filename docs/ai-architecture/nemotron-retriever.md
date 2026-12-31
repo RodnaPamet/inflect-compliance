@@ -20,7 +20,7 @@ inflect · ai architecture · nemotron retriever · roadmap v1 · 2026-10-29
 | Wave | 1 for the CPU embedding and rerank arms (Phases 0–2, zero-GPU). The GPU arm (Phase 3) is optional Layer 5 work, after every other roadmap is complete |
 | Depends on | nothing for Phases 0–2; Layer 5 ([`modal-inference.md`](./modal-inference.md)), optional and last, for Phase 3 |
 | Unblocks | [`weaviate.md`](./weaviate.md) Phase 2 (nothing to index without a vector), [`ragas.md`](./ragas.md) |
-| Owner decisions | **D-L4-3** (**decided 2026-11-11, amended and decided 2026-11-13, reranker amended 2026-12-11**, owner: the pipeline is `intfloat/multilingual-e5-small` + `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` at a 50-passage pool, the reranker replacing `BAAI/bge-reranker-base` after the one-core measurement of Phase 2.4; chosen by the benchmark of 2026-11-13; the rule: Layer 4 compares small open models only, English and multilingual, on CPU, and keeps the smallest unless recall@10 drops by more than the margin overall or on the Bulgarian slice; Nemotron is not a Layer 4 candidate and stays only in Phase 3, optional Layer 5; open weights on an open engine, never the NIM container), **D-L4-1** (**decided 2026-11-11**, owner: pgvector first, in the existing Postgres under RLS), **D-L5-1** (decided 2026-10-31: no self-hosting now; Layer 5 optional and last), **D-L4-10** (decided 2026-11-12: the margin is 0.05 absolute recall@10; the rerank budget decided 2026-12-11: about 6 s p50 on one core for the 50-passage pool; the query budget decided 2026-12-29: at most 250 ms at p95 to embed one question on the VM; the Bulgarian slice grown from 50 to 200 questions on 2026-12-29), **D-L4-11** (decided 2026-11-15, following the owner's decision of that day: the VM runs a patched TEI image built in the repository, rebuilt weekly and on each upstream release, pinned by digest) |
+| Owner decisions | **D-L4-3** (**decided 2026-11-11, amended and decided 2026-11-13, reranker amended 2026-12-11**, owner: the pipeline is `intfloat/multilingual-e5-small` + `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` at a 50-passage pool, the reranker replacing `BAAI/bge-reranker-base` after the one-core measurement of Phase 2.4; chosen by the benchmark of 2026-11-13; the rule: Layer 4 compares small open models only, English and multilingual, on CPU, and keeps the smallest unless recall@10 drops by more than the margin overall or on the Bulgarian slice; Nemotron is not a Layer 4 candidate and stays only in Phase 3, optional Layer 5; open weights on an open engine, never the NIM container), **D-L4-1** (**decided 2026-11-11**, owner: pgvector first, in the existing Postgres under RLS), **D-L5-1** (decided 2026-10-31: no self-hosting now; Layer 5 optional and last), **D-L4-10** (decided 2026-11-12: the margin is 0.05 absolute recall@10; the rerank budget decided 2026-12-11: about 6 s p50 on one core for the 50-passage pool; the query budget decided 2026-12-29: at most 250 ms at p95 to embed one question on the VM; the remedy for the re-ordering step decided 2026-12-31: a second core and a pool of 30; the Bulgarian slice grown from 50 to 200 questions on 2026-12-29), **D-L4-11** (decided 2026-11-15, following the owner's decision of that day: the VM runs a patched TEI image built in the repository, rebuilt weekly and on each upstream release, pinned by digest) |
 | Complete at | Phase 2: embeddings and rerank on CPU, in the deployment. Phase 3 is optional Layer 5 work |
 
 ## At a glance
@@ -92,7 +92,8 @@ flowchart LR
   [`weaviate.md`](./weaviate.md) § Current state for the store.
 - **The models are chosen (D-L4-3, owner, 2026-11-13, reranker amended
   2026-12-11): `intfloat/multilingual-e5-small` embeds and
-  `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` reranks a 50-passage pool.**
+  `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` reranks the pool**, 50 passages
+  until 2026-12-31 and 30 since (D-L4-10, 2.4).
   The amendment replaced `BAAI/bge-reranker-base` after the reranker was
   measured on one core (Phase 2.4). The 2026-11-13 choice reads: The retriever benchmark
   (`.github/workflows/retriever-benchmark.yml`, run 43413063708 on `main`
@@ -285,7 +286,8 @@ the measurements are still to run.
       small and a run takes minutes.
       **The reranker half runs on its live service the same way**: dispatch
       `VM check` with the check `tei-rerank-timing` (owner approves the run).
-      It sends the shape a search sends, one question and 50 passages
+      It sends the shape a search sends, one question and 30 passages, 50
+      until 2026-12-31
       (`KNOWLEDGE_RERANK_POOL`), one request at a time, each cut at 60 s: ten
       runs with passages of 1,200 characters (`MAX_CHUNK_CHARS`, the longest a
       chunk of text is) and three with passages cut at the model's 512 tokens,
@@ -354,7 +356,7 @@ the measurements are still to run.
         one core throughout (312.2 core-seconds in 346 s, 1,144 of 3,461
         periods throttled, 5.5 s throttled). `memory.peak` 1,607 MiB before
         and after, no OOM kill.
-        What it means for a search: `searchKnowledge` hands the reranker up to
+        What it means for a search: `searchKnowledge` handed the reranker up to
         50 passages and keeps the dense order when it does not answer within
         15 s (`TEI_DEADLINE_MS`). So where a workspace has 50 passages the
         caller may read, a search is likely to wait the full 15 s and then
@@ -414,8 +416,8 @@ has picked the embedder and the reranker. D-L4-3 was initialled on 2026-11-11
 and amended on 2026-11-13; the margin was agreed under D-L4-10 on 2026-11-12.
 The pick is made (2026-11-13, 0.3), the licence read (0.1b) and the
 dependency record (0.6) are done, and both models' VM figures are in (0.5a,
-2026-11-15 and 2026-12-31; 0.5b, 2026-12-31). The reranker's are over D-L4-10's
-budget: what to do about it is the owner's decision, open in that row.
+2026-11-15 and 2026-12-31; 0.5b, 2026-12-31). The reranker's were over D-L4-10's
+budget; the owner chose the remedy the same day (2.4).
 
 ### Phase 1 — The embedding seam, CPU-local
 
@@ -711,7 +713,22 @@ the mount gate can see.
       Applied to the VM's 16.36 s (an estimate, not a measurement there): two
       cores take about 8.5 s for 50 passages and 4.8 s for 30; two cores with
       the 8-bit file about 6.8 s for 50 and 5.3 s for 40; a pool of 30 on one
-      core about 9.2 s. The choice is the owner's (D-L4-10).
+      core about 9.2 s.
+
+      **Decided (owner, 2026-12-31): two cores and 30 passages** (D-L4-10).
+      `tei-rerank`'s `cpus` goes from 1.0 to 2.0 at the same half weight, and
+      `KNOWLEDGE_RERANK_POOL` from 50 to 30. Recall@10 moves by 0.023 overall
+      and 0.036 on the Bulgarian questions, inside the margin. What is not yet
+      verified:
+
+      - the speed on the VM. The 4.8 s is an estimate; `tei-rerank-timing`
+        judges it after the operator's `VM apply`. By the same arithmetic a
+        pool of passages at the model's 512 tokens, as long tables are, takes
+        about 12 s and may still pass the 15 s now and then, which keeps the
+        dense order.
+      - the answers end to end. The pool is not a term of the retriever
+        revision, so the committed RAG record, measured with 50, keeps the gate
+        open; the first scheduled RAG eval after the merge measures 30.
 
       **Decided (owner, 2026-12-11): D-L4-3's reranker is amended to
       `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` at a pool of 50**, pinned at

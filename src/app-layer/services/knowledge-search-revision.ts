@@ -44,7 +44,6 @@
  */
 import { HNSW_BUILD, HNSW_SEARCH } from '@/app-layer/repositories/vector-search-params';
 import type { RetrieverRevision } from '@/lib/ai/embeddings/revision';
-import { MAX_RERANK_PASSAGES } from '@/lib/ai/embeddings/types';
 import { knowledgeIndexChunkerRevision } from '@/lib/knowledge/section-chunker';
 import type { ModuleKnowledgeTool } from '@/lib/modules/knowledge-tools';
 
@@ -62,10 +61,17 @@ export const KNOWLEDGE_SEARCH_DEFAULT_K = 5;
 export const KNOWLEDGE_RETRIEVAL_K = KNOWLEDGE_SEARCH_MAX_K;
 
 /**
- * How many dense hits a search hands the reranker (Retriever Phase 2.2): the
- * seam's own bound on what a reranker is ever sent.
+ * How many dense hits a search hands the reranker (Retriever Phase 2.2): 30,
+ * the smallest pool whose recall stays inside D-L4-3's 0.05 margin of a pool of
+ * 50 on the 400-case benchmark set, overall and on the Bulgarian questions.
+ * It was 50 until 2026-12-31, which the production VM took 16.4 s to re-order,
+ * past the seam's 15 s deadline (D-L4-10). It never exceeds
+ * `MAX_RERANK_PASSAGES`, the most a reranker is ever sent.
+ *
+ * The pool is NOT a term of the retriever revision: changing it opens and
+ * closes no gate, so the next evaluation run is what measures it end to end.
  */
-export const KNOWLEDGE_RERANK_POOL = MAX_RERANK_PASSAGES;
+export const KNOWLEDGE_RERANK_POOL = 30;
 
 /**
  * How deep the store is asked: the revision's `k` without a reranker, the
