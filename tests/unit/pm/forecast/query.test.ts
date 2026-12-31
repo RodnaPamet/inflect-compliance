@@ -17,14 +17,14 @@ describe("the forecast's query string", () => {
             share: 75,
             basedOn: 'projects',
             historyProjectIds: ['p1', 'p2'],
+            record: true,
         });
-        expect(parseForecastQuery(params(''))).toEqual({ includeArchived: false, customFields: {} });
+        expect(parseForecastQuery(params(''))).toEqual({ includeArchived: false, customFields: {}, record: true });
+        // A page of an earlier release does not name it, and shows the record: it is left out only when somebody says so.
+        expect(parseForecastQuery(params('record=0'))).toMatchObject({ record: false });
+        expect(parseForecastQuery(params('record=1'))).toMatchObject({ record: true });
     });
-    it("takes the next release's word that a summary does not show how earlier forecasts held", () => {
-        expect(parseForecastQuery(params('projectId=p1&record=0'))).toEqual(parseForecastQuery(params('projectId=p1')));
-    });
-
-    it.each(['share=33', 'historyWeeks=13', 'basedOn=people', 'historyProjectIds=p1,', 'from=2026-01-01', 'to=2026-01-01', 'seed=7'])('refuses %s', (q) => {
+    it.each(['share=33', 'historyWeeks=13', 'basedOn=people', 'historyProjectIds=p1,', 'from=2026-01-01', 'to=2026-01-01', 'seed=7', 'record=yes'])('refuses %s', (q) => {
         expect(() => parseForecastQuery(params(q))).toThrow();
     });
 });
