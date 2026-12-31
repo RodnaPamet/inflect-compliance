@@ -1023,7 +1023,7 @@ describe(`the PM module's plan checks (${process.env.PM_PERF_SHAPE ?? '10k'})`, 
     // Islestone's budgets (its 3.6c): a forecast at most 8 statements, a cycle's at most 9.
     it("a forecast asks the module's tables at most 8 statements, a cycle's at most 9", async () => {
         const answers: ForecastResponse[] = [];
-        const statementsOf = async (query: ForecastQuery) => (await capturePlans(async () => void answers.push(await getForecast(ctx, query)))).filter((p) => /\bpm"?\."/.test(p.query)).length;
+        const statementsOf = async (query: ForecastQuery) => (await capturePlans(async () => void answers.push(await getForecast(ctx, { ...query, record: true })))).filter((p) => /\bpm"?\."/.test(p.query)).length;
         const counted = {
             project: await statementsOf({ projectId: w.bigProjectId, priority: 'URGENT' }),
             workspace: await statementsOf({ basedOn: 'workspace' }),
