@@ -33,10 +33,14 @@ import { ROLE_NOT_IN_EDITION, editionAdmitsTenantRole } from './roles';
 export type TenantRef =
     | { readonly tenantId: string }
     | { readonly tenantSlug: string }
-    | { readonly organizationId: string | null | undefined };
+    /** `known`: what a context builder read of the organization already (`gate-facts.server`). */
+    | { readonly organizationId: string | null | undefined; readonly known?: { readonly edition: string | null } };
 
 export async function readTenantEdition(tenant: TenantRef): Promise<ProductEdition> {
-    if ('organizationId' in tenant) return tenant.organizationId ? organizationEditionOnce(tenant.organizationId) : 'COMPLIANCE';
+    if ('organizationId' in tenant) {
+        if (!tenant.organizationId) return 'COMPLIANCE';
+        return tenant.known ? editionOfOrganization(tenant.known.edition) : organizationEditionOnce(tenant.organizationId);
+    }
     const where = 'tenantId' in tenant ? { id: tenant.tenantId } : { slug: tenant.tenantSlug };
     const row = await prisma.tenant.findUnique({
         where,
@@ -45,11 +49,12 @@ export async function readTenantEdition(tenant: TenantRef): Promise<ProductEditi
     return coerceEdition(row?.organization?.productEdition ?? null);
 }
 
+/** A named organization that cannot be read is not shown to be the whole product: the narrower edition applies. */
+const editionOfOrganization = (stored: string | null): ProductEdition => (stored === null ? 'AUDIT' : coerceEdition(stored));
+
 const organizationEditionOnce = oncePerRequest(async (organizationId: string): Promise<ProductEdition> => {
     const org = await prisma.organization.findUnique({ where: { id: organizationId }, select: { productEdition: true } });
-    // A named organization that cannot be read is not shown to be the whole
-    // product: the narrower edition applies.
-    return org ? coerceEdition(org.productEdition) : 'AUDIT';
+    return editionOfOrganization(org?.productEdition ?? null);
 });
 
 /**

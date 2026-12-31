@@ -6,12 +6,16 @@
  */
 import path from 'node:path';
 
+import { gateFactsRow } from '../helpers/gate-facts';
+
 const mockPrisma = {
     tenant: { findUnique: jest.fn() },
     organization: { findUnique: jest.fn() },
     organizationModuleGrant: { findMany: jest.fn() },
     tenantModuleOptOut: { findMany: jest.fn() },
     organizationModuleSubscription: { findMany: jest.fn() },
+    /** What a workspace and one of its people hold, in one statement (`gate-facts.server`). */
+    $queryRaw: jest.fn(async () => [gateFactsRow({ granted: ['CRM'] })]),
 };
 jest.mock('@/lib/prisma', () => ({ __esModule: true, default: mockPrisma, prisma: mockPrisma }));
 jest.mock('@/lib/billing/billing-mode', () => ({ getBillingMode: () => 'SELFHOSTED' }));
@@ -29,7 +33,8 @@ const ACME = { id: 't-acme', slug: 'acme', organizationId: 'org-1' };
 const ALLOWLISTS = ['MODULE_PREVIEW_CRM_TENANTS', 'MODULE_PREVIEW_ERP_TENANTS'] as const;
 const context = () => ({ tenantId: 't-acme', tenantSlug: 'acme' });
 const granted = (modules: GrantedModuleId[]) => mockPrisma.organizationModuleGrant.findMany.mockResolvedValue(modules.map((module) => ({ module })));
-const reads = () => Object.values(mockPrisma).reduce((n, model) => n + Object.values(model).reduce((m, f) => m + f.mock.calls.length, 0), 0);
+const { $queryRaw: facts, ...models } = mockPrisma;
+const reads = () => facts.mock.calls.length + Object.values(models).reduce((n, model) => n + Object.values(model).reduce((m, f) => m + f.mock.calls.length, 0), 0);
 const refused = { status: 404, details: { reason: MODULE_NOT_GRANTED } };
 
 beforeEach(() => {
@@ -146,9 +151,16 @@ describe('the layouts and the page of one render ask once', () => {
             await readModuleAccess(ACME);
             const one = mockPrisma.organizationModuleGrant.findMany.mock.calls.length;
             await readModuleAccess({ ...ACME, id: 't-beta', slug: 'beta' });
-            await readModuleAccess(ACME, { userId: 'u-1' });
-            expect(mockPrisma.organizationModuleGrant.findMany.mock.calls.length).toBe(3 * one);
+            expect(mockPrisma.organizationModuleGrant.findMany.mock.calls.length).toBe(2 * one);
+            for (const userId of ['u-1', 'u-2', 'u-1']) expect((await readModuleAccess(ACME, { userId })).full).toEqual(['CRM']);
+            expect(facts).toHaveBeenCalledTimes(2);
         });
+    });
+
+    it('and what a context builder read already is not read again', async () => {
+        const known = { ...gateFactsRow(), granted: ['CRM', 'ERP'], optedOut: ['ERP'] };
+        expect((await readModuleAccess(ACME, { userId: 'u-1' }, known)).full).toEqual(['CRM']);
+        expect(reads()).toBe(0);
     });
 
     it('and outside a render, in an API route or a job, every call reads', async () => {
