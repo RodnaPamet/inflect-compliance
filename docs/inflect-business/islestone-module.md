@@ -10265,7 +10265,7 @@ outside are built.
 - *Decided on 31 December 2026, as recommended: A,* in small parts, the icons first.
 - *Written anew so far:* the icons, the time series chart with its axes, areas and hover, the number stepper,
   the slider, the animated container, the label, the table's and the date pickers' types, two hooks and the
-  retrying `fetch`, the filter picker with its pills. Left: the combobox.
+  retrying `fetch`, the filter picker with its pills and the combobox.
 
 **869. The price of a seat of CRM, of ERP, and of both together (853).** A month, before VAT.
 - A. CRM EUR 12, ERP EUR 15, both EUR 22.

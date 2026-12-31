@@ -152,7 +152,9 @@ import { assertRatchetSlack, ratchetSlackFailure } from '../helpers/ratchet-slac
 //   read; what they held is asserted by running it. Measured.
 // 136 -> 134 (2026-12-31). The filter picker's source scans went with the code they
 //   read; what they held is asserted by rendering it. Measured.
-const UNBOUNDED_INTERIOR_SPAN_BASELINE = 134;
+// 134 -> 132 (2026-12-31). The source scan of the combobox went with the code it
+//   read; what it held is asserted by opening the picker. Measured.
+const UNBOUNDED_INTERIOR_SPAN_BASELINE = 132;
 
 /**
  * Interior spans of ANY boundedness, including `[\s\S]{0,200}`.
@@ -236,7 +238,8 @@ const UNBOUNDED_INTERIOR_SPAN_BASELINE = 134;
 // 289 -> 288 (2026-12-26): a bounded span in a test of the virus check went with
 //   the check. Measured.
 // The ZIP import's source scans, as above. Measured on 2026-12-26.
-const INTERIOR_SPAN_BASELINE = 286;
+// 286 -> 275 (2026-12-31). The same scan of the combobox. Measured.
+const INTERIOR_SPAN_BASELINE = 275;
 
 /**
  * `toMatch` arguments whose pattern this detector could not recover.

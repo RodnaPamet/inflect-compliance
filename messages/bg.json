@@ -11786,7 +11786,8 @@
       "emptyState": "Няма съвпадения",
       "createLabel": "Създай \"{search}\"",
       "createLabelEmpty": "Създай нова опция…",
-      "triggerLabel": "Изберете"
+      "triggerLabel": "Изберете",
+      "listLabel": "Опции"
     },
     "form": {
       "required": "Задължително",
