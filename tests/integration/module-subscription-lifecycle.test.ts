@@ -43,6 +43,10 @@ jest.mock('@/lib/billing/module-plan-brake', () => {
     });
 });
 
+// Every organization with a Stripe customer is read, other suites' too, and there
+// is no Stripe here: `tests/unit/billing/module-lifecycle-card-payments.test.ts`.
+jest.mock('@/app-layer/usecases/module-card-payments', () => ({ readCardPayingOrganizations: async () => [] }));
+
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(180_000);
 

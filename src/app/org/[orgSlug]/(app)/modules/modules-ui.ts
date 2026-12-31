@@ -1,12 +1,14 @@
 /**
  * The organization's modules page (Inflect Business P12.3a): the badge each
  * plan status, module access and commercial phase reads as, the command id a
- * trial is started with, and the seats still free of a module (P12.3a2).
+ * trial is started with, the seats still free of a module (P12.3a2), and the
+ * way to Stripe's pages.
  *
  * Every map is keyed by the server's own union, so a status, an access level
  * or a phase the server gains fails `tsc` here until it is given a badge.
  */
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
+import { apiErrorMessage } from '@/lib/api-error';
 import type {
     CommercialAccess,
     CommercialPhase,
@@ -65,4 +67,25 @@ export function newTrialCommandId(): string {
 export function seatsLeft(summary: Pick<OrgModuleSeatSummary, 'seats' | 'claimed' | 'reserved'>): number | null {
     if (summary.seats === null) return null;
     return Math.max(0, summary.seats - summary.claimed - summary.reserved);
+}
+
+/**
+ * Asks the server for one of Stripe's pages and goes there; `null` then, and
+ * the page is left. Otherwise the sentence to show: the server's own for a
+ * refusal, `failed` where it gave none.
+ */
+export async function goToStripe(route: string, body: object | undefined, failed: string): Promise<string | null> {
+    try {
+        const res = await fetch(route, {
+            method: 'POST',
+            ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+        });
+        const answer = (await res.json().catch(() => null)) as { url?: unknown } | null;
+        if (!res.ok) return res.status >= 500 ? failed : apiErrorMessage(answer, failed);
+        if (typeof answer?.url !== 'string') return failed;
+        window.location.assign(answer.url);
+        return null;
+    } catch {
+        return failed;
+    }
 }

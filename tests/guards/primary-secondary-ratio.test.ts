@@ -909,7 +909,10 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // approval in the sheet of a change and in the sheet of a policy. Stock check:
 // "Export", the one create of the exports view, and the commit of the one
 // dialog shell its acts use. "Value stock" and the setup's adds are secondary.
-const MAX_PRIMARY_COUNT = 380;
+// 2026-12-31 — paying for modules by card (8.7b): 380 -> 381. One is earned: "Go to
+// payment", the one commit of the dialog that chooses the seats. "Buy by card" and
+// "Manage payment" on the page are secondary.
+const MAX_PRIMARY_COUNT = 381;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

@@ -148,12 +148,12 @@ enabling any of them adds a sub-processor and requires an entry above.
 - **Codebase:** `src/auth.ts:262` (`AzureAD({...})`); env `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID` (`src/env.ts:115`).
 
 ### Stripe — billing (SaaS mode only)
-- **PII shared:** tenant billing-contact email; plan; payment method is entered into Stripe directly — **Inflect never stores card data**.
+- **PII shared:** tenant billing-contact email; plan; for an organization that pays for modules by card, its name and the number of seats, and nobody's email; payment method, billing address and VAT number are entered into Stripe directly — **Inflect never stores card data**.
 - **Legal basis:** performance of contract (Art. 6(1)(b)).
 - **Processing instructions:** process subscription billing.
 - **Transfer:** Stripe US; SCCs per the Stripe DPA.
 - **Vendor pages:** https://stripe.com/privacy · https://stripe.com/legal/dpa
-- **Codebase:** `src/lib/stripe.ts:18` (`new Stripe(key)`); env `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID_PRO`, `STRIPE_PRICE_ID_ENTERPRISE` (`src/env.ts:206`). Self-hosted mode (no `STRIPE_SECRET_KEY`) disables Stripe entirely — see [`docs/billing.md`](./billing.md).
+- **Codebase:** `src/lib/stripe.ts:18` (`new Stripe(key)`); env `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID_PRO`, `STRIPE_PRICE_ID_ENTERPRISE`, `STRIPE_PRICE_ID_MODULE_CRM`, `STRIPE_PRICE_ID_MODULE_ERP`, `STRIPE_PRICE_ID_MODULE_BUSINESS`, `STRIPE_PRICE_ID_MODULE_PM` and `STRIPE_PORTAL_CONFIGURATION_ID_MODULES` (`src/env.ts`). Self-hosted mode (no `STRIPE_SECRET_KEY`) disables Stripe entirely — see [`docs/billing.md`](./billing.md).
 
 ### SMTP relay — email delivery
 - **PII shared:** recipient email address; message body (may include the recipient's name, the tenant slug, verification/reset tokens, and notification text). A completed checklist record's email in the PM module (A33e) also carries the record's PDF: the names of whoever recorded and signed it, their remarks and the pictures of its evidence.
