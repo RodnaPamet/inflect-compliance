@@ -79,6 +79,20 @@ describe('the copy', () => {
         expect(services.https!.networks!.default!.aliases).toEqual([new URL(COPY_BASE).hostname]);
     });
 
+    it('reaches nothing outside: only the database stands in a second network, for its port on this machine', () => {
+        const { networks, services } = yaml.load(readFileSync(path.join(ROOT, 'deploy/security-copy/docker-compose.yml'), 'utf8')) as {
+            networks: Record<string, { internal?: boolean } | null>;
+            services: Record<string, { networks?: string[] | Record<string, unknown> }>;
+        };
+        expect(networks.default).toEqual({ internal: true });
+        const second = Object.entries(services).filter(([, { networks: of }]) => of && (Array.isArray(of) ? of : Object.keys(of)).some((name) => name !== 'default'));
+        expect(second.map(([name]) => name)).toEqual(['postgres']);
+    });
+
+    it('leaves its keys and passwords out of every image that is built here', () => {
+        expect(readFileSync(path.join(ROOT, '.dockerignore'), 'utf8').split('\n')).toContain('.security-copy/');
+    });
+
     it('lets in the people the main seed makes', () => {
         const seeds = ['prisma/seed.ts', 'prisma/pm-workspace-seed.ts'].map((file) => readFileSync(path.join(ROOT, file), 'utf8')).join('\n');
         expect(COPY_PEOPLE.filter(({ email }) => !seeds.includes(`'${email}'`))).toEqual([]);

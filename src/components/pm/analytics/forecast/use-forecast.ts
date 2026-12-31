@@ -33,7 +33,7 @@ export function forecastPath(filters: WorkItemListFilters, choices: ForecastChoi
         share: choices.share ? String(choices.share) : undefined,
         basedOn: choices.basedOn,
         historyProjectIds: choices.historyProjectIds && choices.historyProjectIds.length > 0 ? [...choices.historyProjectIds].sort().join(',') : undefined,
-        record: record ? '1' : undefined,
+        record: record ? undefined : '0',
     })}`;
 }
 

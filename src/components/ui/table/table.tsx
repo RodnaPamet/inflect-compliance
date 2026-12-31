@@ -552,7 +552,7 @@ const ResizableTableRow = memo(
         onClick={
           selectionEnabled
             ? (e) => {
-                if (isClickOnInteractiveChild(e)) return;
+                if (isClickOnInteractiveChild(e) || isClickOnLink(e)) return;
                 row.toggleSelected();
               }
             : // No selection to compete with → a single click runs the
@@ -811,7 +811,7 @@ const TableBodyRow = memo(function TableBodyRow<T extends TableRowData>({
       onClick={
         selectionEnabled
           ? (e) => {
-              if (isClickOnInteractiveChild(e)) return;
+              if (isClickOnInteractiveChild(e) || isClickOnLink(e)) return;
               row.toggleSelected();
             }
           : // Selection off → single click runs the row action

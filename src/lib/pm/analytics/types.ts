@@ -306,7 +306,7 @@ export type ForecastRecord =
     | { status: 'NOT_ENOUGH'; scorable: number; needed: number }
     | { status: 'TOO_LARGE'; count: number; limit: number }
     | { status: 'NONE' }
-    /** Asked for with `record=1` only: it is some fifty forecasts, and a summary does not show it. */
+    /** Left out with `record=0`: it is some fifty forecasts, and a summary does not show it. */
     | { status: 'NOT_ASKED' };
 
 export interface ForecastResponse {

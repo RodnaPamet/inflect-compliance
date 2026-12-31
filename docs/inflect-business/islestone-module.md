@@ -7440,10 +7440,14 @@ As built (9.2e, a screen asks the server for less; #7026), 2026-12-31:
   module fetched the page behind it when it came into view, two requests a link.
 - **A link in a row acts alone,** in every table of the product. A click on a project's name opened its page
   twice, once by the link and once by the row; with Ctrl held it opened a new tab and left the list as well.
+  Where a click selects the row, one on its link no longer does.
+- **A ticked row of a long list shows its tick.** Above a thousand rows the table draws those in sight, and a
+  changed selection did not reach them until they were scrolled away and back.
 - **A page's placeholder is drawn in the browser** (`src/components/pm/skeletons.tsx`). It was 38 KB of every
   page's answer, more than the page.
 - **A page's timings go out together,** four to eight to a request, and at once when the page is left.
-- **A forecast is recorded when somebody opens its details,** not each time a project is opened (`record=1`).
+- **How earlier forecasts held is worked out only for the details,** some fifty forecasts each time. The summary on a
+  project's page asks without it (`record=0`); the release before takes that word already.
 - **What a screen costs the one server process,** in milliseconds of its main thread, measured on one machine
   before and after this part and the next one:
 
@@ -7531,6 +7535,7 @@ As built (9.2i, an item's details ask the database less), 2026-12-31:
   (`WorkItemBesideRepository.of`), and what the details alone show (`detailsOf`: the names of its project, state,
   type and labels, its live parent, and how many sub-items, comments and watchers it has). It was up to twelve.
   Opening an item, changing it, moving it and placing it anew all read them.
+  They carry up to 200 labels, not a list's twenty: a repeat's copy takes its labels from here.
 - **A new item's row** comes back in two statements instead of up to six.
 - **The counter of a project's item numbers leaves no audit entry of its own.** It went up by one with every new
   item, and each time an entry was written beside the item's own, which say who made it, when and as which number.

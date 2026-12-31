@@ -163,11 +163,10 @@ export function TableTitleCell({
                 // affordance (the title text styled as a link)
                 // didn't act like a link.
                 //
-                // We also no longer `stopPropagation`. The row's
-                // `onClick` fires alongside the link's navigation
-                // — selection toggles in the background as the
-                // page navigates away. Acceptable side effect;
-                // preserves the standard link UX.
+                // We also no longer `stopPropagation`. The row's own
+                // `onClick` leaves a click on a link alone
+                // (`isClickOnLink` in `table/table-utils.ts`): it
+                // neither selects the row nor opens it again.
                 //
                 // For users who want pure click-to-select on the
                 // row, click anywhere OTHER than the title link

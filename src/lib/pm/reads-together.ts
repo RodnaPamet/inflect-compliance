@@ -33,8 +33,8 @@ interface Waiting {
     fail: (reason: unknown) => void;
 }
 
-/** Refusals of the request itself that say nothing about the reads in it: a server that does not know it (404), or that does not take it from this person or in this form. Each read is asked alone then. */
-const SAYS_NOTHING_OF_THE_READS: ReadonlySet<number> = new Set([400, 403, 404]);
+/** Refusals of the request itself that say nothing about the reads in it: a server that does not know it (404), or that does not take it from this person or in this form, or finds its address too long (414), or that and the cookies together (431). Each read is asked alone then. */
+const SAYS_NOTHING_OF_THE_READS: ReadonlySet<number> = new Set([400, 403, 404, 414, 431]);
 
 const answerOf = (url: string, { status, body }: NonNullable<AnswerTogether>): ApiAnswer => ({
     ok: status >= 200 && status < 300,

@@ -74,7 +74,9 @@ Notice and horizon are measured in real time.
   cancels the meeting, and the link to move it says that it stands but can no
   longer be moved online. The team sees such a booking marked (`hostAway`) in
   the list, on the booking and in the view "Need attention", which was
-  "Calendar clashes" and holds both.
+  "Calendar clashes" and holds both. A time that is only held can no longer be
+  confirmed, and the booking says so. One whose person was private to the host
+  is seen by nobody any more (#7034).
 - **Nothing outbound.** No message is sent and nothing is written to the
   host's calendar: the only provider is still the synthetic one, and a
   calendar write is a new grant and sub-processor decision.

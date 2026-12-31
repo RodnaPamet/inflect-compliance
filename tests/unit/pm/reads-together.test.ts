@@ -79,7 +79,7 @@ describe('an answer that is not good', () => {
         expect(await bodies([ask(`${ROOT}/labels`), ask(`${ROOT}/teams`)])).toEqual([{ fine: true }, { alone: `${ROOT}/teams` }]);
     });
 
-    it.each([400, 403, 404])('a %i of the request itself says nothing of its reads: each is asked alone', async (status) => {
+    it.each([400, 403, 404, 414, 431])('a %i of the request itself says nothing of its reads: each is asked alone', async (status) => {
         fetched.mockResolvedValueOnce(answered({ error: { code: 'X' } }, status));
         const ask = gatherReads(ROOT);
         expect(await bodies([ask(`${ROOT}/labels`), ask(`${ROOT}/teams`)])).toEqual([{ alone: `${ROOT}/labels` }, { alone: `${ROOT}/teams` }]);

@@ -450,7 +450,14 @@ describe('the booking sheet', () => {
 
     it('warns that the host can no longer open CRM (#7022)', () => {
         renderSheet(booking({ hostAway: true }));
-        expect(document.getElementById('crm-booking-sheet-host-away')!.textContent).toContain('The host can no longer open CRM.');
+        expect(document.getElementById('crm-booking-sheet-host-away')!.textContent).toContain('The customer can still cancel it with their link');
+    });
+
+    it('of a time that is only held it says that the customer can no longer confirm it, and nothing of cancelling (#7022)', () => {
+        renderSheet(booking({ status: 'HELD', holdExpiresAt: '2026-12-22T08:00:00.000Z', hostAway: true }));
+        const text = document.getElementById('crm-booking-sheet-host-away')!.textContent;
+        expect(text).toContain('the customer can no longer confirm this time.');
+        expect(text).not.toContain('can still cancel');
     });
 
     it('cancels with a reason and the version on screen', async () => {

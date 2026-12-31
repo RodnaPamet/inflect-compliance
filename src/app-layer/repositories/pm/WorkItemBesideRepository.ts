@@ -24,8 +24,11 @@ import { ITEM_VALUES_TAKE, type CustomFieldValueRow } from './CustomFieldReposit
 import { FirmRepository } from './FirmRepository';
 import { glanceRound, glanceSql, type GlanceRow, type ReviewGlanceRound } from './ReviewRepository';
 
-/** The labels a list's row carries at most: the most an item may have. */
+/** The labels a list's row carries at most. An item may have more: its details carry them. */
 export const ITEM_LABELS_TAKE = 20;
+
+/** The labels an item's details carry at most. What is built on them, a repeat's copy or a whole set written back, loses one that is left out. */
+const DETAILS_LABELS_TAKE = 200;
 
 /** The columns this needs of a row. */
 interface Item {
@@ -157,7 +160,7 @@ export class WorkItemBesideRepository {
                    (SELECT jsonb_agg(jsonb_build_object('id', b."id", 'name', b."name", 'color', b."color") ORDER BY b."id")
                       FROM (SELECT l."labelId" FROM "pm"."WorkItemLabel" l
                              WHERE l."tenantId" = ${t} AND l."workItemId" = ${item.id}
-                             ORDER BY l."labelId" LIMIT ${ITEM_LABELS_TAKE}) n
+                             ORDER BY l."labelId" LIMIT ${DETAILS_LABELS_TAKE}) n
                       JOIN "pm"."Label" b ON b."tenantId" = ${t} AND b."id" = n."labelId") AS "labels",
                    (SELECT jsonb_build_object('id', w."id", 'number', w."number", 'title', w."title", 'keyPrefix', q."keyPrefix")
                       FROM "pm"."WorkItem" w JOIN "pm"."Project" q ON q."tenantId" = ${t} AND q."id" = w."projectId"

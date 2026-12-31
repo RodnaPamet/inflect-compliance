@@ -33676,6 +33676,7 @@
           "linksReplayed": "Those links were already made; they were shown at the time.",
           "conflict": "The host’s calendar now has something else at this time. Check with the host, and cancel or move the booking if needed.",
           "hostAway": "The host can no longer open CRM. Cancel this booking, or agree with the customer who meets them. The customer can still cancel it with their link, but not move it.",
+          "hostAwayHeld": "The host can no longer open CRM, so the customer can no longer confirm this time. Cancel it and offer another.",
           "newLinks": "New customer links",
           "outcomeButton": {
             "ATTENDED": "Attended",

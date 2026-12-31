@@ -7,7 +7,10 @@
 #   docker compose -f deploy/security-copy/docker-compose.yml --env-file .security-copy/env up -d --build
 #
 # No port is open to the network: the database answers on this machine for the seed,
-# the product inside the copy's own network as https://inflect.test.
+# the product inside the copy's own network as https://inflect.test. That network leads
+# nowhere (`internal`): what a test makes the product fetch reaches neither the internet
+# nor the machine's own network, and no scheduled job does. The database alone stands in a
+# second one, because a port of an internal network is not published.
 # ────────────────────────────────────────────────────────────
 name: inflect-security-copy
 
@@ -37,6 +40,9 @@ services:
       POSTGRES_DB: inflect
     ports:
       - "127.0.0.1:5438:5432"
+    networks:
+      - default
+      - seed
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ../../prisma/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
@@ -77,6 +83,11 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy:/data
+
+networks:
+  default:
+    internal: true
+  seed:
 
 volumes:
   pgdata:

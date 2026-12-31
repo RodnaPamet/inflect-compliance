@@ -21,8 +21,8 @@
  *     refusal with its counts (decision 319), returned as a 200, never a date.
  *   - **The scope's own record** (decision 325): the same question replayed
  *     from weekly origins over the last 52 weeks, the history as it stood
- *     then, shown with at least 10 scorable origins. Read only when asked for
- *     (`record`): it takes most of the read's time.
+ *     then, shown with at least 10 scorable origins. Left out when the
+ *     reader says so (`record`): it takes most of the read's time.
  *
  * Nothing is stored, cached, audited or logged per scope; no description,
  * comment, field value or estimate is read.
@@ -73,7 +73,7 @@ export type ForecastQuery = Omit<ListWorkItemsQuery, 'order' | 'dir' | 'cursor' 
     basedOn?: ForecastBasedOn;
     /** With `basedOn=projects`: a subset of the scope's projects. */
     historyProjectIds?: readonly string[];
-    /** With the scope's own record: some fifty forecasts more, so only for a reader that shows it. */
+    /** False leaves the scope's own record out, some fifty forecasts more, for a reader that does not show it. */
     record?: boolean;
 };
 
@@ -141,7 +141,7 @@ async function recordOf(
 /** When the scope's open items are likely to be done (see the module's header). */
 export async function getForecast(ctx: RequestContext, query: ForecastQuery, now: Date = new Date()): Promise<ForecastResponse> {
     await assertCanViewAnalytics(ctx);
-    const { historyWeeks = DEFAULT_FORECAST_HISTORY_WEEKS, share = 100, basedOn: askedBasedOn, historyProjectIds, record: withRecord = false, ...filters } = query;
+    const { historyWeeks = DEFAULT_FORECAST_HISTORY_WEEKS, share = 100, basedOn: askedBasedOn, historyProjectIds, record: withRecord = true, ...filters } = query;
     await assertMayFilterByGoals(ctx, filters);
     return runInPmReadContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);

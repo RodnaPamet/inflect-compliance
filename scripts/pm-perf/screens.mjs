@@ -39,7 +39,7 @@ export function screensOf(of) {
             page: `/projects/${of.projectKey}?view=board`,
             moments: [
                 [
-                    `analytics/forecast?projectId=${of.projectId}`,
+                    `analytics/forecast?projectId=${of.projectId}&record=0`,
                     [`intake/requests/count?projectId=${of.projectId}`, `views?projectId=${of.projectId}`, ...of.boardStateIds.map((stateId) => listOf({ projectId: of.projectId, stateId, order: 'manual' })), 'members', 'delegates/in-use'],
                 ],
             ],

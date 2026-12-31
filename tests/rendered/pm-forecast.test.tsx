@@ -117,8 +117,8 @@ describe('the Forecast section', () => {
         expect(within(section).getByText('30 open items. Based on Website, Mobile: 42 items finished in the last 12 weeks.')).toBeInTheDocument();
         expect(within(section).getByText('Assumes these items get all of that throughput and no new items are added.')).toBeInTheDocument();
         expect(within(section).getByRole('note')).toHaveTextContent('Based on few items; the range is wide.');
-        // The server's defaults are its own: the page asks for the scope alone.
-        expect(reads(calls)).toEqual(['projectId=p1']);
+        // The server's defaults are its own: the page asks for the scope, and without what a summary does not show.
+        expect(reads(calls)).toEqual(['projectId=p1&record=0']);
         expect(await axe(container)).toHaveNoViolations();
     });
 
@@ -127,8 +127,8 @@ describe('the Forecast section', () => {
         renderTimeline(<ForecastSection filters={{ projectId: 'p1' }} />);
         fireEvent.click(await screen.findByRole('button', { name: 'Details' }));
         const sheet = await screen.findByTestId('pm-forecast-detail');
-        // How earlier forecasts held is the costly part, and is asked for with the details alone.
-        expect(reads(calls)).toEqual(['projectId=p1', 'projectId=p1&record=1']);
+        // How earlier forecasts held is the costly part, and is read with the details alone.
+        expect(reads(calls)).toEqual(['projectId=p1&record=0', 'projectId=p1']);
         const histogram = await within(sheet).findByRole('region', { name: 'Distribution' });
         expect(within(histogram).getByRole('table', { name: 'Trials finishing per working day' })).toBeInTheDocument();
         expect(within(histogram).getByRole('rowheader', { name: '21 Dec 2026' })).toBeInTheDocument();
@@ -152,7 +152,7 @@ describe('the Forecast section', () => {
         await pick('26 weeks');
         await pick('Core (team)');
         await waitFor(() => expect(reads(calls)).toHaveLength(5));
-        expect(reads(calls)).toEqual(['projectId=p1', 'projectId=p1&record=1', 'projectId=p1&share=50&record=1', 'projectId=p1&historyWeeks=26&share=50&record=1', 'projectId=p1&historyWeeks=26&share=50&basedOn=team&record=1']);
+        expect(reads(calls)).toEqual(['projectId=p1&record=0', 'projectId=p1', 'projectId=p1&share=50', 'projectId=p1&historyWeeks=26&share=50', 'projectId=p1&historyWeeks=26&share=50&basedOn=team']);
     });
 
     it("gives a refusal as its sentence with the counts, and no date", async () => {
@@ -200,7 +200,7 @@ describe("the list's Forecast action", () => {
         expect(reads(calls)).toEqual([]);
         fireEvent.click(screen.getByRole('button', { name: 'Forecast' }));
         expect(await screen.findByText('Set aside (a forecast counts open items whatever their status): Category, Due.')).toBeInTheDocument();
-        expect(reads(calls)).toEqual(['labelId=bug&record=1']);
+        expect(reads(calls)).toEqual(['labelId=bug']);
     });
 
     it('names a forecast over its bound', async () => {

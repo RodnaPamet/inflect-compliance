@@ -34,7 +34,7 @@ export const ForecastQuerySchema = z
             .max(4000)
             .regex(/^[A-Za-z0-9_-]+(,[A-Za-z0-9_-]+)*$/)
             .optional(),
-        /** With the scope's own record: how its earlier forecasts held. */
+        /** `0`: without the scope's own record (how its earlier forecasts held). It is some fifty forecasts, and a summary does not show it. */
         record: z.enum(['0', '1']).optional(),
     })
     .strict();
@@ -76,6 +76,6 @@ export function parseForecastQuery(params: URLSearchParams) {
         share: share ? Number(share) : undefined,
         basedOn,
         historyProjectIds: historyProjectIds?.split(','),
-        record: record === '1',
+        record: record !== '0',
     };
 }

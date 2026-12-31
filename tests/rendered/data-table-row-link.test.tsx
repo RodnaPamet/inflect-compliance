@@ -3,7 +3,8 @@
  *
  * The title of a row is a link, and the row has an action that opens the same page. A click on
  * the title used to do both: the page was asked for twice, and with Ctrl held it opened in a
- * new tab and in this one as well. The row's action is for the rest of the row.
+ * new tab and in this one as well, or ticked the row where a click selects. The row's own
+ * answer to a click is for the rest of the row.
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import * as React from 'react';
@@ -48,5 +49,15 @@ describe.each([
         expect(opened).not.toHaveBeenCalled();
         fireEvent.doubleClick(screen.getByText('Open'));
         expect(opened).toHaveBeenCalledTimes(1);
+    });
+
+    it('selects nothing, and the rest of the row does', () => {
+        show({ selectionEnabled: true, virtualize });
+        const row = () => screen.getByText('Alpha').closest('[data-selected]');
+        fireEvent.click(screen.getByText('Alpha'), { ctrlKey: true });
+        fireEvent.click(screen.getByText('Alpha'));
+        expect(row()).toHaveAttribute('data-selected', 'false');
+        fireEvent.click(screen.getByText('Open'));
+        expect(row()).toHaveAttribute('data-selected', 'true');
     });
 });

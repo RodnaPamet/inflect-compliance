@@ -316,7 +316,7 @@ export async function answerForecast(
 ) {
     const { over, filters } = await scopeOf(ctx, asked);
     // Read as the page's own address is: what the filters are written as is part of what the draws follow from.
-    const f = await getForecast(ctx, { ...parseForecastQuery(new URLSearchParams(filters)), historyWeeks, share, record: true }, now);
+    const f = await getForecast(ctx, { ...parseForecastQuery(new URLSearchParams(filters)), historyWeeks, share }, now);
     const words = await workspaceTranslator('en', 'modules.pm.analytics.forecast');
     const { projects, team, kind } = f.basedOn;
     const names = projects.slice(0, ANSWER_OLDEST_ITEMS).map((p) => p.name);

@@ -28,7 +28,9 @@ docker tag ghcr.io/rodnapamet/inflect-compliance:latest inflect-security-copy:lo
 ```
 
 The copy answers as `https://inflect.test`, inside its own Docker network
-alone. Its certificate comes from an authority of its own (`ca.crt`).
+alone. Its certificate comes from an authority of its own (`ca.crt`). That
+network leads nowhere: what a test makes the product fetch reaches neither the
+internet nor another machine.
 
 ## 2. What stands in it
 

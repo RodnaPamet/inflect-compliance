@@ -21,9 +21,9 @@ import { createLabel } from '@/app-layer/usecases/pm/label';
 import { createProject, setProjectArchived } from '@/app-layer/usecases/pm/project';
 import { setWorkItemRecurrence } from '@/app-layer/usecases/pm/recurrence';
 import { createTeam } from '@/app-layer/usecases/pm/team';
-import { createWorkItem, deleteWorkItem, listWorkItems, setWorkItemWaitingOn } from '@/app-layer/usecases/pm/work-item';
+import { createWorkItem, deleteWorkItem, getWorkItem, listWorkItems, setWorkItemWaitingOn } from '@/app-layer/usecases/pm/work-item';
 import { addComment, deleteComment, watchWorkItem } from '@/app-layer/usecases/pm/work-item-collab';
-import { setWorkItemLabels } from '@/app-layer/usecases/pm/work-item-labels';
+import { addWorkItemLabels, setWorkItemLabels } from '@/app-layer/usecases/pm/work-item-labels';
 import { getWorkItemRows } from '@/app-layer/usecases/pm/work-item-rows';
 import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
 import { runInTenantReadContext } from '@/lib/db-context';
@@ -216,6 +216,18 @@ describeFn('the rows read', () => {
         expect(await details(kept)).toEqual(await relations(kept));
         // A deleted item, a missing one and another workspace's have no details.
         for (const id of [item, 'missing', ids.foreign!]) expect(await details(id)).toBeNull();
+    });
+
+    it('a list shows the first twenty labels of an item, and its details show every one', async () => {
+        const olive = as('olive');
+        const { id } = await createWorkItem(olive, { projectId, typeId: (await listWorkItemTypes(olive))[0]!.id, title: 'Labelled' });
+        const names = Array.from({ length: 60 }, (_, i) => `L${i} ${SUITE}`);
+        await prisma.label.createMany({ data: names.map((name) => ({ tenantId: A, name, sortKey: name.toLowerCase(), color: '#1d4ed8' })) });
+        const labels = (await prisma.label.findMany({ where: { tenantId: A, name: { in: names } }, select: { id: true }, orderBy: { id: 'asc' } })).map((l) => l.id);
+        for (const some of [labels.slice(0, 50), labels.slice(50)]) await addWorkItemLabels(olive, id, some);
+        expect((await getWorkItem(olive, id)).labelIds).toEqual(labels);
+        const { rows } = await getWorkItemRows(olive, [id]);
+        expect(rows[0]).toMatchObject({ labelIds: labels.slice(0, 20) });
     });
 
     it('a new item leaves its own entries in the audit trail, and none for the counter its number came from', async () => {
