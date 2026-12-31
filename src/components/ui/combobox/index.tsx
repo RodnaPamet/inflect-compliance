@@ -1,939 +1,385 @@
 "use client";
-/* TODO(swr-migration): this file has fetch-on-mount + setState
- * patterns flagged by react-hooks/set-state-in-effect. Each call site
- * carries an inline disable directive; collectively they should
- * migrate to useTenantSWR (Epic 69 shape) so the rule can lift. */
 
-/* eslint-disable react-hooks/exhaustive-deps -- Various useEffect/useMemo dep arrays in this file deliberately omit identity-unstable callbacks (handlers recreated each render) or use selector functions whose change-detection happens elsewhere. Adding the deps would either trigger unnecessary re-runs OR cause infinite render loops; the proper structural fix is to wrap parent-level callbacks in useCallback. Tracked as follow-up. */
-/**
- * Epic 55 — shared <Combobox> platform.
- *
- * Single-select, multi-select, async-create, keyboard-navigated
- * searchable option picker built on `cmdk` inside the Epic-54 Popover
- * (desktop dialog / mobile Vaul Drawer). Visually and semantically
- * aligned with the Epic 55 Prompt 1 primitives (Input, Button,
- * ScrollContainer, FormField).
- *
- * Highlights:
- *   - `<Combobox multiple>` — multi-select with in-place toggle chips.
- *   - `<Combobox onCreate>` — async "Create <search>" affordance with
- *     loading spinner; sticky at the bottom for single-select, inline
- *     at the top of the results for multi-select.
- *   - `<Combobox loading>` — render a spinner in the results panel
- *     while async option loading is in flight.
- *   - `<Combobox invalid>` — paints the trigger on error-border tokens
- *     and forwards `aria-invalid` so `<FormField>` drives styling
- *     without a bespoke branch.
- *   - `id` / `name` / `aria-describedby` / `aria-required` passthrough
- *     so this is a drop-in replacement for native `<select>` inside
- *     `<FormField>`-wrapped forms. When `name` is set we render a
- *     hidden input carrying the selected value(s) for native
- *     `<form onSubmit>` consumers.
- *
- * Accessibility:
- *   - The default trigger is a `<Button>` that Radix Popover.Trigger
- *     augments with `aria-expanded` / `aria-controls`. We additionally
- *     set `aria-haspopup="listbox"` so screen readers announce the
- *     select-like affordance correctly.
- *   - Its name is the field's: the `<label htmlFor>` that points at `id`
- *     (`<FormField>` writes one), or `buttonProps`' `aria-label`. What was
- *     chosen is its value.
- *   - The popover body uses cmdk's `Command` + `Command.List` (role
- *     `listbox`) and `Command.Item` (role `option`, aria-selected).
- *   - `Escape` / `Backspace`-on-empty-search close the popover.
- *   - Selected options announce selection via cmdk + explicit
- *     aria-selected attributes.
- */
-
-import { cn } from "@inflect/ui/lib/cn";
-import { Command, defaultFilter, useCommandState } from "cmdk";
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
-import * as React from "react";
 import {
     cloneElement,
-    forwardRef,
-    HTMLProps,
+    Fragment,
     isValidElement,
-    PropsWithChildren,
-    ReactElement,
-    ReactNode,
-    useCallback,
     useEffect,
-    useLayoutEffect,
-    useMemo,
+    useReducer,
+    useRef,
     useState,
+    useSyncExternalStore,
+    type ButtonHTMLAttributes,
+    type ReactElement,
+    type ReactNode,
 } from "react";
-import { AnimatedSizeContainer } from "../animated-size-container";
-import { Button, ButtonProps } from "../button";
-import { useMediaQuery } from "@inflect/ui/components/ui/hooks/use-media-query";
-import { Check2 } from "@inflect/ui/components/ui/icons/glyphs/check2";
-import { CheckboxCheckedFill } from "@inflect/ui/components/ui/icons/glyphs/checkbox-checked-fill";
-import { CheckboxUnchecked } from "@inflect/ui/components/ui/icons/glyphs/checkbox-unchecked";
-import type { Icon } from "../icons/icon-type";
-import { LoadingSpinner } from "@inflect/ui/components/ui/icons/loading-spinner";
-import { Plus } from "@inflect/ui/components/ui/icons/glyphs/plus";
-import { Popover, PopoverProps } from "../popover";
-import { ScrollContainer } from "../scroll-container";
-import { Tooltip } from "../tooltip";
-import { getComboboxMessages } from "./messages";
-import {
-    COMBOBOX_VIRTUALIZE_THRESHOLD,
-    VirtualizedComboboxOptions,
-} from "./virtualized-options";
 
+import { cn } from "@inflect/ui/lib/cn";
+import { Button, type ButtonProps } from "../button";
+import type { Icon } from "../icons/icon-type";
+import { Popover } from "../popover";
+import { ComboboxPanel } from "./combobox-panel";
+import { getComboboxMessages } from "./messages";
+import { IconSlot } from "./option-row";
+
+export { COMBOBOX_DEFAULT_MESSAGES } from "./messages";
 export { COMBOBOX_VIRTUALIZE_THRESHOLD } from "./virtualized-options";
 
-export {
-    COMBOBOX_DEFAULT_MESSAGES,
-    getComboboxMessages,
-    type ComboboxMessages,
-} from "./messages";
-
-// ─── Option type ────────────────────────────────────────────────────
-
 export type ComboboxOption<TMeta = unknown> = {
-    label: string | ReactNode;
+    /** What tells the option from the others. A search finds it too. */
     value: string;
-    icon?: Icon | ReactNode;
+    label: string | ReactNode;
+    icon?: Icon | ReactElement;
+    /** Why it cannot be picked. With a reason the option is dimmed. */
     disabledTooltip?: ReactNode;
+    /** Whatever the page wants back with the option. */
     meta?: TMeta;
+    /** Draws a line under it while nothing is searched. */
     separatorAfter?: boolean;
-    /** Pin to the top of the unfiltered list. */
+    /** Stands above the others, also above what is chosen. */
     first?: boolean;
-    /**
-     * More text the option is found by, never shown. A label shown in the
-     * reader's language passes the text it was stored as (#5996), so a search
-     * for either finds it.
-     */
+    /** Other words that a search finds it by. */
     keywords?: string[];
 };
 
-// ─── Props ──────────────────────────────────────────────────────────
+interface ComboboxProps<TMultiple extends boolean | undefined, TMeta> {
+    /** Several options can be chosen. It decides what `selected` and `setSelected` hold. */
+    multiple?: TMultiple;
+    selected: TMultiple extends true ? ComboboxOption<TMeta>[] : ComboboxOption<TMeta> | null;
+    /** Gets the new choice. For one value that is null when the chosen option is picked again. */
+    setSelected?: TMultiple extends true
+        ? (options: ComboboxOption<TMeta>[]) => void
+        : (option: ComboboxOption<TMeta> | null) => void;
+    /** Gets the option that was picked, chosen before or not. */
+    onSelect?: (option: ComboboxOption<TMeta>) => void;
+    /** Undefined while they are loading. */
+    options?: ComboboxOption<TMeta>[];
+    loading?: boolean;
+    /** How many can be chosen; 0 is none. */
+    maxSelected?: number;
 
-type A11yProps = {
-    /**
-     * ID applied to the trigger element. `<FormField>` injects this so
-     * the label's `htmlFor` points at the trigger. Use when the
-     * combobox is the control inside a form field.
-     */
+    /** Goes on the trigger, so that a `<label htmlFor>` names the picker. */
     id?: string;
-    /** Hidden form-input name; value is serialised as comma-separated. */
+    /** With it a form gets the value, or several joined with ",". */
     name?: string;
     disabled?: boolean;
+    /** Tells a screen reader; it does not stop a form. */
     required?: boolean;
-    /** Paint the trigger on error-border tokens + set aria-invalid. */
     invalid?: boolean;
-    /** Explicit override; usually inferred from `invalid`. */
     "aria-invalid"?: boolean | "true" | "false";
     "aria-describedby"?: string;
     "aria-required"?: boolean;
+    "aria-label"?: string;
+    "data-testid"?: string;
+
+    placeholder?: ReactNode;
+    searchPlaceholder?: string;
+    /** Shown when nothing matches. */
+    emptyState?: ReactNode;
+
+    /** Offers to create what was typed. False, or a failure, keeps the list open with the text. */
+    onCreate?: (search: string) => Promise<boolean>;
+    createLabel?: (search: string) => ReactNode;
+
+    /** For a page that opens and closes the list itself, together with `onOpenChange`. */
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+    onSearchChange?: (search: string) => void;
+    /** False when the page searches: it then gives the matching options, in its order. */
+    shouldFilter?: boolean;
+    hideSearch?: boolean;
+    /** A dropdown on a phone too, instead of a bottom sheet. */
+    forceDropdown?: boolean;
+    /** The list is at least as wide as the trigger. */
+    matchTriggerWidth?: boolean;
+
+    /** Shows the arrow at the end of the trigger. */
+    caret?: boolean;
+    icon?: Icon | ReactElement;
+    /** An element to open the list with, instead of the button. */
+    trigger?: ReactNode;
+    buttonProps?: ButtonProps & { "data-testid"?: string };
+    labelProps?: { className?: string };
+    optionDescription?: (option: ComboboxOption<TMeta>) => ReactNode;
+    /** What stands at the end of an option's row. */
+    optionRight?: (option: ComboboxOption<TMeta>) => ReactNode;
+}
+
+type TriggerAttributes = ButtonHTMLAttributes<HTMLButtonElement> & {
+    "data-invalid"?: string;
+    "data-testid"?: string;
 };
 
-export type ComboboxProps<
-    TMultiple extends boolean | undefined = boolean | undefined,
-    TMeta = unknown,
-> = PropsWithChildren<
-    A11yProps & {
-        multiple?: TMultiple;
-        selected: TMultiple extends true
-            ? ComboboxOption<TMeta>[]
-            : ComboboxOption<TMeta> | null;
-        setSelected?: TMultiple extends true
-            ? (options: ComboboxOption<TMeta>[]) => void
-            : (option: ComboboxOption<TMeta> | null) => void;
-        onSelect?: (option: ComboboxOption<TMeta>) => void;
-        maxSelected?: number;
-        /** Undefined options = loading state (spinner rendered). */
-        options?: ComboboxOption<TMeta>[];
-        /**
-         * Explicit loading indicator. When true the results panel shows
-         * a spinner even if `options` is defined — useful for async
-         * refetches on search input.
-         */
-        loading?: boolean;
-        trigger?: ReactNode;
-        icon?: Icon | ReactNode;
-        placeholder?: ReactNode;
-        searchPlaceholder?: string;
-        emptyState?: ReactNode;
-        createLabel?: (search: string) => ReactNode;
-        createIcon?: Icon;
-        onCreate?: (search: string) => Promise<boolean>;
-        buttonProps?: ButtonProps;
-        labelProps?: { className?: string };
-        iconProps?: { className?: string };
-        popoverProps?: { contentClassName?: string };
-        shortcutHint?: string;
-        caret?: boolean | ReactNode;
-        side?: PopoverProps["side"];
-        open?: boolean;
-        onOpenChange?: (open: boolean) => void;
-        onSearchChange?: (search: string) => void;
-        shouldFilter?: boolean;
-        inputRight?: ReactNode;
-        inputClassName?: string;
-        optionRight?: (option: ComboboxOption<TMeta>) => ReactNode;
-        optionClassName?: string;
-        optionDescription?: (option: ComboboxOption<TMeta>) => ReactNode;
-        matchTriggerWidth?: boolean;
-        hideSearch?: boolean;
-        forceDropdown?: boolean;
-    }
->;
-
-function isMultipleSelection(
-    multiple: boolean | undefined,
-    setSelected: unknown,
-): setSelected is (tags: ComboboxOption[]) => void {
-    return multiple === true;
+/** The words of the `<label>`s of a button, without the mark of a required field. */
+function labelTextOf(id: string | undefined): string {
+    const field = id ? document.getElementById(id) : null;
+    if (!(field instanceof HTMLButtonElement)) return "";
+    return Array.from(field.labels, (label) => {
+        const words = label.cloneNode(true) as HTMLElement;
+        words.querySelectorAll('[aria-hidden="true"], button').forEach((part) => part.remove());
+        return words.textContent?.trim() ?? "";
+    })
+        .filter(Boolean)
+        .join(" ");
 }
 
-/** Whether a `<label>` names the element with this id. Asked after each render: a label can come later. */
-function useLabelled(id: string | undefined): boolean {
-    const [labelled, setLabelled] = useState(false);
-    useLayoutEffect(() => {
-        const field = id ? document.getElementById(id) : null;
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- what the document holds is known only after the render
-        setLabelled(field instanceof HTMLButtonElement && field.labels.length > 0);
+const tellsNothing = () => () => {};
+
+/**
+ * The text of the label that points at the field, "" without one. The label
+ * is the page's and may come after the picker, so the page is asked after each
+ * render, and once more when the field gets the focus.
+ */
+function useLabelText(id: string | undefined) {
+    const [, renderAgain] = useReducer((times: number) => times + 1, 0);
+    const text = useSyncExternalStore(
+        tellsNothing,
+        () => labelTextOf(id),
+        () => "",
+    );
+    const checkAgain = () => {
+        if (labelTextOf(id) !== text) renderAgain();
+    };
+    return [text, checkAgain] as const;
+}
+
+/** Tells the page each new text of the search box. */
+function useSearchReport(search: string, onSearchChange?: (search: string) => void) {
+    const report = useRef(onSearchChange);
+    useEffect(() => {
+        report.current = onSearchChange;
     });
-    return labelled;
+    useEffect(() => {
+        report.current?.(search);
+    }, [search]);
 }
 
-// ─── Component ──────────────────────────────────────────────────────
-
+/** A picker of one or several options out of a list, with a search box. */
 export function Combobox<
     TMultiple extends boolean | undefined = undefined,
     TMeta = unknown,
 >({
     multiple,
-    selected: selectedProp,
+    selected,
     setSelected,
     onSelect,
-    maxSelected,
     options,
     loading = false,
-    trigger,
-    icon: IconProp,
-    placeholder: placeholderProp,
-    searchPlaceholder: searchPlaceholderProp,
-    emptyState,
-    createLabel,
-    createIcon: CreateIcon = Plus,
-    onCreate,
-    buttonProps,
-    labelProps,
-    iconProps,
-    popoverProps,
-    shortcutHint,
-    caret,
-    side,
-    open,
-    onOpenChange,
-    onSearchChange,
-    shouldFilter = true,
-    inputRight,
-    inputClassName,
-    optionRight,
-    optionClassName,
-    optionDescription,
-    matchTriggerWidth,
-    hideSearch = false,
-    forceDropdown = false,
-    // ── a11y / form ──
+    maxSelected,
     id,
     name,
     disabled,
     required,
     invalid,
     "aria-invalid": ariaInvalid,
-    "aria-describedby": ariaDescribedBy,
+    "aria-describedby": describedBy,
     "aria-required": ariaRequired,
-    children,
+    "aria-label": ariaLabel,
+    "data-testid": testId,
+    placeholder,
+    searchPlaceholder,
+    emptyState,
+    onCreate,
+    createLabel,
+    open,
+    onOpenChange,
+    onSearchChange,
+    shouldFilter = true,
+    hideSearch = false,
+    forceDropdown = false,
+    matchTriggerWidth = false,
+    caret = false,
+    icon,
+    trigger,
+    buttonProps,
+    labelProps,
+    optionDescription,
+    optionRight,
 }: ComboboxProps<TMultiple, TMeta>) {
-    // Copy the caller did not pass comes from the `ui.combobox` catalogue
-    // namespace, so an unconfigured Combobox renders in the viewer's locale.
-    // It used to fall back to COMBOBOX_DEFAULT_MESSAGES — English in every
-    // locale. `getComboboxMessages` keeps that constant as its fallback for a
-    // translator that throws or returns nothing. `undefined` checks (not `??`)
-    // on the two ex-parameter defaults keep an explicit `null` placeholder
-    // meaning "render nothing", exactly as a default parameter did.
     const t = useTranslations("ui.combobox");
-    const defaultMessages = getComboboxMessages(t);
-    const placeholder =
-        placeholderProp === undefined
-            ? defaultMessages.placeholder
-            : placeholderProp;
-    const searchPlaceholder =
-        searchPlaceholderProp === undefined
-            ? defaultMessages.searchPlaceholder
-            : searchPlaceholderProp;
-    const isMultiple = isMultipleSelection(multiple, setSelected);
+    const messages = getComboboxMessages(t);
+    const panel = useRef<HTMLDivElement>(null);
 
-    // Coerce selectedProp into an array so our internal bookkeeping
-    // doesn't branch on single-vs-multi.
-    const selected = Array.isArray(selectedProp)
-        ? (selectedProp as ComboboxOption<TMeta>[])
-        : selectedProp
-          ? [selectedProp as ComboboxOption<TMeta>]
-          : [];
+    // ── The choice ──
+    // TypeScript does not tell one value from several by `multiple` in here.
+    // The props above have paired them already.
+    const current = selected as ComboboxOption<TMeta> | ComboboxOption<TMeta>[] | null;
+    const setChoice = setSelected as ((next: typeof current) => void) | undefined;
+    const isMultiple = multiple === true;
+    const chosen = Array.isArray(current) ? current : current ? [current] : [];
 
-    const { isMobile } = useMediaQuery();
-
-    const [isOpenInternal, setIsOpenInternal] = useState(false);
-    const isOpen = open ?? isOpenInternal;
-    const setIsOpen = onOpenChange ?? setIsOpenInternal;
+    // ── Open and closed ──
+    const [ownOpen, setOwnOpen] = useState(false);
+    const isOpen = open ?? ownOpen;
+    const changeOpen = (next: boolean) => {
+        setOwnOpen(next);
+        onOpenChange?.(next);
+    };
 
     const [search, setSearch] = useState("");
-    // Epic 68 — ref to the search <input>. When the option count
-    // exceeds the threshold the virtualized renderer attaches a
-    // capture-phase keydown handler here for ArrowDown / ArrowUp /
-    // Enter so cmdk's nav (which assumes items are mounted in the
-    // DOM) doesn't dead-end at the visible edge.
-    const searchInputRef = React.useRef<HTMLInputElement | null>(null);
-    const [shouldSortOptions, setShouldSortOptions] = useState(false);
-    const [sortedOptions, setSortedOptions] = useState<
-        ComboboxOption<TMeta>[] | undefined
-    >(undefined);
-    const [isCreating, setIsCreating] = useState(false);
+    // Whoever closed it, a closed picker keeps no search.
+    if (!isOpen && search !== "") setSearch("");
+    useSearchReport(search, onSearchChange);
 
-    const handleSelect = (option: ComboboxOption<TMeta>) => {
-        const isAlreadySelected = isMultiple
-            ? selected.some(({ value }) => value === option.value)
-            : selected.length > 0 && selected[0]?.value === option.value;
-
-        if (!isAlreadySelected && maxSelected && selected.length >= maxSelected)
-            return;
-
+    const pick = (option: ComboboxOption<TMeta>) => {
+        const isChosen = chosen.some(({ value }) => value === option.value);
         onSelect?.(option);
-
         if (isMultiple) {
-            if (!setSelected) return;
-
-            (setSelected as (opts: ComboboxOption<TMeta>[]) => void)(
-                isAlreadySelected
-                    ? selected.filter(({ value }) => value !== option.value)
-                    : [...selected, option],
+            setChoice?.(
+                isChosen
+                    ? chosen.filter(({ value }) => value !== option.value)
+                    : [...chosen, option],
             );
-        } else {
-            (
-                setSelected as
-                    | ((opt: ComboboxOption<TMeta> | null) => void)
-                    | undefined
-            )?.(
-                selected.length && selected[0]?.value === option.value
-                    ? null
-                    : option,
-            );
-            setIsOpen(false);
+            return;
         }
+        setChoice?.(isChosen ? null : option);
+        changeOpen(false);
     };
 
-    const sortOptions = useCallback(
-        (opts: ComboboxOption<TMeta>[], searchText: string) =>
-            searchText === ""
-                ? [
-                      ...opts.filter(
-                          (o) =>
-                              o.first &&
-                              !selected.some((s) => s.value === o.value),
-                      ),
-                      ...selected,
-                      ...opts.filter(
-                          (o) =>
-                              !o.first &&
-                              !selected.some((s) => s.value === o.value),
-                      ),
-                  ]
-                : opts,
-        [selected],
-    );
-
-    useEffect(() => {
-        if (shouldSortOptions) {
-            // eslint-disable-next-line react-hooks/set-state-in-effect
-            setSortedOptions(options ? sortOptions(options, search) : options);
-            setShouldSortOptions(false);
+    const [isCreating, setIsCreating] = useState(false);
+    const create = async () => {
+        if (!onCreate || isCreating) return;
+        setIsCreating(true);
+        let isCreated = false;
+        try {
+            isCreated = await onCreate(search);
+        } catch {
+            // To say why is the page's: here a failure is the same as a "no".
+        } finally {
+            setIsCreating(false);
         }
-    }, [shouldSortOptions, options, sortOptions, search]);
+        if (isCreated) changeOpen(false);
+    };
 
-    // Re-sync the snapshot when the option list changes in a way that
-    // changes what renders.
-    //
-    // The key used to be the VALUES alone. That reads as "the option set
-    // changed", but `sortedOptions` is a copy of the option OBJECTS, not
-    // just their order — so a caller that flipped `disabledTooltip` on an
-    // existing option (the usual shape of "this choice is unavailable
-    // now") never re-synced: the prop changed, the snapshot did not, and
-    // the dropdown kept rendering the previous state indefinitely. The
-    // caller has no way to tell, because the options it passed are right.
-    //
-    // The whole option cannot go in the key — `label`, `icon` and
-    // `disabledTooltip` are ReactNodes, and a React element holds a
-    // circular `_owner`, so `JSON.stringify` on one throws. So the key
-    // carries `value`, the flags that decide how an option renders and a
-    // STRING label, which is what a re-sync has to notice. The label is
-    // there because a label shown in the reader's language arrives after
-    // the first render (#5996): without it the open list kept the stored
-    // text until the popover closed.
-    const optionsSyncKey = options
-        ?.map(
-            (o) =>
-                `${o.value}\u0000${o.disabledTooltip ? 1 : 0}${o.first ? 1 : 0}${o.separatorAfter ? 1 : 0}${typeof o.label === "string" ? `\u0000${o.label}` : ""}`,
-        )
-        .join("\u0001");
-    useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setShouldSortOptions(true);
-    }, [optionsSyncKey]);
+    // ── The names ──
+    const ownTrigger = isValidElement<TriggerAttributes>(trigger) ? trigger : null;
+    const givenName =
+        buttonProps?.["aria-label"] ?? ariaLabel ?? ownTrigger?.props["aria-label"];
+    const [labelText, checkLabel] = useLabelText(givenName ? undefined : id);
+    const shownPlaceholder = placeholder === undefined ? messages.placeholder : placeholder;
+    const chosenText = chosen
+        .map(({ label }) => label)
+        .filter((label) => typeof label === "string")
+        .join(", ");
+    // A combobox is not named by what stands in it, and an `aria-label` would
+    // hide the field's own label (#6856).
+    const fallbackName =
+        chosenText ||
+        (typeof shownPlaceholder === "string" && shownPlaceholder) ||
+        t("triggerLabel");
+    const listLabel = givenName || labelText || t("listLabel");
 
-    // Reset search + re-sort on close.
-    useEffect(() => {
-        if (isOpen) return;
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setSearch("");
-        setShouldSortOptions(true);
-    }, [isOpen]);
-
-    useEffect(() => onSearchChange?.(search), [search]);
-
-    const effectiveInvalid = invalid || ariaInvalid === true || ariaInvalid === "true";
-
-    // `forceMount`: whether the create row shows is the Combobox's own choice
-    // (`onCreate` set), never cmdk's to filter. Left to cmdk's scoring of the
-    // search against the row's text, the row vanished for some searches that
-    // hold a space, so "Cut off" could not be created as a tag (Infleqt Audit
-    // 4Uh; `tests/rendered/request-tags.test.tsx` fails without this).
-    const createOptionItem = (
-        <Command.Item
-            forceMount
-            className={cn(
-                // Wrap the full "Create …" label — never truncate (canonical rule).
-                "text-content-default flex cursor-pointer items-center gap-compact whitespace-normal rounded-md px-3 py-2 text-left text-sm",
-                "data-[selected=true]:bg-bg-subtle",
-                optionClassName,
-            )}
-            onSelect={async () => {
-                setIsCreating(true);
-                const success = await onCreate?.(search);
-                if (success) {
-                    setSearch("");
-                    setIsOpen(false);
-                }
-                setIsCreating(false);
-            }}
-        >
-            {isCreating ? (
-                <LoadingSpinner className="size-4 shrink-0" />
-            ) : (
-                <CreateIcon className="size-4 shrink-0" />
-            )}
-            <div className="grow break-words">
-                {createLabel?.(search) ??
-                    defaultMessages.createLabel(search)}
-            </div>
-        </Command.Item>
-    );
-
-    // Hidden form input so `<Combobox name>` works inside native forms.
-    const hiddenInputValue = isMultiple
-        ? selected.map((o) => o.value).join(",")
-        : (selected[0]?.value ?? "");
-    const hiddenInput = name ? (
-        <input type="hidden" name={name} value={hiddenInputValue} />
-    ) : null;
-
-    // ─── Trigger plumbing ──
-    //
-    // Both the default Button and a caller-provided trigger need the
-    // same a11y + form props injected. For the default Button we pass
-    // them directly; for a custom trigger we cloneElement and inject.
-
-    // The accessible name of the trigger: the explicit `aria-label` on
-    // `buttonProps`, else the `<label>` that points at it, which an
-    // `aria-label` would silence (#6856): the chosen option is the VALUE of
-    // a combobox, read beside its name. A trigger with neither is named by
-    // what it holds, or by its placeholder, so that it always has a name
-    // (axe's `button-name`), also when its children are a ReactNode tree
-    // that assistive tech doesn't flatten into text.
-    const labelled = useLabelled(id);
-    const selectedTriggerText =
-        selected.map((option) =>
-            typeof option.label === "string" ? option.label : option.value,
-        ).join(", ");
-    const triggerAriaLabel =
-        (buttonProps as { "aria-label"?: string } | undefined)?.[
-            "aria-label"
-        ] ??
-        (labelled
-            ? undefined
-            : selectedTriggerText ||
-              (typeof placeholder === "string"
-                  ? placeholder
-                  : t("triggerLabel")));
-
-    const triggerA11yProps = {
+    const isInvalid = Boolean(invalid) || ariaInvalid === true || ariaInvalid === "true";
+    const attributes: TriggerAttributes = {
         id,
-        disabled,
-        // WAI-ARIA 1.2: a trigger that opens a listbox should carry
-        // `role="combobox"` alongside `aria-haspopup="listbox"`.
-        // Radix Popover.Trigger only emits `aria-expanded` /
-        // `aria-controls` — we supply the role explicitly so assistive
-        // tech announces "combobox, collapsed" / "combobox, expanded".
-        role: "combobox" as const,
-        "aria-haspopup": "listbox" as const,
-        "aria-label": triggerAriaLabel,
-        "aria-invalid": effectiveInvalid || undefined,
-        "aria-describedby": ariaDescribedBy,
+        disabled: disabled || buttonProps?.disabled,
+        role: "combobox",
+        "aria-haspopup": "listbox",
+        "aria-label": givenName || (labelText ? undefined : fallbackName),
+        "aria-invalid": isInvalid || undefined,
+        "aria-describedby": describedBy,
         "aria-required": required || ariaRequired || undefined,
-        "data-invalid": effectiveInvalid ? "" : undefined,
+        "data-invalid": isInvalid ? "" : undefined,
+        "data-testid": buttonProps?.["data-testid"] ?? testId,
+        onFocus: checkLabel,
     };
-
-    const resolvedTrigger: ReactNode =
-        trigger && isValidElement(trigger)
-            ? cloneElement(trigger as ReactElement<Record<string, unknown>>, {
-                  ...triggerA11yProps,
-                  ...((trigger.props as Record<string, unknown>) ?? {}),
-              })
-            : trigger ?? (
-                  <Button
-                      variant="secondary"
-                      {...buttonProps}
-                      {...triggerA11yProps}
-                      disabled={disabled || buttonProps?.disabled}
-                      className={cn(
-                          // A long choice is cut inside the button, never
-                          // drawn past the edge of a phone.
-                          "max-w-full",
-                          buttonProps?.className,
-                          "flex gap-tight",
-                          effectiveInvalid &&
-                              "border-border-error focus-visible:ring-border-error",
-                      )}
-                      textWrapperClassName={cn(
-                          buttonProps?.textWrapperClassName,
-                          "w-full flex items-center justify-start",
-                      )}
-                      text={
-                          <>
-                              <div
-                                  className={cn(
-                                      "min-w-0 grow truncate text-left",
-                                      labelProps?.className,
-                                  )}
-                              >
-                                  {children ||
-                                      selected
-                                          .map((option) => option.label)
-                                          .join(", ") ||
-                                      placeholder}
-                              </div>
-                              {caret &&
-                                  (caret === true ? (
-                                      <ChevronDown
-                                          className={`text-content-muted ml-1 size-4 shrink-0 transition-transform duration-75 group-data-[state=open]:rotate-180`}
-                                      />
-                                  ) : (
-                                      caret
-                                  ))}
-                          </>
-                      }
-                      icon={
-                          IconProp ? (
-                              isReactNode(IconProp) ? (
-                                  IconProp
-                              ) : (
-                                  <IconProp
-                                      className={cn(
-                                          "size-4 shrink-0",
-                                          iconProps?.className,
-                                      )}
-                                  />
-                              )
-                          ) : undefined
-                      }
-                  />
-              );
-
-    // Epic 68's virtualized branch bypasses cmdk's item registry, so cmdk
-    // never filters it: past the threshold, typing changed nothing (#5286).
-    // Filter and rank here with cmdk's own scorer, over the same string the
-    // `Command.Item`s register (`label + value`), so both branches agree.
-    const virtualizedOptions = useMemo(() => {
-        if (!sortedOptions || !shouldFilter || search === "") return sortedOptions;
-        return sortedOptions
-            .map((option, index) => ({
-                option,
-                index,
-                score: defaultFilter(option.label + option.value, search, option.keywords),
-            }))
-            .filter(({ score }) => score > 0)
-            .sort((a, b) => b.score - a.score || a.index - b.index)
-            .map(({ option }) => option);
-    }, [sortedOptions, shouldFilter, search]);
-
-    const showLoading = loading || sortedOptions === undefined;
 
     return (
         <>
-            {hiddenInput}
             <Popover
                 openPopover={isOpen}
-                setOpenPopover={setIsOpen}
+                setOpenPopover={changeOpen}
                 align="start"
-                side={side}
                 forceDropdown={forceDropdown}
-                // Open straight into the search box, on BOTH surfaces. The
-                // desktop popover's default first-focus happened to land there;
-                // below md the bottom sheet (vaul) moves no focus at all, so
-                // focus stayed on the trigger, typed characters went nowhere
-                // and the next Enter re-toggled the trigger. A phone with a
-                // paired keyboard, or an iPad at compact width, got a sheet it
-                // could not search. With no search box, the surface's default
-                // stands.
-                onOpenAutoFocus={(event) => {
-                    const input = searchInputRef.current;
-                    if (!input) return;
-                    event.preventDefault();
-                    input.focus();
-                }}
-                onWheel={(e) => {
-                    // Allows scrolling to work when the popover's in a modal.
-                    e.stopPropagation();
-                }}
+                contentLabel={listLabel}
                 popoverContentClassName={cn(
-                    // Mobile overflow guard — clamp the dropdown to the viewport
-                    // so a long-option list never forces horizontal scroll on a
-                    // phone.
                     "max-w-[calc(100vw-1rem)]",
-                    // `matchTriggerWidth` is a FLOOR, not an exact width: the
-                    // dropdown is AT LEAST the trigger width but grows to fit
-                    // long options (capped to the viewport above). A tiny
-                    // trigger like "Select…" must never clip its option text —
-                    // this is the universal fix for narrow-dropdown truncation.
-                    matchTriggerWidth &&
-                        "sm:min-w-[var(--radix-popover-trigger-width)]",
-                    popoverProps?.contentClassName,
+                    // At least as wide, never exactly: a narrow trigger would cut the options.
+                    matchTriggerWidth && "sm:min-w-[var(--radix-popover-trigger-width)]",
                 )}
+                onOpenAutoFocus={(event) => {
+                    event.preventDefault();
+                    // The search box, or the list when there is none.
+                    panel.current
+                        ?.querySelector<HTMLElement>('[role="combobox"], [role="listbox"]')
+                        ?.focus({ preventScroll: true });
+                }}
+                onEscapeKeyDown={(event) => {
+                    // Only the list closes: the dialog or the page around it hears no Escape.
+                    event.preventDefault();
+                    event.stopPropagation();
+                    changeOpen(false);
+                }}
+                // A dialog around the picker stops the wheel of everything outside itself.
+                onWheel={(event) => event.stopPropagation()}
                 content={
-                    <AnimatedSizeContainer
-                        // Always measure width on desktop so the dropdown sizes
-                        // to its content (with the trigger-width floor above),
-                        // instead of being pinned to a too-narrow trigger.
-                        width={!isMobile}
-                        height
-                        style={{ transform: "translateZ(0)" }}
-                        transition={{ ease: "easeInOut", duration: 0.1 }}
-                        className="pointer-events-auto"
-                    >
-                        <Command
-                            loop
-                            shouldFilter={shouldFilter}
-                            className={cn(
-                                // Floor the MEASURED content to the trigger width
-                                // too. The popover wrapper already carries this
-                                // floor, but AnimatedSizeContainer sizes to the
-                                // natural CONTENT width — so without this the option
-                                // rows (and their selected/hover highlight) render
-                                // only as wide as the longest label, covering ~half
-                                // of a wider matchTriggerWidth dropdown. Flooring the
-                                // Command makes the list fill the full popover width.
-                                matchTriggerWidth &&
-                                    "sm:min-w-[var(--radix-popover-trigger-width)]",
-                            )}
-                        >
-                            {!hideSearch && (
-                                <div className="border-border-subtle flex items-center overflow-hidden rounded-t-lg border-b">
-                                    <Command.Input
-                                        ref={searchInputRef}
-                                        placeholder={searchPlaceholder}
-                                        value={search}
-                                        onValueChange={setSearch}
-                                        className={cn(
-                                            "text-content-emphasis placeholder:text-content-muted grow border-0 bg-transparent py-3 pl-4 pr-2 outline-none focus:ring-0 sm:text-sm",
-                                            inputClassName,
-                                        )}
-                                        onKeyDown={(e) => {
-                                            if (
-                                                e.key === "Escape" ||
-                                                (e.key === "Backspace" &&
-                                                    !search)
-                                            ) {
-                                                e.preventDefault();
-                                                e.stopPropagation();
-                                                setIsOpen(false);
-                                            }
-                                        }}
-                                    />
-                                    {inputRight && (
-                                        <div className="mr-2">{inputRight}</div>
-                                    )}
-                                    {shortcutHint && (
-                                        <kbd className="border-border-subtle bg-bg-subtle text-content-subtle mr-2 hidden shrink-0 rounded border px-2 py-0.5 text-xs font-light md:block">
-                                            {shortcutHint}
-                                        </kbd>
-                                    )}
-                                </div>
-                            )}
-                            {/* The listbox IS the scroller (asChild). With a
-                                div scrolling around it, axe reports
-                                `scrollable-region-focusable` (serious) on every
-                                open list long enough to scroll: no option is
-                                focusable, because focus stays in the search box
-                                and `aria-activedescendant` walks the options.
-                                axe exempts exactly that pattern when the
-                                scrolling element is the combobox's own
-                                `role="listbox"` popup, which it now is. */}
-                            <ScrollContainer
-                                asChild
-                                className={cn(
-                                    // Never more than the dropdown has room for
-                                    // above or below its button, less the search
-                                    // box: with the keyboard open that is little.
-                                    "max-h-[min(50vh,250px,calc(var(--radix-popper-available-height,100vh)-4rem))]",
-                                    onCreate &&
-                                        !multiple &&
-                                        "max-h-[calc(min(50vh,250px,calc(var(--radix-popper-available-height,100vh)-4rem))-3.5rem)]",
-                                )}
-                            >
-                                <Command.List
-                                    className={cn(
-                                        "flex min-w-[100px] flex-col gap-1 p-1",
-                                    )}
-                                >
-                                    {showLoading ? (
-                                        <Command.Loading>
-                                            <div
-                                                className="flex h-12 items-center justify-center"
-                                                data-combobox-loading
-                                            >
-                                                <LoadingSpinner />
-                                            </div>
-                                        </Command.Loading>
-                                    ) : sortedOptions!.length >
-                                      COMBOBOX_VIRTUALIZE_THRESHOLD ? (
-                                        // Epic 68 — virtualized branch.
-                                        // Only the visible window of
-                                        // options renders to DOM;
-                                        // keyboard navigation runs from
-                                        // a bespoke handler bound to the
-                                        // search input.
-                                        <>
-                                            <VirtualizedComboboxOptions<TMeta>
-                                                options={virtualizedOptions!}
-                                                selected={selected}
-                                                onSelect={handleSelect}
-                                                multiple={isMultiple}
-                                                maxSelected={maxSelected}
-                                                optionRight={optionRight}
-                                                optionDescription={optionDescription}
-                                                optionClassName={optionClassName}
-                                                searchInputRef={searchInputRef}
-                                            />
-                                            {onCreate &&
-                                                multiple &&
-                                                search.length > 0 &&
-                                                createOptionItem}
-                                        </>
-                                    ) : (
-                                        <>
-                                            {sortedOptions!.map((option) => {
-                                                const isSelected = selected.some(
-                                                    ({ value }) =>
-                                                        value === option.value,
-                                                );
-                                                return (
-                                                    <Option
-                                                        key={`${option.label}, ${option.value}`}
-                                                        option={option}
-                                                        multiple={isMultiple}
-                                                        selected={isSelected}
-                                                        onSelect={() =>
-                                                            handleSelect(option)
-                                                        }
-                                                        disabled={Boolean(
-                                                            !isSelected &&
-                                                                maxSelected &&
-                                                                selected.length >=
-                                                                    maxSelected,
-                                                        )}
-                                                        right={optionRight?.(
-                                                            option,
-                                                        )}
-                                                        description={optionDescription?.(
-                                                            option,
-                                                        )}
-                                                        className={optionClassName}
-                                                    />
-                                                );
-                                            })}
-                                            {onCreate &&
-                                                multiple &&
-                                                search.length > 0 &&
-                                                createOptionItem}
-                                            {shouldFilter ? (
-                                                <Empty className="text-content-subtle flex min-h-12 items-center justify-center text-sm">
-                                                    {emptyState ??
-                                                        defaultMessages.emptyState}
-                                                </Empty>
-                                            ) : sortedOptions!.length === 0 ? (
-                                                <div
-                                                    className="text-content-subtle flex min-h-12 items-center justify-center text-sm"
-                                                    data-combobox-empty
-                                                >
-                                                    {emptyState ??
-                                                        defaultMessages.emptyState}
-                                                </div>
-                                            ) : null}
-                                        </>
-                                    )}
-                                </Command.List>
-                            </ScrollContainer>
-                            {onCreate && !multiple && (
-                                <div className="border-border-subtle bg-bg-default rounded-b-lg border-t p-1">
-                                    {createOptionItem}
-                                </div>
-                            )}
-                        </Command>
-                    </AnimatedSizeContainer>
+                    <ComboboxPanel
+                        ref={panel}
+                        options={loading ? undefined : options}
+                        chosen={chosen}
+                        multiple={isMultiple}
+                        maxSelected={maxSelected}
+                        onPick={pick}
+                        onClose={() => changeOpen(false)}
+                        search={search}
+                        onSearch={setSearch}
+                        shouldFilter={shouldFilter}
+                        hideSearch={hideSearch}
+                        searchPlaceholder={searchPlaceholder ?? messages.searchPlaceholder}
+                        emptyState={emptyState ?? messages.emptyState}
+                        createLabel={onCreate && (createLabel ?? messages.createLabel)}
+                        isCreating={isCreating}
+                        onCreate={create}
+                        listLabel={listLabel}
+                        matchTriggerWidth={matchTriggerWidth}
+                        optionRight={optionRight}
+                        optionDescription={optionDescription}
+                    />
                 }
             >
-                {resolvedTrigger}
-            </Popover>
-        </>
-    );
-}
-
-// ─── Internal: Option ───────────────────────────────────────────────
-
-function Option<TMeta>({
-    option,
-    onSelect,
-    multiple,
-    selected,
-    disabled,
-    right,
-    description,
-    className,
-}: {
-    option: ComboboxOption<TMeta>;
-    onSelect: () => void;
-    multiple: boolean;
-    selected: boolean;
-    disabled?: boolean;
-    right?: ReactNode;
-    description?: ReactNode;
-    className?: string;
-}) {
-    const hasDescription = Boolean(description);
-    return (
-        <>
-            <DisabledTooltip disabledTooltip={option.disabledTooltip}>
-                <Command.Item
-                    className={cn(
-                        "flex cursor-pointer items-center gap-compact rounded-md px-3 py-2 text-left text-sm",
-                        // Let long option labels wrap to a second line
-                        // instead of truncating with an ellipsis — a
-                        // narrow (e.g. matchTriggerWidth) dropdown was
-                        // clipping full entity names like asset titles.
-                        hasDescription ? "whitespace-normal py-2.5" : "whitespace-normal",
-                        "data-[selected=true]:bg-bg-subtle",
-                        Boolean(disabled || option.disabledTooltip) &&
-                            "cursor-not-allowed opacity-50",
-                        className,
-                    )}
-                    disabled={disabled || !!option.disabledTooltip}
-                    onSelect={onSelect}
-                    aria-selected={selected}
-                    value={option.label + option?.value}
-                    keywords={option.keywords}
-                >
-                    {multiple && (
-                        <div className="text-content-default shrink-0">
-                            {selected ? (
-                                <CheckboxCheckedFill className="text-content-default size-4" />
-                            ) : (
-                                <CheckboxUnchecked className="text-content-muted size-4" />
-                            )}
-                        </div>
-                    )}
-                    <div
+                {ownTrigger ? (
+                    cloneElement(ownTrigger, { ...attributes, ...ownTrigger.props })
+                ) : (
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        {...buttonProps}
+                        {...attributes}
+                        icon={icon && <IconSlot icon={icon} />}
+                        textWrapperClassName={cn("grow text-left", labelProps?.className)}
+                        right={
+                            caret && (
+                                <ChevronDown
+                                    aria-hidden="true"
+                                    className={cn(
+                                        "ml-auto size-4 shrink-0 text-content-muted transition-transform duration-100 ease-out motion-reduce:transition-none",
+                                        isOpen && "rotate-180",
+                                    )}
+                                />
+                            )
+                        }
                         className={cn(
-                            "flex min-w-0 grow items-center gap-tight",
-                            hasDescription &&
-                                "flex-col items-start gap-0.5",
+                            "max-w-full",
+                            buttonProps?.className,
+                            isInvalid && "border-border-error",
                         )}
                     >
-                        {option.icon && (
-                            <span className="text-content-default shrink-0">
-                                {isReactNode(option.icon) ? (
-                                    option.icon
-                                ) : (
-                                    <option.icon className="h-4 w-4" />
-                                )}
-                            </span>
-                        )}
-                        <span
-                            className={cn(
-                                "grow break-words",
-                                hasDescription
-                                    ? "text-content-emphasis"
-                                    : "text-content-default",
-                            )}
-                        >
-                            {option.label}
-                        </span>
-                        {hasDescription && (
-                            <span className="text-content-subtle text-sm">
-                                {description}
-                            </span>
-                        )}
-                    </div>
-                    {right}
-                    {!multiple && selected && (
-                        <Check2 className="text-content-default size-4 shrink-0" />
-                    )}
-                </Command.Item>
-            </DisabledTooltip>
-            {option.separatorAfter && (
-                <Command.Separator className="bg-border-subtle -mx-1 my-1 h-px" />
+                        {chosen.length > 0
+                            ? chosen.map(({ value, label }, index) => (
+                                  <Fragment key={value}>
+                                      {index > 0 && ", "}
+                                      {label}
+                                  </Fragment>
+                              ))
+                            : shownPlaceholder}
+                    </Button>
+                )}
+            </Popover>
+            {name && (
+                <input type="hidden" name={name} value={chosen.map(({ value }) => value).join(",")} />
             )}
         </>
     );
 }
-
-const DisabledTooltip = ({
-    children,
-    disabledTooltip,
-}: PropsWithChildren<{ disabledTooltip: ReactNode }>) => {
-    return disabledTooltip ? (
-        <Tooltip content={disabledTooltip}>
-            <div>{children}</div>
-        </Tooltip>
-    ) : (
-        children
-    );
-};
-
-const isReactNode = (element: unknown): element is ReactNode =>
-    isValidElement(element);
-
-// Custom Empty component because our current cmdk version has an issue
-// with first render (https://github.com/pacocoursey/cmdk/issues/149).
-const Empty = forwardRef<HTMLDivElement, HTMLProps<HTMLDivElement>>(
-    (props, forwardedRef) => {
-        const render = useCommandState((state) => state.filtered.count === 0);
-
-        if (!render) return null;
-        return (
-            <div
-                ref={forwardedRef}
-                cmdk-empty=""
-                role="presentation"
-                data-combobox-empty
-                {...props}
-            />
-        );
-    },
-);
-Empty.displayName = "ComboboxEmpty";
