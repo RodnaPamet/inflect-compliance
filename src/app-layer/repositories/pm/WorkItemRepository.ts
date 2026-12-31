@@ -52,9 +52,6 @@ import { ITEM_LABELS_TAKE, WorkItemBesideRepository, type Beside } from './WorkI
 
 const PRIORITIES: readonly WorkItemPriority[] = ['NONE', 'URGENT', 'HIGH', 'MEDIUM', 'LOW'];
 
-/** Nested reads on the detail view are bounded; `_count` gives the totals. */
-export const DETAIL_RELATION_TAKE = 50;
-
 /** The Deleted view's cap (one past it marks truncation). */
 export const WORK_ITEM_DELETED_LIST_CAP = 200;
 
@@ -1244,30 +1241,21 @@ export class WorkItemRepository {
         return withReviewRounds(db, ctx, rows);
     }
 
-    /** The detail read: the item, its state, type, project, labels and parent, bounded. */
+    /**
+     * The detail read: the item, its state, type, project, labels, live parent and custom-field values, bounded. Three
+     * statements: the item's own columns, what a list shows beside them, and what the details alone do (load, H8).
+     */
     static async getById(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string) {
-        const row = await db.workItem.findFirst({
+        const item = await db.workItem.findFirst({
             where: { id, tenantId: ctx.tenantId, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
-            select: {
-                ...workItemListSelect,
-                description: true,
-                descriptionJson: true,
-                project: { select: { id: true, name: true, keyPrefix: true, archivedAt: true } },
-                state: { select: { id: true, name: true, category: true } },
-                type: { select: { id: true, name: true, icon: true, color: true } },
-                parent: { select: { id: true, number: true, title: true, deletedAt: true, project: { select: { keyPrefix: true } } } },
-                labels: {
-                    select: { labelId: true, label: { select: { id: true, name: true, color: true } } },
-                    take: DETAIL_RELATION_TAKE,
-                    orderBy: { labelId: 'asc' },
-                },
-                // Nested reads ignore soft delete unless told: each says `deletedAt: null` itself.
-                _count: { select: { subItems: { where: { deletedAt: null } }, comments: { where: { deletedAt: null } }, watchers: true } },
-                // A5a: the item's custom-field values, bounded.
-                customFieldValues: { select: customFieldValueSelect, take: ITEM_VALUES_TAKE, orderBy: { id: 'asc' } },
-            },
+            select: { ...workItemColumns, waitingOnFirmId: true, description: true, descriptionJson: true },
         });
-        return row ? (await withReviewRounds(db, ctx, [row]))[0]! : null;
+        if (!item) return null;
+        const [row] = await WorkItemBesideRepository.of(db, ctx, [item], { values: true });
+        const details = row ? await WorkItemBesideRepository.detailsOf(db, ctx, item) : null;
+        // The project went between two statements: the item went with it.
+        if (!row || !details) return null;
+        return { ...row, customFieldValues: row.customFieldValues ?? [], ...details };
     }
 
     /** The gate every write reads first: the live, visible item, archived projects' included (refused with `PROJECT_ARCHIVED`). */
@@ -2402,7 +2390,7 @@ export class WorkItemRepository {
     ) {
         const row = await db.workItem.create({
             data: { tenantId: ctx.tenantId, createdByUserId: ctx.userId, ...data },
-            select: workItemListSelect,
+            select: { ...workItemColumns, waitingOnFirmId: true },
         });
         // Complete at the write: the create path resolves nothing.
         recordNotice(
@@ -2412,8 +2400,8 @@ export class WorkItemRepository {
             ...(data.parentId ? [{ kind: 'workItemPart' as const, id: data.parentId, projectId: data.projectId, part: 'subItems' as const }] : []),
         );
         markKnowledge(db, ctx, { sources: itemTexts([row.id]) });
-        // Its type's default steps, when it has any, are planned after it.
-        return { ...row, reviewRounds: [] };
+        // Its type's default steps, when it has any, are planned after it. Its project stands: this transaction inserted a row that names it.
+        return (await WorkItemBesideRepository.of(db, ctx, [row], { values: false }))[0]!;
     }
 
     /**
