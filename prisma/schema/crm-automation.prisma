@@ -53,19 +53,19 @@ model CrmAutomationRuleRevision {
 /// many events it emitted, how many the daily limit held back, and why it
 /// stopped. Written once, when the run ends.
 model CrmAutomationRun {
-  id               String    @id @default(cuid())
+  id               String   @id @default(cuid())
   tenantId         String
   automationRuleId String
   revision         Int
   /// SWEPT, PAUSED, AUTHOR_NOT_AUTHORISED, BRAKE (CHECK).
   outcome          String
-  dealsConsidered  Int       @default(0)
-  eventsEmitted    Int       @default(0)
-  heldByLimit      Int       @default(0)
+  dealsConsidered  Int      @default(0)
+  eventsEmitted    Int      @default(0)
+  heldByLimit      Int      @default(0)
   /// More idle deals than one run reads; the next run continues.
-  truncated        Boolean   @default(false)
+  truncated        Boolean  @default(false)
   startedAt        DateTime
-  finishedAt       DateTime  @default(now())
+  finishedAt       DateTime @default(now())
 
   tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   rule   AutomationRule @relation(fields: [automationRuleId, tenantId], references: [id, tenantId], onDelete: NoAction)

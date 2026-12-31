@@ -207,6 +207,8 @@ const EXEMPTIONS: Record<string, string> = {
         '(b) one valuation (Infleqt Audit 7c) — a section of its page; its columns follow from what was found and are read together.',
     'audits/inventory/ageing/[runId]/AgeingRows.tsx':
         '(b) one ageing (Infleqt Audit 7d) — its columns are the two dates, the age and the years of stock, read together.',
+    'audits/inventory/cut-off/[testId]/CutoffClient.tsx':
+        '(b) one cut-off test (Infleqt Audit 7e) — its documents, nearest to the period end first; the number, way, day, value and check are read together.',
     'audits/inventory/comparison/[runId]/ComparisonRows.tsx':
         '(b) one comparison (Infleqt Audit 7e) — its columns are the count, the movements and the list, read together as one line brought to another day.',
     'risks/import/page.tsx':

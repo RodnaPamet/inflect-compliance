@@ -262,7 +262,7 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings; the notes vault (KnowledgeVault, KnowledgeNote)
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
-                            audit-inventory.prisma — AuditInventoryLedgerBalance and the stock lists it covers, AuditInventoryCount with its places, lines and entries, AuditInventoryRun with its sources and results (valuation, 7c; ageing, 7d; a count on another day, 7e), and what the auditor decides, concludes and attaches (AuditInventoryDecision, SignOff, Evidence): the auditor's inventory work, added and never changed (Infleqt Audit 7a to 7e)
+                            audit-inventory.prisma — AuditInventoryLedgerBalance and the stock lists it covers, AuditInventoryCount with its places, lines and entries, AuditInventoryRun with its sources and results (valuation, 7c; ageing, 7d; a count on another day, 7e), AuditInventoryCutoffTest with its checks (7e), and what the auditor decides, concludes and attaches (AuditInventoryDecision, SignOff, Evidence): the auditor's inventory work, added and never changed (Infleqt Audit 7a to 7e)
                             audit-datasets.prisma — AuditDataset, its five kinds of line, its refused lines, the saved mappings and its three summaries: client data imported for an audit (Infleqt Audit 6a, 6d)
                             assistant.prisma    — AssistantProfile, AssistantChat, AssistantChatTurn, AssistantMemory: what one person tells the in-product assistant, what it remembers of them and their saved chats with it, theirs alone (row policy on `app.user_id`; deleted by trigger when the membership ends)
                             modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3, beside CRM and ERP too since decision 862), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written only by setMembershipModuleRole, P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
@@ -1488,6 +1488,14 @@ new tenant-membership creation path).
   opening stock as receipts is refused. The whole is said only of the count's own list, and
   not while a drawn line is not compared. Its `standsOn` holds the count's own mark, so
   anything recorded in the count after it makes it out of date.
+  **A cut-off test** (7e part 2, #6259; `docs/implementation-notes/2026-12-31-audit-inventory-cutoff.md`)
+  fixes what is in its window when it is made, so its figures stand after the client's
+  rows are removed. A check is added, never changed: the server reads the document's lines
+  and value from the file, the auditor gives only the day the goods moved (or "not
+  produced"), and the last check of a document counts. The correction is worked out on
+  every read (`lib/audit-inventory/cutoff.ts`), net and gross per currency, an error of no
+  known value counted apart, never as a zero. `AuditInventoryCutoffRepository` is the one
+  writer of its two tables; its sign-offs are the judgement repository's, source `CUTOFF`.
   Every sign-out goes through `useSignOut` or
   `SignOutForm`, which ask while anything waits; the lint rule
   `local/sign-out-single-seam` holds that.

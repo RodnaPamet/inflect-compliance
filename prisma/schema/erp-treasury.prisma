@@ -7,35 +7,35 @@
 /// One account money may be paid to (P21.2). Never edited: another account is
 /// another payee, verified by somebody other than whoever entered it.
 model ErpPayee {
-  id                  String    @id @default(cuid())
-  tenantId            String
-  bookId              String
+  id                 String    @id @default(cuid())
+  tenantId           String
+  bookId             String
   /// SUPPLIER, TAX_AUTHORITY, EMPLOYEE or OTHER (CHECK).
-  payeeKind           String
-  supplierId          String?
+  payeeKind          String
+  supplierId         String?
   /// The holder's name in the letters a bank file takes. Encrypted.
-  payeeLegalName      String
+  payeeLegalName     String
   /// The IBAN. Encrypted; matched by its keyed hash, shown by its tail.
-  payeeAccountNumber  String
-  payeeAccountHash    String
-  payeeAccountTail    String
-  payeeBic            String
+  payeeAccountNumber String
+  payeeAccountHash   String
+  payeeAccountTail   String
+  payeeBic           String
   /// PENDING, VERIFIED, REJECTED or RETIRED.
-  payeeStatus         String    @default("PENDING")
+  payeeStatus        String    @default("PENDING")
   /// How the account was confirmed, from a closed list, and where that is kept.
-  verifyMethod        String?
-  verifyEvidenceRef   String?
-  payeeRejectCode     String?
-  decidedByUserId     String?
-  decidedAt           DateTime?
-  retireCode          String?
-  retiredByUserId     String?
-  retiredAt           DateTime?
-  createdByUserId     String
-  commandId           String
-  commandHash         String
-  version             Int       @default(1)
-  createdAt           DateTime  @default(now())
+  verifyMethod       String?
+  verifyEvidenceRef  String?
+  payeeRejectCode    String?
+  decidedByUserId    String?
+  decidedAt          DateTime?
+  retireCode         String?
+  retiredByUserId    String?
+  retiredAt          DateTime?
+  createdByUserId    String
+  commandId          String
+  commandHash        String
+  version            Int       @default(1)
+  createdAt          DateTime  @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -49,30 +49,30 @@ model ErpPayee {
 /// What one bank account may pay (P21.2): numbered revisions, each proposed by
 /// one person and put in force by another. An account with none pays nothing.
 model ErpPaymentLimit {
-  id                     String    @id @default(cuid())
-  tenantId               String
-  bookId                 String
-  bankAccountId          String
-  limitRevision          Int
-  debtorBic              String
-  instructionMaxMinor    Int
-  batchMaxMinor          Int
-  dayMaxMinor            Int
+  id                      String    @id @default(cuid())
+  tenantId                String
+  bookId                  String
+  bankAccountId           String
+  limitRevision           Int
+  debtorBic               String
+  instructionMaxMinor     Int
+  batchMaxMinor           Int
+  dayMaxMinor             Int
   /// A batch of this much or more needs two approvers. Null: one is enough.
   secondApproverFromMinor Int?
-  approvalDays           Int
+  approvalDays            Int
   /// PROPOSED, IN_FORCE, SUPERSEDED, REJECTED or WITHDRAWN.
-  limitStatus            String    @default("PROPOSED")
-  proposedByUserId       String
-  decidedByUserId        String?
-  decidedAt              DateTime?
+  limitStatus             String    @default("PROPOSED")
+  proposedByUserId        String
+  decidedByUserId         String?
+  decidedAt               DateTime?
   /// Set when its proposer took it back before anybody decided it.
   withdrawnByUserId       String?
   withdrawnAt             DateTime?
-  commandId              String
-  commandHash            String
-  version                Int       @default(1)
-  createdAt              DateTime  @default(now())
+  commandId               String
+  commandHash             String
+  version                 Int       @default(1)
+  createdAt               DateTime  @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -85,37 +85,37 @@ model ErpPaymentLimit {
 /// An approved tax or salary amount that may be paid (P21.1). A filing never
 /// writes one and never approves one: `filingId` only says what it is about.
 model ErpPaymentObligation {
-  id                 String    @id @default(cuid())
-  tenantId           String
-  bookId             String
+  id                String    @id @default(cuid())
+  tenantId          String
+  bookId            String
   /// TAX or PAYROLL.
-  obligationKind     String
+  obligationKind    String
   /// Who declared it (MANUAL, or a later ERP phase's own code), its key there
   /// and that record's revision.
-  obligationSource   String
-  sourceKey          String
-  sourceRevision     Int       @default(1)
+  obligationSource  String
+  sourceKey         String
+  sourceRevision    Int       @default(1)
   /// What it pays, in words. Encrypted.
-  obligationLabel    String
-  payeeId            String
+  obligationLabel   String
+  payeeId           String
   /// The liability account its bank match books against.
-  ledgerAccountId    String
-  amountMinor        Int
-  currency           String
-  dueDay             DateTime  @db.Date
-  filingId           String?
+  ledgerAccountId   String
+  amountMinor       Int
+  currency          String
+  dueDay            DateTime  @db.Date
+  filingId          String?
   /// PROPOSED, APPROVED, REJECTED or WITHDRAWN.
-  obligationStatus   String    @default("PROPOSED")
-  createdByUserId    String
-  decidedByUserId    String?
-  decidedAt          DateTime?
+  obligationStatus  String    @default("PROPOSED")
+  createdByUserId   String
+  decidedByUserId   String?
+  decidedAt         DateTime?
   /// Who took back what was still to pay of it, and when.
   withdrawnByUserId String?
   withdrawnAt       DateTime?
-  commandId          String
-  commandHash        String
-  version            Int       @default(1)
-  createdAt          DateTime  @default(now())
+  commandId         String
+  commandHash       String
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -288,23 +288,23 @@ model ErpPaymentDispatch {
 /// What a bank or a person said about one instruction. Written once per
 /// notice key; `outcome` is what it changed.
 model ErpPaymentNotice {
-  id               String   @id @default(cuid())
-  tenantId         String
-  instructionId    String
+  id                String   @id @default(cuid())
+  tenantId          String
+  instructionId     String
   /// The provider's code, or PERSON.
-  noticeSource     String
-  noticeKey        String
+  noticeSource      String
+  noticeKey         String
   /// ACCEPTED, REJECTED or SETTLED (the provider's claim: it clears nothing).
-  noticeState      String
-  noticeCode       String?
-  noticeAt         DateTime
+  noticeState       String
+  noticeCode        String?
+  noticeAt          DateTime
   /// Where the evidence for a hand-recorded notice is kept.
   noticeEvidenceRef String?
   /// APPLIED, NO_CHANGE, STALE or CONFLICT.
-  outcome          String
-  payloadHash      String
-  recordedByUserId String?
-  createdAt        DateTime @default(now())
+  outcome           String
+  payloadHash       String
+  recordedByUserId  String?
+  createdAt         DateTime @default(now())
 
   tenant      Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   instruction ErpPaymentInstruction @relation(fields: [instructionId], references: [id], onDelete: NoAction)
@@ -316,25 +316,25 @@ model ErpPaymentNotice {
 
 /// A drawer of cash in one currency, kept by one person (P21.1).
 model ErpCashBox {
-  id              String    @id @default(cuid())
-  tenantId        String
-  bookId          String
-  boxLabel        String
-  currency        String
-  ledgerAccountId String
-  custodianUserId String
+  id                       String    @id @default(cuid())
+  tenantId                 String
+  bookId                   String
+  boxLabel                 String
+  currency                 String
+  ledgerAccountId          String
+  custodianUserId          String
   /// Who kept it before, since when it is kept as now, and who handed it on:
   /// neither of the two keepers.
   previousCustodianUserId  String?
   custodianSince           DateTime?
   custodianChangedByUserId String?
   /// ACTIVE or CLOSED.
-  boxStatus       String    @default("ACTIVE")
-  closedAt        DateTime?
-  closedByUserId  String?
-  version         Int       @default(1)
-  createdByUserId String
-  createdAt       DateTime  @default(now())
+  boxStatus                String    @default("ACTIVE")
+  closedAt                 DateTime?
+  closedByUserId           String?
+  version                  Int       @default(1)
+  createdByUserId          String
+  createdAt                DateTime  @default(now())
 
   tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   vouchers ErpCashVoucher[]
@@ -347,33 +347,33 @@ model ErpCashBox {
 
 /// Cash in or out of a box, booked once a second person approves it.
 model ErpCashVoucher {
-  id               String    @id @default(cuid())
-  tenantId         String
-  bookId           String
-  cashBoxId        String
-  voucherNumber    Int
+  id                String    @id @default(cuid())
+  tenantId          String
+  bookId            String
+  cashBoxId         String
+  voucherNumber     Int
   /// RECEIPT or PAYMENT.
-  voucherKind      String
-  amountMinor      Int
-  currency         String
-  voucherDay       DateTime  @db.Date
-  counterAccountId String
-  documentRef      String?
+  voucherKind       String
+  amountMinor       Int
+  currency          String
+  voucherDay        DateTime  @db.Date
+  counterAccountId  String
+  documentRef       String?
   /// A fiscal receipt's number, where there is one. A voucher is not one.
-  fiscalReceiptRef String?
+  fiscalReceiptRef  String?
   /// What it was for. Encrypted.
-  voucherMemo      String
+  voucherMemo       String
   /// PROPOSED, APPROVED or REJECTED.
-  voucherStatus    String    @default("PROPOSED")
+  voucherStatus     String    @default("PROPOSED")
   voucherRejectCode String?
-  journalId        String?
-  createdByUserId  String
-  decidedByUserId  String?
-  decidedAt        DateTime?
-  commandId        String
-  commandHash      String
-  version          Int       @default(1)
-  createdAt        DateTime  @default(now())
+  journalId         String?
+  createdByUserId   String
+  decidedByUserId   String?
+  decidedAt         DateTime?
+  commandId         String
+  commandHash       String
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now())
 
   tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   box    ErpCashBox @relation(fields: [cashBoxId], references: [id], onDelete: NoAction)

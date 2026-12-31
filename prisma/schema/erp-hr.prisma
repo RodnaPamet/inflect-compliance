@@ -207,52 +207,52 @@ model ErpEmploymentEvent {
 /// Each attempt is its own row: a refused record stays as it was sent, beside
 /// the one that replaced it. НАП holds the consolidated file, not this table.
 model ErpEmploymentSubmission {
-  id                    String              @id @default(cuid())
-  tenantId              String
-  employmentId          String
-  eventId               String
-  attempt               Int
-  submissionKind        ErpSubmissionKind
+  id                   String              @id @default(cuid())
+  tenantId             String
+  employmentId         String
+  eventId              String
+  attempt              Int
+  submissionKind       ErpSubmissionKind
   /// The refused record a REMEDIATION answers, or the accepted one a
   /// CORRECTION corrects.
-  correctsSubmissionId  String?
-  contractVersionId     String?
-  status                ErpSubmissionStatus @default(DRAFT)
+  correctsSubmissionId String?
+  contractVersionId    String?
+  status               ErpSubmissionStatus @default(DRAFT)
   /// Encrypted canonical JSON of the prepared record. Frozen at insert.
-  registerPayload       String
+  registerPayload      String
   /// Keyed digest of the prepared record.
-  payloadHash           String
-  submitBy              DateTime            @db.Date
-  preparedByUserId      String
-  validatedAt           DateTime?
-  approvedByUserId      String?
-  approvedAt            DateTime?
+  payloadHash          String
+  submitBy             DateTime            @db.Date
+  preparedByUserId     String
+  validatedAt          DateTime?
+  approvedByUserId     String?
+  approvedAt           DateTime?
   /// The mandate it is handed off under (ErpNapAuthority, EMPLOYMENT_REGISTER).
-  authorityId           String?
-  handedOffByUserId     String?
-  handedOffAt           DateTime?
+  authorityId          String?
+  handedOffByUserId    String?
+  handedOffAt          DateTime?
   /// The portal's incoming number: proof of receipt, never of registration.
-  portalReference       String?
-  receivedOn            DateTime?           @db.Date
+  portalReference      String?
+  receivedOn           DateTime?           @db.Date
   /// The registration protocol: its number, its day and the SHA-256 of the
   /// file HR holds.
-  protocolReference     String?
-  protocolOn            DateTime?           @db.Date
-  protocolSha256        String?
-  resultRecordedAt      DateTime?
-  resultByUserId        String?
+  protocolReference    String?
+  protocolOn           DateTime?           @db.Date
+  protocolSha256       String?
+  resultRecordedAt     DateTime?
+  resultByUserId       String?
   /// A closed code when REJECTED, CANCELLED or UNKNOWN.
-  outcomeCode           String?
+  outcomeCode          String?
   /// Encrypted: what the protocol says was wrong.
-  registerRefusalText         String?
+  registerRefusalText  String?
   /// The last day to answer a refusal: three days from the protocol.
-  remediateBy           DateTime?           @db.Date
+  remediateBy          DateTime?           @db.Date
   /// The day the employee received a copy of the protocol.
-  employeeCopyOn        DateTime?           @db.Date
-  employeeCopyByUserId  String?
-  version               Int                 @default(1)
-  createdAt             DateTime            @default(now())
-  updatedAt             DateTime            @updatedAt
+  employeeCopyOn       DateTime?           @db.Date
+  employeeCopyByUserId String?
+  version              Int                 @default(1)
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
 
   employment         ErpEmployment                 @relation(fields: [employmentId], references: [id], onDelete: Cascade)
   event              ErpEmploymentEvent            @relation(fields: [eventId], references: [id], onDelete: Cascade)
@@ -275,30 +275,30 @@ model ErpEmploymentSubmission {
 
 /// A planned or a worked shift. A shift belongs to the local day it starts.
 model ErpShift {
-  id                String         @id @default(cuid())
-  tenantId          String
-  employmentId      String
-  shiftKind         ErpShiftKind
-  shiftStatus       ErpShiftStatus @default(RECORDED)
+  id               String         @id @default(cuid())
+  tenantId         String
+  employmentId     String
+  shiftKind        ErpShiftKind
+  shiftStatus      ErpShiftStatus @default(RECORDED)
   /// The local day the shift belongs to, in the employment's zone.
-  workedOn          DateTime       @db.Date
-  startsAt          DateTime
-  endsAt            DateTime
-  breakMinutes      Int
+  workedOn         DateTime       @db.Date
+  startsAt         DateTime
+  endsAt           DateTime
+  breakMinutes     Int
   /// Worked minutes beyond the contract's day, fixed when recorded.
-  overtimeMinutes   Int            @default(0)
+  overtimeMinutes  Int            @default(0)
   /// The planned shift a worked one confirms; at most one that counts (partial
   /// unique index), and approved by somebody other than who confirmed it.
-  plannedShiftId    String?
-  recordedByUserId  String
-  approvedByUserId  String?
-  approvedAt        DateTime?
-  voidedByUserId    String?
-  voidedAt          DateTime?
-  commandId         String?
-  version           Int            @default(1)
-  createdAt         DateTime       @default(now())
-  updatedAt         DateTime       @updatedAt
+  plannedShiftId   String?
+  recordedByUserId String
+  approvedByUserId String?
+  approvedAt       DateTime?
+  voidedByUserId   String?
+  voidedAt         DateTime?
+  commandId        String?
+  version          Int            @default(1)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
   employment ErpEmployment @relation(fields: [employmentId], references: [id], onDelete: Cascade)
   tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -342,8 +342,8 @@ model ErpAbsence {
   createdAt             DateTime         @default(now())
   updatedAt             DateTime         @updatedAt
 
-  employment   ErpEmployment   @relation(fields: [employmentId], references: [id], onDelete: Cascade)
-  tenant       Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employment   ErpEmployment     @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  tenant       Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   leaveEntries ErpLeaveEntry[]
   documents    ErpSickDocument[]
 
@@ -410,16 +410,16 @@ model ErpTimeMonthApproval {
 
 /// One pay code of one employment in an approved month. Written once.
 model ErpTimeMonthLine {
-  id               String     @id @default(cuid())
-  tenantId         String
-  approvalId       String
-  employmentId     String
-  payCode          ErpPayCode
-  minutes          Int
-  days             Int
+  id              String     @id @default(cuid())
+  tenantId        String
+  approvalId      String
+  employmentId    String
+  payCode         ErpPayCode
+  minutes         Int
+  days            Int
   /// The change since the month's previous approval: a late adjustment.
-  adjustedMinutes  Int        @default(0)
-  adjustedDays     Int        @default(0)
+  adjustedMinutes Int        @default(0)
+  adjustedDays    Int        @default(0)
 
   approval   ErpTimeMonthApproval @relation(fields: [approvalId], references: [id], onDelete: Cascade)
   employment ErpEmployment        @relation(fields: [employmentId], references: [id], onDelete: Cascade)

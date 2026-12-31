@@ -28,6 +28,9 @@ import { cn } from '@inflect/ui/lib/cn';
 
 import { countHref } from '../../inventory/counts/_components/count-ui';
 import { valuationHref } from '../../inventory/valuation/_components/valuation-ui';
+import { ageingHref } from '../../inventory/ageing/_components/ageing-ui';
+import { comparisonHref } from '../../inventory/comparison/_components/comparison-ui';
+import { cutoffHref } from '../../inventory/cut-off/_components/cutoff-ui';
 import { datasetHref, datasetPath, datasetsHref, importHref, pollWhileRunning, pollWhileSummarised, refusedBecause, statusVariant, useDatasetWords } from '../_components/dataset-ui';
 import { CompletePanel } from './CompletePanel';
 import { DatasetFacts } from './DatasetFacts';
@@ -36,6 +39,15 @@ import { RemoveDialog } from './RemoveDialog';
 import { RemoveRows } from './RemoveRows';
 import { RunningPanel } from './RunningPanel';
 import { StopImport } from './StopImport';
+
+/** Where each kind of work that stands on a file is opened, and what it is called. */
+const USED_BY: Record<DatasetUse['kind'], { href: (tenantSlug: string, id: string) => string; said: string }> = {
+    COUNT: { href: (tenantSlug, id) => countHref(tenantSlug, id), said: 'usedByCount' },
+    VALUATION: { href: (tenantSlug, id) => valuationHref(tenantSlug, id), said: 'usedByValuation' },
+    AGEING: { href: (tenantSlug, id) => ageingHref(tenantSlug, id), said: 'usedByAgeing' },
+    COUNT_COMPARISON: { href: (tenantSlug, id) => comparisonHref(tenantSlug, id), said: 'usedByComparison' },
+    CUT_OFF: { href: cutoffHref, said: 'usedByCutoff' },
+};
 
 export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: string; datasetId: string }) {
     const words = useDatasetWords();
@@ -154,7 +166,7 @@ export function DatasetDetailClient({ tenantSlug, datasetId }: { tenantSlug: str
                             <ul>
                                 {uses.map(({ id, kind, number }) => (
                                     <li key={id}>
-                                        {kind === 'COUNT' ? <TextLink href={countHref(tenantSlug, id)}>{t('detail.usedByCount', { number })}</TextLink> : <TextLink href={valuationHref(tenantSlug, id)}>{t('detail.usedByValuation', { number })}</TextLink>}
+                                        <TextLink href={USED_BY[kind].href(tenantSlug, id)}>{t(`detail.${USED_BY[kind].said}`, { number })}</TextLink>
                                     </li>
                                 ))}
                             </ul>

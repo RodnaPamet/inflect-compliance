@@ -57,11 +57,11 @@ model StatusReportDefinition {
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
 
-  tenant  Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  project Project        @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  owner   User?          @relation("PmStatusReportOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project       Project        @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  owner         User?          @relation("PmStatusReportOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
   recipientList RecipientList? @relation(fields: [recipientListId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
-  reports StatusReport[]
+  reports       StatusReport[]
 
   /// Target of a report's composite FK: a report is of its definition's project.
   @@unique([id, projectId, tenantId])

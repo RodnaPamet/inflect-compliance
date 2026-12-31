@@ -402,20 +402,20 @@ model IntegrationSyncMapping {
 }
 
 model AutomationRule {
-  id                     String                @id @default(cuid())
-  tenantId               String
-  name                   String
-  description            String?
+  id                          String                @id @default(cuid())
+  tenantId                    String
+  name                        String
+  description                 String?
   /// The event name this rule subscribes to. Free-form string so new
   /// events can be emitted without a migration; the canonical catalog
   /// lives at src/app-layer/automation/events.ts so typos are caught
   /// at the producer side, not here.
-  triggerEvent           String
+  triggerEvent                String
   /// Optional filter expression (e.g. `{ severity: "CRITICAL" }`).
   /// Evaluated by the dispatcher against the event payload before any
   /// action fires. `null` means "match every event of this type".
-  triggerFilterJson      Json?
-  actionType             AutomationActionType
+  triggerFilterJson           Json?
+  actionType                  AutomationActionType
   /// Action-specific config. Shape depends on `actionType`:
   ///   NOTIFY_USER       → { userIds: string[], message: string }
   ///   CREATE_TASK       → { title, severity, assigneeUserId? }
@@ -428,7 +428,7 @@ model AutomationRule {
   /// encrypted-field manifest, so anything stored in it sits in clear in the
   /// database, in backups and in any query result. The WEBHOOK HMAC key lives
   /// in `webhookSecretEncrypted` below.
-  actionConfigJson       Json
+  actionConfigJson            Json
   /// WEBHOOK HMAC signing key, encrypted at rest via the Epic B field manifest
   /// (`ENCRYPTED_FIELDS.AutomationRule`). Written as plaintext by the usecase;
   /// the Prisma middleware encrypts on write and decrypts on read.
@@ -437,52 +437,52 @@ model AutomationRule {
   /// reference into the secret store (never the raw secret)" but was used
   /// DIRECTLY as the HMAC key — so the raw secret sat in plaintext
   /// `actionConfigJson`. Null means the outbound webhook is unsigned.
-  webhookSecretEncrypted String?
+  webhookSecretEncrypted      String?
   /// WEBHOOK address and header values, `{ url, headers? }` as one JSON string,
   /// encrypted at rest via the Epic B field manifest. NULL on a WEBHOOK rule
   /// means a row written before this column, whose values are still in
   /// `actionConfigJson`: it fires as before, is masked on every read, and is
   /// sealed by its next edit or by the daily `data-lifecycle` job.
   webhookDestinationEncrypted String?
-  status                 AutomationRuleStatus  @default(DRAFT)
+  status                      AutomationRuleStatus  @default(DRAFT)
   /// Higher priority runs first when multiple rules match the same
   /// event. Ties broken by `createdAt`.
-  priority               Int                   @default(0)
+  priority                    Int                   @default(0)
   /// Cheap dashboard counters. Incremented by the dispatcher; never
   /// the source of truth (AutomationExecution is).
-  executionCount         Int                   @default(0)
-  lastTriggeredAt        DateTime?
+  executionCount              Int                   @default(0)
+  lastTriggeredAt             DateTime?
   /// Stuck-execution timeout (Epic 5, reframed): max minutes an execution may
   /// stay RUNNING before the watchdog treats it as hung. `null` = no watchdog.
   /// The sla-monitor job scans RUNNING executions past this window and fires
   /// the breach action. NOT a business-entity deadline — dispatch settles
   /// executions synchronously, so this only catches genuinely stuck runs
   /// (unresponsive webhook, dead worker). See sla-monitor.ts.
-  slaWindowMinutes       Int?
+  slaWindowMinutes            Int?
   /// Action fired on breach + its config.
-  slaBreachActionType    AutomationActionType?
-  slaBreachConfigJson    Json?
+  slaBreachActionType         AutomationActionType?
+  slaBreachConfigJson         Json?
   /// Chained workflow (Epic 7): fire `nextRule` after this rule succeeds,
   /// optionally after `nextRuleDelay` minutes. A DFS cycle guard in the
   /// usecase prevents loops. `null` = terminal rule.
-  nextRuleId             String?
-  nextRuleDelay          Int?
+  nextRuleId                  String?
+  nextRuleDelay               Int?
   /// PR-F — the ELSE branch. When a chained rule's own `triggerFilter` does
   /// NOT match the payload at chain time, the chain follows `elseRuleId`
   /// instead of `nextRuleId` (and the rule's action is skipped). This makes
   /// the canvas condition-pass / condition-fail edges executable.
-  elseRuleId             String?
+  elseRuleId                  String?
   /// PR-E — schedule config for time-based triggers (triggerEvent = 'SCHEDULE').
   /// Shape: { kind: 'DATE_RELATIVE', target: 'Evidence'|'ControlException'|
   /// 'ControlTestPlan', offsetDays: number }. The cron-trigger-sweep fires the
   /// rule N days before the target entity's due date. null for event-triggered
   /// rules.
-  scheduleConfigJson     Json?
+  scheduleConfigJson          Json?
   /// VR-7 — when this rule belongs to a canvas sub-flow group, the enclosing
   /// group's ProcessNode.nodeKey. The governance graph (VR-10) reads this to
   /// draw sub-flow-call relationships between maps. No FK — the group node
   /// lives in a ProcessMap, not a constrainable table.
-  subFlowGroupId         String?
+  subFlowGroupId              String?
   /// The module this rule belongs to (Inflect Business P11.3a), or NULL for
   /// the legacy product's rules. Set at creation and never changed (trigger).
   /// A module's rule is written only by its module: the generic rule surface
@@ -491,29 +491,29 @@ model AutomationRule {
   /// row policy `module_visibility` hides it, and its executions, from a
   /// transaction that does not hold the module, and every read through the
   /// owning client names this column.
-  sourceModule           GrantedModule?
-  createdByUserId        String?
+  sourceModule                GrantedModule?
+  createdByUserId             String?
   /// The person who last decided WHAT this rule does: changed its trigger,
   /// conditions, action or action settings, or turned it on. The rule acts as
   /// them; NULL means its author, `createdByUserId`, which never moves. Not
   /// used for a module's rule. Set only by the generic rule repository.
-  decidedByUserId        String?
-  updatedByUserId        String?
-  createdAt              DateTime              @default(now())
-  updatedAt              DateTime              @updatedAt
+  decidedByUserId             String?
+  updatedByUserId             String?
+  createdAt                   DateTime              @default(now())
+  updatedAt                   DateTime              @updatedAt
   /// Soft-delete. Archived rules stop firing but their execution
   /// history survives for audit.
-  deletedAt              DateTime?
+  deletedAt                   DateTime?
 
-  tenant        Tenant                @relation(fields: [tenantId], references: [id])
-  executions    AutomationExecution[]
-  nextRule      AutomationRule?       @relation("RuleChain", fields: [nextRuleId, tenantId], references: [id, tenantId])
-  prevRules     AutomationRule[]      @relation("RuleChain")
-  elseRule      AutomationRule?       @relation("RuleElseChain", fields: [elseRuleId, tenantId], references: [id, tenantId])
-  elsePrevRules AutomationRule[]      @relation("RuleElseChain")
-  crmRevisions  CrmAutomationRuleRevision[]
-  crmRuns       CrmAutomationRun[]
-  crmFirings    CrmAutomationFiring[]
+  tenant                  Tenant                       @relation(fields: [tenantId], references: [id])
+  executions              AutomationExecution[]
+  nextRule                AutomationRule?              @relation("RuleChain", fields: [nextRuleId, tenantId], references: [id, tenantId])
+  prevRules               AutomationRule[]             @relation("RuleChain")
+  elseRule                AutomationRule?              @relation("RuleElseChain", fields: [elseRuleId, tenantId], references: [id, tenantId])
+  elsePrevRules           AutomationRule[]             @relation("RuleElseChain")
+  crmRevisions            CrmAutomationRuleRevision[]
+  crmRuns                 CrmAutomationRun[]
+  crmFirings              CrmAutomationFiring[]
   crmTemplateApplications CrmRuleTemplateApplication[]
 
   @@unique([tenantId, name])
@@ -693,31 +693,31 @@ model AgentActionReceipt {
 // loop). See src/app-layer/ai/decision-log/.
 // ─────────────────────────────────────────────────────────────────
 model AiDecisionLog {
-  id              String         @id @default(cuid())
-  tenantId        String
+  id               String         @id @default(cuid())
+  tenantId         String
   /// The AI feature (e.g. 'risk-suggestions').
-  feature         String
+  feature          String
   /// Optional link to a registered AI system (EU AI Act registry). When set to
   /// a HIGH-risk system, this row is the Art 12 record for that system.
-  aiSystemId      String?
-  provider        String
-  model           String?
+  aiSystemId       String?
+  provider         String
+  model            String?
   /// SHA-256 of the sanitised provider input — NEVER the raw prompt/PII.
-  inputDigest     String
+  inputDigest      String
   /// Bounded, sanitised summary of the output — never raw content.
-  outputSummary   String?
-  latencyMs       Int?
-  tokensIn        Int?
-  tokensOut       Int?
+  outputSummary    String?
+  latencyMs        Int?
+  tokensIn         Int?
+  tokensOut        Int?
   /// Output-guard verdict (redactions / dropped-low-confidence / error).
-  guardVerdict    String?
-  humanOutcome    AiHumanOutcome @default(PENDING)
+  guardVerdict     String?
+  humanOutcome     AiHumanOutcome @default(PENDING)
   /// The generating session — the feedback join key `recordDecisionOutcome`
   /// stamps by. A `RiskSuggestionSession` id for the suggestion features; the
   /// `WorkflowRun` id for an agentic run, whose reviewable event is the run a
   /// human resumes or aborts rather than a session it never opened.
-  sessionRef      String?
-  userId          String?
+  sessionRef       String?
+  userId           String?
   /// The registered agent the writing request spoke for — `ctx.agentId`, the
   /// agent its API key is bound to — or NULL for a person, an unbound key, a
   /// system job, and every row written before migration 20261018140000 (#3700).
@@ -730,7 +730,7 @@ model AiDecisionLog {
   /// through a tenant purge and never DML'd by it (`NEVER_DML`), so an FK to the
   /// purgeable register would either block the purge or have to rewrite a row
   /// the trigger keeps immutable. NULL is "unattributed", never "some agent".
-  agentId         String?
+  agentId          String?
   /// The `AgentProposal` this row is the Art 12 record of — written by
   /// `createAgentProposal` at insert, NULL for every other feature and for every
   /// proposal row written before migration 20261114120000 (#5191). It is the
@@ -742,7 +742,7 @@ model AiDecisionLog {
   /// Covered by the immutability trigger, so a decision row can never be moved
   /// onto a different proposal. NO foreign key, for the reason `agentId` has
   /// none: this table survives a tenant purge and is never DML'd by it.
-  agentProposalId String?
+  agentProposalId  String?
   /// Did this assistant turn read data that is a person's own (a module's
   /// record, or an earlier turn that may have)? Written at insert and frozen by
   /// the immutability trigger. While it is not FALSE the summary is shown only
@@ -750,7 +750,7 @@ model AiDecisionLog {
   /// (`WorkflowRun.readPersonalData`), and on every row written before
   /// migration 20261222150000: "not recorded", never "no".
   readPersonalData Boolean?
-  createdAt       DateTime       @default(now())
+  createdAt        DateTime       @default(now())
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   aiSystem AiSystem? @relation(fields: [aiSystemId, tenantId], references: [id, tenantId])

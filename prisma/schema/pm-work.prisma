@@ -36,22 +36,22 @@
 /// `WorkflowState` rows) and its projects. Deleting a team is refused while
 /// it has projects.
 model Team {
-  id        String   @id @default(cuid())
-  tenantId  String
-  name      String
+  id           String        @id @default(cuid())
+  tenantId     String
+  name         String
   /// A19: the unit the team estimates in; NULL is a team that does not
   /// estimate. Changing it moves no value: an item keeps both columns.
   estimateUnit EstimateUnit?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
 
-  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  workflowStates WorkflowState[]
-  projects       Project[]
-  labels         Label[]
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workflowStates   WorkflowState[]
+  projects         Project[]
+  labels           Label[]
   /// A6: the team's cycles and its cycle schedule.
-  cycles         Cycle[]
-  cycleSchedule  CycleSchedule?
+  cycles           Cycle[]
+  cycleSchedule    CycleSchedule?
   /// A14: the team's own working calendar (at most one: a partial unique in SQL).
   workingCalendars WorkingCalendar[]
   /// A21a: the members' capacity that counts on this team's calendar.
@@ -105,27 +105,27 @@ model WorkflowState {
 /// `deletedAt` is not touched, so a project restore brings every item back as
 /// it was.
 model Project {
-  id              String    @id @default(cuid())
-  tenantId        String
+  id                      String    @id @default(cuid())
+  tenantId                String
   /// The project's team. NULL only on a tombstone (CHECK
   /// `Project_team_unless_tombstone`; Islestone's owner decision 305): a live
   /// or deleted project always has one.
-  teamId          String?
-  name            String
+  teamId                  String?
+  name                    String
   /// The current prefix of the project's keys (`ISL` in `ISL-123`). Every
   /// prefix it has had is in `ProjectKeyPrefix`; no prefix is ever reused.
-  keyPrefix       String
+  keyPrefix               String
   /// A14: a deadline for the schedule and nothing else (Islestone's owner
   /// decision 188): optional, date-only, never refused against its items'
   /// or milestones' dates.
-  dueDate         DateTime? @db.Date
+  dueDate                 DateTime? @db.Date
   /// A16: the initiative the project belongs to, at most one, by the
   /// composite FK to `Initiative(id, tenantId)`, `ON DELETE SET NULL
   /// ("initiativeId")` in SQL: only the purge deletes an initiative.
-  initiativeId    String?
+  initiativeId            String?
   /// A20b: new time entries on the project are billable unless the person
   /// unticks one (Islestone's decision 271). Written with `pm_time.rates`.
-  timeBillableByDefault Boolean @default(false)
+  timeBillableByDefault   Boolean   @default(false)
   /// Module 6.3f: the most tokens the agent runs started on the project's
   /// items may use in a calendar month (UTC). NULL is no budget of its own, 0
   /// is no runs. Handed to the Platform with each request for a run, which
@@ -135,77 +135,77 @@ model Project {
   /// Work), never set or cleared afterwards. Its items are not anybody's first
   /// work: the first steps and the first-item metric leave them out, and the
   /// purge takes its own team with it.
-  isSample        Boolean   @default(false)
+  isSample                Boolean   @default(false)
   /// 8.4b: only its people (`ProjectMember`) and the module's Owners see it.
   /// Read in one place, `ProjectAccessRepository.accessOf`, by the partial
   /// index `Project_private`, and written there alone, by whoever may
   /// (`usecases/pm/project-access.ts`, 8.4d). A release before 8.4b does not know
   /// the column and shows every project.
-  isPrivate       Boolean   @default(false)
+  isPrivate               Boolean   @default(false)
   /// 8.4d: when somebody last lost sight of the project, until the job
   /// `pm-access-cleanup` has taken every person who cannot see it off its
   /// records. NULL is "nothing to do"; the partial index
   /// `Project_access_cleanup` holds the others alone.
-  accessCleanupAskedAt DateTime?
-  version         Int       @default(1)
-  archivedAt      DateTime?
-  deletedAt       DateTime?
+  accessCleanupAskedAt    DateTime?
+  version                 Int       @default(1)
+  archivedAt              DateTime?
+  deletedAt               DateTime?
   /// An actor stamp, like an audit row's user id: a plain column, no FK.
-  deletedByUserId String?
+  deletedByUserId         String?
   /// Set only on a tombstone: what the purge leaves of a deleted project that
   /// time entries name (Islestone's owner decision 281), with no team, due date
   /// or initiative (CHECK `Project_purged_is_tombstone`). Only time reads it.
-  purgedAt        DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  purgedAt                DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
 
-  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  team         Team?         @relation(fields: [teamId, tenantId], references: [id, tenantId], onDelete: Restrict)
-  workItems    WorkItem[]
+  tenant                  Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  team                    Team?                    @relation(fields: [teamId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  workItems               WorkItem[]
   /// A5a: the project's custom fields and its saved views.
-  customFields CustomField[]
-  savedViews   SavedView[]
+  customFields            CustomField[]
+  savedViews              SavedView[]
   /// A10b: the project's custom-field rules per type.
-  typeFields   WorkItemTypeField[]
+  typeFields              WorkItemTypeField[]
   /// A7a: the project's milestones.
-  milestones   Milestone[]
+  milestones              Milestone[]
   /// A7c: the project's item templates.
-  itemTemplates WorkItemTemplate[]
+  itemTemplates           WorkItemTemplate[]
   /// A8: the project's intake, its notify list, forms and requests.
-  intake              ProjectIntake?
-  intakeNotifyMembers IntakeNotifyMember[]
-  intakeForms         IntakeForm[]
-  intakeRequests      IntakeRequest[]
+  intake                  ProjectIntake?
+  intakeNotifyMembers     IntakeNotifyMember[]
+  intakeForms             IntakeForm[]
+  intakeRequests          IntakeRequest[]
   /// A12g: the project's recipient lists.
-  recipientLists      RecipientList[]
+  recipientLists          RecipientList[]
   /// A9c: the project's blocked senders and received emails' deliveries.
-  intakeBlockedSenders IntakeBlockedSender[]
-  intakeInboundEmails  IntakeInboundEmail[]
+  intakeBlockedSenders    IntakeBlockedSender[]
+  intakeInboundEmails     IntakeInboundEmail[]
   /// A24: the project's pages.
-  pages               Page[]
+  pages                   Page[]
   /// A19c: the time recorded in the project.
-  timeEntries         TimeEntry[]
+  timeEntries             TimeEntry[]
   /// A20b: the project's billable rates.
-  billableRates       BillableRate[]
+  billableRates           BillableRate[]
   /// A33: the project's checklists.
-  checklists          Checklist[]
-  checklistRecords    ChecklistRecord[]
+  checklists              Checklist[]
+  checklistRecords        ChecklistRecord[]
   /// A35: the project's automation rules.
-  automationRules     PmAutomationRule[]
+  automationRules         PmAutomationRule[]
   /// A37c: the project's webhooks.
-  webhooks            Webhook[]
+  webhooks                Webhook[]
   /// 7.1a: the approved plans that made items in it.
-  planResults         PmPlanResult[]
+  planResults             PmPlanResult[]
   /// 7.4b: the project's status reports.
   statusReportDefinitions StatusReportDefinition[]
-  statusReports       StatusReport[]
+  statusReports           StatusReport[]
   /// 8.4b: who is in it, which decides only while it is private.
-  people              ProjectMember[]
+  people                  ProjectMember[]
   /// 8.4e: the address that shows its roadmap to anyone; at most one.
-  publicLinks         PublicLink[]
+  publicLinks             PublicLink[]
   /// 8.4g: the waiting invitations that open it to a guest.
-  guestInvites        ProjectGuestInvite[]
-  initiative          Initiative?   @relation(fields: [initiativeId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
+  guestInvites            ProjectGuestInvite[]
+  initiative              Initiative?              @relation(fields: [initiativeId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
 
   @@unique([id, tenantId])
   /// Target of WorkItem's composite FK: an item's team is its project's team.
@@ -233,12 +233,12 @@ model Project {
 /// (`ProjectAccessRepository.putGuestIn`); a level that changes is the row deleted and
 /// written again, since nobody may update one.
 model ProjectMember {
-  tenantId  String
-  projectId String
-  userId    String
+  tenantId   String
+  projectId  String
+  userId     String
   /// An actor stamp: a plain column, no FK.
-  addedById String
-  createdAt DateTime @default(now())
+  addedById  String
+  createdAt  DateTime @default(now())
   /// A guest's level in this project; null for a person of the workspace.
   guestLevel String?
 
@@ -289,28 +289,28 @@ model ProjectKeySequence {
 /// A workspace-configured kind of work item. An archived type is refused for
 /// new items and kept on old ones.
 model WorkItemType {
-  id         String    @id @default(cuid())
-  tenantId   String
-  name       String
+  id                    String    @id @default(cuid())
+  tenantId              String
+  name                  String
   /// A key of the shared icon set, never a URL or markup.
-  icon       String?
+  icon                  String?
   /// A token name or `#RRGGBB`.
-  color      String?
+  color                 String?
   /// Fractional index; `COLLATE "C"` in SQL.
-  sortKey    String
-  archivedAt DateTime?
+  sortKey               String
+  archivedAt            DateTime?
   /// A13b: an item of this type moves to Done only once its newest review
   /// round with steps has completed (`assertReviewAllowsDone`).
-  reviewRequiredForDone Boolean @default(false)
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  reviewRequiredForDone Boolean   @default(false)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
-  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  workItems WorkItem[]
+  tenant      Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItems   WorkItem[]
   /// A7c: the item templates of this type (RESTRICT: a type an active template names is not deleted).
-  templates WorkItemTemplate[]
+  templates   WorkItemTemplate[]
   /// A10b: which fields the type requires or hides.
-  fields    WorkItemTypeField[]
+  fields      WorkItemTypeField[]
   /// A13b: the review steps a new item of the type starts with.
   reviewSteps WorkItemTypeReviewStep[]
 
@@ -431,60 +431,60 @@ model WorkItem {
   /// without a person (`usecases/pm/delegate-automatic.ts`).
   fromOutside     Boolean               @default(false)
 
-  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  project   Project           @relation(fields: [projectId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Cascade)
-  state     WorkflowState     @relation(fields: [stateId, teamId, stateCategory, tenantId], references: [id, teamId, category, tenantId], onDelete: Restrict)
-  type      WorkItemType      @relation(fields: [typeId, tenantId], references: [id, tenantId], onDelete: Restrict)
-  assignee  TenantMembership? @relation("PmWorkItemAssignee", fields: [tenantId, assigneeId], references: [tenantId, userId], onDelete: Restrict)
-  waitingOn TenantMembership? @relation("PmWorkItemWaitingOn", fields: [tenantId, waitingOnUserId], references: [tenantId, userId], onDelete: Restrict)
-  waitingOnFirm Firm?         @relation("PmWorkItemWaitingOnFirm", fields: [waitingOnFirmId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
-  createdBy User              @relation("PmWorkItemCreator", fields: [createdByUserId], references: [id])
-  cycle     Cycle?            @relation(fields: [cycleId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Restrict, onUpdate: NoAction)
-  answer    PmComment?        @relation("PmWorkItemAnswer", fields: [answerCommentId, id, tenantId], references: [id, workItemId, tenantId], onDelete: NoAction, onUpdate: NoAction)
-  milestone Milestone?        @relation(fields: [milestoneId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
-  parent    WorkItem?         @relation("PmWorkItemParent", fields: [parentId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
-  subItems  WorkItem[]        @relation("PmWorkItemParent")
-  goal      Goal?             @relation(fields: [goalId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
-  recurrence  WorkItemRecurrence? @relation("PmRecurrenceOccurrences", fields: [recurrenceId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
+  tenant        Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project       Project             @relation(fields: [projectId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Cascade)
+  state         WorkflowState       @relation(fields: [stateId, teamId, stateCategory, tenantId], references: [id, teamId, category, tenantId], onDelete: Restrict)
+  type          WorkItemType        @relation(fields: [typeId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  assignee      TenantMembership?   @relation("PmWorkItemAssignee", fields: [tenantId, assigneeId], references: [tenantId, userId], onDelete: Restrict)
+  waitingOn     TenantMembership?   @relation("PmWorkItemWaitingOn", fields: [tenantId, waitingOnUserId], references: [tenantId, userId], onDelete: Restrict)
+  waitingOnFirm Firm?               @relation("PmWorkItemWaitingOnFirm", fields: [waitingOnFirmId, tenantId], references: [id, tenantId], onDelete: NoAction, onUpdate: NoAction)
+  createdBy     User                @relation("PmWorkItemCreator", fields: [createdByUserId], references: [id])
+  cycle         Cycle?              @relation(fields: [cycleId, teamId, tenantId], references: [id, teamId, tenantId], onDelete: Restrict, onUpdate: NoAction)
+  answer        PmComment?          @relation("PmWorkItemAnswer", fields: [answerCommentId, id, tenantId], references: [id, workItemId, tenantId], onDelete: NoAction, onUpdate: NoAction)
+  milestone     Milestone?          @relation(fields: [milestoneId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
+  parent        WorkItem?           @relation("PmWorkItemParent", fields: [parentId, projectId, tenantId], references: [id, projectId, tenantId], onDelete: NoAction, onUpdate: NoAction)
+  subItems      WorkItem[]          @relation("PmWorkItemParent")
+  goal          Goal?               @relation(fields: [goalId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
+  recurrence    WorkItemRecurrence? @relation("PmRecurrenceOccurrences", fields: [recurrenceId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
   /// A7d: the repeat set on this item.
-  repeat      WorkItemRecurrence? @relation("PmRecurrenceSource")
+  repeat        WorkItemRecurrence? @relation("PmRecurrenceSource")
 
-  relationsFrom     WorkItemRelation[] @relation("PmWorkItemRelationFrom")
-  relationsTo       WorkItemRelation[] @relation("PmWorkItemRelationTo")
-  labels            WorkItemLabel[]
-  comments          PmComment[]        @relation("PmWorkItemComments")
+  relationsFrom         WorkItemRelation[]          @relation("PmWorkItemRelationFrom")
+  relationsTo           WorkItemRelation[]          @relation("PmWorkItemRelationTo")
+  labels                WorkItemLabel[]
+  comments              PmComment[]                 @relation("PmWorkItemComments")
   /// A39d: what an imported item's source recorded of it.
-  importedChanges   ImportedChange[]   @relation("PmWorkItemImportedChanges")
+  importedChanges       ImportedChange[]            @relation("PmWorkItemImportedChanges")
   /// A31: its own files and its comments'.
-  attachments       Attachment[]
-  watchers          WorkItemWatcher[]
-  links             WorkItemLink[]
+  attachments           Attachment[]
+  watchers              WorkItemWatcher[]
+  links                 WorkItemLink[]
   /// A5a: the item's custom-field values.
-  customFieldValues CustomFieldValue[]
+  customFieldValues     CustomFieldValue[]
   /// A19c: the time recorded on the item.
-  timeEntries       TimeEntry[]
+  timeEntries           TimeEntry[]
   /// A12d: who its description and its comments mention.
-  mentions          Mention[]
+  mentions              Mention[]
   /// A38a: its members' reply addresses and the replies received.
   emailCommentAddresses EmailCommentAddress[]
   inboundCommentEmails  InboundCommentEmail[]
   /// A26a: the pages whose text names it.
-  pageMentions      PageItemMention[]
+  pageMentions          PageItemMention[]
   /// A13: its review rounds and everyone asked to review it.
-  reviewRounds      WorkItemReviewRound[]
-  reviewers         WorkItemReviewer[]
+  reviewRounds          WorkItemReviewRound[]
+  reviewers             WorkItemReviewer[]
   /// A11a: the vectors of its description and its comments.
-  searchVectors     SearchVector[]
+  searchVectors         SearchVector[]
   /// A35b: the automation rule that made it, when one did.
-  automationCreated AutomationCreatedWorkItem[]
+  automationCreated     AutomationCreatedWorkItem[]
   /// 6.2b: the approved agent proposals that made it or a comment on it.
-  pmProposalResults PmProposalResult[]
+  pmProposalResults     PmProposalResult[]
   /// 7.1a: the approved plan that made it, when one did.
-  planRecord        PmPlanResultRecord?
+  planRecord            PmPlanResultRecord?
   /// 6.3a: every engagement of an agent on it.
-  delegateSessions  DelegateSession[]
+  delegateSessions      DelegateSession[]
   /// 6.5b1: what search by meaning has of its text and its comments'.
-  knowledgeSources  KnowledgeSource[]
+  knowledgeSources      KnowledgeSource[]
 
   @@unique([tenantId, projectId, number])
   @@unique([id, tenantId])
@@ -587,8 +587,8 @@ model Label {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  team      Team?           @relation(fields: [teamId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  tenant    Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  team      Team?                   @relation(fields: [teamId, tenantId], references: [id, tenantId], onDelete: Cascade)
   workItems WorkItemLabel[]
   /// A7c: the item templates that give this label.
   templates WorkItemTemplateLabel[]
@@ -632,7 +632,7 @@ model PmComment {
   parentCommentId  String?
   authorUserId     String
   /// The plain-text projection (ENCRYPTED) of `bodyJson`, written with it.
-  body         String
+  body             String
   /// The item-text document as JSON, ENCRYPTED, written with `body`.
   bodyJson         String
   /// The text range it is on: two Yjs relative positions, base64, never text.
@@ -646,30 +646,30 @@ model PmComment {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  tenant       Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  workItem     WorkItem?   @relation("PmWorkItemComments", fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  tenant               Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItem             WorkItem?          @relation("PmWorkItemComments", fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
   /// A purged page takes its comments with it.
-  page         Page?       @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  parent       PmComment?  @relation("PmCommentReplies", fields: [parentCommentId, pageId, tenantId], references: [id, pageId, tenantId], onDelete: Cascade)
-  replies      PmComment[] @relation("PmCommentReplies")
-  author       User        @relation("PmCommentAuthor", fields: [authorUserId], references: [id])
+  page                 Page?              @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  parent               PmComment?         @relation("PmCommentReplies", fields: [parentCommentId, pageId, tenantId], references: [id, pageId, tenantId], onDelete: Cascade)
+  replies              PmComment[]        @relation("PmCommentReplies")
+  author               User               @relation("PmCommentAuthor", fields: [authorUserId], references: [id])
   /// A10c: the item whose marked answer it is, if any (its own item only).
-  answerOf     WorkItem[]  @relation("PmWorkItemAnswer")
+  answerOf             WorkItem[]         @relation("PmWorkItemAnswer")
   /// A12d and A26b: who it mentions, as an item's comment or as a page's.
-  mentions     Mention[]   @relation("PmMentionItemComment")
-  pageMentions Mention[]   @relation("PmMentionPageComment")
+  mentions             Mention[]          @relation("PmMentionItemComment")
+  pageMentions         Mention[]          @relation("PmMentionPageComment")
   /// A31: its files, on an item; A32a: on a page.
-  attachments  Attachment[]
-  pageAttachments Attachment[] @relation("PmAttachmentPageComment")
+  attachments          Attachment[]
+  pageAttachments      Attachment[]       @relation("PmAttachmentPageComment")
   /// A11a: its body's search vector (an item's comment).
-  searchVectors SearchVector[]
+  searchVectors        SearchVector[]
   /// A page comment's (A11d).
-  pageSearchVectors PageSearchVector[]
+  pageSearchVectors    PageSearchVector[]
   /// 6.5b1: what search by meaning has of it, on an item or on a page.
-  knowledgeSources     KnowledgeSource[] @relation("PmKnowledgeSourceItemComment")
-  pageKnowledgeSources KnowledgeSource[] @relation("PmKnowledgeSourcePageComment")
+  knowledgeSources     KnowledgeSource[]  @relation("PmKnowledgeSourceItemComment")
+  pageKnowledgeSources KnowledgeSource[]  @relation("PmKnowledgeSourcePageComment")
   /// 6.2b: the approved agent proposal it was, when it was one.
-  pmProposalResults PmProposalResult[]
+  pmProposalResults    PmProposalResult[]
 
   /// Target of the answer link (A10c): another item's comment cannot be stored.
   @@unique([id, workItemId, tenantId])
@@ -702,13 +702,13 @@ model Mention {
   mentionedById   String
   createdAt       DateTime @default(now())
 
-  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  workItem WorkItem?        @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  page     Page?            @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  comment  PmComment?       @relation("PmMentionItemComment", fields: [commentId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade)
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItem    WorkItem?        @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  page        Page?            @relation(fields: [pageId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  comment     PmComment?       @relation("PmMentionItemComment", fields: [commentId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade)
   /// A page comment's mention (A26b): the comment is on the same page.
-  pageComment PmComment?    @relation("PmMentionPageComment", fields: [commentId, pageId, tenantId], references: [id, pageId, tenantId], onDelete: Cascade)
-  member   TenantMembership @relation("PmMentionMember", fields: [tenantId, mentionedUserId], references: [tenantId, userId], onDelete: Cascade)
+  pageComment PmComment?       @relation("PmMentionPageComment", fields: [commentId, pageId, tenantId], references: [id, pageId, tenantId], onDelete: Cascade)
+  member      TenantMembership @relation("PmMentionMember", fields: [tenantId, mentionedUserId], references: [tenantId, userId], onDelete: Cascade)
 
   /// "Mentioned you", newest first, per person (the Inbox, A12f), and the
   /// membership's cascade.
