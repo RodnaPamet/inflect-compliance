@@ -1,114 +1,104 @@
-/* eslint-disable @typescript-eslint/no-explicit-any --
- * The `any` defaults on the chart generics (the `= any` generic
- * fallbacks and the `Record` value type) are load-bearing for
- * downstream specialization. Replacing them with `Datum` or `unknown`
- * defaults breaks 9 consumer files (chart-context, time-series-chart,
- * use-tooltip, examples) because the chart system's generic
- * relationships rely on `any`'s "accept-anything" semantics in unbound
- * defaults — `Datum` self-reference creates an over-narrowed default
- * that doesn't unify with concrete consumer types.
- *
- * The proper structural fix is a chart-system generics redesign — out
- * of scope for the lint-cleanup PR. Re-evaluate when the chart
- * primitive next gets a substantive update.
+// ─── The time-series chart: data, props and contexts ──────────────────
+//
+// What a caller hands to `TimeSeriesChart`, and what the chart hands on to
+// the axes and shapes drawn inside it. Only types come from visx here, so
+// importing this module loads no chart code.
+
+import type { scaleBand, scaleLinear, scaleUtc } from '@visx/scale';
+import type { TooltipWithBoundsProps, UseTooltipParams } from '@visx/tooltip';
+import type {
+  ComponentType,
+  MouseEvent,
+  ReactElement,
+  RefObject,
+  TouchEvent,
+} from 'react';
+
+/**
+ * Values whose shape is not named. A series reads its own values, so
+ * `Series<{ open: number }>` fits a `Series` without a type argument only
+ * when that default is `any`: `unknown` would refuse every real series.
  */
-import { ScaleTypeToD3Scale } from "@visx/scale";
-// @visx 4.0 drops deep `/lib/...` import paths — these types are re-exported
-// from the package root.
-import {
-    TooltipWithBounds,
-    type UseTooltipParams,
-    type TooltipInPortalProps,
-} from "@visx/tooltip";
-import { Dispatch, FC, ReactElement, SetStateAction } from "react";
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the reason is above: no narrower default accepts every series
+type AnyValues = any;
 
-export type Datum = Record<string, any>;
+/** The values measured at one moment, by name. */
+export type Datum = Record<string, AnyValues>;
 
-export type TimeSeriesDatum<T extends Datum = any> = {
+/** One moment on the time axis with everything measured then. */
+export interface TimeSeriesDatum<T extends Datum = AnyValues> {
   date: Date;
   values: T;
-};
+}
 
-export type AccessorFn<T extends Datum, TValue = number> = (
+/** What a chart draws: its moments, oldest first. */
+export type Data<T extends Datum = AnyValues> = TimeSeriesDatum<T>[];
+
+/** Reads one value out of a datum. */
+export type AccessorFn<T extends Datum = AnyValues, V = number> = (
   datum: TimeSeriesDatum<T>,
-) => TValue;
+) => V;
 
-export type Series<T extends Datum = any, TValue = number> = {
+/** One line, area or stack segment. */
+export interface Series<T extends Datum = AnyValues, V = number> {
   id: string;
+  /** Shapes draw a series only when this is `true`. */
   isActive?: boolean;
-  valueAccessor: AccessorFn<T, TValue>;
+  valueAccessor: AccessorFn<T, V>;
+  /** A `text-*` token class. The shapes paint with `currentColor`. */
   colorClassName?: string;
-};
+}
 
-export type Data<T extends Datum> = TimeSeriesDatum<T>[];
-
-type ChartRequiredProps<T extends Datum = any> = {
+export interface ChartProps<T extends Datum = AnyValues> {
   data: Data<T>;
   series: Series<T>[];
-};
-
-type ChartOptionalProps<T extends Datum = any> = {
-  type?: "area" | "bar";
+  /** `area` runs along a continuous time scale, `bar` gives each datum a band. */
+  type?: 'area' | 'bar';
   tooltipContent?: (datum: TimeSeriesDatum<T>) => ReactElement | string;
   tooltipClassName?: string;
+  /** The datum whose tooltip is open while nobody points at the chart. */
   defaultTooltipIndex?: number | null;
-  /**
-   * Called when the hovered x-value (date) changes, or when hover is cleared.
-   * Useful for syncing external UI to the currently hovered datum.
-   */
+  /** The date a pointer picked in this chart, `null` once it has left. */
   onHoverDateChange?: (date: Date | null) => void;
+  /** Pixels around the plot. */
+  margin?: ChartMargin;
+  /** Room above and below the values, as shares of their range. */
+  padding?: ChartPadding;
+}
 
-  /**
-   * Absolute pixel values for margins around the chart area.
-   * Default values accommodate axis labels and other expected overflow.
-   */
-  margin?: {
-    top: number;
-    right: number;
-    bottom: number;
-    left: number;
-  };
+export type ChartXScale =
+  | ReturnType<typeof scaleUtc<number>>
+  | ReturnType<typeof scaleBand<Date>>;
 
-  /**
-   * Decimal percentages for padding above and below highest and lowest y-values
-   */
-  padding?: {
-    top: number;
-    bottom: number;
-  };
-};
+export type ChartYScale = ReturnType<typeof scaleLinear<number>>;
 
-export type ChartProps<T extends Datum = any> = ChartRequiredProps<T> &
-  ChartOptionalProps<T>;
-
-export type ChartContext<T extends Datum = any> = Required<
-  Omit<ChartProps<T>, "onHoverDateChange">
-> & {
+/** What the axes and shapes inside a chart read: every prop settled, and the scales. */
+export interface ChartContext<T extends Datum = AnyValues>
+  extends Required<Omit<ChartProps<T>, 'onHoverDateChange'>>,
+    Pick<ChartProps<T>, 'onHoverDateChange'> {
+  /** Size of the plot, without the margins. */
   width: number;
   height: number;
   startDate: Date;
   endDate: Date;
-  xScale:
-    | ScaleTypeToD3Scale<number>["utc"]
-    | ScaleTypeToD3Scale<number>["band"];
-  yScale: ScaleTypeToD3Scale<number>["linear"];
+  /** A UTC scale in an `area` chart, a band scale in a `bar` chart. */
+  xScale: ChartXScale;
+  yScale: ChartYScale;
   minY: number;
   maxY: number;
+  /** What the y axis has asked for on top of the left margin, if anything yet. */
   leftAxisMargin?: number;
-  setLeftAxisMargin: Dispatch<SetStateAction<number | undefined>>;
-  /**
-   * Optional callback invoked when the hovered x-value (date) changes.
-   */
-  onHoverDateChange?: (date: Date | null) => void;
-};
+  setLeftAxisMargin: (pixels: number) => void;
+}
 
-export type ChartTooltipContext<T extends Datum = any> = {
-  handleTooltip: (
-    event: React.TouchEvent<SVGRectElement> | React.MouseEvent<SVGRectElement>,
-  ) => void;
-  TooltipWrapper: FC<TooltipInPortalProps> | typeof TooltipWithBounds;
-  containerRef: (element: SVGElement | HTMLElement | null) => void;
-} & UseTooltipParams<TimeSeriesDatum<T>>;
+/** The hover of a chart. `tooltipData` is the datum it stands on. */
+export interface ChartTooltipContext<T extends Datum = AnyValues>
+  extends UseTooltipParams<TimeSeriesDatum<T>> {
+  handleTooltip: (event: MouseEvent<Element> | TouchEvent<Element>) => void;
+  TooltipWrapper: ComponentType<TooltipWithBoundsProps>;
+  /** For the layer that the tooltip is placed in. */
+  containerRef: RefObject<HTMLDivElement | null>;
+}
 
 // ─── Epic 59 — shared chart contracts ─────────────────────────────────
 //
