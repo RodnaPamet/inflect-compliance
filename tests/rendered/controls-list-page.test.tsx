@@ -99,6 +99,7 @@ jest.mock('@/components/ui/hooks', () => ({
 }));
 
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
 import { ControlsClient } from '@/app/t/[tenantSlug]/(app)/controls/ControlsClient';
 import { getPermissionsForRole } from '@/lib/permissions';
 import type { Role } from '@prisma/client';
@@ -219,13 +220,15 @@ function mount(opts: {
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
             <TooltipProvider>
-                <ControlsClient
-                    initialControls={opts.initialControls ?? listRows}
-                    initialFilters={initialFilters}
-                    tenantSlug="acme"
-                    permissions={opts.permissions}
-                    appPermissions={opts.appPermissions}
-                />
+                <KeyboardShortcutProvider>
+                    <ControlsClient
+                        initialControls={opts.initialControls ?? listRows}
+                        initialFilters={initialFilters}
+                        tenantSlug="acme"
+                        permissions={opts.permissions}
+                        appPermissions={opts.appPermissions}
+                    />
+                </KeyboardShortcutProvider>
             </TooltipProvider>
         </SWRConfig>,
     );
@@ -799,6 +802,20 @@ describe('Controls list — the side panel is optional', () => {
         fireEvent.click(nameButton());
         await screen.findByTestId('control-edit-panel');
         expect(mockNav.router.push).not.toHaveBeenCalled();
+    });
+
+    it('Escape closes the quick view and leaves the search it was found by; the next one clears that', async () => {
+        const search = CUSTOM.name.slice(0, 6);
+        mountAs('OWNER', `q=${encodeURIComponent(search)}`);
+        await readsSettled();
+        fireEvent.click(await screen.findByTestId(`control-title-${CUSTOM.id}`));
+        await screen.findByTestId('control-edit-panel');
+        mockNav.router.replace.mockClear();
+        fireEvent.keyDown(document.body, { key: 'Escape' });
+        await waitFor(() => expect(screen.queryByTestId('control-edit-panel')).toBeNull());
+        expect(mockNav.router.replace).not.toHaveBeenCalled();
+        fireEvent.keyDown(document.body, { key: 'Escape' });
+        await waitFor(() => expect(mockNav.router.replace.mock.calls.at(-1)?.[0]).toBe('/t/acme/controls'));
     });
 
     it('off: the side column goes, the name opens the control page, and the choice is remembered', async () => {
