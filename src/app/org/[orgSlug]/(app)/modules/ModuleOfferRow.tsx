@@ -5,6 +5,10 @@
  * its modules, the organization's subscription to it with its dates, seats
  * and any held payment, and, for an owner where the server's refusal is null
  * and no plan exists, "Start trial". Anybody else is told why not.
+ *
+ * Where a card can pay, an owner is offered "Buy by card" exactly where the
+ * payment route would open Stripe's page, and "Manage payment" for a plan that a
+ * card pays for, whether or not anything can be bought.
  */
 import { useTranslations } from 'next-intl';
 import { formatDate } from '@inflect/ui/lib/format-date';
@@ -18,11 +22,21 @@ import { SUBSCRIPTION_STATUS_BADGE } from './modules-ui';
 export function ModuleOfferRow({
     plan,
     canStartTrials,
+    canBuy,
     onStartTrial,
+    onBuy,
+    onManagePayment,
+    openingPortal = false,
 }: {
     plan: ModuleOfferPlanView;
     canStartTrials: boolean;
+    /** An owner, where a card can pay. */
+    canBuy: boolean;
     onStartTrial: () => void;
+    onBuy: () => void;
+    /** Absent for whoever may not pay. */
+    onManagePayment?: () => void;
+    openingPortal?: boolean;
 }) {
     const t = useTranslations('org.modules');
     const tm = useTranslations('modules');
@@ -44,8 +58,8 @@ export function ModuleOfferRow({
                 ) : (
                     <StatusBadge variant="neutral" size="sm">{t('plans.noSubscription')}</StatusBadge>
                 )}
-                {mayStart && canStartTrials && (
-                    <span className="ml-auto">
+                <span className="ml-auto flex flex-wrap gap-compact">
+                    {mayStart && canStartTrials && (
                         <Button
                             variant="secondary"
                             size="sm"
@@ -54,8 +68,25 @@ export function ModuleOfferRow({
                         >
                             {t('plans.startTrial')}
                         </Button>
-                    </span>
-                )}
+                    )}
+                    {canBuy && plan.checkoutRefusal === null && (
+                        <Button variant="secondary" size="sm" onClick={onBuy} id={`org-module-plan-${plan.offer}-buy`}>
+                            {t('plans.buy')}
+                        </Button>
+                    )}
+                    {onManagePayment && plan.paidByCard && (
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={onManagePayment}
+                            loading={openingPortal}
+                            disabled={openingPortal}
+                            id={`org-module-plan-${plan.offer}-payment`}
+                        >
+                            {t('plans.managePayment')}
+                        </Button>
+                    )}
+                </span>
             </div>
             <p className="mt-1 text-xs text-content-muted">
                 {plan.modules.map((m) => tm(`names.${m}`)).join(' · ')}

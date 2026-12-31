@@ -70,6 +70,9 @@ model OrganizationModuleSubscription {
   /// set, no event may give more (ACTIVE from another status, more seats);
   /// only the operator's payment result clears it. A trigger holds both.
   paymentHeldSince DateTime?
+  /// The Stripe subscription that pays for it by card; NULL when none does.
+  /// Only what a card pays for is ended by the end of a card's payments.
+  stripeSubscriptionId String?
   /// When the newest applied event happened. An event no later is stale.
   lastEventAt      DateTime
   version          Int                      @default(1)
@@ -79,6 +82,23 @@ model OrganizationModuleSubscription {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@unique([organizationId, offer])
+  @@schema("public")
+}
+
+/// The Stripe customer an organization pays its modules as. A workspace's plan
+/// has a customer of its own (`BillingAccount`), so the customer an event names
+/// says which of the two it is about. The id and nothing else: name, address
+/// and card stay in Stripe. Written by `usecases/module-card-payments.ts`; no
+/// workspace reads it (`app_user` holds no right on it).
+model OrganizationBillingAccount {
+  id               String   @id @default(cuid())
+  organizationId   String   @unique
+  stripeCustomerId String   @unique
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
   @@schema("public")
 }
 

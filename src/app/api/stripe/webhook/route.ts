@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { constructWebhookEvent, handleWebhookEvent, SubscriptionRefetchError } from '@/lib/stripe';
+import { applyModuleCardEvent } from '@/app-layer/usecases/module-card-payments';
 import { logger } from '@/lib/observability/logger';
 import { jsonResponse } from '@/lib/api-response';
 import { readCappedBody } from '@/lib/http/read-capped-body';
@@ -31,7 +32,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     try {
-        await handleWebhookEvent(event);
+        // An organization pays its modules as a customer of its own; every
+        // other event is a workspace's plan's, or nobody's.
+        if (!(await applyModuleCardEvent(event))) await handleWebhookEvent(event);
     } catch (err) {
         // The event id and type, and the error's class and code. Never the
         // payload, and not the message: a Prisma error's message quotes the
