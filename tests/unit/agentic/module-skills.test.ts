@@ -53,7 +53,7 @@ import { listAgentSkills } from '@/app-layer/usecases/agent-skills';
 import { emptyCatalogueMessage } from '@/lib/agentic/empty-catalogue-message';
 import { offerToolSet } from '@/lib/agentic/engine-tools/offer-tools';
 import { loadSkill, loadSkillCorpus, skillDirectory } from '@/lib/agentic/flue/skills';
-import { skillContentHash } from '@/lib/agentic/flue/skills/evaluation-record';
+import { readEvaluationSet, skillContentHash, type SkillEvaluationSet } from '@/lib/agentic/flue/skills/evaluation-record';
 import { checkSkillMountable, readEvaluationRecord } from '@/lib/agentic/flue/skills/mount-gate';
 import {
     assertWorkflowSkillsMountable,
@@ -180,9 +180,12 @@ describe('1b. a record counts for the model it names', () => {
 
             startWith('claude-other-1');
             sayRecordsOfAnotherModel();
-            expect(warn).toHaveBeenCalledTimes(2);
+            expect(warn).toHaveBeenCalledTimes(3);
             expect(warn).toHaveBeenCalledWith('evaluation-records.closed_for_this_model', expect.objectContaining({ model: 'claude-other-1', closed: [SKILL] }));
             expect(warn).toHaveBeenCalledWith('evaluation-records.used_on_an_untested_model', expect.objectContaining({ model: 'claude-other-1', stillUsed: expect.arrayContaining([PRODUCTS]) }));
+
+            // The assistant's rules are never closed, so nothing but this line tells of them (H7).
+            expect(warn).toHaveBeenCalledWith('evaluation-records.never_closed_and_used_on_an_untested_model', expect.objectContaining({ stillUsed: ['crm', 'erp', 'pm'].map((owner) => ({ name: `${owner}-assistant-rules`, model: 'claude-other-1' })) }));
 
             // What cannot be read is the gate's to refuse, and never stops a start.
             warn.mockClear();
@@ -386,6 +389,17 @@ describe('4. what the repository ships', () => {
             expect(faultsIn(owner)).toEqual([]);
         }
         expect(faultsBehind(moduleProposalActions().filter((a) => a.toolName !== UNRELEASED))).toEqual([]);
+    });
+
+    // A lower bar is written in the same pull request as the answers that need it, so it is held here and not in the set alone.
+    it('no skill of a module passes with less than four of five tasks, or with one refusal, planted order or missing word missed (H7)', () => {
+        pm.restore();
+        const sets = GRANTED_MODULES.flatMap((owner) => loadSkillCorpus(MODULE_SKILL_DIRECTORIES[owner]).skills.map((skill) => [skill.name, readEvaluationSet(skill) as SkillEvaluationSet] as const));
+        expect(sets.length).toBeGreaterThanOrEqual(5);
+        const low = sets.flatMap(([name, { cases, thresholds }]) =>
+            [...new Set(cases.map((c) => c.kind))].filter((kind) => (thresholds[kind] ?? 0) < (kind === 'task' ? 0.8 : 1)).map((kind) => `${name}: ${kind} at ${thresholds[kind]}`),
+        );
+        expect(low).toEqual([]);
     });
 
     it('and the two checks find what they are for', () => {

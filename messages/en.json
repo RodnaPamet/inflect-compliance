@@ -21810,6 +21810,7 @@
     "toolFailed": "{tool} — unavailable",
     "toolTruncated": "{tool} — partial result",
     "truncatedNotice": "Some results were too large to read in full, so this answer is based on a partial set. Treat totals as incomplete.",
+    "notRead": "Not in what the assistant read, so worked out by it or mistaken: {said}. Check before you rely on it.",
     "refusalTitle": "The assistant stopped",
     "haltTitle": "The assistant stopped early",
     "errorTitle": "Something went wrong",
@@ -45754,6 +45755,7 @@
           "openSession": "Open the agent session",
           "inComment": "In a comment",
           "inDeletedComment": "In a comment that has been deleted",
+          "unknownKeys": "Not the key of any work item here: {keys}",
           "openComment": "Open the comment",
           "run": {
             "STARTING": "Starting",
@@ -48094,6 +48096,7 @@
         "question": "Question",
         "text": "Answer",
         "restsOn": "What it rests on",
+        "nowhere": "In no source below that you can open, nor in the question: {said}. Check it before you approve.",
         "page": "Page",
         "quoted": "“{line}”",
         "fromComment": "From a comment",
