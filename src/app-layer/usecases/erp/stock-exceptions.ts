@@ -35,6 +35,7 @@ import { dateAsDay, ERP_DEFAULT_TIME_ZONE } from '@/lib/erp/books';
 import { formatQuantity, quantityOf } from '@/lib/erp/quantity';
 import { stockDayOf } from '@/lib/erp/stock';
 import { stockExceptionLabel, stockTransferLabel, type StockExceptionResolution, type StockExceptionState } from '@/lib/erp/stock-transfers';
+import { assertSeatsInTx } from '@/lib/server/module-seat-people';
 import {
     assertStockCommandId,
     assertStockWritesActive,
@@ -117,9 +118,9 @@ export async function reportMissingStock(ctx: RequestContext, input: ReportMissi
                 reason: 'ERP_STOCK_TRANSFER_EXCEEDED', transferLineId: line.id, itemSku: line.itemSku, receivable: formatQuantity(left),
             });
         }
-        if (!(await mayWorkWarehouse(db, ctx, assigneeUserId))) {
-            throw badRequest('Choose somebody who works on stock here.', { reason: 'ERP_STOCK_ASSIGNEE_INELIGIBLE', field: 'assigneeUserId' });
-        }
+        const ineligible = badRequest('Choose somebody who works on stock here.', { reason: 'ERP_STOCK_ASSIGNEE_INELIGIBLE', field: 'assigneeUserId' });
+        if (!(await mayWorkWarehouse(db, ctx, assigneeUserId))) throw ineligible;
+        await assertSeatsInTx(db, ctx, 'ERP', [assigneeUserId], ineligible);
         const last = await db.erpStockException.findFirst({
             where: { tenantId: ctx.tenantId }, orderBy: { exceptionNumber: 'desc' }, select: { exceptionNumber: true },
         });

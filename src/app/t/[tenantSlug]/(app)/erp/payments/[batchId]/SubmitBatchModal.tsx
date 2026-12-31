@@ -47,6 +47,7 @@ export function SubmitBatchModal({
                 <UserCombobox
                     id="erp-payment-approver"
                     tenantSlug={tenantSlug}
+                    seatsOf="ERP"
                     selectedId={approver}
                     onChange={(id) => {
                         setApprover(id);
