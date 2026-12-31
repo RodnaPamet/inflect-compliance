@@ -12,6 +12,7 @@
  * Only the key row and the membership row vary here. That an import asks it is
  * proved in tests/integration/archive-import.test.ts.
  */
+import { gateFactsRow } from '../helpers/gate-facts';
 import { strictMock } from '../helpers/strict-mock';
 
 const prismaMock = {
@@ -20,6 +21,8 @@ const prismaMock = {
     tenantApiKey: { findUnique: jest.fn(), update: jest.fn() },
     // #5189 — the agent behind an agent-bound key is read on the job path too.
     registeredAgent: { findFirst: jest.fn() },
+    // What the workspace and the person hold, asked in one statement.
+    $queryRaw: async () => [gateFactsRow()],
 };
 jest.mock('@/lib/prisma', () => ({ __esModule: true, default: prismaMock, prisma: prismaMock }));
 
