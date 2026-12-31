@@ -4,14 +4,19 @@
  * does (Islestone module, `docs/pm/launch-checklist.md`, part 5).
  *
  *   node scripts/pm-perf/launch.mjs [--base-url URL] [--workspaces 50] [--people 200]
- *       [--minutes 5] [--arrive 60] [--think 10] [--enforce] [--out DIR]
+ *       [--minutes 5] [--arrive 300] [--think 10] [--enforce] [--out DIR]
  *
  * Against the BUILT app and the scale seed's shape `launch` (`npm run seed:pm-scale --
  * --shape launch`), whose slugs `MODULE_PREVIEW_PM_TENANTS` must name. People arrive over
  * `--arrive` seconds. Each signs in with an account of their own, opens My Work, keeps the
  * stream open that tells an open page of changes, and then takes a turn and looks at it,
- * again and again (`TURNS` in `launch-lib.mjs`), asking what a browser asks (`screens.mjs`). When a colleague changes an item, every
- * open page of that workspace reads it again, as the module's pages do.
+ * again and again (`TURNS` in `launch-lib.mjs`), asking what a browser asks (`screens.mjs`).
+ * When a colleague changes an item, every open page of that workspace reads it again, as the
+ * module's pages do.
+ *
+ * Two hundred arrive over five minutes. A sign-in checks the password twice on purpose
+ * (`src/lib/auth/passwords.ts`), close to half a second of a processor, so two hundred in one
+ * minute take a processor and a half for themselves: `--arrive 60` shows that rush.
  *
  * The turns count from when everybody is there. Everything runs on one machine: the server,
  * its database and these people. So a slow figure here is an upper bound for a server
@@ -113,7 +118,7 @@ async function main() {
             workspaces: { type: 'string', default: '50' },
             people: { type: 'string', default: '200' },
             minutes: { type: 'string', default: '5' },
-            arrive: { type: 'string', default: '60' },
+            arrive: { type: 'string', default: '300' },
             think: { type: 'string', default: '10' },
             enforce: { type: 'boolean', default: false },
             out: { type: 'string', default: 'pm-perf-report' },

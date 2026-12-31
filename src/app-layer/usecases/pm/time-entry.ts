@@ -50,7 +50,7 @@ import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { AppError, badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { todayClock } from '@/lib/pm/clock';
-import { runInPmContext } from '@/lib/pm/db-context';
+import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { computeKeysetPage, decodeCursor, InvalidCursorError } from '@/lib/pm/pagination';
 import {
     TIME_LIMITS,
@@ -578,7 +578,7 @@ export async function getWorkItemTime(ctx: RequestContext, workItemId: string, i
         if (err instanceof InvalidCursorError) throw badRequest('That page cursor is not valid.', { reason: 'INVALID_CURSOR' });
         throw err;
     }
-    return runInPmContext(ctx, async (db) => {
+    return runInPmReadContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         const item = await loadVisibleItem(db, ctx, v, workItemId);
         // One transaction client: the two reads run one after the other.
@@ -594,5 +594,6 @@ export async function getWorkItemTime(ctx: RequestContext, workItemId: string, i
             billableByDefault: item.project.timeBillableByDefault,
             viewer: { track: mayRecordTime(ctx) && !item.project.archivedAt, viewAll },
         };
-    });
+        // The panel asks again as soon as an entry was made, so never a replica that may be behind.
+    }, { primary: true });
 }
