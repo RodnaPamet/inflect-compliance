@@ -46328,7 +46328,7 @@
           "currency": "The currency you usually agree with them. Each document names its own.",
           "address": {
             "CUSTOMER": "Printed on every invoice. An invoice cannot be issued to a customer without an address.",
-            "SUPPLIER": "The SAF-T file for the revenue agency (НАП) asks for it. You can also add it later."
+            "SUPPLIER": "The SAF-T file for the NRA asks for it. You can also add it later."
           }
         },
         "problem": {
@@ -46418,7 +46418,7 @@
           "done": "The address is saved.",
           "missing": {
             "CUSTOMER": "There is no address yet. An invoice cannot be issued to this customer until there is one.",
-            "SUPPLIER": "There is no address yet. Bills can be recorded without one; the SAF-T file for the revenue agency (НАП) asks for it."
+            "SUPPLIER": "There is no address yet. Bills can be recorded without one; the SAF-T file for the NRA asks for it."
           },
           "unread": "The address could not be read. Reload the page and try again.",
           "again": "The address on record can no longer be used. Write it again."
