@@ -780,6 +780,7 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'KnowledgeTextRepository.pages': 'Not a list read: the pages an index run names, by primary key (6.5b1).',
     'KnowledgeTextRepository.itemComments': 'Not a list read: the comments an index run names, by primary key, each with its item (6.5b1).',
     'KnowledgeTextRepository.pageComments': 'Not a list read: the comments an index run names, by primary key, each with its page (6.5b1).',
+    'KnowledgeTextRepository.daysOf': 'Not a list read: the dates of the records a drafted answer names, by primary key (H7).',
     'KnowledgeTextRepository.commentRecords': 'Not a list read: which record each named comment is on, by primary key (6.5b1).',
     'CalendarSyncRepository.connectedOfAssignees':
         "Not a list read: the items one change named, by primary key (at most 500), joined to their assignees' calendar connections (A18a).",
@@ -844,6 +845,8 @@ export const PM_PLAN_CHECK_EXEMPT: Readonly<Record<string, string>> = {
     'TimeEntryRepository.anyInProject': "Not a list read: an existence probe, one row, on `TimeEntry_tenantId_projectId_workDate_idx` (the purge's choice of a tombstone, A20f).",
     'WorkItemRepository.findDeletedForRestore': 'Not a list read: one item by primary key, before a restore (A2b).',
     'WorkItemRepository.findByNumber': 'Not a list read: one item by the unique (tenantId, projectId, number), a key lookup (A2b).',
+    'WorkItemRepository.numbersHeld':
+        'Not a list read: whether the few keys a text names exist, by the unique (tenantId, projectId, number) of items and of their former keys (H7).',
     'WorkItemRepository.lockForKeyShare': 'Not a list read: rows by primary key, read FOR KEY SHARE before something is written under them (A2b): one, or at most those an import chunk of 100 rows names.',
     'WorkItemRepository.projectIdHeld': 'Not a list read: one row by primary key, read FOR SHARE while a proposal about it is written (8.4c).',
     'WorkItemRepository.sortKeysOf': 'Not a list read: the given ids by primary key, at most the ids a placement names (A2b).',

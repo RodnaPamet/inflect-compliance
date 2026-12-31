@@ -31,6 +31,7 @@ export const PM_ASSISTANT: ModuleAssistant = {
     permission: 'pm.view',
     writes: ['pm_work_items.create', 'pm_work_items.edit', 'pm_work_items.assign', 'pm_work_items.comment'],
     field: 'project management',
+    namesNotRead: true,
     subject: 'projects, work items, cycles and milestones, with their comments, written pages and progress',
     guidance: (me, besideCompliance, holds, offers = () => false) => [
         `PROJECT MANAGEMENT. This workspace ${besideCompliance ? 'also ' : ''}plans its work here, in projects and work items.`,
