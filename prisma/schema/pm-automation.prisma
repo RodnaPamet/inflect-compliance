@@ -345,7 +345,8 @@ model TenantAutomationSettings {
 }
 
 /// Executions counted per hour: the workspace's (`workspace`) and each rule's
-/// (`rule:<id>`). Kept two days.
+/// (`rule:<id>`), and the same two again, after `agents:`, for those that hand a
+/// work item to an agent (H7). Kept two days.
 model TenantAutomationUsage {
   tenantId       String
   scope          String

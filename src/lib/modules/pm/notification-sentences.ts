@@ -163,6 +163,9 @@ export const PM_BELLS = sentences({
     PM_AUTOMATION_RULE_HELD_SEAT: { type: 'PM_AUTOMATION_RULE_HELD', title: 'Automation rule on hold', body: 'The rule "{rule}" is on hold: somebody it names has no seat in Islestone. Turn it on again once they have one, or name somebody else.' },
     PM_AUTOMATION_LIMIT_RULE: { type: 'PM_AUTOMATION_LIMIT_REACHED', title: 'Automation limit reached', body: 'The rule "{rule}" reached its limit for this hour. Until the next hour it does nothing.' },
     PM_AUTOMATION_LIMIT_WORKSPACE: { type: 'PM_AUTOMATION_LIMIT_REACHED', title: 'Automation limit reached', body: 'Automation rules reached the workspace limit for this hour. Until the next hour they do nothing.' },
+    // The smaller limit on items handed to agents (H7): one type and one switch with the two above.
+    PM_AUTOMATION_AGENT_LIMIT_RULE: { type: 'PM_AUTOMATION_LIMIT_REACHED', title: 'Automation limit reached', body: 'The rule "{rule}" has handed {limit} work items to an agent within an hour, which is the most a rule may. Until the next hour it hands over no more.' },
+    PM_AUTOMATION_AGENT_LIMIT_WORKSPACE: { type: 'PM_AUTOMATION_LIMIT_REACHED', title: 'Automation limit reached', body: 'Automation rules have handed {limit} work items to agents within an hour, which is the most they may together. Until the next hour they hand over no more.' },
     // Whose rules they were is not said: a person who left has no name here. The words for more than three rules come first: the others would read them too.
     PM_AUTOMATION_AUTHOR_LEFT_MORE: { type: 'PM_AUTOMATION_AUTHOR_LEFT', title: 'Automation rules to review', body: 'The person who made the rules {rules} and {count} more left this workspace. The rules keep running.' },
     PM_AUTOMATION_AUTHOR_LEFT: { type: 'PM_AUTOMATION_AUTHOR_LEFT', title: 'Automation rules to review', body: 'The person who made the rules {rules} left this workspace. The rules keep running.' },

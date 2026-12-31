@@ -90,10 +90,11 @@ async function whatToRun(db: PrismaTx, starter: RequestContext, session: Delegat
 }
 
 /**
- * What became of a start: at work; waiting for a place; the session ended with
- * why; unknown, after an error, so the job asks again; or no longer asked for.
+ * What became of a start: at work; waiting (`FULL` where no other run could
+ * start either); the session ended with why; unknown, after an error, so the
+ * job asks again; or no longer asked for.
  */
-export type RunStartOutcome = 'STARTED' | 'BUSY' | 'ENDED' | 'UNKNOWN' | 'GONE';
+export type RunStartOutcome = 'STARTED' | 'FULL' | 'BUSY' | 'ENDED' | 'UNKNOWN' | 'GONE';
 
 async function start(ctx: RequestContext, { sessionId, requestId }: AskedRun): Promise<RunStartOutcome> {
     const session = await runInPmContext(ctx, (db) => DelegateRepository.takeRun(db, ctx, sessionId, requestId));
@@ -122,7 +123,7 @@ async function start(ctx: RequestContext, { sessionId, requestId }: AskedRun): P
     }
     if (answer.refusal === 'BUSY') {
         await runInPmContext(ctx, (db) => DelegateRepository.runBusy(db, ctx, session, requestId));
-        return 'BUSY';
+        return answer.noPlace ? 'FULL' : 'BUSY';
     }
     return endWith({ status: 'ERROR', endReason: 'NOT_STARTED', startRefusal: answer.refusal });
 }
@@ -211,7 +212,7 @@ export async function tendDelegateRuns(ctx: RequestContext, sessions: readonly D
         }
         if (full) continue;
         const outcome = await startDelegateRun(ctx, { sessionId: session.id, requestId });
-        full = outcome === 'BUSY';
+        full = outcome === 'FULL';
         if (outcome === 'ENDED') ended += 1;
     }
     return ended;

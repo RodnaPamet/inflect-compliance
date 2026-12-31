@@ -392,11 +392,12 @@ async function bootstrap(): Promise<void> {
                 },
             );
             // Outside the span: waiting for a turn is no error.
-            if (outcome.putBackMs !== undefined) await putJobBack(job, token, outcome.putBackMs);
+            if (outcome.putBackMs !== undefined) await putJobBack(job, token, outcome.putBackMs, outcome.putBackWith);
             return outcome;
         },
         {
             connection,
+            // Agent runs hold at most three of them (`agent-run-places.ts`).
             concurrency: 5,
             limiter: {
                 max: 50,
