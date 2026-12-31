@@ -762,10 +762,11 @@ describe('a price is read by whoever buys, sells, approves or reads the books', 
 });
 
 test('the stock reads and what is given to CRM say no price and no cost', async () => {
-    // The stock reads themselves say no price.
+    // The stock reads themselves say no price: no field is named for one. The names are asked and not the text, in which
+    // the random letters of an id spell "cost" now and then.
     for (const route of READS.filter((x) => x.template.startsWith('erp/inventory/') && !x.template.includes('['))) {
         const { status, text } = await call(route, T1, who.warehouseOnly, {});
-        expect({ name: route.name, status, price: /price|cost|minor|amount/i.test(text) }).toEqual({ name: route.name, status, price: false });
+        expect({ name: route.name, status, money: moneyIn(JSON.parse(text)) }).toEqual({ name: route.name, status, money: [] });
     }
     const provider = codeOf(fs.readFileSync(path.join(process.cwd(), 'src/app-layer/usecases/erp/stock-provider-read.ts'), 'utf8'));
     expect(provider.length).toBeGreaterThan(500);
