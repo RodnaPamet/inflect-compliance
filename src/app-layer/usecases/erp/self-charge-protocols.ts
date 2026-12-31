@@ -15,6 +15,7 @@
  *
  * @module usecases/erp/self-charge-protocols
  */
+import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
@@ -22,10 +23,9 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dateAsDay, dayAsDate, isCalendarDay, periodBounds, periodOfDay } from '@/lib/erp/books';
-import type { BillLine } from '@/lib/erp/bills';
 import type { DocumentLocale } from '@/lib/erp/documents/format';
 import { renderProtocolPdf } from '@/lib/erp/documents/protocol-pdf';
-import { inEuroMinor, vatOf } from '@/lib/erp/pricing';
+import { inEuroMinor, storedBillLines, vatOf } from '@/lib/erp/pricing';
 import {
     ERP_PROTOCOL_GROUNDS, ERP_PROTOCOL_VOID_CODES, PROTOCOL_RATE_BP, protocolDayAllowed, protocolGroundsFor,
     type ErpProtocolContent, type ErpProtocolGround, type ErpProtocolVoidCode,
@@ -53,11 +53,18 @@ const protocolSelect = {
 } satisfies Prisma.ErpSelfChargeProtocolSelect;
 type ProtocolRow = Prisma.ErpSelfChargeProtocolGetPayload<{ select: typeof protocolSelect }>;
 
+/** What an issued protocol keeps of its parties and its bill, read back as it was frozen. */
+const storedSupplier = z.object({ legalName: z.string(), countryCode: z.string(), vatNumber: z.string().nullable() }).strict();
+const storedBook = z.object({ entityLabel: z.string(), taxpayerId: z.string(), vatNumber: z.string().nullable() }).strict();
+const storedBill = z.object({
+    number: z.string(), day: z.string(), currency: z.string(), netMinor: z.number().int(), eurRate: z.string().nullable(), eurRateDay: z.string().nullable(),
+}).strict();
+
 function contentOf(p: ProtocolRow): ErpProtocolContent {
     return {
         documentNumber: p.documentNumber, taxPointDay: dateAsDay(p.taxPointDay), protocolDay: dateAsDay(p.protocolDay),
-        groundCode: p.groundCode as ErpProtocolGround, chargedRateBp: p.chargedRateBp, supplier: p.supplierJson as unknown as ErpProtocolContent['supplier'],
-        book: p.bookJson as unknown as ErpProtocolContent['book'], bill: p.billJson as unknown as ErpProtocolContent['bill'],
+        groundCode: p.groundCode as ErpProtocolGround, chargedRateBp: p.chargedRateBp, supplier: storedSupplier.parse(p.supplierJson),
+        book: storedBook.parse(p.bookJson), bill: storedBill.parse(p.billJson),
         supplyLabel: p.supplyLabel, baseMinor: p.baseMinor, vatMinor: p.vatMinor, currency: p.currency,
     };
 }
@@ -141,7 +148,7 @@ async function readParties(db: PrismaTx, ctx: RequestContext, billId: string, gr
     }
     return {
         bookId: bill.bookId,
-        lineNets: (bill.linesJson as unknown as BillLine[]).map((l) => l.netMinor),
+        lineNets: storedBillLines(bill.linesJson).map((l) => l.netMinor),
         supplier: { legalName: supplier.legalName, countryCode: supplier.countryCode, vatNumber },
         bill: {
             number: bill.billNumber, day: dateAsDay(bill.documentDay), currency: bill.currency, netMinor: bill.netMinor,

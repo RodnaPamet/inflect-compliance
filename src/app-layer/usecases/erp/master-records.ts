@@ -213,7 +213,7 @@ export async function insertErpCustomerInTx(
 
 /** The numbers a new party is registered under, written with it or not at all. */
 async function insertRegistrations(db: PrismaTx, ctx: RequestContext, party: ErpPartyRef, inputs: readonly ErpTaxRegistrationInput[] | undefined) {
-    for (const f of (inputs ?? []).slice(0, 5).map(erpRegistrationFields)) await insertErpRegistrationInTx(db, ctx, party, f); // guardrail-allow: n+1 — at most five
+    for (const f of (inputs ?? []).slice(0, 5).map(erpRegistrationFields)) await insertErpRegistrationInTx(db, ctx, party, f); // at most five
 }
 
 export async function createErpCustomer(ctx: RequestContext, input: ErpPartyInput & { registrations?: ErpTaxRegistrationInput[] }): Promise<ErpCustomerView> {

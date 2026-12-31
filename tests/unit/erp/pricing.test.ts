@@ -1,7 +1,7 @@
 /** What a line comes to, which ground fits which buyer, and a foreign bill in euro: the pure rules behind an invoice and a protocol. */
 import {
     ERP_VAT_GROUNDS, euroPerUnit, eurRateMicro, groundBuyerProblem, inEuroMinor, isDetailed, issueDaysAllowed, lineDetailProblem, lineNetMinor, priceSale, quantityMicro,
-    unitPriceMicro, type SaleLine,
+    storedBillLines, unitPriceMicro, type SaleLine,
 } from '@/lib/erp/pricing';
 import { convertMinor } from '@/lib/erp/ledger';
 import { ERP_GROUND_TEXT } from '@/lib/erp/ground-text';
@@ -98,5 +98,16 @@ describe('a foreign amount in euro', () => {
         }
         expect(euroPerUnit('2')).toBe('0.5');
         expect(euroPerUnit('1')).toBe('1');
+    });
+});
+
+describe("a bill's stored lines", () => {
+    it('are read with their figures, and are none before the bill has any', () => {
+        expect(storedBillLines([{ vatRateBp: 2000, netMinor: 15000, label: 'Наем' }])).toEqual([{ vatRateBp: 2000, netMinor: 15000 }]);
+        expect([storedBillLines(null), storedBillLines(undefined), storedBillLines([])]).toEqual([[], [], []]);
+    });
+
+    it.each([[{}], [[null]], [[{ vatRateBp: 2000 }]], [[{ vatRateBp: 2000, netMinor: '15000' }]], [[{ vatRateBp: 2000, netMinor: 1.5 }]]])('refuse %j, never read as nothing', (stored) => {
+        expect(() => storedBillLines(stored)).toThrow('bill');
     });
 });

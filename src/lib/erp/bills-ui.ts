@@ -9,7 +9,7 @@ import type { ErpSupplierBillDetail } from '@/app-layer/usecases/erp/supplier-bi
 import type { ErpBillFlag } from './bills';
 import { minorAsText, parseAmountMinor } from './ledger';
 import type { Wire } from './ledger-ui';
-import { eurRateMicro, inEuroMinor, priceSale, vatOf, type PricedSale } from './pricing';
+import { eurRateMicro, inEuroMinor, priceSale, storedBillLines, vatOf, type PricedSale } from './pricing';
 import { ERP_PROTOCOL_VOID_CODES, PROTOCOL_RATE_BP } from './protocols';
 
 export type BillWire = Wire<ErpSupplierBillDetail>;
@@ -274,7 +274,7 @@ export function readNothing(reading: BillWire['reading']): boolean {
 export function protocolFigures(bill: Pick<BillWire, 'currency' | 'linesJson' | 'eurRate'>): { baseMinor: number; vatMinor: number } | null {
     let baseMinor = 0;
     let vatMinor = 0;
-    for (const line of (bill.linesJson ?? []) as unknown as Array<{ netMinor: number }>) {
+    for (const line of storedBillLines(bill.linesJson)) {
         const base = inEuro(line.netMinor, bill.currency ?? '', bill.eurRate ?? '');
         if (base === null) return null;
         baseMinor += base;

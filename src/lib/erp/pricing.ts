@@ -193,3 +193,20 @@ export function euroPerUnit(eurRate: string): string {
     const text = nano.toString().padStart(10, '0');
     return `${text.slice(0, -9)}.${text.slice(-9)}`.replace(/\.?0+$/, '');
 }
+
+export interface StoredBillLine {
+    readonly vatRateBp: number;
+    readonly netMinor: number;
+}
+
+/** A bill's stored lines: none while it has none, and a line without whole figures is refused. */
+export function storedBillLines(stored: unknown): StoredBillLine[] {
+    if (stored === null || stored === undefined) return [];
+    if (!Array.isArray(stored)) throw new Error('The stored lines of a bill are not a list.');
+    return stored.map((line: Partial<StoredBillLine> | null) => {
+        const vatRateBp = line?.vatRateBp;
+        const netMinor = line?.netMinor;
+        if (!Number.isSafeInteger(vatRateBp) || !Number.isSafeInteger(netMinor)) throw new Error('A stored line of a bill has no whole figures.');
+        return { vatRateBp: Number(vatRateBp), netMinor: Number(netMinor) };
+    });
+}

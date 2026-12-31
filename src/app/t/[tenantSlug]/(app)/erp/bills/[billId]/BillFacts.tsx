@@ -6,6 +6,7 @@ import { useLocale } from 'next-intl';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { inEuro, needsRate, type BillWire } from '@/lib/erp/bills-ui';
+import { storedBillLines } from '@/lib/erp/pricing';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Facts, SheetSection } from '../../_shared/RecordSheet';
 import { useErpT, useMemberName } from '../../_shared/use-erp-ui';
@@ -28,7 +29,7 @@ export function BillFacts({ bill, canPost }: { bill: BillWire; canPost: boolean 
     }
     const currency = bill.currency ?? 'EUR';
     const money = (minor: number | null) => (minor === null ? '—' : salesMoneyText(minor, currency, locale));
-    const lines = (bill.linesJson ?? []) as unknown as Array<{ vatRateBp: number; netMinor: number }>;
+    const lines = storedBillLines(bill.linesJson);
     const euro = bill.grossMinor === null || currency === 'EUR' ? null : inEuro(bill.grossMinor, currency, bill.eurRate ?? '');
     const rows: Array<readonly [string, React.ReactNode]> = [
         [t('erp.bills.field.billNumber'), bill.billNumber],
