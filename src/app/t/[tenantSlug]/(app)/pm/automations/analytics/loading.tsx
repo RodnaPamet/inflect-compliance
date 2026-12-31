@@ -1,6 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 
-import { SkeletonDataTable } from '@/components/ui/skeleton';
+import { SkeletonDataTable } from '@/components/pm/skeletons';
 
 /** The loading skeleton of the automations' analytics (Islestone module A35e). */
 export default async function PmAutomationAnalyticsLoading() {

@@ -10,11 +10,11 @@
  * buttons: every control is a button or a link the keyboard reaches.
  */
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
 import { subpageFits } from '@/app-layer/domain/pm/page-tree';
+import Link from '@/components/pm/links';
 import { Button } from '@/components/ui/button';
 import type { PageAffordances, PageChildren, PageData, PageNode, PageTreeKey } from '@/lib/pm/pages/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
