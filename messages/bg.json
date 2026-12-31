@@ -34,7 +34,8 @@
     },
     "support": {
       "stuck": "Имате нужда от помощ? Пишете на",
-      "errorSubject": "Грешка {id}"
+      "errorSubject": "Грешка {id}",
+      "status": "Състояние на услугата"
     },
     "filterGroups": {
       "attributes": "Атрибути",
@@ -648,6 +649,7 @@
     "brandHomeAuditNamed": "{initials}: Infleqt Audit — към таблото",
     "help": "Помощ",
     "contactSupport": "Връзка с поддръжката",
+    "serviceStatus": "Състояние на услугата",
     "accountMenu": "Меню на акаунта",
     "noBreadcrumbs": "Няма навигационна пътека",
     "openOrgNavigationMenu": "Отвори навигационното меню на организацията",
