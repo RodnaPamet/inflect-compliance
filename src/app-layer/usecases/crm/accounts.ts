@@ -24,6 +24,7 @@ import { assertCrm, assertMayEditRecord, assertMayPlaceRecord, maySwitchRecordVi
 import { appendTimeline, crmName, isUniqueViolation, pageSize, staleVersion } from './records';
 import { syncCrmAccountTaskReaders } from './tasks';
 import { moduleTasksChanged } from '@/app-layer/usecases/task-module';
+import { escapeLike } from '@/lib/db/like-text';
 
 /** At most this many identifiers on one account. */
 export const CRM_IDENTIFIERS_MAX = 10;
@@ -100,7 +101,7 @@ export async function listCrmAccounts(
                 tenantId: ctx.tenantId,
                 ...visibleRecordWhere(ctx),
                 ...(input.status ? { status: input.status } : {}),
-                ...(key ? { nameKey: { contains: key } } : {}),
+                ...(key ? { nameKey: { contains: escapeLike(key) } } : {}),
                 // Beside the visibility above, never instead of it: an id the caller may not see is simply not in the answer.
                 ...(input.ids ? { id: { in: [...input.ids] } } : {}),
             },

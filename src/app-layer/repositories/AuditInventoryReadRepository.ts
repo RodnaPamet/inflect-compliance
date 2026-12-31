@@ -21,7 +21,8 @@ import { DATASET_KIND_SPECS, columnTypeOf, valueSql, type DatasetColumn } from '
 import { DATASETS_PER_AUDIT } from '@/lib/audit-datasets/limits';
 import { UNIT_KEY } from '@/lib/audit-datasets/summaries';
 import { COUNT_LINES_MAX, type DrawRound, type LeftOut } from '@/lib/audit-inventory/draw';
-import { likeText, type RegisterLook, type RegisterOrder, type RegisterSearch, type StoredItem } from '@/lib/audit-inventory/register';
+import { containsPattern } from '@/lib/db/like-text';
+import { type RegisterLook, type RegisterOrder, type RegisterSearch, type StoredItem } from '@/lib/audit-inventory/register';
 import type { RequestContext } from '../types';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
@@ -343,7 +344,7 @@ export class AuditInventoryReadRepository {
         // Each reads as far as the page reaches, so that the page is right whatever the others find.
         const found = (what: Prisma.Sql) => sql`(SELECT ${ITEM}, i."value" AS "worth" FROM "AuditDatasetItem" i WHERE ${asked} AND ${what} ORDER BY ${order} LIMIT ${skip + take})`;
         const codes = search.codes.map(({ from, below }) => found(sql`i."itemCode" COLLATE "C" >= ${from} AND i."itemCode" COLLATE "C" < ${below}`));
-        const names = search.name === null ? [] : [found(sql`i."itemName" ILIKE ${likeText(search.name)}`)];
+        const names = search.name === null ? [] : [found(sql`i."itemName" ILIKE ${containsPattern(search.name)}`)];
         // An item two of them found is one: `UNION` keeps it once.
         return db.$queryRaw<StoredItem[]>`
             SELECT * FROM (${join([...codes, ...names], ' UNION ')}) f

@@ -27,6 +27,7 @@ import { BASE_RATIO, reduceRatio, type UnitRatio } from '@/lib/erp/quantity';
 import { assertErpInventory, erpPageSize, erpStaleVersion, isErpRecordId } from './policy';
 import { runStockTx } from './stock-journal';
 import { lockErpStockMaster } from './warehouses';
+import { escapeLike } from '@/lib/db/like-text';
 
 const unitSelect = { id: true, unitCode: true, unitLabel: true, quantityDecimals: true } satisfies Prisma.ErpUnitSelect;
 
@@ -80,7 +81,7 @@ export async function listErpStockItems(
                 itemKind: 'GOODS',
                 ...(query.ids ? { id: { in: query.ids.filter(isErpRecordId) } } : {}),
                 ...(query.status ? { status: query.status } : {}),
-                ...(key ? { OR: [{ itemLabelKey: { contains: key } }, { sku: { contains: query.q?.trim() ?? '', mode: 'insensitive' } }] } : {}),
+                ...(key ? { OR: [{ itemLabelKey: { contains: escapeLike(key) } }, { sku: { contains: escapeLike(query.q?.trim() ?? ''), mode: 'insensitive' } }] } : {}),
             },
             orderBy: [{ sku: 'asc' }, { id: 'asc' }],
             ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),

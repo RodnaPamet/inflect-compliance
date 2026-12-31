@@ -14,7 +14,7 @@ import { projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/p
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { buildKeysetWhere, keysetOrderBy, type CursorPayload, type KeysetOrder } from '@/lib/pm/pagination';
-import { escapeLike } from '@/lib/pm/search/query';
+import { escapeLike } from '@/lib/db/like-text';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
 

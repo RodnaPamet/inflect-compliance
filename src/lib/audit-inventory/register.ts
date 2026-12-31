@@ -86,9 +86,6 @@ export function lookAlikeSearch(typed: string | undefined): RegisterSearch | nul
     return others.length === 0 ? null : { codes: [...new Set(others)].map((from) => ({ from, below: from + LAST })), name: null };
 }
 
-/** `LIKE` without its two signs. */
-export const likeText = (text: string) => `%${text.replace(/[\\%_]/g, (sign) => `\\${sign}`)}%`;
-
 /** One item, as it is stored. Amounts are decimal text. */
 export interface StoredItem {
     itemCode: string;
