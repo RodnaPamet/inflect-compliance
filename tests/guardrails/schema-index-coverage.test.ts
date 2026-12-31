@@ -1503,7 +1503,7 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     DelegateEntry:
         "repositories/pm/DelegateRepository.ts reads each session's last entries in order (equality on tenantId and sessionId, a range on seq), and the proposals those entries name (6.3e), served by the unique [tenantId, sessionId, seq] (6.3a).",
     PmProposalResult:
-        "repositories/pm/PmProposalResultRepository.ts reads the agent that wrote each comment of one page by itself (equality on tenantId, commentId in a page, take the page), served by [commentId, workItemId, tenantId] (6.3e).",
+        "repositories/pm/PmProposalResultRepository.ts reads the agent that wrote each comment of one page by itself (equality on tenantId, commentId in a page, take the page), served by [commentId, workItemId, tenantId] (6.3e), and the one that made an item (equality on tenantId and workItemId, one row), served by [workItemId, tenantId] (H7).",
     PmPlanResult:
         'repositories/pm/PmPlanResultRepository.ts asks which of a few named proposals made their plan (equality on tenantId, proposalId in them, take their count), served by the unique [tenantId, proposalId] (7.1a).',
     ProjectKeyPrefix:

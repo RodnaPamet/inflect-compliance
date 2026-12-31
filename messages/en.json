@@ -9156,6 +9156,9 @@
     "auditLogOlder": "Older entries",
     "auditLogNewest": "Newest entries",
     "auditLogPages": "Audit log pages",
+    "auditLogAgentFor": "{agent} (agent) for {person}, without an approval",
+    "auditLogAnAgentFor": "An agent for {person}, without an approval",
+    "auditLogApprovedProposal": "{person}, carrying out an agent's approved proposal",
     "billingLog": {
       "event": "Event",
       "time": "Time",
@@ -26452,6 +26455,7 @@
       "PM_AUTOMATION_AUTHOR_LEFT_MORE": "The person who made the rules {rules} and {count} more left this workspace. The rules keep running.",
       "PM_AUTOMATION_AUTHOR_LEFT": "The person who made the rules {rules} left this workspace. The rules keep running.",
       "pmSomebody": "Someone",
+      "pmAnAgent": "An agent",
       "pmAWorkItem": "a work item",
       "pmDetail": {
         "commented": "new comment",
@@ -47457,6 +47461,7 @@
           },
           "archivedProject": "Archived project: read-only",
           "subItemOf": "Sub-item of",
+          "madeBy": "Made by: {who}",
           "deleteItem": "Delete work item",
           "sheetTitle": "Work item",
           "openFullPage": "Open full page",
@@ -47585,6 +47590,7 @@
           "needsAssignee": "Nobody is assigned to this item. Assign somebody first: a person always answers for the work.",
           "asked": "Asked {agent}",
           "askedRemoved": "Asked an agent that has been removed since",
+          "askedAnAgent": "Asked an agent",
           "openSession": "Open the agent session",
           "inComment": "In a comment",
           "inDeletedComment": "In a comment that has been deleted",
@@ -47644,6 +47650,7 @@
         },
         "delegateList": {
           "removedAgent": "Removed agent",
+          "anAgent": "An agent",
           "cardPrefix": "Agent {agent}:",
           "status": {
             "PENDING": "Waiting to start",
@@ -47766,7 +47773,8 @@
           "firmWaitEndedToo": "{what}, which ended the wait on {name}",
           "automation": "Automation: {name}",
           "automationRuleGone": "a removed rule",
-          "byAgent": "{agent} for {person} (without an approval)"
+          "byAgent": "{agent} for {person} (without an approval)",
+          "older": "Show older entries"
         },
         "relation": {
           "blocks": "Blocks",
@@ -51234,7 +51242,8 @@
             "heading": "You were mentioned",
             "comment": "{who} mentioned you in a comment on a work item:",
             "description": "{who} mentioned you in the description of a work item:",
-            "somebody": "Someone"
+            "somebody": "Someone",
+            "anAgent": "An agent"
           },
           "commented": {
             "subject": "New comment on {label}",

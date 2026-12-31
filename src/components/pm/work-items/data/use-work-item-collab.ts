@@ -9,10 +9,12 @@
  * undo toast and is sent when its window closes.
  */
 import { useTranslations } from 'next-intl';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import useSWRInfinite from 'swr/infinite';
 
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
+import { apiGet, type ApiClientError } from '@/lib/api-client';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { pmSend } from '@/lib/pm/data/api-client';
 import type { AttachmentData, WorkItemAttachmentsData } from '@/lib/pm/files/attachments';
@@ -74,8 +76,34 @@ export function useWorkItemLinks(id: string) {
     return useTenantSWR<LinkRow[]>(itemPaths(id).links);
 }
 
+/**
+ * An item's Activity, newest first: its first page under a key that every write
+ * and notice reads again, and the older pages somebody asked for after it. Those
+ * start where the first one ends, so they are read again when it moves.
+ */
 export function useWorkItemActivity(id: string) {
-    return useTenantSWR<ActivityPage>(itemPaths(id).activity);
+    const path = itemPaths(id).activity;
+    const apiUrl = useTenantApiUrl();
+    const { data: first, error } = useTenantSWR<ActivityPage>(path);
+    const [open, setOpen] = useState(false);
+    const keyOf = (index: number, before: ActivityPage | null) => {
+        const cursor = (index === 0 ? first : before)?.pageInfo.nextCursor;
+        return open && cursor ? apiUrl(`${path}?cursor=${encodeURIComponent(cursor)}`) : null;
+    };
+    const older = useSWRInfinite<ActivityPage, ApiClientError | Error>(keyOf, (url: string) => apiGet<ActivityPage>(url), {
+        revalidateFirstPage: false,
+        persistSize: true,
+        keepPreviousData: true,
+    });
+    const pages = open ? (older.data ?? []) : [];
+    const shown = new Set(first?.items.map((e) => e.id));
+    return {
+        items: [...(first?.items ?? []), ...pages.flatMap((p) => p.items).filter((e) => !shown.has(e.id))],
+        error: error ?? (open ? older.error : undefined),
+        hasOlder: (pages.at(-1) ?? first)?.pageInfo.hasNextPage ?? false,
+        loadingOlder: open && !older.error && pages.length < older.size,
+        showOlder: () => (open ? void older.setSize(pages.length + 1) : setOpen(true)),
+    };
 }
 
 export function useWorkItemCollab(id: string) {

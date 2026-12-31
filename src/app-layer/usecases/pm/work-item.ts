@@ -93,7 +93,7 @@ import { draftedAnswersOf } from './answer-sources';
 import { auditWords } from './audit-words';
 import { recordAutomationEvent, recordWorkItemEvent } from './automation-events';
 import { ringAssigned, ringDue, ringWaitingOn, ringWatchers } from './bells';
-import { askedAgentsOf, writingAgentsOf } from './comment-agents';
+import { askedAgentsOf, makingAgentOf, writingAgentsOf } from './comment-agents';
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, tokenAllowance, type ItemText, type ItemTextInput } from './item-text';
 import { recordMentionsInTx, writesAsPerson } from './mention';
 import { resolveListCustomFields } from './list-custom-fields';
@@ -536,6 +536,8 @@ export async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: Project
         description: itemTextFromStored(item.description, item.descriptionJson, descriptionMentions),
         descriptionMentions,
         createdByUserId: item.createdByUserId,
+        // An agent made it for that person with nobody approving it (6.3e).
+        byAgent: await makingAgentOf(db, ctx, item.id),
         project: item.project,
         state: item.state,
         type: item.type,

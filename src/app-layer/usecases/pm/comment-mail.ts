@@ -38,10 +38,10 @@ const NOTHING: CommentMail = { text: null, replyTo: new Map() };
 
 /**
  * The comment's text, its mentions named as the item's page names them: also somebody without a seat (8.1d), and
- * somebody deactivated, but for a guest. By their address only an active member, and only where `addresses` allows it.
- * Null once it is deleted.
+ * somebody deactivated, but for a guest. By their address only an active member, and only where `forGuest` is not set:
+ * a guest is told no agent's name either (8.4f). Null once it is deleted.
  */
-async function textOf(db: PrismaTx, ctx: RequestContext, workItemId: string, commentId: string, addresses: boolean): Promise<CommentEmailText | null> {
+async function textOf(db: PrismaTx, ctx: RequestContext, workItemId: string, commentId: string, forGuest: boolean): Promise<CommentEmailText | null> {
     const comment = await CommentRepository.getWithBody(db, ctx, workItemId, commentId);
     const document = comment ? itemTextFromStored(comment.body, comment.bodyJson) : null;
     if (!document) return null;
@@ -49,10 +49,10 @@ async function textOf(db: PrismaTx, ctx: RequestContext, workItemId: string, com
     const contacts = await PmMemberRepository.contactsOf(db, ctx, mentionIdsOf(document));
     const known = (id: string): string | null => {
         const person = contacts.get(id);
-        if (!person || !(person.active || addresses)) return null;
-        return person.name || (addresses && person.active ? person.email : null);
+        if (!person || !(person.active || !forGuest)) return null;
+        return person.name || (!forGuest && person.active ? person.email : null);
     };
-    const agents = await readModuleAgentNames(db, ctx, agentIdsOf(document));
+    const agents = await readModuleAgentNames(db, ctx, forGuest ? [] : agentIdsOf(document));
     const t = await workspaceTranslator(await readWorkspaceLocale(db, ctx.tenantId), 'modules.pm.emails.notice');
     return commentEmailText(document, {
         person: (id) => known(id) ?? t('commented.unknownPerson'),
@@ -95,9 +95,9 @@ async function replyAddressesInTx(db: PrismaTx, ctx: RequestContext, item: { id:
 /** What the emails of one comment carry to `userIds`, those who take it at once; nothing while closed, or once the comment is deleted. */
 export async function commentMailInTx(db: PrismaTx, ctx: RequestContext, item: { id: string; projectId: string }, commentId: string, userIds: readonly string[], now: Date = new Date()): Promise<CommentMail> {
     if (!isPmEmailCommentsOpen() || userIds.length === 0) return NOTHING;
-    // One text for all of them: with a guest among them (8.4g), who is of another company, it holds nobody's address.
+    // One text for all of them: with a guest among them (8.4g), who is of another company, it holds nobody's address and no agent's name.
     const forGuest = (await PmMemberRepository.viewersAmong(db, ctx, userIds)).some((v) => v.role === 'GUEST');
-    const text = await textOf(db, ctx, item.id, commentId, !forGuest);
+    const text = await textOf(db, ctx, item.id, commentId, forGuest);
     if (!text) return NOTHING;
     return { text, replyTo: await replyAddressesInTx(db, ctx, item, userIds, now) };
 }
