@@ -20072,6 +20072,10 @@
         "paymentHeld": "A payment has been waiting for confirmation since {date}. Nothing changes until it is confirmed.",
         "startTrial": "Start trial",
         "trialStarted": "The {offer} trial has started.",
+        "buy": "Buy by card",
+        "managePayment": "Manage payment",
+        "managePaymentFailed": "The payment page did not open. Try again.",
+        "paymentDone": "Thank you. The plan shows here as soon as the payment is confirmed, usually within a minute. Reload the page to see it.",
         "ownerOnly": "Only an organization owner can start a trial.",
         "trialRefusal": {
           "NOT_OFFERED": "This plan is not offered to this organization.",
@@ -20140,6 +20144,20 @@
         "assignFailed": "The seat was not given. Try again.",
         "assignConfirm": "Give seat",
         "cancel": "Cancel"
+      },
+      "buy": {
+        "title": "Buy {offer} by card",
+        "body": "Everyone who uses {modules} needs a seat. People without one lose the module once this plan begins, or when a trial that still covers it runs out.",
+        "seats": "Seats",
+        "fewer": "One seat fewer",
+        "more": "One seat more",
+        "given": "{count, plural, one {# seat is given now.} other {# seats are given now.}}",
+        "tooFew": "That is fewer than you have given. The people who got their seats last lose the module.",
+        "free": "Your free days stay yours: the first charge comes after {date}.",
+        "paymentNote": "You see the price with VAT on the payment page, and nothing is charged before you confirm it there. The plan renews every month until you cancel it.",
+        "confirm": "Go to payment",
+        "cancel": "Cancel",
+        "failed": "The payment page did not open. Try again."
       },
       "trial": {
         "title": "Start a {offer} trial",
@@ -24516,6 +24534,7 @@
       "tenant_module_role": "Member module role",
       "organization_module_subscription": "Organization module subscription",
       "module_billing_event": "Module billing event",
+      "organization_billing_account": "Organization payment account",
       "organization_module_seat": "Organization module seat",
       "crm_account": "CRM account",
       "crm_person": "CRM contact",
