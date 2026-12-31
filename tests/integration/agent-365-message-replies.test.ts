@@ -195,10 +195,17 @@ async function receivedMessage(t: string, opts: { serviceUrl?: string } = {}): P
     });
     return m.id;
 }
+/**
+ * Waits until a reply queued just now is due. The database rounds
+ * `nextAttemptAt` UP to the millisecond and `new Date()` is cut DOWN to it, so
+ * a sweep that starts within the same millisecond does not see the reply yet.
+ */
+const untilDue = () => new Promise<void>((resolve) => setTimeout(resolve, 5));
 async function refusedMessage(t: string, outcome = 'REFUSED_NOT_A_MEMBER', opts: { serviceUrl?: string } = {}): Promise<string> {
     const id = await receivedMessage(t, opts);
     const userId = outcome === 'REFUSED_NOT_A_MEMBER' ? null : seeded[t].ownerUserId;
     await prisma.agent365Message.update({ where: { id }, data: { outcome, userId } });
+    await untilDue();
     return id;
 }
 async function startedRun(t: string): Promise<{ messageId: string; runId: string }> {
@@ -224,6 +231,7 @@ async function settle(t: string, runId: string, status: 'COMPLETED' | 'FAILED', 
         });
     }
     await prisma.workflowRun.update({ where: { id: runId }, data: { status } });
+    await untilDue();
 }
 const replyOf = (messageId: string) => prisma.agent365MessageReply.findFirst({ where: { messageId } });
 
