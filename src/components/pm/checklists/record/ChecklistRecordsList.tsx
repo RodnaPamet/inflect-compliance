@@ -11,6 +11,7 @@ import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
 import { useMemo, useState, type ReactNode } from 'react';
 
+import { TableTitleCell } from '@/components/pm/links';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { Button } from '@/components/ui/button';
 import { Plus } from 'lucide-react';
@@ -19,7 +20,6 @@ import { EntityListPage } from '@/components/layout/EntityListPage';
 import { useToast } from '@/components/ui/hooks';
 import { useIsGuest } from '@/components/guest/guest-view';
 import { createColumns } from '@/components/ui/table';
-import { TableTitleCell } from '@/components/ui/table-title-cell';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { apiGet } from '@/lib/api-client';
 import { RECORD_STATUSES, recordPage, type ChecklistRecordListData, type ChecklistRecordStatus, type ChecklistRecordSummary } from '@/lib/pm/checklists/record-types';

@@ -92,6 +92,8 @@ export interface TableTitleCellProps {
      * (whole-row `onRowClick` handles navigation).
      */
     href?: string;
+    /** As Next's `<Link>`: `false` fetches the page only once the link is followed. */
+    prefetch?: false;
     /** Forwarded to the underlying Link / span (E2E selector). */
     id?: string;
     /** Forwarded as `data-testid` to the underlying Link / span. */
@@ -132,6 +134,7 @@ const TITLE_CELL_ROW_HOVER =
 export function TableTitleCell({
     children,
     href,
+    prefetch,
     id,
     testId,
     tintOn = 'row',
@@ -142,6 +145,7 @@ export function TableTitleCell({
         return (
             <Link
                 href={href}
+                prefetch={prefetch}
                 id={id}
                 data-testid={testId}
                 className={cn(
@@ -159,11 +163,10 @@ export function TableTitleCell({
                 // affordance (the title text styled as a link)
                 // didn't act like a link.
                 //
-                // We also no longer `stopPropagation`. The row's
-                // `onClick` fires alongside the link's navigation
-                // — selection toggles in the background as the
-                // page navigates away. Acceptable side effect;
-                // preserves the standard link UX.
+                // We also no longer `stopPropagation`. The row's own
+                // `onClick` leaves a click on a link alone
+                // (`isClickOnLink` in `table/table-utils.ts`): it
+                // neither selects the row nor opens it again.
                 //
                 // For users who want pure click-to-select on the
                 // row, click anywhere OTHER than the title link
