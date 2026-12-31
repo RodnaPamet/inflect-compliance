@@ -4,7 +4,7 @@ import { useCallback, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useSignOut } from '@/lib/hooks/use-sign-out';
-import { supportMailto, useSupportEmail } from '@/components/layout/support-email';
+import { supportMailto, useSupport } from '@/components/layout/support-email';
 import { SidebarContent } from '@/components/layout/SidebarNav';
 import { MobileNavDrawer } from '@/components/layout/MobileNavDrawer';
 import { AppShellFrame } from '@/components/layout/AppShellFrame';
@@ -135,7 +135,7 @@ export function AppShell({
 }: AppShellProps) {
     const t = useTranslations('common');
     const signOut = useSignOut();
-    const support = useSupportEmail();
+    const support = useSupport();
     const handleLogout = useCallback(async () => {
         await signOut();
     }, [signOut]);
@@ -187,7 +187,8 @@ export function AppShell({
                     actions={topBarActions}
                     brand={brand}
                     helpHref={helpHref}
-                    supportHref={support && supportMailto(support)}
+                    supportHref={support.email && supportMailto(support.email)}
+                    statusHref={support.statusPage}
                     // T08 (#3003) — sign-out is handed down, not imported.
                     // `UserMenu` no longer pulls `signOut` from
                     // `next-auth/react`, so a vendoring product does not
