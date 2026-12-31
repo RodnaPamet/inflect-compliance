@@ -40,7 +40,7 @@ The {{ui:admin.nav.modules}} button on the {{ui:admin.title}} page is shown to O
 
 If the change fails, **{{ui:admin.modules.saveFailedHeading}}** appears with the reason the server gave, and the module stays as it was.
 
-**Take a module's records away.** Under **{{ui:admin.modules.records.title}}**, click the kind of record you want. A module with many kinds, such as {{ui:modules.names.PM}} or {{ui:modules.names.ERP}}, has a list instead: choose a kind, or **{{ui:admin.modules.records.everything}}**, and click **{{ui:admin.modules.records.download}}**.
+**Take a module's records away.** Under **{{ui:admin.modules.records.title}}**, click the kind of record you want. A module with many kinds, such as {{ui:modules.names.PM}} or {{ui:modules.names.ERP}}, has a list instead: choose a kind, or **{{ui:admin.modules.records.everything}}**, and click **{{ui:admin.modules.records.download}}**. Many records take a while. Keep the page open until it says that the file is saved.
 
 **Take payroll, bank, treasury and medical records away.** No role shows these records of {{ui:modules.names.ERP}}, an Owner's included. The kinds you cannot take away yet are named under **{{ui:admin.modules.records.withheldTitle}}**, each with the access it needs. Click **{{ui:admin.modules.records.withheldChange}}**, tick what you need and click **{{ui:admin.members.save}}**. This works until the exit window closes, also when {{ui:modules.names.ERP}} itself is closed. Each change is recorded in the audit log. Click the same button afterwards to take the access back.
 
