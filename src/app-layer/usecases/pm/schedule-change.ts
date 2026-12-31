@@ -259,7 +259,7 @@ export async function assertScheduleChangeStillStands(ctx: RequestContext, chang
 /** Write the new dates as the approver, all or none. Answers the project's id. */
 export async function applyScheduleChange(ctx: RequestContext, change: ScheduleChange, proposalId: string): Promise<string> {
     await assertCanEditWorkItems(ctx);
-    const as = carryingOut(ctx, proposalId);
+    const as = carryingOut(ctx, { proposalId });
     const changes = datesIn(change);
     const projectId = change.project.id;
     // The workspace's graph turn before the transaction, then the locks, as a reschedule takes them.
