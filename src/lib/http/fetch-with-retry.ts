@@ -30,80 +30,95 @@ export class NonRetryableHttpError extends Error {
   }
 }
 
+
+export interface FetchWithRetryOptions {
+  timeout?: number;
+  maxRetries?: number;
+  retryDelay?: number;
+}
+
+/** What one attempt came to: an answer to hand over, or a reason to try again. */
+type Outcome = { response: Response } | { response?: undefined; reason: string; cause?: unknown };
+
 export async function fetchWithRetry(
   input: RequestInfo | URL,
-  init?: RequestInit | undefined,
-  options: {
-    timeout?: number;
-    maxRetries?: number;
-    retryDelay?: number;
-  } = {},
+  init?: RequestInit,
+  { timeout = 5000, maxRetries = 10, retryDelay = 1000 }: FetchWithRetryOptions = {},
 ): Promise<Response> {
-  const { timeout = 5000, maxRetries = 10, retryDelay = 1000 } = options;
+  // As in `fetch`, `init.signal` replaces the signal that a Request carries.
+  const callerSignal = init?.signal ?? (input instanceof Request ? input.signal : null);
+  let reason = '';
+  let cause: unknown;
 
-  let lastError: Error | null = null;
-
-  for (let i = 0; i < maxRetries; i++) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => {
-      controller.abort();
-    }, timeout);
-
-    try {
-      const response = await fetch(input, {
-        ...init,
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
-
-      if (response.ok) {
-        return response;
-      }
-
-      // Handle rate limiting and server errors
-      if (response.status === 429 || response.status >= 500) {
-        const delay = retryDelay + Math.pow(i, 2) * 50;
-        await new Promise((resolve) => setTimeout(resolve, delay));
-        continue;
-      }
-
-      // Handle unauthorized errors
-      if (response.status === 403) {
-        throw new NonRetryableHttpError(403, "Unauthorized");
-      }
-
-      // Handle other errors
-      if (!response.ok) {
-        let errorMessage: string;
-        try {
-          const error = await response.json();
-          errorMessage = error.error || `HTTP error ${response.status}`;
-        } catch {
-          errorMessage = `HTTP error ${response.status}`;
-        }
-        throw new NonRetryableHttpError(response.status, errorMessage);
-      }
-    } catch (error) {
-      clearTimeout(timeoutId);
-      // The server refused this request on its merits: re-sending it
-      // changes nothing, so surface the refusal now.
-      if (error instanceof NonRetryableHttpError) throw error;
-      lastError = error instanceof Error ? error : new Error(String(error));
-
-      // If this is the last retry, throw the error
-      if (i === maxRetries - 1) {
-        const errMsg = `Failed after ${maxRetries} retries. Last error: ${lastError.message}`;
-        throw new Error(errMsg);
-      }
-
-      // For network errors or timeouts, wait and retry
-      const delay = retryDelay + Math.pow(i, 2) * 50;
-      await new Promise((resolve) => setTimeout(resolve, delay));
-    }
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    if (attempt > 0) await pause(retryDelay + 50 * (attempt - 1) ** 2, callerSignal);
+    const outcome = await tryOnce(input, init, timeout, callerSignal);
+    if (outcome.response) return outcome.response;
+    ({ reason, cause } = outcome);
   }
 
-  // This should never be reached due to the throw in the last retry,
-  // but TypeScript needs it for type safety
-  throw new Error(`Failed after ${maxRetries} retries`);
+  throw new Error(`Failed after ${maxRetries} retries. ${reason}`, { cause });
+}
+
+/**
+ * One request under its own time limit. It throws only what must not be tried
+ * again: a refusal by the server, or the caller's own abort.
+ */
+async function tryOnce(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  timeout: number,
+  callerSignal: AbortSignal | null,
+): Promise<Outcome> {
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(new Error(`No answer within ${timeout} ms`)), timeout);
+  try {
+    // A body can be read once, so each attempt sends a copy of a Request.
+    const response = await fetch(input instanceof Request ? input.clone() : input, {
+      ...init,
+      signal: callerSignal ? AbortSignal.any([callerSignal, limit.signal]) : limit.signal,
+    });
+    if (response.ok) return { response };
+
+    const { status } = response;
+    if (status === 429 || status >= 500) {
+      // Nobody reads this body. Let go of it, or it holds its connection open.
+      void response.body?.cancel().catch(() => undefined);
+      const meaning = status === 429 ? 'too many requests' : 'server error';
+      return { reason: `Last answer: HTTP ${status} (${meaning})` };
+    }
+    throw new NonRetryableHttpError(status, await refusalMessage(response));
+  } catch (thrown) {
+    if (thrown instanceof NonRetryableHttpError) throw thrown;
+    callerSignal?.throwIfAborted();
+    const error = thrown instanceof Error ? thrown : new Error(String(thrown));
+    return { reason: `Last error: ${error.message}`, cause: error };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function refusalMessage(response: Response): Promise<string> {
+  if (response.status === 403) return 'Unauthorized';
+  const body: unknown = await response.json().catch(() => null);
+  if (typeof body === 'object' && body !== null && 'error' in body) {
+    if (typeof body.error === 'string' && body.error) return body.error;
+  }
+  return `HTTP error ${response.status}`;
+}
+
+/** Waits `ms`, or rejects with the caller's reason as soon as they abort. */
+function pause(ms: number, signal: AbortSignal | null): Promise<void> {
+  return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', stop);
+      resolve();
+    }, ms);
+    function stop() {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    }
+    signal?.addEventListener('abort', stop, { once: true });
+  });
 }
