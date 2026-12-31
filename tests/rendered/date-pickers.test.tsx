@@ -283,6 +283,62 @@ describe('DatePicker — single-date', () => {
 
 // ─── DateRangePicker ─────────────────────────────────────────────────
 
+describe('a first and a last day', () => {
+    const day = (testid: HTMLElement, iso: string) =>
+        testid.querySelector<HTMLButtonElement>(`[data-day="${iso}"] button`);
+
+    it('a day outside them cannot be chosen, in either picker, and the months end there', () => {
+        const onChange = jest.fn();
+        const { getByTestId, unmount } = render(
+            <DatePicker
+                value={new Date(Date.UTC(2030, 4, 15))}
+                onChange={onChange}
+                fromDate={new Date(2030, 4, 10)}
+                toDate={new Date(2030, 5, 5)}
+                disabledDays={new Date(2030, 4, 20)}
+                aria-label="Ends on"
+                placeholder="Pick"
+            />,
+        );
+        fireEvent.click(document.querySelector('[aria-label="Ends on"]')!);
+        const calendar = getByTestId('calendar');
+        expect(day(calendar, '2030-05-09')).toBeDisabled();
+        expect(day(calendar, '2030-05-10')).toBeEnabled();
+        expect(day(calendar, '2030-05-20')).toBeDisabled();
+        expect(getByTestId('calendar-prev-month')).toBeDisabled();
+        fireEvent.click(getByTestId('calendar-next-month'));
+        expect(day(getByTestId('calendar'), '2030-06-05')).toBeEnabled();
+        expect(day(getByTestId('calendar'), '2030-06-06')).toBeDisabled();
+        expect(getByTestId('calendar-next-month')).toBeDisabled();
+        fireEvent.click(day(getByTestId('calendar'), '2030-06-05')!);
+        expect(onChange).toHaveBeenCalledWith(new Date(Date.UTC(2030, 5, 5)));
+        unmount();
+
+        render(
+            <DateRangePicker
+                value={{ from: new Date(Date.UTC(2030, 4, 12)), to: null }}
+                onChange={onChange}
+                fromDate={new Date(2030, 4, 10)}
+                aria-label="Between"
+            />,
+        );
+        fireEvent.click(document.querySelector('[aria-label="Between"]')!);
+        expect(day(document.body, '2030-05-09')).toBeDisabled();
+        expect(day(document.body, '2030-05-10')).toBeEnabled();
+    });
+
+    it('opens at the first month that has a day to choose', () => {
+        const nextYear = new Date().getFullYear() + 1;
+        const { getByTestId } = render(
+            <DatePicker fromDate={new Date(nextYear, 6, 3)} toDate={new Date(nextYear, 8, 3)} aria-label="Ends on" />,
+        );
+        fireEvent.click(document.querySelector('[aria-label="Ends on"]')!);
+        expect(getByTestId('calendar-heading')).toHaveTextContent(`July ${nextYear}`);
+        fireEvent.click(getByTestId('calendar-next-month'));
+        expect(getByTestId('calendar-heading')).toHaveTextContent(`August ${nextYear}`);
+    });
+});
+
 describe('DateRangePicker — two-day selection', () => {
     it('shows the placeholder while no range is set', () => {
         const { container } = render(

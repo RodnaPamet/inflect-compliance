@@ -35,7 +35,7 @@
 import { activeDateFnsLocale } from '@inflect/ui/lib/format-date';
 import { cn } from '@inflect/ui/lib/cn';
 import { WEEK_STARTS_ON } from './week-start';
-import { addMonths, addYears, format } from 'date-fns';
+import { addMonths, addYears, endOfMonth, format, startOfMonth } from 'date-fns';
 import type { Locale as DateFnsLocale } from 'date-fns/locale';
 import {
     ChevronLeft,
@@ -50,7 +50,7 @@ import {
     type ElementType,
     type HTMLAttributes,
 } from 'react';
-import { DayPicker, type DayPickerProps } from 'react-day-picker';
+import { DayPicker, type DayPickerProps, type Matcher } from 'react-day-picker';
 
 import { Tooltip } from '../tooltip';
 
@@ -99,7 +99,33 @@ NavigationButton.displayName = 'Calendar.NavigationButton';
 export type CalendarProps = DayPickerProps & {
     /** Show the double-chevron year-jump buttons next to the month header. */
     showYearNavigation?: boolean;
+    /** The first and the last day that can be chosen, as local midnights. */
+    fromDate?: Date;
+    toDate?: Date;
 };
+
+/**
+ * react-day-picker 10 reads neither `fromDate` nor `toDate`, so the days before
+ * the first and after the last are handed to it as days that cannot be chosen.
+ */
+function outsideOf(
+    disabledDays: Matcher | Matcher[] | undefined,
+    fromDate: Date | undefined,
+    toDate: Date | undefined,
+): Matcher[] {
+    const days: Matcher[] = [disabledDays ?? []].flat();
+    if (fromDate) days.push({ before: fromDate });
+    if (toDate) days.push({ after: toDate });
+    return days;
+}
+
+/** This month, or the nearest one that may be shown. */
+function monthToOpen(startMonth: Date | undefined, endMonth: Date | undefined): Date {
+    const today = new Date();
+    if (startMonth && startMonth > today) return startMonth;
+    if (endMonth && endMonth < startOfMonth(today)) return endMonth;
+    return today;
+}
 
 export function Calendar({
     mode = 'single',
@@ -110,8 +136,10 @@ export function Calendar({
     locale: localeProp,
     className,
     classNames,
-    startMonth,
-    endMonth,
+    fromDate,
+    toDate,
+    startMonth = fromDate && startOfMonth(fromDate),
+    endMonth = toDate && endOfMonth(toDate),
     ...props
 }: CalendarProps) {
     const t = useTranslations('common.calendar');
@@ -123,7 +151,7 @@ export function Calendar({
     // (#5309). Without `month`, the calendar keeps its own.
     const controlledMonth = (props as { month?: Date }).month;
     const [internalMonth, setMonth] = useState<Date>(
-        controlledMonth ?? (props as { defaultMonth?: Date }).defaultMonth ?? new Date(),
+        controlledMonth ?? (props as { defaultMonth?: Date }).defaultMonth ?? monthToOpen(startMonth, endMonth),
     );
     const month = controlledMonth ?? internalMonth;
 
@@ -165,7 +193,7 @@ export function Calendar({
             weekStartsOn={weekStartsOn}
             numberOfMonths={numberOfMonths}
             locale={locale}
-            disabled={disabledDays}
+            disabled={outsideOf(disabledDays, fromDate, toDate)}
             showOutsideDays={numberOfMonths === 1}
             className={cn('bg-bg-default text-content-emphasis', className)}
             startMonth={startMonth}
