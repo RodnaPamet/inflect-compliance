@@ -53,14 +53,14 @@
  * `onRowsRendered`'s `stopIndex` instead.
  */
 import * as React from "react";
-import { flexRender } from "@tanstack/react-table";
+import { flexRender, type RowSelectionState } from "@tanstack/react-table";
 import { useTranslations } from "next-intl";
 import type { Row, TableInstance, TableRowData } from "./types";
 import { List, type RowComponentProps } from "react-window";
 
 import { SortOrder } from "@inflect/ui/components/ui/icons/sort-order";
 import { Tooltip } from "../tooltip";
-import { cn, isClickOnInteractiveChild } from "./table-utils";
+import { cn, isClickOnInteractiveChild, isClickOnLink } from "./table-utils";
 
 export const DEFAULT_VIRTUAL_ROW_HEIGHT = 44;
 
@@ -204,6 +204,8 @@ interface RowItemData<T extends TableRowData> {
     onRowClick?: (row: Row<T>, e: React.MouseEvent) => void;
     onRowAuxClick?: (row: Row<T>, e: React.MouseEvent) => void;
     selectionEnabled: boolean;
+    /** Not read by the row: a changed selection has to reach the rows shown, and nothing else here changes with it. */
+    rowSelection: RowSelectionState;
     columnsAfterSelect: ReadonlySet<string>;
     /** Column id that carries the brand-edge accent (first non-utility column). */
     firstContentColumnId: string | undefined;
@@ -269,14 +271,14 @@ function VirtualRow<T extends TableRowData>({
             onClick={
                 selectionEnabled
                     ? (e) => {
-                          if (isClickOnInteractiveChild(e)) return;
+                          if (isClickOnInteractiveChild(e) || isClickOnLink(e)) return;
                           row.toggleSelected();
                       }
                     : // Selection off → single click runs the row action
                       // (mirrors ResizableTableRow in table.tsx).
                       onRowClick
                       ? (e) => {
-                            if (isClickOnInteractiveChild(e)) return;
+                            if (isClickOnInteractiveChild(e) || isClickOnLink(e)) return;
                             onRowClick(row, e);
                         }
                       : undefined
@@ -284,7 +286,7 @@ function VirtualRow<T extends TableRowData>({
             onDoubleClick={
                 selectionEnabled && onRowClick
                     ? (e) => {
-                          if (isClickOnInteractiveChild(e)) return;
+                          if (isClickOnInteractiveChild(e) || isClickOnLink(e)) return;
                           onRowClick(row, e);
                       }
                     : undefined
@@ -292,7 +294,7 @@ function VirtualRow<T extends TableRowData>({
             onAuxClick={
                 onRowAuxClick
                     ? (e) => {
-                          if (isClickOnInteractiveChild(e)) return;
+                          if (isClickOnInteractiveChild(e) || isClickOnLink(e)) return;
                           onRowAuxClick(row, e);
                       }
                     : undefined
@@ -396,7 +398,11 @@ export function VirtualTable<T extends TableRowData>({
     const gridTemplate = React.useMemo(() => buildGridTemplate(table), [visibleColumnsKey, table]);
 
     // Stable `rowProps` keeps react-window from re-rendering rows when
-    // the row click handler is the same reference between renders.
+    // the row click handler is the same reference between renders. The
+    // selection is among them because the rows keep their identity when
+    // it changes: without it a row that was ticked did not show it until
+    // it was scrolled out of sight and back.
+    const rowSelection = table.store.state.rowSelection;
     const rowProps = React.useMemo<RowItemData<T>>(
         () => ({
             rows,
@@ -404,10 +410,11 @@ export function VirtualTable<T extends TableRowData>({
             onRowClick,
             onRowAuxClick,
             selectionEnabled,
+            rowSelection,
             columnsAfterSelect,
             firstContentColumnId,
         }),
-        [rows, gridTemplate, onRowClick, onRowAuxClick, selectionEnabled, columnsAfterSelect, firstContentColumnId],
+        [rows, gridTemplate, onRowClick, onRowAuxClick, selectionEnabled, rowSelection, columnsAfterSelect, firstContentColumnId],
     );
 
     // Load-on-scroll. `firedForRowCountRef` is what keeps this to one

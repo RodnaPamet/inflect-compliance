@@ -5,7 +5,7 @@
  * Time, Automations): links, so each tab is its own page and address, the current one
  * marked. On a touch screen a tab is 44 px high (8.5).
  */
-import Link from 'next/link';
+import Link from '@/components/pm/links';
 import { usePathname } from 'next/navigation';
 
 import { cn } from '@inflect/ui/lib/cn';

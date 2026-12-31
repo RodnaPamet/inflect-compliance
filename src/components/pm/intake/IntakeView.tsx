@@ -11,7 +11,6 @@
  * is not the notification inbox.
  */
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -20,10 +19,10 @@ import { Heading } from '@inflect/ui/components/ui/typography';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
+import Link, { TextLink } from '@/components/pm/links';
 import { Button } from '@/components/ui/button';
 import { useIsBelowMd, useToast } from '@/components/ui/hooks';
 import { ShadedRow } from '@/components/ui/shaded-row';
-import { TextLink } from '@/components/ui/text-link';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { memberLabel, useMembers, useWorkConfig } from '@/components/pm/work-items/data/use-work-config';
 import { intakeFormsPath } from '@/lib/pm/intake/paths';

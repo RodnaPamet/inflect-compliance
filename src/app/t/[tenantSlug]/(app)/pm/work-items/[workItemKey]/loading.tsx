@@ -1,6 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 
-import { SkeletonDetailTabs } from '@/components/ui/skeleton';
+import { SkeletonDetailTabs } from '@/components/pm/skeletons';
 
 /**
  * A PM work item's loading skeleton (Islestone module A3). Without it the

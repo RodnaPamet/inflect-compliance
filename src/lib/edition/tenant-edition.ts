@@ -7,7 +7,7 @@
  * edge's fast path, and this read is the authority behind it. The layouts and the
  * page of one render share one read (React's `cache`).
  */
-import { cache } from 'react';
+import { oncePerRequest } from '@/lib/server/request-once';
 import { logger } from '@/lib/observability/logger';
 import type { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
@@ -45,7 +45,7 @@ export async function readTenantEdition(tenant: TenantRef): Promise<ProductEditi
     return coerceEdition(row?.organization?.productEdition ?? null);
 }
 
-const organizationEditionOnce = cache(async (organizationId: string): Promise<ProductEdition> => {
+const organizationEditionOnce = oncePerRequest(async (organizationId: string): Promise<ProductEdition> => {
     const org = await prisma.organization.findUnique({ where: { id: organizationId }, select: { productEdition: true } });
     // A named organization that cannot be read is not shown to be the whole
     // product: the narrower edition applies.
