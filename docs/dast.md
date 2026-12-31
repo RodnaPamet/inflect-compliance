@@ -64,8 +64,10 @@ Postgres, no real data, no SMTP, rate-limiting off) — never a real env.
   `client@acme.com`) — each logs in separately and scans that role's
   reachable surface, with a per-role SARIF category
   (`zap-baseline-<role>`), issue title, and artifact. With the PM
-  module's two roles below, seven jobs run in parallel (≈ single-scan
-  wall-clock, ~7× runner minutes).
+  module's two roles below, seven jobs run in parallel. They all scan one
+  build, which the job `build` makes first and hands on as an artifact: until the end
+  of December 2026 each made its own, 9 to 15 minutes of a job's 20, and on slow
+  runners the scan was cut off.
 - **The Client scan** (Infleqt Audit 2H). A Client exists only in an
   audit firm's workspace, so the seed creates one apart from
   `acme-corp`: the audit-edition organization `acme-audit`, its client
