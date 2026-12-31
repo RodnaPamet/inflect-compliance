@@ -26,6 +26,7 @@ import { addDays, dateOnlyValue, weekStartOf } from '@/lib/pm/time/week';
 import { padTimeOffType, TIME_OFF_TYPES } from '@/lib/pm/workload/time-off';
 import { prisma } from '@/lib/prisma';
 
+import { isAbout } from './draws';
 import { stream, type Rng } from './random';
 import { teamOfProject, type Shape } from './shapes';
 
@@ -104,7 +105,7 @@ export async function verifyWorkload(tenantId: string, slug: string, shape: Shap
     const problems: string[] = [];
     const estimated = await prisma.workItem.count({ where: { tenantId, OR: [{ estimateMinutes: { not: null } }, { estimatePoints: { not: null } }] } });
     const expected = ESTIMATED * shape.projects.reduce((sum, size, p) => sum + (seedEstimateUnit(teamOfProject(shape, p)) === null ? 0 : size), 0);
-    if (estimated < expected * 0.8 || estimated > expected * 1.2) problems.push(`${slug} has ${estimated} estimated items, about ${Math.round(expected)} expected`);
+    if (!isAbout(estimated, expected, 0.2)) problems.push(`${slug} has ${estimated} estimated items, about ${Math.round(expected)} expected`);
     const [row] = await prisma.$queryRaw<Array<{ people: bigint; dates: bigint; plain: bigint; lengths: bigint; capacity: bigint }>>`
         SELECT count(DISTINCT "userId") AS people, count(*) AS dates,
                count(*) FILTER (WHERE "offType" NOT LIKE 'v2:%') AS plain, count(DISTINCT length("offType")) AS lengths,

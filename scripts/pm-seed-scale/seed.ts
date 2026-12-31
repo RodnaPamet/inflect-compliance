@@ -4,6 +4,7 @@
  *
  *   npx tsx scripts/pm-seed-scale/seed.ts --shape 10k
  *   npx tsx scripts/pm-seed-scale/seed.ts --shape 10k --verify-only
+ *   npx tsx scripts/pm-seed-scale/seed.ts --shape launch --workspaces 50
  *
  * Seeds the skeleton of a shape (`./shapes.ts`) into DATABASE_URL: the
  * organization `pm-perf-org` holding PM (through the platform operator's grant
@@ -50,8 +51,8 @@ import { ensurePages, verifyPages } from './pages';
 import { ensureRecords, verifyRecords } from './records';
 import { ensurePageReferences, verifyPageReferences } from './references';
 import { ensureReviews, verifyReviews } from './reviews';
-import { memberEmail, moduleRoleOf, PM_PERF_ORG_SLUG, shapeOf, shapeItemCount, siblingSlug, type Shape } from './shapes';
-import { ensureOwnerSignsIn } from './sign-in';
+import { memberEmail, moduleRoleOf, PM_PERF_ORG_SLUG, shapeOf, shapeItemCount, workspaceSlugs, type Shape } from './shapes';
+import { ensureMembersSignIn } from './sign-in';
 import { ensureWorkItems, verifyWork } from './work';
 
 /** The inflect role whose default module role (decision 817) is `moduleRoleOf(i)`. */
@@ -113,7 +114,7 @@ export async function verifyShape(shape: Shape): Promise<string[]> {
     if (!org) return [`no organization ${PM_PERF_ORG_SLUG}`];
     const grant = await prisma.organizationModuleGrant.findFirst({ where: { organizationId: org.id, module: 'PM' }, select: { id: true } });
     if (!grant) problems.push(`${PM_PERF_ORG_SLUG} does not hold PM`);
-    for (const slug of [shape.slug, siblingSlug(shape)]) {
+    for (const slug of workspaceSlugs(shape)) {
         const tenant = await prisma.tenant.findUnique({ where: { slug }, select: { id: true, organizationId: true, encryptedDek: true } });
         if (!tenant) {
             problems.push(`no workspace ${slug}`);
@@ -141,33 +142,48 @@ export async function verifyShape(shape: Shape): Promise<string[]> {
     return problems;
 }
 
+/** One workspace of a shape with everything in it; what exists is left as it is. */
+async function seedWorkspace(slug: string, shape: Shape, organizationId: string): Promise<void> {
+    const tenantId = await ensureWorkspace(slug, shape.members, organizationId);
+    // A24: each workspace's pages follow its items, their numbers set by them.
+    const writers = await ensureWorkItems(tenantId, slug, shape);
+    await ensurePages(tenantId, slug, writers);
+    await ensurePageReferences(tenantId, slug, writers);
+    await ensurePageComments(tenantId, slug, writers);
+    await ensureAttachments(tenantId, slug, writers);
+    await ensureChecklists(tenantId, slug, writers);
+    await ensureEvidence(tenantId, slug, writers);
+    await ensureImports(tenantId, slug, shape.projects.length, writers[0]!);
+    await ensureCommentEmail(tenantId, slug, writers);
+    // A41a: what grows by use and a page or a nightly job reads.
+    await ensureReviews(tenantId, writers);
+    await ensureDelegates(tenantId);
+    await ensureAutomations(tenantId, slug, shapeItemCount(shape), writers[0]!);
+    await ensureIntake(tenantId, slug, writers);
+    await ensureRecords(tenantId, writers);
+    await ensureKnowledge(tenantId);
+}
+
+/** A shape of many workspaces, with as many as `--workspaces` asks for. */
+function sized(shape: Shape, args: readonly string[]): Shape {
+    const at = args.indexOf('--workspaces');
+    if (at < 0) return shape;
+    const workspaces = Number(args[at + 1]);
+    if (shape.workspaces === undefined || !Number.isInteger(workspaces) || workspaces < 1) throw new Error('pm-seed-scale: --workspaces takes a whole number, and goes with the shape launch');
+    return { ...shape, workspaces };
+}
+
 async function main(): Promise<void> {
     const args = process.argv.slice(2);
     const at = args.indexOf('--shape');
-    const shape = shapeOf(at >= 0 ? (args[at + 1] ?? '') : 'mini');
+    const shape = sized(shapeOf(at >= 0 ? (args[at + 1] ?? '') : 'mini'), args);
     if (!args.includes('--verify-only')) {
         const organizationId = await ensureOrganization();
-        for (const slug of [shape.slug, siblingSlug(shape)]) {
-            const tenantId = await ensureWorkspace(slug, shape.members, organizationId);
-            // A24: each workspace's pages follow its items, their numbers set by them.
-            const writers = await ensureWorkItems(tenantId, slug, shape);
-            await ensurePages(tenantId, slug, writers);
-            await ensurePageReferences(tenantId, slug, writers);
-            await ensurePageComments(tenantId, slug, writers);
-            await ensureAttachments(tenantId, slug, writers);
-            await ensureChecklists(tenantId, slug, writers);
-            await ensureEvidence(tenantId, slug, writers);
-            await ensureImports(tenantId, slug, shape.projects.length, writers[0]!);
-            await ensureCommentEmail(tenantId, slug, writers);
-            // A41a: what grows by use and a page or a nightly job reads.
-            await ensureReviews(tenantId, writers);
-            await ensureDelegates(tenantId);
-            await ensureAutomations(tenantId, slug, shapeItemCount(shape), writers[0]!);
-            await ensureIntake(tenantId, slug, writers);
-            await ensureRecords(tenantId, writers);
-            await ensureKnowledge(tenantId);
-        }
-        await ensureOwnerSignsIn(shape.slug);
+        // Many small workspaces go four at a time; two large ones one after the other, as their plans were judged.
+        const slugs = workspaceSlugs(shape);
+        const together = shape.workspaces === undefined ? 1 : 4;
+        for (let i = 0; i < slugs.length; i += together) await Promise.all(slugs.slice(i, i + together).map((slug) => seedWorkspace(slug, shape, organizationId)));
+        await ensureMembersSignIn(shape);
     }
     const problems = await verifyShape(shape);
     if (problems.length > 0) {
@@ -175,7 +191,7 @@ async function main(): Promise<void> {
         process.exitCode = 1;
         return;
     }
-    console.log(`pm-seed-scale: ${shape.name} holds (${shape.slug}, ${siblingSlug(shape)})`);
+    console.log(`pm-seed-scale: ${shape.name} holds (${workspaceSlugs(shape).join(', ')})`);
 }
 
 if (require.main === module) {
