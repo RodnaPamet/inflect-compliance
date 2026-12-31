@@ -102,6 +102,7 @@
     "seed:pm-scale": "tsx scripts/pm-seed-scale/seed.ts",
     "perf:pm-latency": "node scripts/pm-perf/run.mjs",
     "perf:pm-launch": "node scripts/pm-perf/launch.mjs",
+    "security-copy": "tsx scripts/security-copy/cli.ts",
     "perf:pm-memory": "tsx --expose-gc scripts/pm-perf/memory.ts",
     "test:inventory-volume": "JEST_INVENTORY_VOLUME=1 jest tests/inventory-volume --runInBand --coverage=false",
     "stress": "JEST_STRESS=1 DATABASE_URL=\"${DATABASE_URL_TEST:-postgresql://test:test@127.0.0.1:5434/inflect_test?schema=public}\" jest tests/stress --runInBand",
