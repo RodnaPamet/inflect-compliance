@@ -60,7 +60,7 @@ import { badRequest, forbidden } from '@/lib/errors/types';
 import { READS_TOGETHER_MAX, READS_TOGETHER_PARAM, readTogetherOf, type ReadTogether } from '@/lib/modules/pm/contract/reads-together';
 import { requirePermission } from '@/lib/security/permission-middleware';
 import { PM_READS_TOGETHER_LIMIT } from '@/lib/security/rate-limit';
-import { enforceRateLimit } from '@/lib/security/rate-limit-middleware';
+import { enforceRateLimit, isRateLimitBypassed } from '@/lib/security/rate-limit-middleware';
 import { askTogether } from '@/lib/server/request-once';
 
 /** The parameters in a folder's name: `work-items/[workItemId]/links` has `workItemId`. */
@@ -132,8 +132,10 @@ const readTogether = requirePermission<{ tenantSlug: string }>('pm.view', async 
     if (ctx.apiKeyId || ctx.agentId) throw forbidden('Several reads in one request are for a signed-in person, not for an API key or an agent.', { reason: 'READS_TOGETHER_NOT_A_PERSON' });
     const asked = req.nextUrl.searchParams.getAll(READS_TOGETHER_PARAM);
     if (asked.length === 0 || asked.length > READS_TOGETHER_MAX) throw badRequest(`Ask for at least one read and at most ${READS_TOGETHER_MAX}.`, { reason: 'READS_TOGETHER_COUNT' });
-    const { response } = enforceRateLimit(req, { scope: 'pm-reads-together', config: PM_READS_TOGETHER_LIMIT, userId: `${ctx.tenantId}:${ctx.userId}`, units: asked.length });
-    if (response) return response;
+    if (!isRateLimitBypassed()) {
+        const { response } = enforceRateLimit(req, { scope: 'pm-reads-together', config: PM_READS_TOGETHER_LIMIT, userId: `${ctx.tenantId}:${ctx.userId}`, units: asked.length });
+        if (response) return response;
+    }
 
     const headers = new Headers(req.headers);
     for (const name of NOT_OF_ONE_READ) headers.delete(name);

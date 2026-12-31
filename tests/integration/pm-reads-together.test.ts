@@ -128,14 +128,19 @@ describeFn('the reads of a screen in one request', () => {
     });
 
     it('charges a person by the number of reads, all or nothing', async () => {
-        const full = Array<string>(READS_TOGETHER_MAX).fill('labels');
-        const fits = Math.floor(PM_READS_TOGETHER_LIMIT.maxAttempts / READS_TOGETHER_MAX);
-        for (let i = 0; i < fits; i += 1) expect((await together('owner', full)).status).toBe(200);
-        const left = PM_READS_TOGETHER_LIMIT.maxAttempts - fits * READS_TOGETHER_MAX;
-        const refused = await together('owner', Array<string>(left + 1).fill('labels'));
-        expect({ status: refused.status, code: refused.body.error?.code }).toEqual({ status: 429, code: 'RATE_LIMITED' });
-        // Somebody else of the same office has their own.
-        expect((await together('viewer', full)).status).toBe(200);
+        process.env.RATE_LIMIT_ENABLED = '1';
+        try {
+            const full = Array<string>(READS_TOGETHER_MAX).fill('labels');
+            const fits = Math.floor(PM_READS_TOGETHER_LIMIT.maxAttempts / READS_TOGETHER_MAX);
+            for (let i = 0; i < fits; i += 1) expect((await together('owner', full)).status).toBe(200);
+            const left = PM_READS_TOGETHER_LIMIT.maxAttempts - fits * READS_TOGETHER_MAX;
+            const refused = await together('owner', Array<string>(left + 1).fill('labels'));
+            expect({ status: refused.status, code: refused.body.error?.code }).toEqual({ status: 429, code: 'RATE_LIMITED' });
+            // Somebody else of the same office has their own.
+            expect((await together('viewer', full)).status).toBe(200);
+        } finally {
+            delete process.env.RATE_LIMIT_ENABLED;
+        }
     });
 
     it('asks who is asking once, however many reads it carries', async () => {

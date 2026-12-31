@@ -42,6 +42,13 @@ it('and that file asks for nothing ahead, in each of its links', () => {
     expect(source.match(/prefetch=\{false\} \{\.\.\.props\}/g)).toHaveLength(3);
 });
 
+it('a page’s placeholder is drawn in the browser, not sent with every answer', () => {
+    const loading = files.filter(({ name }) => name.endsWith('/loading.tsx'));
+    expect(loading.length).toBeGreaterThan(40);
+    expect(loading.filter(({ file }) => fs.readFileSync(file, 'utf8').includes('@/components/ui/skeleton')).map(({ name }) => name)).toEqual([]);
+    expect(fs.readFileSync('src/components/pm/skeletons.tsx', 'utf8').startsWith("'use client';")).toBe(true);
+});
+
 it('sees what it looks for', () => {
     expect(sharedLinksIn(`import Link from 'next/link';\nimport { TextButton, TextLink as Plain } from '@/components/ui/text-link';`)).toEqual(['Link from next/link', 'TextLink from @/components/ui/text-link']);
     expect(sharedLinksIn(`import { TextButton } from '@/components/ui/text-link';\nimport Link, { TextLink } from '@/components/pm/links';`)).toEqual([]);
