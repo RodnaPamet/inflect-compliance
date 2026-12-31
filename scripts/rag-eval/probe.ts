@@ -390,8 +390,8 @@ export async function measureRetrieval(opts: ProbeOptions): Promise<{
     const plans: QuestionPlan[] = [];
     for (let i = 0; i < cases.length; i++) {
         plans.push(await annPlanOf(ctx, annQueries[i], dims, hnsw));
-        // The latency sample is the whole call at the revision's depth (20, or
-        // the rerank pool's or a module's 50); recall reads its first 10.
+        // The latency sample is the whole call at the revision's depth (20, the
+        // rerank pool's 30, or a module's 50); recall reads its first 10.
         const started = performance.now();
         const ann = await vectors.search(ctx, annQueries[i]);
         const latencyMs = performance.now() - started;

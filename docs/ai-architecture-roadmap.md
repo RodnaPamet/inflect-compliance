@@ -842,8 +842,8 @@ It was an `e2-highmem-2` (2 vCPU, 16 GB) until then, and the figures below that
 name a 14.5 GB line or two vCPUs were measured against that host. Disk size is
 not recorded anywhere in the repository.
 
-**CPU is the scarcer resource.** Two vCPUs serve the request path, the
-worker, Postgres and ClamAV. On one of them, Laya measured a model call at
+**CPU is the scarcer resource.** Four vCPUs (two until 2026-12-19) serve the
+request path, the worker, Postgres and ClamAV. On one of the two, Laya measured a model call at
 p50 7.3 s (2026-10-12).
 
 **The rule.** A container lands with a memory limit and a CPU cap in the
