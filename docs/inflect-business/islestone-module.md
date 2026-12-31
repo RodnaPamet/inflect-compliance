@@ -7478,6 +7478,20 @@ As built (9.2f, an address finds its route at once), 2026-12-31:
 - **Tests.** `tests/guardrails/next-route-lookup.test.ts` runs the patched code over every route of the
   product and compares it with trying them all.
 
+As built (9.2g, a copy to test the security of; decision 874), 2026-12-31:
+
+- **A throwaway copy on one machine** (`docs/security-copy.md`): its own database, secrets and certificate, the
+  people and workspaces of the main seed, and no port open to the network. Nothing of this kind is run against
+  production.
+- **Two agents that only read,** one in Islestone's workspace and one in the compliance product's, each with the
+  tools that take a person's or another agent's words (`scripts/security-copy/targets.ts`).
+- **A scope file for Scanent,** written by a command and signed by a person. The command signs nothing, and the
+  guide says why the approver's key stays out of the copy.
+- **Not in it yet:** guests, public links and files are made by hand once the copy runs; the assistant is off,
+  because it costs money. Scanent itself does not test them so far.
+- **Tests.** `tests/unit/security-copy.test.ts` holds each tool to the agents' registry, the settings to what a
+  production server starts with, and the scope to the copy alone.
+
 As built (8.4b, a project can be private and every read knows it), 2026-12-26:
 
 - **Readers only.** `Project.isPrivate` and `ProjectMember` exist, and every read asks them. In this part no
