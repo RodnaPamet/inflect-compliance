@@ -20,6 +20,20 @@ function configured(): Readonly<Record<ModuleOfferId, string | undefined>> {
     };
 }
 
+/**
+ * The settings of Stripe's customer portal for modules: a page of its own,
+ * because the one for workspace plans offers their prices. `null` where none is
+ * set, and nothing is sold by card then: who buys must be able to cancel.
+ */
+export function modulePortalConfiguration(): string | null {
+    return process.env.STRIPE_PORTAL_CONFIGURATION_ID_MODULES || null;
+}
+
+/** Whether a card can pay for the offer in this deployment. */
+export function isSoldByCard(offer: ModuleOfferId): boolean {
+    return seatPriceOf(offer) !== null && modulePortalConfiguration() !== null;
+}
+
 /** The offer a price is a seat of, or `null` for any other price. */
 export function offerOfPrice(priceId: string): ModuleOfferId | null {
     const prices = configured();

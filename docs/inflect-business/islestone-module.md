@@ -7650,6 +7650,24 @@ As built (8.7a, what a card pays for reaches the subscriptions), 2026-12-31:
   route over the real database, with a stand-in for what Stripe answers. No test here has talked to Stripe itself; that
   is a step of the owner's with test keys, before checkout is turned on.
 
+As built (8.7b, an owner opens the payment page), 2026-12-31:
+
+- **What it is.** The half that buys: two routes, "Buy by card" and "Manage payment" on the organization's page, and what
+  they say in both languages. `MODULE_PAID_CHECKOUT_ACTIVE` stays off, so nobody can buy: the button is not there and the
+  route refuses.
+- **One rule for the page and the route** (`src/lib/billing/module-checkout.ts`). It refuses where a payment would give
+  nothing or would be a second one for the same thing. A trial and a plan that has ended keep nobody from buying.
+- **Nothing is sold that cannot be cancelled.** An offer needs its price and the portal's settings
+  (`STRIPE_PORTAL_CONFIGURATION_ID_MODULES`) before a card can pay for it. The portal opens with checkout off too.
+- **The seats are the buyer's to choose.** The dialog starts at the seats given now, and says who loses the module when
+  fewer are bought. Nobody gets a seat by the payment.
+- **Not paid twice.** After our own rows Stripe is asked. A payment made a minute ago, whose event is still on its way,
+  is recorded there and then, and the purchase refused. Two owners who open the page at the same moment can still both
+  pay. Both payments count, with the seats of both, and one is cancelled in the portal.
+- **Stripe is told** the organization's name and its id here. Nobody's email: Stripe asks whoever pays for one.
+- **Before the switch.** The daily comparison with Stripe, a walk with Stripe's test keys, VAT set up in the Stripe account,
+  the terms of sale.
+
 **How the module goes on sale.** What is decided or built since is said at its step. The order matters.
 
 1. **The owner decides** how much AI a seat's month includes. By the seat, with the use of AI up to a monthly limit, is
@@ -7691,7 +7709,8 @@ As built (8.7a, what a card pays for reaches the subscriptions), 2026-12-31:
      (8.7a)**, the products are made by hand in Stripe;
    - the webhook reads what the customer pays for and hands it to `recordModuleBillingEvent` as provider `STRIPE`:
      **built (8.7a)**. With Stripe's event id, but not its time, as was planned here first: see there why;
-   - an Owner opens checkout and the customer portal; the page; a daily comparison with Stripe;
+   - an Owner opens checkout and the customer portal, and the page: **built (8.7b)**;
+   - a daily comparison with Stripe;
    - `MODULE_PAID_CHECKOUT_ACTIVE` last, in a change of its own.
 9. **Going back**: taking `PM` off both lists gives everybody full use at once and keeps every row.
 

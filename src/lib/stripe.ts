@@ -224,12 +224,15 @@ export async function createCheckoutSession(
 export async function createPortalSession(
     stripeCustomerId: string,
     returnUrl: string,
+    /** Settings other than the account's default ones, which are the workspace plans'. */
+    configuration?: string,
 ): Promise<string> {
     const stripe = getStripe();
 
     const session = await stripe.billingPortal.sessions.create({
         customer: stripeCustomerId,
         return_url: returnUrl,
+        ...(configuration !== undefined && { configuration }),
     });
 
     return session.url;

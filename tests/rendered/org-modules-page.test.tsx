@@ -9,6 +9,10 @@
  *      Paid checkout off and a self-hosted installation each say so.
  *   2. The trial dialog sends the offer and ONE command id per opening, kept
  *      across a retry after a refusal; success refreshes the page and says so.
+ *      With checkout on, an owner is offered "Buy by card" exactly where the
+ *      server's checkout refusal is null, the dialog sends the offer and the
+ *      seats and goes to the address the server answers; "Manage payment" stands
+ *      at a plan that a card pays for, with checkout off too.
  *   3. Workspaces: a switch per granted module per workspace, on unless the
  *      workspace opted out. Switching off asks first, naming the module and
  *      the workspace, and cancelling sends nothing; switching on saves at once;
@@ -18,7 +22,7 @@
  *      and the switches.
  */
 import * as React from 'react';
-import { render, screen, within, cleanup } from '@testing-library/react';
+import { render, screen, within, cleanup, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 jest.setTimeout(60_000);
@@ -106,6 +110,7 @@ const EN = (
                 plans: Words & { trialRefusal: Words; status: Words };
                 terms: { access: Words };
                 trial: Words;
+                buy: Words;
                 switches: Words & { confirmOff: Words };
             };
         };
@@ -133,7 +138,7 @@ afterEach(() => {
 
 function offer(o: ModuleOfferPlanView['offer'], over: Partial<ModuleOfferPlanView> = {}): ModuleOfferPlanView {
     const modules = o === 'BUSINESS' ? ['CRM', 'ERP'] : [o];
-    return { offer: o, modules: modules as ModuleOfferPlanView['modules'], subscription: null, trialRefusal: null, ...over };
+    return { offer: o, modules: modules as ModuleOfferPlanView['modules'], subscription: null, trialRefusal: null, checkoutRefusal: null, paidByCard: false, ...over };
 }
 
 function plans(over: Partial<OrganizationModulePlansView> = {}): OrganizationModulePlansView {
@@ -142,6 +147,7 @@ function plans(over: Partial<OrganizationModulePlansView> = {}): OrganizationMod
         billingMode: 'SAAS',
         paidCheckout: 'OFF',
         canStartTrials: true,
+        canPay: true,
         trial: { trialDays: 30, graceDays: 7 },
         granted: ['CRM', 'ERP'],
         offers: [offer('CRM'), offer('ERP'), offer('BUSINESS')],
@@ -290,6 +296,79 @@ describe('the trial dialog', () => {
         const ids = (calls as Array<{ body: { commandId: string } }>).map((c) => c.body.commandId);
         expect(ids).toHaveLength(2);
         expect(ids[0]).not.toBe(ids[1]);
+    });
+});
+
+describe('paying by card', () => {
+    const paying = (over: Partial<OrganizationModulePlansView> = {}) => plans({ paidCheckout: 'AVAILABLE', ...over });
+    // jsdom does not navigate: it reports the attempt, which is what is read here.
+    let left: jest.SpyInstance;
+    beforeEach(() => {
+        left = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+    afterEach(() => left.mockRestore());
+
+    it('is offered nowhere while checkout is off', () => {
+        render(<ModulePlansSection plans={plans()} />);
+        expect(document.getElementById('org-module-plan-CRM-buy')).toBeNull();
+        expect(document.getElementById('org-module-plan-CRM-payment')).toBeNull();
+    });
+
+    it('is offered to an owner exactly where the server would open the payment page', () => {
+        const offers = [offer('CRM'), offer('ERP', { checkoutRefusal: 'NOT_BY_CARD' }), offer('BUSINESS', { checkoutRefusal: 'PAID_BY_CARD' })];
+        const { unmount } = render(<ModulePlansSection plans={paying({ offers })} />);
+        expect(document.getElementById('org-module-plan-CRM-buy')).not.toBeNull();
+        expect(document.getElementById('org-module-plan-ERP-buy')).toBeNull();
+        expect(document.getElementById('org-module-plan-BUSINESS-buy')).toBeNull();
+        expect(screen.queryByTestId('org-module-plans-checkout-off')).toBeNull();
+        unmount();
+        render(<ModulePlansSection plans={paying({ offers, canPay: false })} />);
+        expect(document.getElementById('org-module-plan-CRM-buy')).toBeNull();
+    });
+
+    it('starts at the seats given, warns below them, and shows the server’s refusal', async () => {
+        const user = userEvent.setup();
+        stubFetch(() => ({ ok: false, body: { error: { code: 'CONFLICT', message: 'Paid already' } } }));
+        render(<ModulePlansSection plans={paying()} seatsGiven={{ CRM: 2, ERP: 3 }} />);
+        await user.click(document.getElementById('org-module-plan-BUSINESS-buy') as HTMLElement);
+        const dialog = await screen.findByTestId('org-module-buy-dialog');
+        expect(within(dialog).getByRole('spinbutton')).toHaveValue('3');
+        expect(dialog).toHaveTextContent('Everyone who uses CRM · ERP needs a seat.');
+        expect(screen.queryByTestId('org-module-buy-too-few')).toBeNull();
+        await user.click(within(dialog).getByRole('button', { name: EN.buy.fewer }));
+        expect(screen.getByTestId('org-module-buy-too-few')).toHaveTextContent(EN.buy.tooFew);
+        // Nothing is sent while the person chooses.
+        expect(calls).toEqual([]);
+
+        await user.click(document.getElementById('org-module-buy-submit') as HTMLElement);
+        expect(await screen.findByTestId('org-module-buy-error')).toHaveTextContent('Paid already');
+        expect(calls).toEqual([{ url: '/api/org/acme/module-plans/checkout', method: 'POST', body: { offer: 'BUSINESS', seats: 2 } }]);
+    });
+
+    it('goes to the page the server answers, and shows no error on the way', async () => {
+        const user = userEvent.setup();
+        stubFetch(() => ({ ok: true, body: { url: 'https://pay.example.test/session' } }));
+        render(<ModulePlansSection plans={paying()} />);
+        await user.click(document.getElementById('org-module-plan-CRM-buy') as HTMLElement);
+        await user.click(document.getElementById('org-module-buy-submit') as HTMLElement);
+        await waitFor(() => expect(left).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('navigation') })));
+        expect(calls[0].body).toEqual({ offer: 'CRM', seats: 1 });
+        expect(screen.queryByTestId('org-module-buy-error')).toBeNull();
+    });
+
+    it('is managed at Stripe for a plan that a card pays for, while nothing can be bought too', async () => {
+        const user = userEvent.setup();
+        stubFetch(() => ({ ok: false, body: { error: { code: 'CONFLICT', message: 'No card pays' } } }));
+        render(<ModulePlansSection plans={plans({ offers: [offer('CRM', { paidByCard: true, checkoutRefusal: 'PAID_BY_CARD' }), offer('ERP')] })} />);
+        expect(document.getElementById('org-module-plan-ERP-payment')).toBeNull();
+        await user.click(document.getElementById('org-module-plan-CRM-payment') as HTMLElement);
+        expect(await screen.findByTestId('org-module-plans-portal-error')).toHaveTextContent('No card pays');
+        expect(calls).toEqual([{ url: '/api/org/acme/module-plans/portal', method: 'POST', body: undefined }]);
+    });
+
+    it('coming back from a payment says that it is being confirmed', () => {
+        render(<ModulePlansSection plans={paying()} paymentDone />);
+        expect(screen.getByTestId('org-module-plans-payment-done')).toHaveTextContent(EN.plans.paymentDone);
     });
 });
 

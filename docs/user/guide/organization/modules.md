@@ -18,6 +18,7 @@ Open the organization. In the sidebar, under {{ui:org.nav.manage}}, click **{{ui
 | Give a seat, or release one | Owner, Admin |
 | Switch a module off for a workspace, or on again | Owner, Admin |
 | Start a trial, where one is offered | Owner |
+| Pay for a plan by card, where that is offered, and change or cancel it | Owner |
 
 A Reader who opens the page's address gets **{{ui:org.forbidden.title}}**, saying who manages the modules.
 
@@ -78,12 +79,27 @@ Everybody in that workspace loses the module at once. Nothing is deleted: its re
 
 Where a plan can be tried, an Owner sees **{{ui:org.modules.plans.startTrial}}** in its row. The dialog says how many days it runs and what follows. Click **{{ui:org.modules.trial.confirm}}**. {{ui:org.modules.trial.paymentNote}}
 
+### Pay for a plan by card
+
+Where a plan can be paid by card, an Owner sees **{{ui:org.modules.plans.buy}}** in its row. Where it cannot, the button is not there, and your provider sells you the plan.
+
+1. Click **{{ui:org.modules.plans.buy}}**. The dialog says who will need a seat.
+2. Choose how many **{{ui:org.modules.buy.seats}}** you want, and click **{{ui:org.modules.buy.confirm}}**. You leave Inflect for the payment page of Stripe, which shows the price with VAT.
+3. Pay there. You come back to this page, and the plan shows in its row within a minute.
+
+Give people their seats first, or right after you pay: once a plan counts seats, somebody without one cannot open the module.
+
+### Change the seats, the card or the plan, or cancel
+
+Click **{{ui:org.modules.plans.managePayment}}** in the row of the plan you pay for. On Stripe's page you change the number of seats, the card or the plan, download your invoices, and cancel. A cancelled plan runs to the end of the month you paid for. After that the module's data can be exported for a time.
+
 ## Empty and error states
 
 | What you see | What it means | What to do |
 | --- | --- | --- |
 | **{{ui:org.modules.switches.grantsMissing}}** | There is nothing to switch on yet | Ask whoever runs your Inflect installation |
 | **{{ui:org.modules.plans.checkoutOff}}** | A plan cannot be paid for on this page | Ask your provider |
+| **{{ui:org.modules.plans.managePaymentFailed}}** | Stripe did not answer. Nothing was changed or paid | Try again in a few minutes |
 | **{{ui:org.modules.seats.allTaken}}** | The plan's seats are used up | Release a seat, or have the plan enlarged |
 | **{{ui:org.modules.seats.assignFailed}}**, **{{ui:org.modules.seats.releaseFailed}}** or **{{ui:org.modules.switches.saveFailed}}**, or the reason the server gave | Nothing has changed | Follow the reason, then try again |
 

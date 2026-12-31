@@ -479,9 +479,29 @@ workspaces. The customer an event names says which of the two it is about:
 ([`usecases/module-card-payments.ts`](../src/app-layer/usecases/module-card-payments.ts))
 first, and only what is no organization's goes to the workspace plans above.
 
-**Nobody can pay by card yet.** No page or route makes such a customer, and
-`MODULE_PAID_CHECKOUT_ACTIVE` is off. This is the part that has to run in every
-container before the first customer exists.
+**Nobody can pay by card yet.** `MODULE_PAID_CHECKOUT_ACTIVE` is off, and while
+it is, `POST /api/org/:slug/module-plans/checkout` refuses before it looks for a
+customer. The reading below has to run in every container before the first
+customer exists.
+
+* **An owner buys.** `POST /api/org/:slug/module-plans/checkout`
+  (`{ offer, seats }`) answers the address of Stripe's payment page. Owners
+  only; an admin's attempt is `ORG_AUTHZ_DENIED` on the organization's trail.
+  `moduleCheckoutRefusal`
+  ([`module-checkout.ts`](../src/lib/billing/module-checkout.ts)) says where
+  nothing can be bought: not on sale, self-hosted, no price or no portal set
+  here, a module not granted, paid by card already, a plan the operator gave.
+  The page shows "Buy by card" by the same rule. Then Stripe is asked, so a
+  payment whose event has not come yet is recorded and not made twice. Opening
+  the page writes nothing here but the customer's id.
+* **An owner changes or cancels.** `POST /api/org/:slug/module-plans/portal`
+  answers the address of Stripe's customer portal, with checkout off too: who
+  pays must be able to stop. Its settings are the modules' own
+  (`STRIPE_PORTAL_CONFIGURATION_ID_MODULES`), because the workspace plans'
+  portal offers their prices. Without them no offer is sold by card.
+* **VAT.** A price is before VAT (owner decision 859). The payment page asks for
+  the address and the VAT number and has Stripe work the VAT out
+  (`automatic_tax`). Stripe refuses the page until tax is set up in the account.
 
 * **A price for a seat.** Each offer has one monthly price in Stripe, whose
   quantity is the number of seats. Its id is set as

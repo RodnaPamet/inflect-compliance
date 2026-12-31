@@ -101,7 +101,8 @@ import { getBillingMode, type BillingMode } from '@/lib/billing/billing-mode';
 import { MODULE_PLAN_CHANGES_ACTIVE } from '@/lib/billing/module-plan-brake';
 import { MODULE_PAID_CHECKOUT_ACTIVE } from '@/lib/billing/module-checkout-brake';
 import { cardPaymentEvents, type CardSubscription } from '@/lib/billing/module-card-payments';
-import { offerOfPrice } from '@/lib/billing/module-prices';
+import { moduleCheckoutRefusal, type ModuleCheckoutRefusal } from '@/lib/billing/module-checkout';
+import { isSoldByCard, offerOfPrice } from '@/lib/billing/module-prices';
 import { moduleTrialRefusal, type ModuleTrialRefusal } from '@/lib/billing/module-trial';
 import {
     MODULE_OFFERS,
@@ -232,6 +233,7 @@ const SUBSCRIPTION_SELECT = {
     endedAt: true,
     exportUntil: true,
     paymentHeldSince: true,
+    stripeSubscriptionId: true,
     lastEventAt: true,
     version: true,
 } as const;
@@ -300,7 +302,7 @@ async function answerRecorded(
     };
 }
 
-function assertOfferSold(offer: ModuleOfferId): void {
+export function assertOfferSold(offer: ModuleOfferId): void {
     if (!isSoldOffer(offer)) {
         throw new ConflictError('This plan is not offered yet.', { reason: MODULE_OFFER_NOT_SOLD_YET });
     }
@@ -610,7 +612,7 @@ function trialRefusalError(refusal: ModuleTrialRefusal): ConflictError {
  * The routes ask it through `requireOrgPermission`, which audits a refusal;
  * asked again here so no other caller reads or starts a plan without it.
  */
-function assertMayManagePlans(ctx: OrgContext): void {
+export function assertMayManagePlans(ctx: OrgContext): void {
     if (!ctx.permissions.canManageModules) {
         throw forbidden('Only an organization owner or admin can manage module plans.');
     }
@@ -628,6 +630,10 @@ export interface ModuleOfferPlanView {
     readonly subscription: ModuleSubscriptionView | null;
     /** Why a trial of the offer would be refused now; `null` when one may start. */
     readonly trialRefusal: ModuleTrialRefusal | null;
+    /** Why it could not be bought by card now; `null` when it could. Asked with checkout off too: `paidCheckout` says that. */
+    readonly checkoutRefusal: ModuleCheckoutRefusal | null;
+    /** Whether a card pays for it: its seats, its card and its end are changed at Stripe. */
+    readonly paidByCard: boolean;
 }
 
 export interface OrganizationModulePlansView {
@@ -637,6 +643,8 @@ export interface OrganizationModulePlansView {
     readonly paidCheckout: 'OFF' | 'AVAILABLE';
     /** Whether the reader may start a trial: an organization owner. An admin reads the plans. */
     readonly canStartTrials: boolean;
+    /** Whether the reader may pay, or change what is paid for: an organization owner too. */
+    readonly canPay: boolean;
     /** The days a trial runs, then its grace, before the module turns read-only. */
     readonly trial: { readonly trialDays: number; readonly graceDays: number };
     /** The commercially governed modules granted to the organization now. */
@@ -665,6 +673,17 @@ async function readTrialFacts(organizationId: string) {
     };
 }
 
+type PlanFacts = Awaited<ReturnType<typeof readTrialFacts>>;
+
+function checkoutRefusalOf(offer: ModuleOfferId, facts: PlanFacts): ModuleCheckoutRefusal | null {
+    return moduleCheckoutRefusal({ offer, ...facts, byCard: isSoldByCard(offer), subscriptions: facts.rows });
+}
+
+/** Why the organization could not buy the offer by card now, or `null` (`module-card-payments.ts`). */
+export async function readModuleCheckoutRefusal(organizationId: string, offer: ModuleOfferId): Promise<ModuleCheckoutRefusal | null> {
+    return checkoutRefusalOf(offer, await readTrialFacts(organizationId));
+}
+
 /**
  * The organization's module plans as its owners and admins read them: each
  * offer that is sold, the organization's subscription to it, whether a trial
@@ -679,6 +698,7 @@ export async function readModulePlansForOrganization(ctx: OrgContext): Promise<O
         billingMode: facts.billingMode,
         paidCheckout: MODULE_PAID_CHECKOUT_ACTIVE ? 'AVAILABLE' : 'OFF',
         canStartTrials: isOrgOwner(ctx.orgRole),
+        canPay: isOrgOwner(ctx.orgRole),
         trial: { trialDays: MODULE_PLAN_DEFAULTS.trialDays, graceDays: MODULE_PLAN_DEFAULTS.graceDays },
         granted: facts.granted,
         offers: SOLD_OFFERS.map((offer) => ({
@@ -686,6 +706,8 @@ export async function readModulePlansForOrganization(ctx: OrgContext): Promise<O
             modules: [...OFFER_MODULES[offer]],
             subscription: viewOf(facts.rows.find((r) => r.offer === offer) ?? null),
             trialRefusal: moduleTrialRefusal({ offer, ...facts }),
+            checkoutRefusal: checkoutRefusalOf(offer, facts),
+            paidByCard: facts.rows.some((r) => r.offer === offer && r.stripeSubscriptionId !== null),
         })),
         terms: commercialTermsOf(facts.rows, new Date(), facts.billingMode, facts.granted),
     };

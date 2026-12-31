@@ -20070,6 +20070,10 @@
         "paymentHeld": "A payment has been waiting for confirmation since {date}. Nothing changes until it is confirmed.",
         "startTrial": "Start trial",
         "trialStarted": "The {offer} trial has started.",
+        "buy": "Buy by card",
+        "managePayment": "Manage payment",
+        "managePaymentFailed": "The payment page did not open. Try again.",
+        "paymentDone": "Thank you. The payment is being confirmed, and the plan shows here within a minute. Reload the page to see it.",
         "ownerOnly": "Only an organization owner can start a trial.",
         "trialRefusal": {
           "NOT_OFFERED": "This plan is not offered to this organization.",
@@ -20138,6 +20142,19 @@
         "assignFailed": "The seat was not given. Try again.",
         "assignConfirm": "Give seat",
         "cancel": "Cancel"
+      },
+      "buy": {
+        "title": "Buy {offer} by card",
+        "body": "Everyone who uses {modules} needs a seat. Once this plan is paid, people without one lose the module until you give them a seat.",
+        "seats": "Seats",
+        "fewer": "One seat fewer",
+        "more": "One seat more",
+        "given": "{count, plural, =0 {No seats are given yet.} one {# seat is given now.} other {# seats are given now.}}",
+        "tooFew": "That is fewer than you have given. The people who got their seats last lose the module.",
+        "paymentNote": "You see the price with VAT on the payment page, and nothing is charged before you confirm it there. The plan renews every month until you cancel it.",
+        "confirm": "Go to payment",
+        "cancel": "Cancel",
+        "failed": "The payment page did not open. Try again."
       },
       "trial": {
         "title": "Start a {offer} trial",

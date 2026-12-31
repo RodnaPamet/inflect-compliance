@@ -11,11 +11,14 @@
  * trial route would start one, and anybody else is told why not, in the
  * page's own words keyed by the refusal. Nothing is decided here.
  *
- * ═══ NO PAYMENT IS TAKEN ═══
+ * ═══ NO PAYMENT IS TAKEN HERE ═══
  *
  * Paid checkout is off until its terms are approved (U07), so the section
  * says plans are bought through the provider, and a self-hosted installation
- * says every module it holds is open in full with no plan.
+ * says every module it holds is open in full with no plan. With checkout on,
+ * an owner goes from here to Stripe's own pages. Coming back from a payment
+ * (`paymentDone`) says that it is being confirmed: the plan is the server's to
+ * show, once Stripe has told it.
  *
  * The terms below the plans are eligibility only: a workspace still uses a
  * module only where its switch, further down, is on.
@@ -29,19 +32,40 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
-import type { OrganizationModulePlansView } from '@/app-layer/usecases/module-subscriptions';
+import type { ModuleOfferPlanView, OrganizationModulePlansView } from '@/app-layer/usecases/module-subscriptions';
 import type { ModuleOfferId } from '@/lib/billing/module-plans';
-import { ACCESS_BADGE, PHASE_BADGE } from './modules-ui';
+import type { GrantedModuleId } from '@/lib/modules/gate';
+import { useOrgApiUrl } from '@/lib/org-context-provider';
+import { BuySeatsModal } from './BuySeatsModal';
+import { ACCESS_BADGE, PHASE_BADGE, goToStripe } from './modules-ui';
 import { ModuleOfferRow } from './ModuleOfferRow';
 import { StartTrialModal } from './StartTrialModal';
 
-export function ModulePlansSection({ plans }: { plans: OrganizationModulePlansView }) {
+export function ModulePlansSection({
+    plans,
+    seatsGiven = {},
+    paymentDone = false,
+}: {
+    plans: OrganizationModulePlansView;
+    /** The seats given now, by module: where a purchase starts counting. */
+    seatsGiven?: Partial<Record<GrantedModuleId, number>>;
+    paymentDone?: boolean;
+}) {
     const t = useTranslations('org.modules');
     const tm = useTranslations('modules');
     const router = useRouter();
     const [trialOffer, setTrialOffer] = useState<ModuleOfferId | null>(null);
     const [started, setStarted] = useState<ModuleOfferId | null>(null);
+    const [buying, setBuying] = useState<ModuleOfferPlanView | null>(null);
+    const [paid, setPaid] = useState(paymentDone);
+    const [portalError, setPortalError] = useState<string | null>(null);
+    const apiUrl = useOrgApiUrl();
     const selfHosted = plans.billingMode === 'SELFHOSTED';
+
+    async function managePayment() {
+        setPortalError(null);
+        setPortalError(await goToStripe(apiUrl('/module-plans/portal'), undefined, t('plans.managePaymentFailed')));
+    }
 
     return (
         <Card data-testid="org-module-plans">
@@ -71,13 +95,27 @@ export function ModulePlansSection({ plans }: { plans: OrganizationModulePlansVi
                     </InlineNotice>
                 )}
 
+                {paid && (
+                    <InlineNotice variant="info" icon={null} onDismiss={() => setPaid(false)}>
+                        <span data-testid="org-module-plans-payment-done">{t('plans.paymentDone')}</span>
+                    </InlineNotice>
+                )}
+                {portalError && (
+                    <InlineNotice variant="error" icon={null} onDismiss={() => setPortalError(null)}>
+                        <span data-testid="org-module-plans-portal-error">{portalError}</span>
+                    </InlineNotice>
+                )}
+
                 <ul className="space-y-default">
                     {plans.offers.map((plan) => (
                         <ModuleOfferRow
                             key={plan.offer}
                             plan={plan}
                             canStartTrials={plans.canStartTrials}
+                            canBuy={plans.canPay && plans.paidCheckout === 'AVAILABLE'}
                             onStartTrial={() => setTrialOffer(plan.offer)}
+                            onBuy={() => setBuying(plan)}
+                            onManagePayment={plans.canPay ? managePayment : undefined}
                         />
                     ))}
                 </ul>
@@ -130,6 +168,13 @@ export function ModulePlansSection({ plans }: { plans: OrganizationModulePlansVi
                         setStarted(offer);
                         router.refresh();
                     }}
+                />
+            )}
+            {buying && (
+                <BuySeatsModal
+                    plan={buying}
+                    seatsGiven={Math.max(0, ...buying.modules.map((m) => seatsGiven[m] ?? 0))}
+                    onClose={() => setBuying(null)}
                 />
             )}
         </Card>

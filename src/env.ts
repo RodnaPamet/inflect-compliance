@@ -444,6 +444,8 @@ export const env = createEnv({
         STRIPE_PRICE_ID_MODULE_ERP: z.string().optional(),
         STRIPE_PRICE_ID_MODULE_BUSINESS: z.string().optional(),
         STRIPE_PRICE_ID_MODULE_PM: z.string().optional(),
+        // The customer portal's settings for them: seats, change of offer, cancelling.
+        STRIPE_PORTAL_CONFIGURATION_ID_MODULES: z.string().optional(),
         APP_URL: z.string().url().optional(),
         // The commit the running image was built from, baked in by the
         // Dockerfile from the publish workflow's build argument (#4477).
@@ -1309,6 +1311,7 @@ export const env = createEnv({
         STRIPE_PRICE_ID_MODULE_ERP: process.env.STRIPE_PRICE_ID_MODULE_ERP,
         STRIPE_PRICE_ID_MODULE_BUSINESS: process.env.STRIPE_PRICE_ID_MODULE_BUSINESS,
         STRIPE_PRICE_ID_MODULE_PM: process.env.STRIPE_PRICE_ID_MODULE_PM,
+        STRIPE_PORTAL_CONFIGURATION_ID_MODULES: process.env.STRIPE_PORTAL_CONFIGURATION_ID_MODULES,
         APP_URL: process.env.APP_URL,
         BUILD_SHA: process.env.BUILD_SHA,
         DOC_PARSER_BASE_URL: process.env.DOC_PARSER_BASE_URL,
