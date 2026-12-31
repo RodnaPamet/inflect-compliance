@@ -39,6 +39,7 @@ import { assertCanReadGoals, mayReadGoals } from '@/app-layer/policies/pm/goal';
 import { seesProject, visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { CustomFieldRepository, type CustomFieldRow } from '@/app-layer/repositories/pm/CustomFieldRepository';
 import { CycleRepository } from '@/app-layer/repositories/pm/CycleRepository';
+import { DelegateRepository } from '@/app-layer/repositories/pm/DelegateRepository';
 import { FirmRepository } from '@/app-layer/repositories/pm/FirmRepository';
 import { GoalRepository } from '@/app-layer/repositories/pm/GoalRepository';
 import { PmProposalResultRepository } from '@/app-layer/repositories/pm/PmProposalResultRepository';
@@ -78,7 +79,7 @@ import { sanitizePlainText } from '@/lib/security/sanitize';
 import { resolveApiWorkItemId } from './api-v1';
 import { assertCustomFieldFits, newItemFieldValues, setCustomFieldInTx } from './custom-field';
 import { assertCycleFits, assertCycleTakesItems, setCycleInTx } from './cycle';
-import { assertStillAutomatic } from './delegate-automatic';
+import { assertStillAutomatic, notAutomatic } from './delegate-automatic';
 import { assertFieldWrite, checkCreate, ESTIMATE_UNIT_IF_RULED, loadFieldSet } from './field-set';
 import { lockLinkableGoal } from './goal-shared';
 import { assertMilestoneFits, assertMilestoneOfProject, setMilestoneInTx } from './milestone';
@@ -117,11 +118,20 @@ export const PM_DESCRIPTION_TOO_LONG = 'PM_DESCRIPTION_TOO_LONG' as const;
 /** 400: a custom field's value holds characters the queue would store otherwise, so a reviewer would not read what is written. */
 export const PM_VALUE_NOT_KEPT = 'PM_VALUE_NOT_KEPT' as const;
 
-/** The approver's context, or that of the person the agent works for where nobody decided, marked with the proposal it carries out. */
-export const carryingOut = (ctx: RequestContext, { proposalId: agentProposalId, automatic }: ProposalCarriedOut): RequestContext => ({
-    ...ctx,
-    pmVia: automatic ? { via: 'agent-automatic', agentProposalId, agentId: automatic.agentId } : { via: 'agent-proposal', agentProposalId },
-});
+/**
+ * The approver's context, or that of the person the agent works for where nobody
+ * decided, marked with the proposal it carries out and the agent session that
+ * names it, so that the item's audit entries lead to the session also once the
+ * run's own rows are deleted (H7). What nobody decided is refused without one: its
+ * entry could not be written afterwards, since the write itself may end the session.
+ */
+export async function carryingOut(ctx: RequestContext, { proposalId: agentProposalId, automatic }: ProposalCarriedOut): Promise<RequestContext> {
+    // Not a read context: the entry may have been written a moment ago, and a replica may not have it yet.
+    const delegateSessionId = await runInPmContext(ctx, (db) => DelegateRepository.sessionNaming(db, ctx, agentProposalId));
+    if (!automatic) return { ...ctx, pmVia: { via: 'agent-proposal', agentProposalId, ...(delegateSessionId ? { delegateSessionId } : {}) } };
+    if (!delegateSessionId) throw notAutomatic();
+    return { ...ctx, pmVia: { via: 'agent-automatic', agentProposalId, agentId: automatic.agentId, delegateSessionId } };
+}
 
 /** A text as the queue stores it, so what an item holds now compares with what a proposal read. */
 const asStored = (text: string | null | undefined): string | null => (text ? sanitizePlainText(text) : null) || null;
@@ -302,7 +312,7 @@ export async function assertWorkItemProposalStillStands(ctx: RequestContext, p: 
 export async function makeProposedWorkItem(ctx: RequestContext, p: WorkItemProposal, at: ProposalCarriedOut): Promise<string> {
     await assertCanCreateWorkItem(ctx);
     await assertMayName(ctx, { goalId: p.goal?.id, cycleId: p.cycle?.id });
-    const as = carryingOut(ctx, at);
+    const as = await carryingOut(ctx, at);
     const input = {
         ...createInputOf(p),
         ...waitingOnColumns(p.waitingOn?.id ?? null),
@@ -601,7 +611,7 @@ export async function assertWorkItemChangeStillStands(ctx: RequestContext, p: Wo
  * an approval is spent once.
  */
 export async function applyProposedWorkItemChange(ctx: RequestContext, p: WorkItemChangeProposal, at: ProposalCarriedOut): Promise<string> {
-    const as = carryingOut(ctx, at);
+    const as = await carryingOut(ctx, at);
     const { id } = p.workItem;
     // Asked once the version is read, or the row held: whatever changes the item after it, its assignee too, fails the write or waits.
     const mayStill = async (db: PrismaTx, change: Change) => {
@@ -697,7 +707,7 @@ export async function assertAssignmentStillStands(ctx: RequestContext, p: Assign
 }
 
 export async function applyProposedAssignment(ctx: RequestContext, p: AssignmentProposal, at: ProposalCarriedOut): Promise<string> {
-    const as = carryingOut(ctx, at);
+    const as = await carryingOut(ctx, at);
     const { to, version } = await runInPmContext(as, async (db) => {
         const remaining = await remainingAssignment(db, as, p);
         if (at.automatic && remaining.version !== null) await assertStillAutomatic(db, as, p.workItem.id, at.automatic);
@@ -725,7 +735,7 @@ export async function assertCommentStillStands(ctx: RequestContext, p: CommentPr
 /** Post the comment as the approver's own, once. */
 export async function makeProposedComment(ctx: RequestContext, p: CommentProposal, at: ProposalCarriedOut): Promise<string> {
     await assertCanCommentOnWorkItems(ctx, p.workItem.id);
-    const as = carryingOut(ctx, at);
+    const as = await carryingOut(ctx, at);
     const { proposalId, automatic } = at;
     const made = await runInPmContext(as, (db) => PmProposalResultRepository.find(db, as, proposalId));
     if (made?.commentId) return made.commentId;

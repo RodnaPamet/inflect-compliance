@@ -108,6 +108,7 @@ import {
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
 import { isAboutClosed, withoutClosedProposals } from '@/app-layer/usecases/module-record-visibility';
+import { runsWithPersonalDataBeyond } from '@/app-layer/services/personal-run-text';
 import { settleDeferralForProposal } from '@/app-layer/usecases/workflow-run-deferrals';
 import { AGENTIC_SUBJECT } from '@/lib/notifications/agentic-bodies';
 import { hasPermission } from '@/lib/security/permission-key';
@@ -1208,6 +1209,36 @@ async function prepareProposalState(
 }
 
 /**
+ * Let the module write down, with the proposal, which work of the agent it belongs
+ * to (`ModuleProposalAction.queued`). Not asked for a person's own proposal, for an
+ * agent's in the assistant, nor for one made in a run the module did not ask for:
+ * the module has no record of those.
+ */
+async function toldAsQueued(
+    db: PrismaTx,
+    ctx: RequestContext,
+    { moduleAction, input, sanitized, rationale, guard }: PreparedProposalState,
+    proposalId: string,
+): Promise<(() => Promise<void>) | undefined> {
+    const action = moduleAction && moduleProposalAction(moduleAction.module, moduleAction.action);
+    const { agentId } = ctx;
+    if (!action?.queued || !agentId) return undefined;
+    const stored = sanitized as Record<string, unknown>;
+    const runId = input.origin?.runId ?? null;
+    if (runId === null) {
+        if (!ctx.apiKeyId) return undefined;
+        return action.queued(db, ctx, stored, { proposalId, by: { agentId, runRequestId: null }, runSubjectId: null, rationale: null });
+    }
+    const request = await db.moduleAgentRun.findFirst({
+        where: { tenantId: ctx.tenantId, runId, agentId, module: action.module },
+        select: { id: true, subjectId: true },
+    });
+    if (!request) return undefined;
+    const mayShow = rationale !== null && !guard.quarantined && !(await runsWithPersonalDataBeyond(db, ctx.tenantId, [runId], action.module)).has(runId);
+    return action.queued(db, ctx, stored, { proposalId, by: { agentId, runRequestId: request.id }, runSubjectId: request.subjectId, rationale: mayShow ? rationale : null });
+}
+
+/**
  * Create a PENDING proposal from an agent. Validates the payload against the
  * kind's create-schema, sanitises all free text, and writes ONE AgentProposal
  * row. Does NOT create the real entity. Attributed to the API key.
@@ -1248,7 +1279,7 @@ export async function createAgentProposal(
 
     // 3. Persist the proposal (RLS-scoped). NOT the real entity — and, when the
     // guard quarantined it, not a queued one either.
-    const proposal = await runInTenantContext(ctx, async (db) => {
+    const { row: proposal, told } = await runInTenantContext(ctx, async (db) => {
         // The REVIEW WINDOW, pinned now. Its LENGTH comes from the approval
         // rung of the card version this call was authorized under — two humans
         // to find is a longer window than one — and its START is this instant
@@ -1384,8 +1415,10 @@ export async function createAgentProposal(
             agentProposalId: row.id,
         }).catch(() => undefined);
 
-        return row;
+        // Last, so that what the module holds for it is held for the shortest time.
+        return { row, told: await toldAsQueued(db, ctx, state, row.id) };
     });
+    await told?.();
 
     await appendAuditEntry({
         tenantId: ctx.tenantId,
