@@ -343,7 +343,7 @@ describeFn("a work item's dates in the transition record", () => {
                 flow: await getFlow(owner, { ...q, burnUp: true }, NOW),
                 flowInPoints: await getFlow(owner, { ...q, burnUp: true, measure: 'points' }, NOW),
                 waiting: await getTimeWaiting(owner, q, NOW),
-                forecast: await getForecast(owner, { projectId: s.projectId }, NOW),
+                forecast: await getForecast(owner, { projectId: s.projectId, record: true }, NOW),
                 cycleBurnUp: await getCycleBurnUp(owner, s.cycleId, NOW, 'items'),
                 cycleBurnUpInPoints: await getCycleBurnUp(owner, s.cycleId, NOW, 'points'),
             };
