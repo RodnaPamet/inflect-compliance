@@ -408,14 +408,17 @@ export function listProposeToolDescriptors(inv: McpInvocation): McpToolDescripto
 }
 
 /**
- * Refuse a call of a module's tool that this workspace paused, because people here
- * refused most of what it proposed. Read at each call, since a run may be older than the
- * pause; whoever began after it was never offered the tool.
+ * Whether this workspace paused a module's tool, because people here refused most of what
+ * it proposed. Read at each call, since a run may be older than the pause.
  */
-async function assertNotPaused(inv: McpInvocation, name: string): Promise<void> {
+async function isPausedHere(inv: McpInvocation, name: string): Promise<boolean> {
     const of = moduleProposeToolsFor(inv.ctx.heldModules).find((t) => t.name === name)?.moduleAction;
-    if (!of || !(await isModuleSkillPaused(inv.ctx.tenantId, of.module, of.action))) return;
-    await denyToolCall(inv.ctx, 'skill_paused', {
+    return of !== undefined && isModuleSkillPaused(inv.ctx.tenantId, of.module, of.action);
+}
+
+/** Refuse a call of a paused tool, and say why it is. */
+async function refusePaused(inv: McpInvocation, name: string): Promise<never> {
+    return denyToolCall(inv.ctx, 'skill_paused', {
         tool: name,
         agentId: inv.governedAgentId,
         message:
@@ -496,8 +499,11 @@ export async function runProposeToolAskingUser(
     // 0. LOAD the tool through this invocation's pinned manifest rather than
     //    straight out of `PROPOSE_TOOLS` — the same door `runReadTool` uses, for
     //    the same reason. See `resolveOfferedTool` and `loadable-tools.ts`.
-    await assertNotPaused(inv, name);
-    const tool = await resolveOfferedTool(inv, proposeToolsFor(inv.ctx.heldModules), name);
+    //    A paused one is in no list, so whoever began after the pause was not
+    //    offered it: it is loaded all the same, to be refused below by name.
+    const paused = await isPausedHere(inv, name);
+    const from = paused ? { ...inv, offeredTools: [...inv.offeredTools, name] } : inv;
+    const tool = await resolveOfferedTool(from, proposeToolsFor(inv.ctx.heldModules), name);
     if (!tool) throw new McpProposeToolNotFoundError(name);
     // A withdrawn kind is not a tool of this release (the MODULE brake).
     if (!proposeToolReleased(tool)) throw new McpProposeToolNotFoundError(name);
@@ -517,6 +523,8 @@ export async function runProposeToolAskingUser(
         rawArgs,
         { deferCharge: true },
     );
+    // Behind the gate: a caller who may not use the tool, or an agent that is stopped, is told that.
+    if (paused) await refusePaused(inv, name);
 
     // 2. Validate the envelope.
     const parsed = proposeArgs.safeParse(rawArgs ?? {});

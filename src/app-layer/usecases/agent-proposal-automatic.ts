@@ -29,8 +29,9 @@
  *   8. what an approval asks last holds too: the guard's second scan, and the
  *      module's word that the proposal still fits;
  *   9. in one transaction with the grant's row held: the switch is still on, the
- *      agent is active and stopped by nothing, it has not asked for the same thing
- *      before in this work, and the decision is on record (Art 12).
+ *      agent is active and stopped by nothing, its rules as they are now ask for
+ *      nobody either, it has not asked for the same thing before in this work, and
+ *      the decision is on record (Art 12).
  *
  * THE WRITE IS THE APPROVAL'S: the same scan, the same claim and the same
  * `apply`, as that person. What differs is what is said of it. The row's status is
@@ -70,6 +71,7 @@ import {
     readModuleProposal,
     resolveRequirementForRow,
 } from './agent-proposals';
+import { automaticObstacles } from './agent-tool-automatic';
 import { readModuleAgents } from './module-agents';
 
 /**
@@ -241,6 +243,9 @@ async function attempt(ctx: RequestContext, id: string): Promise<AutomaticOutcom
         const on = await RegisteredAgentToolRepository.holdAutomatic(db, ctx, agentId, action.toolName);
         if (on === null) return 'SWITCHED_OFF';
         if ((await readModuleAgents(db, ctx, [agentId])).get(agentId)?.standing !== 'READY') return 'AGENT_STOPPED';
+        // The ladder above is that of the card the proposal was written under, which a run keeps to its end. A
+        // rule made stricter since then holds for what nobody decides, so the agent's own as they are now count too.
+        if ((await automaticObstacles(db, ctx, agentId)).length > 0) return 'LADDER';
         if (await askedBefore(db, ctx, row, standing.since, read)) return 'ASKED_BEFORE';
         // Art 12: nothing is written without a decision on record. Its row came
         // with the proposal, best effort there, since a person was to decide.
@@ -295,7 +300,8 @@ async function attempt(ctx: RequestContext, id: string): Promise<AutomaticOutcom
             allowedByUserId: claimed.allowedByUserId,
             approvalsRecorded: 0,
         },
-        metadataJson: { agentId, createdEntityId: entityId, proposedByApiKeyId: row.proposedViaKeyId },
+        // `via`, as on the entry of the change itself: the Audit log then names the agent beside the person.
+        metadataJson: { via: 'agent-automatic', agentId, createdEntityId: entityId, proposedByApiKeyId: row.proposedViaKeyId },
     }).catch(() => undefined);
     return { made: true, entityId };
 }

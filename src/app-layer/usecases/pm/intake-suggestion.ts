@@ -112,11 +112,14 @@ export async function recordSuggestionAccepted(ctx: RequestContext, answerId: st
     await recordOutcome(ctx, answerId, suggestionOutcome(shown, accepted));
 }
 
-/** The person closed the dialog, or left the request, without accepting from the suggestion. */
-export async function dismissSuggestion(ctx: RequestContext, id: string, answerId: string): Promise<void> {
+/**
+ * The person closed the dialog, or left the request, without accepting from the
+ * suggestion. That is a word on it only if the dialog had shown it to them, and while the
+ * request could still be accepted.
+ */
+export async function dismissSuggestion(ctx: RequestContext, id: string, { answerId, shown }: { answerId: string; shown: boolean }): Promise<void> {
     await assertCanAcceptIntake(ctx, id);
-    await runInPmReadContext(ctx, async (db) => {
-        if (!(await IntakeRepository.getRequest(db, ctx, await visibleProjects(ctx, db), id))) throw notFound('Request not found');
-    });
-    await recordOutcome(ctx, answerId, 'REJECTED');
+    const request = await runInPmReadContext(ctx, async (db) => IntakeRepository.getRequest(db, ctx, await visibleProjects(ctx, db), id));
+    if (!request) throw notFound('Request not found');
+    await recordOutcome(ctx, answerId, shown && !checkTriage('accept', request.status) ? 'REJECTED' : 'UNSEEN');
 }

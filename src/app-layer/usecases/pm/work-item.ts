@@ -796,7 +796,7 @@ export interface CreateInTxOptions {
     import?: ImportCreateOptions;
     /** The input is the caller's own request (A12d): a description it names mentions people. A template's, a repeat's and a requester's text names nobody. */
     ownRequest?: boolean;
-    /** Its words came from outside (6.3e2): a request's, or copied from an item that says so. An import's, and what a key makes, always do. */
+    /** Its words came from outside (6.3e2): a request's, an agent's that nobody read, or copied from an item that says so. An import's, and what a key makes, always do. */
     fromOutside?: boolean;
 }
 

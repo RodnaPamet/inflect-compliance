@@ -322,7 +322,13 @@ describeFn('a module’s skill and the tool behind it', () => {
         expect(await listed()).toBe(false);
         const refused = await call();
         expect(JSON.stringify(refused)).toContain('is paused in this workspace');
-        expect(await prisma.auditLog.count({ where: { tenantId: A, action: 'AUTHZ_DENIED', entityId: TOOL } })).toBeGreaterThan(0);
+        const denials = async () => (await prisma.auditLog.findMany({ where: { tenantId: A, action: 'AUTHZ_DENIED', entityId: TOOL }, orderBy: { createdAt: 'asc' }, select: { detailsJson: true } })).map((r) => (r.detailsJson as { reason: string }).reason);
+        expect((await denials()).slice(-1)).toEqual(['skill_paused']);
+        // Whoever may not propose at all is told that, and nothing of the pause.
+        const reads = (await createApiKey(olive(), { name: 'reads', scopes: ['mcp:read', 'pm:read', 'pm_work_items:read'], agentId: agent[A]! } as never)).plaintext;
+        const kept = await rpc(reads, 'tools/call', { name: TOOL, arguments: { items: [item] } });
+        expect(JSON.stringify(kept)).not.toContain('paused');
+        expect((await denials()).slice(-1)).toEqual(['capability_denied']);
 
         const before = await runs();
         expect(await start()).toEqual({ started: false, refusal: 'NOT_RUNNABLE' });

@@ -266,6 +266,15 @@ describeFn('the PM project templates', () => {
             const made = await createProject(owner, { teamId, name: 'Asked again', keyPrefix: 'ASA', templateId: t.id });
             const marks = await prisma.workItem.findMany({ where: { projectId: made.id }, select: { title: true, fromOutside: true } });
             expect(Object.fromEntries(marks.map((m) => [m.title, m.fromOutside]))).toEqual({ 'A request': true, 'A request: first': false, 'Our own': false, 'Our own: first': true });
+            // One saved before the question was asked cannot tell, so all of it counts as from outside.
+            await runInTenantContext(owner, async (db) => {
+                const { contentJson } = await db.projectTemplate.findUniqueOrThrow({ where: { id: t.id }, select: { contentJson: true } });
+                const old = contentJson.replace(/,"fromOutside":(true|false)/g, '');
+                expect([contentJson.includes('"fromOutside":'), old.includes('"fromOutside":')]).toEqual([true, false]);
+                await db.projectTemplate.update({ where: { id: t.id }, data: { contentJson: old } });
+            });
+            const later = await createProject(owner, { teamId, name: 'Asked long ago', keyPrefix: 'ASL', templateId: t.id });
+            expect(await prisma.workItem.count({ where: { projectId: later.id, fromOutside: true } })).toBe(4);
             await deleteProjectTemplate(owner, t.id);
         });
 

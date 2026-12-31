@@ -421,8 +421,11 @@ approved profile version naming the tool, and the source-code brake
 How many agent runs may be at work at once in a workspace whose administrator
 set no number on the Agents page. Unset (or blank) it is 2; a whole number from
 1 to 1000 changes it for every such workspace. A workspace's own number wins,
-also a higher one, and 0 can only be set there. Runs that wait for a person do
-not count against the default. It bounds one workspace. What bounds them all is
+also a higher one, and 0 can only be set there. The default is about runs that ask
+a model: those that ask none, like the packs of an access review, neither count nor
+are refused. Runs that wait for a person do not count either. It is asked when a run
+starts, so one that goes on after an approval is not held back by it. It bounds one
+workspace. What bounds them all is
 in the code: at most 3 of a worker's 5 places hold agent runs
 (`src/app-layer/jobs/agent-run-places.ts`), so the other jobs always have two.
 

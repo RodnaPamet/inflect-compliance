@@ -14,8 +14,7 @@ import { parseJsonBody } from '@/lib/validation/route';
 
 export const POST = withApiErrorHandling(
     requirePermission<{ tenantSlug: string; requestId: string }>('pm_intake.triage', async (req: NextRequest, { params }, ctx) => {
-        const { answerId } = await parseJsonBody(req, DismissSuggestionSchema);
-        await dismissSuggestion(ctx, params.requestId, answerId);
+        await dismissSuggestion(ctx, params.requestId, await parseJsonBody(req, DismissSuggestionSchema));
         return jsonResponse({ ok: true });
     }),
 );

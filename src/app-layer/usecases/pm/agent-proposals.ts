@@ -329,7 +329,8 @@ export async function makeProposedWorkItem(ctx: RequestContext, p: WorkItemPropo
             if (p.parent) await lockWorkItemGraph(db, as.tenantId);
             await assertStillAutomatic(db, as, p.parent?.id ?? null, at.automatic, { hold: true });
         }
-        const { id } = await createWorkItemInTx(db, as, input);
+        // Nobody read its words before it was made, and the agent may have them from an item of somebody outside.
+        const { id } = await createWorkItemInTx(db, as, input, { fromOutside: at.automatic !== undefined });
         await PmProposalResultRepository.record(db, as, at.proposalId, { workItemId: id, automaticAgentId: at.automatic?.agentId });
         return id;
     });

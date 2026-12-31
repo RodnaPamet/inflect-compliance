@@ -6,10 +6,13 @@
  *
  * The refusal stands either way. It is told apart (`AgentProposal.overtaken`) because it is
  * no word on what the skill proposed, so the brake on poor skills leaves it out
- * (`./module-skill-brake.ts`).
+ * (`./module-skill-brake.ts`). It is one where the refuser changed the record themselves
+ * since: they did something else than was proposed, and that is why it no longer stands.
  */
+import { AuditLogRepository } from '@/app-layer/repositories/AuditLogRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { viewerMayApproveProposal } from '@/lib/agentic/proposal-approve-permission';
+import { runInTenantContext } from '@/lib/db-context';
 import { AppError } from '@/lib/errors/types';
 import { failureCode } from '@/lib/errors/failure-code';
 import { logger } from '@/lib/observability/logger';
@@ -22,6 +25,7 @@ export interface RefusedProposal {
     readonly sourceModule: string | null;
     readonly moduleAction: string | null;
     readonly payloadJson: string;
+    readonly createdAt: Date;
 }
 
 /** How a `check` says that the proposal no longer stands. Anything else says something of the person or of us. */
@@ -35,11 +39,16 @@ async function isOvertaken(ctx: RequestContext, row: RefusedProposal): Promise<b
     if (row.kind !== 'MODULE' || !viewerMayApproveProposal(ctx, row.kind, 'CREATE', row)) return false;
     const read = readModulePayload(row);
     if (!read) return false;
+    const { action, stored } = read;
     try {
-        await read.action.check(ctx, read.stored);
-        return false;
+        const refused = await action.check(ctx, stored).then(() => null, (err: unknown) => err);
+        if (refused === null) return false;
+        if (!(refused instanceof AppError && NO_LONGER_STANDS.includes(refused.status))) throw refused;
+        // A record that is gone says nothing of the proposal, whoever removed it.
+        if (!action.changes || refused.status === 404) return true;
+        const record = action.changes(stored);
+        return !(await runInTenantContext(ctx, (db) => AuditLogRepository.changedByCaller(db, ctx, record, row.createdAt)));
     } catch (err) {
-        if (err instanceof AppError && NO_LONGER_STANDS.includes(err.status)) return true;
         // Never in the way of the refusal, which then counts as an ordinary one.
         logger.warn('could not say whether a refused proposal still stood', { component: 'agent-proposals', tenantId: ctx.tenantId, proposalId: row.id, error: failureCode(err) });
         return false;

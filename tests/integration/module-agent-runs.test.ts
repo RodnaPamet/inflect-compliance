@@ -423,6 +423,18 @@ describe('a refusal, in a module’s words, leaves the record free', () => {
         expect(await startModuleAgentRun(olive(), request({ id: req.id, subjectId: req.subjectId }))).toMatchObject({ started: true });
     });
 
+    it('of five at once in a workspace that set no number, the two its default allows', async () => {
+        await settings({ agentMaxConcurrentRuns: null });
+        try {
+            const all = await Promise.all(Array.from({ length: 5 }, () => startModuleAgentRun(olive(), request())));
+            expect(all.filter((r) => r.started)).toHaveLength(2);
+            expect(all.filter((r) => !r.started)).toEqual(Array(3).fill({ started: false, refusal: 'BUSY' }));
+            expect(await prisma.workflowRun.groupBy({ by: ['status', 'driver'], where: { tenantId: A }, _count: true })).toEqual([{ status: 'RUNNING', driver: 'TOOL_RUNNER', _count: 2 }]);
+        } finally {
+            await settings({ agentMaxConcurrentRuns: MANY });
+        }
+    });
+
     it('a retry that is refused frees the record too', async () => {
         mockIdentityRefusal.mockRejectedValueOnce(new Error('broke'));
         const req = request();

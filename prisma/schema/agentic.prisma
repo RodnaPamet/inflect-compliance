@@ -216,11 +216,11 @@ model AgentProposal {
   /// A bare id, as `reviewedByUserId` is, for its reason.
   askedByUserId String?
 
-  /// Set where a person refused a module's proposal that nobody could have
-  /// approved any more: what it was about had gone or changed since, and the
-  /// module's own `check` said so then. It is no word on the skill that proposed
-  /// it, so the brake on poor skills leaves it out (`ModuleSkillPause`). NULL
-  /// otherwise, and on every row a release before the column decided.
+  /// Written with a refusal. True where nobody could have approved it any more:
+  /// what a module's proposal was about had gone or changed since, and the
+  /// module's own `check` said so then. That is no word on the skill that proposed
+  /// it, so the brake on poor skills counts false alone (`ModuleSkillPause`). NULL
+  /// on a row that nobody refused, or that a release before the column decided.
   overtaken Boolean?
 
   createdAt DateTime                @default(now())

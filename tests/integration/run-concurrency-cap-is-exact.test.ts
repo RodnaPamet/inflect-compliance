@@ -29,7 +29,7 @@ jest.mock('@/env', () => {
     };
 });
 
-import { PrismaClient, type WorkflowRunStatus } from '@prisma/client';
+import { PrismaClient, type AgentDriverMode, type WorkflowRunStatus } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { randomUUID } from 'crypto';
 
@@ -51,6 +51,8 @@ const TENANT = `t-${SUITE}`;
 const USER = `u-${SUITE}`;
 /** Parks at a checkpoint, so a started run STAYS in flight. */
 const WF = `conc-wf-${SUITE}`;
+/** The same, asked of an engine with a model. This deployment permits none, so past the door it is walked without one. */
+const WF_MODEL = `conc-wf-model-${SUITE}`;
 
 const ctx = () =>
     makeRequestContext('ADMIN', { tenantId: TENANT, tenantSlug: TENANT, userId: USER });
@@ -64,7 +66,7 @@ async function setCap(cap: number | null) {
 }
 
 /** A run that stands at `status`, as the engines leave it. */
-const runAt = (status: WorkflowRunStatus) => prisma.workflowRun.create({ data: { tenantId: TENANT, workflowKey: WF, status, startedByUserId: USER } });
+const runAt = (status: WorkflowRunStatus, driver: AgentDriverMode = 'TOOL_RUNNER') => prisma.workflowRun.create({ data: { tenantId: TENANT, workflowKey: WF, status, driver, startedByUserId: USER } });
 const inFlight = async () => (await readConcurrencyStanding(ctx())).inFlight;
 
 async function clearRuns() {
@@ -87,15 +89,18 @@ describeFn('the concurrent-run cap (real DB, real start path)', () => {
         // AWAITING_APPROVAL and it is still in flight when the next start
         // arrives. A workflow that completed immediately would leave nothing to
         // count and every assertion below would pass vacuously.
-        registerWorkflow({
-            key: WF,
-            name: 'Parks at a checkpoint',
-            description: 'stays in flight',
-            steps: [
-                { kind: 'HUMAN_CHECKPOINT', label: 'review', approvalWindow: '24h' },
-                { kind: 'SYNTHESIS', label: 'summary', synthesize: () => ({ text: 'done' }) },
-            ],
-        });
+        for (const [key, driver] of [[WF, undefined], [WF_MODEL, 'tool-runner']] as const) {
+            registerWorkflow({
+                key,
+                driver,
+                name: 'Parks at a checkpoint',
+                description: 'stays in flight',
+                steps: [
+                    { kind: 'HUMAN_CHECKPOINT', label: 'review', approvalWindow: '24h' },
+                    { kind: 'SYNTHESIS', label: 'summary', synthesize: () => ({ text: 'done' }) },
+                ],
+            });
+        }
     });
 
     afterAll(async () => {
@@ -132,9 +137,9 @@ describeFn('the concurrent-run cap (real DB, real start path)', () => {
         it("holds the runs at work to the deployment's default, and leaves no row for the one over it", async () => {
             await setCap(null);
             await runAt('RUNNING');
-            await expect(startWorkflowRun(ctx(), WF, {})).resolves.toBeDefined();
-            await runAt('RUNNING');
-            await expect(startWorkflowRun(ctx(), WF, {})).rejects.toMatchObject({
+            await expect(startWorkflowRun(ctx(), WF_MODEL, {})).resolves.toBeDefined();
+            await runAt('RUNNING', 'MANAGED_AGENTS');
+            await expect(startWorkflowRun(ctx(), WF_MODEL, {})).rejects.toMatchObject({
                 status: 403,
                 details: { reason: 'AGENT_RUN_CAP_REACHED' },
                 message: 'This workspace already has as many agent runs at work as it may have at once (2). Try again when one has ended, or ask an administrator to set a higher number on the Agents page.',
@@ -147,7 +152,20 @@ describeFn('the concurrent-run cap (real DB, real start path)', () => {
             await setCap(null);
             for (const status of ['AWAITING_APPROVAL', 'PAUSED', 'AWAITING_APPROVAL'] as const) await runAt(status);
             await runAt('RUNNING');
+            await expect(startWorkflowRun(ctx(), WF_MODEL, {})).resolves.toBeDefined();
+        });
+
+        it("is not about a run that asks no model, as an access review's packs are: such a one starts, and counts for no other", async () => {
+            await setCap(null);
+            for (let i = 0; i < 2; i++) await runAt('RUNNING');
             await expect(startWorkflowRun(ctx(), WF, {})).resolves.toBeDefined();
+            await clearRuns();
+            for (let i = 0; i < 3; i++) await runAt('RUNNING', 'STATIC');
+            await expect(startWorkflowRun(ctx(), WF_MODEL, {})).resolves.toBeDefined();
+            expect(await inFlight()).toBe(0);
+            // An administrator's own number is about every run, as it always has been.
+            await setCap(3);
+            for (const key of [WF, WF_MODEL]) await expect(startWorkflowRun(ctx(), key, {})).rejects.toMatchObject({ details: { reason: 'AGENT_RUN_CAP_REACHED' } });
         });
 
         it("lets the administrator's own number win, a higher one too", async () => {
@@ -163,7 +181,7 @@ describeFn('the concurrent-run cap (real DB, real start path)', () => {
             await runAt('RUNNING');
             envOverride.AGENT_DEFAULT_CONCURRENT_RUNS = '1';
             expect(deploymentConcurrentRuns()).toBe(1);
-            await expect(startWorkflowRun(ctx(), WF, {})).rejects.toMatchObject({ details: { reason: 'AGENT_RUN_CAP_REACHED' } });
+            await expect(startWorkflowRun(ctx(), WF_MODEL, {})).rejects.toMatchObject({ details: { reason: 'AGENT_RUN_CAP_REACHED' } });
             // With validation skipped an empty line is '', which names none.
             envOverride.AGENT_DEFAULT_CONCURRENT_RUNS = '';
             expect(deploymentConcurrentRuns()).toBe(2);

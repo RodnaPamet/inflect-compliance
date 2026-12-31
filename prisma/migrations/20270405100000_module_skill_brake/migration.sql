@@ -3,11 +3,11 @@
 --   1. ModuleSkillPause: one row each time a workspace's daily pass stopped a skill of a
 --      module, because people there refused most of what it proposed, and who let it
 --      propose again.
---   2. AgentProposal.overtaken: a refusal of what nobody could have approved any more.
---      It is no word on the skill, so the count leaves it out.
+--   2. AgentProposal.overtaken: written with a refusal, true where nobody could have
+--      approved it any more. That is no word on the skill, so the count leaves it out.
 --
 -- Additive. A build before this one reads and writes none of it, and a proposal that it
--- decides keeps NULL, which counts as an ordinary refusal.
+-- refused keeps NULL: it did not ask how the record stood, so the count leaves that out too.
 
 ALTER TABLE "AgentProposal" ADD COLUMN "overtaken" BOOLEAN;
 

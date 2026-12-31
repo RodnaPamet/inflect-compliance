@@ -73,7 +73,7 @@ describeFn('a poor skill of a module', () => {
 
     const propose = (tenantId: string, moduleAction: string, status: SuggestionItemStatus, n: number, over: Partial<Prisma.AgentProposalCreateManyInput> = {}) =>
         prisma.agentProposal.createMany({
-            data: Array.from({ length: n }, () => ({ tenantId, kind: 'MODULE' as const, sourceModule: 'PM' as const, moduleAction, status, payloadJson: '{}', ...over })),
+            data: Array.from({ length: n }, () => ({ tenantId, kind: 'MODULE' as const, sourceModule: 'PM' as const, moduleAction, status, payloadJson: '{}', ...(status === 'REJECTED' ? { overtaken: false } : {}), ...over })),
         });
     const answer = (tenantId: string, question: string, humanOutcome: AiHumanOutcome, n: number, createdAt = new Date()) =>
         prisma.aiDecisionLog.createMany({
@@ -140,10 +140,11 @@ describeFn('a poor skill of a module', () => {
             await propose(A, 'comment', 'REJECTED', 3);
             await propose(A, 'comment', 'PENDING', 2, { expiresAt: new Date(Date.now() + DAY) });
             await propose(A, 'comment', 'PENDING', 1);
-            // Proposed, and nobody's word on it: out of time, by the sweep or before it, and overtaken.
+            // Proposed, and nobody's word on it: out of time, by the sweep or before it, overtaken, and refused by a release that did not ask.
             await propose(A, 'comment', 'EXPIRED', 5);
             await propose(A, 'comment', 'PENDING', 1, { expiresAt: new Date(Date.now() - 1000) });
             await propose(A, 'comment', 'REJECTED', 6, { overtaken: true });
+            await propose(A, 'comment', 'REJECTED', 10, { overtaken: null });
             // Not a proposal that a person was asked about at all, or too long ago, or another skill's, or a neighbour's.
             await propose(A, 'comment', 'QUARANTINED', 7);
             await propose(A, 'comment', 'AUTOMATIC', 8, { agentId, automaticForUserId: users.eli, guardVerdict: 'CLEAN', requiredApprovals: 1 });
@@ -151,7 +152,7 @@ describeFn('a poor skill of a module', () => {
             await propose(A, 'plan', 'REJECTED', 1);
             await propose(B, 'comment', 'ACCEPTED', 1);
 
-            expect(await skill('comment')).toEqual({ proposed: 22, approved: 4, edited: 0, refused: 3, waiting: 3, paused: false });
+            expect(await skill('comment')).toEqual({ proposed: 32, approved: 4, edited: 0, refused: 3, waiting: 3, paused: false });
             expect(await skill('plan')).toMatchObject({ proposed: 1, refused: 1 });
             expect(await skill('assignment')).toEqual({ proposed: 0, approved: 0, edited: 0, refused: 0, waiting: 0, paused: false });
             expect(await skill('comment', B)).toMatchObject({ proposed: 1, approved: 1, refused: 0 });
@@ -247,7 +248,7 @@ describeFn('a poor skill of a module', () => {
             expect(await pauses(A)).toHaveLength(1);
         });
 
-        it('what already waits can still be read and decided: the pause touches no proposal', async () => {
+        it('the pause touches no proposal that waits', async () => {
             await propose(A, 'comment', 'REJECTED', 20);
             await propose(A, 'comment', 'PENDING', 3);
             await pausePoorModuleSkills({ tenantId: A });

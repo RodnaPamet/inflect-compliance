@@ -30,6 +30,11 @@
  * (launch gate H7). A rule set off by five events in a minute asks for five, and
  * nobody stands there to ask again for the other three. So the job goes back in
  * the queue, asks less and less often, and is refused by name after six hours.
+ *
+ * Every ask is a job taken from the queue, and those are bounded per minute for
+ * every workspace together. So a run asks the less often the more of its own
+ * workspace's wait in front of it: five hundred that an import set off ask seven
+ * times a minute between them, and not thirty.
  */
 import { runJob } from '@/lib/observability/job-runner';
 import { recordAgentInvokeDepth } from '@/lib/observability/metrics';
@@ -93,11 +98,42 @@ export type AgentInvokeRefusal =
 /** How long a rule's run waits for its turn in a workspace that has as many as it may. */
 const LONGEST_WAIT_MS = 6 * 3_600_000;
 const FIRST_WAIT_MS = 60_000;
-/** Every ask is a job taken from the queue, and those are bounded per minute for all jobs together. */
+/** However long it has waited, one that nobody stands before asks this often. */
 const ASK_AT_LEAST_EVERY_MS = 15 * 60_000;
+/** One that is this late to ask again no longer counts among those that wait: it ended meanwhile, or another worker has it. */
+const LATE_MS = 5 * 60_000;
 
-const isFull = (err: unknown): boolean =>
-    err instanceof AppError && (err.details as { reason?: unknown } | undefined)?.reason === 'AGENT_RUN_CAP_REACHED';
+/** What passes when a run of the workspace ends: its places are taken, or its open runs may use what is left of its budget. */
+const PASSES: ReadonlySet<unknown> = new Set(['AGENT_RUN_CAP_REACHED', 'MONTHLY_TOKEN_BUDGET_HELD']);
+const isFull = (err: unknown): boolean => err instanceof AppError && PASSES.has((err.details as { reason?: unknown } | undefined)?.reason);
+
+/** This process's own count, as the places of `./agent-run-places.ts` are: by workspace, the runs that wait and until when each is believed. */
+const waiting = new Map<string, Map<string, { since: number; expectedBy: number }>>();
+
+/** What makes a waiting run the one that asked before: its rule's execution, what it starts, and since when it waits. */
+const waiterOf = ({ parentExecutionId, agentId, workflowKey }: AgentInvokeDispatchPayload, since: number) => `${parentExecutionId}:${agentId}:${workflowKey}:${since}`;
+
+/** How long before it asks again, and the last time at the end of its six hours. */
+function waitInTurn(payload: AgentInvokeDispatchPayload, since: number, now: number): number {
+    const row = waiting.get(payload.tenantId) ?? new Map<string, { since: number; expectedBy: number }>();
+    waiting.set(payload.tenantId, row);
+    for (const [id, one] of row) if (one.expectedBy < now) row.delete(id);
+    const me = waiterOf(payload, since);
+    const before = [...row].filter(([id, one]) => id !== me && one.since < since).length;
+    const waited = now - since;
+    const often = Math.min(Math.max(waited, FIRST_WAIT_MS), ASK_AT_LEAST_EVERY_MS);
+    const waitMs = Math.min(Math.max(often, FIRST_WAIT_MS * (1 + before)), LONGEST_WAIT_MS - waited);
+    row.set(me, { since, expectedBy: now + waitMs + LATE_MS });
+    return waitMs;
+}
+
+/** It started, or waits no more. One that never waited stands nowhere. */
+function leaveTheLine(payload: AgentInvokeDispatchPayload): void {
+    const row = waiting.get(payload.tenantId);
+    if (!row || payload.waitingSince === undefined) return;
+    row.delete(waiterOf(payload, payload.waitingSince));
+    if (row.size === 0) waiting.delete(payload.tenantId);
+}
 
 export async function runAgentInvokeDispatch(
     payload: AgentInvokeDispatchPayload,
@@ -256,14 +292,15 @@ export async function runAgentInvokeDispatch(
                 profileTrigger: 'AUTOMATION',
             });
         } catch (err) {
-            if (!isFull(err)) throw err;
             const now = Date.now();
             const waitingSince = payload.waitingSince ?? now;
-            const waited = now - waitingSince;
-            if (waited >= LONGEST_WAIT_MS) return refuse('agent_runs_full');
+            const waits = isFull(err) && now - waitingSince < LONGEST_WAIT_MS;
+            if (!waits) leaveTheLine(payload);
+            if (!isFull(err)) throw err;
+            if (!waits) return refuse('agent_runs_full');
             const result = {
                 ...done('Waits: agent_runs_full'),
-                putBackMs: Math.min(Math.max(waited, FIRST_WAIT_MS), ASK_AT_LEAST_EVERY_MS),
+                putBackMs: waitInTurn(payload, waitingSince, now),
                 putBackWith: { waitingSince },
             };
             logger.info('agent-invoke: the workspace has as many runs as it may, the rule waits', {
@@ -271,6 +308,7 @@ export async function runAgentInvokeDispatch(
             });
             return { result, runId: null };
         }
+        leaveTheLine(payload);
         logger.info('agent-invoke: dispatched', {
             component: 'automation', tenantId, agentId, workflowKey, depth, runId: started.runId,
         });

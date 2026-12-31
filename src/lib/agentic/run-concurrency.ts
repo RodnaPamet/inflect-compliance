@@ -123,6 +123,17 @@ export function countedStatuses(limit: ConcurrencyLimit): readonly LiveRunStatus
 }
 
 /**
+ * Whether the limit is about this run at all. An administrator's number is about
+ * every run. The deployment's is there for the worker's places and for what models
+ * cost, and a run that asks no model (`isReasoningEngine`) takes neither for long:
+ * the packs of an access review are such runs, one after another, and a refusal of
+ * one in the middle would throw away what the others prepared.
+ */
+export function limitHolds(limit: ConcurrencyLimit, asksAModel: boolean): boolean {
+    return limit.setBy === 'WORKSPACE' || asksAModel;
+}
+
+/**
  * A stored cap, made safe to compare against.
  *
  * A negative value is refused by a CHECK constraint at the database, so this

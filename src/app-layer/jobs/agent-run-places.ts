@@ -26,8 +26,8 @@ export const AGENT_RUN_PLACES = 3;
 const ASK_AGAIN_MS = 30_000;
 /** Well inside the hour and ten minutes after which the reaper calls a silent run dead. */
 const LONGEST_WAIT_MS = 30 * 60_000;
-/** One that is this late to ask again is not kept a place: it ended meanwhile, or another worker has it. */
-const LATE_MS = 15 * 60_000;
+/** One that is this late to ask again is not kept a place: it ended meanwhile, or another worker has it. Its age stays its own, should it ask after all. */
+const LATE_MS = 5 * 60_000;
 
 export type AgentRunTurn = { release: () => void } | { waitMs: number };
 

@@ -2778,7 +2778,7 @@ export async function rejectAgentProposal(ctx: RequestContext, id: string): Prom
     await runInTenantContext(ctx, async (db) => {
         const moved = await db.agentProposal.updateMany({
             where: { id, tenantId: ctx.tenantId, status: 'PENDING' },
-            data: { status: 'REJECTED', reviewedByUserId: ctx.userId, reviewedAt: new Date(), ...(overtaken ? { overtaken } : {}) },
+            data: { status: 'REJECTED', reviewedByUserId: ctx.userId, reviewedAt: new Date(), overtaken },
         });
         // The claim decides (#5111). The status read above is a snapshot; an
         // approval landing between it and this write leaves nothing PENDING to
@@ -2910,6 +2910,7 @@ export async function bulkRejectAgentProposals(
                 sourceModule: true,
                 moduleAction: true,
                 payloadJson: true,
+                createdAt: true,
             },
         }),
     );
@@ -2975,7 +2976,7 @@ export async function bulkRejectAgentProposals(
             // classification above ran on a read taken before it, so this is
             // what stops a row decided in between from being overwritten.
             where: { id: { in: acceptedIds }, tenantId: ctx.tenantId, status: 'PENDING' },
-            data: { status: 'REJECTED', reviewedByUserId: ctx.userId, reviewedAt: now },
+            data: { status: 'REJECTED', reviewedByUserId: ctx.userId, reviewedAt: now, overtaken: false },
         });
         // WHICH rows moved, read back rather than inferred from a count.
         //

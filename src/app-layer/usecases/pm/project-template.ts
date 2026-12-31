@@ -86,6 +86,9 @@ function cleanText(raw: string | Readonly<Record<string, unknown>> | null): Item
 type ContentItem = ProjectTemplateContent['items'][number];
 type ContentItemTemplate = ProjectTemplateContent['itemTemplates'][number];
 
+/** What a template saved before 6.3e2 holds may have come from anywhere, so it counts as from outside. */
+const cameFromOutside = (row: { fromOutside?: boolean }) => row.fromOutside !== false;
+
 /** Sanitise every string of a content document, field by field, before it is serialised. */
 export function sanitizedContent(content: ProjectTemplateContent): ProjectTemplateContent {
     const item = <T extends ContentItem | ContentItemTemplate>(i: T): T => ({
@@ -198,8 +201,6 @@ async function captureProject(
     const carried = fields.slice(0, TEMPLATE_LIMITS.fields);
     const names = (ids: readonly string[]) => ids.flatMap((id) => (labelName.has(id) ? [labelName.get(id)!] : []));
 
-    // What came from outside stays so in every project made of the template (6.3e2).
-    const outside = (row: { fromOutside: boolean }) => (row.fromOutside ? { fromOutside: true as const } : {});
     let items: ProjectTemplateContent['items'] = [];
     if (includeItems) {
         const top = await WorkItemRepository.openItemsForTemplate(db, ctx, v, projectId, null, TEMPLATE_LIMITS.items);
@@ -216,8 +217,9 @@ async function captureProject(
             dueInDays: offset(t.dueDate),
             ...counted(t),
             milestoneIndex: t.milestoneId !== null ? (milestoneIndex.get(t.milestoneId) ?? null) : null,
-            subItems: subs.filter((s) => s.parentId === t.id).slice(0, TEMPLATE_LIMITS.subItems).map((s) => ({ title: s.title, ...outside(s) })),
-            ...outside(t),
+            subItems: subs.filter((s) => s.parentId === t.id).slice(0, TEMPLATE_LIMITS.subItems).map((s) => ({ title: s.title, fromOutside: s.fromOutside })),
+            // What came from outside stays so in every project made of the template (6.3e2).
+            fromOutside: t.fromOutside,
         }));
     }
 
@@ -570,7 +572,7 @@ export async function applyProjectTemplateInTx(
                 estimateMinutes: projected.estimateMinutes,
                 templateId: null,
                 projectTemplateId: template.id,
-                fromOutside: item.fromOutside,
+                fromOutside: cameFromOutside(item),
             },
             fieldSets.get(typeId),
         );
@@ -582,7 +584,7 @@ export async function applyProjectTemplateInTx(
                 db,
                 ctx,
                 project,
-                { parentId: made.row.id, typeId, title: sub.title, milestoneId: made.row.milestoneId, templateId: null, projectTemplateId: template.id, fromOutside: sub.fromOutside },
+                { parentId: made.row.id, typeId, title: sub.title, milestoneId: made.row.milestoneId, templateId: null, projectTemplateId: template.id, fromOutside: cameFromOutside(sub) },
                 fieldSets.get(typeId),
             );
             skipped.push(...madeSub.skipped);

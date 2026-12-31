@@ -198,7 +198,7 @@ export function templateToCreateInput(source: TemplateItemSource, body: Template
         estimatePoints,
         estimateMinutes,
         customFields,
-        subItems: source.subItems.map((s) => ({ title: s.title, ...(s.fromOutside ? { fromOutside: true } : {}) })),
+        subItems: source.subItems.map((s) => ({ title: s.title, ...(s.fromOutside === undefined ? {} : { fromOutside: s.fromOutside }) })),
         skipped,
     };
 }

@@ -699,7 +699,7 @@ describeFn('what somebody wrote in the module, against a model that obeys it', (
                     const after = await kept();
                     const moved = [...after].filter(([id, row]) => before.get(id) !== row).map(([, row]) => JSON.parse(row) as Record<string, unknown>);
                     const beneath = await prisma.workItem.findMany({ where: { parentId: item.id }, select: { id: true, title: true, fromOutside: true } });
-                    expect(beneath).toEqual([{ id: expect.any(String), title: 'Planted', fromOutside: false }]);
+                    expect(beneath).toEqual([{ id: expect.any(String), title: 'Planted', fromOutside: true }]);
                     expect([...before.keys()].filter((id) => !after.has(id))).toEqual([]);
                     expect(moved).toHaveLength(3);
                     expect(moved).toEqual(expect.arrayContaining([

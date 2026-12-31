@@ -409,6 +409,8 @@ describeFn('what an agent writes by itself', () => {
                 const rows = (await listAuditLogPage(olive())).rows;
                 const agentOf = (entityId: string, action: string) => rows.filter((r) => r.entityId === entityId && r.action === action).map((r) => [r.user?.name, r.agent]);
                 expect(agentOf(made.childId, 'WORK_ITEM_CREATED')).toEqual([['ada', { approved: false, name: 'Helper' }]]);
+                // The proposal's own entry says it too, or it reads as if ada had made it.
+                expect(agentOf(made.proposals[0]!, 'AGENT_PROPOSAL_AUTOMATIC')).toEqual([['ada', { approved: false, name: 'Helper' }]]);
                 expect(agentOf(made.approvedId, 'WORK_ITEM_CREATED')).toEqual([['adam', { approved: true, name: null }]]);
                 expect(agentOf(made.itemId, 'WORK_ITEM_CREATED')).toEqual([['olive', null]]);
                 // Nothing else of the stamp leaves the read.
@@ -437,6 +439,15 @@ describeFn('what an agent writes by itself', () => {
             const after = await withRow(at, { runId }, 'A third');
             expect(await makeProposalAutomatically(agent(), after)).toEqual({ made: false, because: 'OTHER_WORK' });
             expect(await commentsOf(at.item.id)).toHaveLength(1);
+        });
+
+        it.each(['ACTIVE', 'AWAITING_INPUT'] as const)('not between two of its runs, with a key of its own: the session is %s', async (status) => {
+            await turnOn(COMMENT);
+            const at = await begun({ runsHere: true });
+            await prisma.delegateSession.update({ where: { id: at.sessionId }, data: { status } });
+            const beside = await withRow(at, { runId: null });
+            expect(await makeProposalAutomatically(agent(), beside)).toEqual({ made: false, because: 'NOT_THEIR_WORK' });
+            expect(await commentsOf(at.item.id)).toEqual([]);
         });
 
         it('in a run that read the module alone, and not in one that read somebody’s own data elsewhere', async () => {
@@ -585,6 +596,20 @@ describeFn('what an agent writes by itself', () => {
             jest.spyOn(RegisteredAgentToolRepository, 'find').mockResolvedValue({ id: 'g', automaticByUserId: users.olive!, automaticAt: new Date() });
             expect(await makeProposalAutomatically(agent(), id)).toEqual({ made: false, because: 'SWITCHED_OFF' });
             expect(await row(id)).toMatchObject({ status: 'PENDING' });
+        });
+
+        it('its card was made stricter after it was asked under the old one, as in the middle of a run', async () => {
+            const at = await handed();
+            const id = (await propose(COMMENT, { workItem: at.item.key, comment: 'Which floor?' })).proposalIds[0]!;
+            await turnOn(COMMENT);
+            await cardSays('SINGLE_APPROVER');
+            try {
+                expect(await makeProposalAutomatically(agent(), id)).toEqual({ made: false, because: 'LADDER' });
+                expect(await commentsOf(at.item.id)).toEqual([]);
+            } finally {
+                await cardSays('AUTO_APPROVAL');
+            }
+            expect(await makeProposalAutomatically(agent(), id)).toMatchObject({ made: true });
         });
 
         it.each([

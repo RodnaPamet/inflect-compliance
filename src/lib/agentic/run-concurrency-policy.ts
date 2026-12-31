@@ -48,6 +48,7 @@ import {
     DEFAULT_CONCURRENT_RUNS,
     evaluateConcurrency,
     isSettableConcurrencyCap,
+    limitHolds,
     limitInForce,
     normaliseCap,
     type ConcurrencyLimit,
@@ -76,7 +77,12 @@ export function deploymentConcurrentRuns(): number {
  */
 function countedRuns(tx: PrismaTx, ctx: RequestContext, limit: ConcurrencyLimit): Promise<number> {
     return tx.workflowRun.count({
-        where: { tenantId: ctx.tenantId, status: { in: [...countedStatuses(limit)] } },
+        where: {
+            tenantId: ctx.tenantId,
+            status: { in: [...countedStatuses(limit)] },
+            // Of those that ask no model, only an administrator's number counts any (`limitHolds`).
+            ...(limitHolds(limit, false) ? {} : { driver: { not: 'STATIC' } }),
+        },
     });
 }
 
@@ -147,12 +153,15 @@ function refuseStart(ctx: RequestContext, verdict: ConcurrencyVerdict, underLock
 
 /**
  * The EARLY check: refuse before any work is done. Not exact — see the header.
+ * `asksAModel` is what the definition asks for; the exact check knows which
+ * engine it gets.
  */
 export async function assertWithinConcurrencyCap(
     ctx: RequestContext,
+    asksAModel: boolean,
 ): Promise<ConcurrencyVerdict> {
     const verdict = await evaluateConcurrencyForRun(ctx);
-    if (!verdict.allowed) refuseStart(ctx, verdict, false);
+    if (!verdict.allowed && limitHolds(verdict, asksAModel)) refuseStart(ctx, verdict, false);
     return verdict;
 }
 
@@ -186,11 +195,14 @@ export async function assertConcurrencyUnderLock(
     tx: PrismaTx,
     ctx: RequestContext,
     limit: ConcurrencyLimit,
+    asksAModel: boolean,
 ): Promise<void> {
+    // Also for a run the limit is not about: the workspace's budget is summed under it.
     await tx.$executeRawUnsafe(
         `SELECT pg_advisory_xact_lock(hashtext($1))`,
         `agent-run-start:${ctx.tenantId}`,
     );
+    if (!limitHolds(limit, asksAModel)) return;
     const verdict = evaluateConcurrency(limit, await countedRuns(tx, ctx, limit));
     if (!verdict.allowed) refuseStart(ctx, verdict, true);
 }

@@ -66,6 +66,7 @@ import type { WorkImportDto } from '@/lib/pm/import/types';
 
 import { prismaTestClient } from '../helpers/db';
 import { PmAnalyticsWorld } from '../helpers/pm-analytics-world';
+import { markFromOutside } from '../helpers/pm-from-outside-backfill';
 import { withKnowledgeOpen } from '../helpers/pm-knowledge-open';
 import { outcomeOf, reaches, stopAt, untilWaiting } from '../helpers/two-at-once';
 import { DB_AVAILABLE } from './db-helper';
@@ -282,7 +283,11 @@ describeFn('CSV imports into the PM module', () => {
             const byNumber = new Map(items.map((i) => [i.number, i]));
             expect([byNumber.get(20)!.parentId, byNumber.get(7)!.parentId]).toEqual([byNumber.get(19)!.id, null]);
             // Each says for good that its words came from outside (6.3e2).
-            expect(await prisma.workItem.count({ where: { tenantId: w.tenantId, projectId: big.project!.id, fromOutside: false } })).toBe(0);
+            const unmarked = () => prisma.workItem.count({ where: { tenantId: w.tenantId, projectId: big.project!.id, fromOutside: false } });
+            expect(await unmarked()).toBe(0);
+            await prisma.workItem.updateMany({ where: { projectId: big.project!.id }, data: { fromOutside: false } });
+            await markFromOutside(prisma);
+            expect(await unmarked()).toBe(0);
             const comments = await prisma.pmComment.findMany({ where: { tenantId: w.tenantId, workItem: { projectId: big.project!.id } }, select: { authorUserId: true } });
             expect(comments).toHaveLength(COMMENTS);
             // No author named: the workspace's system user wrote it.

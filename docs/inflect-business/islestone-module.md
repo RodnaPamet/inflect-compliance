@@ -8776,6 +8776,10 @@ As built (6.3e2, the Owner's switch, and the write):
 - **Not changed:** the tools' descriptions still say that nothing is created. A workspace pins that
   text, and a changed one stops every agent that has it until somebody approves it again. The answer
   to the call says what was made, and a run here is told to read it.
+- **What a person does meanwhile counts at once.** A run keeps the policy card it began under. A card made
+  stricter in the middle of one, or a tier raised, still stops what nobody decides: the agent's rules are read
+  again, as they are now, in the transaction that claims the proposal. And a session that waits for an
+  answer, or for its next run, has no run, so the agent's own key writes nothing on it by itself.
 - **Left as it is:** the switch is held while a proposal is claimed, and the record is written in a
   transaction after that, so one write may land in the instant after the switch was turned off. A change and
   an assignment are held to the item's version and not to the session, so one may land in the instant after
@@ -8792,9 +8796,12 @@ As built (6.3e2, the Owner's switch, and the write):
     member's own words;
   - of an item that is marked: by a repeat, by a project template that was saved with its items, or by a rule
     that puts the item's title into the new one's. Of a source that is not marked, a sub-item that is
-    stays marked.
+    stays marked. A template saved before the mark cannot tell, so what is made of its items is marked;
+  - by an agent on its own, beneath the item it works on. Nobody read its words, and the agent may have
+    them from an item of somebody outside. One a person approved is not marked.
 - The migration `20270402100000_pm_item_from_outside` marks the requests, imports and repeats that were
-  there before, and what stands beneath those copies. Not a copy whose repeat was removed, nor what
+  there before, and what stands beneath those copies. The next migration (`20270403100000`) says it once
+  more for what the release before made while this one was put out. Not a copy whose repeat was removed, nor what
   a key, Slack, a rule or a template made: only workspaces of the preview hold any. A mark, and not a
   look at the request, because a request is deleted 90 days after its decision. Every request counts, an
   internal form's too, because whoever sends one may be somebody who can change nothing in the project.
@@ -9552,21 +9559,27 @@ As built (H7, S: every change of an agent stands in its session), 2026-12-29:
 - **A write that nobody decides is refused without its entry** (a session that holds its 500 entries), and a person decides.
 - **The mark on the item's audit entries carries `delegateSessionId`,** for an approved proposal too, so the trail leads to the
   session after the run's rows are deleted.
-- An agent's call through its key no longer passes for the work of a session that runs here and waits for a person.
+- What an agent proposes through its key stands in no session that runs here and waits for a person.
 
 As built (H7, B: limits on what agents may use), 2026-12-29:
 
 - **The workspace's monthly budget holds as the agent's and the project's do.** It was asked once, before the run existed, of
   what was recorded; a run that worked or waited for a person had recorded little, so the next start passed too. Now it is
   asked again as the run's row is written, under the workspace's start lock, over what runs used and what live ones may still
-  use. The pages show what was used, as before. No budget is still no limit, and costs nothing.
+  use. The pages show what was used, as before. No budget is still no limit, and costs nothing. Where only what the open runs
+  may still use is in the way (`MONTHLY_TOKEN_BUDGET_HELD`), the start waits, as for a free place: a session here for its day,
+  a rule's run for its six hours. A budget that is used up ends it, as before.
 - **Two runs at work at once** where an administrator set no number (`AGENT_DEFAULT_CONCURRENT_RUNS` changes it for the
   installation). It counts only runs at work, not those that wait for a person: two forgotten approvals must not stop a
-  workspace that never chose a limit. An administrator's own number counts both, as before, and wins, a higher one too. A2A
-  still asks for both numbers to be set.
+  workspace that never chose a limit. Nor does it count or refuse a run that asks no model: preparing an access review is a
+  row of those, and one refused in the middle would lose the others' work. It is asked at the start alone, so a run that goes
+  on after an approval may be the third at work; the worker's places bound that. An administrator's own number is about
+  every run, as before, and wins, a higher one too. A2A still asks for both numbers to be set.
 - **A rule's run waits for its turn.** `INVOKE_AGENT`, inflect's own action, starts a run with nobody there to ask again, and
   its three tries were spent within fifteen seconds. Where the workspace is full it now goes back in the queue, asks less and
-  less often, and is refused as `agent_runs_full` after six hours.
+  less often, and is refused as `agent_runs_full` after six hours. Every ask takes one of the fifty jobs a minute that all
+  workspaces share, so a run also asks the less often the more of its own workspace's wait in front of it: five hundred
+  after an import ask about seven times a minute together.
 - **Agent runs hold at most 3 of a worker's 5 places** (`agent-run-places.ts`). A further one is put back in the queue without
   spending an attempt; the oldest goes first, however many newer ones ask. While it waits it says that it is alive, so the
   reaper leaves it, and its hour does not run.
@@ -9605,8 +9618,12 @@ As built (H7, Q: a poor skill is counted and braked), 2026-12-29:
 - **A skill is one thing a module's AI proposes and a person decides:** a proposing action or a question. Admin, AI features
   shows for each, over 30 days, how many were proposed, approved, used with edits (only a question's draft can be), refused and
   still wait. What ran out of time is no refusal, nor is what nobody could have approved any more when it was refused: the
-  action's own `check` says so at that moment, and the proposal keeps it (`overtaken`). An answer that nobody was shown
-  counted as refused and no longer does.
+  action's own `check` says so at that moment, and the proposal keeps it (`overtaken`), true or false. It is one again where
+  the refuser changed that work item themselves since (`changes`, PM's change and assignment): they did something else than
+  was proposed. An ERP match made by hand is a record of its own, so a proposed match refused after one counts as overtaken.
+  What an earlier release refused has no mark and is left out. An answer that nobody was shown counted as refused and no
+  longer does: the page says whether its dialog had shown a suggestion, and once the request is decided nobody's leaving is
+  a word on it.
 - **Once a day (`agent-proposal-expiry`) a skill of which people refused more than half of at least 20 is paused in that
   workspace alone.** The numbers stand in `MODULE_SKILL_BRAKE` with their reasons, proposed to the owner. Owners and Admins get
   one notice. Whoever has `admin.manage` can let it propose again on that page, and its count begins at that moment. Both acts
@@ -9614,7 +9631,8 @@ As built (H7, Q: a poor skill is counted and braked), 2026-12-29:
 - **What a pause closes:** the tool is in no list a model gets (runs, `/api/mcp`, the assistant, all by `buildMcpInvocation`) and
   a call of it is refused, read afresh each time, so a run at work goes on without it. An agent that is taught the skill behind
   the tool starts no run, by whichever way (`pinSkillsOrRefuse`: schedule, rule, mention, hand-over, by hand); a test run may.
-  A question says so in words.
+  A question says so in words. An automation rule that hands work to such an agent fails with that reason and, as with a
+  stopped agent, is on hold after ten failures in a row: whoever lifts the pause switches the rule on again.
 - **What it leaves:** grants, the builder, approved versions and what waits for a decision. A pause passes, and must not take
   an agent's set-up apart.
 - **A failed read of the pause fails the request,** as the reads of grants and the policy card beside it do: it neither opens

@@ -126,17 +126,23 @@ export async function evaluateMonthlyBudgetForRun(
  * The refusal, in words for whoever asked for the run: what is used up, when it
  * starts again or what to do. `held` is what the workspace's other live runs may
  * still use, 0 where nobody counted it. The code travels as the `reason`.
+ *
+ * TWO CODES, BECAUSE ONLY ONE OF THEM PASSES. Where the run would fit beside what is
+ * used, only what the open runs hold is in its way, and they give back what they do not
+ * use when they end: HELD, and whoever may wait does (a rule's run, a module's). EXCEEDED
+ * stays so until the month ends or somebody raises the budget.
  */
-export function overWorkspaceBudget(budgetTokens: number, { used, held }: BudgetUse): AppError {
+export function overWorkspaceBudget(budgetTokens: number, { used, held }: BudgetUse, runTokenCap: number): AppError {
     const details = { reason: 'MONTHLY_TOKEN_BUDGET_EXCEEDED' };
     if (budgetTokens === 0) {
         return forbidden('No agent run can start in this workspace, because its monthly token budget is set to 0. An administrator can change it on the Agents page.', details);
     }
+    const passes = used + runTokenCap <= budgetTokens;
     return forbidden(
-        held > 0
+        passes
             ? `The agents of this workspace have used ${used} of their ${budgetTokens} tokens for this month, and runs that are still open may use ${held} more, which leaves too little for another run. Try again when one has ended, or ask an administrator to raise the budget on the Agents page.`
             : `The agents of this workspace have used ${used} of their ${budgetTokens} tokens for this month, which leaves too little for another run. The budget starts again on the first day of next month (UTC), and an administrator can raise it on the Agents page.`,
-        details,
+        passes ? { reason: 'MONTHLY_TOKEN_BUDGET_HELD' } : details,
     );
 }
 
@@ -168,7 +174,7 @@ export async function assertWithinMonthlyBudget(
             budgetTokens: verdict.budgetTokens,
             runTokenCap: verdict.runTokenCap,
         });
-        throw overWorkspaceBudget(verdict.budgetTokens ?? 0, { used: verdict.spentThisMonth, held: 0 });
+        throw overWorkspaceBudget(verdict.budgetTokens ?? 0, { used: verdict.spentThisMonth, held: 0 }, verdict.runTokenCap);
     }
     return verdict;
 }

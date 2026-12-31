@@ -450,8 +450,8 @@ export async function startWorkflowRun(
     // run row, where a per-tenant advisory lock serialises concurrent starts.
     //
     // A tenant that has not configured a cap is held to the deployment's
-    // (`DEFAULT_CONCURRENT_RUNS`).
-    const concurrencyLimit = await assertWithinConcurrencyCap(ctx);
+    // (`DEFAULT_CONCURRENT_RUNS`), which is about runs that ask a model.
+    const concurrencyLimit = await assertWithinConcurrencyCap(ctx, isReasoningEngine(requestedDriver(def)));
 
     // PRE-FLIGHT: the run's own input, scanned for prompt injection (#3468).
     //
@@ -1934,7 +1934,7 @@ async function createSealedRun(
             // about the budget: a refusal after the row exists leaves a
             // RUNNING run nothing will ever advance, and the settlement sweep
             // later reaps it as a crashed executor.
-            await assertConcurrencyUnderLock(db, ctx, concurrencyLimit);
+            await assertConcurrencyUnderLock(db, ctx, concurrencyLimit, isReasoningEngine(driver));
             const created = await db.workflowRun.create({
                 data: {
                     tenantId: ctx.tenantId,

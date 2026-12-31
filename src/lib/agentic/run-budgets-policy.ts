@@ -102,7 +102,7 @@ export async function assertWithinWorkspaceBudget(
     const use = await workspaceMonthlyUse(db, ctx.tenantId, run.startedAt);
     if (fitsMonthlyBudget(budgetTokens, use)) return;
     logger.warn('run-budgets: run refused under the start lock', { component: 'agentic', tenantId: ctx.tenantId, requestId: ctx.requestId, budget: 'WORKSPACE', used: use.used, held: use.held });
-    throw overWorkspaceBudget(budgetTokens, { used: use.used, held: use.held - run.tokenCap });
+    throw overWorkspaceBudget(budgetTokens, { used: use.used, held: use.held - run.tokenCap }, run.tokenCap);
 }
 
 /** The agent's runs that started this UTC month, whoever or whatever started them. */

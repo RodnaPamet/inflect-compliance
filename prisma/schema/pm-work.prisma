@@ -426,8 +426,8 @@ model WorkItem {
   /// that have one.
   delegateAgentId String?
   /// 6.3e2: its first words came from outside: a request, an import, an API key, a Slack
-  /// message, or a copy of an item that says so. Written once, when the item is made, because
-  /// a decided request is deleted after 90 days. An agent never writes on such an item
+  /// message, an agent that made it by itself, or a copy of an item that says so. Written once,
+  /// when the item is made, because a decided request is deleted after 90 days. An agent never writes on such an item
   /// without a person (`usecases/pm/delegate-automatic.ts`).
   fromOutside     Boolean               @default(false)
 

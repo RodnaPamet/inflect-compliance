@@ -47,12 +47,14 @@ jest.mock('@/app-layer/jobs/queue', () => ({
 import { Prisma, type PrismaClient, type Role, type WorkflowRunStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
 
+import { buildTenantSystemJobContext } from '@/app-layer/context-system';
 import type { RequestContext } from '@/app-layer/types';
 import { approveAgentProfileVersion, createAgentProfile, submitAgentProfileVersion } from '@/app-layer/usecases/agent-profiles';
 import { getRegisteredAgent, setAgentMonthlyTokenBudget } from '@/app-layer/usecases/agent-registry';
 import { deliverModuleAgentRunResults } from '@/app-layer/usecases/module-agent-run-results';
 import { readModuleGroupRunUse, readModuleSubjectRunTokens, startModuleAgentRun } from '@/app-layer/usecases/module-agent-runs';
 import { delegateWorkItem, getWorkItemDelegate, listDelegateOptions, promptDelegate } from '@/app-layer/usecases/pm/delegate';
+import { sweepDelegateSessions } from '@/app-layer/usecases/pm/delegated-work';
 import { createProject } from '@/app-layer/usecases/pm/project';
 import { getProjectTokenBudget, setProjectTokenBudget } from '@/app-layer/usecases/pm/project-token-budget';
 import { createTeam } from '@/app-layer/usecases/pm/team';
@@ -127,6 +129,8 @@ const settle = (id: string, costTokens: number, status: WorkflowRunStatus = 'COM
 const refusal = (p: Promise<unknown>) => p.then(() => 'started', (e: AppError) => (e.details as { reason?: string } | undefined)?.reason ?? String(e));
 /** A run of the agent that no module asked for: as a key bound to it starts one. */
 const startAlone = (agent = 'one', over: Partial<RequestContext> = {}) => refusal(startWorkflowRun(as('olive', { agentId: agents[agent], ...over }), PARKS, {}));
+/** The job that starts the runs that waited. */
+const sweep = async () => sweepDelegateSessions(await buildTenantSystemJobContext({ tenantId: A, job: 'pm-delegate-sessions' }));
 const groupUse = (project: string) => runInTenantContext(as('olive'), (db) => readModuleGroupRunUse(db, as('olive'), 'PM', projects[project]!));
 const drain = async () => {
     for (let job = mockQueue.shift(); job; job = mockQueue.shift()) if (job.name === 'pm-automation-event-dispatch') await runPmAutomationEventDispatch(job.data as never);
@@ -295,7 +299,7 @@ describeFn('the monthly budgets of an agent and of a project', () => {
             const by = [agents.one, agents.two, undefined];
             const outcomes = await Promise.all(Array.from({ length: 8 }, (_, i) => startAlone('one', { agentId: by[i % 3] })));
             expect(outcomes.filter((o) => o === 'started')).toHaveLength(2);
-            expect(outcomes.filter((o) => o === 'MONTHLY_TOKEN_BUDGET_EXCEEDED')).toHaveLength(6);
+            expect(outcomes.filter((o) => o === 'MONTHLY_TOKEN_BUDGET_HELD')).toHaveLength(6);
             expect(await prisma.workflowRun.count({ where: { tenantId: A } })).toBe(2);
         });
 
@@ -306,9 +310,13 @@ describeFn('the monthly budgets of an agent and of a project', () => {
             // It waits for a person. What is recorded says that the month is unused, which is all the check at the door knows.
             expect(run).toMatchObject({ status: 'AWAITING_APPROVAL', costTokens: 0 });
             expect(await spent()).toBe(0);
+            expect(await startAlone('two')).toBe('MONTHLY_TOKEN_BUDGET_HELD');
+            await settle(run.id, 45_000, 'RUNNING');
+            expect(await startAlone('two')).toBe('MONTHLY_TOKEN_BUDGET_HELD');
+            // More than another run would leave room for: the end of this one no longer helps.
+            await settle(run.id, 60_001, 'RUNNING');
             expect(await startAlone('two')).toBe('MONTHLY_TOKEN_BUDGET_EXCEEDED');
             await settle(run.id, 45_000, 'RUNNING');
-            expect(await startAlone('two')).toBe('MONTHLY_TOKEN_BUDGET_EXCEEDED');
             // The figure the pages show stays what was used.
             expect(await spent()).toBe(45_000);
             await settle(run.id, 60_000);
@@ -322,15 +330,29 @@ describeFn('the monthly budgets of an agent and of a project', () => {
             const item = await newItem();
             expect((await hand(item.id, 'narrow')).run).not.toBeNull();
             expect(await startAlone()).toBe('started');
-            expect(await startAlone('two')).toBe('MONTHLY_TOKEN_BUDGET_EXCEEDED');
+            expect(await startAlone('two')).toBe('MONTHLY_TOKEN_BUDGET_HELD');
         });
 
-        it("ends a module's start as the door does: the session says which budget it was, and nothing is left", async () => {
+        it("a module's start waits while the runs still open only hold it, and starts when they gave back what they did not use", async () => {
             await workspace({ agentMonthlyTokenBudget: CAP });
             const [first, second] = [await newItem(), await newItem()];
-            const sessions = await Promise.all([hand(first.id, 'one'), hand(second.id, 'two')]);
-            expect(sessions.filter((s) => s.run !== null)).toHaveLength(1);
-            expect(sessions.filter((s) => s.startRefusal !== null)).toEqual([expect.objectContaining({ status: 'ERROR', endReason: 'NOT_STARTED', startRefusal: 'BUDGET' })]);
+            const sessions = [await hand(first.id, 'one'), await hand(second.id, 'two')];
+            expect(sessions[0]!.run).not.toBeNull();
+            expect(sessions[1]).toMatchObject({ endReason: null, run: null, startRefusal: 'BUSY' });
+            expect(await prisma.moduleAgentRun.count({ where: { tenantId: A } })).toBe(1);
+            // The job asks again: as long as nothing ended, in vain.
+            await sweep();
+            expect(await prisma.moduleAgentRun.count({ where: { tenantId: A } })).toBe(1);
+            await settle((await newest()).id, 0);
+            await sweep();
+            expect(await prisma.moduleAgentRun.count({ where: { tenantId: A } })).toBe(2);
+        });
+
+        it("ends a module's start as the door does where the budget is used up: the session says which it was, and nothing is left", async () => {
+            await workspace({ agentMonthlyTokenBudget: CAP });
+            await hand((await newItem()).id, 'one');
+            await settle((await newest()).id, 1);
+            expect(await hand((await newItem()).id, 'two')).toMatchObject({ run: null, status: 'ERROR', endReason: 'NOT_STARTED', startRefusal: 'BUDGET' });
             expect(await prisma.moduleAgentRun.count({ where: { tenantId: A } })).toBe(1);
         });
 

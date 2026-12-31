@@ -45766,7 +45766,7 @@
             "WAITING_FOR_APPROVAL": "{agent} waits for somebody to approve a step before it goes on.",
             "HELD_BY_GUARD": "The workspace's AI safety check stopped {agent} at something it read or wrote, and nothing has been changed since. Look through this item and what it links to. An administrator can look at the run itself.",
             "PAUSED": "The run of {agent} is paused. It goes on when somebody resumes it.",
-            "BUSY": "{agent} waits for a free place: as many agents are working as this workspace allows. It tries again by itself."
+            "BUSY": "{agent} waits for a free place: as many agents are working as this workspace allows, or their open runs hold what is left of its budget for the month. It tries again by itself."
           },
           "notStarted": {
             "NOT_ALLOWED": "The person the agent works for has left the workspace or may not start agent runs.",

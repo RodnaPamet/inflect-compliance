@@ -21,6 +21,7 @@ import {
     evaluateConcurrency,
     isLiveRunStatus,
     isSettableConcurrencyCap,
+    limitHolds,
     limitInForce,
     LIVE_RUN_STATUSES,
     MAX_CONCURRENCY_CAP,
@@ -67,6 +68,10 @@ describe('limitInForce', () => {
     it("counts every live run against the workspace's own, and only those at work against the default", () => {
         expect(countedStatuses(limitInForce(3, 2))).toEqual(LIVE_RUN_STATUSES);
         expect(countedStatuses(limitInForce(null, 2))).toEqual(['RUNNING']);
+    });
+
+    it("the workspace's own is about every run, and the default about those that ask a model", () => {
+        expect([limitInForce(3, 2), limitInForce(null, 2)].map((l) => [limitHolds(l, true), limitHolds(l, false)])).toEqual([[true, true], [true, false]]);
     });
 });
 

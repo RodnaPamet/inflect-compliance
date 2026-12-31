@@ -15,7 +15,8 @@
  * WHAT COUNTS. What was proposed in the window, by what became of it. A refusal is a word
  * on the skill only if the person could have approved: what ran out of time is `EXPIRED`,
  * and what nobody could have made any more is marked `overtaken` when it is refused, so
- * both are proposed and neither is refused. Left out altogether: what the guard held back,
+ * both are proposed and neither is refused. Nor is what an earlier release refused: it did
+ * not ask, and left no mark (NULL). Left out altogether: what the guard held back,
  * what an agent carried out by itself, and an answer that nobody was shown.
  */
 import { Prisma } from '@prisma/client';
@@ -80,7 +81,7 @@ export async function readModuleSkills(db: PrismaTx, tenantId: string, modules: 
                COUNT(*) FILTER (WHERE o."outcome" = 'REJECTED')::int AS "refused",
                COUNT(*) FILTER (WHERE o."outcome" = 'PENDING')::int AS "waiting"
           FROM (SELECT p."sourceModule"::text AS "module", p."moduleAction" AS "skill", p."createdAt",
-                       CASE WHEN p."overtaken" OR (p."status" = 'PENDING' AND p."expiresAt" <= ${utc(now)}) THEN 'NONE' ELSE p."status"::text END AS "outcome"
+                       CASE WHEN (p."status" = 'REJECTED' AND p."overtaken" IS DISTINCT FROM false) OR (p."status" = 'PENDING' AND p."expiresAt" <= ${utc(now)}) THEN 'NONE' ELSE p."status"::text END AS "outcome"
                   FROM "AgentProposal" p
                  WHERE p."tenantId" = ${tenantId} AND p."createdAt" >= ${utc(since)}
                    AND p."sourceModule" IS NOT NULL AND p."status" NOT IN ('QUARANTINED', 'AUTOMATIC')
