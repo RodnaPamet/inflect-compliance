@@ -52,6 +52,7 @@ import { journalTriggerReason } from './journals';
 import { ERP_SALES_SOURCE_SYSTEM } from './sales-documents';
 import { ERP_BILLS_SOURCE_SYSTEM } from './document-posting';
 import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpStaleVersion, isErpRecordId } from './policy';
+import { lockErpBook } from './book-lock';
 
 /** The most open items one read considers; more is refused, never cut. */
 export const ERP_OPEN_ITEMS_MAX = 2000;
@@ -68,10 +69,6 @@ function invalid(field: string, message: string): never {
 
 function audit(event: string, details: Record<string, unknown>): AuditEventDetails {
     return { category: 'custom', event, ...details };
-}
-
-async function lockBook(db: PrismaTx, bookId: string): Promise<void> {
-    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-book:${bookId}`);
 }
 
 async function readBook(db: PrismaTx, ctx: RequestContext, bookId: string) {
@@ -429,7 +426,7 @@ export async function allocateErpOpenItems(ctx: RequestContext, bookId: string, 
 
     const result = await runInTenantContext(ctx, async (db) => {
         await readBook(db, ctx, bookId);
-        await lockBook(db, bookId);
+        await lockErpBook(db, bookId);
         const prior = await db.erpAllocation.findFirst({ where: { tenantId: ctx.tenantId, commandId }, select: ALLOCATION_SELECT });
         if (prior) {
             if (prior.commandHash !== commandHash) {
@@ -481,7 +478,7 @@ export async function reverseErpAllocation(
     const row = await runInTenantContext(ctx, async (db) => {
         const a = await db.erpAllocation.findFirst({ where: { id: allocationId, tenantId: ctx.tenantId }, select: ALLOCATION_SELECT });
         if (!a) throw notFound('Allocation not found.');
-        await lockBook(db, a.bookId);
+        await lockErpBook(db, a.bookId);
         if (a.reversedAt) {
             if (a.reversalCode === input.reversalCode) return a as AllocationRow;
             throw new ConflictError('This allocation was already reversed.', { reason: 'ERP_ALLOCATION_REVERSED' });
@@ -545,7 +542,7 @@ export async function raiseErpOpenItemDispute(
     const row = await runInTenantContext(ctx, async (db) => {
         const item = await db.erpOpenItem.findFirst({ where: { id: openItemId, tenantId: ctx.tenantId }, select: { id: true, bookId: true } });
         if (!item) throw notFound('Open item not found.');
-        await lockBook(db, item.bookId);
+        await lockErpBook(db, item.bookId);
         const prior = await db.erpOpenItemDispute.findFirst({ where: { tenantId: ctx.tenantId, commandId }, select: DISPUTE_SELECT });
         if (prior) {
             if (prior.commandHash !== commandHash) {
@@ -593,7 +590,7 @@ export async function resolveErpOpenItemDispute(
     const row = await runInTenantContext(ctx, async (db) => {
         const d = await db.erpOpenItemDispute.findFirst({ where: { id: disputeId, tenantId: ctx.tenantId }, select: DISPUTE_SELECT });
         if (!d) throw notFound('Dispute not found.');
-        await lockBook(db, d.bookId);
+        await lockErpBook(db, d.bookId);
         if (d.disputeStatus !== 'OPEN') {
             if (d.resolutionCode === input.resolutionCode) return d as DisputeRow;
             throw new ConflictError('This dispute was already resolved.', { reason: 'ERP_DISPUTE_RESOLVED' });
@@ -636,7 +633,7 @@ const REMINDER_DELIVERY_PASSES = 3;
  */
 async function deliverQueuedReminders(ctx: RequestContext, bookId: string, asOfDay: string) {
     return runInTenantContext(ctx, async (db) => {
-        await lockBook(db, bookId);
+        await lockErpBook(db, bookId);
         const queued = await db.erpDueReminder.findMany({
             where: { tenantId: ctx.tenantId, bookId, deliveryStatus: 'QUEUED' },
             select: {
@@ -709,7 +706,7 @@ export async function runErpDueReminders(ctx: RequestContext, bookId: string, in
     const asOfDay = cleanDay('asOfDay', input.asOfDay);
     const written = await runInTenantContext(ctx, async (db) => {
         await readBook(db, ctx, bookId);
-        await lockBook(db, bookId);
+        await lockErpBook(db, bookId);
         const items = await keptItems(db, ctx, bookId, 'CUSTOMER', asOfDay);
         const due = items
             .map((i) => ({ i, stage: i.dueDay && i.owedMinor > 0 && !i.openDisputeId ? reminderStageFor(i.dueDay, asOfDay) : null }))
