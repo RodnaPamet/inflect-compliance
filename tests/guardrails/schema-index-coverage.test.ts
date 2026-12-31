@@ -2166,6 +2166,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     // A module's request for an agent's run (Islestone module 6.3c): swept across tenants by what is due.
     ModuleAgentRun:
         'deliverModuleAgentRunResults reads the due rows ACROSS tenants (the system sweep) by closedAt IS NULL and nextAttemptAt <= now ordered by nextAttemptAt — the partial index ModuleAgentRun_due (SQL, migration 20270220100000); the prune by closedAt — the partial ModuleAgentRun_closed; a module reads its own requests by (tenantId, id) — @@unique([tenantId, id]); bounded take 50 and 1000.',
+    // A skill of a module paused in a workspace (Islestone module, H7).
+    ModuleSkillPause:
+        'every door reads what is paused here by tenantId and liftedAt IS NULL — @@index([tenantId, liftedAt]), bounded take 100; one skill by (tenantId, module, skill) among the open — the partial unique index ModuleSkillPause_open (SQL, migration 20270330100000); the count looks for a lift of the tenant\'s, a handful of rows.',
     // Agent 365 telemetry outbox (#6338): swept across tenants by what is due.
     Agent365TelemetryExport:
         'exportDueAgent365Telemetry reads the due rows ACROSS tenants (the system sweep) by status = PENDING and nextAttemptAt <= now ordered by nextAttemptAt — @@index([status, nextAttemptAt]); an operator re-run adds tenantId — @@index([tenantId, status, nextAttemptAt]); bounded take 50.',

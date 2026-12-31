@@ -79,6 +79,7 @@ type ProposeResultBody = { [K in (typeof PROPOSE_RESULT_FIELDS)[number]]: number
 };
 import { MODULE_PROPOSALS_IMPLEMENTED, PROCESS_MAP_PROPOSALS_IMPLEMENTED } from '@/lib/agentic/proposal-kind-rollout';
 import { moduleProposalKeys } from '@/lib/agentic/module-proposal-catalogue';
+import { isModuleSkillPaused } from '@/lib/agentic/module-skill-brake';
 import { toolMounted } from '@/lib/mcp/mount-gated-tools';
 import { isOfferedProposal, MODULE_PROPOSAL_ACTIONS } from '@/lib/modules/agent-proposals';
 import type { ModuleProposalAction } from '@/lib/modules/agent-proposal-types';
@@ -95,6 +96,7 @@ import { makeProposalAutomatically } from '@/app-layer/usecases/agent-proposal-a
 
 import {
     authorizeToolCall,
+    denyToolCall,
     isToolLoadable,
     resolveOfferedTool,
     type McpInvocation,
@@ -405,6 +407,23 @@ export function listProposeToolDescriptors(inv: McpInvocation): McpToolDescripto
     }));
 }
 
+/**
+ * Refuse a call of a module's tool that this workspace paused, because people here
+ * refused most of what it proposed. Read at each call, since a run may be older than the
+ * pause; whoever began after it was never offered the tool.
+ */
+async function assertNotPaused(inv: McpInvocation, name: string): Promise<void> {
+    const of = moduleProposeToolsFor(inv.ctx.heldModules).find((t) => t.name === name)?.moduleAction;
+    if (!of || !(await isModuleSkillPaused(inv.ctx.tenantId, of.module, of.action))) return;
+    await denyToolCall(inv.ctx, 'skill_paused', {
+        tool: name,
+        agentId: inv.governedAgentId,
+        message:
+            `"${name}" is paused in this workspace, because people here refused most of what it proposed. ` +
+            'Nothing was queued. It works again once an owner or administrator allows it, so do not call it again now.',
+    });
+}
+
 export class McpProposeToolNotFoundError extends Error {
     readonly rpcCode = RpcErrorCode.MethodNotFound;
     constructor(name: string) {
@@ -477,6 +496,7 @@ export async function runProposeToolAskingUser(
     // 0. LOAD the tool through this invocation's pinned manifest rather than
     //    straight out of `PROPOSE_TOOLS` — the same door `runReadTool` uses, for
     //    the same reason. See `resolveOfferedTool` and `loadable-tools.ts`.
+    await assertNotPaused(inv, name);
     const tool = await resolveOfferedTool(inv, proposeToolsFor(inv.ctx.heldModules), name);
     if (!tool) throw new McpProposeToolNotFoundError(name);
     // A withdrawn kind is not a tool of this release (the MODULE brake).

@@ -167,7 +167,7 @@ describeFn('a suggestion for accepting a request', () => {
             say = () => claimsJson();
             const suggestion = await suggest(await request('Hello', null));
             expect(suggestion).toMatchObject({ project: null, type: null, labels: [], priority: null, gone: [] });
-            expect(await outcome(suggestion.answerId)).toBe('REJECTED');
+            expect(await outcome(suggestion.answerId)).toBe('AUTONOMOUS');
         });
     });
 
@@ -235,7 +235,7 @@ describeFn('a suggestion for accepting a request', () => {
             return claimsJson(...everything(sent));
         };
         expect(await refusal(suggest(id))).toMatchObject({ status: 409, reason: 'ALREADY_DECIDED' });
-        expect((await prisma.aiDecisionLog.findFirstOrThrow({ where: { tenantId: w.tenantId }, orderBy: { createdAt: 'desc' } })).humanOutcome).toBe('REJECTED');
+        expect((await prisma.aiDecisionLog.findFirstOrThrow({ where: { tenantId: w.tenantId }, orderBy: { createdAt: 'desc' } })).humanOutcome).toBe('AUTONOMOUS');
     });
 
     describe('4. refused before a model is asked', () => {

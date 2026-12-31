@@ -113,6 +113,8 @@ let idSeq = 0;
 function makeDb() {
   return {
     workflowRun: {
+      // The start counts what is at work, also where no number was set (H7).
+      count: async () => 0,
       create: async ({ data, select }: any) => {
         const id = `run-${++idSeq}`;
         const row = {

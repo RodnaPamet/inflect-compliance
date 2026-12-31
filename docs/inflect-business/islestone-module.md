@@ -9530,6 +9530,26 @@ As built (H7, B: limits on what agents may use), 2026-12-29:
 - **The assistant and the module's questions take their place before the call,** in the step that compares
   (`takeGeneration`). With Redis down each process counts for itself; it used to let everything through.
 
+As built (H7, Q: a poor skill is counted and braked), 2026-12-29:
+
+- **A skill is one thing a module's AI proposes and a person decides:** a proposing action or a question. Admin, AI features
+  shows for each, over 30 days, how many were proposed, approved, used with edits (only a question's draft can be), refused and
+  still wait. What ran out of time is no refusal, nor is what nobody could have approved any more when it was refused: the
+  action's own `check` says so at that moment, and the proposal keeps it (`overtaken`). An answer that nobody was shown
+  counted as refused and no longer does.
+- **Once a day (`agent-proposal-expiry`) a skill of which people refused more than half of at least 20 is paused in that
+  workspace alone.** The numbers stand in `MODULE_SKILL_BRAKE` with their reasons, proposed to the owner. Owners and Admins get
+  one notice. Whoever has `admin.manage` can let it propose again on that page, and its count begins at that moment. Both acts
+  are in the audit log; the table is the Platform's (`ModuleSkillPause`).
+- **What a pause closes:** the tool is in no list a model gets (runs, `/api/mcp`, the assistant, all by `buildMcpInvocation`) and
+  a call of it is refused, read afresh each time, so a run at work goes on without it. An agent that is taught the skill behind
+  the tool starts no run, by whichever way (`pinSkillsOrRefuse`: schedule, rule, mention, hand-over, by hand); a test run may.
+  A question says so in words.
+- **What it leaves:** grants, the builder, approved versions and what waits for a decision. A pause passes, and must not take
+  an agent's set-up apart.
+- **A failed read of the pause fails the request,** as the reads of grants and the policy card beside it do: it neither opens
+  a stopped skill nor says that colleagues stopped one. A tool list pays one indexed read, and none without a module.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports

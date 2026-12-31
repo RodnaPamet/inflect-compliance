@@ -108,6 +108,7 @@ import {
 import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
 import { isAboutClosed, withoutClosedProposals } from '@/app-layer/usecases/module-record-visibility';
+import { overtakenProposals } from '@/app-layer/usecases/module-proposal-overtaken';
 import { settleDeferralForProposal } from '@/app-layer/usecases/workflow-run-deferrals';
 import { AGENTIC_SUBJECT } from '@/lib/notifications/agentic-bodies';
 import { hasPermission } from '@/lib/security/permission-key';
@@ -2740,10 +2741,11 @@ export async function rejectAgentProposal(ctx: RequestContext, id: string): Prom
     if (proposal.status !== 'PENDING') {
         throw badRequest(`Proposal is already ${proposal.status}`);
     }
+    const overtaken = (await overtakenProposals(ctx, [proposal])).has(proposal.id);
     await runInTenantContext(ctx, async (db) => {
         const moved = await db.agentProposal.updateMany({
             where: { id, tenantId: ctx.tenantId, status: 'PENDING' },
-            data: { status: 'REJECTED', reviewedByUserId: ctx.userId, reviewedAt: new Date() },
+            data: { status: 'REJECTED', reviewedByUserId: ctx.userId, reviewedAt: new Date(), ...(overtaken ? { overtaken } : {}) },
         });
         // The claim decides (#5111). The status read above is a snapshot; an
         // approval landing between it and this write leaves nothing PENDING to
@@ -2872,6 +2874,9 @@ export async function bulkRejectAgentProposals(
                 guardInputDigest: true,
                 proposedBySessionRef: true,
                 runId: true,
+                sourceModule: true,
+                moduleAction: true,
+                payloadJson: true,
             },
         }),
     );
@@ -2927,6 +2932,7 @@ export async function bulkRejectAgentProposals(
     if (accepted.length === 0) return { rejected: [], skipped };
 
     const acceptedIds = accepted.map((r) => r.id);
+    const overtaken = await overtakenProposals(ctx, accepted);
     // ONE transaction for the whole accepted subset, status write and decision
     // log together — the same pairing `rejectAgentProposal` makes for one row,
     // for the same reason.
@@ -2958,6 +2964,8 @@ export async function bulkRejectAgentProposals(
             select: { id: true },
         });
         const ids = new Set(written.map((r) => r.id));
+        const stale = written.flatMap((r) => (overtaken.has(r.id) ? [r.id] : []));
+        if (stale.length > 0) await db.agentProposal.updateMany({ where: { id: { in: stale }, tenantId: ctx.tenantId }, data: { overtaken: true } });
         for (const row of accepted) {
             if (ids.has(row.id)) {
                 await recordDecisionOutcomeForProposal(

@@ -10681,6 +10681,23 @@
       "proposalCounts": "{pending} waiting, {accepted} accepted, {rejected} rejected, {expired} expired",
       "automatic": "Made without an approval: {count, plural, one {# proposal} other {# proposals}}.",
       "quarantined": "Held back by the output guard: {count, plural, one {# proposal} other {# proposals}}.",
+      "skills": {
+        "title": "What people decided",
+        "rule": "Once a day each kind of proposal is looked at over the last {days} days. If people refused more than {percent} percent of it, out of at least {decided} decisions, it is paused in this workspace.",
+        "notCounted": "What ran out of time, or could not be made any more when it was refused, does not count as refused. Only a draft can be edited before it is used; a proposal is approved or refused as it stands.",
+        "empty": "Nothing was proposed here in the last {days} days.",
+        "counts": "{proposed} proposed: {approved} approved, {refused} refused, {waiting} waiting",
+        "draftCounts": "{proposed} drafted: {approved} used as written, {edited} used with edits, {refused} refused, {waiting} not decided",
+        "paused": "Paused",
+        "pausedWhy": "Paused on {date}, because people had refused {refused} of {decided}. Nothing new is proposed; what already waits can still be decided. Once it may propose again, it is counted from that moment.",
+        "lift": "Let it propose again",
+        "liftNamed": "Let it propose again: {skill}",
+        "liftFailed": "It is still paused, because the change did not go through. Try again."
+      },
+      "question": {
+        "pm-request-triage": "Suggestion for a request",
+        "pm-status-report": "Text for a status report"
+      },
       "module": {
         "CRM": "CRM",
         "ERP": "ERP",
@@ -22028,6 +22045,7 @@
       "CONNECTION_READ_ONLY": "Not offered: the tool writes and its connection takes no writes.",
       "RETRIEVER_NOT_EVALUATED": "Not offered: knowledge search is offered only once an evaluation record for this deployment’s retriever passes its floors, and none does yet.",
       "SKILL_NOT_EVALUATED": "Not offered: this tool is offered only once a model has passed the evaluation of the skill behind it, and none has yet.",
+      "SKILL_PAUSED": "Not offered: people in this workspace refused most of what this tool proposed, so it is paused here. An owner or administrator can let it propose again under Admin → AI features.",
       "CODE_EXECUTION_OFF": "Not offered: agent code execution is turned off for this workspace. An owner turns it on under Admin, AI features.",
       "AGENT_NOT_ACTIVE": "Not offered: the agent is not active, so none of its runs are admitted.",
       "BEYOND_CEILING": "Unreachable: the tool needs a higher autonomy rung than this agent’s ceiling.",
@@ -22425,7 +22443,8 @@
       "CLIENT_DATA_REFUSED": "Client data refused",
       "CLIENT_DATA_NOT_FINISHED": "Client data import not finished",
       "CLIENT_DATA_STOPPED": "Client data import stopped",
-      "MODULE_AI_NEAR_LIMIT": "Most of the AI for {module} is used"
+      "MODULE_AI_NEAR_LIMIT": "Most of the AI for {module} is used",
+      "MODULE_SKILL_PAUSED": "One kind of AI proposal in {module} is paused"
     }
   },
   "auditCodes": {
@@ -23123,6 +23142,8 @@
       "MEMBER_MODULE_ROLE_CHANGED": "Member module role changed",
       "MODULE_RECORDS_EXPORTED": "Module records exported",
       "MODULE_FILE_EXPORTED": "File of a module exported",
+      "MODULE_SKILL_PAUSED": "AI skill paused in a module",
+      "MODULE_SKILL_RESUMED": "AI skill of a module may propose again",
       "CRM_ACCOUNT_CREATED": "CRM account created",
       "CRM_ACCOUNT_UPDATED": "CRM account updated",
       "CRM_CONSENT_WITHDRAWN": "CRM consent withdrawn",
@@ -24237,6 +24258,7 @@
       "questionnaire_template": "Questionnaire template",
       "readiness_snapshot": "Readiness snapshot",
       "registered_agent": "Registered agent",
+      "module_skill_pause": "AI skill pause",
       "registered_agent_tool": "Registered agent tool",
       "reminder_history": "Reminder history",
       "report": "Report",
@@ -25800,7 +25822,8 @@
       "CLIENT_DATA_REFUSED": "An import you started was refused and nothing of the file was imported. Open it to see why.",
       "CLIENT_DATA_NOT_FINISHED": "An import you started could not be finished and nothing of the file was imported. Open it to see why.",
       "CLIENT_DATA_STOPPED": "An import you started was stopped by a colleague and nothing of the file was imported. Open it to see who stopped it.",
-      "MODULE_AI_NEAR_LIMIT": "{module} has used 80 percent or more of the AI that the plan includes this month. Once it is used up, no new agent run, draft or suggestion starts until {date}. Everything else goes on."
+      "MODULE_AI_NEAR_LIMIT": "{module} has used 80 percent or more of the AI that the plan includes this month. Once it is used up, no new agent run, draft or suggestion starts until {date}. Everything else goes on.",
+      "MODULE_SKILL_PAUSED": "People here refused most of what one AI skill of {module} proposed, so it proposes nothing new for now. What already waits can still be decided. Admin, AI features shows which skill it is, and you can let it propose again there."
     }
   },
   "agentMetrics": {
@@ -43874,7 +43897,7 @@
           },
           "notStarted": {
             "NOT_ALLOWED": "The person the agent works for has left the workspace or may not start agent runs.",
-            "NOT_RUNNABLE": "The agent is stopped or not active, it has no approved version that a work item may start, or this workspace keeps its AI inside the deployment, where no such agent can run.",
+            "NOT_RUNNABLE": "The agent is stopped or not active, it has no approved version that a work item may start, this workspace keeps its AI inside the deployment, where no such agent can run, or what it proposes is paused here because people refused most of it.",
             "TEXT_REFUSED": "The workspace's AI safety check held back what was written to it.",
             "BUDGET": "The workspace's agent budget for this month is used up.",
             "AGENT_BUDGET": "The agent's own token budget for this month has no room for another run: it is used up, or held by runs that are still open.",
@@ -46218,6 +46241,7 @@
         "readOnly": "This workspace can only be read for now, so the AI model is not asked.",
         "notEvaluated": "This is not open: the AI model used here has not passed its evaluation.",
         "stopped": "AI is stopped here for now. Try again later.",
+        "paused": "People here refused most of these answers, so the AI model is not asked for now. An owner or administrator can allow it again under Admin → AI features.",
         "monthUsedUp": "The AI that the plan includes is used up for this month. You can ask again from the first day of next month (UTC).",
         "usedUp": "The workspace has used up its AI answers for today. Try again tomorrow.",
         "tooFast": "You have asked several times in a minute. Wait a moment and try again.",
