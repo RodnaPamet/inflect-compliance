@@ -3,9 +3,9 @@
  * for at the same moment go out in one request, and each gets its own answer back.
  *
  * What may travel together, and how many, is `contract/reads-together.ts`'s to say; every
- * other address, and a read that is alone at its moment, is fetched as it always was. The
- * reads of one render, and those the read library asks in one frame, are asked before the
- * next task: that is where the gathering ends, so it adds no wait anybody could see.
+ * other address, and a read that is alone at its moment, is fetched as it always was. A
+ * screen's parts come to life one after another, within a few hundredths of a second, and
+ * the first read of a moment waits that long for the others ({@link GATHER_MS}).
  */
 import type { ApiAnswer } from '@/lib/api-client';
 import type { AskForAnswer } from '@/lib/api-reads';
@@ -17,6 +17,13 @@ import {
     type AnswerTogether,
     type AnswersTogether,
 } from '@/lib/modules/pm/contract/reads-together';
+
+/**
+ * How long a moment is. In a browser the parts of a page, of a board and of an item asked
+ * within 4 to 15 ms of each other; with nothing waited, each screen sent three or four
+ * requests. Shorter than anybody sees.
+ */
+export const GATHER_MS = 20;
 
 interface Waiting {
     url: string;
@@ -93,7 +100,7 @@ export function gatherReads(root: string): AskForAnswer {
                     const reads = waiting;
                     waiting = [];
                     for (const request of inRequests(reads)) void send(request);
-                }, 0);
+                }, GATHER_MS);
             }
             waiting.push({ url, named, answer, fail });
         });

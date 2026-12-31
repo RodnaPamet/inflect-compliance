@@ -30,7 +30,6 @@ import { assertCanSetRepeats, maySetRepeats } from '@/app-layer/policies/pm/recu
 import { assertCanEditWorkItems, assertCanReadWorkItems, mayEditWorkItems } from '@/app-layer/policies/pm/work-item';
 import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { RecurrenceRepository, type RecurrenceRow } from '@/app-layer/repositories/pm/RecurrenceRepository';
-import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { SetRecurrenceInput } from '@/app-layer/schemas/pm/recurrence.schemas';
 import type { RequestContext } from '@/app-layer/types';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
@@ -39,7 +38,7 @@ import type { RecurrenceData, WorkItemSeriesData } from '@/lib/pm/work-items/typ
 
 import { cycleToday } from './cycle';
 import { mayKnowOfSeats } from './person-refusal';
-import { keyOf, loadWritableItem } from './work-item-shared';
+import { keyOf, loadVisibleItem, loadWritableItem } from './work-item-shared';
 
 export function toRecurrenceData(row: RecurrenceRow): RecurrenceData {
     return {
@@ -68,8 +67,7 @@ export function ruleOf(row: Pick<RecurrenceRow, 'frequency' | 'interval' | 'week
 export async function getWorkItemSeries(ctx: RequestContext, itemId: string): Promise<WorkItemSeriesData> {
     await assertCanReadWorkItems(ctx, itemId);
     return runInPmReadContext(ctx, async (db) => {
-        const item = await WorkItemRepository.getById(db, ctx, await visibleProjects(ctx, db), itemId);
-        if (!item) throw notFound('Work item not found');
+        const item = await loadVisibleItem(db, ctx, await visibleProjects(ctx, db), itemId);
         const rule = await RecurrenceRepository.getBySource(db, ctx, item.id);
         let occurrenceOf: WorkItemSeriesData['occurrenceOf'] = null;
         if (item.recurrenceId) {
