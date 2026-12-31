@@ -37,6 +37,8 @@ import { notFound, badRequest, forbidden, ConflictError } from '@/lib/errors/typ
 import { getPermissionsForRole } from '@/lib/permissions';
 import { announceAccessChange } from '@/lib/modules/access-changes';
 import { loadGuestInvites } from '@/lib/modules/guest-invites';
+import { peopleWithoutSeatInTx } from '@/lib/server/module-grants.server';
+import type { SeatModule } from '@/lib/server/module-seat-people';
 import type { Role } from '@prisma/client';
 import {
     BUILT_IN_SCOPE_REFUSAL,
@@ -166,6 +168,8 @@ export interface AssignableUser {
     name: string | null;
     email: string;
     image: string | null;
+    /** Present, and true, on whoever has no seat in the module that was asked about (`seatsOf`). */
+    withoutSeat?: true;
 }
 
 export async function listAssignableUsers(
@@ -187,13 +191,19 @@ export async function listAssignableUsers(
          * (Infleqt Audit 3d, owner decision 71).
          */
         evidenceRequesteesOnly?: boolean;
+        /**
+         * Mark everybody without a seat in this module, whom its writes refuse
+         * (#6939). Whoever holds the module here is told, and nobody else.
+         */
+        seatsOf?: SeatModule;
     } = {},
 ): Promise<AssignableUser[]> {
     assertCanRead(ctx);
     // A guest of a project is there for its projects alone: no task, deal or account is theirs.
     const edition = options.evidenceRequesteesOnly ? await readTenantEdition({ tenantId: ctx.tenantId }) : null;
-    const memberships = await runInTenantContext(ctx, (db) =>
-        db.tenantMembership.findMany({
+    const seatsOf = options.seatsOf && ctx.heldModules?.includes(options.seatsOf) ? options.seatsOf : null;
+    const { memberships, withoutSeat } = await runInTenantContext(ctx, async (db) => {
+        const rows = await db.tenantMembership.findMany({
             where: {
                 tenantId: ctx.tenantId,
                 status: 'ACTIVE',
@@ -212,8 +222,14 @@ export async function listAssignableUsers(
             },
             orderBy: { createdAt: 'asc' },
             take: MEMBERSHIP_SCAN_CAP,
-        }),
-    );
+        });
+        return {
+            memberships: rows,
+            withoutSeat: seatsOf
+                ? await peopleWithoutSeatInTx(db, ctx.tenantId, seatsOf, rows.map((m) => m.user.id))
+                : new Set<string>(),
+        };
+    });
     const eligible = options.taskReviewersOnly
         ? memberships.filter((m) => memberCanSignOffTasks(m))
         : edition
@@ -224,6 +240,7 @@ export async function listAssignableUsers(
         name: m.user.name,
         email: m.user.email,
         image: m.user.image,
+        ...(withoutSeat.has(m.user.id) ? { withoutSeat: true as const } : {}),
     }));
 }
 

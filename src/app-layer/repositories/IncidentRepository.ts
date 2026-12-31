@@ -1,7 +1,6 @@
 import { PrismaTx } from '@/lib/db-context';
 import { RequestContext } from '../types';
 import { Prisma } from '@prisma/client';
-import { escapeLike } from '@/lib/db/like-text';
 
 // List-page SELECT — deliberately omits the encrypted `description`
 // (the detail page loads that). Notifications are pulled in a light
@@ -109,7 +108,7 @@ export class IncidentRepository {
             `incident-reference:${ctx.tenantId}:${year}`,
         );
         const count = await db.incident.count({
-            where: { tenantId: ctx.tenantId, reference: { startsWith: escapeLike(prefix) } },
+            where: { tenantId: ctx.tenantId, reference: { startsWith: prefix } },
         });
         const ordinal = String(count + 1).padStart(3, '0');
         return `${prefix}${ordinal}`;

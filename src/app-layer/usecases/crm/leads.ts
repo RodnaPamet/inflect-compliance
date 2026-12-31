@@ -27,6 +27,8 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, internal, notFound } from '@/lib/errors/types';
 import { companyIdentifierValue, jurisdictionCode, nameKey } from '@/lib/crm/normalize';
 import { scoreNames } from '@/lib/identity/reconcile/similarity';
+import { escapeLike } from '@/lib/search/like';
+import { seatedOf } from '@/lib/server/module-seat-people';
 import {
     assertCrm,
     assertMayEditRecord,
@@ -37,7 +39,6 @@ import {
     visibleRecordWhere,
 } from './policy';
 import { appendTimeline, crmEmail, crmName, crmPhone, crmText, pageSize, staleVersion } from './records';
-import { escapeLike } from '@/lib/db/like-text';
 
 export const CRM_DISQUALIFY_REASONS = ['NOT_A_FIT', 'NO_BUDGET', 'NO_RESPONSE', 'DUPLICATE', 'SPAM', 'OTHER'] as const;
 export type CrmDisqualifyReason = (typeof CRM_DISQUALIFY_REASONS)[number];
@@ -526,7 +527,9 @@ export async function convertCrmLead(
             throw staleVersion('CrmLead', now?.version ?? lead.version);
         }
 
-        const owner = lead.ownerUserId ?? ctx.userId;
+        // Whoever converts takes over from a person without a seat, who could open neither record.
+        const led = lead.ownerUserId;
+        const owner = led !== null && (await seatedOf(db, ctx.tenantId, 'CRM', [led])).length === 1 ? led : ctx.userId;
         let accountId: string;
         let accountCreated = false;
         if (input.accountId) {

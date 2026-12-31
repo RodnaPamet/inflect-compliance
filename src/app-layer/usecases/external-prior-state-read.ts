@@ -32,7 +32,6 @@ import { parseExternalToolName } from '@/lib/mcp/external-tool-name';
 import type { RequestContext } from '../types';
 import { logEvent } from '../events/audit';
 import { listExternalMcpTools } from './external-mcp-tools';
-import { escapeLike } from '@/lib/db/like-text';
 
 export interface PriorStateReadPairing {
     readonly writeToolName: string;
@@ -66,7 +65,7 @@ export async function listPriorStateReads(
 ): Promise<PriorStateReadPairing[]> {
     return runInTenantContext(ctx, (db) =>
         db.externalToolPriorStateRead.findMany({
-            where: { tenantId: ctx.tenantId, writeToolName: { startsWith: escapeLike(`mcp__${connectionId}__`) } },
+            where: { tenantId: ctx.tenantId, writeToolName: { startsWith: `mcp__${connectionId}__` } },
             orderBy: { writeToolName: 'asc' },
             select: { writeToolName: true, readToolName: true },
         }),

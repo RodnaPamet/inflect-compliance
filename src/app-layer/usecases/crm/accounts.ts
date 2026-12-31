@@ -20,11 +20,11 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, internal, notFound } from '@/lib/errors/types';
 import { companyIdentifierValue, jurisdictionCode, nameKey } from '@/lib/crm/normalize';
+import { escapeLike } from '@/lib/search/like';
 import { assertCrm, assertMayEditRecord, assertMayPlaceRecord, maySwitchRecordVisibility, resolveRecordOwner, visiblePersonWhere, visibleRecordWhere } from './policy';
 import { appendTimeline, crmName, isUniqueViolation, pageSize, staleVersion } from './records';
 import { syncCrmAccountTaskReaders } from './tasks';
 import { moduleTasksChanged } from '@/app-layer/usecases/task-module';
-import { escapeLike } from '@/lib/db/like-text';
 
 /** At most this many identifiers on one account. */
 export const CRM_IDENTIFIERS_MAX = 10;

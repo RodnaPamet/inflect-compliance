@@ -334,16 +334,18 @@ describe('every Postgres the repository runs is the postgres-pgvector line tag',
     it('finds the Postgres services it governs (the scan is not vacuous)', () => {
         expect(composeRefs.map((r) => r.where).sort()).toEqual([
             'deploy/docker-compose.prod.yml: postgres',
+            'deploy/security-copy/docker-compose.yml: postgres',
             'docker-compose.prod.yml: db',
             'docker-compose.staging.yml: postgres',
             'docker-compose.test.yml: postgres-test',
             'docker-compose.yml: postgres',
         ]);
         // ci.yml three times, and agent-evals, dast, dast-full, garak,
-        // integration-stress, load-test, mobile-audit and rag-eval once each,
-        // and pm-perf twice (its plan checks and, since A41b, its latency run).
-        expect(workflowRefs.length).toBe(13);
-        expect(new Set(workflowRefs.map((r) => r.where.split(':')[0])).size).toBe(10);
+        // integration-stress, load-test, mobile-audit, pm-launch-load and
+        // rag-eval once each, and pm-perf twice (its plan checks and, since
+        // A41b, its latency run).
+        expect(workflowRefs.length).toBe(14);
+        expect(new Set(workflowRefs.map((r) => r.where.split(':')[0])).size).toBe(11);
     });
 
     it('every one of them runs the line tag, by tag (D-L4-8), never latest, a digest or another image', () => {

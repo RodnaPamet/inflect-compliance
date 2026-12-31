@@ -28,7 +28,6 @@ import { getFileRecordText } from '@/app-layer/services/vendor-doc-text';
 import { controlEvidencesQuestion } from '@/app-layer/services/soc2-question-map';
 import type { FindingSeverity } from '@prisma/client';
 import { answerPointsFor } from './vendor-assessment-response';
-import { escapeLike } from '@/lib/db/like-text';
 
 /** Finding provenance tag for materialised SOC 2 exceptions. */
 export const VENDOR_DOC_EXCEPTION_KIND = 'VENDOR_DOC_EXCEPTION';
@@ -274,7 +273,7 @@ export async function extractVendorDocument(
                     tenantId: ctx.tenantId,
                     sourceKind: VENDOR_DOC_EXCEPTION_KIND,
                     deletedAt: null,
-                    OR: prefixes.map((p) => ({ sourceRef: { startsWith: escapeLike(`${p}:`) } })),
+                    OR: prefixes.map((p) => ({ sourceRef: { startsWith: `${p}:` } })),
                 },
                 select: { sourceRef: true },
                 take: 2000,

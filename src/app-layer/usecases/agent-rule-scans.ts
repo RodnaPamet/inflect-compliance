@@ -75,7 +75,6 @@ import type {
     AgentRuleSection,
     AgentRuleOriginView,
 } from '@/lib/agentic/agent-rule-read-model';
-import { escapeLike } from '@/lib/db/like-text';
 
 /** `Finding.sourceKind` of every finding this ingest writes. */
 export const AGENT_RULE_FINDING_SOURCE_KIND = 'AGENT_RULE';
@@ -318,7 +317,7 @@ async function record(
             where: {
                 tenantId: ctx.tenantId,
                 sourceKind: AGENT_RULE_FINDING_SOURCE_KIND,
-                sourceRef: { endsWith: escapeLike(`@${scannerAgentId}`) },
+                sourceRef: { endsWith: `@${scannerAgentId}` },
                 status: { not: 'CLOSED' },
                 deletedAt: null,
             },

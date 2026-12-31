@@ -148,12 +148,12 @@ enabling any of them adds a sub-processor and requires an entry above.
 - **Codebase:** `src/auth.ts:262` (`AzureAD({...})`); env `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID` (`src/env.ts:115`).
 
 ### Stripe — billing (SaaS mode only)
-- **PII shared:** tenant billing-contact email; plan; payment method is entered into Stripe directly — **Inflect never stores card data**.
+- **PII shared:** tenant billing-contact email; plan; for an organization that pays for modules by card, its name and the number of seats, and nobody's email; payment method, billing address and VAT number are entered into Stripe directly — **Inflect never stores card data**.
 - **Legal basis:** performance of contract (Art. 6(1)(b)).
 - **Processing instructions:** process subscription billing.
 - **Transfer:** Stripe US; SCCs per the Stripe DPA.
 - **Vendor pages:** https://stripe.com/privacy · https://stripe.com/legal/dpa
-- **Codebase:** `src/lib/stripe.ts:18` (`new Stripe(key)`); env `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID_PRO`, `STRIPE_PRICE_ID_ENTERPRISE` (`src/env.ts:206`). Self-hosted mode (no `STRIPE_SECRET_KEY`) disables Stripe entirely — see [`docs/billing.md`](./billing.md).
+- **Codebase:** `src/lib/stripe.ts:18` (`new Stripe(key)`); env `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID_PRO`, `STRIPE_PRICE_ID_ENTERPRISE`, `STRIPE_PRICE_ID_MODULE_CRM`, `STRIPE_PRICE_ID_MODULE_ERP`, `STRIPE_PRICE_ID_MODULE_BUSINESS`, `STRIPE_PRICE_ID_MODULE_PM` and `STRIPE_PORTAL_CONFIGURATION_ID_MODULES` (`src/env.ts`). Self-hosted mode (no `STRIPE_SECRET_KEY`) disables Stripe entirely — see [`docs/billing.md`](./billing.md).
 
 ### SMTP relay — email delivery
 - **PII shared:** recipient email address; message body (may include the recipient's name, the tenant slug, verification/reset tokens, and notification text). A completed checklist record's email in the PM module (A33e) also carries the record's PDF: the names of whoever recorded and signed it, their remarks and the pictures of its evidence.
@@ -162,6 +162,8 @@ enabling any of them adds a sub-processor and requires an entry above.
 - **Transfer:** depends on the operator-chosen provider (SES / SendGrid / Postmark / …). The operator MUST register their chosen provider here (see [`docs/deployment.md`](./deployment.md)).
 - **Vendor pages:** provider-specific (the operator records the chosen provider's DPA link).
 - **Codebase:** `src/lib/mailer.ts:56` (`nodemailer.createTransport`); env `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` (declared in `src/env.ts`; the sender is resolved by `src/lib/email/sender-identity.ts`).
+- **The support mailbox** (`SUPPORT_EMAIL`): the application only shows its address, and sends nothing to it. Whoever hosts that mailbox receives what customers write there, with their name and address, so the operator registers that host here too, once the address is shown.
+- **The status page** (`STATUS_PAGE_URL`): the application only links to it, and sends nothing to it. Whoever hosts it (Better Stack by owner decision 870, not set up yet) sees the internet address of everybody who opens the page, and asks the app's `/api/readyz` for its state, which names no person. The operator registers that host here too, once the page is linked.
 
 ### Resend — inbound email of the PM module (optional, off)
 - **PII shared:** every email sent to a project's intake address: the sender's name and address, the subject, the text and any attachments. The application stores the text, name and address encrypted and keeps no attachment; it sends Resend nothing but the id of an email to fetch. With comments by email open (A38a), also every member's reply to an email about a comment: the same fields, the quoted comment included where their mail program quotes it. Of a reply the application stores the text above the quote, encrypted, as that member's comment, and no address, subject or attachment.

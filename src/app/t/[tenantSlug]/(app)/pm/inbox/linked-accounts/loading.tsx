@@ -1,6 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 
-import { SkeletonDataTable } from '@/components/ui/skeleton';
+import { SkeletonDataTable } from '@/components/pm/skeletons';
 
 /** The linked accounts' loading skeleton (Islestone module A38d). */
 export default async function PmLinkedAccountsLoading() {

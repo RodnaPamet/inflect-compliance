@@ -375,12 +375,31 @@ describe('Environment Variable Validation', () => {
         });
     });
 
-    // Islestone module 9.1. What may stand there is `tests/unit/security/feedback-form-address.test.ts`'s.
+    // Islestone module 9.1. What may stand there is `tests/unit/security/plain-web-address.test.ts`'s.
     it('should take the address of "Send feedback", or none, and refuse one that carries something', () => {
         expect(runEnvScript({ PM_FEEDBACK_FORM_URL: '' }).success).toBe(true);
         expect(runEnvScript({ PM_FEEDBACK_FORM_URL: 'https://feedback.example.com/pm-forms/abc123' }).success).toBe(true);
         const refused = runEnvScript({ PM_FEEDBACK_FORM_URL: 'https://feedback.example.com/pm-forms/abc123?from=acme' });
         expect(refused.success).toBe(false);
         expect(refused.error).toContain('PM_FEEDBACK_FORM_URL');
+    });
+
+    it('should take one support address, or none, and refuse anything else', () => {
+        expect(runEnvScript({ SUPPORT_EMAIL: '' }).success).toBe(true);
+        expect(runEnvScript({ SUPPORT_EMAIL: 'help@example.com' }).success).toBe(true);
+        // Either would put more than an address into the link a person presses.
+        for (const wrong of ['help@example.com?subject=hello', 'help@example.com, sales@example.com', 'mailto:help@example.com']) {
+            const refused = runEnvScript({ SUPPORT_EMAIL: wrong });
+            expect(refused.success).toBe(false);
+            expect(refused.error).toContain('SUPPORT_EMAIL');
+        }
+    });
+
+    it('should take one address of a status page, or none', () => {
+        expect(runEnvScript({ STATUS_PAGE_URL: '' }).success).toBe(true);
+        expect(runEnvScript({ STATUS_PAGE_URL: 'https://status.example.com' }).success).toBe(true);
+        const refused = runEnvScript({ STATUS_PAGE_URL: 'status.example.com' });
+        expect(refused.success).toBe(false);
+        expect(refused.error).toContain('STATUS_PAGE_URL');
     });
 });

@@ -69,7 +69,6 @@ import {
 } from '@/lib/agentic/harness-findings';
 import type { HarnessLevel } from '@/lib/agentic/harness-ladder';
 import { registerClaimsFor, reportedObjectIds } from '@/lib/agentic/entra-identity-harness-link';
-import { escapeLike } from '@/lib/db/like-text';
 
 /** How many scanner keys a tenant may hold. Far above any real estate. */
 const MAX_SCANNER_KEYS = 200;
@@ -255,7 +254,7 @@ async function record(
         where: {
             tenantId: ctx.tenantId,
             sourceKind: HARNESS_FINDING_SOURCE_KIND,
-            sourceRef: { startsWith: escapeLike(orphanCredentialRefPrefix(body.scan.scanner.agentId)) },
+            sourceRef: { startsWith: orphanCredentialRefPrefix(body.scan.scanner.agentId) },
             status: { not: 'CLOSED' },
             deletedAt: null,
         },

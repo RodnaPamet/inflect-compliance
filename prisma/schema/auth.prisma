@@ -281,6 +281,7 @@ model Tenant {
   agent365Messages                     Agent365Message[]
   agent365MessageReplies               Agent365MessageReply[]
   moduleAgentRuns                      ModuleAgentRun[]
+  moduleSkillPauses                    ModuleSkillPause[]
   discoveredAgentAttributions          DiscoveredAgentAttribution[]
   workflowRunDeferrals                 WorkflowRunDeferral[]
   workflowRunCheckpoints               WorkflowRunCheckpoint[]
@@ -927,6 +928,8 @@ model Organization {
   evalNightlySwitchesChanged   EvalNightlySwitch[]
   /// The modules granted to this organization (Inflect Business P02, U26).
   moduleGrants                 OrganizationModuleGrant[]
+  /// The Stripe customer it pays its modules as, once somebody opened checkout.
+  billingAccount               OrganizationBillingAccount?
   /// The organization's commercial rights to module offers (Inflect Business P12).
   moduleSubscriptions          OrganizationModuleSubscription[]
   /// Every module billing event handed to the writer for it (P12).

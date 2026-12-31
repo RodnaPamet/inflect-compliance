@@ -49,7 +49,7 @@ import { mapCwes } from '../services/cwe-mapping';
 import { Prisma, type FindingSeverity } from '@prisma/client';
 import { drainPages, DRAIN_PAGE_SIZE } from '@/app-layer/jobs/drain-pages';
 import { recordScannerFindingsTruncated } from '@/lib/observability/integration-metrics';
-import { escapeLike } from '@/lib/db/like-text';
+import { escapeLike } from '@/lib/search/like';
 
 /** Provenance tag on materialised Findings — the reconcile key space. */
 export const SCANNER_SOURCE_KIND = 'SCANNER';
@@ -484,7 +484,7 @@ export async function ingestScannerRun(
                                         ? {
                                               OR: [
                                                   { repoRef: scopeTarget },
-                                                  { repoRef: { startsWith: escapeLike(`${scopeTarget}@`) } },
+                                                  { repoRef: { startsWith: `${escapeLike(scopeTarget)}@` } },
                                               ],
                                           }
                                         : { repoRef: null }),

@@ -458,8 +458,7 @@ export function EntityPicker({
             }
             emptyState={t('ui.noEntitiesMatch', { entity: entityWord })}
             matchTriggerWidth
-            // Combobox doesn't accept `data-testid` directly — the
-            // testid lands on the trigger button via `buttonProps`.
+            // The testid lands on the trigger button via `buttonProps`.
             // The local intersection type at the top of the file
             // widens `buttonProps` to accept `data-testid` without
             // an untyped escape.

@@ -10,7 +10,7 @@ import { parseCidr } from "@/lib/security/cidr";
 import { createEnv } from '@t3-oss/env-nextjs';
 import { z } from 'zod';
 import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, isPlaceholderEncryptionKey } from '@/lib/security/encryption-constants';
-import { isFeedbackAddress } from '@/lib/security/feedback-form-address';
+import { isPlainWebAddress } from '@/lib/security/plain-web-address';
 import { checkProductionPmCalendarSync } from '@/lib/security/startup-pm-calendar-sync-check';
 import { checkProductionPmSlack } from '@/lib/security/startup-pm-slack-check';
 import { checkProductionPmFiles } from '@/lib/security/startup-pm-files-check';
@@ -432,12 +432,29 @@ export const env = createEnv({
         // when the workspace has saved none. Unset falls back to SMTP_FROM.
         // It must be an address the mail provider has verified.
         AUDIT_EDITION_SMTP_FROM: z.string().optional(),
+        // The one address people write to for support (owner decision 867). Named, the
+        // account menu, the sign-in and error pages and the product's own account emails
+        // offer it; unset, none does. A link in the person's own mail program: nothing is
+        // sent from here. Read through `src/lib/support/support-email.ts`.
+        SUPPORT_EMAIL: emptyToUndefined(z.string().trim().email('SUPPORT_EMAIL must be one email address').optional()),
+        // The page outside this server that says whether the product is up (owner decision
+        // 870). Named, "Service status" stands wherever the support address does, emails
+        // aside; unset, nowhere. A link: nothing is asked of that page from here.
+        STATUS_PAGE_URL: emptyToUndefined(z.string().trim().refine(isPlainWebAddress, 'STATUS_PAGE_URL must be an https address with no account, query or fragment').optional()),
 
         // Stripe Billing
         STRIPE_SECRET_KEY: z.string().optional(),
         STRIPE_WEBHOOK_SECRET: z.string().optional(),
         STRIPE_PRICE_ID_PRO: z.string().optional(),
         STRIPE_PRICE_ID_ENTERPRISE: z.string().optional(),
+        // A month's price of one seat of each module offer
+        // (lib/billing/module-prices.ts). An offer without one is not sold by card.
+        STRIPE_PRICE_ID_MODULE_CRM: z.string().optional(),
+        STRIPE_PRICE_ID_MODULE_ERP: z.string().optional(),
+        STRIPE_PRICE_ID_MODULE_BUSINESS: z.string().optional(),
+        STRIPE_PRICE_ID_MODULE_PM: z.string().optional(),
+        // The customer portal's settings for them: seats, change of offer, cancelling.
+        STRIPE_PORTAL_CONFIGURATION_ID_MODULES: z.string().optional(),
         APP_URL: z.string().url().optional(),
         // The commit the running image was built from, baked in by the
         // Dockerfile from the publish workflow's build argument (#4477).
@@ -1168,8 +1185,8 @@ export const env = createEnv({
         // 9.1): a public form, the operator's own or another's. Unset, there is no
         // button. A link in the person's browser: this deployment calls it never
         // and adds nothing to it, so an address that carries a query, a fragment
-        // or an account is refused (`src/lib/security/feedback-form-address.ts`).
-        PM_FEEDBACK_FORM_URL: emptyToUndefined(z.string().refine(isFeedbackAddress, 'PM_FEEDBACK_FORM_URL must be an https address with no account, query or fragment').optional()),
+        // or an account is refused (`src/lib/security/plain-web-address.ts`).
+        PM_FEEDBACK_FORM_URL: emptyToUndefined(z.string().refine(isPlainWebAddress, 'PM_FEEDBACK_FORM_URL must be an https address with no account, query or fragment').optional()),
         // The deployment's ceilings: a workspace may lower its own limits,
         // never raise them past these. Unset: 100 MB a file (clamd's own
         // stream limit, so never set it higher than that) and 10 GB a workspace.
@@ -1294,11 +1311,18 @@ export const env = createEnv({
         AUDIT_EDITION_HOSTS: process.env.AUDIT_EDITION_HOSTS,
         APP_HOSTS: process.env.APP_HOSTS,
         AUDIT_EDITION_SMTP_FROM: process.env.AUDIT_EDITION_SMTP_FROM,
+        SUPPORT_EMAIL: process.env.SUPPORT_EMAIL,
+        STATUS_PAGE_URL: process.env.STATUS_PAGE_URL,
 
         STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
         STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
         STRIPE_PRICE_ID_PRO: process.env.STRIPE_PRICE_ID_PRO,
         STRIPE_PRICE_ID_ENTERPRISE: process.env.STRIPE_PRICE_ID_ENTERPRISE,
+        STRIPE_PRICE_ID_MODULE_CRM: process.env.STRIPE_PRICE_ID_MODULE_CRM,
+        STRIPE_PRICE_ID_MODULE_ERP: process.env.STRIPE_PRICE_ID_MODULE_ERP,
+        STRIPE_PRICE_ID_MODULE_BUSINESS: process.env.STRIPE_PRICE_ID_MODULE_BUSINESS,
+        STRIPE_PRICE_ID_MODULE_PM: process.env.STRIPE_PRICE_ID_MODULE_PM,
+        STRIPE_PORTAL_CONFIGURATION_ID_MODULES: process.env.STRIPE_PORTAL_CONFIGURATION_ID_MODULES,
         APP_URL: process.env.APP_URL,
         BUILD_SHA: process.env.BUILD_SHA,
         DOC_PARSER_BASE_URL: process.env.DOC_PARSER_BASE_URL,

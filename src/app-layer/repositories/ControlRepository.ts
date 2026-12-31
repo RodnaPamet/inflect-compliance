@@ -15,7 +15,7 @@ import {
     applicabilityStateWhere,
     type ApplicabilityState,
 } from '@/lib/controls/control-applicability';
-import { escapeLike } from '@/lib/db/like-text';
+import { escapeLike } from '@/lib/search/like';
 
 /** Counts backing the four KPI filter cards on the Controls list page. */
 export interface ControlKpiCounts {

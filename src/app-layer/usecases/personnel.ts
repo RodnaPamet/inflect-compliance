@@ -17,8 +17,8 @@ import { appendAuditEntry } from '@/lib/audit';
 import { emailKey } from '@/lib/identity/email-key';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { PERSONNEL_ROSTER_CAP } from '@/lib/personnel-roster';
+import { escapeLike } from '@/lib/search/like';
 import type { Prisma } from '@prisma/client';
-import { escapeLike } from '@/lib/db/like-text';
 
 const EMPLOYEE_STATUSES = ['ACTIVE', 'ONBOARDING', 'OFFBOARDING', 'TERMINATED', 'LEAVE'] as const;
 

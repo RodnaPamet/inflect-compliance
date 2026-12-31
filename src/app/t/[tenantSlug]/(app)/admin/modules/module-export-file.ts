@@ -13,15 +13,18 @@
  * minute, so an answer of 429 is waited out and the same page is asked for again
  * (Islestone module 8.3a). A module with many kinds is also collected whole, into one
  * file with a record a line that names its kind (`collectWholeModuleExport`).
+ *
+ * The records become the file's text page by page (`pieceWriter`), so a million of them
+ * need not fit in the page's memory (#7019).
  */
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import type { CommercialPhase } from '@/lib/billing/module-plans';
 import type { GrantedModuleId } from '@/lib/modules/gate';
-import type { ModuleExportPageResult } from '@/app-layer/usecases/module-owner-export';
+import type { ModuleExportPageResult, ModuleExportStatus } from '@/app-layer/usecases/module-owner-export';
 import { saveBlob } from '@/lib/save-blob';
 
-/** The most pages one kind is collected from: 500 pages of 200 rows. */
-export const MODULE_EXPORT_MAX_PAGES = 500;
+/** The most pages one kind is collected from: 5,000 of 200 rows, some three quarters of an hour at the read limit. */
+export const MODULE_EXPORT_MAX_PAGES = 5_000;
 
 /** How often in a row one page is asked for again after a 429, and the longest wait between. */
 const MAX_WAITS = 5;
@@ -39,6 +42,29 @@ async function pageWithinLimit(fetchPage: () => Promise<Response>, wait: (second
     }
 }
 
+/** The text that is held in memory before it becomes a piece of the file. */
+const PIECE_CHARS = 4 * 1024 * 1024;
+
+/** A long text as pieces, each a Blob, which a browser keeps on the disk once there are many. */
+function pieceWriter() {
+    const pieces: Blob[] = [];
+    let text = '';
+    const close = () => {
+        if (text !== '') pieces.push(new Blob([text]));
+        text = '';
+    };
+    return {
+        write(more: string) {
+            text += more;
+            if (text.length >= PIECE_CHARS) close();
+        },
+        end(): readonly Blob[] {
+            close();
+            return pieces;
+        },
+    };
+}
+
 /** What the downloaded file holds. */
 export interface ModuleExportFile {
     readonly contract: string;
@@ -47,16 +73,18 @@ export interface ModuleExportFile {
     /** When the first page was read. */
     readonly exportedAt: string;
     readonly rowCount: number;
-    readonly rows: readonly Record<string, unknown>[];
+    /** The records as JSON, one a line, with a comma between two. */
+    readonly rows: readonly Blob[];
 }
 
-export type ModuleExportCollection =
-    | { readonly ok: true; readonly file: ModuleExportFile }
+type NoExport =
     /** The server refused a page: its body, for the refusal's sentence. */
     | { readonly ok: false; readonly kind: 'REFUSED'; readonly body: unknown }
     /** A page could not be read, or did not answer for this export. */
     | { readonly ok: false; readonly kind: 'FAILED' }
     | { readonly ok: false; readonly kind: 'TOO_LARGE' };
+
+export type ModuleExportCollection = { readonly ok: true; readonly file: ModuleExportFile } | NoExport;
 
 function isPage(value: unknown): value is ModuleExportPageResult {
     if (typeof value !== 'object' || value === null) return false;
@@ -71,21 +99,18 @@ function isPage(value: unknown): value is ModuleExportPageResult {
     );
 }
 
-/**
- * Read every page of one kind. `fetchPage` asks the route for the page after
- * `cursor` (`null` for the first); `onProgress` hears the rows read so far.
- */
-export async function collectModuleExport(
+/** Read every page of one kind in order and hand its rows on; `fetchPage` asks for the page after a cursor (`null`: the first). */
+async function readEveryPage(
     moduleId: GrantedModuleId,
     kind: string,
     fetchPage: (cursor: string | null) => Promise<Response>,
-    onProgress?: (rowsSoFar: number) => void,
-    wait: (seconds: number) => Promise<void> = pause,
-): Promise<ModuleExportCollection> {
-    const rows: Record<string, unknown>[] = [];
+    onRows: (rows: ModuleExportPageResult['rows'], rowsSoFar: number) => void,
+    wait: (seconds: number) => Promise<void>,
+): Promise<{ readonly ok: true; readonly contract: string; readonly exportedAt: string; readonly rowCount: number } | NoExport> {
     const seen = new Set<string>();
     let cursor: string | null = null;
-    let first: ModuleExportPageResult | null = null;
+    let first: Pick<ModuleExportPageResult, 'contract' | 'exportedAt'> | null = null;
+    let rowCount = 0;
     for (let pages = 0; pages < MODULE_EXPORT_MAX_PAGES; pages += 1) {
         const after = cursor;
         let res: Response;
@@ -101,27 +126,39 @@ export async function collectModuleExport(
         const page: unknown = await res.json().catch(() => null);
         if (!isPage(page) || page.module !== moduleId || page.kind !== kind) return { ok: false, kind: 'FAILED' };
         if (first && page.contract !== first.contract) return { ok: false, kind: 'FAILED' };
-        first ??= page;
-        rows.push(...page.rows);
-        onProgress?.(rows.length);
-        if (page.nextCursor === null) {
-            return {
-                ok: true,
-                file: {
-                    contract: first.contract,
-                    module: moduleId,
-                    kind,
-                    exportedAt: first.exportedAt,
-                    rowCount: rows.length,
-                    rows,
-                },
-            };
-        }
+        first ??= { contract: page.contract, exportedAt: page.exportedAt };
+        rowCount += page.rows.length;
+        onRows(page.rows, rowCount);
+        if (page.nextCursor === null) return { ok: true, ...first, rowCount };
         if (seen.has(page.nextCursor)) return { ok: false, kind: 'FAILED' };
         seen.add(page.nextCursor);
         cursor = page.nextCursor;
     }
     return { ok: false, kind: 'TOO_LARGE' };
+}
+
+/** Every page of one kind as one file; `onProgress` hears the rows read so far. */
+export async function collectModuleExport(
+    moduleId: GrantedModuleId,
+    kind: string,
+    fetchPage: (cursor: string | null) => Promise<Response>,
+    onProgress?: (rowsSoFar: number) => void,
+    wait: (seconds: number) => Promise<void> = pause,
+): Promise<ModuleExportCollection> {
+    const text = pieceWriter();
+    const read = await readEveryPage(
+        moduleId,
+        kind,
+        fetchPage,
+        (rows, rowsSoFar) => {
+            for (const [i, row] of rows.entries()) text.write(`${rowsSoFar - rows.length + i === 0 ? '' : ',\n'}${JSON.stringify(row)}`);
+            onProgress?.(rowsSoFar);
+        },
+        wait,
+    );
+    if (!read.ok) return read;
+    const { contract, exportedAt, rowCount } = read;
+    return { ok: true, file: { contract, module: moduleId, kind, exportedAt, rowCount, rows: text.end() } };
 }
 
 /** A file the export names, as the owner is shown it beside its download (Islestone module 8.1b). */
@@ -156,33 +193,46 @@ export interface WholeModuleExport {
     readonly exportedAt: string;
     readonly rowCount: number;
     /** The first line says what the file is; every other holds one record and names its kind. */
-    readonly lines: readonly string[];
+    readonly lines: readonly Blob[];
 }
 
-export type WholeModuleExportCollection = { readonly ok: true; readonly file: WholeModuleExport } | Extract<ModuleExportCollection, { ok: false }>;
+export type WholeModuleExportCollection = { readonly ok: true; readonly file: WholeModuleExport } | NoExport;
 
-/** Read every page of every kind, in order; a refusal at any page makes no file. */
+/**
+ * Read every page of every kind, in order; a refusal at any page makes no file. A kind the
+ * owner lacks the access for is left out, and the file's first line names it (`withheld`).
+ */
 export async function collectWholeModuleExport(
-    moduleId: GrantedModuleId,
-    kinds: readonly string[],
+    status: Pick<Extract<ModuleExportStatus, { open: true }>, 'module' | 'kinds' | 'withheld'>,
     fetchPageOf: (kind: string, cursor: string | null) => Promise<Response>,
     onProgress?: (kind: string, rowsSoFar: number) => void,
     wait: (seconds: number) => Promise<void> = pause,
 ): Promise<WholeModuleExportCollection> {
-    const lines: string[] = [];
+    const moduleId = status.module;
+    const withheld = status.withheld.map((w) => w.kind);
+    const kinds = status.kinds.filter((kind) => !withheld.includes(kind));
+    const text = pieceWriter();
     let rowCount = 0;
-    let first: ModuleExportFile | null = null;
+    let first: { readonly contract: string; readonly exportedAt: string } | null = null;
     for (const kind of kinds) {
         const before = rowCount;
-        const read = await collectModuleExport(moduleId, kind, (cursor) => fetchPageOf(kind, cursor), (rows) => onProgress?.(kind, before + rows), wait);
+        const read = await readEveryPage(
+            moduleId,
+            kind,
+            (cursor) => fetchPageOf(kind, cursor),
+            (rows, rowsSoFar) => {
+                for (const record of rows) text.write(`${JSON.stringify({ kind, record })}\n`);
+                onProgress?.(kind, before + rowsSoFar);
+            },
+            wait,
+        );
         if (!read.ok) return read;
-        first ??= read.file;
-        for (const record of read.file.rows) lines.push(`${JSON.stringify({ kind, record })}\n`);
-        rowCount += read.file.rowCount;
+        first ??= read;
+        rowCount += read.rowCount;
     }
     const exportedAt = first?.exportedAt ?? new Date().toISOString();
-    const about = { contract: first?.contract ?? null, module: moduleId, exportedAt, rowCount, kinds };
-    return { ok: true, file: { module: moduleId, exportedAt, rowCount, lines: [`${JSON.stringify(about)}\n`, ...lines] } };
+    const about = { contract: first?.contract ?? null, module: moduleId, exportedAt, rowCount, kinds, ...(withheld.length > 0 && { withheld }) };
+    return { ok: true, file: { module: moduleId, exportedAt, rowCount, lines: [new Blob([`${JSON.stringify(about)}\n`]), ...text.end()] } };
 }
 
 /** `crm-accounts-2026-12-19.json`: the module, the kind and the day it was read. */
@@ -194,8 +244,10 @@ export function moduleExportFileName(file: Pick<ModuleExportFile, 'module' | 'ki
 
 /** Save the file in the browser. */
 export function downloadModuleExport(file: ModuleExportFile): void {
-    const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
-    saveBlob(blob, moduleExportFileName(file));
+    const { rows, ...about } = file;
+    // The rows come last, so what the file is stands before them.
+    const head = JSON.stringify(about).slice(0, -1);
+    saveBlob(new Blob([`${head},"rows":[\n`, ...rows, '\n]}\n'], { type: 'application/json' }), moduleExportFileName(file));
 }
 
 /** Save the whole module's file in the browser: `pm-everything-2027-03-01.jsonl`. */
@@ -282,4 +334,25 @@ export const EXPORT_KIND_LABEL_KEY: Readonly<Record<string, string>> = {
     'agent-entries': 'agentEntries',
     imports: 'imports',
     'imported-records': 'importedRecords',
+    members: 'members',
+    'parties-and-items': 'partiesAndItems',
+    books: 'books',
+    sales: 'sales',
+    purchasing: 'purchasing',
+    'supplier-bills': 'supplierBills',
+    stock: 'stock',
+    assets: 'assets',
+    tax: 'tax',
+    filings: 'filings',
+    closing: 'closing',
+    bank: 'bank',
+    payments: 'payments',
+    'payroll-payments': 'payrollPayments',
+    employment: 'employment',
+    absence: 'absence',
+    payroll: 'payroll',
+    payslips: 'payslips',
+    declarations: 'declarations',
+    'sick-pay': 'sickPay',
+    'salary-accounts': 'salaryAccounts',
 };

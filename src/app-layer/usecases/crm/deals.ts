@@ -23,6 +23,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, internal, notFound } from '@/lib/errors/types';
 import { nameKey } from '@/lib/crm/normalize';
 import { formatMinorAsDecimal, normaliseCurrency, parseAmountToMinor } from '@/lib/crm/money';
+import { escapeLike } from '@/lib/search/like';
 import {
     assertCrm,
     assertMayWorkDeal,
@@ -34,7 +35,6 @@ import {
 } from './policy';
 import { appendTimeline, pageSize, staleVersion } from './records';
 import { ensureDefaultPipelineInTx } from './pipelines';
-import { escapeLike } from '@/lib/db/like-text';
 
 /** A deal title's longest form, in characters. */
 export const CRM_DEAL_TITLE_MAX = 300;
@@ -540,7 +540,8 @@ export async function updateCrmDeal(ctx: RequestContext, dealId: string, input: 
             changed.push('expectedCloseDate');
         }
         let newOwner: string | null = deal.ownerUserId;
-        if (input.ownerUserId !== undefined) {
+        // The owner it has already is no choice: they stay, with a seat or without one.
+        if (input.ownerUserId !== undefined && input.ownerUserId !== deal.ownerUserId) {
             newOwner =
                 input.ownerUserId === null && deal.account.visibility !== 'PRIVATE'
                     ? await clearOwner(ctx, deal.id)

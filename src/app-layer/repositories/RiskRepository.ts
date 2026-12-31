@@ -7,7 +7,7 @@ import type { PaginatedResponse } from '@/lib/dto/pagination';
 import { traceRepository } from '@/lib/observability/repository-tracing';
 import { parseEnumListFilter, parseIdListFilter } from '../domain/list-filter';
 import { withDeleted } from '@/lib/soft-delete';
-import { escapeLike } from '@/lib/db/like-text';
+import { escapeLike } from '@/lib/search/like';
 
 export interface RiskKpiCounts {
     total: number;

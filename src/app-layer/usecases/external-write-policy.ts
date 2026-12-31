@@ -78,7 +78,6 @@ import { originFieldsFor } from '@/app-layer/integrations/config-schema';
 import { parseExternalToolName } from '@/lib/mcp/external-tool-name';
 import type { RequestContext } from '../types';
 import { logEvent } from '../events/audit';
-import { escapeLike } from '@/lib/db/like-text';
 
 /** The providers whose connections climb this ladder: an MCP server, and an A2A peer (#3679). */
 const LADDER_PROVIDERS: readonly string[] = [MCP_SERVER_PROVIDER_ID, A2A_PEER_PROVIDER_ID];
@@ -475,15 +474,15 @@ export async function resetExternalWriteForNewAddress(
     const prefix = `mcp__${connection.id}__`;
     const tenantId = ctx.tenantId;
     const pins = await db.mcpToolManifestPin.findMany({
-        where: { tenantId, toolName: { startsWith: escapeLike(prefix) } },
+        where: { tenantId, toolName: { startsWith: prefix } },
         select: { id: true, toolName: true },
     });
     const parameterSets = await db.externalToolParameterSet.findMany({
-        where: { tenantId, toolName: { startsWith: escapeLike(prefix) } },
+        where: { tenantId, toolName: { startsWith: prefix } },
         select: { id: true, toolName: true },
     });
     const pairings = await db.externalToolPriorStateRead.findMany({
-        where: { tenantId, writeToolName: { startsWith: escapeLike(prefix) } },
+        where: { tenantId, writeToolName: { startsWith: prefix } },
         select: { id: true, writeToolName: true },
     });
     const pinIds = pins.filter((p) => own(p.toolName)).map((p) => p.id);

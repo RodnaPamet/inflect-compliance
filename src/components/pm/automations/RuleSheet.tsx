@@ -13,11 +13,12 @@
 import { useTranslations } from 'next-intl';
 import { useState, type FormEvent, type ReactNode } from 'react';
 
+import { TextLink } from '@/components/pm/links';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 import { Input } from '@/components/ui/input';
 import { Sheet } from '@/components/ui/sheet';
-import { TextButton, TextLink } from '@/components/ui/text-link';
+import { TextButton } from '@/components/ui/text-link';
 import { apiGet } from '@/lib/api-client';
 import { parseActionConfig } from '@/lib/pm/automation/action-config';
 import { actionKeysFor } from '@/lib/pm/automation/action-keys';

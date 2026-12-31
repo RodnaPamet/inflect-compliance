@@ -12,10 +12,8 @@
 // ─── Foundation — types, utilities, presets ──────────────────────────
 
 export type {
-    CalendarProps,
     ControlledDateRangeProps,
     ControlledDateValueProps,
-    DateConstraints,
     DatePreset,
     DateRange,
     DateRangePreset,
@@ -23,7 +21,6 @@ export type {
     DateValue,
     PickerProps,
     Preset,
-    PresetMeta,
     ResolvableDatePreset,
     ResolvableDateRangePreset,
 } from './types';

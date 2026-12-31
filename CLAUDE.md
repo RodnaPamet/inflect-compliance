@@ -7931,7 +7931,7 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   and assets for `erp_accounting.view`; a holder of one gets its groups alone.
   Employees, pay, the bank and payments are never searched, no figure is ever in
   the answer, and a customer's or supplier's name finds their orders, because
-  neither has a page. 
+  neither has a page. Prisma sends a text to LIKE as it is: escape it (`escapeLike`).
 - **Commercial rights are an organization's, per offer, and grant nothing**
   (P12.1a, `prisma/schema/modules.prisma` `OrganizationModuleSubscription` /
   `ModuleBillingEvent`, `src/lib/billing/module-plans.ts`,
@@ -7949,8 +7949,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   never restores a withdrawn grant (the reader intersects it, from P12.1b).
   ONE writer, `recordModuleBillingEvent`, reached only by the platform
   operator's route (`admin/organizations/[slug]/module-subscriptions`,
-  platform key, `SANDBOX` / `OPERATOR` events; no `STRIPE` caller while U07
-  is open). Under the organization's advisory lock it logs every event with
+  platform key, `SANDBOX` / `OPERATOR` events) and, for what a card pays
+  for, by the Stripe webhook and once a day by the lifecycle job through
+  `applyCardPayments` (`STRIPE`, 8.7a: the customer's subscriptions as Stripe
+  holds them now, never the event's; a daily reading writes a difference only;
+  `docs/billing.md`, "How a card pays for modules"; paid checkout itself is
+  off while U07 is open). Under the organization's advisory lock it logs every event with
   its outcome beside the subscription it moved: the same provider and id
   again replays the first outcome, the same id with other content is 409
   `MODULE_BILLING_EVENT_ID_REUSED`, an event no later than the
@@ -8962,11 +8966,6 @@ stands for that PR only — not as a precedent.
   one row and is listed; neither carries what a cell said. An amount or a day is
   read with `decimalCell` / `dayCell`, which refuse what could be read two ways.
   A damaged UTF-8 file is refused with its line, never read in another code page.
-- **A text sent to LIKE goes through `escapeLike`** (`src/lib/db/like-text.ts`).
-  Prisma sends `contains`, `startsWith`, `endsWith` and a case-insensitive
-  `equals` / `not` as LIKE and escapes nothing, so `%` finds any text and `_` any
-  letter. The lint rule `local/like-text-is-escaped` refuses anything but a
-  constant of the code. Never escape an `in`: it is compared with `LOWER(…)`.
 - **Path alias**: `@/` maps to `src/`. Always use this alias — never relative paths crossing layer boundaries.
 - **Three DB connection vars**: `DATABASE_URL` points to PgBouncer (transaction-mode, used at runtime). `DIRECT_DATABASE_URL` points directly to Postgres (used for Prisma migrations). `DATABASE_READ_URL` is the optional read-replica string — when set, replica-tolerant reads route through `prismaRead` / `runInTenantReadContext`; unset means single-DB mode and `prismaRead === prisma`. See `docs/database-routing.md`.
 - **Every page renders on a 360 px phone.** Split at `md:`; header actions

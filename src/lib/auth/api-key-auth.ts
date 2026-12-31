@@ -34,7 +34,7 @@ import { getPermissionsForRole, withHeldModules, type PermissionSet } from '@/li
 import { computePermissions, type Permissions } from '@/lib/tenant-context';
 import { forbidden } from '@/lib/errors/types';
 import { layerOfKeyScope, moduleKeyScopes } from '@/lib/modules/role-layers';
-import { readModuleAccess, readableModulesOf } from '@/lib/server/module-grants.server';
+import { readModuleAccess, readableModulesOf, type WorkspaceModuleAccess } from '@/lib/server/module-grants.server';
 import { resolveApiKeyModuleAuthority } from '@/lib/auth/api-key-modules';
 import type { RequestContext } from '@/app-layer/types';
 import {
@@ -617,6 +617,8 @@ export interface ApiKeyAuthResult {
     valid: true;
     apiKey: TenantApiKey & { tenant: Tenant };
     ctx: RequestContext;
+    /** What `ctx`'s modules were made from, for the API gate of the same request. */
+    moduleAccess?: WorkspaceModuleAccess;
 }
 
 export interface ApiKeyAuthError {
@@ -868,7 +870,7 @@ async function finaliseApiKeyAuth(
     if (apiKey.agentId) {
         try {
             const { ctx: narrowed } = await resolveAgentAuthority(ctx);
-            return { valid: true, apiKey, ctx: narrowed };
+            return { valid: true, apiKey, ctx: narrowed, moduleAccess };
         } catch (err) {
             // The principal no longer resolves — the member was removed,
             // deactivated, or their role was withdrawn. A credential whose
@@ -886,7 +888,7 @@ async function finaliseApiKeyAuth(
         }
     }
 
-    return { valid: true, apiKey, ctx };
+    return { valid: true, apiKey, ctx, moduleAccess };
 }
 
 /**

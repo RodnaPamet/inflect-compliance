@@ -12,9 +12,9 @@
 import { Prisma, AgentStatus, AgentDataAccessScope, AgentRiskTier } from '@prisma/client';
 import type { AgentProvenance, AgentReversibility } from '@prisma/client';
 import { PrismaTx } from '@/lib/db-context';
+import { escapeLike } from '@/lib/search/like';
 import { RequestContext } from '../types';
 import { parseEnumListFilter } from '../domain/list-filter';
-import { escapeLike } from '@/lib/db/like-text';
 
 /**
  * How many of an agent's grants, newest first, the scoring state reads. See

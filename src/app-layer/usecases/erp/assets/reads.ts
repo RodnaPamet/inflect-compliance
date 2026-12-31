@@ -19,13 +19,13 @@ import { periodBounds } from '@/lib/erp/books';
 import { minorAsText } from '@/lib/erp/ledger';
 import { addPeriods, ERP_SCHEDULE_PURPOSES, forecastAfter, type SchedulePurpose } from '@/lib/erp/assets/depreciation';
 import { assetWrittenOff, componentWrittenOff, heldOn, rollForward, type AssetFacts, type ComponentFacts } from '@/lib/erp/assets/register';
+import { escapeLike } from '@/lib/search/like';
 import { assertErp, erpPageSize, isErpRecordId } from '../policy';
 import { cleanPeriodCode, oneOf, readTaxBook } from '../tax-support';
 import { assetSelect, assetView, readAssetInTx } from './assets';
 import { assetEventSelect, assetEventView } from './events';
 import { loadRegisterInTx, REGISTER_ASSETS_MAX, requireRegisterInTx } from './register';
 import { ASSET_CURRENCY, audit, refuseBeforeEuro } from './support';
-import { escapeLike } from '@/lib/db/like-text';
 
 export const ASSET_STATUSES = ['DRAFT', 'PENDING_APPROVAL', 'ACTIVE', 'DISPOSED', 'REJECTED', 'WITHDRAWN'] as const;
 /** Every charge there is, whatever month it is of. */

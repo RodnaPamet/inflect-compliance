@@ -33,12 +33,12 @@ import { runInTenantContext } from '@/lib/db-context';
 import { conflict, forbidden, notFound } from '@/lib/errors/types';
 import { getPermissionsForRole } from '@/lib/permissions';
 import { isOwnerManagedRole, ownerManagedRoleMessage } from '@/lib/roles';
+import { escapeLike } from '@/lib/search/like';
 import { assertCanSetModuleRole, assertWorkspaceHoldsModuleInTx } from './module-roles';
 import {
     EntraGroupMappingCreateSchema,
     EntraGroupMappingUpdateSchema,
 } from '../schemas/entra-group-mapping.schemas';
-import { escapeLike } from '@/lib/db/like-text';
 
 /** Refuses a mapping change that would assign or remove an OWNER-managed role without the key. */
 function assertMayWriteMappingRole(ctx: RequestContext, ...roles: (string | undefined)[]): void {

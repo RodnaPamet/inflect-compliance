@@ -2,7 +2,7 @@
  * Epic 59 — chart layout helpers.
  *
  * Unit coverage for the pure layout + scale helpers every chart
- * composes (`TimeSeriesChart`, `FunnelChart`, future mini/sparkline
+ * composes (`TimeSeriesChart`, future mini/sparkline
  * surfaces). Keeping these helpers visx-free on the type side lets
  * us test them in the node jest project without a DOM.
  */
@@ -280,6 +280,37 @@ describe('pickXAxisTickValues', () => {
             { date: new Date('2026-04-01'), values: { coverage: 1 } },
         ];
         expect(pickXAxisTickValues(one, 4).length).toBe(1);
+    });
+
+    const days = (count: number): Data<DemoValues> =>
+        Array.from({ length: count }, (_, i) => ({
+            date: new Date(Date.UTC(2026, 0, 1 + i)),
+            values: { coverage: i },
+        }));
+    const DAY_MS = 86_400_000;
+
+    it('spaces the ticks evenly, up to the last date, and never exceeds `maxTicks`', () => {
+        for (let count = 3; count <= 120; count++) {
+            for (let maxTicks = 1; maxTicks <= 8; maxTicks++) {
+                const points = days(count);
+                const ticks = pickXAxisTickValues(points, maxTicks);
+                expect(ticks.length).toBeLessThanOrEqual(maxTicks);
+                expect(ticks.at(-1)).toEqual(points[count - 1].date);
+                const gaps = ticks.slice(1).map((t, i) => (t.getTime() - ticks[i].getTime()) / DAY_MS);
+                expect(new Set(gaps).size).toBeLessThanOrEqual(1);
+            }
+        }
+    });
+
+    it('labels both ends when the points divide evenly', () => {
+        const ticks = pickXAxisTickValues(days(31), 8).map((t) => t.getUTCDate());
+        expect(ticks).toEqual([1, 6, 11, 16, 21, 26, 31]);
+    });
+
+    it('keeps the last date, not two lonely ends, when they do not', () => {
+        // 29 gaps have no even step but one: every fifth day, counted from the end.
+        const ticks = pickXAxisTickValues(days(30), 8).map((t) => t.getUTCDate());
+        expect(ticks).toEqual([5, 10, 15, 20, 25, 30]);
     });
 });
 

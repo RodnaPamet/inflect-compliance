@@ -20,10 +20,10 @@ import { badRequest, forbidden, notFound } from '@/lib/errors/types';
 import { nameKey } from '@/lib/crm/normalize';
 import { normaliseCurrency } from '@/lib/crm/money';
 import { formatBpAsPercent } from '@/lib/crm/quote-pricing';
+import { escapeLike } from '@/lib/search/like';
 import { assertCrm, isRecordId, recordDenial } from './policy';
 import { pageSize, staleVersion } from './records';
 import { percentField, priceField, requiredQuoteText } from './quote-values';
-import { escapeLike } from '@/lib/db/like-text';
 
 export const CRM_PRODUCT_NAME_MAX = 200;
 export const CRM_UNIT_LABEL_MAX = 20;

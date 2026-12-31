@@ -11,8 +11,8 @@ import { RequestContext } from '../types';
 import { assertCanReadTests, assertCanManageTestPlans } from '../policies/test.policies';
 import { logEvent } from '../events/audit';
 import { runInTenantContext, runInTenantReadContext, type PrismaTx } from '@/lib/db-context';
+import { escapeLike } from '@/lib/search/like';
 import { parseEnumListFilter } from '../domain/list-filter';
-import { escapeLike } from '@/lib/db/like-text';
 
 // ─── Authoritative "due" signal (PR-Q) ───
 //

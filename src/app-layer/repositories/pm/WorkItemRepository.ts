@@ -15,6 +15,7 @@
 import { Prisma, type WorkflowStateCategory, type WorkItemPriority } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
+import { onceInRead } from '@/lib/db/shared-read';
 import { customFieldValueSelect, ITEM_VALUES_TAKE } from './CustomFieldRepository';
 import { recordNotice } from '@/lib/pm/live/collector';
 import {
@@ -30,8 +31,8 @@ import {
     type SortSpec,
 } from '@/lib/pm/pagination';
 import { firmOfKey } from '@/lib/pm/firms/firm';
-import { containsPattern, escapeLike } from '@/lib/db/like-text';
-import { SEARCH_ROW_CAP, prefixPattern } from '@/lib/pm/search/query';
+import { SEARCH_ROW_CAP } from '@/lib/pm/search/query';
+import { containsPattern, escapeLike, prefixPattern } from '@/lib/search/like';
 import { CUSTOM_FIELD_TYPE_SPECS, type CustomFieldType } from '@/lib/pm/work-items/custom-fields';
 import { DEFAULT_SORT_DIRECTION, type ListSort, type SortDirection } from '@/lib/pm/work-items/list-sorts';
 import { WORK_ITEM_IDS_FILTER_MAX } from '@/lib/pm/work-items/rows';
@@ -47,6 +48,7 @@ import { ReviewRepository, type ReviewGlanceRound } from './ReviewRepository';
 import { SEARCH_MATCH_CAP } from './SearchVectorRepository';
 import { isLocked, mintLockedWorkItemIds, type LockedWorkItemIds } from './work-item-locks';
 import { itemNotices, itemPartNotices, movedNotices } from './work-item-notices';
+import { ITEM_LABELS_TAKE, WorkItemBesideRepository, type Beside } from './WorkItemBesideRepository';
 
 const PRIORITIES: readonly WorkItemPriority[] = ['NONE', 'URGENT', 'HIGH', 'MEDIUM', 'LOW'];
 
@@ -356,7 +358,8 @@ export function customFieldWhere(
     return has({ textValue: condition.op === 'contains' ? { contains: escapeLike(condition.text), mode: 'insensitive' } : condition.text });
 }
 
-export const workItemListSelect = {
+/** A row's own columns, for a list that reads the rest of the row in one statement (`WorkItemBesideRepository`). */
+const workItemColumns = {
     id: true,
     number: true,
     title: true,
@@ -377,7 +380,6 @@ export const workItemListSelect = {
     goalId: true,
     /** A10a: the person a waiting item waits on, or (8.4h) the firm, with its name. */
     waitingOnUserId: true,
-    waitingOnFirm: { select: { id: true, firmName: true } },
     /** 6.3b: the agent it is handed to. `withDelegates` reads it; `toWorkItemDto` answers no bare id. */
     delegateAgentId: true,
     /** A10c: the comment marked as the item's answer. */
@@ -388,8 +390,6 @@ export const workItemListSelect = {
     /** A7d: the repeat the item is an occurrence of, and its date. */
     recurrenceId: true,
     occurrenceOn: true,
-    /** A7d: the repeat set on the item, for the series mark. */
-    repeat: { select: { id: true } },
     createdByUserId: true,
     parentId: true,
     sortKey: true,
@@ -401,8 +401,15 @@ export const workItemListSelect = {
     version: true,
     createdAt: true,
     updatedAt: true,
+} satisfies Prisma.WorkItemSelect;
+
+export const workItemListSelect = {
+    ...workItemColumns,
     project: { select: { keyPrefix: true } },
-    labels: { select: { labelId: true }, take: 20, orderBy: { labelId: 'asc' } },
+    labels: { select: { labelId: true }, take: ITEM_LABELS_TAKE, orderBy: { labelId: 'asc' } },
+    waitingOnFirm: { select: { id: true, firmName: true } },
+    /** A7d: the repeat set on the item, for the series mark. */
+    repeat: { select: { id: true } },
 } satisfies Prisma.WorkItemSelect;
 
 /**
@@ -420,7 +427,12 @@ export const workItemListSelectWithValues = {
 export type WorkItemListRow = Prisma.WorkItemGetPayload<{ select: typeof workItemListSelect }> & {
     reviewRounds: readonly ReviewGlanceRound[];
     customFieldValues?: Prisma.WorkItemGetPayload<{ select: typeof workItemListSelectWithValues }>['customFieldValues'];
+    /** Of a list's row alone ({@link ListedWorkItemRow}). */
+    glance?: Beside['glance'];
 };
+
+/** A row of a list, with what the list's second statement brought beside it: the status of its agent's live session and the number of its files. */
+export type ListedWorkItemRow = WorkItemListRow & Pick<Beside, 'glance'>;
 
 /**
  * What the timeline reads per item (A15): never a description, a comment or a
@@ -517,6 +529,9 @@ export const workItemGateSelect = {
     startedAt: true,
     startDate: true,
     dueDate: true,
+    /** A7d: the series it is an occurrence of, and its date. */
+    recurrenceId: true,
+    occurrenceOn: true,
     version: true,
     deletedAt: true,
     deletionId: true,
@@ -767,16 +782,16 @@ export class WorkItemRepository {
         v: ProjectVisibility,
         filters: WorkItemFilters,
         page: { limit: number; sort: SortSpec; cursor?: SortCursor; keyHit?: KeyHit | null; today?: Date },
-    ): Promise<WorkItemListRow[]> {
+    ): Promise<ListedWorkItemRow[]> {
         const where = WorkItemRepository._buildWhere(ctx, v, filters, page.keyHit ?? null, page.today);
         if (page.cursor) (where.AND as Prisma.WorkItemWhereInput[]).push(buildSortWhere(page.sort, page.cursor) as Prisma.WorkItemWhereInput);
         const rows = await db.workItem.findMany({
             where,
             orderBy: sortOrderBy(page.sort) as Prisma.WorkItemOrderByWithRelationInput[],
             take: page.limit + 1,
-            select: listReadsValues(filters) ? workItemListSelectWithValues : workItemListSelect,
+            select: { ...workItemColumns, waitingOnFirmId: true },
         });
-        return withReviewRounds(db, ctx, rows);
+        return WorkItemBesideRepository.of(db, ctx, rows, { values: listReadsValues(filters) });
     }
 
     /**
@@ -804,7 +819,7 @@ export class WorkItemRepository {
             keyHit?: KeyHit | null;
             today?: Date;
         },
-    ): Promise<{ rows: WorkItemListRow[]; next: SortCursor | null }> {
+    ): Promise<{ rows: ListedWorkItemRow[]; next: SortCursor | null }> {
         const itemWhere = WorkItemRepository._buildWhere(ctx, v, filters, page.keyHit ?? null, page.today);
         const spec = customFieldValueSortSpec(page.field.type, page.direction);
         const phase = page.cursor ? page.cursor.v[0] : 0;
@@ -868,7 +883,7 @@ export class WorkItemRepository {
         v: ProjectVisibility,
         filters: WorkItemFilters,
         page: { limit: number; cursor?: SortCursor; keyHit?: KeyHit | null },
-    ): Promise<{ rows: WorkItemListRow[]; next: SortCursor | null }> {
+    ): Promise<{ rows: ListedWorkItemRow[]; next: SortCursor | null }> {
         const { agentAsks, ...ofItem } = filters;
         const and: Prisma.DelegateSessionWhereInput[] = [];
         // Asked of the session at hand: through the item, each one would read every session its item ever had.
@@ -904,15 +919,15 @@ export class WorkItemRepository {
     }
 
     /** The list rows of a page whose order another table gave, once by id, in the order of `ids`. */
-    private static async _rowsInOrder(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, filters: WorkItemFilters, ids: readonly string[]): Promise<WorkItemListRow[]> {
+    private static async _rowsInOrder(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, filters: WorkItemFilters, ids: readonly string[]): Promise<ListedWorkItemRow[]> {
         if (ids.length === 0) return [];
         const rows = await db.workItem.findMany({
             where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
             take: ids.length,
-            select: listReadsValues(filters) ? workItemListSelectWithValues : workItemListSelect,
+            select: { ...workItemColumns, waitingOnFirmId: true },
         });
-        const byId = new Map<string, WorkItemListRow>((await withReviewRounds(db, ctx, rows)).map((r) => [r.id, r]));
-        return ids.map((id) => byId.get(id)).filter((r): r is WorkItemListRow => r !== undefined);
+        const byId = new Map<string, ListedWorkItemRow>((await WorkItemBesideRepository.of(db, ctx, rows, { values: listReadsValues(filters) })).map((r) => [r.id, r]));
+        return ids.map((id) => byId.get(id)).filter((r): r is ListedWorkItemRow => r !== undefined);
     }
 
     // ── The timeline (A15) ───────────────────────────────────────────
@@ -1257,10 +1272,12 @@ export class WorkItemRepository {
 
     /** The gate every write reads first: the live, visible item, archived projects' included (refused with `PROJECT_ARCHIVED`). */
     static async findVisible(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, id: string): Promise<WorkItemGateRow | null> {
-        return db.workItem.findFirst({
-            where: { id, tenantId: ctx.tenantId, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
-            select: workItemGateSelect,
-        });
+        return onceInRead(db, JSON.stringify(['pm.item', ctx.tenantId, v, id]), () =>
+            db.workItem.findFirst({
+                where: { id, tenantId: ctx.tenantId, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
+                select: workItemGateSelect,
+            }),
+        );
     }
 
     /** The item a rule's action acts on (A35b): how it is named, and what the action compares. Archived projects' included, so the refusal is named. */
@@ -1346,14 +1363,14 @@ export class WorkItemRepository {
      * projects included (A28a: the rows read behind the live views), with their
      * custom-field values.
      */
-    static async rowsByIds(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]) {
+    static async rowsByIds(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[]): Promise<ListedWorkItemRow[]> {
         if (ids.length === 0) return [];
         const rows = await db.workItem.findMany({
             where: { tenantId: ctx.tenantId, id: { in: [...ids] }, deletedAt: null, AND: [projectVisibilityWhere(v, { includeArchived: true })] },
             take: ids.length,
-            select: workItemListSelectWithValues,
+            select: { ...workItemColumns, waitingOnFirmId: true },
         });
-        return withReviewRounds(db, ctx, rows);
+        return WorkItemBesideRepository.of(db, ctx, rows, { values: true });
     }
 
     /**
@@ -1546,6 +1563,24 @@ export class WorkItemRepository {
             where: { tenantId_projectId_number: { tenantId: ctx.tenantId, projectId, number } },
             select: { workItemId: true },
         });
+    }
+
+    /**
+     * Which of these numbers a live item has, or had before it was moved, by
+     * project. The caller has asked whether the reader sees those projects; where
+     * a moved item stands now is asked here, or its old key would tell of it.
+     */
+    static async numbersHeld(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, at: ReadonlyArray<{ projectId: string; numbers: readonly number[] }>): Promise<Map<string, ReadonlySet<number>>> {
+        const held = new Map<string, Set<number>>();
+        const take = at.reduce((sum, { numbers }) => sum + numbers.length, 0);
+        if (take === 0) return held;
+        const where = { tenantId: ctx.tenantId, OR: at.map(({ projectId, numbers }) => ({ projectId, number: { in: [...numbers] } })) };
+        const now = await db.workItem.findMany({ where: { ...where, deletedAt: null }, take, select: { projectId: true, number: true } });
+        const before = await db.workItemKeyAlias.findMany({ where, take, select: { projectId: true, number: true, workItemId: true } });
+        const seen = before.length === 0 ? [] : await WorkItemRepository.findVisibleByIds(db, ctx, v, [...new Set(before.map((a) => a.workItemId))]);
+        const moved = before.filter((a) => seen.some((i) => i.id === a.workItemId));
+        for (const { projectId, number } of [...now, ...moved]) held.set(projectId, (held.get(projectId) ?? new Set()).add(number));
+        return held;
     }
 
     // ── Row locks for multi-item writes (Islestone's decision 173; `work-item-locks.ts`) ──

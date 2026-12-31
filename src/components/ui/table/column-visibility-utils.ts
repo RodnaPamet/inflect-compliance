@@ -1,7 +1,7 @@
 /**
  * Column visibility utilities — pure functions for computing visibility state.
  *
- * These are framework-agnostic and can be used by both the `useColumnVisibility`
+ * These are framework-agnostic and can be used by both the `useColumnsDropdown`
  * hook and direct DataTable integration. They are fully testable without React.
  */
 

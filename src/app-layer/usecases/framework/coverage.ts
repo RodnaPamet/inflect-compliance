@@ -9,6 +9,7 @@ import { prisma } from '@/lib/prisma';
 import { rollUpRequirementVerdict } from '@/lib/compliance/requirement-status-rollup';
 import { isCoverageQualifyingEvidence } from '@/lib/compliance/coverage-evidence';
 import { toCsv } from '@/lib/csv/format-csv';
+import { escapeLike } from '@/lib/search/like';
 import { LIVE_TEMPLATE_TASKS } from '../../repositories/ControlTemplateRepository';
 import { listFrameworks } from './catalog';
 import { partitionByScope, resolveRequirementScope, summariseScope } from './pack-scope';
@@ -16,7 +17,6 @@ import {
     collapseLinksToOwnRequirements,
     resolveFamilyRequirementAliases,
 } from '../../services/framework-representation-aliases';
-import { escapeLike } from '@/lib/db/like-text';
 
 // ─── Two representations of one framework ───
 //

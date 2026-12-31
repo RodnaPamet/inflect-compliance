@@ -56,7 +56,7 @@ export class AssistantChatRepository {
     /**
      * Write a turn into the caller's chat, or into a new one where there is no
      * such chat of theirs, or it is full. The chat's row is taken first, so two
-     * windows on one chat write one after the other. `coverAtStart` is the cover of a
+     * windows on one chat write one after the other. `startsWith` is the cover of a
      * chat this turn begins, where that is more than the turn's own.
      */
     static async addTurn(
@@ -64,7 +64,7 @@ export class AssistantChatRepository {
         ctx: RequestContext,
         chatId: string | null,
         turn: NewChatTurn,
-        chat: { readonly title: string; readonly cover: ChatCover; readonly coverAtStart?: ChatCover },
+        chat: { readonly title: string; readonly cover: ChatCover; readonly startsWith?: ChatCover },
         now: Date,
     ): Promise<string> {
         const continued =
@@ -78,7 +78,7 @@ export class AssistantChatRepository {
                   ).count === 1
                   ? await db.assistantChat.findFirst({ where: { id: chatId, ...mine(ctx) }, select: CHAT_SELECT })
                   : null;
-        const cover = continued === null ? (chat.coverAtStart ?? chat.cover) : chat.cover;
+        const cover = continued === null ? (chat.startsWith ?? chat.cover) : chat.cover;
         let held: { id: string; turnCount: number };
         if (continued === null) {
             held = await db.assistantChat.create({

@@ -45,6 +45,7 @@ import { runInTenantContext, runInGlobalContext } from '@/lib/db-context';
 import { forbidden, notFound, ConflictError } from '@/lib/errors/types';
 import { openTenantSecret } from '@/lib/security/tenant-sealed';
 import { emailKey } from '@/lib/identity/email-key';
+import { escapeLike } from '@/lib/search/like';
 import { assertAgentGovernanceWrite, meetsAgentGovernanceWrite } from '../policies/agent-governance.policies';
 import { assertCanRead } from '../policies/common';
 import { logEvent } from '../events/audit';
@@ -61,7 +62,6 @@ import {
     readAgentIdentity,
     type AgentIdentityGraphFailure,
 } from '../integrations/providers/microsoft-agent-365/agent-identity';
-import { escapeLike } from '@/lib/db/like-text';
 
 /** The provider whose accounts carry Entra object ids (`externalUserId`). */
 const ENTRA_DIRECTORY_PROVIDER = 'entra-id';

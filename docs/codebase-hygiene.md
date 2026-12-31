@@ -45,16 +45,6 @@ narrow bounded adapter. If a cast is genuinely unavoidable, keep
 **one**, as narrow as possible, with an `eslint-disable` + reason.
 Then lower the baseline / caps to the new count in the same PR.
 
-**The other escapes have ceilings too.**
-`tests/guardrails/type-and-lint-escape-ratchet.test.ts` caps three more
-ways round a check in `src/`: forced conversions through `unknown`
-(`x as unknown as T`), `eslint-disable` directives, and the
-`guardrail-allow:` pragmas the source guards accept. Each ceiling is
-the count it was set at and only moves down; once a count sits more
-than a few below its ceiling, the same diff lowers it. A mention in a
-comment is not counted, only the conversion in code and a comment that
-opens with the directive or the pragma.
-
 ## Pillar 2 — logging discipline, adapted code included
 
 Server-side code logs through the structured logger

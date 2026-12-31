@@ -15,12 +15,12 @@ import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
 import { useIsGuest } from '@/components/guest/guest-view';
+import { TableTitleCell } from '@/components/pm/links';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { ProjectCreateDialog } from '@/components/pm/settings/ProjectCreateDialog';
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { Button } from '@/components/ui/button';
 import { createColumns } from '@/components/ui/table';
-import { TableTitleCell } from '@/components/ui/table-title-cell';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { useTenantHref } from '@/lib/tenant-context-provider';

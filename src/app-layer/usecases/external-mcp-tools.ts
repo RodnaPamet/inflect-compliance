@@ -65,7 +65,6 @@ import {
     type ToolManifestState,
 } from './mcp-tool-manifest';
 import type { RequestContext } from '../types';
-import { escapeLike } from '@/lib/db/like-text';
 
 /**
  * How many advertised tools this will consider.
@@ -290,7 +289,7 @@ export async function listExternalMcpTools(
         db.mcpToolManifestPin.findMany({
             where: {
                 tenantId: ctx.tenantId,
-                toolName: { startsWith: escapeLike(`${EXTERNAL_TOOL_PREFIX}${connectionId}__`) },
+                toolName: { startsWith: `${EXTERNAL_TOOL_PREFIX}${connectionId}__` },
             },
             take: MAX_EXTERNAL_TOOLS,
             select: {

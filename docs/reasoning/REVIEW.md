@@ -119,7 +119,6 @@ Confirmed: two deep calls a night, 100 facts a call, 10-fact minimum, 4,000-fact
   13 December and is not now. The CRM handoff is built and F5 reads it. ERP books, VAT, bank statements and payroll are
   on main, and SAF-T merged the same day (#6788), so nothing F4 reads is missing. Its plan is in
   [ROADMAP.md](ROADMAP.md), and nothing of it is built. The audit snapshot receiver is still missing.)*
-  *(31 December 2026: Audit Phase 6 receives client files. The released manifest is still missing.)*
 - **F7 No generic feature flag.** An opt-in switch needs a column or an env allowlist.
 
 ## Agrent
@@ -171,7 +170,7 @@ Found by the audit of the whole programme. Each is corrected above; this is what
 | Verdict | Two of the three first decisions, Inflect F1 and Agrent A4, are not feasible | The first decisions were I1, F1 and A1. A4 came later |
 | C1 | "Every gate reports a prevalence figure" | It is what a gate should do. No gate has a figure from real use |
 | C3 | The relation is a "reviewed" artefact | Inkquisitor's has no recorded reader |
-| F6 | F3, F4 and F5 are blocked, with no CRM handoff | The handoff exists now, and F5 is part done. F3 stood then; since Audit Phase 6 only the released manifest is missing. F4 has a plan since 25 December, and what it reads is on main, SAF-T included; nothing of it is built |
+| F6 | F3, F4 and F5 are blocked, with no CRM handoff | The handoff exists now, and F5 is part done. F3 stands. F4 has a plan since 25 December, and what it reads is on main, SAF-T included; nothing of it is built |
 | A4 | The 80-question holdout is not feasible | It was built later; the English and no-source questions were not |
 
 This is Inflect's copy. Inkquisitor and Agrent each keep their own.

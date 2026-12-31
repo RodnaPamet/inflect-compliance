@@ -5,9 +5,9 @@ import { buildCursorWhere, CURSOR_ORDER_BY, computePageInfo, clampLimit } from '
 import type { PaginatedResponse } from '@/lib/dto/pagination';
 import { traceRepository } from '@/lib/observability/repository-tracing';
 import type { EvidenceRetentionMetrics } from '@/lib/evidence-review-currency';
+import { escapeLike } from '@/lib/search/like';
 import { evidenceReviewMarker } from '../domain/evidence-review-marker';
 import { parseEnumListFilter } from '../domain/list-filter';
-import { escapeLike } from '@/lib/db/like-text';
 
 export interface EvidenceListFilters {
     type?: string;

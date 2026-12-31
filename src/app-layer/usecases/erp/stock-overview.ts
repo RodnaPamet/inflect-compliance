@@ -15,9 +15,9 @@ import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext } from '@/lib/db-context';
 import { erpNameKey } from '@/lib/erp/normalize';
 import { stockDayOf } from '@/lib/erp/stock';
+import { containsPattern } from '@/lib/search/like';
 import { assertErpInventory, erpPageSize, isErpRecordId } from './policy';
 import { quantityText, warehousesWithWriter } from './stock-reads';
-import { containsPattern } from '@/lib/db/like-text';
 
 export interface ErpStockOverviewQuery { warehouseId?: string; q?: string; cursor?: string; pageSize?: number }
 

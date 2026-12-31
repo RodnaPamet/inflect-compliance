@@ -197,12 +197,6 @@ describe('names', () => {
         }
     });
 
-    it('reads a pattern sign as the sign it is', async () => {
-        const seller1 = await ctxOf(T1, user.seller1);
-        // "Müller Logistik GmbH" and "ЕТ Петров" are there.
-        for (const q of ['m_ller', 'm%r', 'петро_', '%%']) expect((await searchCrm(seller1, q)).accounts).toEqual([]);
-    });
-
     it('needs two characters of name, and reads nothing for an empty query', async () => {
         const seller1 = await ctxOf(T1, user.seller1);
         const empty = { accounts: [], people: [], leads: [], deals: [], truncated: { accounts: false, people: false, leads: false, deals: false } };

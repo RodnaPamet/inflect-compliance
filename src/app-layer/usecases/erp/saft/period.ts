@@ -9,7 +9,6 @@ import { periodBounds } from '@/lib/erp/books';
 import { previousPeriodOf } from '@/lib/erp/saft/months';
 import type { FrozenClose } from '@/lib/erp/close/snapshot';
 import { readProvisionalCloseInTx } from '../close/snapshot';
-import { escapeLike } from '@/lib/db/like-text';
 
 /** The frozen figures a file is compared with. No run: nothing was ever posted up to that month. */
 export interface SaftClose {
@@ -84,7 +83,7 @@ export interface SaftYear {
 
 /** Every month of the year the company keeps here is closed, and December is locked. */
 export async function findSaftYearInTx(db: PrismaTx, tenantId: string, bookId: string, label: string): Promise<SaftYear | null> {
-    const open = await db.erpFiscalPeriod.findFirst({ where: { tenantId, bookId, periodCode: { startsWith: escapeLike(`${label}-`) }, status: { not: 'CLOSED' } }, select: { id: true } });
+    const open = await db.erpFiscalPeriod.findFirst({ where: { tenantId, bookId, periodCode: { startsWith: `${label}-` }, status: { not: 'CLOSED' } }, select: { id: true } });
     const december = open ? null : await findSaftMonthInTx(db, tenantId, bookId, `${label}-12`);
     return december && { label, startsOn: `${label}-01-01`, endsOn: `${label}-12-31`, december };
 }

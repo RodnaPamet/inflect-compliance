@@ -714,6 +714,7 @@ api	admin/members/[membershipId]/restricted-access	PUT	ADMIT	ADMIT	ADMIT
 api	admin/members/leaver-access	GET	ADMIT	ADMIT	ADMIT
 api	admin/members/left-access	GET	ADMIT	ADMIT	ADMIT
 api	admin/module-agent-usage	GET	ADMIT	ADMIT	REFUSE
+api	admin/module-agent-usage	POST	ADMIT	ADMIT	REFUSE
 api	admin/module-exports/[moduleId]	GET	ADMIT	ADMIT	REFUSE
 api	admin/notes-vault	GET	ADMIT	ADMIT	REFUSE
 api	admin/notes-vault	DELETE	ADMIT	ADMIT	REFUSE
@@ -2295,6 +2296,7 @@ api	pm/timesheets/[timesheetId]/reopen	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/[timesheetId]/return	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/[timesheetId]/withdraw	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/week	GET	REFUSE	REFUSE	REFUSE
+api	pm/together	GET	REFUSE	REFUSE	REFUSE
 api	pm/uploads	POST	REFUSE	REFUSE	REFUSE
 api	pm/uploads/[uploadId]	HEAD	REFUSE	REFUSE	REFUSE
 api	pm/uploads/[uploadId]	PATCH	REFUSE	REFUSE	REFUSE
@@ -2948,6 +2950,8 @@ org-api	members	PUT	N/A	ADMIT	ADMIT
 org-api	members	DELETE	N/A	ADMIT	ADMIT
 org-api	members/leaver-access	GET	N/A	ADMIT	ADMIT
 org-api	module-plans	GET	N/A	ADMIT	REFUSE
+org-api	module-plans/checkout	POST	N/A	ADMIT	REFUSE
+org-api	module-plans/portal	POST	N/A	ADMIT	REFUSE
 org-api	module-plans/trials	POST	N/A	ADMIT	REFUSE
 org-api	module-seats	GET	N/A	ADMIT	REFUSE
 org-api	module-seats	POST	N/A	ADMIT	REFUSE

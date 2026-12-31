@@ -9,7 +9,7 @@ import { badRequest } from '@/lib/errors/types';
 import { withDeleted } from '@/lib/soft-delete';
 import { parseEnumListFilter, parseIdListFilter } from '../domain/list-filter';
 import { TASK_DELETED_LIST_CAP as DELETED_LIST_CAP } from '@/lib/list-backfill-cap';
-import { escapeLike } from '@/lib/db/like-text';
+import { escapeLike } from '@/lib/search/like';
 
 /**
  * The set of valid `TaskSource` enum members, materialised once from

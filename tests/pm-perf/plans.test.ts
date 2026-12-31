@@ -491,11 +491,8 @@ const RUNNERS: Record<string, Runner> = {
     },
     'pages: "Mentioned in pages" (the most named item)': async (db, c) =>
         PageItemMentionRepository.pagesNaming(db, c, await visibleProjects(c, db), w.mentionedItemId, MENTIONING_PAGES_MAX),
-    // As `listWorkItems` reads them (A31b): the page, then one grouped count of its items' own files.
-    "list: the page's paperclip counts": async (db, c) => {
-        const rows = await WorkItemRepository.list(db, c, await visibleProjects(c, db), { projectId: w.projectId }, page('manual'));
-        return FileRepository.countListedByItems(db, c, [w.attachedItemId, ...rows.slice(0, 50).map((r) => r.id)]);
-    },
+    // As `listWorkItems` reads them: the page, which brings what stands beside its rows; the item with files is in it.
+    "list: what stands beside a page's rows": async (db, c) => WorkItemRepository.rowsByIds(db, c, await visibleProjects(c, db), [w.attachedItemId, ...(await WorkItemRepository.list(db, c, await visibleProjects(c, db), { projectId: w.projectId }, page('manual'))).slice(0, 50).map((r) => r.id)]),
     // As the detail reads them (A31b): the item's own files, then its first page of comments'.
     "attachments: an item's and its comments'": async (db, c) => {
         await FileRepository.listItemAttachments(db, c, w.attachedItemId);
@@ -1023,7 +1020,7 @@ describe(`the PM module's plan checks (${process.env.PM_PERF_SHAPE ?? '10k'})`, 
     // Islestone's budgets (its 3.6c): a forecast at most 8 statements, a cycle's at most 9.
     it("a forecast asks the module's tables at most 8 statements, a cycle's at most 9", async () => {
         const answers: ForecastResponse[] = [];
-        const statementsOf = async (query: ForecastQuery) => (await capturePlans(async () => void answers.push(await getForecast(ctx, query)))).filter((p) => /\bpm"?\."/.test(p.query)).length;
+        const statementsOf = async (query: ForecastQuery) => (await capturePlans(async () => void answers.push(await getForecast(ctx, { ...query, record: true })))).filter((p) => /\bpm"?\."/.test(p.query)).length;
         const counted = {
             project: await statementsOf({ projectId: w.bigProjectId, priority: 'URGENT' }),
             workspace: await statementsOf({ basedOn: 'workspace' }),

@@ -12,7 +12,7 @@ import { forbidden } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { buildCursorWhere, computePageInfo, CURSOR_ORDER_BY } from '@/lib/pagination';
 import { normaliseTrainingFilters, TRAINING_PAGE_SIZE, type TrainingFilterStatus } from '@/lib/training-list';
-import { escapeLike } from '@/lib/db/like-text';
+import { escapeLike } from '@/lib/search/like';
 
 const BG_STATUSES = ['PENDING', 'IN_PROGRESS', 'CLEAR', 'CONSIDER', 'FAILED'] as const;
 

@@ -187,7 +187,7 @@ When NOT to virtualize:
 | `src/components/ui/virtualized-list.tsx` | Shared primitive — wraps react-window 2's `List` (no auto-sizer); exposes `VirtualizedListHandle` (scrollToItem/scrollTo/resetAfterIndex) |
 | `src/components/ui/table/virtual-table-body.tsx` | `<VirtualTable>` — DataTable's virtualized body + its sibling header |
 | `src/components/ui/table/data-table.tsx` | `decideVirtualization()` + threshold prop wiring |
-| `src/components/ui/combobox/virtualized-options.tsx` | Combobox's virtualized option list with bespoke keyboard layer |
+| `src/components/ui/combobox/virtualized-options.tsx` | The rows of a long Combobox list. The keys, the search and the highlight are in `combobox-panel.tsx`, for short and long lists alike |
 | `tests/rendered/virtualized-list.test.tsx` | 11-case primitive contract |
 | `tests/rendered/data-table-virtualize.test.tsx` | 22-case DataTable rollout |
 | `tests/rendered/combobox-virtualize.test.tsx` | 14-case Combobox rollout (threshold + DOM-count + keyboard + visual parity). The DOM count is the perf assertion; the `<2s` wall-clock budget that sat beside it was removed 2026-09-06 — see "Performance budget" above |

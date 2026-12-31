@@ -23,7 +23,7 @@ import { requestExportWording } from '@/lib/audit-evidence-requests/export-wordi
 
 import enMessages from '../../messages/en.json';
 import bgMessages from '../../messages/bg.json';
-import errorsBg from '../../src/data/error-i18n/bg.json';
+import { BG_ERROR_SENTENCES as errorsBg } from '../../src/data/error-i18n/bg';
 import { collectErrorSources } from '../../scripts/error-i18n/sources';
 import { repoRelativeFiles } from '../helpers/repo-files';
 

@@ -29,6 +29,7 @@
  *     `as`-casts the v5-beta type drift required.
  */
 
+import { oncePerRequest } from '@/lib/server/request-once';
 import type { Account, NextAuthOptions, Session, User } from 'next-auth';
 import type { Adapter } from 'next-auth/adapters';
 import { coerceEdition } from '@/lib/edition/edition';
@@ -1492,9 +1493,15 @@ export const authOptions: NextAuthOptions = {
 //
 // New code should call `getServerSession(authOptions)` directly to
 // make the dependency explicit at each call site.
+//
+// The layouts around a page and the page itself each ask who is signed in: one render
+// asks the database once, and so does one request that carries several reads. Any other
+// API route, and a server action, reads at every call as before.
+
+const sessionOnce = oncePerRequest((): Promise<Session | null> => getServerSession(authOptions));
 
 export async function auth(): Promise<Session | null> {
-    return getServerSession(authOptions);
+    return sessionOnce();
 }
 
 // Re-export `getServerSession` for ergonomics.

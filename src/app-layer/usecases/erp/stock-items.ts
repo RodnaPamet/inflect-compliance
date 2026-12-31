@@ -24,10 +24,10 @@ import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { parseBarcode } from '@/lib/erp/barcode';
 import { erpNameKey } from '@/lib/erp/normalize';
 import { BASE_RATIO, reduceRatio, type UnitRatio } from '@/lib/erp/quantity';
+import { escapeLike } from '@/lib/search/like';
 import { assertErpInventory, erpPageSize, erpStaleVersion, isErpRecordId } from './policy';
 import { runStockTx } from './stock-journal';
 import { lockErpStockMaster } from './warehouses';
-import { escapeLike } from '@/lib/db/like-text';
 
 const unitSelect = { id: true, unitCode: true, unitLabel: true, quantityDecimals: true } satisfies Prisma.ErpUnitSelect;
 

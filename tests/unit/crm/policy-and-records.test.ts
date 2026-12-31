@@ -10,8 +10,10 @@ jest.mock('@/lib/audit', () =>
     }),
 );
 const assertTenantHoldsModule = jest.fn().mockResolvedValue(undefined);
+const peopleWithoutSeatInTx = jest.fn().mockResolvedValue(new Set());
 jest.mock('@/lib/server/module-grants.server', () => ({
     assertTenantHoldsModule: (...a: unknown[]) => assertTenantHoldsModule(...a),
+    peopleWithoutSeatInTx: (...a: unknown[]) => peopleWithoutSeatInTx(...a),
 }));
 
 import { makeRequestContext } from '../../helpers/make-context';
@@ -142,6 +144,14 @@ describe('CRM policy', () => {
             await expect(
                 resolveRecordOwner(member(false), manager, 'CrmAccount', 'a-1', 'u-gone', 'TEAM'),
             ).rejects.toMatchObject({ details: { reason: 'CRM_OWNER_NOT_MEMBER' } });
+        });
+
+        it('where CRM is sold by the seat, somebody else with a seat', async () => {
+            const manager = ctxWith({ view: true, accounts_manage: true, team_manage: true }, 'u-m');
+            peopleWithoutSeatInTx.mockResolvedValueOnce(new Set(['u-other']));
+            await expect(
+                resolveRecordOwner(member(true), manager, 'CrmAccount', 'a-1', 'u-other', 'TEAM'),
+            ).rejects.toMatchObject({ details: { reason: 'CRM_PERSON_WITHOUT_SEAT' } });
         });
     });
 });

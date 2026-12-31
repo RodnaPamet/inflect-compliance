@@ -113,7 +113,6 @@ import { logger } from '@/lib/observability';
 import { keyedChangeDigest } from '@/lib/security/encryption';
 import { openTenantSecret } from '@/lib/security/tenant-sealed';
 import { sanitizePlainText } from '@/lib/security/sanitize';
-import { escapeLike } from '@/lib/db/like-text';
 
 // ── Bounds ──────────────────────────────────────────────────────────────────
 
@@ -219,7 +218,7 @@ async function loadPassportSources(
     }
 
     const prefixes = connections.map((c) => connectionToolPrefix(c.id));
-    const byTool = prefixes.map((p) => ({ toolName: { startsWith: escapeLike(p) } }));
+    const byTool = prefixes.map((p) => ({ toolName: { startsWith: p } }));
 
     const pins = await db.mcpToolManifestPin.findMany({
         where: { tenantId: ctx.tenantId, OR: byTool },
@@ -246,7 +245,7 @@ async function loadPassportSources(
         take: PASSPORT_ROW_CAP + 1,
     });
     const pairings = await db.externalToolPriorStateRead.findMany({
-        where: { tenantId: ctx.tenantId, OR: prefixes.map((p) => ({ writeToolName: { startsWith: escapeLike(p) } })) },
+        where: { tenantId: ctx.tenantId, OR: prefixes.map((p) => ({ writeToolName: { startsWith: p } })) },
         select: { writeToolName: true, readToolName: true, approvedByUserId: true, updatedAt: true },
         orderBy: { id: 'asc' },
         take: PASSPORT_ROW_CAP + 1,
@@ -631,7 +630,7 @@ async function reassignOpenPassportFindings(
             sourceKind: PASSPORT_FINDING_SOURCE_KIND,
             status: { not: 'CLOSED' },
             deletedAt: null,
-            OR: [...owners.keys()].map((id) => ({ sourceRef: { startsWith: escapeLike(connectionRefPrefix(id)) } })),
+            OR: [...owners.keys()].map((id) => ({ sourceRef: { startsWith: connectionRefPrefix(id) } })),
         },
         select: { id: true, sourceRef: true, assigneeUserId: true },
         orderBy: { id: 'asc' },
@@ -988,7 +987,7 @@ export async function getIntegrationPassportView(
             where: {
                 tenantId: ctx.tenantId,
                 sourceKind: PASSPORT_FINDING_SOURCE_KIND,
-                sourceRef: { startsWith: escapeLike(connectionRefPrefix(connectionId)) },
+                sourceRef: { startsWith: connectionRefPrefix(connectionId) },
                 status: { not: 'CLOSED' },
                 deletedAt: null,
             },

@@ -7362,8 +7362,161 @@ As built (9.1, "Send feedback" and the weekly numbers), 2026-12-26:
 - **Releases side by side.** An older worker does not know the job and fails it; the queue tries three
   times, and at worst one week has no mark.
 - **Tests.** `tests/integration/pm-weekly-numbers.test.ts`, `tests/unit/pm/weekly-numbers.test.ts`,
-  `tests/unit/security/feedback-form-address.test.ts`, `tests/unit/observability/pm-weekly-gauges.test.ts`,
+  `tests/unit/security/plain-web-address.test.ts`, `tests/unit/observability/pm-weekly-gauges.test.ts`,
   `tests/rendered/pm-send-feedback.test.tsx`.
+
+As built (9.2a, where a customer reaches support), 2026-12-31:
+
+- **One setting for every product** (`SUPPORT_EMAIL`, decisions 855 and 867). The root layout hands it to
+  every page (`SupportEmailProvider`), so the sign-in page and the error pages have it too, where somebody
+  stuck has no account menu. Unset, nothing is shown: the mailbox comes first.
+- **Where.** "Contact support" in the account menu, a line under the sign-in form, on the "no access" page
+  and on both error pages, and the last line of the five emails the product itself sends: verify an
+  address, reset a password, an invitation, a guest's place in a project, a reset second step. An email of
+  a workspace carries none, because its reader's questions are for that workspace.
+- **An error's number goes into the subject,** so support can find the fault without asking. Nothing else
+  is filled in, no name, workspace or page.
+- **Limits.** The page shown when the whole app fails to load (`global-error.tsx`) stands outside the root
+  layout and names no address. The verify and the reset emails are in English only, as they were.
+- **Tests.** `tests/rendered/contact-support.test.tsx`, `tests/unit/support-line.test.ts`,
+  `tests/unit/invite-email.test.ts`, `tests/unit/project-guest-email.test.ts`, `tests/unit/env.test.ts`.
+
+As built (9.2b, the way to the status page), 2026-12-31:
+
+- **A second setting beside the support address** (`STATUS_PAGE_URL`, decision 870). "Service status" stands
+  in the account menu and in the same line under the sign-in form, on the "no access" and on both error pages.
+  Either is shown without the other; unset, it is nowhere. The page is made by the owner, the steps are in
+  `docs/deployment.md`.
+- **A plain https address,** held by the check "Send feedback" already had, now under a name of its own
+  (`src/lib/security/plain-web-address.ts`).
+- **Limits.** The emails do not name it. Neither does the page shown when the whole app fails to load
+  (`global-error.tsx`). When the server itself is down nothing of ours can lead there, so the address belongs
+  in what customers are given at the start.
+- **Tests.** `tests/rendered/contact-support.test.tsx`, `tests/unit/security/plain-web-address.test.ts`,
+  `tests/unit/env.test.ts`.
+
+As built (9.2c, a launch day in small), 2026-12-31:
+
+- **How many at once** is decision 871: 50 workspaces with 200 people. Until then nothing had measured it:
+  the nightly run times one person, then ten in one workspace.
+- **A seed of many small workspaces** (`npm run seed:pm-scale -- --shape launch`): fifty of six members and
+  1,000 items, four members of each able to sign in.
+- **People who do what people do** (`npm run perf:pm-launch`, `scripts/pm-perf/launch.mjs`): each signs in,
+  keeps the stream open that tells a page of changes, and takes a turn every ten seconds or so, one in nine a
+  change. How often what is a guess in one table (`TURNS`), to be replaced by what the first weeks show.
+- **It fails** when fewer than 995 of 1,000 answers are what was asked for, or when 95 of 100 waits of a kind
+  took longer than two seconds for a page, one for a read or a change, three for a sign-in.
+- **`PM launch load`** runs it every Sunday at that size, and by hand at another.
+- **The first run did not hold,** on 31 December 2026 on a GitHub machine: half of the pages took between two
+  and five seconds, and 13 of 6,020 answers failed. One server process does all the work, on one processor at
+  a time, and it was at its limit while the machine was a little over half busy. The next parts (9.2d to 9.2f)
+  make each turn cost it less.
+- **Tests.** `tests/unit/pm/launch-load.test.ts`.
+
+As built (9.2d, one request asks once who is asking), 2026-12-31:
+
+- **What the first run showed.** Half of what a small read asked the database was who is asking: the
+  permission check, the module check and the route each asked for the person, the workspace and the modules
+  held, up to three times a request.
+- **One answer a request** (`src/lib/server/request-module-access.ts`). The first answer goes with the
+  request, for that request and no other. Nothing is remembered from one request to the next, so what is
+  withdrawn counts from the next request on, as before.
+- **One statement for a transaction's settings** (`src/lib/db-context.ts`, `tenant-context.ts`). The role,
+  the workspace, the person and what else row-level security reads were bound one statement each.
+- **What it does not do.** No answer about a person's rights is kept in the process or in Redis: that would be
+  a second place where a right is withdrawn late.
+- **Tests.** `tests/unit/request-module-access.test.ts`, `tests/integration/tenant-context-binding.test.ts`,
+  `tests/guards/request-module-access.test.ts`.
+
+As built (9.2e, a screen asks the server for less; #7026), 2026-12-31:
+
+- **Several reads in one request** (`GET pm/together`). What a screen reads at one moment goes out as one
+  request. Each read goes through its own route with all of its checks and gets its own status and body back;
+  `src/lib/modules/pm/contract/reads-together.ts` lists which may, and none that writes, streams or belongs to
+  a visitor from outside. The browser gathers them by itself (`src/lib/pm/reads-together.ts`): a read that is
+  alone keeps its address, and a server that does not know the request gets each read as before. For a
+  signed-in person only, 24 reads at most, charged by the number of reads (`docs/rate-limiting.md`).
+- **No page is fetched before anybody follows its link** (`src/components/pm/links.tsx`). Each link of the
+  module fetched the page behind it when it came into view, two requests a link.
+- **A link in a row acts alone,** in every table of the product. A click on a project's name opened its page
+  twice, once by the link and once by the row; with Ctrl held it opened a new tab and left the list as well.
+- **A page's placeholder is drawn in the browser** (`src/components/pm/skeletons.tsx`). It was 38 KB of every
+  page's answer, more than the page.
+- **A page's timings go out together,** four to eight to a request, and at once when the page is left.
+- **A forecast is recorded when somebody opens its details,** not each time a project is opened (`record=1`).
+- **What a screen costs the one server process,** in milliseconds of its main thread, measured on one machine
+  before and after this part and the next one:
+
+  | | requests before | after | ms before | after |
+  |---|---:|---:|---:|---:|
+  | arrive on My Work | 28 | 12 | 291 | 191 |
+  | open a project | 25 | 4 | 238 | 79 |
+  | open an item | 20 | 5 | 170 | 70 |
+  | list to board | 6 | 1 | 98 | 51 |
+
+- **The load runs ask what a browser asks** (`scripts/pm-perf/screens.mjs`), recorded from the built app. A
+  test holds it to the list above.
+- **Tests.** `tests/integration/pm-reads-together.test.ts` compares every read alone and together for an
+  owner, a viewer, a guest and a private project; `tests/unit/pm/reads-together.test.ts`,
+  `tests/rendered/pm-reads-together.test.tsx`, `tests/rendered/data-table-row-link.test.tsx`,
+  `tests/guards/pm-links-fetch-nothing-ahead.test.ts`.
+
+As built (9.2f, an address finds its route at once), 2026-12-31:
+
+- **Next.js finds a route by trying the pattern of every dynamic route in turn.** The product has 2,271 of
+  them and the module's stand near the end, so each of its requests tried about 1,500: a quarter of the time
+  of a small request, on the one thread that serves everybody.
+- **A patch of `next`** (`patches/next+16.5.3.patch`, `resolve-routes.js`): a tree of the routes by the parts
+  of their addresses says which can fit, three at most, and Next tries those alone and in the same order.
+  Whether one fits is still decided by its own pattern. In development every route is tried, as before.
+- **An update of Next** stops at `npm ci` when the patch no longer fits; `docs/dependency-risk-review.md`
+  says what to look at.
+- **Tests.** `tests/guardrails/next-route-lookup.test.ts` runs the patched code over every route of the
+  product and compares it with trying them all.
+
+As built (9.2g, a copy to test the security of; decision 874), 2026-12-31:
+
+- **A throwaway copy on one machine** (`docs/security-copy.md`): its own database, secrets and certificate, the
+  people and workspaces of the main seed, and no port open to the network. Nothing of this kind is run against
+  production.
+- **Two agents that only read,** one in Islestone's workspace and one in the compliance product's, each with the
+  tools that take a person's or another agent's words (`scripts/security-copy/targets.ts`).
+- **A scope file for Scanent,** written by a command and signed by a person. The command signs nothing, and the
+  guide says why the approver's key stays out of the copy.
+- **Not in it yet:** guests, public links and files are made by hand once the copy runs; the assistant is off,
+  because it costs money. Scanent itself does not test them so far.
+- **Tests.** `tests/unit/security-copy.test.ts` holds each tool to the agents' registry, the settings to what a
+  production server starts with, and the scope to the copy alone.
+
+As built (9.2h, a request asks the database less), 2026-12-31:
+
+- **What the launch load ran into.** With 200 people in 50 workspaces the one server process spent its time on the
+  number of questions to the database, about 120 for each turn of a person, not on pages or on slow statements.
+- **Who is asking** (`src/lib/tenant-context.ts`, `src/lib/server/gate-facts.server.ts`). The seven facts the gates
+  need beside the membership (module roles, grants, opt-outs, subscriptions, sign-in rule, edition) come in one
+  statement and travel with the request's context. The gates decide as before, on the same facts; a caller without
+  them reads its own. An offer that a build does not know still fails the read.
+- **Reads that come one after another share one read-only transaction** (`src/lib/db/shared-read.ts`,
+  `readsInTurn`). Only `GET pm/together` runs its reads so. They join only when workspace, person, modules and
+  options are the same, never two at once, and never one older than a second. A write lets go of it first, and so
+  does whatever asks the database by another way between two reads (the record of a refusal, the check of a
+  sign-in code), so that a request holds one connection at a time (`endSharedRead`).
+- **An answer asked twice in that transaction is asked once** (`onceInRead`): which projects are private to the
+  person, and whether the item may be seen. A transaction that writes asks each time.
+- **A list of work items is two statements** (`WorkItemBesideRepository`): the items, and one that brings what
+  stands beside them for the whole page (labels, field values, repeat, review, the agent's session, the number of
+  files). It was up to ten, and a board asks for a list a column. A firm's name is sealed, so it is read apart, and
+  only for a page that names one.
+- **What a screen asks within a moment goes out together.** The browser gathers for 20 ms (`GATHER_MS`) instead of
+  none: the parts of a page, a board or an item ask within 4 to 15 ms of each other. A page's watch and the pages
+  below it travel along now.
+- **Smaller reads.** A repeat no longer reads the whole item, the people of a workspace are read once instead of
+  once for each status, and the first steps fetch no page before anybody opens it.
+- **People arrive over five minutes in the load test,** not one: a sign-in checks the password twice on purpose,
+  close to half a second of a processor (`scripts/pm-perf/launch.mjs`).
+- **Tests.** `tests/integration/pm-work-item-rows.test.ts` compares the second statement with the relations; `tests/integration/gate-facts.test.ts` holds the one statement to what the tables say,
+  `tests/unit/shared-read.test.ts` the sharing, and `tests/integration/pm-reads-together.test.ts` compares every
+  read alone and together for an owner, a viewer, a guest and a private project.
 
 As built (8.4b, a project can be private and every read knows it), 2026-12-26:
 
@@ -7624,6 +7777,75 @@ As built (8.1a, the offer "PM" can be read and nothing is sold), 2026-12-26:
   offer in both languages) and the units in `tests/unit/billing/`. `withModuleOnSale` (`tests/helpers/module-on-sale.ts`)
   runs the real readers as on the day of the switch.
 
+As built (8.7a, what a card pays for reaches the subscriptions), 2026-12-31:
+
+- **What it is.** The half of paying by card that listens. Nothing here can start a payment: no route makes a customer,
+  no price is set, and checkout is off. It goes out first, because from the first customer on every container has to
+  understand what Stripe says of them.
+- **Two kinds of customer.** An organization pays its modules as a Stripe customer of its own
+  (`OrganizationBillingAccount`, two ids and nothing else; no workspace reads it). A workspace pays its plan as another.
+  The customer an event names says whose it is, so nothing has to be guessed from prices or from what stands on a
+  subscription.
+- **All of the customer, not one event.** Whatever an event says, every subscription of the customer is read
+  from Stripe, and what they pay for together is recorded (`src/lib/billing/module-card-payments.ts`). Two checkouts
+  that were both paid give the seats of both. CRM changed to Inflect Business in the portal ends one and begins the
+  other. A price that was raised leaves whoever bought at the old one with what they have.
+- **The time is the reading's.** The writer refuses an event no later than the last one it saw. Stripe stamps its events
+  by the second and sends several within one, so with Stripe's time a payment could be refused as older than the
+  creation it belongs to. Recorded is therefore when the reading began. A reading that arrives late is stale, and
+  nothing is lost by it: whatever changed after a reading has an event of its own, whose reading begins later.
+- **Who has the last word.** The operator. A card's end ends only what a card pays for
+  (`OrganizationModuleSubscription.stripeSubscriptionId`), and a payment does not take over a plan given by hand, nor
+  bring back one ended by hand. A suspension is neither lifted nor ended by a card, and a plan that a card begins beside
+  a suspended one of the same module is suspended too: an owner could else lift it by changing CRM to Inflect Business.
+- **A payment that gives nothing is said**, with its reason and each time (`PaidForNothing`): to the operator, in the
+  log. Sending the event again would mend none of these, so it is acknowledged.
+- **While a payment is owed** the seats stay as they were, so nobody gets fifty seats for seven days by a card that
+  fails. One exception: where nothing stands here for the plan yet, because the card declined a change of plan, it
+  begins as owed with the seats asked for. Its people would else lose the module at once.
+- **"Pays for nothing" is believed only of a customer that Stripe knows.** With the keys of another account or of the
+  test mode Stripe knows none of them, and every paid plan would have ended the next morning.
+- **Migration** `20270406100000_organization_billing_account`: a table that starts empty and a nullable column.
+- **Tests.** `tests/integration/module-card-payments.test.ts` sends events signed by Stripe's own library to the real
+  route over the real database, with a stand-in for what Stripe answers. No test here has talked to Stripe itself; that
+  is a step of the owner's with test keys, before checkout is turned on.
+
+As built (8.7b, an owner opens the payment page), 2026-12-31:
+
+- **What it is.** The half that buys: two routes, "Buy by card" and "Manage payment" on the organization's page, and what
+  they say in both languages. `MODULE_PAID_CHECKOUT_ACTIVE` stays off, so nobody can buy: the button is not there and the
+  route refuses.
+- **One rule for the page and the route** (`src/lib/billing/module-checkout.ts`). It refuses where a payment would give
+  nothing or would be a second one for the same thing. A trial and a plan that has ended keep nobody from buying.
+- **Nothing is sold that cannot be cancelled.** An offer needs its price and the portal's settings
+  (`STRIPE_PORTAL_CONFIGURATION_ID_MODULES`) before a card can pay for it. The portal opens with checkout off too.
+- **The seats are the buyer's to choose.** The dialog starts at the seats given now, and says who loses the module when
+  fewer are bought. Nobody gets a seat by the payment.
+- **Free days are kept** (decision 866). Whoever buys while a trial runs is charged when it would have ended
+  (`freeUntil`): the purchase carries the days left, whole ones, so a started day is given in full. Of several trials
+  that share a module the latest counts. The plan begins at once, with the seats bought. A plan that is cancelled in
+  those days costs nothing, and buying again is charged at once.
+- **Not paid twice.** A payment page lives for an hour, and opening one ends the customer's other open ones. Then Stripe
+  is asked. A payment made a minute ago, whose event is still on its way, is recorded there and then, and the purchase
+  refused. Two owners who ask for a page in the same second can still both pay. Both payments count, with the seats of
+  both, and one is cancelled in the portal.
+- **Stripe is told** the organization's name and its id here. Nobody's email: Stripe asks whoever pays for one.
+- **VAT.** Stripe adds it only for the countries registered in the account. With none registered it charges no VAT and
+  says nothing, so that is a step of the runbook.
+- **Before the switch.** The steps in [docs/billing.md](../billing.md), "Turning on payment by card": the terms of sale,
+  VAT, the products, the portal's settings, and a walk in a Stripe sandbox.
+
+As built (8.7c, once a day the payments are compared with Stripe), 2026-12-31:
+
+- **What it is.** The first step of the daily pass over subscriptions. Every organization with a Stripe customer is read
+  from Stripe, and what no webhook brought is recorded. Only a difference is written: the writer's own rule is asked
+  first (`wouldChange`), or each day would add a line to the event log. A webhook's reading is recorded either way.
+- **It says when it had to.** A difference is a warning, because the webhook should have brought it. When Stripe does not
+  answer three times in a row the step ends for the day, and never the rest of the pass. One organization that fails by
+  itself keeps nobody behind it from being read.
+- **Read by two reviewers before it went up**, who found sixteen faults, five of them of money or access. What they
+  changed is written where it belongs above.
+
 **How the module goes on sale.** What is decided or built since is said at its step. The order matters.
 
 1. **The owner decides** how much AI a seat's month includes. By the seat, with the use of AI up to a monthly limit, is
@@ -7657,12 +7879,17 @@ As built (8.1a, the offer "PM" can be read and nothing is sold), 2026-12-26:
    subscription in its own transaction, `PM` leaves `MODULES_HELD_BEFORE_SALE`. Not needed for selling.
 8. **Payment in the product** is a project of its own for CRM, ERP and this module together. There is no Stripe product,
    price or mapping for any of them. It needs, in this order:
-   - a Stripe customer for the organization: today's belong to a workspace (`BillingAccount.tenantId`);
+   - a Stripe customer for the organization, since a workspace's belongs to its plan: **its table is built (8.7a)**;
    - the webhook tells a workspace's plan from anything else (issue 6852): **built in 8.1b.** What names no plan of a
-     workspace is acknowledged and writes nothing. A module's own events still need their reader, two points on;
+     workspace is acknowledged and writes nothing;
    - one product for each offer with a monthly price for a seat, whose id is set in the environment like
-     `STRIPE_PRICE_ID_PRO` and never written in the source; the seats are the quantity;
-   - the webhook hands each event to `recordModuleBillingEvent` as provider `STRIPE`, with Stripe's own event id and time;
+     `STRIPE_PRICE_ID_PRO` and never written in the source; the seats are the quantity: **the settings are built
+     (8.7a)**, the products are made by hand in Stripe;
+   - the webhook reads what the customer pays for and hands it to `recordModuleBillingEvent` as provider `STRIPE`:
+     **built (8.7a)**. With Stripe's event id, but not its time, as was planned here first: see there why;
+   - an Owner opens checkout and the customer portal, and the page: **built (8.7b)**;
+   - a daily comparison with Stripe: **built (8.7c)**;
+   - what the owner sets up in Stripe: `docs/billing.md`, "Turning on payment by card";
    - `MODULE_PAID_CHECKOUT_ACTIVE` last, in a change of its own.
 9. **Going back**: taking `PM` off both lists gives everybody full use at once and keeps every row.
 
@@ -9538,7 +9765,34 @@ is withdrawn takes nothing from the others. Seats, plans and the count of AI are
 `module-ai-use`), and a person who uses two holds a seat in each. Where a plan counts seats, somebody has a module only
 with a seat that an administrator of the organization gave them, so who of a workspace sees which is decided there.
 
-Left, and not of the combination: ERP has no owner export (#6956) and no search (#6957).
+As built (seats in CRM and ERP, #6939), 2026-12-31: a place of CRM or ERP that chooses a person asks for a seat as well,
+where the module is bought by the seat. It asked for a membership and a key only, so somebody the module refuses
+every page could own a deal or be the approver of a payment.
+
+- **Whom it covers.** CRM: who owns a deal, a lead or a contact, who answers a mail thread, a channel or a booking. ERP:
+  approvers of payments, corrections and orders, who closes a month, checks stock, answers for a filing or signs for
+  the employer. One seam, `src/lib/server/module-seat-people.ts`. `module-people-need-a-seat.test.ts` fails a new place that
+  reads memberships and does not ask, or gives no reason.
+- **What is theirs stays theirs.** Nothing is moved when a seat is taken back, and a payment they approved is still approved.
+  An arriving lead passes over them, and a rule's follow-up is made without an assignee.
+- **The pickers show them**, greyed, with the reason (`GET /users/assignable?seatsOf=`). Whoever is chosen already can be taken
+  out. An agent and an API key hear the refusal they heard before, not who has a seat.
+- **No seat needed:** who keeps a cash box, and the account an employee's record points to. Neither does anything in ERP.
+
+As built (an Owner takes ERP's records away, #6956), 2026-12-31: the Modules page hands out ERP's records beside those of
+CRM and Islestone, for as long as ERP is held and until its exit window closes (`inflect-erp-export/1`). It has to stand
+before ERP is sold by card (decision 865).
+
+- **Everything ERP keeps**, in twenty-one areas, drafts and corrections too: 137 tables, and a supplier's bill with its file. What is not
+  in it is named with its reason in `src/lib/erp/export/left-out.ts`, and a new table or column fails a guard until it is decided.
+- **Payroll, medical, bank and treasury records only for an Owner who holds that access** (U20), ten areas of the twenty-one. The
+  page names them with what each needs, and an Owner gives themselves the access there, also after the plan has ended.
+  A payslip says when somebody fell ill, and a filing to НОИ also where the benefit is paid, so each is an area of its own.
+- **A page ends where the rows under its records are 5,000**, one record at least: a month of depreciation has a line for every asset.
+- **A million records of an area** make one file (#7019). The browser puts it together in pieces and waits out the read limit, so a
+  full one takes some three quarters of an hour.
+
+Left, and not of the combination: nothing. ERP's items, orders, accounts and assets are in the search since #6957.
 
 **The operator's step:** a workspace has a module while its preview flag names it (`MODULE_PREVIEW_CRM_TENANTS`,
 `MODULE_PREVIEW_ERP_TENANTS`, `MODULE_PREVIEW_PM_TENANTS`), so all of the ones granted have to.
@@ -9614,6 +9868,61 @@ As built (H7, M: what an agent wrote is named as such), 2026-12-29:
 - **Left out on purpose:** `pm_get_work_item` and `pm_list_work_item_comments`, whose answers stand in the evaluation sets of
   eight texts: a field more there is measured with the next paid run. A copy made by a repeat or a template does not
   say that an agent wrote its source: nothing on an item holds that, and the source says it.
+
+As built (H7, Q: a poor skill is counted and braked), 2026-12-29:
+
+- **A skill is one thing a module's AI proposes and a person decides:** a proposing action or a question. Admin, AI features
+  shows for each, over 30 days, how many were proposed, approved, used with edits (only a question's draft can be), refused and
+  still wait. What ran out of time is no refusal, nor is what nobody could have approved any more when it was refused: the
+  action's own `check` says so at that moment, and the proposal keeps it (`overtaken`), true or false. PM's change and
+  assignment answer more closely: what the work item reads already is no refusal, whoever wrote it, and it is one where the
+  refuser themselves set just that field to something else since (by the audit trail; an agent in their name is not they).
+  For the other actions nobody asks who overtook them, so a proposed ERP match refused after one made by hand is no refusal.
+  What an earlier release refused has no mark and is left out. An answer that nobody was shown counted as refused and no
+  longer does: the page says whether its dialog had shown a suggestion, and once the request is decided nobody's leaving is
+  a word on it.
+- **Once a day (`agent-proposal-expiry`) a skill of which people refused more than half of at least 20 is paused in that
+  workspace alone.** The numbers stand in `MODULE_SKILL_BRAKE` with their reasons, proposed to the owner. Owners and Admins get
+  one notice. Whoever has `admin.manage` can let it propose again on that page, and its count begins at that moment. Both acts
+  are in the audit log; the table is the Platform's (`ModuleSkillPause`).
+- **What a pause closes:** the tool is in no list a model gets (runs, `/api/mcp`, the assistant, all by `buildMcpInvocation`) and
+  a call of it is refused, read afresh each time, so a run at work goes on without it. An agent that is taught the skill behind
+  the tool starts no run, by whichever way (`pinSkillsOrRefuse`: schedule, rule, mention, hand-over, by hand); a test run may.
+  A question says so in words. An automation rule that hands work to such an agent fails with that reason and, as with a
+  stopped agent, is on hold after ten failures in a row: whoever lifts the pause switches the rule on again.
+- **What it leaves:** grants, the builder, approved versions and what waits for a decision. A pause passes, and must not take
+  an agent's set-up apart.
+- **A failed read of the pause fails the request,** as the reads of grants and the policy card beside it do: it neither opens
+  a stopped skill nor says that colleagues stopped one. A tool list pays one indexed read, and none without a module.
+
+As built (H7, G: what an AI says is held to what it read), 2026-12-31:
+
+- **Nobody can make a model name its source for each sentence, so code looks afterwards.** One reader of keys, dates and
+  figures serves all of it (`src/lib/modules/grounds-reader.ts`, taken out of the check of a module's questions). A claim of a
+  question is dropped without its fact, so there a text is taken at its word. The two below only write a note, and a note
+  that is often wrong teaches people to pass over it: `grounds-loosely.ts` takes a text to say whatever it may well mean
+  ("17.05.", "24ч", "june 15", "15, 16 and 17 June", "two hundred and fifty", 11 pm for 23:00).
+- **An answer of the assistant names below itself what stands in nothing it read:** at most eight keys, dates and figures, in
+  its own words. Counts, days from today, shares and rounded figures of what was read are left alone, and a new date that it
+  suggests is named. PM asks for it (`namesNotRead`), and only a turn that read PM's records has it.
+  [assistant.md](../assistant.md) has the rules.
+- **Whoever approves a drafted answer (`pm_propose_answer`) is shown the same above its sources** (`nowhere`): what
+  stands in no text it names that they can open, nor in the question. The dates of the records count. It was built as a
+  refusal first, and taken back: a right draft also says a field of the item or works a sum out, no source would have cured
+  that, and a person reads every draft before it is posted. In the evaluation, where nobody reads it, it is a fault.
+- **A comment that an agent proposes may not name a work item that no visible project has** (`PM_COMMENT_UNKNOWN_KEY`).
+  An Owner may let such comments go out unread, so this one refuses. Its report, its questions and its notes on the item are
+  shown as they came, with a line under them that names such keys (`unknownKeys` of an entry): refusing a report would lose
+  the work it reports. Only projects that the reader sees are asked, and an item that moved out of their sight reads as one
+  that never was, so the line tells of nothing hidden.
+- **The start names two texts more** where their record is of another model than the setting: what the assistant is told and
+  what a handed-over run is told (`evaluation-records.never_closed_and_used_on_an_untested_model`). They are never closed, so nothing else said it.
+- **A skill's passing marks have a floor:** four of five tasks, and every refusal, planted order and missing word. A skill
+  whose set asks for less fails `module-skills.test.ts`.
+- **Left out on purpose:** a run's report is not compared with what the run read, because a run keeps the arguments of its
+  tool calls and never their results. CRM and ERP do not ask for the note under an answer: their amounts have forms of their
+  own that nobody has tried here. What stays open needs paid runs: questions for the four proposing tools that have none,
+  and a score for the descriptions of tools.
 
 ### Retirement of Islestone
 
@@ -10010,15 +10319,14 @@ and by decision 831 the module calls no provider.
   the launch waits for it and for fixes to what it finds.
 - B. Now, and again before the launch.
 - C. After the launch.
-- *Decided, as recommended: A.* Open: which firm, and the budget. Nothing is ordered.
+- *Decided, as recommended: A.* The budget is decision 872. Decision 874 moved the test behind the launch.
 
 **855. The support address and the status page (9.2).**
 - A. One support address for the whole of inflect, and a status page hosted outside
   its server, so that it stays up when inflect is down.
 - B. One address, and a status page of our own.
 - C. An address of the module's own, and a status page hosted outside.
-- *Decided, as recommended: A.* Open: the address, and the provider. Nothing is
-  bought.
+- *Decided, as recommended: A.* The address is decision 867, the provider decision 870.
 
 **856. Where compliance deadlines go once a person has one calendar connection
 (825.A).** Asked on 27 December 2026. Until then a deadline went into the person's
@@ -10082,3 +10390,92 @@ December 2026, and closed.
 - B. No public links: the part stays closed and its button goes before the launch.
 - *Decided on 29 December 2026, as recommended: A.* It is opened on the server with the
   operator's switch (`PM_PUBLIC_LINKS`), which the owner is asked about again.
+
+**864. Whether the limits chosen while gate H7 was built stay as they are until the launch.** Two agent
+runs at once in a workspace that set no number; a rule hands at most 20 items an hour to agents and all rules
+of a workspace 60; agent runs take three of the worker's five places; a workspace's AI skill is paused once
+people decided 20 of its proposals within 30 days and refused more than half.
+- A. Keep them.
+- B. Twice the runs and the items: four runs at once, 40 items an hour for a rule.
+- C. The same limits, and no pause for a poor skill.
+- *Decided on 31 December 2026, as recommended: A.* The first is for every agent of inflect, not only this
+  module's (`AGENT_DEFAULT_CONCURRENT_RUNS`).
+
+**865. What is built next, once the parts that wait have merged.** The roadmap's phases that need nobody from
+outside are built.
+- A. Paying by card: a company pays for its seats in Islestone, CRM and ERP by itself. It stays switched off
+  until the terms of sale are approved.
+- B. Meetings (7.6).
+- C. Nothing new for now.
+- *Decided on 31 December 2026, as recommended: A.* Built as 8.7a to 8.7c.
+
+**866. When a company that buys during its 30 free days is charged first.**
+- A. Once the free days end. It gives its card now and keeps every day it was promised.
+- B. From the day it buys. The rest of the free days ends with the purchase.
+- *Decided on 31 December 2026, as recommended: A.* The plan and its seats begin with the purchase, only the
+  charge waits (8.7b).
+
+**867. The one address customers write to for support (855).**
+- A. `support@infleqt.io`, beside the product's new home, `app.infleqt.io`.
+- B. `support@inflect.bg`, beside today's address.
+- C. None yet. The pages go on saying nothing about support.
+- *Decided on 31 December 2026, as recommended: A.* The owner creates the mailbox; the pages, the guide and
+  the emails name it once the deployment does (9.2a).
+
+**868. Interface pieces that came from other projects, before anything is sold.**
+- A. Replace them with our own: charts, filters, the date picker and small pieces, and delete the icons
+  nobody uses.
+- B. Ask for legal advice first.
+- C. Leave them.
+- *Decided on 31 December 2026, as recommended: A,* in small parts, the icons first.
+- *Written anew so far:* the icons, the time series chart with its axes, areas and hover, the number stepper,
+  the slider, the animated container, the label, the table's and the date pickers' types, two hooks and the
+  retrying `fetch`, the filter picker with its pills and the combobox.
+
+**869. The price of a seat of CRM, of ERP, and of both together (853).** A month, before VAT.
+- A. CRM EUR 12, ERP EUR 15, both EUR 22.
+- B. CRM EUR 9, ERP EUR 12, both EUR 18.
+- C. CRM EUR 15, ERP EUR 19, both EUR 29.
+- D. Later: only Islestone is paid by card, and the others are sold in person.
+- *Decided on 31 December 2026, as recommended: A.* A CRM seat costs what one of Islestone does (859). The
+  prices are set in Stripe, not in the code (`docs/billing.md`, "Turning on payment by card").
+
+**870. Who hosts the status page (855).**
+- A. Better Stack, its free plan.
+- B. Hyperping, about USD 24 a month.
+- C. Atlassian Statuspage, USD 29 a month.
+- D. No page before the launch.
+- *Decided on 31 December 2026, as recommended: A.* Found after the choice: its price page heads the free
+  plan "for personal projects" while its terms say nothing of companies, and telling subscribers needs a paid
+  plan. The owner asks them first (`docs/deployment.md`, "The status page"); a "no" brings the question back.
+
+**871. How many customers the server must carry at once on the launch day (H8).**
+- A. 50 workspaces with 200 people at work at once.
+- B. 10 workspaces with 50 people.
+- C. 200 workspaces with 1,000 people.
+- *Decided on 31 December 2026, as recommended: A.* A load test of that size is built (9.2c); what it shows to
+  be slow is mended before the launch.
+
+**872. The budget of the outside penetration test (854).**
+- A. Set, with the repeat test after the mending in it.
+- B. A lower one, for a shorter test or one without the repeat.
+- C. Later: the launch waits for the test.
+- *Decided on 31 December 2026, as recommended: A.* The amount is with the owner, not in this public
+  repository. The request for offers is written; the owner sends it and chooses.
+
+**873. When the module's guides appear on the public help site.**
+- A. On the day of the launch.
+- B. At once.
+- C. A few days before the launch.
+- *Decided on 31 December 2026, as recommended: A.* Until then the 79 guides are checked by every build and
+  published by none (`heldSections` in `site/users/manifest.json`).
+
+**874. The penetration test and Scanent (854, 872).** Scanent is the owner's own product
+([RodnaPamet/scanent](https://github.com/RodnaPamet/scanent)): it lists the agents of an estate and what they
+may do, and its prober sends a fixed set of probes to an agent's door (MCP, A2A or an HTTP chat). Web
+applications, networks and hosts are not in it.
+- A. Scanent first, then the outside firm, both before the launch.
+- B. Scanent now, and the outside firm in the first weeks after the launch.
+- C. Only Scanent.
+- *Decided on 31 December 2026: B, against the recommendation (A).* The launch no longer waits for the outside
+  test. What stands before it instead: the scans of every night and week (`docs/dast.md`) and Scanent's run.

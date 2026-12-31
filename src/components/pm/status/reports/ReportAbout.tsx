@@ -10,8 +10,8 @@
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 
+import { TextLink } from '@/components/pm/links';
 import { InlineNotice } from '@/components/ui/inline-notice';
-import { TextLink } from '@/components/ui/text-link';
 import { reportClock, type ReportClock } from '@/lib/pm/status/report-clock';
 import { draftedText } from '@/lib/pm/status/report-document';
 import { statusReportPath, type StatusReportData, type StatusReportSent, type StatusReportWillSend } from '@/lib/pm/status/report-types';

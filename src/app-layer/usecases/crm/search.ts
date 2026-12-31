@@ -25,8 +25,8 @@ import { runInTenantContext } from '@/lib/db-context';
 import { emailForLookup, nameKey, phoneForLookup } from '@/lib/crm/normalize';
 import { assertCrm, visibleDealWhere, visibleLeadWhere, visiblePersonWhere, visibleRecordWhere } from './policy';
 import type { ModuleSearchAnswer, ModuleSearchHit } from '@/lib/search/module-search';
+import { escapeLike } from '@/lib/search/like';
 import { crmEmailHash, crmPhoneHash } from './records';
-import { escapeLike } from '@/lib/db/like-text';
 
 /** Hits per type by default, and at most. */
 export const CRM_SEARCH_PER_TYPE_DEFAULT = 10;

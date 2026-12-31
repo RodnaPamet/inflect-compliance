@@ -739,6 +739,63 @@ back and let the nightly job run once.
 SELECT "tenantId", "status" FROM pm."WorkspaceExport" WHERE "removedAt" IS NULL;
 ```
 
+### The support address (`SUPPORT_EMAIL`)
+
+One address for every product and workspace of the deployment (module map, decisions 855
+and 867: `support@infleqt.io`). Named, it is offered as "Contact support" in the account
+menu, under the sign-in form, on the "no access" and the error pages, and at the end of the
+emails the product itself sends about an account or an invitation. Each is a link that
+opens the person's own mail program; an error page puts the error's number into the
+subject. Unset, none of these is there. Emails a workspace sends, a digest or a
+questionnaire for example, never carry it.
+
+1. Create the mailbox, write to it from an address outside the company, and answer from it.
+   A page that names an address nobody reads is worse than one that names none.
+2. Register whoever hosts the mailbox in [sub-processors.md](sub-processors.md), under the
+   email provider.
+3. Set `SUPPORT_EMAIL` to the address alone and recreate `app` and `worker`. The app does
+   not start with anything that is not one address.
+4. Sign out and look under the sign-in form, sign in and look in the account menu, and
+   invite yourself to see the line in the email.
+
+### The status page (`STATUS_PAGE_URL`)
+
+A page outside this server that says whether the product is up (module map, decisions 855
+and 870: Better Stack, its free plan). Named, "Service status" stands in the account menu
+and beside the support address under the sign-in form, on the "no access" and the error
+pages, and opens in a new tab. Unset, it is nowhere. The app sends that page nothing and
+asks it nothing: Better Stack looks at our address from outside, as a visitor would.
+
+What its free plan held on 31 December 2026: ten monitors, a look every three minutes, one
+page, and a name of our own for it. Two limits to know:
+
+- Its price page heads the plan "for personal projects", and its terms say nothing of
+  companies. **Ask them in writing whether a company may stay on it, before step 1.** If
+  not, the choice goes back to the owner.
+- Telling subscribers of an update needs a paid plan. On the free one, people look.
+
+1. Make the account with the support address and not with a person's own.
+2. Monitors → Create monitor: the app's address with `/api/readyz`, by email to the
+   support address. Under Configure → Advanced settings set the confirmation period to
+   five minutes or the nearest longer one: a release takes the app away for one to three
+   ([external-uptime.yml](../infra/alerts/external-uptime.yml)), and that is no outage.
+3. Status pages → Create status page: the name customers know, and our own subdomain,
+   `status.infleqt.io`. At the DNS provider add a CNAME record, `status`, to
+   `statuspage.betteruptime.com`, not proxied.
+4. On its Structure tab add the monitor. Give it the public name "The app": the address
+   that is watched need not be shown.
+5. Open the page signed out, on its own name and over https.
+6. Register Better Stack in [sub-processors.md](sub-processors.md): it sees the internet
+   address of everybody who opens the page.
+7. Set `STATUS_PAGE_URL` to the page's address and recreate `app`. It must be https and
+   hold no account, `?` or `#`; the app does not start with one that does.
+8. Sign out and press "Service status" under the sign-in form.
+
+During an incident the page is written by hand as well: its Status updates tab, with the
+texts of [incident-response.md](incident-response.md). The monitor sees only that the app
+does not answer, never that one part of it is wrong. The alerts to us stay where they are,
+in Google Cloud; this one is for customers.
+
 ### Send feedback (`PM_FEEDBACK_FORM_URL`)
 
 Named, "Send feedback" stands on the module's home for every workspace that has the
@@ -1934,10 +1991,6 @@ a choice rather than a command, and a new check is a pull request. The
 repository is public, and so are the runs' logs: every check prints names,
 states, versions and counts, never a log line, a database row or a credential.
 `tests/guards/vm-check-workflow.test.ts` holds these properties.
-
-`VM check` runs go one at a time, in the order they were dispatched, and up to
-100 wait in line (`queue: max`). A run that waits for approval holds the line, so
-GitHub offers the next run's approval only once it ends.
 
 `file-store` is the one check that starts a container and the one that writes
 anywhere. The container is a one-off of the `worker` service on the image already

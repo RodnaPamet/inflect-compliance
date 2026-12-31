@@ -2,8 +2,8 @@
 import { runInTenantReadContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import type { HrPersonOption } from '@/lib/erp/hr/wire';
+import { escapeLike } from '@/lib/search/like';
 import { assertErpHr, openEmploymentWhere } from './policy';
-import { escapeLike } from '@/lib/db/like-text';
 
 const PEOPLE_TAKE = 20;
 

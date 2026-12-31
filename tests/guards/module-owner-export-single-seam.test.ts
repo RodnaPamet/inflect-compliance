@@ -18,7 +18,9 @@
  *     as the context of `runInTenantReadContext`; the file never opens a
  *     writable tenant transaction;
  *   - the bytes of a file (Islestone module 8.1b) leave through the same person,
- *     standing and transaction, and one route asks for them.
+ *     standing and transaction, and one route asks for them;
+ *   - a page and a file ask for the restricted access their kind needs before anything
+ *     is read (#6956), so an exporter is never asked for a kind the owner does not reach.
  *
  * The behaviour is in `tests/integration/module-owner-export.test.ts`.
  */
@@ -56,7 +58,7 @@ describe('the module owner export', () => {
 
     it('is the only reader of a module exporter, through the registry', () => {
         const offenders = sources
-            .filter((s) => s.rel !== REGISTRY && /\bCRM_EXPORTER\b/.test(s.code) && !s.rel.startsWith('src/lib/modules/crm/'))
+            .filter((s) => s.rel !== REGISTRY && /\b(CRM|ERP)_EXPORTER\b/.test(s.code) && !/^src\/lib\/modules\/(crm|erp)\//.test(s.rel))
             .map((s) => s.rel);
         expect(offenders).toEqual([]);
     });
@@ -82,11 +84,18 @@ describe('the module owner export', () => {
 
     it('hands a file out on the terms of a page, to one route', () => {
         const body = functionBodyOf(exportCode, 'exportModuleFile');
-        const at = ['await assertExportingPerson(ctx, moduleId)', 'await assertExportOpen(', 'await inExport(ctx, moduleId', 'files.find(db', 'MODULE_FILE_EXPORTED', 'return file.read()'].map((s) => body.indexOf(s));
+        const at = ['await assertExportingPerson(ctx, moduleId)', 'await assertExportOpen(', 'await assertKindReached(ctx, moduleId, exporter, files.kind)', 'await inExport(ctx, moduleId', 'files.find(db', 'MODULE_FILE_EXPORTED', 'return file.read()'].map((s) => body.indexOf(s));
         expect(at.every((i) => i > -1)).toBe(true);
         expect(at).toEqual([...at].sort((a, b) => a - b));
         const callers = sources.filter((s) => s.rel !== EXPORT && /\bexportModuleFile\s*\(/.test(s.code)).map((s) => s.rel);
         expect(callers).toEqual(['src/app/api/t/[tenantSlug]/admin/module-exports/[moduleId]/route.ts']);
+    });
+
+    it('asks what a kind needs before a page of it is read', () => {
+        const body = functionBodyOf(exportCode, 'exportModuleRecordsPage');
+        const at = ['await assertExportOpen(', 'await assertKindReached(ctx, moduleId, exporter, kind)', 'await inExport(ctx, moduleId'].map((s) => body.indexOf(s));
+        expect(at.every((i) => i > -1)).toBe(true);
+        expect(at).toEqual([...at].sort((a, b) => a - b));
     });
 
     it('builds the widened context in one unexported function, used only to read', () => {

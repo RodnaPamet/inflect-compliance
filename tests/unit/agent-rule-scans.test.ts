@@ -66,7 +66,7 @@ function makeStore() {
                 const cond = v as { in?: unknown[]; not?: unknown; endsWith?: string };
                 if ('in' in cond) return (cond.in ?? []).includes(row[k]);
                 if ('not' in cond) return row[k] !== cond.not;
-                if ('endsWith' in cond) return typeof row[k] === 'string' && (row[k] as string).endsWith((cond.endsWith as string).replace(/\\(.)/g, '$1'));
+                if ('endsWith' in cond) return typeof row[k] === 'string' && (row[k] as string).endsWith(cond.endsWith as string);
             }
             return row[k] === v;
         });
