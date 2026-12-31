@@ -15,6 +15,7 @@ import { prismaTestClient } from '../helpers/db';
 import { payrollBrakes } from '../helpers/erp-declaration-brakes';
 import { amountsIn, reasonOf, type PaidPerson } from '../helpers/erp-payroll-fixtures';
 import { openPayoutShop, type PayoutShop } from '../helpers/erp-payroll-payments';
+import { withSeatsFor } from '../helpers/module-seats';
 import { approveDeclaration, discardDeclaration, prepareDeclaration, submitDeclaration, type DeclarationReceipt } from '@/app-layer/usecases/erp/hr/declarations/declarations';
 import { readFilingChoices } from '@/app-layer/usecases/erp/hr/declarations/choices';
 import { handOffAttempts, prepareDeclarationAttempts } from '@/app-layer/usecases/erp/hr/declarations/attempts';
@@ -90,6 +91,8 @@ it('one rejection repeats no accepted filing and no payment', async () => {
     expect(await reasonOf(approveDeclaration(w.approver, d.id, { ...asked, acceptedWarnings: [] }))).toBe('ERP_DECLARATION_WARNINGS_NOT_ACCEPTED');
     expect(await reasonOf(ready(d.id))).toBe('ERP_DECLARATION_NOT_APPROVED');
     await approveDeclaration(w.approver, d.id, asked);
+    // Nobody answers for a filing without a seat, where ERP is bought by the seat (#6939).
+    expect(await withSeatsFor(prisma, w.tenantId, 'ERP', [w.approver.userId as string], () => reasonOf(ready(d.id)))).toBe('ERP_PERSON_WITHOUT_SEAT');
     expect((await approveDeclaration(w.approver, d.id, asked)).replayed).toBe(true);
 
     // What the month owes is asked for once, and somebody else approves it.
@@ -168,7 +171,8 @@ it('withheld tax is its own declaration, by the month it was withheld in', async
     payrollBrakes.dispatch = true;
     const command = cmd();
     const off = () => handOffAttempts(w.clerk, { attempts: [{ attemptId: a.id, expectedVersion: a.version }], commandId: command });
-    const clicks = await Promise.all([off(), off()]);
+    // Whoever answers for it already hands it off also when their seat went (#6939).
+    const clicks = await withSeatsFor(prisma, w.tenantId, 'ERP', [w.approver.userId as string], () => Promise.all([off(), off()]));
     expect(clicks.map((c) => c.replayed).sort()).toEqual([false, true]);
     expect(await prisma.erpDeclarationAttemptEvent.count({ where: { attemptId: a.id, eventKind: 'HANDED_OFF' } })).toBe(1);
 
