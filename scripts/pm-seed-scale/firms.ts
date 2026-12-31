@@ -8,6 +8,7 @@ import { runWithAuditContext } from '@/lib/audit-context';
 import { firmNameHash } from '@/lib/pm/firms/name-hash';
 import { prisma } from '@/lib/prisma';
 
+import { isAbout } from './draws';
 import { stream, type Rng } from './random';
 
 const FIRMS = 40;
@@ -43,6 +44,7 @@ export async function verifyFirms(tenantId: string, slug: string, openItems: num
     const firms = await prisma.firm.count({ where: { tenantId } });
     if (firms !== FIRMS) problems.push(`${slug} has ${firms} firms, the seed ${FIRMS}`);
     const waiting = await prisma.workItem.count({ where: { tenantId, waitingOnFirmId: { not: null } } });
-    if (waiting < openItems * WAITING_ON_FIRM * 0.5 || waiting > openItems * WAITING_ON_FIRM * 1.5) problems.push(`${slug} has ${waiting} items waiting on a firm, about ${Math.round(openItems * WAITING_ON_FIRM)} expected`);
+    const expected = openItems * WAITING_ON_FIRM;
+    if (!isAbout(waiting, expected, 0.5)) problems.push(`${slug} has ${waiting} items waiting on a firm, about ${Math.round(expected)} expected`);
     return problems;
 }
