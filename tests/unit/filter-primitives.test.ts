@@ -8,10 +8,9 @@
  *   2. FilterRangePanel    — min/max range editor (logic via filter-range-utils)
  *   3. FilterList          — active filter pill list with remove-one / clear-all
  *
- * jest runs under `testEnvironment: 'node'` with tsconfig `jsx: "preserve"`, so
- * we cannot `require(...)` a `.tsx` file at runtime (the existing filter
- * foundation guard explains why). This suite therefore splits verification in
- * two:
+ * This suite runs in the node project, where a `.tsx` file cannot be rendered.
+ * What the primitives DO is asserted in `tests/rendered/filter-{list,range-panel}
+ * .test.tsx`. Here verification is split in two:
  *
  *   - **Logic tests** require the extracted `.ts` helpers (`filter-range-utils`,
  *     `types`) and exercise the pure behavior that drives the range inputs and
@@ -20,9 +19,6 @@
  *   - **Contract tests** read each primitive's source and assert structural
  *     invariants (required props, a11y markers, keyboard hook wiring,
  *     token-backed classes) so a refactor can't silently drop a feature.
- *
- * The goal: catch regressions in the *observable contract* of each primitive
- * without a second jest environment.
  */
 
 import * as fs from 'fs';
@@ -210,10 +206,10 @@ describe('FilterList — active filter normalisation', () => {
 describe('FilterScroll — primitive contract', () => {
     const src = read('filter-scroll.tsx');
 
-    it('is a `forwardRef` component rendered as a client primitive', () => {
+    // The ref, and the fade that follows the scrolling, are asserted rendered
+    // in `tests/rendered/filter-range-panel.test.tsx`.
+    it('is rendered as a client primitive', () => {
         expect(src).toMatch(/^"use client"/);
-        expect(src).toMatch(/forwardRef</);
-        expect(src).toMatch(/FilterScroll\.displayName\s*=\s*"FilterScroll"/);
     });
 
     it('accepts children via PropsWithChildren (generic composition API)', () => {
@@ -228,12 +224,13 @@ describe('FilterScroll — primitive contract', () => {
 
     it('renders a bottom-fade gradient indicating more content below', () => {
         expect(src).toMatch(/pointer-events-none/);
-        expect(src).toMatch(/bg-gradient-to-t from-white/);
+        // A token, because the menu it fades into is dark in the dark theme.
+        expect(src).toMatch(/bg-gradient-to-t from-bg-default/);
+        expect(src).not.toMatch(/from-white/);
     });
 
-    it('updates the fade opacity from useScrollProgress (not a fixed value)', () => {
+    it('takes the fade from useScrollProgress (not a fixed value)', () => {
         expect(src).toMatch(/useScrollProgress/);
-        expect(src).toMatch(/opacity:\s*1\s*-\s*Math\.pow\(scrollProgress,\s*2\)/);
     });
 });
 
@@ -274,17 +271,18 @@ describe('FilterRangePanel — primitive contract', () => {
     });
 });
 
+// What a pill says, and which handler takes it away, is asserted rendered in
+// `tests/rendered/filter-list.test.tsx`.
 describe('FilterList — primitive contract', () => {
     const src = read('filter-list.tsx');
 
-    it('accepts the four remove/select handlers documented as its public API', () => {
+    it('accepts the remove/select handlers documented as its public API', () => {
         // Source-level prop-shape contract — must exist exactly so consumers
         // can wire in their own state without guessing names.
         expect(src).toMatch(/onRemove:\s*\(key:\s*string/);
         expect(src).toMatch(/onRemoveFilter\?:\s*\(key:\s*string\)\s*=>\s*void/);
         expect(src).toMatch(/onRemoveAll:\s*\(\)\s*=>\s*void/);
         expect(src).toMatch(/onSelect\?:\s*\(/);
-        expect(src).toMatch(/onToggleOperator\?:\s*\(key:\s*string\)\s*=>\s*void/);
     });
 
     it('binds Escape to clear-all via the shared keyboard-shortcut hook', () => {
@@ -305,10 +303,6 @@ describe('FilterList — primitive contract', () => {
     it('wraps the pill row in AnimatedSizeContainer so add/remove animates height', () => {
         expect(src).toMatch(/AnimatedSizeContainer/);
         expect(src).toMatch(/AnimatePresence/);
-    });
-
-    it('routes every pill remove through either onRemoveFilter (whole filter) or onRemove (single value)', () => {
-        expect(src).toMatch(/onRemoveFilter\s*\?\s*onRemoveFilter\(filterKey\)\s*:\s*onRemove\(filterKey,\s*token\)/);
     });
 
     it('falls back to the shared normalizeActiveFilter for back-compat shapes', () => {

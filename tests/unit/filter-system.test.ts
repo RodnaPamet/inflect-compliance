@@ -519,6 +519,7 @@ describe('Filter module architecture', () => {
    * These are implementation details and should NOT be added to the public API.
    */
   const INTERNAL_MODULES = new Set([
+    'filter-option-menu',
     'filter-range-panel',
     'filter-range-utils',
     'filter-scroll',
