@@ -35,5 +35,5 @@ describe('who a task about the books is given to', () => {
 });
 
 it('an export kind ERP does not declare reads nothing', async () => {
-    await expect(readErpExportPage({} as PrismaTx, { tenantId: 't1', userId: 'u1' } as Parameters<typeof readErpExportPage>[1], 'payslips', null, 10)).rejects.toThrow('Unknown ERP export kind');
+    await expect(readErpExportPage({} as PrismaTx, { tenantId: 't1', userId: 'u1' } as Parameters<typeof readErpExportPage>[1], 'everything', null, 10)).rejects.toThrow('Unknown ERP export kind');
 });

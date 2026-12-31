@@ -61,7 +61,7 @@ owner releases once six checks pass. CRM's hold is its own.
 | What | Where |
 | --- | --- |
 | Two published events, `erp.effect.unconfirmed` and `erp.authority.changed` | `src/lib/modules/erp/events.ts`, `docs/inflect-business/module-events.asyncapi.json` |
-| The owner's export, `inflect-erp-export/1` | `src/lib/modules/erp/exports.ts` |
+| The owner's export, `inflect-erp-export/2` since #6956 | `src/lib/modules/erp/exports.ts` |
 | Records, certificates and restore manifests carried by value with a version and a hash | `src/lib/erp/cutover/{migration,parallel}.ts`, `src/lib/erp/restore-hold.ts` |
 | Each table and outside call the module uses, listed with its reason | `docs/inflect-business/module-shared-tables.json` |
 | One reader of what has no answer yet, whatever sent it | `usecases/erp/cutover/unsettled-effects.ts` |
