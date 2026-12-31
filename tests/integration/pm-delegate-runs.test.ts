@@ -320,11 +320,17 @@ describeFn('an agent session whose agent runs here', () => {
         expect(await rung()).toEqual([]);
 
         platform.asked = [];
-        platform.answers = [{ started: false, refusal: 'BUSY' }];
+        platform.answers = [{ started: false, refusal: 'BUSY', noPlace: true }];
         // A day later as at once: silence ends no session of an agent that runs here.
         expect(await sweep(new Date(Date.now() + 2 * DAY))).toEqual({ checked: 2, ended: 0 });
         expect(platform.asked).toHaveLength(1);
         expect(await lastOf(first.item.id)).toMatchObject({ status: 'PENDING', startRefusal: 'BUSY' });
+
+        // Where the month's budget is held for the ones at work, a smaller run may still find room: each is asked for.
+        platform.asked = [];
+        platform.answers = [{ started: false, refusal: 'BUSY' }, { started: false, refusal: 'BUSY' }];
+        expect(await sweep()).toEqual({ checked: 2, ended: 0 });
+        expect(platform.asked).toHaveLength(2);
 
         platform.asked = [];
         platform.answers = [{ started: true, runId: 'r1' }, { started: false, refusal: 'BUDGET' }];

@@ -400,8 +400,16 @@ describe('a refusal, in a module’s words, leaves the record free', () => {
             },
             () => settings({ agentMaxConcurrentRuns: MANY }),
         ],
+        [
+            'BUSY', 'a month’s budget that the open runs may still use', {},
+            async () => {
+                await prisma.workflowRun.create({ data: { tenantId: A, workflowKey: 'at-work', status: 'RUNNING' } });
+                await settings({ agentMonthlyTokenBudget: 250_000 });
+            },
+            () => settings({ agentMonthlyTokenBudget: null }),
+        ],
         ['OTHER', 'a workspace that allows no runs at all', {}, () => settings({ agentMaxConcurrentRuns: 0 }), () => settings({ agentMaxConcurrentRuns: MANY })],
-    ])('%s: %s', async (refusal, _what, over, before, after) => {
+    ])('%s: %s', async (refusal, what, over, before, after) => {
         const req = request({
             ...over,
             ...(over.asUserId ? { asUserId: users[over.asUserId]! } : {}),
@@ -410,7 +418,9 @@ describe('a refusal, in a module’s words, leaves the record free', () => {
         await before?.();
         const runs = await runsOf(A);
         try {
-            expect(await startModuleAgentRun(olive(), req)).toEqual({ started: false, refusal });
+            // Only where every place is taken could no other run start either.
+            const noPlace = what === 'as many runs as the workspace allows' ? { noPlace: true } : {};
+            expect(await startModuleAgentRun(olive(), req)).toEqual({ started: false, refusal, ...noPlace });
         } finally {
             await after?.();
         }
@@ -428,7 +438,7 @@ describe('a refusal, in a module’s words, leaves the record free', () => {
         try {
             const all = await Promise.all(Array.from({ length: 5 }, () => startModuleAgentRun(olive(), request())));
             expect(all.filter((r) => r.started)).toHaveLength(2);
-            expect(all.filter((r) => !r.started)).toEqual(Array(3).fill({ started: false, refusal: 'BUSY' }));
+            expect(all.filter((r) => !r.started)).toEqual(Array(3).fill({ started: false, refusal: 'BUSY', noPlace: true }));
             expect(await prisma.workflowRun.groupBy({ by: ['status', 'driver'], where: { tenantId: A }, _count: true })).toEqual([{ status: 'RUNNING', driver: 'TOOL_RUNNER', _count: 2 }]);
         } finally {
             await settings({ agentMaxConcurrentRuns: MANY });

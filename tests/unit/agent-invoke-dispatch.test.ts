@@ -345,22 +345,28 @@ describe('an automation rule invoking an agent', () => {
             it('five hundred ask seldom enough to leave the queue to everybody else', async () => {
                 const tenantId = house();
                 const n = 500;
-                const due = (await line(tenantId, n)).map((ms, i) => ({ since: at + i * 1000, id: `${tenantId}-${i}`, asksAt: at + i * 1000 + ms! }));
+                const first = await line(tenantId, n);
+                const due = first.map((ms, i) => ({ since: at + i * 1000, id: `${tenantId}-${i}`, asksAt: at + i * 1000 + ms! }));
                 // From then on, for two hours in which no place comes free: how many jobs of these the queue takes in any one minute.
                 const from = at + n * 1000;
                 const perMinute = new Map<number, number>();
+                let longest = Math.max(...first.map((ms) => ms!));
                 for (;;) {
                     due.sort((a, b) => a.asksAt - b.asksAt);
                     const next = due[0]!;
                     if (next.asksAt > from + 120 * MINUTE) break;
                     const minute = Math.floor((next.asksAt - from) / MINUTE);
                     if (minute >= 0) perMinute.set(minute, (perMinute.get(minute) ?? 0) + 1);
-                    next.asksAt += (await ask({ tenantId, parentExecutionId: next.id, waitingSince: next.since }, next.asksAt))!;
+                    const waits = (await ask({ tenantId, parentExecutionId: next.id, waitingSince: next.since }, next.asksAt))!;
+                    longest = Math.max(longest, waits);
+                    next.asksAt += waits;
                 }
+                // Those before one may be gone within the hour: nobody sleeps longer beside free places.
+                expect(longest).toBe(HOUR);
                 const all = [...perMinute.values()];
                 // The queue takes fifty jobs a minute, of every kind and workspace.
-                expect(Math.max(...all)).toBeLessThanOrEqual(12);
-                expect(all.reduce((a, b) => a + b, 0) / 120).toBeLessThan(8);
+                expect(Math.max(...all)).toBeLessThanOrEqual(25);
+                expect(all.reduce((a, b) => a + b, 0) / 120).toBeLessThan(16);
             });
 
             it('moves up as those before it start, and the last ask is at the end of its six hours', async () => {

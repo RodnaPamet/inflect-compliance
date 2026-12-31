@@ -53,7 +53,7 @@ import { WorkItemTypeRepository } from '@/app-layer/repositories/pm/WorkItemType
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
-import type { ProposalCarriedOut } from '@/lib/modules/agent-proposal-types';
+import type { ProposalCarriedOut, ProposalOvertaken } from '@/lib/modules/agent-proposal-types';
 import { DESCRIPTION_BEFORE_MAX } from '@/lib/modules/pm/agent-proposals';
 import type {
     AssignmentProposal,
@@ -568,22 +568,53 @@ export async function changesShown(db: PrismaTx, ctx: RequestContext, changes: r
     });
 }
 
-/**
- * What is left of a change: the fields the item does not already show, at the
- * version read. Refused as stale where the item holds neither what the change
- * was made against nor what it proposes.
- */
-async function remainingChange(db: PrismaTx, ctx: RequestContext, p: WorkItemChangeProposal) {
+/** A change beside its item as it is now: what is left to change, and which fields hold neither what it was made against nor what it proposes. */
+async function changeBesideItem(db: PrismaTx, ctx: RequestContext, p: WorkItemChangeProposal) {
     const item = await changeableValues(db, ctx, p.workItem.id, askedIn(p));
     const left = CHANGE_FIELDS.filter((f) => p[f] !== undefined && !same(item.now[f], p[f].to));
     const customFields = (p.customFields ?? []).filter(({ field, to }) => !same(item.customFields[field.id], to));
-    const moved = [
-        ...left.filter((f) => !same(item.now[f], p[f]!.from)),
-        ...customFields.filter(({ field, from }) => !same(item.customFields[field.id], from)).map(({ field }) => `cf:${field.id}`),
-    ];
-    if (moved.length > 0) throw stale(keyOf(item.gate), moved);
     const change: Change = { ...Object.fromEntries(left.map((f) => [f, p[f]])), ...(customFields.length > 0 ? { customFields } : {}) };
+    const moved = {
+        fields: left.filter((f) => !same(item.now[f], p[f]!.from)),
+        customFieldIds: customFields.filter(({ field, from }) => !same(item.customFields[field.id], from)).map(({ field }) => field.id),
+    };
+    return { item, change, moved };
+}
+
+/** What is left of a change, at the version read. Refused as stale where a field moved to something else. */
+async function remainingChange(db: PrismaTx, ctx: RequestContext, p: WorkItemChangeProposal) {
+    const { item, change, moved } = await changeBesideItem(db, ctx, p);
+    const names = [...moved.fields, ...moved.customFieldIds.map((id) => `cf:${id}`)];
+    if (names.length > 0) throw stale(keyOf(item.gate), names);
     return { item, version: item.row.version, change };
+}
+
+/** How the trail names a change of each field: by the column that a work item's entry lists, or by an action of its own. */
+const IN_TRAIL: Readonly<Record<ChangeField, string>> = {
+    status: 'WORK_ITEM_STATE_CHANGED',
+    title: 'title',
+    description: 'description',
+    type: 'typeId',
+    priority: 'priority',
+    waitingOn: 'WORK_ITEM_WAITING_ON_CHANGED',
+    labels: 'labels',
+    startDate: 'startDate',
+    dueDate: 'dueDate',
+    estimate: 'WORK_ITEM_ESTIMATE_CHANGED',
+    cycle: 'WORK_ITEM_CYCLE_CHANGED',
+    milestone: 'WORK_ITEM_MILESTONE_CHANGED',
+    goal: 'goalId',
+};
+
+/** Whether the item overtook this change (`ModuleProposalAction.overtaken`). */
+export async function workItemChangeOvertaken(ctx: RequestContext, p: WorkItemChangeProposal): Promise<ProposalOvertaken> {
+    await assertCanReadWorkItems(ctx, p.workItem.id);
+    return runInPmContext(ctx, async (db) => {
+        const { change, moved } = await changeBesideItem(db, ctx, p);
+        if (Object.keys(change).length === 0) return 'CARRIED_OUT';
+        const named = [...moved.fields.map((f) => IN_TRAIL[f]), ...moved.customFieldIds.map((id) => `customField:${id}`)];
+        return named.length === 0 ? null : { moved: p.workItem.id, named };
+    });
 }
 
 /** What is left of a change, once every write of it would take it. */
@@ -706,6 +737,16 @@ export async function assertAssignmentStillStands(ctx: RequestContext, p: Assign
     await runInPmContext(ctx, async (db) => {
         const { item, to, version } = await remainingAssignment(db, ctx, p);
         if (version !== null) await assertAssignable(db, ctx, item, to);
+    });
+}
+
+/** Whether the item overtook this assignment (`ModuleProposalAction.overtaken`). */
+export async function assignmentOvertaken(ctx: RequestContext, p: AssignmentProposal): Promise<ProposalOvertaken> {
+    await assertCanReadWorkItems(ctx, p.workItem.id);
+    return runInPmContext(ctx, async (db) => {
+        const { assigneeId, id } = await loadWritableItem(db, ctx, await visibleProjects(ctx, db), p.workItem.id);
+        if (assigneeId === (p.assignee.to?.id ?? null)) return 'CARRIED_OUT';
+        return assigneeId === (p.assignee.from?.id ?? null) ? null : { moved: id, named: ['assigneeId'] };
     });
 }
 

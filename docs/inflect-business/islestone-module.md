@@ -9578,8 +9578,8 @@ As built (H7, B: limits on what agents may use), 2026-12-29:
 - **A rule's run waits for its turn.** `INVOKE_AGENT`, inflect's own action, starts a run with nobody there to ask again, and
   its three tries were spent within fifteen seconds. Where the workspace is full it now goes back in the queue, asks less and
   less often, and is refused as `agent_runs_full` after six hours. Every ask takes one of the fifty jobs a minute that all
-  workspaces share, so a run also asks the less often the more of its own workspace's wait in front of it: five hundred
-  after an import ask about seven times a minute together.
+  workspaces share, so a run also asks the less often the more of its own workspace's wait in front of it, once an hour at
+  least: five hundred after an import ask about eleven times a minute together.
 - **Agent runs hold at most 3 of a worker's 5 places** (`agent-run-places.ts`). A further one is put back in the queue without
   spending an attempt; the oldest goes first, however many newer ones ask. While it waits it says that it is alive, so the
   reaper leaves it, and its hour does not run.
@@ -9618,9 +9618,10 @@ As built (H7, Q: a poor skill is counted and braked), 2026-12-29:
 - **A skill is one thing a module's AI proposes and a person decides:** a proposing action or a question. Admin, AI features
   shows for each, over 30 days, how many were proposed, approved, used with edits (only a question's draft can be), refused and
   still wait. What ran out of time is no refusal, nor is what nobody could have approved any more when it was refused: the
-  action's own `check` says so at that moment, and the proposal keeps it (`overtaken`), true or false. It is one again where
-  the refuser changed that work item themselves since (`changes`, PM's change and assignment): they did something else than
-  was proposed. An ERP match made by hand is a record of its own, so a proposed match refused after one counts as overtaken.
+  action's own `check` says so at that moment, and the proposal keeps it (`overtaken`), true or false. PM's change and
+  assignment answer more closely: what the work item reads already is no refusal, whoever wrote it, and it is one where the
+  refuser themselves set just that field to something else since (by the audit trail; an agent in their name is not they).
+  For the other actions nobody asks who overtook them, so a proposed ERP match refused after one made by hand is no refusal.
   What an earlier release refused has no mark and is left out. An answer that nobody was shown counted as refused and no
   longer does: the page says whether its dialog had shown a suggestion, and once the request is decided nobody's leaving is
   a word on it.

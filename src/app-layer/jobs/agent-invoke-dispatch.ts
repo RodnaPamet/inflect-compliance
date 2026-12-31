@@ -113,6 +113,12 @@ const waiting = new Map<string, Map<string, { since: number; expectedBy: number 
 /** What makes a waiting run the one that asked before: its rule's execution, what it starts, and since when it waits. */
 const waiterOf = ({ parentExecutionId, agentId, workflowKey }: AgentInvokeDispatchPayload, since: number) => `${parentExecutionId}:${agentId}:${workflowKey}:${since}`;
 
+/**
+ * The more stand before one, the less often it asks, yet once an hour at least: those before it may be gone by then.
+ * Those far behind ask at different minutes of a half hour, so that many that came together do not ask together.
+ */
+const askedAfterMinutes = (before: number): number => (before < 60 ? 1 + before : 31 + (before % 30));
+
 /** How long before it asks again, and the last time at the end of its six hours. */
 function waitInTurn(payload: AgentInvokeDispatchPayload, since: number, now: number): number {
     const row = waiting.get(payload.tenantId) ?? new Map<string, { since: number; expectedBy: number }>();
@@ -122,7 +128,7 @@ function waitInTurn(payload: AgentInvokeDispatchPayload, since: number, now: num
     const before = [...row].filter(([id, one]) => id !== me && one.since < since).length;
     const waited = now - since;
     const often = Math.min(Math.max(waited, FIRST_WAIT_MS), ASK_AT_LEAST_EVERY_MS);
-    const waitMs = Math.min(Math.max(often, FIRST_WAIT_MS * (1 + before)), LONGEST_WAIT_MS - waited);
+    const waitMs = Math.min(Math.max(often, 60_000 * askedAfterMinutes(before)), LONGEST_WAIT_MS - waited);
     row.set(me, { since, expectedBy: now + waitMs + LATE_MS });
     return waitMs;
 }

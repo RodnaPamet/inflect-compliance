@@ -75,7 +75,10 @@ export interface ModuleRunUse {
     held: number;
 }
 
-export type ModuleRunStart = { started: true; runId: string } | { started: false; refusal: ModuleRunRefusal };
+export type ModuleRunStart =
+    | { started: true; runId: string }
+    /** `noPlace` stands only beside BUSY, where no other run of the workspace could start now either. */
+    | { started: false; refusal: ModuleRunRefusal; noPlace?: true };
 
 /** Where a request's run stands. */
 export type ModuleRunState =

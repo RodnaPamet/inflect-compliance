@@ -56,7 +56,7 @@ import { createMilestone, setWorkItemMilestone } from '@/app-layer/usecases/pm/m
 import { createProject, setProjectArchived } from '@/app-layer/usecases/pm/project';
 import { makeProjectPrivate } from '@/app-layer/usecases/pm/project-access';
 import { createTeam, updateTeam } from '@/app-layer/usecases/pm/team';
-import { assignWorkItem, createWorkItem, deleteWorkItem, getWorkItem, setWorkItemWaitingOn, updateWorkItem, type WaitingOnInput } from '@/app-layer/usecases/pm/work-item';
+import { assignWorkItem, createWorkItem, deleteWorkItem, getWorkItem, setWorkItemState, setWorkItemWaitingOn, updateWorkItem, type WaitingOnInput } from '@/app-layer/usecases/pm/work-item';
 import { addComment, addWatcher, listComments } from '@/app-layer/usecases/pm/work-item-collab';
 import { setWorkItemEstimate } from '@/app-layer/usecases/pm/work-item-estimate';
 import { setWorkItemGoal } from '@/app-layer/usecases/pm/work-item-goal';
@@ -365,20 +365,47 @@ describeFn('what an agent proposes in the PM module', () => {
         expect(await prisma.agentProposal.findUniqueOrThrow({ where: { id: last }, select: { status: true, overtaken: true } })).toEqual({ status: 'REJECTED', overtaken: false });
     });
 
-    it('a refusal by whoever changed the item themselves since is a word on the proposal; one of an item that they deleted is none (H7)', async () => {
-        const [renamed, given, gone] = [await newItem('Order the shelves'), await newItem('Order the rugs'), await newItem('Order the vases')];
-        const rename = async (workItem: string) => (await propose(token, 'pm_propose_work_item_change', { workItem, title: 'Order nothing' }))[0]!;
-        const [assignment] = await propose(token, 'pm_propose_assignment', { workItem: given.key, assigneeId: users.nora });
-        const asked = [await rename(renamed.key), assignment!, await rename(gone.key)];
-        const [again] = await propose(token, 'pm_propose_assignment', { workItem: given.key, assigneeId: users.nora });
-        await updateWorkItem(adam(), renamed.id, { title: 'Order the cupboards' }, await versionOf(renamed.id));
-        await assignWorkItem(adam(), given.id, { assigneeId: users.olive! }, await versionOf(given.id));
-        await deleteWorkItem(adam(), gone.id);
-        expect((await bulkRejectAgentProposals(adam(), asked)).rejected).toHaveLength(3);
-        // For somebody else it had only gone out of date.
-        await rejectAgentProposal(olive(), again!);
-        const rows = await prisma.agentProposal.findMany({ where: { id: { in: [...asked, again!] } }, select: { id: true, overtaken: true } });
-        expect([...asked, again!].map((id) => rows.find((r) => r.id === id)!.overtaken)).toEqual([false, false, true, true]);
+    describe('whose hand overtook it says whether a refusal is a word on the proposal (H7)', () => {
+        const change = async (workItem: string, to: object) => (await propose(token, 'pm_propose_work_item_change', { workItem, ...to }))[0]!;
+        const give = async (workItem: string, to: string) => (await propose(token, 'pm_propose_assignment', { workItem, assigneeId: to }))[0]!;
+        const rename = async (ctx: RequestContext, id: string, title: string) => updateWorkItem(ctx, id, { title }, await versionOf(id));
+        const overtakenFor = async (ctx: RequestContext, ids: string[]) => {
+            expect((await bulkRejectAgentProposals(ctx, ids)).rejected).toHaveLength(ids.length);
+            const rows = await prisma.agentProposal.findMany({ where: { id: { in: ids } }, select: { id: true, overtaken: true } });
+            return ids.map((id) => rows.find((r) => r.id === id)!.overtaken);
+        };
+
+        it('one where the refuser set just that to something else, and none where somebody else did', async () => {
+            const [named, given, moved] = [await newItem('Order the shelves'), await newItem('Order the rugs'), await newItem('Order the bins')];
+            const stateIn = (category: 'STARTED' | 'DONE') => prisma.workflowState.findFirstOrThrow({ where: { tenantId: A, teamId, category } });
+            const [started, done] = [await stateIn('STARTED'), await stateIn('DONE')];
+            const ask = async () => [await change(named.key, { title: 'Order nothing' }), await give(given.key, users.nora!), await change(moved.key, { statusId: done.id })];
+            const [mine, theirs] = [await ask(), await ask()];
+            await rename(adam(), named.id, 'Order the cupboards');
+            await assignWorkItem(adam(), given.id, { assigneeId: users.olive! }, await versionOf(given.id));
+            await setWorkItemState(adam(), moved.id, { stateId: started.id }, await versionOf(moved.id));
+            expect(await overtakenFor(adam(), mine)).toEqual([false, false, false]);
+            expect(await overtakenFor(olive(), theirs)).toEqual([true, true, true]);
+        });
+
+        it('none where the refuser touched something else of the item, or an agent’s proposal that they approved overtook it', async () => {
+            const [touched, twice] = [await newItem('Order the lamps'), await newItem('Order the desks')];
+            const first = await change(touched.key, { title: 'Order nothing' });
+            const [worse, better] = [await change(twice.key, { title: 'Order a desk' }), await change(twice.key, { title: 'Order six desks' })];
+            await updateWorkItem(adam(), touched.id, { priority: 'LOW' }, await versionOf(touched.id));
+            await rename(olive(), touched.id, 'Order twelve lamps');
+            await approveAgentProposal(adam(), better);
+            expect(await overtakenFor(adam(), [first, worse])).toEqual([true, true]);
+        });
+
+        it('none where the item reads as proposed already, by whoever’s hand, or is gone', async () => {
+            const [named, given, gone] = [await newItem('Order the vases'), await newItem('Order the plants'), await newItem('Order the clocks')];
+            const asked = [await change(named.key, { title: 'Order two vases' }), await give(given.key, users.nora!), await change(gone.key, { title: 'Order nothing' })];
+            await rename(adam(), named.id, 'Order two vases');
+            await assignWorkItem(olive(), given.id, { assigneeId: users.nora! }, await versionOf(given.id));
+            await deleteWorkItem(adam(), gone.id);
+            expect(await overtakenFor(adam(), asked)).toEqual([true, true, true]);
+        });
     });
 
     it('what waits while its skill is paused is approved and refused as ever (H7)', async () => {

@@ -6,8 +6,9 @@
  *
  * The refusal stands either way. It is told apart (`AgentProposal.overtaken`) because it is
  * no word on what the skill proposed, so the brake on poor skills leaves it out
- * (`./module-skill-brake.ts`). It is one where the refuser changed the record themselves
- * since: they did something else than was proposed, and that is why it no longer stands.
+ * (`./module-skill-brake.ts`). An action whose `check` cannot say so answers apart
+ * (`overtaken`): one that the record already shows is no refusal either, and one that the
+ * refuser overtook themselves, by doing something else, is.
  */
 import { AuditLogRepository } from '@/app-layer/repositories/AuditLogRepository';
 import type { RequestContext } from '@/app-layer/types';
@@ -41,14 +42,13 @@ async function isOvertaken(ctx: RequestContext, row: RefusedProposal): Promise<b
     if (!read) return false;
     const { action, stored } = read;
     try {
-        const refused = await action.check(ctx, stored).then(() => null, (err: unknown) => err);
-        if (refused === null) return false;
-        if (!(refused instanceof AppError && NO_LONGER_STANDS.includes(refused.status))) throw refused;
-        // A record that is gone says nothing of the proposal, whoever removed it.
-        if (!action.changes || refused.status === 404) return true;
-        const record = action.changes(stored);
-        return !(await runInTenantContext(ctx, (db) => AuditLogRepository.changedByCaller(db, ctx, record, row.createdAt)));
+        const by = (await action.overtaken?.(ctx, stored)) ?? null;
+        if (by === 'CARRIED_OUT') return true;
+        if (by) return !(await runInTenantContext(ctx, (db) => AuditLogRepository.changedByCaller(db, ctx, by.moved, row.createdAt, by.named)));
+        await action.check(ctx, stored);
+        return false;
     } catch (err) {
+        if (err instanceof AppError && NO_LONGER_STANDS.includes(err.status)) return true;
         // Never in the way of the refusal, which then counts as an ordinary one.
         logger.warn('could not say whether a refused proposal still stood', { component: 'agent-proposals', tenantId: ctx.tenantId, proposalId: row.id, error: failureCode(err) });
         return false;
