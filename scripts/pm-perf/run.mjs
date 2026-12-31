@@ -11,7 +11,7 @@
  * workspace's owner (the seed's heavy member), finds what each scenario of
  * `budgets.json` reads through the API, warms it and takes its samples one
  * after another: the time from the request to the last byte of its answer. A
- * page is its document and the reads its first screen makes together.
+ * screen is its page and the reads it makes, moment by moment (`screens.mjs`).
  *
  * It writes `pm-latency.json` and `pm-latency.md` to `--out` (and the Markdown
  * to `$GITHUB_STEP_SUMMARY` when set) and exits 0 when every scenario measured
@@ -29,6 +29,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { Agent, request } from 'undici';
 
 import { budgetProblems, judge, renderMarkdown, SHAPES, takeSamples, verdictOf } from './lib.mjs';
+import { addressOf, fromInside, screensOf } from './screens.mjs';
 
 /** The seed's password for the account that measures (`PM_PERF_PASSWORD` in `scripts/pm-seed-scale/sign-in.ts`, held equal by the harness's test): a throwaway value on a throwaway database. */
 export const PM_PERF_PASSWORD = 'pm-perf-disposable-2027'; // pragma: allowlist secret
@@ -172,26 +173,44 @@ export async function findWorld(s, api) {
     };
 }
 
-/** One runner a scenario of `budgets.json`, by id. */
-export function runners(s, w, api, slug) {
+/** One runner a scenario of `budgets.json`, by id. `inside`: whoever opens a page is already in the app. */
+export function runners(s, w, api, slug, { inside = false } = {}) {
     const get = (p, problemOf) => async () => {
         const r = await call(s, 'GET', api(p));
         const problem = isOk(r.status) ? problemOf(bodyOf(r)) : null;
         return { ok: isOk(r.status) && !problem, status: r.status, ms: r.ms, problem, size: { bytes: plainOf(r).length, gzipBytes: r.gzipped ? r.raw.length : gzipSync(r.raw).length } };
     };
-    /** Requests a screen makes together: the time to the last byte of the slowest. */
-    const together = async (paths) => {
-        const started = performance.now();
-        const answers = await Promise.all(paths.map((p) => call(s, 'GET', p)));
-        const bad = answers.find((r) => !isOk(r.status));
-        return { ok: !bad, status: bad?.status ?? 200, ms: performance.now() - started };
+    /** One request of a screen: what it answered, and what was wrong with it. */
+    const ask = async (request) => {
+        const r = await call(s, request.post ? 'POST' : 'GET', api(addressOf(request)), request.post ? { body: {} } : {});
+        if (!isOk(r.status)) return { status: r.status, problem: null, ok: false };
+        // A read that was refused stands among the others with its own status, and is no measurement.
+        const at = Array.isArray(request) ? bodyOf(r).answers.findIndex((answer) => !answer || !isOk(answer.status)) : -1;
+        return { status: r.status, ok: at === -1, problem: at === -1 ? null : `${request[at].split('?')[0]} answered nothing` };
     };
-    /** A page: its document, then what its first screen reads. */
-    const page = (document, paths) => async () => {
-        const doc = await call(s, 'GET', `/t/${slug}/pm${document}`);
-        if (doc.status !== 200) return { ok: false, status: doc.status, ms: NaN, problem: 'the page did not answer (signed out, or not found?)' };
-        const reads = await together(paths.map(api));
-        return { ...reads, ms: doc.ms + reads.ms };
+    /** Open a screen: its page, then its moments one after another. The page is the whole document, or `inside` the app what the router asks for. */
+    const screen = (id) => async () => {
+        const { page, moments } = screensOf({
+            projectId: w.big.id,
+            projectKey: w.big.keyPrefix,
+            boardStateIds: w.boardStateIds,
+            itemId: w.items[10].id,
+            itemProjectId: w.small.id,
+            pageId: w.pageId,
+            pageProjectId: w.small.id,
+            userId: s.userId,
+        })[id];
+        const started = performance.now();
+        if (page !== undefined) {
+            const router = inside ? fromInside(slug) : null;
+            const opened = await call(s, 'GET', `/t/${slug}/pm${page}${router ? `${page.includes('?') ? '&' : '?'}${router.search}` : ''}`, router ? { headers: router.headers } : {});
+            if (opened.status !== 200) return { ok: false, status: opened.status, ms: NaN, problem: 'the page did not answer (signed out, or not found?)' };
+        }
+        for (const moment of moments) {
+            const bad = (await Promise.all(moment.map(ask))).find((answer) => !answer.ok);
+            if (bad) return { ...bad, ms: NaN };
+        }
+        return { ok: true, status: 200, ms: performance.now() - started };
     };
     const versions = new Map(w.items.map((x) => [x.id, x.version]));
     const write = async (method, p, body, headers) => {
@@ -218,17 +237,17 @@ export function runners(s, w, api, slug) {
         'list-custom-field-sort': get(`/work-items?projectId=${p}&order=cf:${w.fieldId}&limit=50`, items),
         'list-q': get(`/work-items?q=${encodeURIComponent(SEARCH_QUERY)}&order=manual&limit=50`, items),
         'board-column': get(`/work-items?projectId=${w.big.id}&stateId=${w.todoId}&order=manual&limit=50`, items),
-        'board-load': page(`/projects/${w.big.keyPrefix}`, w.boardStateIds.map((id) => `/work-items?projectId=${w.big.id}&stateId=${id}&order=manual&limit=50`)),
+        'board-load': screen('board-load'),
         search: get(`/search?q=${encodeURIComponent(SEARCH_QUERY)}&limit=20`, some('hits', 'the search')),
         'search-files': get(`/search/files?q=${encodeURIComponent(FILE_QUERY)}&limit=20`, some('hits', 'the file search (is PM_FILES=1?)')),
         detail: get(`/work-items/${w.items[10].id}`, (b) => (b?.id === w.items[10].id ? null : 'the detail answered another item')),
-        'detail-sheet': () => together([`/work-items/${w.items[10].id}`, `/work-items/${w.items[10].id}/comments`, `/work-items/${w.items[10].id}/activity`, `/work-items?parentId=${w.items[10].id}&order=manual&limit=100`, `/projects/${p}/custom-fields`].map(api)),
-        'my-work': page('', ['agentAsks=me&order=asked', 'reviewerId=me', 'assigneeId=me', 'waitingOnId=me', 'createdById=me', 'watching=me', 'assigneeId=me&due=soon'].map((q) => `/work-items?${q.replace('Id=me', `Id=${q.startsWith('assignee') || q.startsWith('created') ? s.userId : 'me'}`)}&stateCategory=${OPEN}&limit=50`)),
+        'detail-sheet': screen('detail-sheet'),
+        'my-work': screen('my-work'),
         timeline: get(`/work-items/timeline?projectId=${w.big.id}&stateCategory=${OPEN}`, some('rows', 'the timeline')),
         calendar: get(`/work-items/calendar?projectId=${w.big.id}&from=${day(Date.now() - 14 * DAY_MS)}&to=${day(Date.now() + 27 * DAY_MS)}`, some('items', 'the calendar')),
         roadmap: get('/roadmap', some('projects', 'the roadmap')),
         'checklist-record-open': get(`/checklist-records/${w.recordId}`, answered('the checklist record')),
-        'page-open': () => together([`/pages/${w.pageId}`, `/pages/${w.pageId}/content`, `/pages/${w.pageId}/comments`].map(api)),
+        'page-open': screen('page-open'),
         'time-week': get(`/time-entries?week=${monday}`, some('entries', 'the week')),
         'time-totals': get(`/time-totals?from=${day(Date.now() - 90 * DAY_MS)}&to=${day(Date.now())}&groupBy=project`, some('groups', 'Time totals')),
         workload: get('/workload?weeks=12', some('people', 'the workload')),
