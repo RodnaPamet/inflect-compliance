@@ -231,7 +231,6 @@ describe('FilterSelect — component public contract', () => {
             'onSearchChange',
             'onSelectedFilterChange',
             'activeFilters',
-            'askAI',
             'isAdvancedFilter',
             'children',
             'emptyState',
@@ -299,11 +298,9 @@ describe('FilterSelect — component public contract', () => {
         expect(SELECT_SRC).toMatch(/bg-brand-emphasis[^"]*text-content-inverted/);
     });
 
-    it('CommandInput onEmptySubmit routes to selectOption(search) or askAI fallback', () => {
+    it('CommandInput onEmptySubmit routes to selectOption(search)', () => {
         expect(SELECT_SRC).toMatch(/onEmptySubmit/);
         expect(SELECT_SRC).toMatch(/selectOption\(search\)/);
-        // askAI short-circuits the empty submit — pin the branching so it doesn't drift.
-        expect(SELECT_SRC).toMatch(/askAI/);
     });
 
     it('notifies the parent of search + selectedFilter changes', () => {
