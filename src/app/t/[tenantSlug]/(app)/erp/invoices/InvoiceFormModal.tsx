@@ -57,8 +57,7 @@ export function InvoiceFormModal({ bookId, today, canAddCustomers, onClose, onDo
     const [paymentChannel, setPaymentChannel] = useState<InvoiceChannel>('BANK_TRANSFER');
     const [iban, setIban] = useState<string | null>(null);
     const [advance, setAdvance] = useState(false);
-    const unit = t('erp.invoices.form.defaultUnit');
-    const drafts = useLineDrafts(() => [emptyLine('first', unit)], unit);
+    const drafts = useLineDrafts(() => [emptyLine('first')]);
     const problem = useFormProblem(ID);
     const { act, ready, reason, review, back } = useIssueAct<InvoiceBody>('invoice');
 

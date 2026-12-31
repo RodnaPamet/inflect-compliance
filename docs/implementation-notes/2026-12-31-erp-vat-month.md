@@ -50,6 +50,9 @@ supplier bill (euro rate) ───┤ suggestion → a person's classification
 | `src/app-layer/usecases/erp/self-charge-protocols.ts` | The protocol table's one writer |
 | `src/app-layer/usecases/erp/sales-documents.ts` | Writing and printing an invoice |
 | `prisma/migrations/20270405100000_erp_vat_month` | The protocol table, the bill's rate, the second layout |
+| `src/app/t/[tenantSlug]/(app)/erp/{setup,invoices,bills}`, `erp/_parties` | The screens: the books' set-up in nine steps, invoices, supplier bills and protocols, customers and suppliers |
+| `src/lib/erp/{setup,parties,invoices,bills}-ui.ts` | What those forms send and what they lack; pure, unit tested |
+| `src/app-layer/usecases/erp/{party-facts,bill-parties}.ts` | What a list row needs beside its own record, read once per page |
 | `tests/integration/erp-vat-month.test.ts` | One January 2027 from invoices to files |
 
 ## Decisions
@@ -69,3 +72,15 @@ supplier bill (euro rate) ───┤ suggestion → a person's classification
   typed tax record and a manual journal, as before.
 - **The SAF-T company and party profiles are the address book.** Invoices read
   the address and IBAN from them rather than from a second copy.
+- **The set-up is one page of steps, each read from its own record.** It keeps no
+  progress of its own, so it cannot say a step is done that another page undid.
+- **An invoice is checked on a second step before it is issued**, because its
+  number cannot be given back. The figures there come from the server's own
+  pricing functions.
+- **A number's "valid from" starts at the book's first day**, not today: a
+  document dated before it would not carry the number.
+- **A bill, a policy, a НАП authority and an opening entry each need a second
+  person.** Only the VAT return has a one-person setting. A company run by one
+  person therefore needs its accountant as a member of the workspace.
+- **A protocol writes no ledger entry.** With full credit it charges and
+  deducts the same amount, so the VAT accounts and the return still agree.

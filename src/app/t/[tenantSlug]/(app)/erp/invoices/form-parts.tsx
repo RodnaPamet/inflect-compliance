@@ -47,7 +47,7 @@ export function useFormProblem(id: string) {
 }
 
 /** The lines of a document while they are typed. */
-export function useLineDrafts(first: () => InvoiceLineDraft[], unit: string) {
+export function useLineDrafts(first: () => InvoiceLineDraft[]) {
     const [lines, setLines] = useState(first);
     const [added, setAdded] = useState(0);
     return {
@@ -56,7 +56,7 @@ export function useLineDrafts(first: () => InvoiceLineDraft[], unit: string) {
         remove: (key: string) => setLines((now) => now.filter((l) => l.key !== key)),
         add: () => {
             setAdded(added + 1);
-            setLines((now) => [...now, emptyLine(`added-${added + 1}`, unit)]);
+            setLines((now) => [...now, emptyLine(`added-${added + 1}`)]);
         },
     };
 }

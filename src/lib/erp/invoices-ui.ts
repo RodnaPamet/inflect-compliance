@@ -164,8 +164,11 @@ export interface InvoiceLineDraft {
     readonly ground: ErpVatGround | null;
 }
 
-export function emptyLine(key: string, unit: string): InvoiceLineDraft {
-    return { key, label: '', quantity: '1', unit, unitPrice: '', discount: '', vatRate: null, ground: null };
+/** Pieces, in the language an invoice is issued in here, whatever language its writer reads the page in. */
+export const DEFAULT_UNIT = 'бр.';
+
+export function emptyLine(key: string): InvoiceLineDraft {
+    return { key, label: '', quantity: '1', unit: DEFAULT_UNIT, unitPrice: '', discount: '', vatRate: null, ground: null };
 }
 
 /** The ground a sale to this customer has by where they are; null at home, where the seller's service carries VAT. */
@@ -247,12 +250,12 @@ export function draftTotals(lines: readonly InvoiceLineDraft[], ctx: VatContext)
 }
 
 /** An invoice's lines to correct, as they were written. A line without its quantity counts as one. */
-export function linesOfDocument(lines: InvoiceDocument['lines'], unit: string, locale: string): InvoiceLineDraft[] {
+export function linesOfDocument(lines: InvoiceDocument['lines'], locale: string): InvoiceLineDraft[] {
     return lines.map((l, i) => ({
         key: `line-${i + 1}`,
         label: l.label,
         quantity: decimalShown(l.quantity ?? '1', locale),
-        unit: l.unit ?? unit,
+        unit: l.unit ?? DEFAULT_UNIT,
         unitPrice: decimalShown(l.unitPrice ?? minorAsText(l.netMinor), locale),
         discount: l.unitPrice !== undefined && l.discountBp ? percentShown(l.discountBp, locale) : '',
         vatRate: String(l.vatRateBp) as VatRateText,

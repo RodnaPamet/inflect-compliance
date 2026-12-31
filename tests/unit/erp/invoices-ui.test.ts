@@ -23,7 +23,7 @@ import { ERP_NOTE_REASONS, ERP_PAYMENT_CHANNELS, ERP_VOID_CODES } from '@/lib/er
 const HOME: InvoiceCustomer = { id: 'c1', legalName: 'Клиент ООД', countryCode: 'BG', isBusiness: true, vatNumber: null, hasAddress: true };
 const GERMAN: InvoiceCustomer = { ...HOME, id: 'c2', legalName: 'Kunde GmbH', countryCode: 'DE', vatNumber: 'DE129273398' };
 const SWISS: InvoiceCustomer = { ...HOME, id: 'c3', legalName: 'Kunde AG', countryCode: 'CH' };
-const line = (over: Partial<InvoiceLineDraft> = {}): InvoiceLineDraft => ({ ...emptyLine('a', 'бр.'), label: 'Консултация', unitPrice: '100', ...over });
+const line = (over: Partial<InvoiceLineDraft> = {}): InvoiceLineDraft => ({ ...emptyLine('a'), label: 'Консултация', unitPrice: '100', ...over });
 const draft = (over: Partial<InvoiceDraft> = {}): InvoiceDraft => ({
     customer: HOME, taxPointDay: '2027-01-12', issueDay: null, dueDay: null, paymentChannel: 'BANK_TRANSFER', advance: false, lines: [line()], ...over,
 });
@@ -156,7 +156,7 @@ describe('a note', () => {
     } as unknown as InvoiceDocument;
     const note = {
         kind: 'CREDIT_NOTE' as const, noteReason: 'DISCOUNT' as string | null, taxPointDay: '2027-01-20', issueDay: null, dueDay: null, paymentChannel: 'BANK_TRANSFER' as const,
-        lines: linesOfDocument(INVOICE.lines, 'бр.', 'bg'),
+        lines: linesOfDocument(INVOICE.lines, 'bg'),
     };
     const opts = { invoice: INVOICE, today: '2027-01-21', registered: true };
 

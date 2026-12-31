@@ -217,7 +217,7 @@ describe('a new invoice', () => {
             body: {
                 commandId: sent(0).body.commandId, bookId: 'b1', customerId: 'c1', taxPointDay: '2027-01-12', issueDay: '2027-01-13', dueDay: '2027-01-27',
                 paymentChannel: 'BANK_TRANSFER', advance: false, payToIban: IBAN,
-                lines: [{ label: 'Consulting', netMinor: 12000, vatRateBp: 2000, quantity: '1.5', unit: 'pcs', unitPrice: '80' }],
+                lines: [{ label: 'Consulting', netMinor: 12000, vatRateBp: 2000, quantity: '1.5', unit: 'бр.', unitPrice: '80' }],
             },
         });
         expect(mockToast.success).toHaveBeenCalledWith('Issued under number 0000000043');

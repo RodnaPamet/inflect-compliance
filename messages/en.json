@@ -43758,7 +43758,7 @@
           "edit": "Edit details",
           "save": "Save details",
           "saved": "The company’s details are saved.",
-          "formDesc": "These go into the head of every SAF-T file. The company number and the VAT number come from the book.",
+          "formDesc": "They are printed on your invoices and go into every SAF-T file. The company number and the VAT number come from the book.",
           "noDetails": "No details yet",
           "noDetailsDesc": "Enter the company’s address, contact person and bank accounts. The file cannot be prepared without them.",
           "askKeeper": "Somebody who keeps the books has to enter them.",
@@ -45952,7 +45952,7 @@
           },
           "rules": {
             "title": "VAT rules for the year",
-            "description": "An accountant checks the VAT rates and rules used for the year, once a year. The first return needs it."
+            "description": "An accountant checks the VAT rates and rules used for the year, once a year. The first return needs it. On the same page, fill in who files: the return’s files name that person."
           }
         },
         "vatStatus": {
@@ -46132,9 +46132,9 @@
           "validTo": "Until",
           "validToHint": "At most a year. Record it again when it ends.",
           "need": {
-            "representativeRef": "Enter who files: letters, digits and . - / only.",
+            "representativeRef": "Enter who files. A comma or a bracket cannot be used here.",
             "services": "Choose at least one.",
-            "delegationEvidenceRef": "Enter the document’s number and date: letters, digits and . - / only.",
+            "delegationEvidenceRef": "Enter the document’s number and date. A comma or a bracket cannot be used here.",
             "secretRef": "Enter a short name of the place in Latin letters, for example office-safe.",
             "validFrom": "Choose the first day.",
             "validTo": "Choose a day after the first one, not in the past and at most a year later."
@@ -46571,7 +46571,6 @@
           "ibanDesc": "The account printed on the invoice.",
           "ibanShown": "The invoice asks for payment to {iban}.",
           "advanceDesc": "Turn this on when the customer pays before the service is done.",
-          "defaultUnit": "pcs",
           "linesTitle": "What was sold",
           "linesDesc": "Prices are in {currency}, before VAT.",
           "line": "Line",

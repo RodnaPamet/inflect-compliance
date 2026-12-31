@@ -40,8 +40,7 @@ export function NoteFormModal({ invoice, policies, today, onClose, onDone }: {
     const [noteReason, setNoteReason] = useState<string | null>(null);
     const [days, setDays] = useState<DocumentDays>({ taxPointDay: today < invoice.taxPointDay ? invoice.taxPointDay : today, issueDay: null, dueDay: null });
     const [paymentChannel, setPaymentChannel] = useState(() => noteChannel(invoice.paymentChannel));
-    const unit = t('erp.invoices.form.defaultUnit');
-    const drafts = useLineDrafts(() => linesOfDocument(invoice.lines, unit, locale), unit);
+    const drafts = useLineDrafts(() => linesOfDocument(invoice.lines, locale));
     const problem = useFormProblem(ID);
     const { act, ready, reason, review, back } = useIssueAct<NoteBody>('invoice-note');
     const registered = vatRegisteredOn(policies, days.taxPointDay) ?? invoice.vatRegistered;
