@@ -70,6 +70,8 @@ export const bellKeys = {
     ruleHeld: (tenantId: string, ruleId: string, version: number, userId: string) => `${tenantId}:PM_AUTOMATION_RULE_HELD:${ruleId}:${version}:${userId}`,
     /** An hour's limit reached (A35c): once per hour, for the workspace (`workspace`) or one rule (its id). */
     limitReached: (tenantId: string, of: string, hour: string, userId: string) => `${tenantId}:PM_AUTOMATION_LIMIT_REACHED:${of}:${hour}:${userId}`,
+    /** The hour's limit on items handed to agents reached (H7): apart from the other limit's, which may be reached in the same hour. */
+    agentLimitReached: (tenantId: string, of: string, hour: string, userId: string) => `${tenantId}:PM_AUTOMATION_LIMIT_REACHED:${of}:${hour}:agents:${userId}`,
     /** Whoever made some rules left (A35c): once per person who left. */
     ruleAuthorLeft: (tenantId: string, leaverId: string, userId: string) => `${tenantId}:PM_AUTOMATION_AUTHOR_LEFT:${leaverId}:${userId}`,
     /** A webhook put on hold (A37d): once per hold and person, told apart by when the hold began. */

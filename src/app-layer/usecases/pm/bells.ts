@@ -1121,12 +1121,19 @@ export function ringRuleHeld(db: PrismaTx, ctx: RequestContext, rule: RuleRef & 
     );
 }
 
-/** A rule, or all of them together (`rule` null), reached the hour's limit (A35c; Islestone's decision 622): told once an hour, which the caller has claimed. */
-export function ringLimitReached(db: PrismaTx, ctx: RequestContext, rule: RuleRef | null, hourStart: Date): void {
-    const [kind, params]: [PmBellKind, Record<string, string>] = rule ? ['PM_AUTOMATION_LIMIT_RULE', { rule: rule.name }] : ['PM_AUTOMATION_LIMIT_WORKSPACE', {}];
+/**
+ * A rule, or all of them together (`rule` null), reached the hour's limit (A35c; Islestone's decision 622): told once an hour, which the caller has claimed.
+ * With `agents`, the smaller limit on items that rules hand to agents (H7), in words and under a key of its own: the rules go on with everything else.
+ */
+export function ringLimitReached(db: PrismaTx, ctx: RequestContext, rule: RuleRef | null, hourStart: Date, agents?: { readonly limit: number }): void {
+    const [kind, params]: [PmBellKind, Record<string, string>] = rule
+        ? [agents ? 'PM_AUTOMATION_AGENT_LIMIT_RULE' : 'PM_AUTOMATION_LIMIT_RULE', { rule: rule.name }]
+        : [agents ? 'PM_AUTOMATION_AGENT_LIMIT_WORKSPACE' : 'PM_AUTOMATION_LIMIT_WORKSPACE', {}];
+    const said = agents ? { ...params, limit: String(agents.limit) } : params;
+    const key = agents ? bellKeys.agentLimitReached : bellKeys.limitReached;
     const hour = hourStart.toISOString().slice(0, 13);
     deferAfterCommit(db, ctx.tenantId, () =>
-        runInPmContext(ctx, (after) => tellRuleManagers(after, ctx, rule, kind, params, (userId) => bellKeys.limitReached(ctx.tenantId, rule?.id ?? 'workspace', hour, userId))).then(() => undefined),
+        runInPmContext(ctx, (after) => tellRuleManagers(after, ctx, rule, kind, said, (userId) => key(ctx.tenantId, rule?.id ?? 'workspace', hour, userId))).then(() => undefined),
     );
 }
 

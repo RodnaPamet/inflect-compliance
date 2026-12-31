@@ -61,10 +61,8 @@ import { applyRetirementCascadeInTx, writeRetirementAuditRows } from './agent-re
 import { ceilingForRiskTier, DENY_CEILING } from '@/lib/agentic/autonomy-ceiling';
 import { readMonthlyTokenBudget, spentThisMonth } from '@/lib/agentic/monthly-budget-policy';
 import { agentMonthlyUse, assertSettableRunBudget } from '@/lib/agentic/run-budgets-policy';
-import {
-    readConcurrencyCap,
-    inFlightRunCount,
-} from '@/lib/agentic/run-concurrency-policy';
+import type { ConcurrencyStanding } from '@/lib/agentic/run-concurrency';
+import { deploymentConcurrentRuns, readConcurrencyStanding } from '@/lib/agentic/run-concurrency-policy';
 import { isAgentRegistrationEnforced } from '@/lib/agentic/agent-registration-gate';
 import { narrowToWhatAWorkflowAsksFor, resolveDriverForTenant } from '@/lib/agentic/agent-driver-policy';
 import { KILL_SWITCH_DRILL_AGENT_ID } from '@/lib/agentic/kill-switch';
@@ -359,22 +357,20 @@ export async function getAgentGovernanceStatus(ctx: RequestContext): Promise<{
      * page already awaits this usecase, and a second client round trip for two
      * integers would make the control arrive after the page it sits in.
      *
-     * `inFlight` is the REAL count, not the verdict's. `evaluateConcurrencyForRun`
-     * short-circuits before counting when no cap is set — correct on the
-     * run-start hot path, and a false zero as a reported figure.
+     * `cap` is the workspace's own number; where nobody set one it is null and
+     * `defaultCap`, the deployment's, is what holds (launch gate H7).
      */
-    concurrency: { cap: number | null; inFlight: number };
+    concurrency: ConcurrencyStanding;
     /**
      * #3777 — the monthly token budget, the cap's sibling, and this UTC
-     * month's spend. `spentThisMonth` is summed only when a budget is set,
-     * for the reason `inFlight` is counted only under a cap: with no
-     * denominator the figure is not shown, and the sum is not free.
+     * month's spend. `spentThisMonth` is summed only when a budget is set:
+     * with no denominator the figure is not shown, and the sum is not free.
      */
     budget: { tokens: number | null; spentThisMonth: number };
 }> {
     assertCanReadAgentRegister(ctx);
     const now = new Date();
-    const [enforcing, unbound, cap, budgetTokens] = await Promise.all([
+    const [enforcing, unbound, budgetTokens] = await Promise.all([
         isAgentRegistrationEnforced(ctx.tenantId),
         runInTenantContext(ctx, async (db) => {
             const rows = await db.tenantApiKey.findMany({
@@ -406,25 +402,16 @@ export async function getAgentGovernanceStatus(ctx: RequestContext): Promise<{
         // tenant setting still gets the register, and an absent figure is the
         // honest rendering of "this page cannot tell you" where a zeroed one
         // would not be.
-        readConcurrencyCap(ctx).catch(() => null),
-        // Best-effort for the same reason as the cap.
         readMonthlyTokenBudget(ctx).catch(() => null),
     ]);
 
-    // THE COUNT IS CONDITIONAL ON THE CAP, and it was not.
-    //
-    // `inFlightRunCount` ran unconditionally in the `Promise.all` above, which
-    // put a SECOND concurrent tenant-scoped transaction on every register page
-    // load — `runInTenantContext` wraps its callback in a Prisma
-    // `$transaction`, so the page held two pooled connections where it had held
-    // one. For the overwhelming majority of tenants it bought nothing: a tenant
-    // with no cap has no headroom to show, and the panel says "no cap" either
-    // way.
-    //
-    // This mirrors the short-circuit `evaluateConcurrencyForRun` already makes
-    // on the run-start path, and for the same reason: a NULL column is the
-    // answer for every tenant until somebody sets a cap.
-    const inFlight = cap === null ? 0 : await inFlightRunCount(ctx).catch(() => 0);
+    // AFTER the reads above, not among them: `runInTenantContext` wraps its
+    // callback in a Prisma `$transaction`, so counting beside them would have
+    // every load of this page hold two pooled connections where it holds one.
+    // Best-effort for the same reason as the budget.
+    const concurrency = await readConcurrencyStanding(ctx).catch(
+        (): ConcurrencyStanding => ({ cap: null, defaultCap: deploymentConcurrentRuns(), inFlight: 0 }),
+    );
     const spent = budgetTokens === null ? 0 : await spentThisMonth(ctx, now).catch(() => 0);
     return {
         enforcing,
@@ -432,7 +419,7 @@ export async function getAgentGovernanceStatus(ctx: RequestContext): Promise<{
         unboundCredentialSamples: unbound
             .slice(0, UNBOUND_CREDENTIAL_SAMPLE_LIMIT)
             .map((r) => ({ id: r.id, name: r.name, keyPrefix: r.keyPrefix })),
-        concurrency: { cap, inFlight },
+        concurrency,
         budget: { tokens: budgetTokens, spentThisMonth: spent },
     };
 }

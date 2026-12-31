@@ -50,6 +50,7 @@ export const MODULE_RUN_START_GRACE_MS = 10 * 60_000;
  */
 const REFUSAL_OF_REASON: Readonly<Record<string, ModuleRunRefusal>> = {
     AGENT_RUN_CAP_REACHED: 'BUSY',
+    MONTHLY_TOKEN_BUDGET_HELD: 'BUSY',
     MONTHLY_TOKEN_BUDGET_EXCEEDED: 'BUDGET',
     AGENT_MONTHLY_TOKEN_BUDGET_EXCEEDED: 'AGENT_BUDGET',
     GROUP_MONTHLY_TOKEN_BUDGET_EXCEEDED: 'GROUP_BUDGET',
@@ -132,7 +133,7 @@ export async function startModuleAgentRun(ctx: RequestContext, request: ModuleRu
     const refuse = (refusal: ModuleRunRefusal, code: string): ModuleRunStart => {
         logger.info('module agent run refused', { component: 'module-agent-runs', tenantId, module, requestId: id, agentId, refusal, code });
         if (refusal === 'OTHER') logger.warn('module agent run refused for a reason no module knows', { component: 'module-agent-runs', requestId: id, code });
-        return { started: false, refusal };
+        return code === 'AGENT_RUN_CAP_REACHED' ? { started: false, refusal, noPlace: true } : { started: false, refusal };
     };
 
     /** What an earlier or a concurrent call with this id came to; `null` when it is still open. */
