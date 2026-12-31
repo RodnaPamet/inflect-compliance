@@ -10690,7 +10690,9 @@
           "employment": "Employment",
           "absence": "Absence and sick notes",
           "payroll": "Payroll",
+          "payslips": "Payslips",
           "declarations": "Payroll declarations",
+          "sickPay": "Sick pay and maternity filings",
           "salaryAccounts": "Employees' bank accounts"
         },
         "phase": {

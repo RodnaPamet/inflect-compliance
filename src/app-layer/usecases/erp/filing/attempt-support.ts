@@ -142,8 +142,11 @@ export async function signedFileRecordedInTx(db: PrismaTx, ctx: RequestContext, 
     return handoff !== null;
 }
 
-/** Somebody always answers for an attempt: an active member who may file and has a seat, where seats are counted. */
-export async function assertAttemptOwnerInTx(db: PrismaTx, ctx: RequestContext, userId: string): Promise<void> {
+/**
+ * Somebody always answers for an attempt: an active member who may file. Whoever is `chosen`
+ * for it needs a seat too, where seats are counted; whoever answers for it already does not.
+ */
+export async function assertAttemptOwnerInTx(db: PrismaTx, ctx: RequestContext, userId: string, as: 'chosen' | 'already'): Promise<void> {
     const member = isErpRecordId(userId)
         ? await db.tenantMembership.findFirst({
             where: { tenantId: ctx.tenantId, userId, status: 'ACTIVE' }, select: { role: true, customRole: { select: { permissionsJson: true, baseRole: true } } },
@@ -151,5 +154,5 @@ export async function assertAttemptOwnerInTx(db: PrismaTx, ctx: RequestContext, 
         : null;
     const notEligible = new ConflictError('The owner of an attempt is an active member who may file.', { reason: 'ERP_FILING_OWNER_NOT_ELIGIBLE' });
     if (!member || !permissionsForMembership(member).erp_accounting.filings_manage) throw notEligible;
-    await assertSeatsInTx(db, ctx, 'ERP', [userId], notEligible);
+    if (as === 'chosen') await assertSeatsInTx(db, ctx, 'ERP', [userId], notEligible);
 }

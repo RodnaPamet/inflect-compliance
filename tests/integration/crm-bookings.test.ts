@@ -761,6 +761,9 @@ describe('who may book whom', () => {
             reason: 'CRM_STALE_VERSION',
         });
         expect((await listCrmBookingSlots(manager, s.scheduleId, { fromDate: localDate(on(13, 12)) })).state).toBe('SCHEDULE_PAUSED');
+        // It is not opened again for a host whose seat went, and says so.
+        expect(await withSeatsFor(prisma, manager.tenantId, 'CRM', [user.manager], () =>
+            reasonOf(updateCrmBookingSchedule(manager, s.scheduleId, { expectedVersion: paused.version, status: 'ACTIVE' })))).toEqual({ status: 400, reason: 'CRM_PERSON_WITHOUT_SEAT' });
         expect(await reasonOf(listCrmBookingSlots(seller, s.scheduleId, {}))).toEqual({ status: 404, reason: 'CRM_BOOKING_SCHEDULE_NOT_FOUND' });
         expect(await reasonOf(hold(s, ana.id, on(13, 9)))).toEqual({ status: 409, reason: 'CRM_BOOKING_SCHEDULE_CLOSED' });
         expect((await listCrmBookingSchedules(seller)).items.map((x) => x.id)).not.toContain(s.scheduleId);

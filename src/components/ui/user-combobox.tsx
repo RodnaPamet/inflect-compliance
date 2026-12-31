@@ -137,7 +137,8 @@ export function useTenantMembers(
     const asked = new URLSearchParams();
     if (options?.audience) asked.set("audience", options.audience);
     if (options?.seatsOf) asked.set("seatsOf", options.seatsOf);
-    const query = asked.size > 0 ? `?${asked}` : "";
+    const search = asked.toString();
+    const query = search ? `?${search}` : "";
     // Raw `useSWR` (not `useTenantSWR`) because this hook needs a custom
     // fetcher: it fails SILENTLY to an empty roster on a non-OK response
     // (the picker must never crash on an auth miss) and projects the raw

@@ -34,7 +34,9 @@ export const ERP_EXPORT_KINDS = [
     'employment',
     'absence',
     'payroll',
+    'payslips',
     'declarations',
+    'sick-pay',
     'salary-accounts',
 ] as const;
 export type ErpExportKind = (typeof ERP_EXPORT_KINDS)[number];
@@ -51,7 +53,9 @@ export const ERP_EXPORT_NEEDS = {
     employment: ['erp.payroll_view'],
     absence: ['erp.payroll_view', 'erp.medical_view'],
     payroll: ['erp.payroll_view'],
+    payslips: ['erp.payroll_view', 'erp.medical_view'],
     declarations: ['erp.payroll_view'],
+    'sick-pay': ['erp.payroll_view', 'erp.medical_view', 'erp.bank_view'],
     'salary-accounts': ['erp.payroll_view', 'erp.bank_view'],
 } as const satisfies Partial<Record<ErpExportKind, readonly RestrictedPermissionKey[]>>;
 

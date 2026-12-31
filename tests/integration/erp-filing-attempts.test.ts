@@ -166,6 +166,18 @@ describe('before anything leaves', () => {
         expect(await r.filing()).toMatchObject({ status: 'OPEN' });
     });
 
+    it('hands off what somebody answers for whose seat went (#6939), and gives it to nobody without one', async () => {
+        const r = await ready();
+        const a = await r.prepare();
+        const controller = await t.as('controller');
+        await withSeatsFor(prisma, r.owner.tenantId, 'ERP', [], async () => {
+            const give = changeErpFilingAttemptOwner(r.owner, a.id, { expectedVersion: a.version, ownerUserId: controller.userId as string, commandId: t.cmd() });
+            expect(await reasonOf(give)).toBe('ERP_PERSON_WITHOUT_SEAT');
+            await handOff(r, a);
+        });
+        expect(await kinds(a.id)).toEqual(expect.arrayContaining(['PREPARED', 'HANDED_OFF']));
+    });
+
     it('hands nothing off that the service holds back, or whose records, scope or authority changed', async () => {
         const r = await ready();
         const a = await r.prepare();

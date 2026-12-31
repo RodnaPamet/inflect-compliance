@@ -17,6 +17,7 @@
 import { randomUUID } from 'crypto';
 import { PrismaClient, Role } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
+import { withSeatsFor } from '../helpers/module-seats';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -507,6 +508,18 @@ describe('who may work a deal', () => {
             moveCrmDeal(seller2, deal.id, { toStageId: stageNamed(pipeline, 'New').id, expectedVersion: deal.version, commandId: commandId() }),
         ).rejects.toMatchObject({ status: 403 });
         await expect(updateCrmDeal(seller2, deal.id, { expectedVersion: deal.version, title: 'Renamed' })).rejects.toMatchObject({ status: 403 });
+        // A change that repeats the owner is no choice of one: it goes through when their seat went (#6939).
+        const manager = await ctxOf(T1, user.manager);
+        const { deal: worked } = await getCrmDeal(manager, deal.id);
+        const same = { ownerUserId: worked.ownerUserId, title: worked.title };
+        await withSeatsFor(prisma, T1, 'CRM', [user.manager], async () => {
+            expect(worked.ownerUserId).not.toBe(user.manager);
+            const renamed = await updateCrmDeal(manager, deal.id, { ...same, expectedVersion: worked.version, title: 'Renamed' });
+            expect(renamed).toMatchObject({ title: 'Renamed', ownerUserId: worked.ownerUserId });
+            await updateCrmDeal(manager, deal.id, { ...same, expectedVersion: renamed.version });
+            await expect(updateCrmDeal(manager, deal.id, { expectedVersion: renamed.version + 1, ownerUserId: user.seller2 }))
+                .rejects.toMatchObject({ details: { reason: 'CRM_PERSON_WITHOUT_SEAT' } });
+        });
         await expect(
             createCrmDeal(reader, { accountId: deal.accountId, title: 'Not mine to make', amount: '1' }),
         ).rejects.toMatchObject({ status: 403 });

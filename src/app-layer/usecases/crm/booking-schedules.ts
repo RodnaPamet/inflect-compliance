@@ -442,7 +442,9 @@ export async function updateCrmBookingSchedule(
         if (effective.length === 0) return viewOf(ctx, before);
         if (data.status === 'ACTIVE' && before.status !== 'ACTIVE') {
             if (!(await hostMayHostInTx(db, ctx, before.hostUserId, before.connectionId))) {
-                throw new ConflictError('The host can no longer host on this calendar.', { reason: 'CRM_BOOKING_HOST_UNAVAILABLE' });
+                const unavailable = new ConflictError('The host can no longer host on this calendar.', { reason: 'CRM_BOOKING_HOST_UNAVAILABLE' });
+                await assertSeatsInTx(db, ctx, 'CRM', [before.hostUserId], unavailable);
+                throw unavailable;
             }
         }
         const moved = await db.crmBookingSchedule.updateMany({

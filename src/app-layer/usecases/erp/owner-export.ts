@@ -15,8 +15,9 @@
  *
  * A kind holds several sorts of record, read one after another, each by its id. The cursor is
  * the sort and the last id read (`journal:<id>`), so a page can end with one sort and begin
- * the next. Records that hold whole documents come `FEW` at a time, and stored files as many
- * as fit in `FILE_BYTES`, one at least.
+ * the next. Records that hold whole documents come `FEW` at a time, stored files as many as
+ * fit in `FILE_BYTES`, and records with rows under them until those are `ROWS_UNDER`
+ * (`owner-export-rows.ts`); one at least.
  */
 import { Readable } from 'node:stream';
 
@@ -26,12 +27,15 @@ import * as shapes from '@/lib/erp/export/shapes';
 import { ERP_EXPORT_KINDS, type ErpExportKind } from '@/lib/modules/erp/exports';
 import type { ModuleExportedBytes, ModuleExportPage, ModuleExportScope } from '@/lib/modules/export-types';
 
+import { fitting, parentsThatFit, type ROWS_OF } from './owner-export-rows';
+
 /** Records with whole documents in them (a closed year, a pay run) in one page. */
 const FEW = 10;
 /** The bytes of stored files one page stops at. */
 export const FILE_BYTES = 8 * 1024 * 1024;
 
 const BY_ID = { id: 'asc' } as const;
+const ID = { id: true } as const;
 
 type Row = Record<string, unknown> & { readonly id: string };
 
@@ -60,17 +64,13 @@ function sized(
     return {
         record,
         read,
-        fit: async (db, asked) => {
-            let sum = 0;
-            let fit = 0;
-            for (const { byteLength } of await sizes(db, asked)) {
-                sum += byteLength;
-                if (fit > 0 && sum > FILE_BYTES) break;
-                fit += 1;
-            }
-            return Math.max(fit, 1);
-        },
+        fit: async (db, asked) => fitting((await sizes(db, asked)).map((f) => f.byteLength), FILE_BYTES),
     };
+}
+
+/** A sort whose records have as many rows under them as somebody entered: they are counted first. */
+function wide(record: keyof typeof ROWS_OF, parents: (db: PrismaTx, asked: Asked) => Promise<readonly { id: string }[]>, read: Sort['read']): Sort {
+    return { record, read, fit: async (db, asked) => parentsThatFit(db, asked.where.tenantId, record, await parents(db, asked)) };
 }
 
 /** Everybody of the workspace by name, since every other row names a person by their user id. */
@@ -112,7 +112,7 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
     members: [{ record: 'member', read: readMembers }],
     'parties-and-items': [
         { record: 'customer', read: (db, q) => db.erpCustomer.findMany({ where: q.where, select: shapes.CUSTOMER, orderBy: BY_ID, take: q.take }) },
-        { record: 'supplier', read: (db, q) => db.erpSupplier.findMany({ where: q.where, select: shapes.SUPPLIER, orderBy: BY_ID, take: q.take }) },
+        wide('supplier', (db, q) => db.erpSupplier.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpSupplier.findMany({ where: q.where, select: shapes.SUPPLIER, orderBy: BY_ID, take: q.take })),
         { record: 'unit', read: (db, q) => db.erpUnit.findMany({ where: q.where, select: shapes.UNIT, orderBy: BY_ID, take: q.take }) },
         { record: 'item', read: (db, q) => db.erpItem.findMany({ where: q.where, select: shapes.ITEM, orderBy: BY_ID, take: q.take }) },
         { record: 'crm-link', read: (db, q) => db.erpCrmMapping.findMany({ where: q.where, select: shapes.CRM_LINK, orderBy: BY_ID, take: q.take }) },
@@ -121,7 +121,7 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
         { record: 'book', read: (db, q) => db.erpBook.findMany({ where: q.where, select: shapes.BOOK, orderBy: BY_ID, take: q.take }) },
         { record: 'account', read: (db, q) => db.erpAccount.findMany({ where: q.where, select: shapes.ACCOUNT, orderBy: BY_ID, take: q.take }) },
         { record: 'dimension-value', read: (db, q) => db.erpDimensionValue.findMany({ where: q.where, select: shapes.DIMENSION_VALUE, orderBy: BY_ID, take: q.take }) },
-        { record: 'journal', read: (db, q) => db.erpJournal.findMany({ where: q.where, select: shapes.JOURNAL, orderBy: BY_ID, take: q.take }) },
+        wide('journal', (db, q) => db.erpJournal.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpJournal.findMany({ where: q.where, select: shapes.JOURNAL, orderBy: BY_ID, take: q.take })),
         { record: 'open-item', read: (db, q) => db.erpOpenItem.findMany({ where: q.where, select: shapes.OPEN_ITEM, orderBy: BY_ID, take: q.take }) },
         { record: 'allocation', read: (db, q) => db.erpAllocation.findMany({ where: q.where, select: shapes.ALLOCATION, orderBy: BY_ID, take: q.take }) },
         { record: 'open-item-dispute', read: (db, q) => db.erpOpenItemDispute.findMany({ where: q.where, select: shapes.OPEN_ITEM_DISPUTE, orderBy: BY_ID, take: q.take }) },
@@ -129,33 +129,33 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
     ],
     sales: [
         { record: 'outlet', read: (db, q) => db.erpOutlet.findMany({ where: q.where, select: shapes.OUTLET, orderBy: BY_ID, take: q.take }) },
-        { record: 'sales-order', read: (db, q) => db.erpSalesOrder.findMany({ where: q.where, select: shapes.SALES_ORDER, orderBy: BY_ID, take: q.take }) },
+        wide('sales-order', (db, q) => db.erpSalesOrder.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpSalesOrder.findMany({ where: q.where, select: shapes.SALES_ORDER, orderBy: BY_ID, take: q.take })),
         { record: 'routed-source', read: (db, q) => db.erpRoutedSource.findMany({ where: q.where, select: shapes.ROUTED_SOURCE, orderBy: BY_ID, take: q.take }) },
         { record: 'sales-document', read: (db, q) => db.erpSalesDocument.findMany({ where: q.where, select: shapes.SALES_DOCUMENT, orderBy: BY_ID, take: q.take }) },
     ],
     purchasing: [
-        { record: 'purchase-order', read: (db, q) => db.erpPurchaseOrder.findMany({ where: q.where, select: shapes.PURCHASE_ORDER, orderBy: BY_ID, take: q.take }) },
-        { record: 'bill-match', read: (db, q) => db.erpBillMatch.findMany({ where: q.where, select: shapes.BILL_MATCH, orderBy: BY_ID, take: q.take }) },
+        wide('purchase-order', (db, q) => db.erpPurchaseOrder.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpPurchaseOrder.findMany({ where: q.where, select: shapes.PURCHASE_ORDER, orderBy: BY_ID, take: q.take })),
+        wide('bill-match', (db, q) => db.erpBillMatch.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpBillMatch.findMany({ where: q.where, select: shapes.BILL_MATCH, orderBy: BY_ID, take: q.take })),
         { record: 'bill-order-statement', read: (db, q) => db.erpBillOrderStatement.findMany({ where: q.where, select: shapes.BILL_ORDER_STATEMENT, orderBy: BY_ID, take: q.take }) },
         { record: 'reorder-rule', read: (db, q) => db.erpReorderRule.findMany({ where: q.where, select: shapes.REORDER_RULE, orderBy: BY_ID, take: q.take }) },
         { record: 'reorder-proposal', read: (db, q) => db.erpReorderProposal.findMany({ where: q.where, select: shapes.REORDER_PROPOSAL, orderBy: BY_ID, take: q.take }) },
     ],
     'supplier-bills': [{ record: 'supplier-bill', read: readBills }],
     stock: [
-        { record: 'warehouse', read: (db, q) => db.erpWarehouse.findMany({ where: q.where, select: shapes.WAREHOUSE, orderBy: BY_ID, take: q.take }) },
+        wide('warehouse', (db, q) => db.erpWarehouse.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpWarehouse.findMany({ where: q.where, select: shapes.WAREHOUSE, orderBy: BY_ID, take: q.take })),
         { record: 'lot', read: (db, q) => db.erpStockLot.findMany({ where: q.where, select: shapes.LOT, orderBy: BY_ID, take: q.take }) },
         { record: 'serial', read: (db, q) => db.erpStockSerial.findMany({ where: q.where, select: shapes.SERIAL, orderBy: BY_ID, take: q.take }) },
-        { record: 'stock-movement', read: (db, q) => db.erpStockMovement.findMany({ where: q.where, select: shapes.STOCK_MOVEMENT, orderBy: BY_ID, take: q.take }) },
+        wide('stock-movement', (db, q) => db.erpStockMovement.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpStockMovement.findMany({ where: q.where, select: shapes.STOCK_MOVEMENT, orderBy: BY_ID, take: q.take })),
         { record: 'stock-balance', read: (db, q) => db.erpStockBalance.findMany({ where: q.where, select: shapes.STOCK_BALANCE, orderBy: BY_ID, take: q.take }) },
         { record: 'stock-reservation', read: (db, q) => db.erpStockReservation.findMany({ where: q.where, select: shapes.STOCK_RESERVATION, orderBy: BY_ID, take: q.take }) },
         { record: 'stock-activation', read: (db, q) => db.erpStockActivation.findMany({ where: q.where, select: shapes.STOCK_ACTIVATION, orderBy: BY_ID, take: q.take }) },
         { record: 'stock-correction', read: (db, q) => db.erpStockCorrection.findMany({ where: q.where, select: shapes.STOCK_CORRECTION, orderBy: BY_ID, take: q.take }) },
-        { record: 'stock-transfer', read: (db, q) => db.erpStockTransfer.findMany({ where: q.where, select: shapes.STOCK_TRANSFER, orderBy: BY_ID, take: q.take }) },
+        wide('stock-transfer', (db, q) => db.erpStockTransfer.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpStockTransfer.findMany({ where: q.where, select: shapes.STOCK_TRANSFER, orderBy: BY_ID, take: q.take })),
     ],
     assets: [
         { record: 'asset-class', read: (db, q) => db.erpAssetClass.findMany({ where: q.where, select: shapes.ASSET_CLASS, orderBy: BY_ID, take: q.take }) },
-        { record: 'fixed-asset', read: (db, q) => db.fixedAsset.findMany({ where: q.where, select: shapes.FIXED_ASSET, orderBy: BY_ID, take: q.take }) },
-        { record: 'depreciation-run', read: (db, q) => db.erpDepreciationRun.findMany({ where: q.where, select: shapes.DEPRECIATION_RUN, orderBy: BY_ID, take: q.take }) },
+        wide('fixed-asset', (db, q) => db.fixedAsset.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.fixedAsset.findMany({ where: q.where, select: shapes.FIXED_ASSET, orderBy: BY_ID, take: q.take })),
+        wide('depreciation-run', (db, q) => db.erpDepreciationRun.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpDepreciationRun.findMany({ where: q.where, select: shapes.DEPRECIATION_RUN, orderBy: BY_ID, take: q.take })),
     ],
     tax: [
         { record: 'tax-filer', read: (db, q) => db.erpTaxFilerProfile.findMany({ where: q.where, select: shapes.TAX_FILER, orderBy: BY_ID, take: q.take }) },
@@ -201,13 +201,13 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
         { record: 'bank-statement', read: (db, q) => db.erpBankStatement.findMany({ where: q.where, select: shapes.BANK_STATEMENT, orderBy: BY_ID, take: q.take }) },
         { record: 'bank-statement-line', read: (db, q) => db.erpBankStatementLine.findMany({ where: q.where, select: shapes.BANK_STATEMENT_LINE, orderBy: BY_ID, take: q.take }) },
         { record: 'bank-movement', read: (db, q) => db.erpBankMovement.findMany({ where: q.where, select: shapes.BANK_MOVEMENT, orderBy: BY_ID, take: q.take }) },
-        { record: 'bank-match', read: (db, q) => db.erpBankMatch.findMany({ where: q.where, select: shapes.BANK_MATCH, orderBy: BY_ID, take: q.take }) },
+        wide('bank-match', (db, q) => db.erpBankMatch.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpBankMatch.findMany({ where: q.where, select: shapes.BANK_MATCH, orderBy: BY_ID, take: q.take })),
     ],
     payments: [
         { record: 'payee', read: (db, q) => db.erpPayee.findMany({ where: { ...q.where, payeeKind: { not: 'EMPLOYEE' } }, select: shapes.PAYEE, orderBy: BY_ID, take: q.take }) },
         { record: 'payment-limit', read: (db, q) => db.erpPaymentLimit.findMany({ where: q.where, select: shapes.PAYMENT_LIMIT, orderBy: BY_ID, take: q.take }) },
         { record: 'payment-obligation', read: (db, q) => db.erpPaymentObligation.findMany({ where: { ...q.where, obligationKind: { not: 'PAYROLL' } }, select: shapes.PAYMENT_OBLIGATION, orderBy: BY_ID, take: q.take }) },
-        { record: 'payment-batch', read: (db, q) => db.erpPaymentBatch.findMany({ where: { ...q.where, batchKind: { not: 'PAYROLL' } }, select: shapes.PAYMENT_BATCH, orderBy: BY_ID, take: q.take }), few: true },
+        { ...wide('payment-batch', (db, q) => db.erpPaymentBatch.findMany({ where: { ...q.where, batchKind: { not: 'PAYROLL' } }, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpPaymentBatch.findMany({ where: { ...q.where, batchKind: { not: 'PAYROLL' } }, select: shapes.PAYMENT_BATCH, orderBy: BY_ID, take: q.take })), few: true },
         { record: 'cash-box', read: (db, q) => db.erpCashBox.findMany({ where: q.where, select: shapes.CASH_BOX, orderBy: BY_ID, take: q.take }) },
         { record: 'cash-voucher', read: (db, q) => db.erpCashVoucher.findMany({ where: q.where, select: shapes.CASH_VOUCHER, orderBy: BY_ID, take: q.take }) },
         { record: 'cash-count', read: (db, q) => db.erpCashCount.findMany({ where: q.where, select: shapes.CASH_COUNT, orderBy: BY_ID, take: q.take }) },
@@ -216,19 +216,18 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
     'payroll-payments': [
         { record: 'payee', read: (db, q) => db.erpPayee.findMany({ where: { ...q.where, payeeKind: 'EMPLOYEE' }, select: shapes.PAYEE, orderBy: BY_ID, take: q.take }) },
         { record: 'payment-obligation', read: (db, q) => db.erpPaymentObligation.findMany({ where: { ...q.where, obligationKind: 'PAYROLL' }, select: shapes.PAYMENT_OBLIGATION, orderBy: BY_ID, take: q.take }) },
-        { record: 'payment-batch', read: (db, q) => db.erpPaymentBatch.findMany({ where: { ...q.where, batchKind: 'PAYROLL' }, select: shapes.PAYMENT_BATCH, orderBy: BY_ID, take: q.take }), few: true },
+        { ...wide('payment-batch', (db, q) => db.erpPaymentBatch.findMany({ where: { ...q.where, batchKind: 'PAYROLL' }, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpPaymentBatch.findMany({ where: { ...q.where, batchKind: 'PAYROLL' }, select: shapes.PAYMENT_BATCH, orderBy: BY_ID, take: q.take })), few: true },
     ],
     employment: [
-        { record: 'employment', read: readEmployments },
+        wide('employment', (db, q) => db.erpEmployment.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), readEmployments),
         { record: 'employment-submission', read: (db, q) => db.erpEmploymentSubmission.findMany({ where: q.where, select: shapes.EMPLOYMENT_SUBMISSION, orderBy: BY_ID, take: q.take }) },
         { record: 'shift', read: (db, q) => db.erpShift.findMany({ where: q.where, select: shapes.SHIFT, orderBy: BY_ID, take: q.take }) },
     ],
     absence: [
         { record: 'absence', read: (db, q) => db.erpAbsence.findMany({ where: q.where, select: shapes.ABSENCE, orderBy: BY_ID, take: q.take }) },
-        { record: 'time-month', read: (db, q) => db.erpTimeMonthApproval.findMany({ where: q.where, select: shapes.TIME_MONTH, orderBy: BY_ID, take: q.take }) },
+        wide('time-month', (db, q) => db.erpTimeMonthApproval.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpTimeMonthApproval.findMany({ where: q.where, select: shapes.TIME_MONTH, orderBy: BY_ID, take: q.take })),
         { record: 'sick-document', read: (db, q) => db.erpSickDocument.findMany({ where: q.where, select: shapes.SICK_DOCUMENT, orderBy: BY_ID, take: q.take }) },
         { record: 'sick-pay-mandate', read: (db, q) => db.erpNoiMandate.findMany({ where: q.where, select: shapes.SICK_PAY_MANDATE, orderBy: BY_ID, take: q.take }) },
-        { record: 'sick-pay-certificate', read: (db, q) => db.erpNoiCertificate.findMany({ where: q.where, select: shapes.SICK_PAY_CERTIFICATE, orderBy: BY_ID, take: q.take }) },
     ],
     payroll: [
         { record: 'payroll-employer', read: (db, q) => db.erpPayrollEmployerProfile.findMany({ where: q.where, select: shapes.PAYROLL_EMPLOYER, orderBy: BY_ID, take: q.take }) },
@@ -237,18 +236,32 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
         { record: 'pay-terms', read: (db, q) => db.erpPayTerms.findMany({ where: q.where, select: shapes.PAY_TERMS, orderBy: BY_ID, take: q.take }) },
         { record: 'pay-component', read: (db, q) => db.erpPayComponent.findMany({ where: q.where, select: shapes.PAY_COMPONENT, orderBy: BY_ID, take: q.take }) },
         { record: 'pay-run', read: (db, q) => db.erpPayRun.findMany({ where: q.where, select: shapes.PAY_RUN, orderBy: BY_ID, take: q.take }), few: true },
+    ],
+    // What a payslip was reckoned from says when somebody fell ill.
+    payslips: [
         { record: 'payslip', read: (db, q) => db.erpPayslip.findMany({ where: q.where, select: shapes.PAYSLIP, orderBy: BY_ID, take: q.take }) },
     ],
     declarations: [
         { record: 'declaration-employer', read: (db, q) => db.erpDeclarationEmployerDetail.findMany({ where: q.where, select: shapes.DECLARATION_EMPLOYER, orderBy: BY_ID, take: q.take }) },
-        { record: 'insured-person', read: (db, q) => db.erpInsuredPersonDetail.findMany({ where: q.where, select: shapes.INSURED_PERSON, orderBy: BY_ID, take: q.take }) },
-        { record: 'declaration', read: (db, q) => db.erpDeclaration.findMany({ where: q.where, select: shapes.DECLARATION, orderBy: BY_ID, take: q.take }), few: true },
+        { record: 'insured-person', read: (db, q) => db.erpInsuredPersonDetail.findMany({ where: { ...q.where, detailKind: { not: 'BENEFIT' } }, select: shapes.INSURED_PERSON, orderBy: BY_ID, take: q.take }) },
+        { ...wide('declaration', (db, q) => db.erpDeclaration.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpDeclaration.findMany({ where: q.where, select: shapes.DECLARATION, orderBy: BY_ID, take: q.take })), few: true },
         { record: 'declaration-dispute', read: (db, q) => db.erpDeclarationDispute.findMany({ where: q.where, select: shapes.DECLARATION_DISPUTE, orderBy: BY_ID, take: q.take }) },
-        { record: 'declaration-attempt', read: (db, q) => db.erpDeclarationAttempt.findMany({ where: q.where, select: shapes.DECLARATION_ATTEMPT, orderBy: BY_ID, take: q.take }) },
+        { record: 'declaration-attempt', read: (db, q) => db.erpDeclarationAttempt.findMany({ where: { ...q.where, certificateId: null }, select: shapes.DECLARATION_ATTEMPT, orderBy: BY_ID, take: q.take }) },
         sized(
             'declaration-protocol',
-            (db, q) => db.erpDeclarationProtocol.findMany({ where: q.where, select: { id: true, byteLength: true }, orderBy: BY_ID, take: q.take }),
-            (db, q) => db.erpDeclarationProtocol.findMany({ where: q.where, select: shapes.DECLARATION_PROTOCOL, orderBy: BY_ID, take: q.take }),
+            (db, q) => db.erpDeclarationProtocol.findMany({ where: { ...q.where, attempt: { certificateId: null } }, select: { id: true, byteLength: true }, orderBy: BY_ID, take: q.take }),
+            (db, q) => db.erpDeclarationProtocol.findMany({ where: { ...q.where, attempt: { certificateId: null } }, select: shapes.DECLARATION_PROTOCOL, orderBy: BY_ID, take: q.take }),
+        ),
+    ],
+    // What goes to НОИ for a sick note or a maternity leave, with the account the benefit is paid to.
+    'sick-pay': [
+        { record: 'insured-person', read: (db, q) => db.erpInsuredPersonDetail.findMany({ where: { ...q.where, detailKind: 'BENEFIT' }, select: shapes.INSURED_PERSON, orderBy: BY_ID, take: q.take }) },
+        { record: 'sick-pay-certificate', read: (db, q) => db.erpNoiCertificate.findMany({ where: q.where, select: shapes.SICK_PAY_CERTIFICATE, orderBy: BY_ID, take: q.take }) },
+        { record: 'declaration-attempt', read: (db, q) => db.erpDeclarationAttempt.findMany({ where: { ...q.where, certificateId: { not: null } }, select: shapes.DECLARATION_ATTEMPT, orderBy: BY_ID, take: q.take }) },
+        sized(
+            'declaration-protocol',
+            (db, q) => db.erpDeclarationProtocol.findMany({ where: { ...q.where, attempt: { certificateId: { not: null } } }, select: { id: true, byteLength: true }, orderBy: BY_ID, take: q.take }),
+            (db, q) => db.erpDeclarationProtocol.findMany({ where: { ...q.where, attempt: { certificateId: { not: null } } }, select: shapes.DECLARATION_PROTOCOL, orderBy: BY_ID, take: q.take }),
         ),
     ],
     'salary-accounts': [

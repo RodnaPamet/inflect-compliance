@@ -351,6 +351,8 @@ export const EXPORT_KIND_LABEL_KEY: Readonly<Record<string, string>> = {
     employment: 'employment',
     absence: 'absence',
     payroll: 'payroll',
+    payslips: 'payslips',
     declarations: 'declarations',
+    'sick-pay': 'sickPay',
     'salary-accounts': 'salaryAccounts',
 };

@@ -106,6 +106,11 @@ export async function createCrmIntakeForm(ctx: RequestContext, input: { title: s
  * `crm.leads_manage` and somebody without a seat are left out.
  */
 export async function membersWhoWorkLeads(db: PrismaTx, tenantId: string, userIds: readonly string[]): Promise<string[]> {
+    return seatedOf(db, tenantId, 'CRM', await membersWithLeadsKey(db, tenantId, userIds));
+}
+
+/** The same without asking for a seat. */
+async function membersWithLeadsKey(db: PrismaTx, tenantId: string, userIds: readonly string[]): Promise<string[]> {
     if (userIds.length === 0) return [];
     const rows = await db.tenantMembership.findMany({
         where: { tenantId, userId: { in: [...userIds] }, status: 'ACTIVE' },
@@ -118,7 +123,7 @@ export async function membersWhoWorkLeads(db: PrismaTx, tenantId: string, userId
         take: userIds.length,
     });
     const able = new Set(rows.filter((m) => permissionsForMembership(m).crm.leads_manage).map((m) => m.userId));
-    return seatedOf(db, tenantId, 'CRM', userIds.filter((id) => able.has(id)));
+    return userIds.filter((id) => able.has(id));
 }
 
 /**
@@ -154,14 +159,17 @@ export async function publishCrmIntakeForm(
         }
         if (form.version !== input.expectedVersion) throw staleVersion('CrmIntakeForm', form.version);
 
-        const able = await membersWhoWorkLeads(db, ctx.tenantId, def.assigneeUserIds);
-        if (able.length !== def.assigneeUserIds.length) {
-            const cannot = badRequest('Every person a lead is offered to must be an active member who can work leads.', {
-                reason: 'CRM_INTAKE_ASSIGNEE_CANNOT_WORK_LEADS',
-            });
-            await assertSeatsInTx(db, ctx, 'CRM', def.assigneeUserIds, cannot);
-            throw cannot;
-        }
+        const cannot = badRequest('Every person a lead is offered to must be an active member who can work leads.', {
+            reason: 'CRM_INTAKE_ASSIGNEE_CANNOT_WORK_LEADS',
+        });
+        const able = await membersWithLeadsKey(db, ctx.tenantId, def.assigneeUserIds);
+        if (able.length !== def.assigneeUserIds.length) throw cannot;
+        // Somebody the live version names already stays on it when their seat goes: a lead passes them over.
+        const live = await db.crmIntakeFormVersion.findFirst({
+            where: { tenantId: ctx.tenantId, formId: form.id, number: form.publishedVersion ?? 0 },
+            select: { assigneeUserIds: true },
+        });
+        await assertSeatsInTx(db, ctx, 'CRM', def.assigneeUserIds.filter((id) => !live?.assigneeUserIds.includes(id)), cannot);
 
         const number = (form.publishedVersion ?? 0) + 1;
         const claimed = await db.crmIntakeForm.updateMany({

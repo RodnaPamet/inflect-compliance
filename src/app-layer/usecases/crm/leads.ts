@@ -28,6 +28,7 @@ import { badRequest, ConflictError, internal, notFound } from '@/lib/errors/type
 import { companyIdentifierValue, jurisdictionCode, nameKey } from '@/lib/crm/normalize';
 import { scoreNames } from '@/lib/identity/reconcile/similarity';
 import { escapeLike } from '@/lib/search/like';
+import { seatedOf } from '@/lib/server/module-seat-people';
 import {
     assertCrm,
     assertMayEditRecord,
@@ -526,7 +527,9 @@ export async function convertCrmLead(
             throw staleVersion('CrmLead', now?.version ?? lead.version);
         }
 
-        const owner = lead.ownerUserId ?? ctx.userId;
+        // Whoever converts takes over from a person without a seat, who could open neither record.
+        const led = lead.ownerUserId;
+        const owner = led !== null && (await seatedOf(db, ctx.tenantId, 'CRM', [led])).length === 1 ? led : ctx.userId;
         let accountId: string;
         let accountCreated = false;
         if (input.accountId) {

@@ -20,6 +20,7 @@ import { openFilingWorld, type FilingWorld } from '../helpers/erp-declaration-wo
 import type { RequestContext } from '@/app-layer/types';
 import { createErpSupplier } from '@/app-layer/usecases/erp/master-records';
 import { SORTS, readErpExportPage } from '@/app-layer/usecases/erp/owner-export';
+import { parentsThatFit } from '@/app-layer/usecases/erp/owner-export-rows';
 import { captureErpSupplierBill } from '@/app-layer/usecases/erp/supplier-bills';
 import { setMembershipRestrictedAccess } from '@/app-layer/usecases/membership-restricted-access';
 import { exportModuleRecordsPage, readModuleExportStatus } from '@/app-layer/usecases/module-owner-export';
@@ -117,7 +118,7 @@ describe('while the plan runs', () => {
         expect(forBoss).toMatchObject({ open: true, withheld: [], ownAccess: { held: RESTRICTED_PERMISSION_KEYS } });
         // Another Owner holds the bank's and the treasury's, and payroll stays closed to them.
         const forBlind = await readModuleExportStatus(world.s.w.blind, 'erp');
-        expect(forBlind.open && forBlind.withheld.map((w) => w.kind)).toEqual(['payroll-payments', 'employment', 'absence', 'payroll', 'declarations', 'salary-accounts']);
+        expect(forBlind.open && forBlind.withheld.map((w) => w.kind)).toEqual(['payroll-payments', 'employment', 'absence', 'payroll', 'payslips', 'declarations', 'sick-pay', 'salary-accounts']);
         expect(forBlind.open && forBlind.withheld[0]).toEqual({ kind: 'payroll-payments', needs: ['erp.payroll_view'] });
     });
 
@@ -169,6 +170,14 @@ describe('while the plan runs', () => {
             const order = SORTS[kind].map((s) => s.record);
             expect(whole.map((w) => order.indexOf(w.slice(0, w.indexOf(':'))))).toEqual(whole.map((w) => order.indexOf(w.slice(0, w.indexOf(':')))).sort((a, b) => a - b));
         }
+    });
+
+    it('ends a page where the rows under its records reach the limit, one record at least', async () => {
+        const journal = await prisma.erpJournal.findFirstOrThrow({ where: { tenantId: world.slug }, select: { id: true, _count: { select: { lines: true } } } });
+        const lines = journal._count.lines;
+        expect(lines).toBeGreaterThan(1);
+        const fit = async (most: number) => runInTenantReadContext(await ctxOf(boss), (db) => parentsThatFit(db, world.slug, 'journal', [journal, journal, journal], most));
+        expect([await fit(1), await fit(2 * lines - 1), await fit(2 * lines), await fit(3 * lines)]).toEqual([1, 1, 2, 3]);
     });
 
     it('refuses a cursor it did not give', async () => {

@@ -170,7 +170,8 @@ it('withheld tax is its own declaration, by the month it was withheld in', async
     payrollBrakes.dispatch = true;
     const command = cmd();
     const off = () => handOffAttempts(w.clerk, { attempts: [{ attemptId: a.id, expectedVersion: a.version }], commandId: command });
-    const clicks = await Promise.all([off(), off()]);
+    // Whoever answers for it already hands it off also when their seat went (#6939).
+    const clicks = await withSeatsFor(prisma, w.tenantId, 'ERP', [w.approver.userId as string], () => Promise.all([off(), off()]));
     expect(clicks.map((c) => c.replayed).sort()).toEqual([false, true]);
     expect(await prisma.erpDeclarationAttemptEvent.count({ where: { attemptId: a.id, eventKind: 'HANDED_OFF' } })).toBe(1);
 

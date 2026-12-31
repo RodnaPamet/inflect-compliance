@@ -484,7 +484,7 @@ export async function ingestScannerRun(
                                         ? {
                                               OR: [
                                                   { repoRef: scopeTarget },
-                                                  { repoRef: { startsWith: `${scopeTarget}@` } },
+                                                  { repoRef: { startsWith: `${escapeLike(scopeTarget)}@` } },
                                               ],
                                           }
                                         : { repoRef: null }),

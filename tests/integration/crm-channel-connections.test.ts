@@ -331,18 +331,21 @@ describe('who sees a mailbox’s shared conversations', () => {
             await expect(updateCrmChannelConnection(manager, created.id, { expectedVersion: 2, assigneeUserIds: [user.seller, outsider] }))
                 .rejects.toMatchObject({ status: 400, details: { reason: 'CRM_CHANNEL_ASSIGNEE_NOT_ELIGIBLE', userIds: [outsider] } });
         }
-        // Nor somebody without a seat, where CRM is bought by the seat (#6939).
-        await withSeatsFor(prisma, T1, 'CRM', [user.manager], () =>
-            expect(updateCrmChannelConnection(manager, created.id, { expectedVersion: 2, assigneeUserIds: [user.manager, user.seller] }))
-                .rejects.toMatchObject({ status: 400, details: { reason: 'CRM_PERSON_WITHOUT_SEAT', field: 'assigneeUserIds' } }));
+        // Nor a newcomer without a seat, where CRM is bought by the seat (#6939). Whoever is named already stays, whatever became of theirs.
+        const kept = await withSeatsFor(prisma, T1, 'CRM', [user.manager], async () => {
+            await expect(updateCrmChannelConnection(manager, created.id, { expectedVersion: 2, assigneeUserIds: [user.seller, user.manager, user.owner] }))
+                .rejects.toMatchObject({ status: 400, details: { reason: 'CRM_PERSON_WITHOUT_SEAT', field: 'assigneeUserIds' } });
+            return updateCrmChannelConnection(manager, created.id, { expectedVersion: 2, assigneeUserIds: [user.manager, user.seller] });
+        });
+        expect(kept.connection).toMatchObject({ version: 3, assigneeUserIds: [user.manager, user.seller] });
         const many = Array.from({ length: 51 }, (_, i) => `cl-member-${i}`);
-        await expect(updateCrmChannelConnection(manager, created.id, { expectedVersion: 2, assigneeUserIds: many }))
+        await expect(updateCrmChannelConnection(manager, created.id, { expectedVersion: 3, assigneeUserIds: many }))
             .rejects.toMatchObject({ status: 400, details: { reason: 'CRM_CHANNEL_ASSIGNEES_TOO_MANY' } });
         // The same list again is no change, and moves no version.
-        const same = await updateCrmChannelConnection(manager, created.id, { expectedVersion: 2, assigneeUserIds: [user.seller, user.manager] });
-        expect(same.connection.version).toBe(2);
-        const cleared = await updateCrmChannelConnection(manager, created.id, { expectedVersion: 2, assigneeUserIds: [] });
-        expect(cleared.connection).toMatchObject({ version: 3, assigneeUserIds: [] });
+        const same = await updateCrmChannelConnection(manager, created.id, { expectedVersion: 3, assigneeUserIds: [user.manager, user.seller] });
+        expect(same.connection.version).toBe(3);
+        const cleared = await updateCrmChannelConnection(manager, created.id, { expectedVersion: 3, assigneeUserIds: [] });
+        expect(cleared.connection).toMatchObject({ version: 4, assigneeUserIds: [] });
     });
 });
 

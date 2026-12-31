@@ -8,6 +8,7 @@
 import * as fs from 'node:fs';
 
 import { SORTS } from '@/app-layer/usecases/erp/owner-export';
+import { fitting, ROWS_OF } from '@/app-layer/usecases/erp/owner-export-rows';
 import { COLUMNS_LEFT_OUT, COLUMNS_LEFT_OUT_EVERYWHERE, MODELS_LEFT_OUT } from '@/lib/erp/export/left-out';
 import * as shapes from '@/lib/erp/export/shapes';
 import { ERP_EXPORT_KINDS, ERP_EXPORT_NEEDS } from '@/lib/modules/erp/exports';
@@ -24,8 +25,14 @@ const coverage = exportCoverage({
     leftOut: { models: MODELS_LEFT_OUT, columnsEverywhere: COLUMNS_LEFT_OUT_EVERYWHERE, columns: COLUMNS_LEFT_OUT },
 });
 
-/** Encrypted columns whose pages in ERP ask only for keys that an Owner's role carries. A new one is added once its page has been read. */
-const SEALED_AND_OPEN: readonly string[] = [
+/**
+ * Every encrypted column of the export with its kind and the keys that kind asks for. A new one is
+ * added once its page in ERP has been read: the kind asks for every key that page asks for, or the
+ * record goes into another kind. Without a key are those whose page asks only for what an Owner's
+ * role carries. The number of a customer or a supplier who is a person is whole in `saftPartyJson`,
+ * as in the file that goes to the tax office, and masked on its page.
+ */
+const SEALED: readonly string[] = [
     'sales: ErpSalesOrder.orderClosingNote',
     'purchasing: ErpBillOrderStatement.orderStatementNote',
     'tax: ErpTaxFilerProfile.taxFilerJson',
@@ -34,7 +41,65 @@ const SEALED_AND_OPEN: readonly string[] = [
     'filings: ErpCitEntry.citExplanation',
     'filings: ErpSaftProfile.saftProfileJson',
     'filings: ErpSaftParty.saftPartyJson',
+    'bank (bank): ErpBankAccount.bankIdentifier',
+    'bank (bank): ErpBankStatementLine.bankNarrative, payerText, payerIdentifier, paymentReference, originalLineText',
+    'bank (bank): ErpBankMovement.paymentReference',
+    'bank (bank): ErpBankMatch.matchNote',
+    'payments (treasury): ErpPayee.payeeLegalName, payeeAccountNumber',
+    'payroll-payments (treasury, payroll): ErpPayee.payeeLegalName, payeeAccountNumber',
+    'payments (treasury): ErpPaymentObligation.obligationLabel',
+    'payroll-payments (treasury, payroll): ErpPaymentObligation.obligationLabel',
+    'payments (treasury): ErpCashVoucher.voucherMemo',
+    'payments (treasury): ErpCashCount.countNote',
+    'employment (payroll): ErpEmploymentSubmission.registerPayload, registerRefusalText',
+    'absence (payroll, medical): ErpAbsence.medicalCertificateRef, medicalNote',
+    'absence (payroll, medical): ErpSickDocument.sickDocumentDetails, insuredServiceStatement, sickHoldReference',
+    'payroll (payroll): ErpPayComponent.componentLabel, componentAmount',
+    'payroll (payroll): ErpPayRun.runNote, specialistNote',
+    'payslips (payroll, medical): ErpPayslip.frozenInput, payslipFigures, payslipDelta',
+    'declarations (payroll): ErpInsuredPersonDetail.insuredDetails',
+    'sick-pay (payroll, medical, bank): ErpInsuredPersonDetail.insuredDetails',
+    'declarations (payroll): ErpDeclarationDispute.disputeNote',
+    'declarations (payroll): ErpDeclarationProtocol.protocolBase64',
+    'sick-pay (payroll, medical, bank): ErpDeclarationProtocol.protocolBase64',
+    'sick-pay (payroll, medical, bank): ErpNoiCertificate.certificatePayload',
+    'salary-accounts (payroll, bank): ErpEmployeeStatutoryRecord.statutoryName, personalIdentifier, bankIban',
+    'salary-accounts (payroll, bank): ErpSalaryInstruction.instructionAmount, instructionIban, instructionPayee',
 ];
+
+/** What the export reads under a record without counting it first, and why that is never much. */
+const STAY_FEW: Readonly<Record<string, string>> = {
+    'ErpBook.periods': 'twelve a year',
+    'ErpBook.policies': 'one for each change of a book’s rules',
+    'ErpBook.issuerRoutes': 'one for each way out of a book',
+    'ErpCloseRun.adjustments': 'ten close runs a page, at most 500 each (`CLOSE_ADJUSTMENTS_MAX`)',
+    'ErpCloseRun.items': 'the steps of a close, which the code names',
+    'ErpCloseRun.snapshots': 'one for each time a close is reckoned again',
+    'ErpCustomer.taxRegistrations': 'one a country',
+    'ErpSupplier.taxRegistrations': 'one a country',
+    'ErpDeclaration.columns': 'ten declarations a page, at most `D6_COLUMNS_MAX` each',
+    'ErpDeclaration.liabilities': 'one for each tax and insurance',
+    'ErpDeclarationAttempt.events': 'the steps of one attempt',
+    'ErpFilingAttempt.events': 'the steps of one attempt',
+    'ErpEmployment.contractVersions': 'one for each change of a contract',
+    'ErpEmployment.events': 'one for each change of a contract',
+    'ErpItem.barcodes': 'one for each package of an item',
+    'ErpItem.conversions': 'one for each unit of an item',
+    'ErpItem.stockRule': 'one at most',
+    'ErpJournal.source': 'one at most',
+    'ErpPayRun.obligations': 'one for each tax and insurance',
+    'ErpPaymentBatch.approvals': 'who approved it',
+    'ErpPaymentBatch.dispatches': 'one for each time it was handed over',
+    'ErpPaymentInstruction.notices': 'what the bank said of one payment',
+    'ErpStatementSet.packages': 'one for each time it was published',
+    'ErpStatementSet.signoffs': 'who signed it',
+    'ErpTaxPackage.events': 'the steps of one package',
+    'ErpTaxPackage.signoffs': 'who signed it',
+    'ErpWarehouse.authorities': 'one for each change of who keeps its stock',
+    'FixedAsset.components': 'at most twenty (`ASSET_COMPONENTS_MAX`)',
+    'FixedAsset.allocations': 'one for each change of who bears the cost',
+    'FixedAsset.events': 'what happened to one asset',
+};
 
 describe('ERP’s owner export against the schema', () => {
     it('finds the schema, the shapes and what they read', () => {
@@ -72,7 +137,20 @@ describe('ERP’s owner export against the schema', () => {
         }
     });
 
-    it('hands out no encrypted column of pay, health or a bank outside a kind that asks for its key', () => {
+    it('counts the rows under a record before it reads them, or knows why they stay few', () => {
+        const counts = fs.readFileSync('src/app-layer/usecases/erp/owner-export-rows.ts', 'utf8');
+        const uncounted = [...coverage.under].filter(([, model]) => !counts.includes(`db.${model[0]!.toLowerCase()}${model.slice(1)}.groupBy(`)).map(([relation]) => relation);
+        expect(uncounted.sort()).toEqual(Object.keys(STAY_FEW).sort());
+        // And each count is asked for by the sort it counts.
+        const records = new Set(Object.values(SORTS).flatMap((sorts) => sorts.filter((sort) => sort.fit).map((sort) => sort.record)));
+        expect(Object.keys(ROWS_OF).filter((record) => !records.has(record))).toEqual([]);
+    });
+
+    it('ends a page where the limit is reached, after one record at least', () => {
+        expect([fitting([], 5), fitting([9, 1], 5), fitting([2, 3, 1], 5), fitting([0, 0, 0], 5)]).toEqual([1, 1, 2, 3]);
+    });
+
+    it('names every encrypted column with the keys its kind asks for', () => {
         // Which kinds read a model by one of its shapes, by the text of the reader.
         const reader = fs.readFileSync(READER, 'utf8').split('\n');
         const kindsOf = new Map<string, Set<string>>();
@@ -86,8 +164,9 @@ describe('ERP’s owner export against the schema', () => {
         const open = [...kindsOf].flatMap(([model, kinds]) => {
             const sealed = (ENCRYPTED_FIELDS as Readonly<Record<string, readonly string[]>>)[model] ?? [];
             const read = sealed.filter((column) => coverage.exported.get(model)!.has(column));
-            return read.length === 0 ? [] : [...kinds].filter((k) => !(k in ERP_EXPORT_NEEDS)).map((k) => `${k}: ${model}.${read.join(', ')}`);
+            const asks = (k: string) => (ERP_EXPORT_NEEDS as Readonly<Record<string, readonly string[]>>)[k]?.map((key) => /^erp\.(\w+)_view$/.exec(key)![1]).join(', ');
+            return read.length === 0 ? [] : [...kinds].map((k) => `${k}${asks(k) === undefined ? '' : ` (${asks(k)})`}: ${model}.${read.join(', ')}`);
         });
-        expect(open).toEqual(SEALED_AND_OPEN);
+        expect(open).toEqual(SEALED);
     });
 });

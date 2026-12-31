@@ -67,11 +67,15 @@ export function exportCoverage({ shapesFile, shapes, own, leftOut }: CoverageOf)
 
     /** Every column a select reads: of which model, and inside which relation. */
     const reads: { readonly model: string; readonly column: string; readonly within: string }[] = [];
+    /** Every relation a select follows, `<Model>.<relation>`, and the model it leads to. */
+    const under = new Map<string, string>();
     const walk = (model: string, select: Record<string, unknown>, within: string): void => {
         for (const [field, value] of Object.entries(select)) {
             const to = schema.get(model)!.relations.get(field);
-            if (to) walk(to, (value as { select: Record<string, unknown> }).select, field);
-            else reads.push({ model, column: field, within });
+            if (to) {
+                under.set(`${model}.${field}`, to);
+                walk(to, (value as { select: Record<string, unknown> }).select, field);
+            } else reads.push({ model, column: field, within });
         }
     };
     for (const { shape, model } of roots) walk(model, (shapes as Record<string, Record<string, unknown>>)[shape]!, '');
@@ -82,6 +86,7 @@ export function exportCoverage({ shapesFile, shapes, own, leftOut }: CoverageOf)
         models,
         roots,
         exported,
+        under,
         /** Models in neither list, in both, and names of no model any more. */
         modelFaults: () => ({
             undecided: models.filter((m) => !exported.has(m) && !(m in leftOut.models)),

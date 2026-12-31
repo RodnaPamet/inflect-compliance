@@ -507,6 +507,10 @@ describe('who works a lead', () => {
             expect(await marked({ ...manager, heldModules: [] })).toEqual([]);
         });
         expect(await marked(manager)).toEqual([]);
+        // A lead of somebody whose seat went gives its customer and person to whoever converts it.
+        const { lead: left } = await createCrmLead(manager, { companyName: 'Left Behind Ltd', personName: 'Vera Todorova', ownerUserId: user.seller2 });
+        const over = await withSeatsFor(prisma, manager.tenantId, 'CRM', [manager.userId as string], () => convertCrmLead(manager, left.id, { version: left.version }));
+        expect((await getCrmAccount(manager, over.accountId)).ownerUserId).toBe(manager.userId);
         const assigned = await assignCrmLead(manager, lead.id, { ownerUserId: user.seller2, version: lead.version });
         expect(assigned.ownerUserId).toBe(user.seller2);
         expect((await listCrmLeads(seller2, { queue: 'mine' })).items.map((l) => l.id)).toContain(lead.id);

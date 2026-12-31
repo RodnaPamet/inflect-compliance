@@ -303,6 +303,15 @@ describe('assignment', () => {
         expect(await withSeatsFor(prisma, T1, 'CRM', [user.owner], able)).toEqual([user.owner]);
         expect(await able()).toEqual([user.seller1, user.owner]);
         expect((await getCrmIntakeForm(owner, form.id)).form).toMatchObject({ status: 'DRAFT', publishedVersion: null });
+
+        // Once the live version names them, they stay on the next one too, and a newcomer still needs a seat.
+        const live = await publishCrmIntakeForm(owner, form.id, { expectedVersion: form.version, definition: definition({ assigneeUserIds: [user.seller1] }) as never });
+        await withSeatsFor(prisma, T1, 'CRM', [user.owner], async () => {
+            const publish = (assigneeUserIds: string[]) =>
+                publishCrmIntakeForm(owner, form.id, { expectedVersion: live.form.version, definition: definition({ assigneeUserIds }) as never });
+            await expect(publish([user.seller1, user.seller2])).rejects.toMatchObject({ details: { reason: 'CRM_PERSON_WITHOUT_SEAT' } });
+            expect((await publish([user.seller1, user.owner])).version.assigneeUserIds).toEqual([user.seller1, user.owner]);
+        });
     });
 });
 
