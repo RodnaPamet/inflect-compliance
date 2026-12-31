@@ -22,6 +22,7 @@ import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
 import { nextSofiaClockChange } from '../helpers/sofia-clock-change';
+import { withSeatsFor } from '../helpers/module-seats';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import type { RequestContext } from '@/app-layer/types';
@@ -748,6 +749,9 @@ describe('who may book whom', () => {
             reason: 'CRM_BOOKING_SCHEDULE_HOURS_INVALID',
         });
         expect(await reasonOf(createCrmBookingSchedule(manager, { ...base, hostUserId: user.seller2 }))).toEqual({ status: 400, reason: 'CRM_BOOKING_HOST_NOT_ELIGIBLE' });
+        // A host needs a seat, where CRM is bought by the seat (#6939).
+        expect(await withSeatsFor(prisma, manager.tenantId, 'CRM', [user.manager], () => reasonOf(createCrmBookingSchedule(manager, base))))
+            .toEqual({ status: 400, reason: 'CRM_PERSON_WITHOUT_SEAT' });
 
         const v1 = await getCrmBookingSchedule(manager, s.scheduleId);
         const paused = await updateCrmBookingSchedule(manager, s.scheduleId, { expectedVersion: v1.version, status: 'PAUSED' });
@@ -757,6 +761,9 @@ describe('who may book whom', () => {
             reason: 'CRM_STALE_VERSION',
         });
         expect((await listCrmBookingSlots(manager, s.scheduleId, { fromDate: localDate(on(13, 12)) })).state).toBe('SCHEDULE_PAUSED');
+        // It is not opened again for a host whose seat went, and says so.
+        expect(await withSeatsFor(prisma, manager.tenantId, 'CRM', [user.manager], () =>
+            reasonOf(updateCrmBookingSchedule(manager, s.scheduleId, { expectedVersion: paused.version, status: 'ACTIVE' })))).toEqual({ status: 400, reason: 'CRM_PERSON_WITHOUT_SEAT' });
         expect(await reasonOf(listCrmBookingSlots(seller, s.scheduleId, {}))).toEqual({ status: 404, reason: 'CRM_BOOKING_SCHEDULE_NOT_FOUND' });
         expect(await reasonOf(hold(s, ana.id, on(13, 9)))).toEqual({ status: 409, reason: 'CRM_BOOKING_SCHEDULE_CLOSED' });
         expect((await listCrmBookingSchedules(seller)).items.map((x) => x.id)).not.toContain(s.scheduleId);

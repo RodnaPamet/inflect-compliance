@@ -43,6 +43,7 @@ import {
 } from '@/lib/erp/bill-match';
 import { parseAmountOrZero } from '@/lib/erp/bills';
 import { ERP_PURCHASE_LINES_MAX, purchaseOrderLabel, type ErpPurchaseOrderStatusCode } from '@/lib/erp/purchasing';
+import { assertSeatsInTx } from '@/lib/server/module-seat-people';
 import { ERP_BILLS_SOURCE_SYSTEM } from './document-posting';
 import { lockPurchaseOrderInTx, memberHoldsErpInventoryKeyInTx, readPurchaseOrderInTx, settleErpTaskInTx } from './purchase-orders';
 import { readErpPurchasingPolicyInTx } from './supplier-terms';
@@ -312,10 +313,12 @@ export async function proposeErpBillMatch(ctx: RequestContext, input: ErpBillMat
         if (last?.state === 'ACCEPTED') {
             throw new ConflictError('This match was accepted. Dispute it before matching the bill again.', { reason: 'ERP_BILL_MATCH_STATE', state: last.state });
         }
-        if (reviewerUserId !== null && (!isErpRecordId(reviewerUserId) || reviewerUserId === ctx.userId || !(await memberHoldsErpInventoryKeyInTx(db, ctx, reviewerUserId, 'approve')))) {
-            throw badRequest('Choose a reviewer who may approve purchases and does not propose this match.', {
+        if (reviewerUserId !== null) {
+            const ineligible = badRequest('Choose a reviewer who may approve purchases and does not propose this match.', {
                 reason: 'ERP_BILL_MATCH_REVIEWER_INELIGIBLE', field: 'reviewerUserId',
             });
+            if (!isErpRecordId(reviewerUserId) || reviewerUserId === ctx.userId || !(await memberHoldsErpInventoryKeyInTx(db, ctx, reviewerUserId, 'approve'))) throw ineligible;
+            await assertSeatsInTx(db, ctx, 'ERP', [reviewerUserId], ineligible);
         }
 
         const policy = await readErpPurchasingPolicyInTx(db, ctx.tenantId);
