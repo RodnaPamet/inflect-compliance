@@ -33,6 +33,7 @@ const AGEING = 'src/app-layer/repositories/AuditInventoryAgeingSql.ts';
 const COMPARISON = 'src/app-layer/repositories/AuditInventoryComparisonSql.ts';
 const CUTOFF = 'src/app-layer/repositories/AuditInventoryCutoffSql.ts';
 const CUTOFFS = 'src/app-layer/repositories/AuditInventoryCutoffRepository.ts';
+const FOLLOW_UPS = 'src/app-layer/repositories/AuditInventoryExceptionLinkRepository.ts';
 const LEDGER = 'src/app-layer/repositories/AuditInventoryLedgerRepository.ts';
 const COUNTS = 'src/app-layer/repositories/AuditInventoryCountRepository.ts';
 const JUDGEMENT = 'src/app-layer/repositories/AuditInventoryJudgementRepository.ts';
@@ -45,7 +46,7 @@ const BY_RELATION = /\b(?:datasets|auditDatasets|auditDatasetMappings|stockRows|
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }).map((abs) => ({ rel: repoRelative(abs), code: codeOf(readFileSync(abs, 'utf8')) }));
 const datasetFiles = sources.filter(({ rel }) => /audit-?(?:dataset|inventory)|audits\/(?:datasets|inventory)/i.test(rel));
 const codeOfFile = (path: string) => sources.find(({ rel }) => rel === path)!.code;
-const [repository, summaries, reads, ledger, counts, judgement, valuation, runs, ageing, comparison, cutoff, cutoffs] = [REPOSITORY, SUMMARIES, READS, LEDGER, COUNTS, JUDGEMENT, VALUATION, RUNS, AGEING, COMPARISON, CUTOFF, CUTOFFS].map(codeOfFile) as [string, string, string, string, string, string, string, string, string, string, string, string];
+const [repository, summaries, reads, ledger, counts, judgement, valuation, runs, ageing, comparison, cutoff, cutoffs, followUps] = [REPOSITORY, SUMMARIES, READS, LEDGER, COUNTS, JUDGEMENT, VALUATION, RUNS, AGEING, COMPARISON, CUTOFF, CUTOFFS, FOLLOW_UPS].map(codeOfFile) as [string, string, string, string, string, string, string, string, string, string, string, string, string];
 
 describe('the tables of imported client data', () => {
     it('are touched by seven repositories and nothing else', () => {
@@ -128,6 +129,14 @@ describe('the tables of imported client data', () => {
         expect([...cutoffs.matchAll(/\.(update|upsert|delete|create)\w*\(/g)].map((match) => match[0])).toEqual(['.create(', '.updateMany(', '.create(']);
         expect(cutoffs).toMatch(/\.auditInventoryCutoffTest\.updateMany\(\{\s*where: \{[^}]*setAsideAt: null \}/);
         expect(cutoffs).not.toMatch(/\$(?:execute|query)Raw/);
+    });
+
+    it('have what an exception was raised as beside them, only added, by one repository', () => {
+        const TOUCHES_FOLLOW_UPS = /\.auditInventoryExceptionLink\s*\.|"AuditInventoryExceptionLink"|\b(?:inventoryExceptionLinks|auditInventoryExceptionLinks)\s*:\s*(?:true\b|\{)/;
+        const touching = sources.filter(({ rel, code }) => TOUCHES_FOLLOW_UPS.test(code) && !/route-permissions|encrypted-fields|person-columns/.test(rel)).map(({ rel }) => rel);
+        expect(touching).toEqual([FOLLOW_UPS]);
+        expect([...followUps.matchAll(/\.(update|upsert|delete|create)\w*\(/g)].map((match) => match[0])).toEqual(['.createMany(']);
+        expect(followUps).not.toMatch(/\$(?:execute|query)Raw/);
     });
 
     it('have the calculations over them beside them, added by one repository, of which a run is only set aside', () => {

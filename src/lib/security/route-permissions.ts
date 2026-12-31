@@ -1346,6 +1346,16 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'last 30 days (Inflect Business P12.3c; U25). Counts only, no agent ' +
             'or person: every administrator sees it beside the engine gate.',
     },
+    {
+        path: new RegExp(`^${T}\\/admin\\/module-agent-usage$`),
+        methods: ['POST'],
+        permission: 'admin.manage',
+        note:
+            'Let a skill of a module propose again that the daily pass paused in ' +
+            'this workspace because people refused most of what it proposed ' +
+            '(Islestone module, H7). The usecase also refuses an API key, an ' +
+            'agent and a job.',
+    },
 
     // ── The Managed Agents switch, the workspace's half (#5964) ────
     // Method-scoped, as agent-driver is: every admin READS whether the engine

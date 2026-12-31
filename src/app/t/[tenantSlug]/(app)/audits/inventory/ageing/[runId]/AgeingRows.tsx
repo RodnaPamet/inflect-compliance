@@ -2,7 +2,7 @@
 
 /** The items one ageing lists, the largest first (Infleqt Audit 7d). Its own file, as the valuation's, so the page's frame stays apart from the table's columns. */
 
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
@@ -17,6 +17,7 @@ import { wholeChoice } from '../../../datasets/_components/dataset-ui';
 import { WHICH, type Which } from '../../valuation/_components/valuation-ui';
 import { useResults } from '../../valuation/[runId]/use-run';
 import { useAgeingWords, type AgeingWords } from '../_components/ageing-ui';
+import { RunRaisedMark, useRunFollowUpActions, type RunRaise } from '../../_components/follow-ups';
 
 const canBeDecided = (outcome: AgeingOutcome): outcome is AgeingFound => AGEING_FOUND.some((one) => one === outcome);
 const WRAPS = 'block min-w-0 md:max-w-44 md:whitespace-normal wrap-anywhere';
@@ -29,9 +30,11 @@ function DecisionSaid({ row, currency, words }: { row: AgeingResultRow; currency
     return <span className="text-content-default">{last.code !== 'ERROR' && last.explained !== last.about ? t('lines.partExplained', { decision, explained: cents(last.explained, currency), all: cents(last.about, currency) }) : decision}</span>;
 }
 
-export function Rows({ run, outcome, which, results, onShow, onOpen }: { run: AgeingRunView; outcome: AgeingOutcome; which: Which; results: ReturnType<typeof useResults<AgeingResultRow>>; onShow: (outcome: AgeingOutcome, which: Which) => void; onOpen: (row: AgeingResultRow) => void }) {
+export function Rows({ run, outcome, which, results, onShow, onOpen, raise }: { run: AgeingRunView; outcome: AgeingOutcome; which: Which; results: ReturnType<typeof useResults<AgeingResultRow>>; onShow: (outcome: AgeingOutcome, which: Which) => void; onOpen: (row: AgeingResultRow) => void; /** Given to whoever may raise a finding or ask the client. */ raise?: RunRaise }) {
     const words = useAgeingWords();
     const { t, tInventory, tData, number, day, cents, pieces, decimal } = words;
+    const lineOf = useCallback((row: AgeingResultRow) => `${row.name ? `${row.name} (${row.code})` : row.code}: ${t(`outcome.${row.outcome}`)}${row.about === null ? '' : `, ${cents(row.about, run.list.currency)}`}`, [t, cents, run.list.currency]);
+    const batchActions = useRunFollowUpActions<AgeingResultRow>(raise, lineOf);
     const { currency } = run.list;
     const options = AGEING_OUTCOMES.map((value) => ({ value, label: t('lines.group', { outcome: t(`outcome.${value}`), count: number(value === 'NOT_TESTED' ? run.figures.listed.NOT_TESTED : run.figures.found[value].items) }) }));
     const chosen = options.find(({ value }) => value === outcome) ?? null;
@@ -49,6 +52,7 @@ export function Rows({ run, outcome, which, results, onShow, onOpen }: { run: Ag
                             <TableTitleButton onClick={() => onOpen(row)}>{row.name ?? row.code}</TableTitleButton>
                             {row.name && <span className="block text-xs text-content-muted">{row.code}</span>}
                             {row.signs.length > 0 && <span className="block text-xs text-content-warning">{row.signs.map((sign) => t(`sign.${sign}`)).join('. ')}</span>}
+                            <RunRaisedMark raise={raise} row={row} />
                         </span>
                     ),
                 },
@@ -84,7 +88,7 @@ export function Rows({ run, outcome, which, results, onShow, onOpen }: { run: Ag
                     ? [{ id: 'decision', header: t('lines.decision'), accessorFn: (row: AgeingResultRow) => row.decisions.length, cell: ({ row: { original: row } }: { row: { original: AgeingResultRow } }) => <div className={WRAPS}><DecisionSaid row={row} currency={currency} words={words} /></div> }]
                     : []),
             ]),
-        [words, t, outcome, currency, run.parameters.source.from, day, cents, pieces, decimal, onOpen],
+        [words, t, outcome, currency, run.parameters.source.from, day, cents, pieces, decimal, onOpen, raise],
     );
     return (
         <section className="space-y-default" aria-labelledby="ageing-rows-heading" id="ageing-rows">
@@ -112,7 +116,8 @@ export function Rows({ run, outcome, which, results, onShow, onOpen }: { run: Ag
                 columns={columns}
                 getRowId={(row) => `${row.outcome}-${row.rank}`}
                 onRowClick={(row) => onOpen(row.original)}
-                selectionEnabled={false}
+                selectionEnabled={raise !== undefined}
+                batchActions={batchActions}
                 loading={results.loading}
                 error={results.error ? extractMutationError(results.error, tData('loadFailed')) : undefined}
                 resourceName={(plural) => tInventory(plural ? 'resourcePlural' : 'resourceSingular')}

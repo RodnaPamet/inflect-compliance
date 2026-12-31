@@ -28,7 +28,8 @@ Infleqt Audit is the edition of Inflect for audit firms. Your firm is an organiz
 10. Find the items that have not been issued for a long time. See [Find slow-moving stock](age-the-stock.md).
 11. Bring a count made on another day to the day of the stock list. See [Bring a count to the year end](count-on-another-day.md).
 12. Check that the receipts and issues near the period end were booked on the right side of it. See [Test the cut-off of the stock](test-the-cutoff.md).
-13. Keep track of what is waiting: the request list, {{ui:myDay.title}}, the dashboards, notifications and the Excel export. See [Stay on top of requests](stay-on-top-of-requests.md).
+13. Make a finding of what the stock work found, or ask the client about it. See [Raise a finding or ask the client from the stock work](raise-a-finding-from-inventory.md).
+14. Keep track of what is waiting: the request list, {{ui:myDay.title}}, the dashboards, notifications and the Excel export. See [Stay on top of requests](stay-on-top-of-requests.md).
 
 ## What happens next
 

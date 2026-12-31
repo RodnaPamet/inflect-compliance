@@ -35,6 +35,9 @@ export function inventoryWorld(prisma: PrismaClient) {
         await prisma.auditInventoryRun.deleteMany({ where: { tenantId: { in: tenants } } });
         await prisma.auditInventoryCount.deleteMany({ where: { tenantId: { in: tenants } } });
         await prisma.auditDataset.deleteMany({ where: { tenantId: { in: tenants } } });
+        // After the datasets, which can name a request: what 7f raised from the inventory work; the request the world starts with stays.
+        await prisma.finding.deleteMany({ where: { tenantId: { in: tenants } } });
+        await prisma.auditEvidenceRequest.deleteMany({ where: { tenantId: { in: tenants }, number: { gt: 1 } } });
         await prisma.audit.updateMany({ where: { tenantId: { in: tenants } }, data: { status: 'IN_PROGRESS' } });
     }
     async function clear() {
@@ -46,6 +49,7 @@ export function inventoryWorld(prisma: PrismaClient) {
         await prisma.fileRecord.deleteMany({ where: { tenantId: { in: tenants } } });
         await prisma.notification.deleteMany({ where: { tenantId: { in: tenants } } });
         await deleteAuditRowsForTenants(prisma, tenants);
+        await prisma.auditEvidenceRequestSequence.deleteMany({ where: { tenantId: { in: tenants } } });
         await prisma.tenant.deleteMany({ where: { id: { in: tenants } } });
         await prisma.organization.deleteMany({ where: { id: { in: [FIRM, COMPANY] } } });
         await prisma.user.deleteMany({ where: { emailHash: { in: Object.values(emails).map(hashForLookup) } } });

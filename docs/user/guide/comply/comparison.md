@@ -40,6 +40,10 @@ A count at the start of a day stands at the end of the day before. A count at th
 
 **{{ui:auditInventoryCount.conclusion.title}}.** What is still open, your conclusion and its review. When something is recorded in the count afterwards, the page says so, and the comparison should be made again.
 
+## What you can do
+
+- **{{ui:auditInventoryExceptionLinks.raiseFinding}}** or **{{ui:auditInventoryExceptionLinks.askClient}}.** Tick rows in the table first. A row raised before shows where. See [Raise a finding or ask the client from the stock work](../../how-to/audit-firm/raise-a-finding-from-inventory.md).
+
 ## What the result does not say
 
 The program takes the client's movements as they are recorded. Whether they are true, and what the differences mean, is your judgement: it concludes nothing.

@@ -21,7 +21,7 @@
 import { namesBehind, partsToDraft, questionFactsOf, textsFrom } from '@/app-layer/domain/pm/status/report-question';
 import { assertCanWriteStatusReports } from '@/app-layer/policies/pm/status-report';
 import type { RequestContext } from '@/app-layer/types';
-import { moduleAnswerModel, recordModuleAnswerOutcome } from '@/app-layer/usecases/module-answers';
+import { moduleAnswerModel, recordModuleAnswerOutcome, recordModuleAnswerUnseen } from '@/app-layer/usecases/module-answers';
 import { AppError, ConflictError, forbidden } from '@/lib/errors/types';
 import { STATUS_REPORT_TEXT } from '@/lib/modules/pm/questions/status-report';
 import type { AnswerLanguage } from '@/lib/modules/question-types';
@@ -60,7 +60,7 @@ export async function draftStatusReportText(ctx: RequestContext, id: string, exp
     const texts = textsFrom(claims, partsToDraft(report));
     if (texts.length === 0) {
         // Nobody is shown it, so nobody would ever decide it.
-        await recordModuleAnswerOutcome(ctx, answerId, 'REJECTED');
+        await recordModuleAnswerUnseen(ctx, answerId);
         throw new ConflictError('The AI found nothing to say from these records.', { reason: 'AI_NOTHING_TO_SAY' });
     }
     const figuresReadAt = report.factsReadAt;

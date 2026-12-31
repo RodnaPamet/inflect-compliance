@@ -210,6 +210,9 @@ describe('what the baseline says about the legacy profiles', () => {
                     'api:audits/inventory/cut-off/[testId]/document GET',
                     'api:audits/inventory/cut-off/[testId]/documents GET',
                     'api:audits/inventory/cut-off/[testId]/review POST',
+                    // Infleqt Audit 7f: a finding or a request raised from inventory exceptions.
+                    'api:audits/inventory/follow-ups GET',
+                    'api:audits/inventory/follow-ups POST',
                     'api:audits/inventory/runs GET',
                     'api:audits/inventory/runs POST',
                     'api:audits/inventory/runs/[runId] GET',
