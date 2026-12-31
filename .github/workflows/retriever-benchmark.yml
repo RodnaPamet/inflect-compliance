@@ -8,8 +8,9 @@
 #  candidate here; it stays only in the optional Layer 5 (GPU) phase. This
 #  workflow produces that comparison: for each embed candidate it starts Hugging Face
 #  Text Embeddings Inference (CPU, by digest) on THIS RUNNER, embeds the
-#  250-case seed set (tests/fixtures/rag/retriever-seed-set.json: 200 English
-#  questions and 50 Bulgarian ones over the same English corpus), and
+#  400-case seed set (tests/fixtures/rag/retriever-seed-set.json: 200 English
+#  questions and their 200 Bulgarian translations over the same English
+#  corpus), and
 #  records recall@10 with and without each reranker plus p50/p95 latency.
 #
 #  ON A GITHUB RUNNER, NEVER ON THE PRODUCTION VM. The capacity rule holds

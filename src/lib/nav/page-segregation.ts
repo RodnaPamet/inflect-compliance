@@ -645,6 +645,47 @@ export const SUBPAGES: readonly string[] = [
     '/vendors/new',
 ] as const;
 
+interface RoutePattern {
+    pattern: string;
+    segments: readonly string[];
+}
+
+const isDynamicSegment = (seg: string): boolean =>
+    seg.startsWith('[') && seg.endsWith(']');
+
+const segmentsOf = (path: string): string[] => path.split('/').filter(Boolean);
+
+let patternsByLength: ReadonlyMap<number, readonly RoutePattern[]> | undefined;
+
+/**
+ * Every pattern, by its number of segments, built once. A path only matches a
+ * pattern of its own length. Within one length, the pattern with FEWER
+ * `[param]` segments comes first, so a literal route (`/agents/parameter-sets`)
+ * wins over a dynamic sibling that also matches it (`/agents/[agentId]`).
+ * Declaration order used to decide, and resolved `/agents/parameter-sets` to
+ * the agent detail page, so its Back link skipped External tools (#5316).
+ *
+ * Built once because it sorts every route the product has: done on each call,
+ * it made one guard take three and a half minutes of the Ratchets job.
+ */
+function routePatterns(): ReadonlyMap<number, readonly RoutePattern[]> {
+    if (patternsByLength) return patternsByLength;
+    const byLength = new Map<number, RoutePattern[]>();
+    for (const pattern of [...MAIN_PAGES, ...SUBPAGES]) {
+        const segments = segmentsOf(pattern);
+        const group = byLength.get(segments.length);
+        if (group) group.push({ pattern, segments });
+        else byLength.set(segments.length, [{ pattern, segments }]);
+    }
+    const dynamicSegments = (p: RoutePattern): number =>
+        p.segments.filter(isDynamicSegment).length;
+    for (const group of byLength.values()) {
+        group.sort((a, b) => dynamicSegments(a) - dynamicSegments(b));
+    }
+    patternsByLength = byLength;
+    return byLength;
+}
+
 /**
  * Normalise a runtime pathname (with the tenant prefix and concrete dynamic
  * segment values) to the canonical form used in `MAIN_PAGES` / `SUBPAGES`.
@@ -659,35 +700,12 @@ export function normalizePathname(pathname: string): string | null {
     const stripped = pathname.replace(/^\/t\/[^/]+/, '');
     if (!stripped.startsWith('/')) return null;
 
-    // Longest first; among patterns of one length, the one with FEWER
-    // `[param]` segments first, so a literal route (`/agents/parameter-sets`)
-    // wins over a dynamic sibling that also matches it (`/agents/[agentId]`).
-    // Declaration order used to decide, and resolved `/agents/parameter-sets`
-    // to the agent detail page, so its Back link skipped External tools (#5316).
-    const dynamicSegments = (p: string): number =>
-        p.split('/').filter((seg) => seg.startsWith('[') && seg.endsWith(']')).length;
-    const sorted = [...MAIN_PAGES, ...SUBPAGES].sort(
-        (a, b) =>
-            b.split('/').length - a.split('/').length ||
-            dynamicSegments(a) - dynamicSegments(b),
+    const segments = segmentsOf(stripped);
+    const candidates = routePatterns().get(segments.length) ?? [];
+    const match = candidates.find((candidate) =>
+        candidate.segments.every((seg, i) => isDynamicSegment(seg) || seg === segments[i]),
     );
-
-    for (const pattern of sorted) {
-        if (matchesPattern(stripped, pattern)) return pattern;
-    }
-    return null;
-}
-
-function matchesPattern(pathname: string, pattern: string): boolean {
-    const pathSegs = pathname.split('/').filter(Boolean);
-    const patternSegs = pattern.split('/').filter(Boolean);
-    if (pathSegs.length !== patternSegs.length) return false;
-    for (let i = 0; i < patternSegs.length; i++) {
-        const p = patternSegs[i];
-        if (p.startsWith('[') && p.endsWith(']')) continue;
-        if (p !== pathSegs[i]) return false;
-    }
-    return true;
+    return match?.pattern ?? null;
 }
 
 /**

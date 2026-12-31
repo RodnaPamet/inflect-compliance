@@ -20,7 +20,7 @@ inflect · ai architecture · nemotron retriever · roadmap v1 · 2026-10-29
 | Wave | 1 for the CPU embedding and rerank arms (Phases 0–2, zero-GPU). The GPU arm (Phase 3) is optional Layer 5 work, after every other roadmap is complete |
 | Depends on | nothing for Phases 0–2; Layer 5 ([`modal-inference.md`](./modal-inference.md)), optional and last, for Phase 3 |
 | Unblocks | [`weaviate.md`](./weaviate.md) Phase 2 (nothing to index without a vector), [`ragas.md`](./ragas.md) |
-| Owner decisions | **D-L4-3** (**decided 2026-11-11, amended and decided 2026-11-13, reranker amended 2026-12-11**, owner: the pipeline is `intfloat/multilingual-e5-small` + `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` at a 50-passage pool, the reranker replacing `BAAI/bge-reranker-base` after the one-core measurement of Phase 2.4; chosen by the benchmark of 2026-11-13; the rule: Layer 4 compares small open models only, English and multilingual, on CPU, and keeps the smallest unless recall@10 drops by more than the margin overall or on the Bulgarian slice; Nemotron is not a Layer 4 candidate and stays only in Phase 3, optional Layer 5; open weights on an open engine, never the NIM container), **D-L4-1** (**decided 2026-11-11**, owner: pgvector first, in the existing Postgres under RLS), **D-L5-1** (decided 2026-10-31: no self-hosting now; Layer 5 optional and last), **D-L4-10** (decided 2026-11-12: the margin is 0.05 absolute recall@10; the rerank budget decided 2026-12-11: about 6 s p50 on one core for the 50-passage pool; the query budget decided 2026-12-29: at most 250 ms at p95 to embed one question on the VM; growing the Bulgarian slice is open), **D-L4-11** (decided 2026-11-15, following the owner's decision of that day: the VM runs a patched TEI image built in the repository, rebuilt weekly and on each upstream release, pinned by digest) |
+| Owner decisions | **D-L4-3** (**decided 2026-11-11, amended and decided 2026-11-13, reranker amended 2026-12-11**, owner: the pipeline is `intfloat/multilingual-e5-small` + `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` at a 50-passage pool, the reranker replacing `BAAI/bge-reranker-base` after the one-core measurement of Phase 2.4; chosen by the benchmark of 2026-11-13; the rule: Layer 4 compares small open models only, English and multilingual, on CPU, and keeps the smallest unless recall@10 drops by more than the margin overall or on the Bulgarian slice; Nemotron is not a Layer 4 candidate and stays only in Phase 3, optional Layer 5; open weights on an open engine, never the NIM container), **D-L4-1** (**decided 2026-11-11**, owner: pgvector first, in the existing Postgres under RLS), **D-L5-1** (decided 2026-10-31: no self-hosting now; Layer 5 optional and last), **D-L4-10** (decided 2026-11-12: the margin is 0.05 absolute recall@10; the rerank budget decided 2026-12-11: about 6 s p50 on one core for the 50-passage pool; the query budget decided 2026-12-29: at most 250 ms at p95 to embed one question on the VM; the Bulgarian slice grown from 50 to 200 questions on 2026-12-29), **D-L4-11** (decided 2026-11-15, following the owner's decision of that day: the VM runs a patched TEI image built in the repository, rebuilt weekly and on each upstream release, pinned by digest) |
 | Complete at | Phase 2: embeddings and rerank on CPU, in the deployment. Phase 3 is optional Layer 5 work |
 
 ## At a glance
@@ -33,7 +33,7 @@ flowchart LR
   P1["Phase 1 · embedding seam, CPU<br/>tei-embed service<br/>EmbeddingProvider by residency<br/>builds nothing external"]:::done
   P2["Phase 2 · reranker<br/>RerankProvider on TEI<br/>hydrate under RLS, then rerank<br/>new revision key"]:::done
   P3["Phase 3 · GPU arm<br/>on the Layer 5 VM<br/>CPU and GPU parity"]:::optional
-  SEED["Seed set, 250 cases<br/>200 EN, 50 BG, recall at 10"]:::eval
+  SEED["Seed set, 400 cases<br/>200 EN, 200 BG, recall at 10"]:::eval
   MOD["Layer 5<br/>optional, after completion"]:::optional
   WV["weaviate P2<br/>index pipeline"]:::ext
   P0 --> P1 --> P2
@@ -208,9 +208,9 @@ the measurements are still to run.
       (`.github/workflows/retriever-benchmark.yml`, dispatch-only). The rule is
       D-L4-3's as amended: the smallest pipeline within 0.05 recall@10 of the
       best (D-L4-10), overall AND on the Bulgarian slice, so an English-only
-      model that falls behind on Bulgarian questions is not kept. On 50
-      Bulgarian cases that margin is about one standard error; growing the
-      slice is open under D-L4-10.
+      model that falls behind on Bulgarian questions is not kept. On the 50
+      Bulgarian cases of this run that margin is about one standard error;
+      the slice has held 200 since 2026-12-29 (0.4), where it is about two.
       **Done 2026-11-13** (run 43413063708 on `main` `32d3038`, seed set
       `sha256:297f425a…3e92f`, figures recomputed from each record's raw
       answers by the workflow's summary job). Recall@10 / recall@10 (bg) /
@@ -250,9 +250,15 @@ the measurements are still to run.
       translates one English case and keeps its labels, so the slice measures
       Bulgarian questions over English text (BG → EN). The planned BG → BG
       cases are not possible while the seed carries no Bulgarian policy text.
-      The translations are the assistant's; the owner accepted them
-      unreviewed on 2026-11-13, and the fixture is unchanged (editing it
-      changes its content hash).
+      The translations are the assistant's; the owner accepted the first 50
+      unreviewed on 2026-11-13. **The slice grew to 200 on 2026-12-29**
+      (D-L4-10): every English question now has its Bulgarian translation, the
+      150 new ones also the assistant's and unreviewed. The set is version 3,
+      400 cases, `sha256:a981ce42…1d0e`. Half of it is now Bulgarian, so an overall
+      recall@10 measured on it does not compare with the overall figures in
+      0.3 and 2.4. The Bulgarian figure does, and with 200 cases of each
+      language the English one is twice the overall less the Bulgarian. No
+      benchmark has run on it yet.
 - [ ] 0.5 CPU latency and memory (Q2) on the production VM for the chosen
       pipeline (`multilingual-e5-small` + `bge-reranker-base`), through a dispatch-only
       workflow modelled on `VM capacity`: a temporary TEI container at 1.0 CPU,
@@ -809,7 +815,7 @@ without it is byte-identical to Phase 2.
 
 | What | How | Record |
 | --- | --- | --- |
-| Retrieval quality | recall@10 on the seed set (200 English cases, 50 Bulgarian), with and without rerank (Phase 0, re-run per revision) | evaluation record (G11) consumed by the `search_knowledge` mount gate |
+| Retrieval quality | recall@10 on the seed set (200 English cases, 200 Bulgarian), with and without rerank (Phase 0, re-run per revision) | evaluation record (G11) consumed by the `search_knowledge` mount gate |
 | Cross-arm parity | CPU vs GPU cosine ≥ 0.999 on the seed set (Phase 3, optional) | CI, when the GPU arm is configured |
 | Latency | p50/p95 per provider | `embeddings.requests` histogram |
 | Residency | "LOCAL_ONLY never reaches an external provider" | unit + guard, every phase |
