@@ -45,7 +45,7 @@ import { CycleRepository, type CycleRow, type CycleScheduleRow } from '@/app-lay
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
 import { BURN_UP_ITEM_CAP, WorkItemTransitionRepository } from '@/app-layer/repositories/pm/WorkItemTransitionRepository';
 import { TeamRepository } from '@/app-layer/repositories/pm/TeamRepository';
-import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { WorkItemRepository, type WorkItemGateRow } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { env } from '@/env';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
@@ -54,6 +54,8 @@ import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import type { BurnUpData, CycleCounts, CycleData, CycleScheduleData, ViewCycle } from '@/lib/pm/work-items/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { auditWords, auditWordsByProject } from './audit-words';
+import { recordWorkItemEvent } from './automation-events';
 import { ringWatchers } from './bells';
 import { assertFieldWrite } from './field-set';
 import { getWorkItem } from './work-item';
@@ -274,16 +276,39 @@ export async function createCycle(ctx: RequestContext, input: CreateCycleInput):
     const on = cycleToday();
     if (endsOn.getTime() < on.getTime()) throw badRequest('A new cycle must end today or later.');
     const name = cleanName(input.name);
-    return runInPmContext(ctx, async (db) => {
-        await CycleRepository.lockTeamCycles(db, input.teamId);
-        const team = await TeamRepository.getById(db, ctx, input.teamId);
-        if (!team) throw notFound('Team not found');
-        await assertNoOverlap(db, ctx, team.id, startsOn, endsOn);
-        const number = await CycleRepository.nextNumber(db, ctx, team.id);
-        const cycle = await CycleRepository.create(db, ctx, { teamId: team.id, number, name, startsOn, endsOn, fromSchedule: false });
-        await auditCycle(db, ctx, 'CYCLE_CREATED', cycle, 'created', { fromSchedule: false });
-        return toCycleData(cycle, on, undefined);
-    });
+    return runInPmContext(ctx, async (db) => toCycleData(await createCycleInTx(db, ctx, { teamId: input.teamId, name, startsOn, endsOn }), on, undefined));
+}
+
+/** The cycle in a caller's transaction, which checked its span and its end: a person's own, and the sample project's (8.2). */
+export async function createCycleInTx(db: PrismaTx, ctx: RequestContext, input: { teamId: string; name: string | null; startsOn: Date; endsOn: Date }): Promise<CycleRow> {
+    await CycleRepository.lockTeamCycles(db, input.teamId);
+    const team = await TeamRepository.getById(db, ctx, input.teamId);
+    if (!team) throw notFound('Team not found');
+    await assertNoOverlap(db, ctx, team.id, input.startsOn, input.endsOn);
+    const number = await CycleRepository.nextNumber(db, ctx, team.id);
+    const cycle = await CycleRepository.create(db, ctx, { ...input, teamId: team.id, number, fromSchedule: false });
+    await auditCycle(db, ctx, 'CYCLE_CREATED', cycle, 'created', { fromSchedule: false });
+    return cycle;
+}
+
+/**
+ * A cycle an import makes from a Jira sprint (A39d; Islestone's decision 726),
+ * in the import's transaction: a one-off cycle's rules, audited with
+ * `via: 'import'`. A refusal throws and the import stops: its dry run chose
+ * only sprints that passed.
+ */
+export async function createImportedCycleInTx(db: PrismaTx, ctx: RequestContext, input: { teamId: string; name: string | null; startsOn: string; endsOn: string }, importId: string): Promise<CycleRow> {
+    await assertCanManageCycles(ctx);
+    const startsOn = fromDayKey(input.startsOn);
+    const endsOn = fromDayKey(input.endsOn);
+    assertSpan(startsOn, endsOn);
+    if (endsOn.getTime() < cycleToday().getTime()) throw badRequest('A new cycle must end today or later.', { reason: 'CYCLE_ENDED' });
+    await CycleRepository.lockTeamCycles(db, input.teamId);
+    await assertNoOverlap(db, ctx, input.teamId, startsOn, endsOn);
+    const number = await CycleRepository.nextNumber(db, ctx, input.teamId);
+    const cycle = await CycleRepository.create(db, ctx, { teamId: input.teamId, number, name: cleanName(input.name), startsOn, endsOn, fromSchedule: false });
+    await auditCycle(db, ctx, 'CYCLE_CREATED', cycle, 'created', { fromSchedule: false, via: 'import', importId });
+    return cycle;
 }
 
 export interface UpdateCycleInput {
@@ -378,16 +403,19 @@ async function clearCycleItemsInTx(db: PrismaTx, ctx: RequestContext, cycle: Cyc
     // Locked in id order before the write (Islestone's decision 173).
     const locked = await WorkItemRepository.lockForWrite(db, ctx, rows.map((r) => r.id));
     const count = await WorkItemRepository.clearCycleIncludingDeleted(db, ctx, locked, cycle.id);
+    const wordsOf = await auditWordsByProject(db, ctx, rows.map((r) => r.projectId));
     for (const r of rows) {
+        const say = wordsOf(r.projectId);
         // guardrail-allow: n+1 — one audit entry per item the cycle's delete cleared, at most CYCLE_CLEAR_CAP.
         await logEvent(db, ctx, {
             action: 'WORK_ITEM_CYCLE_CHANGED',
             entityType: 'WorkItem',
             entityId: r.id,
-            details: `Took ${keyOf(r)} out of ${cycleLabel(cycle)}`,
+            details: `Took ${keyOf(r)} out of ${say(cycleLabel(cycle))}`,
             detailsJson: { category: 'custom', event: 'cycle_changed', fromCycleId: cycle.id, toCycleId: null, reason },
             metadata: { fromCycleId: cycle.id, toCycleId: null, reason },
         });
+        if (!r.deletedAt) recordWorkItemEvent(db, ctx, 'WORK_ITEM_CYCLE_CHANGED', r, { fromCycleId: cycle.id, toCycleId: null });
     }
     return count;
 }
@@ -542,31 +570,41 @@ export async function assertCycleTakesItems(db: PrismaTx, ctx: RequestContext, c
     return cycle;
 }
 
+/** What putting an item in this cycle, or in none, refuses, read and never written; answers the cycle. Asked by the write, and by an agent's proposal of one (6.2c). */
+export async function assertCycleFits(db: PrismaTx, ctx: RequestContext, item: WorkItemGateRow, cycleId: string | null): Promise<CycleRow | null> {
+    await assertFieldWrite(db, ctx, item, { cycleId });
+    return cycleId ? assertCycleTakesItems(db, ctx, cycleId, item.teamId) : null;
+}
+
 /**
  * Put an item in a cycle of its own team, or take it out (`null`). A
  * single-field change: `If-Match` optional, the version increases.
  */
 export async function setWorkItemCycle(ctx: RequestContext, id: string, input: { cycleId: string | null }, expectedVersion?: number) {
     await assertCanEditWorkItems(ctx, id);
-    await runInPmContext(ctx, async (db) => {
-        const v = await visibleProjects(ctx, db);
-        await loadWritableItem(db, ctx, v, id);
-        await WorkItemRepository.lockForWrite(db, ctx, [id]);
-        const item = await loadWritableItem(db, ctx, v, id);
-        if (item.cycleId === input.cycleId) return;
-        await assertFieldWrite(db, ctx, item, { cycleId: input.cycleId });
-        const to = input.cycleId ? await assertCycleTakesItems(db, ctx, input.cycleId, item.teamId) : null;
-        const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { cycleId: to?.id ?? null });
-        if (count === 0) await throwWriteConflict(db, ctx, v, id);
-        await logEvent(db, ctx, {
-            action: 'WORK_ITEM_CYCLE_CHANGED',
-            entityType: 'WorkItem',
-            entityId: id,
-            details: to ? `Put ${keyOf(item)} in ${cycleLabel(to)}` : `Took ${keyOf(item)} out of its cycle`,
-            detailsJson: { category: 'custom', event: 'cycle_changed', fromCycleId: item.cycleId, toCycleId: to?.id ?? null },
-            metadata: { fromCycleId: item.cycleId, toCycleId: to?.id ?? null },
-        });
-        ringWatchers(db, ctx, id, 'updated', to ? watchPhrase('cycle', { name: cycleLabel(to) }) : watchPhrase('cycleCleared'));
-    });
+    await runInPmContext(ctx, (db) => setCycleInTx(db, ctx, id, input, expectedVersion));
     return getWorkItem(ctx, id);
+}
+
+/** The same write in the caller's transaction, which has asked the key (an approved proposal, 6.2c). */
+export async function setCycleInTx(db: PrismaTx, ctx: RequestContext, id: string, input: { cycleId: string | null }, expectedVersion?: number): Promise<void> {
+    const v = await visibleProjects(ctx, db);
+    await loadWritableItem(db, ctx, v, id);
+    await WorkItemRepository.lockForWrite(db, ctx, [id]);
+    const item = await loadWritableItem(db, ctx, v, id);
+    if (item.cycleId === input.cycleId) return;
+    const to = await assertCycleFits(db, ctx, item, input.cycleId);
+    const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { cycleId: to?.id ?? null });
+    if (count === 0) await throwWriteConflict(db, ctx, v, id);
+    const say = await auditWords(db, ctx, item.projectId);
+    await logEvent(db, ctx, {
+        action: 'WORK_ITEM_CYCLE_CHANGED',
+        entityType: 'WorkItem',
+        entityId: id,
+        details: to ? `Put ${keyOf(item)} in ${say(cycleLabel(to))}` : `Took ${keyOf(item)} out of its cycle`,
+        detailsJson: { category: 'custom', event: 'cycle_changed', fromCycleId: item.cycleId, toCycleId: to?.id ?? null },
+        metadata: { fromCycleId: item.cycleId, toCycleId: to?.id ?? null },
+    });
+    recordWorkItemEvent(db, ctx, 'WORK_ITEM_CYCLE_CHANGED', item, { fromCycleId: item.cycleId, toCycleId: to?.id ?? null });
+    ringWatchers(db, ctx, id, 'updated', to ? watchPhrase('cycle', { name: cycleLabel(to) }) : watchPhrase('cycleCleared'));
 }

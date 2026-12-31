@@ -130,6 +130,12 @@ const EXEMPTIONS: Record<string, string> = {
         "Detail-page sub-table (Inflect Business P03.3c) — the records one CRM import reversal kept; fixed scope, not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/crm/reports/MetricRecords.tsx":
         "Dashboard drill-down sub-table (Inflect Business P11.2) — the records one CRM sales figure counts, read under the report's own filters above it; not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/bank/accounts/[bankAccountId]/BankAccountTables.tsx":
+        "Detail-page sub-tables (Inflect Business P20.3c) — fixed scope (one ERP bank account's statements, outstanding items and checkpoints, in the server's order); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/payments/[batchId]/LinesPanel.tsx":
+        "Detail-page payments sub-table (Inflect Business P21.4) — fixed scope (the payments of one ERP batch, at most 200, in their order in the batch); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/cash/ForecastTables.tsx":
+        "Dashboard sub-tables (Inflect Business P21.4) — fixed scope (one currency's holdings, and its days ahead in date order with a running balance, which a filter would break); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/erp/journals/[journalId]/JournalLinesTable.tsx":
         "Detail-page lines sub-table (Inflect Business P15.3b) — fixed scope (the lines of one ERP journal, at most 200, in line order); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/erp/ledger/accounts/[accountId]/AccountLedgerTable.tsx":
@@ -158,6 +164,14 @@ const EXEMPTIONS: Record<string, string> = {
         "Section of the ERP stock check (Inflect Business P26) — one row per stock account and the few documents still waiting, for the month the page's own filters above name; not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/crm/quotes/QuoteLinesTable.tsx":
         "Detail-page lines sub-table (Inflect Business P06.3c) — fixed scope (the stored lines of one quote revision, at most 100, in the order they were priced); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/hr/attendance/MonthLinesTable.tsx":
+        "Attendance month sub-table (Inflect Business P22.3) — fixed scope (the lines of one month's payroll preview, read whole before approval); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/hr/payroll/[runId]/PeoplePanel.tsx":
+        "Detail-page sub-table (Inflect Business P23) — fixed scope (the people of one pay run, whose totals above cover all of them); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/hr/declarations/[declarationId]/RecordsPanel.tsx":
+        "Detail-page sub-table (Inflect Business P24) — fixed scope (the records of one declaration, whose totals cover all of them); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/hr/declarations/month/MonthPeople.tsx":
+        "Month sub-table (Inflect Business P24) — fixed scope (the people of one month, compared whole with payroll above); not a faceted-filter surface.",
     // B4 (2026-06-07): the controls DETAIL page no longer has a DataTable —
     // the legacy 'Control tasks' sub-table was removed when the Tasks tab
     // was aligned to Asset/Risk (a single LinkedTasksPanel). It's no longer
@@ -230,6 +244,28 @@ const EXEMPTIONS: Record<string, string> = {
     // ── Wizards / multi-step flows ──
     "src/app/t/[tenantSlug]/(app)/audits/requests/import/ImportRequestsClient.tsx":
         "Evidence request import (#6039) — choose audit, choose file, preview, import; the preview is the file's first rows, not a browse surface.",
+    "src/app/t/[tenantSlug]/(app)/audits/datasets/new/SampleSection.tsx":
+        "Import of a client file (Infleqt Audit 6b) — its first ten rows as they will be read; not a browse surface.",
+    "src/app/t/[tenantSlug]/(app)/audits/datasets/[datasetId]/RefusedRows.tsx":
+        "One refused import (Infleqt Audit 6b) — the kinds of mistake above it are the way in, and the whole list is a download.",
+    "src/app/t/[tenantSlug]/(app)/audits/datasets/[datasetId]/CompletePanel.tsx":
+        "One import (Infleqt Audit 6b) — its rows in the file's order, a page at a time, to check them against the file.",
+    "src/app/t/[tenantSlug]/(app)/audits/inventory/counts/[countId]/LinesPanel.tsx":
+        "One test count (Infleqt Audit 7b) — its own lines, at most a thousand, with the ones to count or all of them as two tabs above the table.",
+    "src/app/t/[tenantSlug]/(app)/audits/inventory/counts/[countId]/DrawPanel.tsx":
+        "One test count (Infleqt Audit 7b) — the lines its draw took, in the order it took them, as evidence of the draw.",
+    "src/app/t/[tenantSlug]/(app)/audits/inventory/counts/[countId]/results/ResultLines.tsx":
+        "One test count (Infleqt Audit 7b-2) — its own lines, at most a thousand, with one choice above the table: which of them ask for something.",
+    "src/app/t/[tenantSlug]/(app)/audits/inventory/counts/[countId]/results/SampleSays.tsx":
+        "One test count (Infleqt Audit 7b-2) — five fixed figures, before and after the auditor's decisions.",
+    "src/app/t/[tenantSlug]/(app)/audits/inventory/valuation/[runId]/ResultRows.tsx":
+        "One valuation (Infleqt Audit 7c) — the items it lists, the largest first, with one choice above the table: what was found of them.",
+    "src/app/t/[tenantSlug]/(app)/audits/inventory/ageing/[runId]/AgeingRows.tsx":
+        "One ageing (Infleqt Audit 7d) — the items it lists, the largest first, with one choice above the table: what was found of them.",
+    "src/app/t/[tenantSlug]/(app)/audits/inventory/cut-off/[testId]/CutoffClient.tsx":
+        "One cut-off test (Infleqt Audit 7e) — the documents of its window, nearest to the period end first, read in pages; a section of its page, not a browse surface.",
+    "src/app/t/[tenantSlug]/(app)/audits/inventory/comparison/[runId]/ComparisonRows.tsx":
+        "One comparison (Infleqt Audit 7e) — the lines of a count, the largest difference first, with one choice above the table: what was found of them.",
     "src/app/t/[tenantSlug]/(app)/risks/import/page.tsx":
         "Risk import wizard — staged workflow, each step has its own controls; not an ongoing browse surface.",
     "src/app/t/[tenantSlug]/(app)/assets/import/page.tsx":

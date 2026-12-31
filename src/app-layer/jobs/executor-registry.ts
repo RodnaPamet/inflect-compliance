@@ -38,6 +38,7 @@ import {
     IntegrationRateLimitedError,
 } from '@/app-layer/integrations/http-resilience';
 import { recordQueueRetryBypass } from '@/lib/observability/integration-metrics';
+import type { ArchiveImportRun } from '../services/archive-import';
 import type { JobName, JobPayload, JobRunResult, NamesEveryField } from './types';
 import { MODULE_POLICY_REVISION, moduleOfJobName } from '@/lib/modules/gate';
 import { readModuleJobAdmission } from '@/lib/server/module-grants.server';
@@ -66,6 +67,8 @@ export interface JobExecutorContext {
      * immediately.
      */
     updateProgress?: (progress: unknown) => Promise<void>;
+    /** No worker had this job before: not a retry, not a job put back, not one a killed worker left. */
+    neverRanBefore?: boolean;
 }
 
 /**
@@ -530,8 +533,11 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         purgeIntegrationWebhookEventsOlderThan,
         purgeLegacyAccessSnapshotsOlderThan,
         purgeRetiredAgentMemories,
+        purgeExpiredAssistantChats,
         finishFileReleases,
+        releaseAbandonedUploads,
         purgeTrustCenterAgentVisitsOlderThan,
+        purgeClientFilesPastPeriod,
         runRetentionSweep,
     } = await import('./data-lifecycle');
 
@@ -577,8 +583,18 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         dryRun: payload.dryRun,
     });
 
+    // Saved chats with the assistant past the workspace's period.
+    const assistantChatPurge = await purgeExpiredAssistantChats({ tenantId: payload.tenantId, dryRun: payload.dryRun });
+
     // Signed-agent visit counts past their year (web-bot-auth 3.3).
     const agentVisitPurge = await purgeTrustCenterAgentVisitsOlderThan({
+        tenantId: payload.tenantId,
+        dryRun: payload.dryRun,
+    });
+
+    // An audit client's files past the period its firm set. After the evidence
+    // purge above, which frees the uploads whose Evidence row it removed.
+    const clientFilePurge = await purgeClientFilesPastPeriod({
         tenantId: payload.tenantId,
         dryRun: payload.dryRun,
     });
@@ -588,9 +604,25 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         dryRun: payload.dryRun,
     });
 
+    // Files of uploads that never finished, claimed and released.
+    const abandonedUploads = payload.dryRun ? null : await releaseAbandonedUploads({ tenantId: payload.tenantId });
+
     // Stored files claimed for deletion whose bytes are still there. Before
     // the tenant purge, which takes the rows that name them.
     const fileReleases = payload.dryRun ? null : await finishFileReleases({ tenantId: payload.tenantId });
+
+    // Uploads in pieces: idle ones ended, what ended ones left at the store
+    // removed, sealed ones whose job never ran asked for again. Before the
+    // tenant purge, which takes the rows that name them.
+    const storedUploads = payload.dryRun
+        ? null
+        : await (await import('../services/stored-upload-sweep')).sweepStoredUploads({ tenantId: payload.tenantId });
+
+    // ZIP imports the same way: ones whose job was lost asked for again, ones
+    // that could not be finished ended, and old rows dropped.
+    const archiveImports = payload.dryRun
+        ? null
+        : await (await import('../services/archive-import-sweep')).sweepArchiveImports({ tenantId: payload.tenantId });
 
     // Step 5c (#4166) — what Inflect created in customers' Anthropic
     // workspaces. The OPEN clean-ups (a removed connection, a DSAR erasure)
@@ -678,7 +710,9 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + webhookEventPurge.reduce((s, r) => s + r.scanned, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.scanned, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.scanned, 0)
+        + assistantChatPurge.scanned
         + agentVisitPurge.scanned
+        + clientFilePurge.reduce((s, r) => s + r.scanned, 0)
         + retentionResults.reduce((s, r) => s + r.scanned, 0)
         + tenantPurge.length;
     const totalActioned = purgeResults.reduce((s, r) => s + r.purged, 0)
@@ -687,10 +721,12 @@ executorRegistry.register('data-lifecycle', async (payload) => {
         + webhookEventPurge.reduce((s, r) => s + r.purged, 0)
         + legacySnapshotPurge.reduce((s, r) => s + r.purged, 0)
         + agentMemoryPurge.reduce((s, r) => s + r.purged, 0)
+        + assistantChatPurge.purged
         + agentVisitPurge.purged
+        + clientFilePurge.reduce((s, r) => s + r.purged, 0)
         + retentionResults.reduce((s, r) => s + r.expired, 0)
         + tenantPurge.reduce((s, r) => s + r.totalRows, 0);
-    const rowsFailed = purgeResults.reduce((s, r) => s + r.failed, evidencePurge.failed);
+    const rowsFailed = [...purgeResults, ...clientFilePurge].reduce((s, r) => s + r.failed, evidencePurge.failed);
 
     return makeResult(
         'data-lifecycle', startedAt, startMs,
@@ -699,8 +735,11 @@ executorRegistry.register('data-lifecycle', async (payload) => {
             webhookEventPurge,
             purgeResults, evidencePurge, identityPurge, legacySnapshotPurge, agentMemoryPurge,
             webhookRulesSealed,
-            agentVisitPurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
+            assistantChatPurge, agentVisitPurge, clientFilePurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
             fileReleases,
+            abandonedUploads,
+            storedUploads,
+            archiveImports,
             heldKeyRotations,
         },
         // Reported last: a row that failed held back no other row and no later step.
@@ -1127,7 +1166,7 @@ executorRegistry.register('pm-intake-snooze-wake', async (payload) => {
     const { tenantId } = payload;
     const { runPmIntakeSnoozeWake } = await import('@/lib/modules/pm/jobs');
     const r = await runPmIntakeSnoozeWake({ tenantId });
-    return makeResult('pm-intake-snooze-wake', startedAt, startMs, r.woken, r.woken, 0, { tenantId, woken: r.woken });
+    return makeResult('pm-intake-snooze-wake', startedAt, startMs, r.woken, r.woken, 0, { tenantId, woken: r.woken, asked: r.asked });
 });
 
 executorRegistry.register('pm-intake-purge', async (payload) => {
@@ -1180,6 +1219,130 @@ executorRegistry.register('pm-intake-email-fetch', async (payload) => {
     return makeResult('pm-intake-email-fetch', startedAt, startMs, 1, stored, 1 - stored, { tenantId, inboundId, outcome });
 });
 
+// Islestone module A38a: one emailed reply, enqueued by the inbound webhook; the quarter-hourly sweep; the nightly purge.
+executorRegistry.register('pm-comment-email-fetch', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, inboundId } = payload;
+    const { runPmCommentEmailFetch } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmCommentEmailFetch({ tenantId, inboundId });
+    const posted = outcome === 'POSTED' ? 1 : 0;
+    return makeResult('pm-comment-email-fetch', startedAt, startMs, 1, posted, 1 - posted, { tenantId, inboundId, outcome });
+});
+
+executorRegistry.register('pm-comment-email-sweep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmCommentEmailSweep } = await import('@/lib/modules/pm/jobs');
+    const { requeued } = await runPmCommentEmailSweep({ tenantId });
+    return makeResult('pm-comment-email-sweep', startedAt, startMs, requeued, requeued, 0, { tenantId, requeued });
+});
+
+executorRegistry.register('pm-delegate-session-sweep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmDelegateSessionSweep } = await import('@/lib/modules/pm/jobs');
+    const { checked, ended } = await runPmDelegateSessionSweep({ tenantId });
+    return makeResult('pm-delegate-session-sweep', startedAt, startMs, checked, ended, checked - ended, { tenantId, checked, ended });
+});
+
+executorRegistry.register('pm-access-cleanup', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, projectId } = payload;
+    const { runPmAccessCleanup } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAccessCleanup({ tenantId, projectId });
+    return makeResult('pm-access-cleanup', startedAt, startMs, r.projects + r.left, r.projects, r.left, { tenantId, ...r });
+});
+
+executorRegistry.register('pm-comment-email-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmCommentEmailPurge } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmCommentEmailPurge({ tenantId });
+    const purged = r.replies + r.addresses;
+    return makeResult('pm-comment-email-purge', startedAt, startMs, purged, purged, 0, { tenantId, ...r });
+});
+
+// Islestone module A38b: a Slack connection Slack stopped, enqueued by the signed receiver; a disconnected one taken down.
+executorRegistry.register('pm-chat-event', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, connectionId } = payload;
+    const { runPmChatEvent } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmChatEvent(payload);
+    const stopped = outcome === 'stopped' ? 1 : 0;
+    return makeResult('pm-chat-event', startedAt, startMs, 1, stopped, 1 - stopped, { tenantId, connectionId, outcome });
+});
+
+executorRegistry.register('pm-chat-teardown', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, connectionId } = payload;
+    const { runPmChatTeardown } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmChatTeardown({ tenantId, connectionId });
+    const removed = outcome === 'removed' ? 1 : 0;
+    return makeResult('pm-chat-teardown', startedAt, startMs, 1, removed, 1 - removed, { tenantId, connectionId, outcome });
+});
+
+// Islestone module A38c: the work items a Slack message links to, previewed. One Slack refused is counted failed, never retried.
+executorRegistry.register('pm-chat-preview', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, connectionId } = payload;
+    const { runPmChatPreview } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmChatPreview(payload);
+    const previewed = outcome === 'previewed' || outcome === 'prompted' ? 1 : 0;
+    return makeResult('pm-chat-preview', startedAt, startMs, 1, previewed, 1 - previewed, { tenantId, connectionId, outcome });
+});
+
+// Islestone module A38e: one rule's post to one Slack channel. One Slack refused is counted failed; one put off is a job of its own.
+executorRegistry.register('pm-chat-channel-post', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, channelId, executionId, attempt } = payload;
+    const { runPmChatChannelPost } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmChatChannelPost(payload);
+    const posted = outcome === 'posted' ? 1 : 0;
+    return makeResult('pm-chat-channel-post', startedAt, startMs, 1, posted, 1 - posted, { tenantId, channelId, executionId, attempt, outcome });
+});
+
+// Islestone module 6.5b2: one workspace's changed texts, by the quarter hour and by the run before; its nightly upkeep.
+executorRegistry.register('pm-knowledge-index', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmKnowledgeIndex } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmKnowledgeIndex({ tenantId });
+    // Closed, or a workspace that lost the module, has nothing to do. An open index with no
+    // store or no embedding service, and a service that fails, do not do their part. No retry:
+    // the next quarter hour is one.
+    const failed = r.outcome === 'FAILING' || r.outcome === 'VECTOR_STORE_DISABLED' || r.outcome === 'EMBEDDING_NOT_CONFIGURED';
+    return makeResult(
+        'pm-knowledge-index',
+        startedAt,
+        startMs,
+        r.indexed + r.putOff,
+        r.indexed,
+        r.putOff,
+        { tenantId, status: r.outcome, embedded: r.embedded },
+        failed ? { status: 'ERROR', errorMessage: `knowledge index: ${r.outcome}`, noRetry: true } : { status: 'PASSED' },
+    );
+});
+
+executorRegistry.register('pm-knowledge-upkeep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmKnowledgeUpkeep } = await import('@/lib/modules/pm/jobs');
+    const r = (await runPmKnowledgeUpkeep({ tenantId })) ?? { added: 0, outdated: 0, orphans: 0 };
+    const done = r.added + r.outdated + r.orphans;
+    return makeResult('pm-knowledge-upkeep', startedAt, startMs, done, done, 0, { tenantId, ...r });
+});
+
 // Islestone module A24: the PM pages' purge and sort-key rebalance for one workspace.
 executorRegistry.register('pm-page-purge', async (payload) => {
     const startedAt = new Date().toISOString();
@@ -1211,7 +1374,8 @@ executorRegistry.register('pm-search-index-rebuild', async (payload) => {
         // The admin who asked left or lost the key: nothing ran, and a retry would not change it.
         return makeResult('pm-search-index-rebuild', startedAt, startMs, 0, 0, 0, { tenantId, status: run.outcome }, { status: 'ERROR', errorMessage: 'search index rebuild: refused', noRetry: true });
     }
-    const written = run.result.descriptions + run.result.comments;
+    const { descriptions, comments, pageBodies, pageComments, fileNames } = run.result;
+    const written = descriptions + comments + pageBodies + pageComments + fileNames;
     return makeResult('pm-search-index-rebuild', startedAt, startMs, written, written, 0, { tenantId, ...run.result }, { status: 'PASSED' });
 });
 
@@ -1334,13 +1498,134 @@ executorRegistry.register('pm-file-thumbnail', async (payload) => {
     return makeResult('pm-file-thumbnail', startedAt, startMs, 1, outcome === 'MADE' ? 1 : 0, 0, { tenantId, storedFileId, status: outcome }, { status: 'PASSED' });
 });
 
+// Islestone module A32b: one held file scanned again, as the person who asked.
+executorRegistry.register('pm-file-recheck', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, storedFileId, attachmentId, requestedByUserId } = payload;
+    const { runPmFileRecheck } = await import('@/lib/modules/pm/jobs');
+    const outcome = (await runPmFileRecheck({ tenantId, storedFileId, attachmentId, requestedByUserId })) ?? 'CLOSED';
+    // A file still held is the re-check working. Bytes that are not the ones
+    // that were checked are not, nor a scanner that is missing or did not
+    // answer, nor a person who left: none is retried here, and nothing changed.
+    const failed = outcome === 'MISMATCH' || outcome === 'NO_SCANNER' || outcome === 'NO_ANSWER' || outcome === 'REFUSED';
+    return makeResult(
+        'pm-file-recheck',
+        startedAt,
+        startMs,
+        1,
+        outcome === 'CLEAN' || outcome === 'QUARANTINED' ? 1 : 0,
+        failed ? 1 : 0,
+        { tenantId, storedFileId, status: outcome },
+        failed ? { status: 'ERROR', errorMessage: `file re-check: ${outcome}`, noRetry: true } : { status: 'PASSED' },
+    );
+});
+
+// Islestone module A32f: a completed checklist record's PDF, drawn and filed on the record.
+executorRegistry.register('pm-checklist-record-pdf', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, recordId, rerender } = payload;
+    const { runPmChecklistRecordPdf } = await import('@/lib/modules/pm/jobs');
+    const outcome = (await runPmChecklistRecordPdf({ tenantId, recordId, rerender }))?.outcome ?? 'CLOSED';
+    // A record that has its PDF already, or is gone, needs none: the job did its
+    // work. A store that does not answer throws, and is retried.
+    return makeResult('pm-checklist-record-pdf', startedAt, startMs, 1, outcome === 'FILED' ? 1 : 0, 0, { tenantId, recordId, status: outcome }, { status: 'PASSED' });
+});
+
+// Islestone module A33e: a completed checklist record's people, told once; with no record named, those nobody was told of.
+executorRegistry.register('pm-checklist-record-send', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, recordId } = payload;
+    const { runPmChecklistRecordSend } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmChecklistRecordSend({ tenantId, recordId });
+    // A record whose people were told already, or that is gone, needs nothing. One
+    // the quarter hour's run could not send is an error, so the run is tried again.
+    return makeResult(
+        'pm-checklist-record-send',
+        startedAt,
+        startMs,
+        r.due,
+        r.sent,
+        r.failed,
+        { tenantId, recordId, status: r.status, due: r.due, sent: r.sent, failed: r.failed },
+        r.failed > 0 ? { status: 'ERROR', errorMessage: `checklist records not sent: ${r.failed}` } : { status: 'PASSED' },
+    );
+});
+
+// Islestone module 7.4c: the drafts of the status reports whose period has ended, each for its named writer.
+executorRegistry.register('pm-status-report-draft', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmStatusReportDraft } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmStatusReportDraft({ tenantId });
+    // A report whose writer may no longer write it is held, which its card says; one whose
+    // draft could not be started is an error, so the run is tried again.
+    return makeResult(
+        'pm-status-report-draft',
+        startedAt,
+        startMs,
+        r.due,
+        r.started,
+        r.withoutWriter,
+        { tenantId, due: r.due, started: r.started, withoutWriter: r.withoutWriter, failed: r.failed },
+        r.failed > 0 ? { status: 'ERROR', errorMessage: `status report drafts not started: ${r.failed}` } : { status: 'PASSED' },
+    );
+});
+
+// Islestone module 7.4c: a filed status report, sent to its recipient list once; with no report named, those whose sending is owed.
+executorRegistry.register('pm-status-report-send', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, reportId } = payload;
+    const { runPmStatusReportSend } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmStatusReportSend({ tenantId, reportId });
+    // A report that was sent already, or whose deployment closed the switch, needs nothing.
+    // One the quarter hour's run could not send is an error, so the run is tried again.
+    return makeResult(
+        'pm-status-report-send',
+        startedAt,
+        startMs,
+        r.due,
+        r.sent,
+        r.failed,
+        { tenantId, reportId, status: r.status, due: r.due, sent: r.sent, failed: r.failed },
+        r.failed > 0 ? { status: 'ERROR', errorMessage: `status reports not sent: ${r.failed}` } : { status: 'PASSED' },
+    );
+});
+
+// Islestone module A34j: an electrical design's documentation pack, drawn and filed on its canvas as the person who asked.
+executorRegistry.register('pm-electrical-pack-pdf', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, pageId, requestedByUserId } = payload;
+    const { runPmElectricalPackPdf } = await import('@/lib/modules/pm/jobs');
+    const outcome = (await runPmElectricalPackPdf({ tenantId, pageId, requestedByUserId }))?.outcome ?? 'CLOSED';
+    // Files nothing when the canvas went, was archived or is no longer an
+    // electrical design, or files closed: there is no pack to draw. Somebody
+    // who may no longer ask, and a missing store, are errors, not retried.
+    const failed = outcome === 'REFUSED' || outcome === 'NO_STORAGE';
+    return makeResult(
+        'pm-electrical-pack-pdf',
+        startedAt,
+        startMs,
+        1,
+        outcome === 'FILED' ? 1 : 0,
+        failed ? 1 : 0,
+        { tenantId, pageId, status: outcome },
+        failed ? { status: 'ERROR', errorMessage: `documentation pack PDF: ${outcome}`, noRetry: true } : { status: 'PASSED' },
+    );
+});
+
 executorRegistry.register('pm-file-sweep', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
     const { tenantId } = payload;
     const { runPmFileSweep } = await import('@/lib/modules/pm/jobs');
     const r = await runPmFileSweep({ tenantId });
-    const done = r.queued + r.expired + r.removed;
+    const done = r.queued + r.expired + r.removed + r.pdfs + r.leftovers;
     return makeResult('pm-file-sweep', startedAt, startMs, done + r.kept, done, r.kept, { tenantId, ...r });
 });
 
@@ -1350,8 +1635,221 @@ executorRegistry.register('pm-attachment-purge', async (payload) => {
     const { tenantId } = payload;
     const { runPmAttachmentPurge } = await import('@/lib/modules/pm/jobs');
     const r = await runPmAttachmentPurge({ tenantId });
-    const purged = r.files + r.heldAttachments + r.removedAttachments;
-    return makeResult('pm-attachment-purge', startedAt, startMs, purged, purged, 0, { tenantId, ...r });
+    const purged = r.files + r.heldAttachments + r.removedAttachments + r.exports;
+    // An export whose files the store would not delete is an error, so the run is tried again.
+    return makeResult(
+        'pm-attachment-purge',
+        startedAt,
+        startMs,
+        purged + r.exportsLeft,
+        purged,
+        r.exportsLeft,
+        { tenantId, ...r },
+        r.exportsLeft > 0 ? { status: 'ERROR', errorMessage: `expired exports whose files are still there: ${r.exportsLeft}` } : { status: 'PASSED' },
+    );
+});
+
+// Islestone module 8.3a: an export of all of a workspace's project data; with no export named, those whose job was lost are asked for again.
+executorRegistry.register('pm-workspace-export', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, exportId } = payload;
+    const { runPmWorkspaceExport } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmWorkspaceExport({ tenantId, exportId });
+    // Given up after several runs is an error for whoever runs the deployment; it is over, so nothing is retried.
+    // Somebody who may not export any more is the refusal working. Both are told on the export's own row.
+    const failure = r.outcome === 'FAILED' ? r.failure : undefined;
+    return makeResult(
+        'pm-workspace-export',
+        startedAt,
+        startMs,
+        r.outcome === 'SWEPT' ? r.asked : 1,
+        r.outcome === 'READY' ? 1 : 0,
+        0,
+        { tenantId, exportId, status: r.outcome, failure, ...(r.outcome === 'READY' ? { parts: r.parts, records: r.records } : {}) },
+        failure === 'GAVE_UP' ? { status: 'ERROR', errorMessage: 'workspace export: GAVE_UP', noRetry: true } : { status: 'PASSED' },
+    );
+});
+
+// Islestone module A35b: one automation event's rules, a rule that follows another, and a workspace's sweep and purge.
+executorRegistry.register('pm-automation-event-dispatch', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, eventId } = payload;
+    const { runPmAutomationEventDispatch } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAutomationEventDispatch({ tenantId, eventId });
+    // An action its usecase refused is the rule's own FAILED row, told there; the
+    // event was handled. One given up was not, and no retry would change it.
+    const ran = r.outcome === 'handled' ? r.runs.filter((run) => run.kind === 'recorded') : [];
+    const refused = ran.filter((run) => run.kind === 'recorded' && run.status === 'FAILED').length;
+    return makeResult(
+        'pm-automation-event-dispatch',
+        startedAt,
+        startMs,
+        ran.length,
+        ran.length - refused,
+        refused,
+        { tenantId, eventId, status: r.outcome },
+        r.outcome === 'given_up' ? { status: 'ERROR', errorMessage: `automation event: ${r.reason}`, noRetry: true } : { status: 'PASSED' },
+    );
+});
+
+executorRegistry.register('pm-automation-rule-chain-dispatch', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, ruleId, sourceExecutionId, branch } = payload;
+    const { runPmAutomationRuleChainDispatch } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAutomationRuleChainDispatch({ tenantId, ruleId, sourceExecutionId, branch });
+    const failed = r?.kind === 'recorded' && r.status === 'FAILED' ? 1 : 0;
+    const ran = r?.kind === 'recorded' ? 1 : 0;
+    // As above: a refused action is the rule's own FAILED row, and a rule turned
+    // off meanwhile is not run, as its owner asked. Neither is the job's failure.
+    return makeResult(
+        'pm-automation-rule-chain-dispatch',
+        startedAt,
+        startMs,
+        ran,
+        ran - failed,
+        failed,
+        { tenantId, ruleId, sourceExecutionId, status: r?.kind === 'recorded' ? r.status : (r?.kind ?? 'off') },
+        { status: 'PASSED' },
+    );
+});
+
+// Islestone module A35d: a rule a person ran by hand.
+executorRegistry.register('pm-automation-execution-run', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, executionId } = payload;
+    const { runPmAutomationExecutionRun } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAutomationExecutionRun({ tenantId, executionId });
+    const ran = r.kind === 'recorded' ? 1 : 0;
+    const failed = r.kind === 'recorded' && r.status === 'FAILED' ? 1 : 0;
+    // As above: a refused action is the execution's own FAILED row, and one cancelled before it began does nothing.
+    return makeResult('pm-automation-execution-run', startedAt, startMs, ran, ran - failed, failed, { tenantId, executionId, status: r.kind === 'recorded' ? r.status : r.kind }, { status: 'PASSED' });
+});
+
+executorRegistry.register('pm-automation-sweep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmAutomationSweep } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAutomationSweep({ tenantId });
+    const done = r.recurringFired + r.recurringSkipped + r.timedOut + r.neverStarted + r.queued;
+    const failed = r.recurringFailed + r.notQueued;
+    return makeResult('pm-automation-sweep', startedAt, startMs, done + failed, done, failed, { tenantId, ...r });
+});
+
+// Islestone module A36a: a workspace's rules on a date, as the day begins (`nightlyJobTimes`).
+executorRegistry.register('pm-automation-date-sweep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmAutomationDateSweep } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAutomationDateSweep({ tenantId });
+    return makeResult('pm-automation-date-sweep', startedAt, startMs, r.rules, r.rules - r.failed, r.failed, { tenantId, ...r }, r.failed > 0 ? { status: 'ERROR', errorMessage: `automation date sweep: ${r.failed} of ${r.rules} rules not fired` } : { status: 'PASSED' });
+});
+
+executorRegistry.register('pm-automation-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmAutomationPurge } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmAutomationPurge({ tenantId });
+    const purged = r.executions + r.usageRows + r.events;
+    return makeResult('pm-automation-purge', startedAt, startMs, purged, purged, 0, { tenantId, ...r });
+});
+
+executorRegistry.register('pm-api-idempotency-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmApiIdempotencyPurge } = await import('@/lib/modules/pm/jobs');
+    const { purged } = await runPmApiIdempotencyPurge({ tenantId });
+    return makeResult('pm-api-idempotency-purge', startedAt, startMs, purged, purged, 0, { tenantId, purged });
+});
+
+executorRegistry.register('pm-webhook-delivery', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, deliveryId } = payload;
+    const { runPmWebhookDelivery } = await import('@/lib/modules/pm/jobs');
+    const outcome = await runPmWebhookDelivery({ tenantId, deliveryId });
+    const sent = outcome.kind === 'settled' ? 1 : 0;
+    return makeResult('pm-webhook-delivery', startedAt, startMs, 1, sent, 1 - sent, { tenantId, deliveryId, outcome: outcome.kind });
+});
+
+executorRegistry.register('pm-webhook-upkeep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmWebhookUpkeep } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmWebhookUpkeep({ tenantId });
+    const done = r.leasesTakenBack + r.requeued + r.held;
+    return makeResult('pm-webhook-upkeep', startedAt, startMs, done, done, 0, { tenantId, ...r });
+});
+
+executorRegistry.register('pm-webhook-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmWebhookPurge } = await import('@/lib/modules/pm/jobs');
+    const { purged } = await runPmWebhookPurge({ tenantId });
+    return makeResult('pm-webhook-purge', startedAt, startMs, purged, purged, 0, { tenantId, purged });
+});
+
+executorRegistry.register('pm-import-dry-run', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, importId } = payload;
+    const { runPmImportDryRun } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmImportDryRun({ tenantId, importId });
+    return makeResult('pm-import-dry-run', startedAt, startMs, r.rows, r.rows, r.outcome === 'done' ? 0 : 1, { tenantId, importId, outcome: r.outcome });
+});
+
+executorRegistry.register('pm-import-write', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, importId, ordinal } = payload;
+    const { runPmImportWrite } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmImportWrite({ tenantId, importId, ordinal });
+    return makeResult('pm-import-write', startedAt, startMs, r.rows, r.rows, r.outcome === 'next' || r.outcome === 'done' ? 0 : 1, { tenantId, importId, ordinal, outcome: r.outcome });
+});
+
+executorRegistry.register('pm-import-undo', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, importId } = payload;
+    const { runPmImportUndo } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmImportUndo({ tenantId, importId });
+    return makeResult('pm-import-undo', startedAt, startMs, r.rows, r.rows, r.outcome === 'done' ? 0 : 1, { tenantId, importId, outcome: r.outcome });
+});
+
+executorRegistry.register('pm-import-watchdog', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmImportWatchdog } = await import('@/lib/modules/pm/jobs');
+    const { restarted, leftovers } = await runPmImportWatchdog({ tenantId });
+    return makeResult('pm-import-watchdog', startedAt, startMs, restarted + leftovers, restarted + leftovers, 0, { tenantId, restarted, leftovers });
+});
+
+executorRegistry.register('pm-import-staged-purge', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmImportStagedPurge } = await import('@/lib/modules/pm/jobs');
+    const r = await runPmImportStagedPurge({ tenantId });
+    return makeResult('pm-import-staged-purge', startedAt, startMs, r.purged, r.purged, 0, { tenantId, ...r });
+});
+
+executorRegistry.register('pm-import-source-expiry', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runPmImportSourceExpiry } = await import('@/lib/modules/pm/jobs');
+    const { removed } = await runPmImportSourceExpiry({ tenantId });
+    return makeResult('pm-import-source-expiry', startedAt, startMs, removed, removed, 0, { tenantId, removed });
 });
 
 executorRegistry.register('module-outbox-dispatch', async (payload) => {
@@ -1776,6 +2274,33 @@ executorRegistry.register('agent-365-message-reply', async (payload) => {
     return result;
 });
 
+// ── module-weekly-numbers (Islestone module 9.1) ────────────────────
+//
+// Deployment-wide by its nature: one set of numbers over every workspace that holds the
+// module, read for each as its system user. So it is Platform's and named for no module's
+// prefix, whose jobs run for one workspace each. It returns numbers and no workspace.
+
+executorRegistry.register('module-weekly-numbers', async () => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { listWorkspacesHoldingModule } = await import('@/lib/server/module-grants.server');
+    const { runPmWeeklyNumbers } = await import('@/lib/modules/pm/jobs');
+    const { tenantIds, truncated } = await listWorkspacesHoldingModule('PM');
+    const r = await runPmWeeklyNumbers({ tenantIds });
+    return makeResult('module-weekly-numbers', startedAt, startMs, tenantIds.length, r.workspaces, r.failed, { week: r.week, truncated, ...r.numbers });
+});
+
+// ── module-agent-run-results (Islestone module 6.3c) ─────────────────
+//
+// Hands the results of the agents' runs modules asked for to those modules.
+// Cross-tenant; `payload.tenantId` narrows it for a re-run.
+
+executorRegistry.register('module-agent-run-results', async (payload) => {
+    const { runModuleAgentRunResultsJob } = await import('./module-agent-run-results');
+    const { result } = await runModuleAgentRunResultsJob({ tenantId: payload.tenantId });
+    return result;
+});
+
 // ── rule-chain-dispatch (Automation Epic 7) ──────────────────────────
 
 executorRegistry.register('rule-chain-dispatch', async (payload) => {
@@ -1977,15 +2502,18 @@ executorRegistry.register('agent-run-execute', async (payload) => {
     const { tenantId, runId, clockBase, segment, pausedAt } = payload;
     const forwarded: NamesEveryField<JobPayload<'agent-run-execute'>> = { tenantId, runId, clockBase, segment, pausedAt };
     const r = await runAgentRunExecute(forwarded);
-    return makeResult(
+    const ran = r.wait || r.skipped ? 0 : 1;
+    const result = makeResult(
         'agent-run-execute',
         startedAt,
         startMs,
         1,
-        r.skipped ? 0 : 1,
-        r.skipped ? 1 : 0,
-        { tenantId, runId, ...(r.skipped ? { reason: r.skipped } : { status: r.status }) },
+        ran,
+        1 - ran,
+        { tenantId, runId, ...(r.wait ? { reason: 'NO_PLACE' } : r.skipped ? { reason: r.skipped } : { status: r.status }) },
     );
+    // No place was free (launch gate H7): nothing ran, and its clock goes back with it.
+    return r.wait ? { ...result, putBackMs: r.wait.ms, putBackWith: { clockBase: r.wait.clockBase } } : result;
 });
 
 executorRegistry.register('automation-event-dispatch', async (payload) => {
@@ -2061,44 +2589,26 @@ executorRegistry.register('control-test-runner', async (payload) => {
     return controlTestRunnerExecutor(payload);
 });
 
-// ── evidence-import (Epic 43.3) ──────────────────────────────────────
-//
-// One job invocation per uploaded ZIP. The HTTP layer stages the
-// archive under `temp/<tenantId>/...` and enqueues this job; the
-// worker streams the archive, runs the safety guards, and creates
-// individual evidence rows via `uploadEvidenceFile`. See
-// `evidence-import.ts` for the full safety bound + cleanup flow.
+/** What a ZIP import's run was: how it ended, and when to ask again when it only waits. */
+function archiveImportResult(name: 'evidence-import' | 'nis2-external-unpack', startedAt: string, startMs: number, r: ArchiveImportRun): JobRunResult {
+    const result = makeResult(
+        name, startedAt, startMs, r.entries, r.imported, r.leftOut, { ...r, status: r.outcome },
+        r.outcome === 'FAILED' ? { status: 'ERROR', errorMessage: `${name}: ${r.failureCode}`, noRetry: true } : undefined,
+    );
+    return r.waitMs === undefined ? result : { ...result, putBackMs: r.waitMs };
+}
 
+// evidence-import (Epic 43.3): one ZIP unpacked into evidence, a file at a
+// time. On demand, enqueued once the archive is stored. How it stands is on the
+// import's row, which its page reads. A refusal is recorded there and is an
+// ERROR no retry would change; a fault throws, and the queue tries again. One
+// whose turn has not come, or is over, goes back to the queue.
 executorRegistry.register('evidence-import', async (payload, ctx) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
     const { runEvidenceImport } = await import('./evidence-import');
-    const r = await runEvidenceImport(payload, async (progress) => {
-        // Forward live counters to the BullMQ progress channel so the
-        // GET /evidence/imports/:jobId status endpoint can show
-        // mid-flight progress instead of waiting for completion.
-        if (ctx?.updateProgress) {
-            await ctx.updateProgress(progress);
-        }
-    });
-    return makeResult(
-        'evidence-import',
-        startedAt,
-        startMs,
-        r.totalEntries,
-        r.extracted,
-        r.skipped + r.errored,
-        {
-            tenantId: r.tenantId,
-            extracted: r.extracted,
-            skipped: r.skipped,
-            errored: r.errored,
-            evidenceIds: r.evidenceIds,
-            skipReasons: r.skipReasons,
-            firstError: r.firstError,
-            jobRunId: r.jobRunId,
-        },
-    );
+    // The payload whole: one queued by an earlier version names its archive instead of an import.
+    return archiveImportResult('evidence-import', startedAt, startMs, await runEvidenceImport({ ...payload, tenantId: payload.tenantId }, ctx?.neverRanBefore));
 });
 
 // SP-3 — SharePoint delta sync (one connection).
@@ -2112,6 +2622,7 @@ executorRegistry.register('sharepoint-delta-sync', async (payload) => {
         connectionId: payload.connectionId,
         reimported: r.reimported,
         staled: r.staled,
+        tooLarge: r.tooLarge,
     });
 });
 
@@ -2651,6 +3162,37 @@ executorRegistry.register('knowledge-index', async (payload) => {
     );
 });
 
+// notes-index: the changed notes of one workspace's vault, a few a run. On
+// demand, and queued by itself while notes remain. A run that could not do its
+// work is an ERROR naming its outcome and how many notes are not covered.
+executorRegistry.register('notes-index', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runNotesIndexJob, isNotesIndexRetryable, isNotesIndexSuccess } = await import('./notes-index');
+    const forwarded: NamesEveryField<JobPayload<'notes-index'>> = {
+        tenantId: payload.tenantId,
+        requestId: payload.requestId,
+        walk: payload.walk,
+    };
+    const r = await runNotesIndexJob(forwarded);
+    return makeResult(
+        'notes-index',
+        startedAt,
+        startMs,
+        r.read,
+        r.indexed,
+        r.read - r.indexed,
+        { ...r, status: r.outcome },
+        isNotesIndexSuccess(r.outcome)
+            ? undefined
+            : {
+                  status: 'ERROR',
+                  errorMessage: `notes-index: ${r.outcome} (${r.remaining} notes not covered)`,
+                  noRetry: !isNotesIndexRetryable(r.outcome),
+              },
+    );
+});
+
 // nis2-external-extract (#6287): one file uploaded into an external NIS2
 // assessment, read into text chunks. On demand — enqueued after the file's row
 // commits — and worker only. Every ending but READY is an ERROR naming its
@@ -2685,36 +3227,106 @@ executorRegistry.register('nis2-external-extract', async (payload) => {
     );
 });
 
+// audit-dataset-import (Infleqt Audit 6b): one client file into an audit. On
+// demand. One runs at a time in the whole deployment; the others are put back.
+// How it ended is on the dataset's row, and no retry would change it.
+executorRegistry.register('audit-dataset-import', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runAuditDatasetImportJob } = await import('./audit-dataset-import');
+    const forwarded: NamesEveryField<JobPayload<'audit-dataset-import'>> = {
+        tenantId: payload.tenantId,
+        datasetId: payload.datasetId,
+    };
+    const r = await runAuditDatasetImportJob(forwarded);
+    const result = makeResult(
+        'audit-dataset-import',
+        startedAt,
+        startMs,
+        1,
+        r.status === 'COMPLETE' || r.status === 'REFUSED' ? 1 : 0,
+        r.status === 'COMPLETE' || r.status === 'REFUSED' || r.status === 'FAILED' ? 0 : 1,
+        { ...r, status: r.status },
+        r.status === 'FAILED' ? { status: 'ERROR', errorMessage: `audit-dataset-import: ${r.code}`, noRetry: true } : undefined,
+    );
+    return r.status === 'WAITING' ? { ...result, putBackMs: r.waitMs } : result;
+});
+
+// audit-dataset-summarise (Infleqt Audit 6d): one imported dataset added up by
+// item and by month. On demand, in the imports' own turn. How it ended is on the
+// dataset's row; the sweep asks again for one that failed, three runs in all.
+executorRegistry.register('audit-dataset-summarise', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runAuditDatasetSummariseJob } = await import('./audit-dataset-summarise');
+    const forwarded: NamesEveryField<JobPayload<'audit-dataset-summarise'>> = {
+        tenantId: payload.tenantId,
+        datasetId: payload.datasetId,
+    };
+    const r = await runAuditDatasetSummariseJob(forwarded);
+    const made = r.status === 'READY' || r.status === 'PARTIAL';
+    const result = makeResult(
+        'audit-dataset-summarise',
+        startedAt,
+        startMs,
+        1,
+        made ? 1 : 0,
+        made || r.status === 'FAILED' ? 0 : 1,
+        { ...r, status: r.status },
+        r.status === 'FAILED' ? { status: 'ERROR', errorMessage: `audit-dataset-summarise: ${r.code}`, noRetry: true } : undefined,
+    );
+    return r.status === 'WAITING' ? { ...result, putBackMs: r.waitMs } : result;
+});
+
+// audit-dataset-sweep (Infleqt Audit 6b): imports whose job was lost, and
+// summaries that were not made, are asked for again, and what ended imports left
+// is cleared.
+executorRegistry.register('audit-dataset-sweep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runJob } = await import('@/lib/observability/job-runner');
+    const { sweepDatasets } = await import('../services/audit-dataset-sweep');
+    const r = await runJob('audit-dataset-sweep', () => sweepDatasets({ tenantId: payload.tenantId }));
+    return makeResult('audit-dataset-sweep', startedAt, startMs, r.askedAgain + r.cleared + r.notCleared, r.askedAgain + r.cleared, r.notCleared, { ...r });
+});
+
+// stored-upload-finish: one file received in pieces, turned into its record. On
+// demand, enqueued when the upload is sealed. A refusal is recorded on the
+// upload with its reason and is an ERROR no retry would change; a fault throws,
+// and the queue tries again. One whose turn has not come goes back to the queue.
+executorRegistry.register('stored-upload-finish', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runStoredUploadFinishJob } = await import('./stored-upload-finish');
+    const forwarded: NamesEveryField<JobPayload<'stored-upload-finish'>> = {
+        tenantId: payload.tenantId,
+        uploadId: payload.uploadId,
+    };
+    const r = await runStoredUploadFinishJob(forwarded);
+    const result = makeResult(
+        'stored-upload-finish',
+        startedAt,
+        startMs,
+        1,
+        r.outcome === 'DONE' ? 1 : 0,
+        r.outcome === 'NOT_RECEIVED' || r.outcome === 'WAITING' ? 1 : 0,
+        { ...r, status: r.outcome },
+        r.outcome === 'FAILED'
+            ? { status: 'ERROR', errorMessage: `stored-upload-finish: ${r.failureCode}`, noRetry: true }
+            : undefined,
+    );
+    return r.waitMs === undefined ? result : { ...result, putBackMs: r.waitMs };
+});
+
 // nis2-external-unpack (#6294): one ZIP uploaded into an external NIS2
-// assessment, opened and its documents taken in. On demand — enqueued after the
-// archive's row commits — and worker only. FAILED is an ERROR naming its reason,
-// never retried: the reason and every entry are on the archive's row.
+// assessment, opened and its documents taken in, by the engine and with the
+// endings of `evidence-import`. The reason and every entry are on the archive's row.
 executorRegistry.register('nis2-external-unpack', async (payload) => {
     const startedAt = new Date().toISOString();
     const startMs = performance.now();
     const { runNis2ExternalUnpackJob } = await import('./nis2-external-unpack');
-    const forwarded: NamesEveryField<JobPayload<'nis2-external-unpack'>> = {
-        tenantId: payload.tenantId,
-        archiveId: payload.archiveId,
-        requestId: payload.requestId,
-    };
-    const r = await runNis2ExternalUnpackJob(forwarded);
-    return makeResult(
-        'nis2-external-unpack',
-        startedAt,
-        startMs,
-        r.entries,
-        r.added,
-        r.duplicates + r.refused,
-        { ...r, status: r.outcome },
-        r.outcome === 'FAILED'
-            ? {
-                  status: 'ERROR',
-                  errorMessage: `nis2-external-unpack: FAILED${r.reason ? ` (${r.reason})` : ''}`,
-                  noRetry: true,
-              }
-            : undefined,
-    );
+    const forwarded: NamesEveryField<JobPayload<'nis2-external-unpack'>> = { tenantId: payload.tenantId, archiveId: payload.archiveId };
+    return archiveImportResult('nis2-external-unpack', startedAt, startMs, await runNis2ExternalUnpackJob(forwarded));
 });
 
 // nis2-external-evaluate (#6288): one evaluation run of an external NIS2
@@ -2948,70 +3560,6 @@ executorRegistry.register('hris-sync', async (payload) => {
     const { runHrisSyncJob } = await import('./hris-sync');
     const r = await runHrisSyncJob({ tenantId: payload.tenantId, connectionId: payload.connectionId });
     return makeResult('hris-sync', startedAt, startMs, r.upserted, r.upserted, r.managersLinked, { executionId: r.executionId, status: r.status }, { status: r.status, errorMessage: r.errorMessage, noRetry: r.noRetry });
-});
-
-// ── av-rescan ────────────────────────────────────────────────────────
-//
-// Operator-triggered, single-tenant, bounded. NOT scheduled: it re-reads
-// every candidate object from storage and pays a clamd round trip per row,
-// so it runs when someone decides it should, not on a clock. See
-// `av-rescan.ts` for why every guard in it is load-bearing.
-executorRegistry.register('av-rescan', async (payload) => {
-    const startedAt = new Date().toISOString();
-    const startMs = performance.now();
-    const { runAvRescan } = await import('./av-rescan');
-    const r = await runAvRescan({
-        tenantId: payload.tenantId,
-        initiatedByUserId: payload.initiatedByUserId,
-        limit: payload.limit,
-        requestId: payload.requestId,
-    });
-    // The details block is SPREAD from the result, not re-typed field by
-    // field. The hand-written list it replaces was accurate the day it was
-    // written and silently wrong afterwards: `scannerThrew`, `backedOff`,
-    // `halted`, `haltReason` and `haltRemediation` were all added to
-    // `AvRescanResult` later and none of them reached the job record, so a
-    // run that STOPPED because the verdicts looked wrong and a run that
-    // finished with nothing to do produced indistinguishable records. An
-    // operator reading the run history could not tell those apart, and the
-    // absence of a field carries no information about which absence it is.
-    // Spreading makes the record follow the interface by construction --
-    // the next counter added lands here without anyone remembering to.
-    //
-    // `durationMs` is the one field deliberately dropped: the result's is
-    // the job body's own measure, the top-level one on `JobRunResult` is
-    // the executor's wall clock including the dynamic import. Two different
-    // numbers under one name in one record is a reader's trap. Dropping a
-    // NAMED field cannot silently swallow a future one.
-    const { durationMs: _jobBodyDurationMs, ...counters } = r;
-    const details: Record<string, unknown> = { ...counters };
-
-    // Deliberately NOT reported as `JobOutcome.status: 'PARTIAL'`.
-    //
-    // Two reasons, either sufficient. First, it would be invisible:
-    // `makeResult` reads `JobOutcome.status` only to decide `success`
-    // (`!== 'ERROR'`), and `errorMessage` / `noRetry` are gated on ERROR --
-    // the status string itself is never written to `JobRunResult`, so
-    // passing PARTIAL here produces a record identical to passing nothing.
-    // Second, PARTIAL already means something in this file and it is the
-    // opposite of a halt: a directory synced across several runs, each
-    // storing a cursor and stopping, resuming unattended on the next tick
-    // -- explicitly "working as designed, do not page anyone". A halted
-    // rescan stopped BECAUSE its results looked wrong and must not be
-    // re-run until a human has checked the signature database. The run's
-    // status stays a success (it is not a job failure, and BullMQ must not
-    // retry it); what says the true thing is `details.halted` +
-    // `haltReason` + `haltRemediation`, which an operator and an alert can
-    // both match on.
-    return makeResult(
-        'av-rescan',
-        startedAt,
-        startMs,
-        r.scanned,
-        r.clean + r.infected,
-        r.leftPending + r.lostClaim,
-        details,
-    );
 });
 
 // PR-4 — hris-sync-dispatch: fan out a sync per enabled HRIS connection.

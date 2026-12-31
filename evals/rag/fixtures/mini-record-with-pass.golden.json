@@ -21,7 +21,7 @@
     "provider": "anthropic",
     "model": "claude-haiku-4-5",
     "embeddingModel": "intfloat/multilingual-e5-small",
-    "ragasVersion": "0.4.3",
+    "ragasVersion": "0.4.4",
     "priceTableHash": "sha256:53b8f3d523cb706ebc98b2823ef05a5f728ba0cea36dcec3f808ce07247ff356"
   },
   "answerRevision": {

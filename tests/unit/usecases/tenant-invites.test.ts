@@ -28,6 +28,7 @@
  *      at a transaction that rolled back.
  */
 
+jest.mock('@/app-layer/usecases/active-maker', () => jest.requireActual('../../helpers/leaver-access-double').anActiveMaker());
 // Infleqt Audit 1c: this suite's workspaces are Inflect Compliance ones, and
 // its mocked client has no organization to read the edition from. The
 // edition's role rule is proven against the database in
@@ -41,6 +42,8 @@ jest.mock('@/lib/edition/tenant-edition', () => ({
 
 jest.mock('@/lib/prisma', () => ({
     prisma: {
+        // The redeemer's own account, asked for before any claim.
+        user: { findUnique: jest.fn(async () => ({ id: 'user-1' })) },
         tenantInvite: {
             findUnique: jest.fn(),
             updateMany: jest.fn(),
@@ -544,6 +547,14 @@ describe('inviteSignInOutcome — what became of an invite redeemed at sign-in (
         mockInviteFindUnique.mockResolvedValue(row({ acceptedAt: new Date() }) as never);
         mockMembershipFindFirst.mockResolvedValue(null);
         await expect(inviteSignInOutcome(input)).resolves.toMatchObject({ reason: 'INVITE_NOT_COMPLETED' });
+    });
+
+    it("a guest's own (module map, 8.4g): it opens nothing any more, or it was sent to another address", async () => {
+        mockMembershipFindFirst.mockResolvedValue(null);
+        mockInviteFindUnique.mockResolvedValue(row({ acceptedAt: new Date(), role: 'PROJECT_GUEST' }) as never);
+        await expect(inviteSignInOutcome(input)).resolves.toMatchObject({ reason: 'PROJECT_GUEST_INVITE_OPENS_NOTHING' });
+        mockInviteFindUnique.mockResolvedValue(row({ acceptedAt: new Date(), role: 'PROJECT_GUEST', email: 'other@example.com' }) as never);
+        await expect(inviteSignInOutcome(input)).resolves.toMatchObject({ reason: 'INVITE_EMAIL_MISMATCH' });
     });
 
     it('REVOKED, EXPIRED and NOT_FOUND', async () => {

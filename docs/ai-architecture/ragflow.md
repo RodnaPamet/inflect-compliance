@@ -76,8 +76,8 @@ flowchart LR
   47323877630 on `main`: headings 97.7%, table cells 99.2%, rows 96.6%, every
   floor met; 2,469 MiB peak).
 - **Evidence files enter the index through the parser.** Evidence files are
-  `FileRecord` rows scanned by ClamAV before storage (`docs/cloud-storage.md`);
-  a CLEAN one held by a live evidence record is parsed, guarded and cut into
+  `FileRecord` rows (`docs/cloud-storage.md`); one held by a live evidence
+  record, unless it was found infected, is parsed, guarded and cut into
   `sections@1` chunks: sections bound them, each table is one Markdown chunk,
   and each chunk carries its page and section path. Policies carry
   `PolicyVersion.contentText` (encrypted), cut by `paragraph@1`; vendor
@@ -332,11 +332,11 @@ layout-aware chunks; tables survive as tables.
 
 **Sub-phases.**
 - [x] 2.1 `knowledge-index` ([`weaviate.md`](./weaviate.md) Phase 2) calls
-      `parse()` for `FileRecord` sources (after ClamAV, from storage) and uses
+      `parse()` for `FileRecord` sources (from storage) and uses
       the returned sections as chunk boundaries; tables become one chunk each
       with a Markdown rendering in `KnowledgeChunk.text`. Done 2026-12-04: an
       evidence file is indexable while a parser is configured, the row is
-      STORED and scanned CLEAN, no newer version replaced it and a live,
+      STORED and not found infected, no newer version replaced it and a live,
       unarchived evidence record holds it (`services/knowledge-sources.ts`).
       The job reads the bytes outside its transaction, checks them against
       the row's SHA-256, parses, guards (G4) and cuts `sections@1` chunks
@@ -351,7 +351,11 @@ layout-aware chunks; tables survive as tables.
       sends Docling one document at a time (owner, 2026-12-12: two PDFs
       parsed at once took the 3,072 MiB container past its limit on two
       nights, and the retries, 30 s apart, met it reloading; a wait is
-      bounded at 15 minutes and the retry backoff is now 120 s). With
+      bounded at 15 minutes and the retry backoff is now 120 s). A PDF is
+      asked for five pages at a time (2026-12-28: a conversion's memory grows
+      with its pages, and one past about 60 took the container over its limit
+      by itself); it is whole or refused, and one of more than 400 pages is
+      refused. With
       `DOC_PARSER_BASE_URL` unset nothing is enqueued and no file is read.
       Searched only by a caller who may download the file (`evidence.view`
       and `evidence.download` on the write tier; `evidence.download` per row
@@ -372,8 +376,8 @@ layout-aware chunks; tables survive as tables.
 - [x] 2.4 Re-index on `FileRecord` replacement; delete chunks on file purge.
       Done 2026-12-04: a replacement enqueues the replaced file (which leaves
       the index, `REPLACED`) and the new one; a deleted or restored evidence
-      record, and every scan verdict (upload, webhook, rescan), enqueue their
-      file. The purge that reclaims a file's bytes deletes its chunks first,
+      record enqueues its file, and so did every scan verdict until uploads
+      stopped being scanned (2026-12-26). The purge that reclaims a file's bytes deletes its chunks first,
       and their vectors go by cascade.
 - [x] 2.5 Stitch a table continued across a page break back into one table
       before it is chunked (D-L4-12, owner 2026-11-27): consecutive tables on

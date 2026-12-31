@@ -38,19 +38,18 @@ jest.mock('@/app-layer/usecases/tenant-calendar-consent', () => ({
 }));
 
 let connections: Array<Record<string, unknown>> = [];
+/** What the connect asks about a connection the person has already. */
+let known = new Map<string, { id: string; calendarId: string | null; standing: string }>();
 jest.mock('@/app-layer/usecases/user-calendar-connection', () => ({
     ...jest.requireActual('@/app-layer/usecases/user-calendar-connection'),
     listCalendarConnections: async () => connections,
+    readConnectionsForFeed: async () => known,
 }));
-jest.mock('@/app-layer/usecases/calendar-push-person', () => ({
-    DISCONNECTED_REASON: 'disconnected by user',
-    DISCONNECTED_WITH_REMAINDER_REASON: 'disconnected by user; some events could not be removed from the calendar',
-    disconnectCalendar: jest.fn(),
-}));
+jest.mock('@/lib/db-context', () => ({ runInTenantContext: (_ctx: unknown, cb: (db: unknown) => unknown) => cb({}) }));
 
 import { GET } from '@/app/api/t/[tenantSlug]/calendar/connections/route';
 import { POST as CONNECT } from '@/app/api/t/[tenantSlug]/calendar/connect/route';
-import { CALENDAR_CONNECT_OUTCOMES, CALENDAR_PROVIDERS } from '@/app-layer/usecases/user-calendar-connection';
+import { CALENDAR_CONNECT_OUTCOMES, CALENDAR_PROVIDERS, MOVED_REASON } from '@/app-layer/usecases/user-calendar-connection';
 import {
     CALENDAR_CONNECT_REFUSALS,
     CALENDAR_CONNECTION_STATES,
@@ -73,6 +72,7 @@ beforeEach(() => {
     for (const k of ENV_KEYS) savedEnv[k] = process.env[k];
     consents = [GRANTED];
     connections = [];
+    known = new Map();
     getConsentStates.mockClear();
 });
 afterEach(() => {
@@ -180,6 +180,22 @@ describe('Microsoft without the organisation consent', () => {
     });
 });
 
+describe('a connection that is still being taken down', () => {
+    it.each(['DISCONNECTING', 'MOVING'])('%s: a new permission would replace the token its removals need, so the connect waits', async (standing) => {
+        known = new Map([['google-calendar', { id: 'c1', calendarId: null, standing }]]);
+        const res = await connect('google-calendar');
+        expect(res.status).toBe(409);
+        expect(reasonOf(res.body)).toBe(`CALENDAR_${standing}`);
+        // The other provider's connection is another one.
+        expect((await connect('outlook-calendar')).status).toBe(200);
+    });
+
+    it.each(['LIVE', 'CALENDAR_REMOVED', 'ENDED'])('%s: the person may sign in again', async (standing) => {
+        known = new Map([['google-calendar', { id: 'c1', calendarId: null, standing }]]);
+        expect((await connect('google-calendar')).status).toBe(200);
+    });
+});
+
 describe('each connection carries the state the control words', () => {
     const base = {
         id: 'c1',
@@ -190,11 +206,17 @@ describe('each connection carries the state the control words', () => {
         lastPushedAt: null,
         scopesGranted: [],
         disconnectRequestedAt: null,
+        calendarRemovedAt: null,
+        deadlinesEnabled: true,
+        moduleFeeds: [],
         undeletedEventCount: 0,
     };
 
     it.each([
         ['live', 'CONNECTED', {}],
+        ['live, its calendar deleted by the person', 'CALENDAR_REMOVED', { calendarRemovedAt: new Date() }],
+        ['its calendar deleted, and being disconnected', 'DISCONNECTING', { calendarRemovedAt: new Date(), disconnectRequestedAt: new Date() }],
+        ['ended because it could not make a calendar of its own', 'MOVED', { revokedAt: new Date(), revokedReason: MOVED_REASON }],
         ['a disconnect still removing events', 'DISCONNECTING', { disconnectRequestedAt: new Date() }],
         ['disconnected by the person', 'DISCONNECTED', { revokedAt: new Date(), revokedReason: 'disconnected by user' }],
         [

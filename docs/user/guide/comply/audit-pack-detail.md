@@ -73,7 +73,7 @@ Click **{{ui:audits.packs.cloneForRetest}}**. A new draft pack opens, named "Ret
 
 ### Export it
 
-**{{ui:audits.packs.exportJson}}** and **{{ui:audits.packs.exportCsv}}** download the frozen pack. **{{ui:audits.sharepoint.exportBtn}}** puts it, with its evidence files, in a SharePoint folder you choose. Files that failed the malware scan, are still waiting for it, or are too large are left out, and the message says how many.
+**{{ui:audits.packs.exportJson}}** and **{{ui:audits.packs.exportCsv}}** download the frozen pack. **{{ui:audits.sharepoint.exportBtn}}** puts it, with its evidence files, in a SharePoint folder you choose. Files that were found to be infected or are too large are left out, and the message says how many.
 
 ## What happens next
 

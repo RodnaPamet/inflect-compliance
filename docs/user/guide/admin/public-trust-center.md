@@ -52,7 +52,7 @@ A visitor clicks **{{ui:external.trustCenter.gated.request}}** beside a document
 
 ### Add documents on request, and approve requests
 
-On the **{{ui:admin.trustCenter.title}}** settings, under **{{ui:admin.trustCenter.gated.title}}**, an Owner or Admin types **{{ui:admin.trustCenter.gated.labelField}}**, chooses the file and clicks **{{ui:admin.trustCenter.gated.upload}}**. The file is stored as an evidence record and scanned; it can be downloaded only once the scan passes. The trust center has to be saved once before documents can be added.
+On the **{{ui:admin.trustCenter.title}}** settings, under **{{ui:admin.trustCenter.gated.title}}**, an Owner or Admin types **{{ui:admin.trustCenter.gated.labelField}}**, chooses the file and clicks **{{ui:admin.trustCenter.gated.upload}}**. The file is stored as an evidence record. The trust center has to be saved once before documents can be added.
 
 To make visitors accept the non-disclosure terms before they ask, an Owner or Admin turns on **{{ui:admin.trustCenter.ndaRequired}}** on the same settings and saves. {{ui:admin.trustCenter.ndaRequiredDesc}}
 
@@ -64,7 +64,7 @@ To change the page itself, an Owner or Admin opens **{{ui:admin.trustCenter.titl
 ## What happens next
 
 - Unpublishing makes the address show page-not-found again. Saved content is kept for when you publish again.
-- A download link sent to a requester works once. A link opened while the file is still being scanned, or while the trust center is unpublished, does not open the file and is not used up: it works again once the scan passes or the trust center is published again, as long as it has not expired.
+- A download link sent to a requester works once. A link opened while the trust center is unpublished does not open the file and is not used up: it works again once the trust center is published again, as long as it has not expired.
 - The documents are links, not copies: if a linked file moves or is deleted where it is stored, the link on the page breaks.
 
 ## Empty and error states

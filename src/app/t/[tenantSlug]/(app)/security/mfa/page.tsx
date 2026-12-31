@@ -25,9 +25,10 @@ import { useToast } from '@inflect/ui/components/ui/hooks/use-toast';
 import { useCopyToClipboard } from '@/components/ui/hooks';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Heading } from '@/components/ui/typography';
+import { PhonePasskey } from '@/components/auth/PhonePasskey';
+import { TotpQrCode } from '@/components/auth/TotpQrCode';
 import { BackAffordance } from '@/components/nav/BackAffordance';
 import { PasskeyList, type PasskeyRow } from './PasskeyList';
-import { TotpQrCode } from './TotpQrCode';
 
 /** `MfaPolicy`, each labelled under `admin.security.policy.<value>.label`. */
 const POLICY_VALUES = ['DISABLED', 'OPTIONAL', 'REQUIRED'] as const;
@@ -39,6 +40,7 @@ interface MfaStatus {
     verifiedAt: string | null;
     tenantMfaPolicy: string;
     mfaRequired: boolean;
+    lastFactorStays: boolean;
     passkeys: PasskeyRow[];
     passkeysAvailable: boolean;
 }
@@ -161,6 +163,14 @@ export default function UserMfaPage() {
         }
     };
 
+    const passkeyOnPhoneAdded = async () => {
+        setError(null);
+        setCodeFirst(false);
+        if (await carryOnSigningIn()) return;
+        setSuccess(t('passkeyAdded'));
+        await fetchStatus();
+    };
+
     const removeAPasskey = async (id: string) => {
         setPasskeyBusy(true);
         setError(null);
@@ -265,10 +275,10 @@ export default function UserMfaPage() {
 
     const passkeys = status?.passkeys ?? [];
     const enrolled = !!status && (status.isVerified || passkeys.length > 0);
-    // A workspace that requires MFA keeps the last factor: without one, the
-    // next sign-in stops here until another is set up.
+    // The server keeps the last factor where one is required, always for a
+    // Client, so its removal is not offered.
     const factorCount = (status?.isVerified ? 1 : 0) + passkeys.length;
-    const mayRemove = !!status && (status.tenantMfaPolicy !== 'REQUIRED' || factorCount > 1);
+    const mayRemove = !!status && (!status.lastFactorStays || factorCount > 1);
     const offersPasskey = !!status?.passkeysAvailable && browserHasPasskeys();
 
     return (
@@ -394,6 +404,15 @@ export default function UserMfaPage() {
                             </Button>
                         )}
                     </div>
+
+                    {status.passkeysAvailable && (
+                        <PhonePasskey
+                            use="enroll"
+                            disabled={submitting || passkeyBusy}
+                            onDone={passkeyOnPhoneAdded}
+                            onRefused={(body) => showRefusal(body, t('passkeyFailed'))}
+                        />
+                    )}
                 </div>
             )}
 

@@ -39,6 +39,8 @@ export class UploadHttpError extends Error {
         public readonly status: number,
         public readonly body: string,
         public readonly parsedBody: unknown,
+        /** The answer's `Retry-After` header. */
+        public readonly retryAfter: string | null = null,
     ) {
         super(`upload failed with status ${status}`);
         this.name = 'UploadHttpError';
@@ -102,7 +104,7 @@ export function uploadWithProgress<T = unknown>(
             if (xhr.status >= 200 && xhr.status < 300) {
                 resolve(parsed as T);
             } else {
-                reject(new UploadHttpError(xhr.status, text, parsed));
+                reject(new UploadHttpError(xhr.status, text, parsed, xhr.getResponseHeader('Retry-After')));
             }
         };
         xhr.onerror = () => reject(new Error('network error'));

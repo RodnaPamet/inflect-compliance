@@ -270,12 +270,12 @@ describeFn('the PM custom fields and saved views', () => {
             let read = await setWorkItemCustomFieldValue(member, item.id, text.id, '  hello\nworld  ');
             expect(read.customFields[text.id]).toBe('hello world');
             expect(read.version).toBe(item.version + 1);
-            read = await setWorkItemCustomFieldValue(member, item.id, num.id, '12.5', read.version);
-            read = await setWorkItemCustomFieldValue(member, item.id, date.id, '2026-12-31');
-            read = await setWorkItemCustomFieldValue(member, item.id, box.id, true);
-            read = await setWorkItemCustomFieldValue(member, item.id, url.id, 'https://example.com/spec');
-            read = await setWorkItemCustomFieldValue(member, item.id, sel.id, sel.options[1]!.id);
-            read = await setWorkItemCustomFieldValue(member, item.id, multi.id, [multi.options[0]!.id, multi.options[1]!.id, multi.options[0]!.id]);
+            await setWorkItemCustomFieldValue(member, item.id, num.id, '12.5', read.version);
+            await setWorkItemCustomFieldValue(member, item.id, date.id, '2026-12-31');
+            await setWorkItemCustomFieldValue(member, item.id, box.id, true);
+            await setWorkItemCustomFieldValue(member, item.id, url.id, 'https://example.com/spec');
+            await setWorkItemCustomFieldValue(member, item.id, sel.id, sel.options[1]!.id);
+            await setWorkItemCustomFieldValue(member, item.id, multi.id, [multi.options[0]!.id, multi.options[1]!.id, multi.options[0]!.id]);
             read = await setWorkItemCustomFieldValue(member, item.id, person.id, users.viewer);
             expect(read.customFields).toEqual({
                 [text.id]: 'hello world',
@@ -289,7 +289,7 @@ describeFn('the PM custom fields and saved views', () => {
             });
             expect(read.version).toBe(item.version + 8);
             // Unchecking and null clear.
-            read = await setWorkItemCustomFieldValue(member, item.id, box.id, false);
+            await setWorkItemCustomFieldValue(member, item.id, box.id, false);
             read = await setWorkItemCustomFieldValue(member, item.id, text.id, null);
             expect(read.customFields[box.id]).toBeUndefined();
             expect(read.customFields[text.id]).toBeUndefined();

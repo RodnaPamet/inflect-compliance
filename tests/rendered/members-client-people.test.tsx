@@ -81,6 +81,8 @@ describe('members page — Client people (2c)', () => {
         await waitFor(() => expect(within(s).getByText('Dana CFO')).toBeTruthy());
         expect(within(s).getByText('clerk@client.example')).toBeTruthy();
         expect(document.getElementById('client-level-trigger-cm-1')?.textContent).toContain('Client contributor');
+        // How long the client's files are kept is set on the same page (owner decision 24).
+        expect(document.querySelector('[data-testid="client-file-retention-section"]')).not.toBeNull();
     });
 
     it('invites a person with the chosen level', async () => {
@@ -150,6 +152,7 @@ describe('members page — Client people (2c)', () => {
         await waitFor(() => expect((global.fetch as jest.Mock).mock.calls.length).toBeGreaterThanOrEqual(3));
         await new Promise((r) => setTimeout(r, 50));
         expect(section()).toBeNull();
+        expect(document.querySelector('[data-testid="client-file-retention-section"]')).toBeNull();
         expect(calls.some((c) => c.url.includes('/admin/client-people'))).toBe(false);
     });
 });

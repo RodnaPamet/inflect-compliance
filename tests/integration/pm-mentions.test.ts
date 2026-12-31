@@ -107,7 +107,7 @@ describeFn('mentions', () => {
             ['max', A, 'EDITOR'],
             ['mia', A, 'EDITOR'],
             ['vic', A, 'READER'],
-            ['gus', A, 'EDITOR'],
+            ['gus', A, 'PROJECT_GUEST'],
             ['ina', A, 'EDITOR'],
             ['gone', A, 'EDITOR'],
             ['bea', B, 'OWNER'],
@@ -119,7 +119,6 @@ describeFn('mentions', () => {
             users[key] = (await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name } })).id;
             memberships[key] = (await prisma.tenantMembership.create({ data: { tenantId, userId: users[key]!, role, status: key === 'ina' ? 'DEACTIVATED' : 'ACTIVE' } })).id;
         }
-        await prisma.tenantModuleRole.create({ data: { tenantId: A, userId: users.gus!, module: 'PM', role: 'GUEST' } });
         const team = await createTeam(owner(), { name: 'Core' });
         projectId = (await createProject(owner(), { teamId: team.id, name: 'Support', keyPrefix: 'MEN' })).id;
         typeId = (await listWorkItemTypes(owner()))[0]!.id;
@@ -277,7 +276,7 @@ describeFn('mentions', () => {
             expect(await recorded(item.id)).toEqual([]);
         });
 
-        it('a person’s own create records its people; nobody else’s text does', async () => {
+        it('a person’s own create records its people, by hand or by their own key; nobody else’s text does', async () => {
             const item = await newItem('Review', { description: `For ${at('olive')}` }, as('max'));
             expect((await getWorkItem(owner(), item.id)).descriptionMentions).toEqual([users.olive]);
             expect(await rung(item.key)).toEqual([`olive: PM_WORK_ITEM_MENTIONED Max mentioned you in the description of ${item.key} "Review".`]);
@@ -292,13 +291,13 @@ describeFn('mentions', () => {
             await setWorkItemRecurrence(owner(), repeating.id, { frequency: 'DAILY', interval: 1, weekdays: [], leadDays: 0 });
             expect((await runWorkspaceRecurrences(await buildTenantSystemJobContext({ tenantId: A, job: 'pm-work-item-recurrence' }), addDays(today, 2))).created).toBe(1);
             const copy = await prisma.workItem.findFirstOrThrow({ where: { tenantId: A, title: 'Daily', id: { not: repeating.id } } });
-            const byKey = await newItem('By key', { description: said }, { ...owner(), apiKeyId: 'key-1' });
+            const byKey = await newItem('By key', { description: said }, { ...owner(), apiKeyId: 'key-1', apiKeyModuleLimits: { PM: { projectIds: null } } });
             const byAgent = await newItem('By agent', { description: said }, { ...owner(), agentId: 'agent-1' });
             const byJob = await newItem('By job', { description: said }, { ...owner(), actorType: 'JOB' });
             for (const id of [templated.id, copy.id, byKey.id, byAgent.id, byJob.id]) {
                 const read = await getWorkItem(owner(), id);
                 expect(textOf(read.description)).toContain(at('max'));
-                expect(read.descriptionMentions).toEqual([]);
+                expect(read.descriptionMentions).toEqual(id === byKey.id ? [users.max] : []);
             }
         });
 

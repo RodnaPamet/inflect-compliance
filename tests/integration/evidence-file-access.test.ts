@@ -135,14 +135,8 @@ describeFn('downloadEvidenceFile (integration)', () => {
         const ev = await uploadEvidenceFile(adminCtx(), txtFile(`dl-admin-${randomUUID()}`), {
             title: 'dl admin', controlId: CONTROL_ID,
         });
-        // Mark the scan CLEAN, exactly as the INFECTED/CLEAN tests below do.
-        // `uploadEvidenceFile` leaves scanStatus at its PENDING default, and
-        // under AV_SCAN_MODE=strict (the real default, now honoured by the env
-        // mock) PENDING is deliberately not servable. This test asserts the
-        // happy path — a file that HAS been scanned — so it has to say so.
-        await globalPrisma.fileRecord.update({
-            where: { id: ev.fileRecord.id }, data: { scanStatus: 'CLEAN' },
-        });
+        // Nothing checks the upload for viruses: the row keeps PENDING, and opens.
+        expect((await globalPrisma.fileRecord.findUniqueOrThrow({ where: { id: ev.fileRecord.id } })).scanStatus).toBe('PENDING');
         const res = await downloadEvidenceFile(adminCtx(), ev.fileRecord.id);
         expect(res.mode).toBe('stream');
         expect(res.originalName).toBe('doc.txt');
@@ -189,9 +183,6 @@ describeFn('downloadEvidenceFile (integration)', () => {
         const ev = await uploadEvidenceFile(adminCtx(), txtFile(`dl-soft-del-${randomUUID()}`), {
             title: 'dl soft deleted', controlId: CONTROL_ID,
         });
-        await globalPrisma.fileRecord.update({
-            where: { id: ev.fileRecord.id }, data: { scanStatus: 'CLEAN' },
-        });
         // Soft-delete via the raw client so we set exactly what the app's
         // delete path sets, without depending on it.
         await globalPrisma.evidence.update({
@@ -209,9 +200,6 @@ describeFn('downloadEvidenceFile (integration)', () => {
         const ev = await uploadEvidenceFile(adminCtx(), txtFile(`dl-purged-${randomUUID()}`), {
             title: 'dl purged', controlId: CONTROL_ID,
         });
-        await globalPrisma.fileRecord.update({
-            where: { id: ev.fileRecord.id }, data: { scanStatus: 'CLEAN' },
-        });
         // What the retention purge does today: delete the Evidence row and
         // leave the FileRecord (and its blob) behind.
         await globalPrisma.evidenceControlLink.deleteMany({ where: { evidenceId: ev.id } });
@@ -226,9 +214,6 @@ describeFn('downloadEvidenceFile (integration)', () => {
         const ev = await uploadEvidenceFile(adminCtx(), txtFile(`dl-live-${randomUUID()}`), {
             title: 'dl live', controlId: CONTROL_ID,
         });
-        await globalPrisma.fileRecord.update({
-            where: { id: ev.fileRecord.id }, data: { scanStatus: 'CLEAN' },
-        });
 
         const res = await downloadEvidenceFile(adminCtx(), ev.fileRecord.id);
         expect(res.mode).toBe('stream');
@@ -238,7 +223,6 @@ describeFn('downloadEvidenceFile (integration)', () => {
         const ev = await uploadEvidenceFile(adminCtx(), txtFile(`dl-reader-ok-${randomUUID()}`), {
             title: 'dl reader ok', controlId: CONTROL_ID,
         });
-        await globalPrisma.fileRecord.update({ where: { id: ev.fileRecord.id }, data: { scanStatus: 'CLEAN' } });
         const res = await downloadEvidenceFile(readerCtx(), ev.fileRecord.id);
         expect(res.mode).toBe('stream');
     });
@@ -247,7 +231,6 @@ describeFn('downloadEvidenceFile (integration)', () => {
         const ev = await uploadEvidenceFile(adminCtx(), txtFile(`dl-reader-block-${randomUUID()}`), {
             title: 'dl reader block', // no controlId
         });
-        await globalPrisma.fileRecord.update({ where: { id: ev.fileRecord.id }, data: { scanStatus: 'CLEAN' } });
         await expect(downloadEvidenceFile(readerCtx(), ev.fileRecord.id)).rejects.toThrow(
             /linked to a control/i,
         );

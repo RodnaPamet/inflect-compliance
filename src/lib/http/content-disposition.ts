@@ -26,11 +26,9 @@
  * ## Why strip rather than encode
  *
  * RFC 6266 offers `filename*=UTF-8''…` percent-encoding, which preserves
- * non-ASCII names properly. That is the better long-term answer and this
- * helper is where it would go. Today it deliberately matches the behaviour of
- * the one route that already got this right (evidence download), because
- * changing what users see in their Downloads folder is a product decision, and
- * closing an injection is not.
+ * non-ASCII names properly. `contentDispositionHeaderWithLetters` sends it, for
+ * a file somebody uploaded under a name of their own. `contentDispositionHeader`
+ * strips, for the names the product makes.
  *
  * @see tests/unit/content-disposition.test.ts
  */
@@ -81,13 +79,14 @@ export function contentDispositionHeader(
  * `filename*`, which every current browser prefers. For a caller whose people
  * name files in Bulgarian, where `filename` alone downloads as underscores
  * (Islestone module A31b). Everything outside `attr-char` is percent-encoded,
- * so no quote, semicolon, CR or LF survives; a name that is all ASCII gets the
- * plain header.
+ * so no quote, semicolon, CR or LF survives. A mark that turns the direction of
+ * the text is left out, because it can show `exe.pdf` for a name ending in
+ * `.exe`. A name that is all ASCII gets the plain header.
  */
 export function contentDispositionHeaderWithLetters(name: string | null | undefined, disposition: 'attachment' | 'inline' = 'attachment'): string {
     const base = contentDispositionHeader(name, disposition);
     const raw = Array.from((name ?? '').normalize('NFC'))
-        .filter((c) => !/\p{Cc}/u.test(c))
+        .filter((c) => !/[\p{Cc}\p{Bidi_Control}]/u.test(c))
         .join('')
         .replace(/^[\s.]+|[\s.]+$/g, '');
     if (!/[^\x20-\x7E]/.test(raw)) return base;

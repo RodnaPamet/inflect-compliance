@@ -46,6 +46,14 @@ describe('the hosted-activation constant', () => {
         expect(['true;', 'false;']).toContain(value.trim());
     });
 
+    it('is true: Step 6c activated Anthropic (g), and a rollback moves this line with the constant', () => {
+        // The Step 6a notice (#5842) was issued 2026-11-24; its window closed
+        // 2026-12-24. Setting the constant back to false is the rollback, in a
+        // commit of its own that changes this expectation with it.
+        const value = declarationOf(read(ACTIVATION), 'HOSTED_MANAGED_AGENTS_ACTIVE').replace(/^const HOSTED_MANAGED_AGENTS_ACTIVE\s*=\s*/, '');
+        expect(value.trim()).toBe('true;');
+    });
+
     it('lives in a module that imports nothing and reads no environment', () => {
         const reaches = {
             imports: /\bimport\b|\brequire\(/.test(code()),

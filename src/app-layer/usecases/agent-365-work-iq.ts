@@ -356,6 +356,9 @@ export async function claimWorkIqTokenForRun(
  * agent. An Ask, a Test run or a run started by hand qualifies; a run an
  * automation rule, an API key, an A2A delivery or a job starts never does,
  * whoever it is attributed to, because the member is not there when it fires.
+ * Nor does a run a module asks for (`DELEGATION`): the module may start it
+ * long after the member handed the work over, and its answer goes to everybody
+ * who sees the record, which a person's own mail and files must not.
  */
 export function runMayClaimWorkIq(
     ctx: Pick<RequestContext, 'agentId' | 'apiKeyId' | 'actorType' | 'a2aInbound'>,
@@ -365,7 +368,7 @@ export function runMayClaimWorkIq(
     if (ctx.apiKeyId || ctx.a2aInbound) return false;
     if (ctx.actorType !== undefined && ctx.actorType !== 'USER') return false;
     if (start.parentExecutionId) return false;
-    return start.profileTrigger !== 'AUTOMATION';
+    return start.profileTrigger !== 'AUTOMATION' && start.profileTrigger !== 'DELEGATION';
 }
 
 /**

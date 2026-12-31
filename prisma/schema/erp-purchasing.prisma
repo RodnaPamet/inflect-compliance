@@ -44,20 +44,20 @@ model ErpSupplierItemTerm {
 /// waits for a review (P25.3b). One per workspace; without a row every
 /// tolerance is zero.
 model ErpPurchasingPolicy {
-  id                   String   @id @default(cuid())
-  tenantId             String
+  id                     String   @id @default(cuid())
+  tenantId               String
   /// 0..10000 basis points of the received quantity.
-  quantityToleranceBp  Int      @default(0)
+  quantityToleranceBp    Int      @default(0)
   /// 0..10000 basis points of the ordered unit price.
-  priceToleranceBp     Int      @default(0)
+  priceToleranceBp       Int      @default(0)
   /// Minor units of the order's currency.
-  amountToleranceMinor Int      @default(0)
+  amountToleranceMinor   Int      @default(0)
   /// While true, whoever wrote a sales order does not confirm it (P25.3e).
-  salesOrderSecondPerson Boolean @default(false)
-  version              Int      @default(1)
-  updatedByUserId      String?
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  salesOrderSecondPerson Boolean  @default(false)
+  version                Int      @default(1)
+  updatedByUserId        String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -85,6 +85,9 @@ model ErpPurchaseOrder {
   /// Which set of lines is the order's. Each edit of a draft writes a new set;
   /// earlier ones stay as they were written.
   revision          Int                    @default(1)
+  /// Who wrote the current revision; null while it is the first, the author's.
+  /// The database writes it on every edit, whatever the writer names.
+  revisedByUserId   String?
   lineCount         Int
   /// The sum of its lines, in minor units, without VAT.
   netMinor          Int
@@ -233,7 +236,6 @@ model ErpBillMatchLine {
 
   @@unique([tenantId, matchId, purchaseOrderLineId])
   @@index([tenantId, purchaseOrderLineId])
-
   @@schema("public")
 }
 

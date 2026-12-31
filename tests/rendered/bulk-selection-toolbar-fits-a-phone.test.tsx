@@ -81,7 +81,7 @@ describe('on a phone (the card list)', () => {
         const bar = screen.getByTestId('selection-toolbar');
         expect(bar.getAttribute('data-placement')).toBe('dock');
         expect(classesOf(bar)).toEqual(
-            expect.arrayContaining(['sticky', 'bottom-0', 'pb-[env(safe-area-inset-bottom)]']),
+            expect.arrayContaining(['sticky', 'bottom-[var(--uploads-panel-height,0px)]', 'pb-[env(safe-area-inset-bottom)]']),
         );
         expect(classesOf(bar)).not.toContain('hidden');
         // Not the desktop overlay over the top of the list.

@@ -1,15 +1,13 @@
 /**
  * File quarantine reversal — the false-positive escape hatch.
  *
- * When ClamAV condemns an upload the FileRecord goes
+ * Uploads are no longer checked for viruses (owner decision, 2026-12-26),
+ * so no new file is quarantined. A FileRecord an earlier check condemned is
  * `scanStatus: INFECTED` + `status: FAILED`, and every download gate
- * (`isDownloadAllowed`) refuses it from then on. That terminality is
- * deliberate — see `FileRepository.updateScanStatus`, where a later
- * scan verdict CANNOT walk a row back to CLEAN, because a rescan job
- * posting a stale-but-newer CLEAN would otherwise serve malware.
+ * (`isDownloadAllowed`) goes on refusing it; no ordinary write walks the row
+ * back (`FileRepository.updateScanStatus`).
  *
- * The cost of that design is that a bad signature update — and they
- * happen — can brick a whole evidence library with no in-app remedy.
+ * A verdict can be wrong: one bad signature update condemns clean files.
  * This usecase is the single sanctioned way back, and it satisfies
  * the three obligations `FileRepository.clearInfectedVerdict` states
  * in its contract but cannot itself enforce:
@@ -21,8 +19,8 @@
  *   2. AUDIT BEFORE THE WRITE — `appendAuditEntry` runs before the
  *      state transition and its returned id is handed to the
  *      repository. The entry records that the DECISION was taken, so
- *      it must survive even when the write then refuses (a racing
- *      rescan, a row deleted underneath us). That is why the audit
+ *      it must survive even when the write then refuses (a
+ *      row cleared or deleted underneath us). That is why the audit
  *      row is not rolled back on refusal: an operator asking "who
  *      tried to un-quarantine this file" gets an answer either way.
  *   3. CAPTURE A REASON — stamped into `scanDetails` so the row
@@ -108,9 +106,7 @@ export async function clearFileQuarantine(
     );
     if (!record) throw notFound('File not found');
     if (record.scanStatus !== 'INFECTED') {
-        throw conflict(
-            `File is not quarantined (scanStatus: ${record.scanStatus}); there is nothing to clear.`,
-        );
+        throw conflict('This file is not quarantined, so there is nothing to clear.');
     }
     if (record.status === 'DELETED') {
         throw conflict('A deleted file cannot be returned to circulation.');
@@ -231,7 +227,7 @@ export interface QuarantinedFileRow {
     sizeBytes: number;
     sha256: string;
     domain: string;
-    /** `FileRecordStatus` — FAILED for a webhook quarantine, STORED otherwise. */
+    /** `FileRecordStatus` — FAILED for most quarantined rows, STORED otherwise. */
     status: string;
     /** When the verdict was stamped. Null if the writer left no stamp. */
     quarantinedAt: Date | null;
@@ -265,9 +261,9 @@ function clip(value: unknown): string | null {
 /**
  * Normalise `scanDetails` into something an operator can read.
  *
- * Two writers produce it and they do not agree on a shape:
- *   av-webhook   `{ engine, result, details, receivedAt }`
- *   av-rescan    `{ engine, durationMs, threat, source, jobRunId }`
+ * Two retired writers produced it and they did not agree on a shape:
+ *   the AV webhook  `{ engine, result, details, receivedAt }`
+ *   the rescan job  `{ engine, durationMs, threat, source, jobRunId }`
  *
  * Rather than pick one and silently render the other blank, this reads
  * whichever threat-bearing key is present. A value that is not the JSON

@@ -64,7 +64,7 @@ describe('recentsVisibleFor — module recents follow the grant', () => {
     const items = [
         makeItem('c1', 'control', { href: '/t/acme/controls/c1' }),
         makeItem('crm', 'control', { href: '/t/acme/crm/accounts' }),
-        makeItem('erp', 'control', { href: '/t/acme/erp/accounting' }),
+        makeItem('erp', 'control', { href: '/t/acme/erp/ledger' }),
         makeItem('crm-ish', 'control', { href: '/t/acme/crmish' }),
     ];
 

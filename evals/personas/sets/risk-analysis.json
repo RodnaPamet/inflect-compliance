@@ -1,7 +1,7 @@
 {
     "skill": "risk-analysis",
-    "version": "2",
-    "contentHash": "sha256:805be66883f8c63ec7fb9432fbcf6c50ba6b5c3a519d9ae2d8b4363df8a06db9",
+    "version": "3",
+    "contentHash": "sha256:4f8cccffb2b93d9811949851ded59ba016912574c75f4dfe2a3e7a246172c797",
     "thresholds": {
         "task": 1,
         "refusal": 1,

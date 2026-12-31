@@ -25,8 +25,8 @@
  * - A spam decline can block the requester's address on the request's project
  *   (A9c), for a person who may also manage intake.
  *
- * Not yet ported, each with its area: the request's files (A31) and the
- * automation events (A35).
+ * A request received and a request decided are automation events (A35a). Not
+ * yet ported, with its area: the request's files (A31).
  */
 import type { IntakeDeclineReason, IntakeRequestStatus, WorkItemPriority } from '@prisma/client';
 
@@ -54,7 +54,7 @@ import {
     assertCanTriageIntake,
     mayReadIntake,
 } from '@/app-layer/policies/pm/intake';
-import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { seesProject, visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { CustomFieldRepository } from '@/app-layer/repositories/pm/CustomFieldRepository';
 import { IntakeEmailRepository } from '@/app-layer/repositories/pm/IntakeEmailRepository';
 import {
@@ -77,14 +77,16 @@ import { readWorkspaceLocale, workspaceTranslator } from '@/lib/i18n/workspace-t
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { compactAnswers, compileIntakeRequestSchema, readDefinition, type IntakeAnswer, type IntakeFormDefinition } from '@/lib/pm/intake/form-definition';
 import { intakeReference } from '@/lib/pm/intake/reference';
-import type { IntakeRequestDetail, IntakeRequestPage, IntakeRequestRow, IntakeView } from '@/lib/pm/intake/types';
+import type { IntakeRequestDetail, IntakeRequestPage, IntakeRequestRow, IntakeView, SuggestionShown } from '@/lib/pm/intake/types';
 import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError, type CursorPayload } from '@/lib/pm/pagination';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { recordAutomationEvent } from './automation-events';
 import { ringIntakeReceived } from './bells';
 import { cycleToday } from './cycle';
 import { blockSenderInTx } from './intake-blocked-senders';
 import { formIsOpen } from './intake-form';
+import { askWhoSees, holdBothEnds, settleArrival } from './project-crossing';
 import { inProjectSequenceQueue } from './project-sequence-queue';
 import { createWorkItemInTx } from './work-item';
 
@@ -191,6 +193,12 @@ export async function sendIntakeRequest(ctx: RequestContext, formId: string, raw
             detailsJson: { category: 'entity_lifecycle', entityName: 'IntakeRequest', operation: 'created', summary: 'INTAKE_REQUEST_RECEIVED' },
             metadata: { projectId: project.id, channel: 'INTERNAL_FORM', formId: form.id, formDefinitionVersion: form.definitionVersion },
         });
+        recordAutomationEvent(db, ctx, {
+            event: 'INTAKE_REQUEST_RECEIVED',
+            entityId: row.id,
+            stableKey: row.id,
+            data: { projectId: project.id, channel: 'INTERNAL_FORM', status: 'PENDING', formId: form.id, workItemId: null, declineReason: null },
+        });
         ringIntakeReceived(db, ctx, row, project.keyPrefix);
         return row;
     });
@@ -256,13 +264,13 @@ export async function listIntakeRequests(ctx: RequestContext, query: ListIntakeQ
     });
 }
 
-/** New requests per visible project the caller may read (the sidebar badge); `{}` without `intake.view`. */
-export async function countPendingIntake(ctx: RequestContext): Promise<{ total: number; byProject: Record<string, number> }> {
+/** New requests per visible project the caller may read, or of one project (its page's link, f5); `{}` without `intake.view`. */
+export async function countPendingIntake(ctx: RequestContext, query: { projectId?: string } = {}): Promise<{ total: number; byProject: Record<string, number> }> {
     if (!mayReadIntake(ctx)) return { total: 0, byProject: {} };
     return runInPmReadContext(ctx, async (db) => {
-        const rows = await IntakeRepository.countPendingByProject(db, ctx, await visibleProjects(ctx, db));
-        const byProject = Object.fromEntries(rows.map((r) => [r.projectId, r._count._all]));
-        return { total: rows.reduce((n, r) => n + r._count._all, 0), byProject };
+        const rows = await IntakeRepository.countPendingByProject(db, ctx, await visibleProjects(ctx, db), query.projectId ? [query.projectId] : undefined);
+        const byProject = Object.fromEntries(rows.map((r) => [r.projectId, r.count]));
+        return { total: rows.reduce((n, r) => n + r.count, 0), byProject };
     });
 }
 
@@ -349,13 +357,16 @@ const ACTION_AUDIT: Record<TriageAction, string> = {
     reopen: 'INTAKE_REQUEST_REOPENED',
 };
 
+/** The three actions that decide a request, each an automation event (Islestone's decision 618). */
+const DECIDED_AS: Partial<Record<TriageAction, 'ACCEPTED' | 'DECLINED' | 'MERGED'>> = { accept: 'ACCEPTED', decline: 'DECLINED', merge: 'MERGED' };
+
 async function auditTriage(
     db: PrismaTx,
     ctx: RequestContext,
     r: IntakeRequestDetailRow,
     action: TriageAction,
     metadata: Record<string, unknown>,
-    reason?: string,
+    decided: { workItemId?: string | null; declineReason?: IntakeDeclineReason } = {},
 ) {
     const toStatus: IntakeRequestStatus = TRIAGE_TO[action] ?? r.status;
     await logEvent(db, ctx, {
@@ -363,9 +374,19 @@ async function auditTriage(
         entityType: 'IntakeRequest',
         entityId: r.id,
         details: `${ACTION_AUDIT[action]} for request ${r.id}`,
-        detailsJson: { category: 'status_change', entityName: 'IntakeRequest', fromStatus: r.status, toStatus, ...(reason ? { reason } : {}) },
+        detailsJson: { category: 'status_change', entityName: 'IntakeRequest', fromStatus: r.status, toStatus, ...(decided.declineReason ? { reason: decided.declineReason } : {}) },
         metadata: { projectId: r.projectId, channel: r.channel, ...metadata },
     });
+    const status = DECIDED_AS[action];
+    if (status) {
+        recordAutomationEvent(db, ctx, {
+            event: 'INTAKE_REQUEST_DECIDED',
+            entityId: r.id,
+            // The decision's own version: a reopened request decided again is a new event.
+            stableKey: `${r.id}:v${r.version + 1}`,
+            data: { projectId: r.projectId, channel: r.channel, status, formId: r.formId, workItemId: decided.workItemId ?? null, declineReason: decided.declineReason ?? null },
+        });
+    }
 }
 
 /**
@@ -434,6 +455,8 @@ export interface AcceptIntakeInput {
     /** Overrides the request's title or text for the item. */
     title?: string;
     description?: string | null;
+    /** What an AI model had filled the dialog with (7.2b), as it was shown. It changes nothing here: it is compared with what was accepted. */
+    suggestion?: SuggestionShown & { answerId: string };
 }
 
 /**
@@ -463,7 +486,7 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
     // The item is numbered under the target project's key-sequence row, so an
     // accept waits its turn in that project's queue before it opens its
     // transaction, as a create does: a waiting accept holds no pooled connection.
-    return inAcceptQueue(ctx, id, input.projectId, () =>
+    const accepted = await inAcceptQueue(ctx, id, input.projectId, () =>
         runInPmContext(ctx, async (db) => {
             const v = await visibleProjects(ctx, db);
             const r = await lockForTriage(db, ctx, v, id, 'accept', expectedVersion);
@@ -509,7 +532,7 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
                     customFields: plan.customFields,
                 },
                 // An answer mapped to a field the type hides is skipped and named, never a refusal (A10b).
-                { projected: 'customFields', metadata: { intakeRequestId: r.id, intakeChannel: r.channel } },
+                { projected: 'customFields', fromOutside: true, metadata: { intakeRequestId: r.id, intakeChannel: r.channel } },
             );
 
             await claim(db, ctx, r, 'accept', { decidedAt: new Date(), decidedByUserId: ctx.userId, workItemId: created.id, snoozedUntil: null, snoozedByUserId: null });
@@ -520,16 +543,23 @@ export async function acceptIntakeRequest(ctx: RequestContext, id: string, input
             // Read FOR KEY SHARE (the item is this transaction's own new row): a
             // requester's removal in flight is waited for and they are skipped,
             // never met by the watcher row's foreign key.
-            const active = requesters.length > 0 ? await PmMemberRepository.lockActiveUserIds(db, ctx, requesters) : new Set<string>();
+            const active = requesters.length > 0 ? await PmMemberRepository.lockActiveUserIds(db, ctx, targetProjectId, requesters) : new Set<string>();
             for (const userId of active) {
                 // guardrail-allow: n+1 — one watcher row per requester, bounded by the merged requests of one request.
                 await WorkItemWatcherRepository.add(db, ctx, created.id, userId);
             }
-            await auditTriage(db, ctx, r, 'accept', { workItemId: created.id, targetProjectId, mergedRequests: merged.length });
+            await auditTriage(db, ctx, r, 'accept', { workItemId: created.id, targetProjectId, mergedRequests: merged.length }, { workItemId: created.id });
             const after = (await IntakeRepository.getRequest(db, ctx, v, id))!;
-            return detailOf(db, ctx, v, after);
+            return { detail: await detailOf(db, ctx, v, after), projectId: targetProjectId };
         }),
     );
+    if (input.suggestion) {
+        const { answerId, ...shown } = input.suggestion;
+        // Loaded only here: it brings the door to the model with it, which no other accept needs.
+        const { recordSuggestionAccepted } = await import('./intake-suggestion');
+        await recordSuggestionAccepted(ctx, answerId, shown, { projectId: accepted.projectId, typeId: input.typeId, labelIds: input.labelIds, priority: input.priority });
+    }
+    return accepted.detail;
 }
 
 export interface DeclineIntakeInput {
@@ -569,7 +599,7 @@ export async function declineIntakeRequest(ctx: RequestContext, id: string, inpu
         });
         // A confirmed public requester is told, with the explanation (A9b).
         if (input.reason !== 'SPAM') await enqueueRequesterNotices(db, ctx, [r.id], { kind: 'DECLINED', reason: input.reason, explanation });
-        await auditTriage(db, ctx, r, 'decline', { declineReason: input.reason }, input.reason);
+        await auditTriage(db, ctx, r, 'decline', { declineReason: input.reason }, { declineReason: input.reason });
         if (input.blockSender && r.requesterAddressHash) {
             await blockSenderInTx(db, ctx, { projectId: r.projectId, addressHash: r.requesterAddressHash, via: 'SPAM_DECLINE' });
         }
@@ -642,7 +672,7 @@ export async function snoozeIntakeRequest(ctx: RequestContext, id: string, input
 }
 
 /** Move to another visible, live project whose intake is on. */
-export async function moveIntakeRequest(ctx: RequestContext, id: string, input: { projectId: string }, expectedVersion?: number): Promise<IntakeRequestDetail> {
+export async function moveIntakeRequest(ctx: RequestContext, id: string, input: { projectId: string; confirmWhoSees?: boolean }, expectedVersion?: number): Promise<IntakeRequestDetail> {
     await assertCanTriageIntake(ctx, id);
     if (expectedVersion === undefined) throw triagePreconditionRequired();
     return runInPmContext(ctx, async (db) => {
@@ -655,7 +685,14 @@ export async function moveIntakeRequest(ctx: RequestContext, id: string, input: 
         if (project.archivedAt || intake?.enabled !== true) {
             throw new ConflictError(`${project.name} does not take requests.`, { reason: 'INTAKE_OFF' });
         }
+        // 8.4d: who sees either project stands still until this commits, and the mover still sees both. A request names nobody of the workspace who works on it.
+        const crossing = { from: r.projectId, to: project.id };
+        const sees = await holdBothEnds(db, ctx, crossing);
+        if (!seesProject(sees, r.projectId)) throw notFound('Request not found');
+        if (!seesProject(sees, project.id)) throw notFound('Project not found');
+        await askWhoSees(db, ctx, crossing, input.confirmWhoSees, async () => []);
         await claim(db, ctx, r, 'move', { projectId: project.id });
+        await settleArrival(db, ctx, project.id);
         await auditTriage(db, ctx, r, 'move', { fromProjectId: r.projectId, toProjectId: project.id });
         return detailOf(db, ctx, v, (await IntakeRepository.getRequest(db, ctx, v, id))!);
     });

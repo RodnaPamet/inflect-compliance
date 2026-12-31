@@ -21,6 +21,7 @@ import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import { runInTenantContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
+import { napToday } from '@/lib/erp/nap-authority';
 import { createErpBook, decideErpAccountingPolicy, draftErpAccountingPolicy, openErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
 import { decideErpTaxSource } from '@/app-layer/usecases/erp/tax-entries';
 import { saveErpTaxFiler } from '@/app-layer/usecases/erp/tax-rules';
@@ -368,6 +369,17 @@ describe('the filing register', () => {
             },
         });
         expect(await reasonOf(waive(registered, 'VIES_RETURN', '2026-12'))).toBe('ERP_FILING_REQUIRED');
+    });
+
+    it('judges an authority on the Bulgarian day in every database guard that reads one', async () => {
+        const [{ today }] = await prisma.$queryRaw<{ today: Date }[]>`SELECT erp_nap_today() AS today`;
+        expect(today.toISOString().slice(0, 10)).toBe(napToday(new Date()));
+        // A guard replaced by a later migration must keep asking `erp_nap_today()`.
+        const guards = await prisma.$queryRaw<{ proname: string; body: string }[]>`
+            SELECT proname::text, prosrc AS body FROM pg_proc
+             WHERE pronamespace = 'public'::regnamespace AND prosrc LIKE '%ERP_NAP_AUTHORITY_NOT_LIVE%' ORDER BY proname`;
+        expect(guards.map((g) => g.proname)).toEqual(expect.arrayContaining(['erp_employment_submission_guard', 'erp_filing_obligation_guard']));
+        expect(guards.filter((g) => /current_date/i.test(g.body) || !g.body.includes('erp_nap_today()')).map((g) => g.proname)).toEqual([]);
     });
 
     it('keeps another workspace out, and a workspace without ERP', async () => {

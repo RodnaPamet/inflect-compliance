@@ -18,7 +18,7 @@ import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
 import { FileRepository } from '@/app-layer/repositories/FileRepository';
-import { storeScannedUpload } from '@/app-layer/services/scanned-upload';
+import { storeUpload } from '@/app-layer/services/stored-upload';
 import { replaceEvidenceFile, uploadEvidenceFile } from '@/app-layer/usecases/evidence';
 import { addRequestTemplate } from '@/app-layer/usecases/evidence-request-templates';
 import { getStorageProvider } from '@/lib/storage';
@@ -44,7 +44,7 @@ const exists = (key: string) => storage.head(key).then(() => true, () => false);
 const UPLOADS: ReadonlyArray<[string, () => Promise<unknown>]> = [
     ['an evidence upload', () => uploadEvidenceFile(ctx(), file(), {})],
     ['a replacement of an evidence file', () => replaceEvidenceFile(ctx(), evidenceId, file())],
-    ['an upload kept outside the evidence register', () => storeScannedUpload(ctx(), file())],
+    ['an upload kept outside the evidence register', () => storeUpload(ctx(), file())],
     ['a template for an evidence request', () => addRequestTemplate(ctx(), requestId, file())],
 ];
 

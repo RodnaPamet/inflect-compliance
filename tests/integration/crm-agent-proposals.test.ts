@@ -69,6 +69,8 @@ import { resolveMcpInvocation } from '@/lib/mcp/auth';
 import { moduleProposalAction } from '@/lib/modules/agent-proposals';
 import { createCrmAccount } from '@/app-layer/usecases/crm/accounts';
 import { createCrmDeal } from '@/app-layer/usecases/crm/deals';
+import { createApiKey } from '@/app-layer/usecases/api-keys';
+import { verifyApiKey } from '@/lib/auth/api-key-auth';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(180_000);
@@ -182,6 +184,10 @@ afterAll(async () => {
     await deleteAuditRowsForTenants(prisma, TENANTS);
     await prisma.agentProposalApproval.deleteMany(inTenants);
     await prisma.agentProposal.deleteMany(inTenants);
+    await prisma.registeredAgentTool.deleteMany(inTenants);
+    await prisma.tenantApiKey.deleteMany(inTenants);
+    await prisma.registeredAgent.deleteMany(inTenants);
+    await prisma.aiSystem.deleteMany(inTenants);
     await prisma.notification.deleteMany(inTenants);
     await prisma.taskComment.deleteMany(inTenants);
     await prisma.taskLink.deleteMany(inTenants);
@@ -235,6 +241,37 @@ describe('proposing', () => {
             ['deal', 'Albatross renewal'],
             ['due', '2027-01-15 (Europe/Sofia)'],
         ]);
+    });
+
+    it('an agent’s own key proposes: it reads CRM and holds nothing that writes there', async () => {
+        const owner = await ctxOf(T1, user.owner);
+        const aiSystem = await prisma.aiSystem.create({ data: { tenantId: T1, name: `CAP host ${SUITE}`, ownerUserId: user.owner } });
+        const agent = await prisma.registeredAgent.create({
+            data: {
+                tenantId: T1,
+                aiSystemId: aiSystem.id,
+                name: `CAP ${SUITE}`,
+                autonomyLevel: 2,
+                dataAccessScope: 'READ_TENANT_DATA',
+                reversibility: 'REVERSIBLE',
+                provenance: 'FIRST_PARTY',
+                ownerUserId: user.owner,
+                status: 'ACTIVE',
+                riskTier: 'LOW',
+                riskTierScoredAt: new Date(),
+            },
+        });
+        await prisma.registeredAgentTool.create({ data: { tenantId: T1, agentId: agent.id, toolName: TOOL, grantedByUserId: user.owner } });
+        const { plaintext } = await createApiKey(owner, { name: 'CAP key', scopes: ['mcp:read', 'mcp:propose', 'crm:read'], agentId: agent.id });
+        const verified = await verifyApiKey(plaintext, null);
+        if (!verified.valid) throw new Error(verified.reason);
+        expect(verified.ctx.appPermissions.crm.accounts_manage).toBe(false);
+
+        const reply = await runProposeTool(await resolveMcpInvocation(verified.ctx), TOOL, { items: [item({ title: 'Asked by an agent' })] });
+        const [id] = (JSON.parse(reply.content[0].text) as { proposalIds: string[] }).proposalIds;
+        expect((await approveAgentProposal(owner, id)).status).toBe('ACCEPTED');
+        const task = await prisma.task.findFirstOrThrow({ where: { tenantId: T1, createKey: `crm:agent-proposal-${id}` }, select: { title: true, createdByUserId: true } });
+        expect(task).toEqual({ title: 'Asked by an agent', createdByUserId: user.owner });
     });
 
     it('a private account cannot be named, and nothing is queued', async () => {
@@ -295,6 +332,18 @@ describe('approving', () => {
         const r = await refusal(approveAgentProposal(withoutKey, id));
         expect([r.status, r.reason]).toEqual([403, MODULE_PROPOSAL_APPROVER_NEEDS_KEY]);
         await expectUntouched(id);
+    });
+
+    it('an account that is gone is refused before the approval is signed, and the row stays PENDING', async () => {
+        const seller = await ctxOf(T1, user.seller);
+        const account = await createCrmAccount(seller, { name: 'Short-lived Ltd' });
+        const id = await proposeAs(seller, { accountId: account.id, dealId: null });
+        await prisma.crmAccount.update({ where: { id: account.id }, data: { visibility: 'PRIVATE' } });
+        const r = await refusal(approveAgentProposal(await ctxOf(T1, user.seller2), id));
+        expect([r.status, r.reason]).toEqual([404, 'CRM_ACCOUNT_NOT_FOUND']);
+        await expectUntouched(id);
+        // Its own keeper may still act on it.
+        expect((await approveAgentProposal(seller, id)).status).toBe('ACCEPTED');
     });
 
     it('edits are refused: a module proposal is approved exactly as proposed', async () => {

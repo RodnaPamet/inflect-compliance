@@ -25,7 +25,6 @@
  *
  * @module audit/audit-writer
  */
-import { createHash } from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import * as prismaModule from '../prisma';
 import { computeEntryHash, nextChainTimestamp, toCanonicalTimestamp, toStoredAuditJson } from './canonical-hash';
@@ -34,6 +33,7 @@ import {
     isToleratedPseudonymization,
 } from './erasure-record';
 import { AUDIT_APPEND_TX_OPTIONS } from '../db/concurrency-limits';
+import { newAuditEntryId } from './audit-entry-id';
 
 /**
  * Lazy getter for the default PrismaClient singleton.
@@ -41,7 +41,7 @@ import { AUDIT_APPEND_TX_OPTIONS } from '../db/concurrency-limits';
  * ARCHITECTURE NOTE: audit-writer.ts and prisma.ts form a cyclic
  * graph at runtime:
  *
- *   prisma.ts → require('./audit/audit-writer') (inside the audit
+ *   prisma.ts → import('./audit/audit-writer') (inside the audit
  *               extension's handler — only runs at request time)
  *   audit-writer.ts → import * as prismaModule from '../prisma'
  *
@@ -115,15 +115,6 @@ export interface AppendAuditResult {
 export interface AuditAppendClient {
     $executeRawUnsafe(sql: string, ...values: unknown[]): Promise<number>;
     $queryRawUnsafe<T = unknown>(sql: string, ...values: unknown[]): Promise<T>;
-}
-
-// ─── ID Generator ───────────────────────────────────────────────────
-
-function generateCuid(): string {
-    const uuid = createHash('md5').update(
-        Date.now().toString() + Math.random().toString()
-    ).digest('hex');
-    return 'c' + uuid.substring(0, 24);
 }
 
 // ─── Core Writer ────────────────────────────────────────────────────
@@ -290,7 +281,7 @@ export async function appendAuditEntryWithin(
     tx: AuditAppendClient,
     input: AppendAuditInput,
 ): Promise<AppendAuditResult> {
-    const id = generateCuid();
+    const id = newAuditEntryId();
     // Direct callers reach this without passing through `appendAuditEntry`,
     // so the sentinel is mapped here as well. Idempotent: a value already
     // normalised is returned unchanged.

@@ -135,6 +135,14 @@ describe('test run — the evidence kinds follow the control-link rule', () => {
         expect(await offeredKinds(select)).toEqual([KIND.fileUpload, KIND.link, KIND.evidence]);
     });
 
+    it('names the chosen file with its size in the unit it reads best in', async () => {
+        await openEvidenceForm();
+        const file = new File(['x'], 'ledger.zip');
+        Object.defineProperty(file, 'size', { value: 3_000_000_000 });
+        fireEvent.change(document.getElementById('evidence-file-input') as HTMLInputElement, { target: { files: [file] } });
+        expect(await screen.findByText('(2.8 GB)')).toBeInTheDocument();
+    });
+
     it('a custom role without controls.edit is offered library evidence only', async () => {
         mockControlsEdit = false;
         const select = await openEvidenceForm();

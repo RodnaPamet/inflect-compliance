@@ -22,9 +22,16 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 // The sheet is a marker with a close button: this suite is about who opens
 // it and how many there are, and the sheet's own behaviour has its suite.
 jest.mock('@/components/assistant/AssistantSheet', () => ({
-    AssistantSheet: ({ open, onClose }: { open: boolean; onClose: () => void }) => (
+    AssistantSheet: ({ open, onClose, onCloseAutoFocus }: { open: boolean; onClose: () => void; onCloseAutoFocus: (event: Event) => void }) => (
         <div data-testid="assistant-sheet-stub" data-open={String(open)}>
-            <button type="button" data-testid="assistant-sheet-stub-close" onClick={onClose}>
+            <button
+                type="button"
+                data-testid="assistant-sheet-stub-close"
+                onClick={() => {
+                    onClose();
+                    onCloseAutoFocus(new Event('focusScope.autoFocusOnUnmount', { cancelable: true }));
+                }}
+            >
                 close
             </button>
         </div>
@@ -55,11 +62,12 @@ const TENANT: TenantContextValue = {
     permissions: { canRead: true, canWrite: true, canAdmin: true, canAudit: true, canExport: true },
     appPermissions: getPermissionsForRole('OWNER'),
     modules: { processCanvas: true },
+    assistant: { compliance: true, modules: [], proposes: true },
 };
 
 /** The two entry points as the tenant layout mounts them: bar icon + launcher. */
-function mount({ canWrite = true }: { canWrite?: boolean } = {}) {
-    const ctx = { ...TENANT, permissions: { ...TENANT.permissions, canWrite } };
+function mount({ has = true }: { has?: boolean } = {}) {
+    const ctx = { ...TENANT, ...(has ? {} : { assistant: null }) };
     return render(
         <KeyboardShortcutProvider>
             <AssistantOpenProvider>
@@ -163,8 +171,8 @@ describe('one sheet, whichever entry point opens it', () => {
 });
 
 describe('the icon follows the launcher\'s gate rather than a copy of it', () => {
-    it('a reader gets neither entry point', () => {
-        mount({ canWrite: false });
+    it('a person without the assistant gets neither entry point', () => {
+        mount({ has: false });
         expect(screen.queryByTestId('assistant-top-bar-button')).toBeNull();
         expect(screen.queryByTestId('assistant-launcher')).toBeNull();
     });

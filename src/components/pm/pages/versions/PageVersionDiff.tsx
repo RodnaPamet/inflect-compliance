@@ -21,6 +21,7 @@ import { Card } from '@/components/ui/card';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DiffChunk } from '@/components/ui/VersionDiff';
+import type { CanvasPageKind } from '@/lib/pm/canvas/kind';
 
 import { pageRefusal } from '../use-pages';
 import { usePageVersionContent } from './use-page-versions';
@@ -34,12 +35,14 @@ export interface ComparedVersions {
 
 export default function PageVersionDiff({
     pageId,
+    canvasKind,
     options,
     fromId,
     toId,
     onChange,
 }: ComparedVersions & {
     pageId: string;
+    canvasKind: CanvasPageKind | null;
     /** Newest first; "Current" leads when the page has stored content. */
     options: ComboboxOption[];
     onChange: (next: ComparedVersions) => void;
@@ -79,7 +82,7 @@ export default function PageVersionDiff({
                     {pageRefusal(failed, t('failed'))}
                 </p>
             ) : canvases ? (
-                <CanvasVersionChanges pageId={pageId} {...canvases} toLabel={labelOf(toId)} none={t('noChanges', { from: labelOf(fromId), to: labelOf(toId) })} />
+                <CanvasVersionChanges pageId={pageId} canvasKind={canvasKind} {...canvases} toLabel={labelOf(toId)} none={t('noChanges', { from: labelOf(fromId), to: labelOf(toId) })} />
             ) : chunks === null ? (
                 <div className="p-default" aria-busy="true">
                     <Skeleton className="h-16 w-full" />

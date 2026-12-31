@@ -43,6 +43,7 @@
 import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'crypto';
 import type { NextRequest, NextResponse } from 'next/server';
 import { env } from '@/env';
+import { isCalendarFeedId, type CalendarFeedId } from '@/lib/modules/calendar-feeds';
 import { createPkcePair, isPkceVerifier } from './token';
 import type { CalendarProvider } from './token';
 
@@ -72,6 +73,8 @@ export interface CalendarOAuthFlow {
     provider: CalendarProvider;
     /** The member who started the flow; the callback refuses anybody else. */
     userId: string;
+    /** The module's feed they are connecting for; null when it is their own deadlines. */
+    feed: CalendarFeedId | null;
     codeVerifier: string;
     exp: number;
 }
@@ -89,9 +92,10 @@ export type CalendarFlowRead =
     /**
      * `tenantSlug` is set only when the cookie was signed by us, so a refusal
      * may send the person back to their own workspace; an unsigned cookie's
-     * slug is never trusted, even for a redirect.
+     * slug is never trusted, even for a redirect. `feed` goes with it: the
+     * page they started from.
      */
-    | { ok: false; reason: CalendarFlowRefusal; tenantSlug: string | null };
+    | { ok: false; reason: CalendarFlowRefusal; tenantSlug: string | null; feed: CalendarFeedId | null };
 
 function signingKey(): Buffer {
     return Buffer.from(hkdfSync('sha256', env.AUTH_SECRET, '', 'inflect-calendar-oauth-flow-v1', 32));
@@ -120,6 +124,7 @@ export function prepareCalendarOAuthFlow(input: {
     tenantSlug: string;
     provider: CalendarProvider;
     userId: string;
+    feed?: CalendarFeedId | null;
 }, now: () => number = Date.now): { state: string; codeChallenge: string; bind(res: NextResponse): void } {
     if (!SLUG_SHAPE.test(input.tenantSlug)) throw new Error('calendar flow: invalid tenant slug');
     const { codeVerifier, codeChallenge } = createPkcePair();
@@ -128,6 +133,7 @@ export function prepareCalendarOAuthFlow(input: {
         tenantSlug: input.tenantSlug,
         provider: input.provider,
         userId: input.userId,
+        feed: input.feed ?? null,
         codeVerifier,
         exp: Math.floor(now() / 1000) + CALENDAR_FLOW_TTL_SECONDS,
     };
@@ -154,23 +160,24 @@ export function readCalendarOAuthFlow(
     now: () => number = Date.now,
 ): CalendarFlowRead {
     const raw = req.cookies.get(CALENDAR_FLOW_COOKIE)?.value;
-    if (!raw) return { ok: false, reason: 'ABSENT', tenantSlug: null };
+    if (!raw) return { ok: false, reason: 'ABSENT', tenantSlug: null, feed: null };
 
     const [body, mac, ...rest] = raw.split('.');
-    if (!body || !mac || rest.length > 0) return { ok: false, reason: 'MALFORMED', tenantSlug: null };
+    if (!body || !mac || rest.length > 0) return { ok: false, reason: 'MALFORMED', tenantSlug: null, feed: null };
 
     const expected = Buffer.from(sign(body));
     const given = Buffer.from(mac);
     if (expected.length !== given.length || !timingSafeEqual(expected, given)) {
-        return { ok: false, reason: 'FORGED', tenantSlug: null };
+        return { ok: false, reason: 'FORGED', tenantSlug: null, feed: null };
     }
 
     let parsed: Partial<CalendarOAuthFlow>;
     try {
         parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
     } catch {
-        return { ok: false, reason: 'MALFORMED', tenantSlug: null };
+        return { ok: false, reason: 'MALFORMED', tenantSlug: null, feed: null };
     }
+    const feed = isCalendarFeedId(parsed.feed) ? parsed.feed : null;
     const slug = typeof parsed.tenantSlug === 'string' && SLUG_SHAPE.test(parsed.tenantSlug)
         ? parsed.tenantSlug
         : null;
@@ -180,21 +187,23 @@ export function readCalendarOAuthFlow(
         typeof parsed.userId !== 'string' ||
         !parsed.userId ||
         typeof parsed.exp !== 'number' ||
+        // A flow sealed by the release before this one names no feed: it is for the deadlines.
+        (parsed.feed !== undefined && parsed.feed !== null && feed === null) ||
         !PROVIDERS.includes(parsed.provider as CalendarProvider)
     ) {
-        return { ok: false, reason: 'MALFORMED', tenantSlug: slug };
+        return { ok: false, reason: 'MALFORMED', tenantSlug: slug, feed };
     }
-    if (parsed.exp < Math.floor(now() / 1000)) return { ok: false, reason: 'EXPIRED', tenantSlug: slug };
+    if (parsed.exp < Math.floor(now() / 1000)) return { ok: false, reason: 'EXPIRED', tenantSlug: slug, feed };
 
     const idOk =
         typeof returnedState === 'string' &&
         returnedState.length === parsed.id.length &&
         timingSafeEqual(Buffer.from(returnedState), Buffer.from(parsed.id));
-    if (!idOk) return { ok: false, reason: 'STATE_MISMATCH', tenantSlug: slug };
+    if (!idOk) return { ok: false, reason: 'STATE_MISMATCH', tenantSlug: slug, feed };
 
-    if (!isPkceVerifier(parsed.codeVerifier)) return { ok: false, reason: 'VERIFIER_INVALID', tenantSlug: slug };
+    if (!isPkceVerifier(parsed.codeVerifier)) return { ok: false, reason: 'VERIFIER_INVALID', tenantSlug: slug, feed };
 
-    return { ok: true, flow: parsed as CalendarOAuthFlow };
+    return { ok: true, flow: { ...(parsed as CalendarOAuthFlow), feed } };
 }
 
 /** Spend the flow: a callback answers once, whatever it answers. */

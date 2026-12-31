@@ -71,6 +71,18 @@ async function assertAccounts(db: PrismaTx, ctx: RequestContext, bookId: string,
         select: { code: true },
     });
     if (crossed) throw badRequest('Another class keeps the opposite figure on this account.', { reason: 'ERP_ASSET_ACCOUNTS_MIXED', classCode: crossed.code });
+    // An asset keeps the accounts its class had when it was drafted, so the classes as they stand now are not enough.
+    const kept = await db.fixedAsset.findFirst({
+        where: {
+            tenantId: ctx.tenantId, bookId, assetStatus: { notIn: ['REJECTED', 'WITHDRAWN'] },
+            OR: [
+                { accountsJson: { path: ['accumulatedAccount'], equals: accounts.costAccount } },
+                { accountsJson: { path: ['costAccount'], equals: accounts.accumulatedAccount } },
+            ],
+        },
+        select: { assetNumber: true },
+    });
+    if (kept) throw badRequest('An asset in the register keeps the opposite figure on this account.', { reason: 'ERP_ASSET_ACCOUNTS_MIXED', assetNumber: kept.assetNumber });
 }
 
 function cleanAccounts(input: AssetAccounts): AssetAccounts {

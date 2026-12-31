@@ -79,7 +79,8 @@ function tooLarge(what: RoadmapTooLargeDetails['what'], count: number, limit: nu
 const day = (d: Date | null): number | null => (d ? toEpochDay(d) : null);
 const dayText = (d: Date | null): string | null => (d ? fromEpochDay(toEpochDay(d)) : null);
 const spanText = (s: DaySpan | null): RoadmapSpan | null => (s ? { start: fromEpochDay(s.start), end: fromEpochDay(s.end) } : null);
-const boundsOfRow = (r: RoadmapAggregateRow): SpanBounds => ({ minStart: day(r.minStart), minDueOnly: day(r.minDueOnly), maxDue: day(r.maxDue), maxStartOnly: day(r.maxStartOnly) });
+/** One group's dates, as the engine's span reads them; the public roadmap (8.4e) derives its bar from the same. */
+export const boundsOfRow = (r: RoadmapAggregateRow): SpanBounds => ({ minStart: day(r.minStart), minDueOnly: day(r.minDueOnly), maxDue: day(r.maxDue), maxStartOnly: day(r.maxStartOnly) });
 const progressData = (p: Progress) => ({ scope: p.scope, done: p.done, started: p.started });
 const isOpen = (c: WorkflowStateCategory) => c !== 'DONE' && c !== 'CANCELLED';
 

@@ -60,8 +60,7 @@ The link shows on both requests. To remove it, click **{{ui:requestPage.related.
 | **This evidence request is not in a state that allows that.** | The request moved on since you opened it, for example the client took it back | Reload the page and look at its status |
 | **Only a requester on this evidence request can do that.** | You are not one of its requesters | Ask one of its requesters to decide |
 | **This audit is completed or cancelled, so its evidence requests can no longer change.** | The audit was closed | Nothing can change on this audit's requests |
-| A file reads {{ui:requestItems.waitingForCheck}} | The virus check has not cleared it yet | Wait and open the page again. It can be opened once the check has cleared it |
-| A file reads {{ui:requestItems.flagged}} | The virus check found it unsafe, so it cannot be opened | Return the request and ask the client for a clean copy |
+| A file reads {{ui:requestItems.flagged}} | It was found to be unsafe, so it cannot be opened | Return the request and ask the client for a clean copy |
 | {{ui:audits.evidenceRequests.notes.readOnly}} | The audit is completed or cancelled | Notes on it can no longer change |
 | {{ui:audits.evidenceRequests.notes.failed}} | The note was not saved | Try again |
 | A message that this request already has the most related requests it can have | It has 20 related requests | Unlink one before you relate another |

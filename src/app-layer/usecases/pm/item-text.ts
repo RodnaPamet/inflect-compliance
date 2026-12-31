@@ -14,8 +14,10 @@
  *     sanitised (`sanitizeItemTextDocument`, 400 `RICH_TEXT_INVALID` naming the
  *     path); a plain string is converted by its lines, its `<@userId>` tokens
  *     mentioning people only for a person's own write (the caller's
- *     `mentions`). The projection is always computed here, never taken from
- *     the caller. A text with nothing a reader would see is `null`.
+ *     `mentions`). It names an agent only where the caller says so (`agents`,
+ *     6.3d): the comment that asks one, and no other text. The projection is
+ *     always computed here, never taken from the caller. A text with nothing a
+ *     reader would see is `null`.
  *   - `itemTextFromStored`: a stored row as a document: its JSON while it
  *     projects the stored text, else the text converted (the module starts
  *     fresh, decision 800, so a stale pair is a defect, never a roll).
@@ -23,36 +25,37 @@
 import { ValidationError } from '@/lib/errors/types';
 import { EVERY_TOKEN, NO_MENTIONS, normaliseItemPlainText, plainTextToItemText, type MentionAllowance } from '@/lib/pm/convert-plain-text';
 import { itemTextHasContent, itemTextPlainText, type ItemTextDocument } from '@/lib/pm/item-text';
-import { sanitizeItemTextDocument } from '@/lib/pm/item-text-sanitize';
-import { mentionIdsOf } from '@/lib/pm/mention-token';
+import { DEFAULT_ITEM_TEXT_LIMITS, NO_AGENTS, sanitizeItemTextDocument, type AgentAllowance } from '@/lib/pm/item-text-sanitize';
+import { agentIdsOf, mentionIdsOf } from '@/lib/pm/mention-token';
 
-export { EVERY_TOKEN, NO_MENTIONS, type MentionAllowance };
+export { EVERY_TOKEN, NO_AGENTS, NO_MENTIONS, type AgentAllowance, type MentionAllowance };
 
 /** What a request may send as item text: a document, a plain string, or nothing. */
 export type ItemTextInput = string | ItemTextDocument | Readonly<Record<string, unknown>> | null | undefined;
 
-/** Item text ready to store: the document, its JSON and its projection, and the people its nodes name. */
+/** Item text ready to store: the document, its JSON and its projection, and the people and the agents its nodes name. */
 export interface ItemText {
     document: ItemTextDocument;
     json: string;
     plainText: string;
     mentionIds: string[];
+    agentIds: string[];
 }
 
 export type ItemTextField = 'description' | 'comment';
 
 function ready(document: ItemTextDocument): ItemText {
-    return { document, json: JSON.stringify(document), plainText: itemTextPlainText(document), mentionIds: mentionIdsOf(document) };
+    return { document, json: JSON.stringify(document), plainText: itemTextPlainText(document), mentionIds: mentionIdsOf(document), agentIds: agentIdsOf(document) };
 }
 
 /** A request's item text, validated and ready to store; `null` when it holds nothing a reader would see. */
-export function itemTextFromInput(raw: ItemTextInput | unknown, opts: { field: ItemTextField; mentions?: MentionAllowance }): ItemText | null {
+export function itemTextFromInput(raw: ItemTextInput | unknown, opts: { field: ItemTextField; mentions?: MentionAllowance; agents?: AgentAllowance }): ItemText | null {
     if (raw === undefined || raw === null) return null;
     if (typeof raw === 'string') {
-        const doc = plainTextToItemText(raw, opts.mentions ?? NO_MENTIONS);
+        const doc = plainTextToItemText(raw, opts.mentions ?? NO_MENTIONS, opts.agents);
         return doc ? ready(doc) : null;
     }
-    const result = sanitizeItemTextDocument(raw);
+    const result = sanitizeItemTextDocument(raw, DEFAULT_ITEM_TEXT_LIMITS, opts.agents);
     if (!result.ok) {
         const noun = opts.field === 'comment' ? "The comment's text" : 'The description';
         throw new ValidationError(`${noun} is not valid at ${result.refusal.path}: ${result.refusal.problem}`, {

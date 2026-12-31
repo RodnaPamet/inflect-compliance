@@ -1,9 +1,11 @@
 #
 # Caddy reverse proxy for inflect-compliance.
 #
-# THREE hostnames reach the same app, and they are NOT interchangeable:
+# FOUR hostnames reach the same app, and they are NOT interchangeable:
 #
 #   app.inflect.bg                        the real production domain
+#   app.infleqt.io                        the domain the product moves to
+#                                         (docs/runbooks/app-domain-move.md)
 #   audit.infleqt.io                      Infleqt Audit's domain (5a, owner
 #                                         decision 180): the same app, which
 #                                         brands the sign-in page and ends a
@@ -65,7 +67,7 @@
     # rather than "everything but the uploads": a new upload route is then never
     # held to it by accident. tests/guards/edge-body-cap-public-routes.test.ts
     # reads this list against the routes on disk, both ways.
-    @publicApi path /api/auth/* /api/invites/* /api/org/invite/* /api/audit/shared/* /api/vendor-assessment/* /api/trust/* /api/crm-intake/* /api/crm-booking/* /api/pm-intake/* /api/pm-email/* /api/t/*/devices/report /api/mcp/token /api/csp-report /api/security/csp-report /api/telemetry/vitals
+    @publicApi path /api/auth/* /api/invites/* /api/org/invite/* /api/audit/shared/* /api/vendor-assessment/* /api/trust/* /api/crm-intake/* /api/crm-booking/* /api/pm-intake/* /api/pm-email/* /api/pm-chat/* /api/t/*/devices/report /api/mcp/token /api/csp-report /api/security/csp-report /api/telemetry/vitals
     request_body @publicApi {
         max_size 2MB
     }
@@ -166,15 +168,24 @@ app.inflect.bg {
     import app_site
 }
 
+# ── app.infleqt.io — where the product moves to ─────────────────────────────
+#
+# Served beside app.inflect.bg before the switch, so that sign-in can be tried
+# on it, and after it. The app names both hosts itself (`APP_HOSTS`,
+# src/lib/http/own-hosts.ts). Which of the two its links use is `APP_URL`, never
+# this file. The steps are in docs/runbooks/app-domain-move.md.
+app.infleqt.io {
+    import app_site
+}
+
 # ── audit.infleqt.io — Infleqt Audit (Infleqt Audit 5a, #6246) ────────────
 #
 # The audit edition is the same deployment: the app reads the host
 # (`AUDIT_EDITION_HOSTS`, `audit.infleqt.io` by default) for the sign-in page's
 # name, the sign-in's return address and account email links. What a
 # signed-in person reaches is still their organization's edition, never the
-# host. The DNS A record must point at this VM before this block is applied:
-# `caddy_apply` checks every hostname answers and restores the old file if one
-# does not.
+# host. Its DNS A record exists since 2026-12-29, so an apply checks this host
+# like any other.
 audit.infleqt.io {
     import app_site
 }

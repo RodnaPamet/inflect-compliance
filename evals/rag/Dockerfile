@@ -17,9 +17,9 @@
 #   docker build -t inflect-ragas:ci evals/rag
 FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS runtime
 
-# ragas 0.4.3 (PyPI, 2026-01-13): the newest release more than two weeks old
-# on 2026-11-16 (0.4.4 was published 2026-11-14).
-ARG RAGAS_VERSION=0.4.3
+# ragas 0.4.4 (PyPI, 2026-11-14): the newest release more than two weeks old
+# on 2026-12-29.
+ARG RAGAS_VERSION=0.4.4
 
 ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \

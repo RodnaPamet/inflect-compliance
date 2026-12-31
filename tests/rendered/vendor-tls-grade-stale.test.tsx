@@ -67,6 +67,42 @@ describe('VendorMonitoringPanel — a TLS grade the latest fetch did not confirm
         expect(screen.getByText('A')).toBeInTheDocument();
     });
 
+    it("says the site's robots.txt does not allow the check when that is why it was refused", async () => {
+        servePosture({
+            monitor: {
+                ...baseMonitor,
+                tlsFetchOutcome: 'REFUSED',
+                tlsFetchOutcomeAt: '2026-07-02T02:00:00.000Z',
+                tlsRefusalReason: 'ROBOTS',
+            },
+            events: [],
+            tlsGradeStale: true,
+        });
+
+        renderPanel();
+
+        expect(await screen.findByText(/robots\.txt does not allow this check/)).toBeInTheDocument();
+        expect(screen.queryByText(/the site refused the monitor/)).not.toBeInTheDocument();
+    });
+
+    it('does not repeat an old opt-out beside a check that failed for another cause', async () => {
+        servePosture({
+            monitor: {
+                ...baseMonitor,
+                tlsFetchOutcome: 'UNREACHABLE',
+                tlsFetchOutcomeAt: '2026-07-02T02:00:00.000Z',
+                tlsRefusalReason: 'ROBOTS',
+            },
+            events: [],
+            tlsGradeStale: true,
+        });
+
+        renderPanel();
+
+        expect(await screen.findByText(/could not be reached/)).toBeInTheDocument();
+        expect(screen.queryByText(/robots\.txt/)).not.toBeInTheDocument();
+    });
+
     it('tells the operator a BLOCKED domain needs correcting on the vendor record', async () => {
         servePosture({
             monitor: { ...baseMonitor, tlsFetchOutcome: 'BLOCKED', tlsFetchOutcomeAt: '2026-07-02T02:00:00.000Z' },

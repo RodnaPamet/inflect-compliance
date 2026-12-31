@@ -130,6 +130,8 @@ function MemoryInner({
     );
     /** Memories deleted on screen. An id leaves only on Undo or when its delete fails. */
     const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+    /** The hidden ones whose delete the server has answered: they are gone, not only out of sight. */
+    const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
     /** Per agent, why its last delete failed. */
     const [failures, setFailures] = useState<Readonly<Record<string, string>>>({});
 
@@ -337,6 +339,8 @@ function MemoryInner({
                     hidden={hidden}
                     onHide={hide}
                     onUnhide={unhide}
+                    deleted={deleted}
+                    onDeleted={(memoryId) => setDeleted((prev) => new Set(prev).add(memoryId))}
                     failure={failures[openAgent.agentId] ?? null}
                     onFailure={setFailure}
                     onClose={() => setOpen(null)}

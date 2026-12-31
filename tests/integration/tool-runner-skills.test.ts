@@ -366,9 +366,10 @@ describeFn('skills on the Tool Runner engine (real DB, fake model)', () => {
 
     it('a catalogue over the per-run budget is refused before the run row exists', async () => {
         const before = await prisma.workflowRun.count({ where: { tenantId: TB } });
-        expect(await reasonOf(startAgentProfileTestRun(reviewerB(), AGENTS.everySkill, 1))).toMatch(
-            /^skill_not_mountable: Skill "<catalog>": the always-present catalog is \d+ bytes, over the 2048 budget/,
-        );
+        await expect(startAgentProfileTestRun(reviewerB(), AGENTS.everySkill, 1)).rejects.toMatchObject({
+            message: expect.stringMatching(/^skill_not_mountable: Skill "<catalog>": the always-present catalog is \d+ bytes, over the 2048 budget/),
+            details: { reason: 'SKILL_NOT_MOUNTABLE' },
+        });
         expect(await prisma.workflowRun.count({ where: { tenantId: TB } })).toBe(before);
     });
 });

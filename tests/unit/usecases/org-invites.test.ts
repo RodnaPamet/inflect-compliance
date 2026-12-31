@@ -87,6 +87,8 @@ const mockPrisma: any = {
     organization: { findUnique: jest.fn() },
     $transaction: jest.fn(async (cb: any) =>
         cb({
+            $executeRawUnsafe: async () => 1,
+            orgInvite: { upsert: mockPrisma.orgInvite.upsert },
             // The redemption reads the membership inside the transaction and
             // creates only when none exists (#5147). `txFindUnique` is a
             // separate mock so the invite-creation check's read stays apart.
@@ -214,8 +216,18 @@ describe('createOrgInviteToken', () => {
         expect(mockPrisma.orgInvite.upsert).not.toHaveBeenCalled();
     });
 
+    it('writes nothing for a sender whose administration has ended meanwhile', async () => {
+        for (const sender of [null, { role: 'ORG_READER' }]) {
+            mockPrisma.user.findUnique.mockResolvedValueOnce(null);
+            mockPrisma.orgMembership.txFindUnique.mockResolvedValueOnce(sender);
+            await expect(createOrgInviteToken(orgCtx, { email: 'new@example.com', role: 'ORG_ADMIN' as any })).rejects.toMatchObject({ status: 403 });
+        }
+        expect(mockPrisma.orgInvite.upsert).not.toHaveBeenCalled();
+    });
+
     it('creates a fresh invite when the email has no existing user', async () => {
         mockPrisma.user.findUnique.mockResolvedValueOnce(null);
+        mockPrisma.orgMembership.txFindUnique.mockResolvedValueOnce({ role: 'ORG_ADMIN' });
         mockPrisma.orgInvite.upsert.mockResolvedValueOnce({
             id: 'inv-1', email: 'new@example.com',
         });
@@ -241,6 +253,7 @@ describe('createOrgInviteToken', () => {
         // Re-invite after expiry / revocation: upsert.update clears
         // acceptedAt + revokedAt so the new token works cleanly.
         mockPrisma.user.findUnique.mockResolvedValueOnce(null);
+        mockPrisma.orgMembership.txFindUnique.mockResolvedValueOnce({ role: 'ORG_ADMIN' });
         mockPrisma.orgInvite.upsert.mockResolvedValueOnce({
             id: 'inv-1', email: 'reinvite@example.com',
         });
@@ -255,6 +268,7 @@ describe('createOrgInviteToken', () => {
 
     it('audit-emit failure does NOT fail the user-facing create', async () => {
         mockPrisma.user.findUnique.mockResolvedValueOnce(null);
+        mockPrisma.orgMembership.txFindUnique.mockResolvedValueOnce({ role: 'ORG_ADMIN' });
         mockPrisma.orgInvite.upsert.mockResolvedValueOnce({
             id: 'inv-1', email: 'x@y.z',
         });
@@ -428,6 +442,14 @@ describe('redeemOrgInvite', () => {
         userEmail: 'bob@example.com',
         requestId: 'req-r',
     };
+    // The redeemer's own account, asked for before any claim.
+    beforeEach(() => mockPrisma.user.findUnique.mockResolvedValue({ id: 'u-redeemer' }));
+
+    it('refuses a user id that names no account, and claims nothing', async () => {
+        mockPrisma.user.findUnique.mockResolvedValue(null);
+        await expect(redeemOrgInvite(redeemInput)).rejects.toMatchObject({ status: 404 });
+        expect(mockPrisma.orgInvite.updateMany).not.toHaveBeenCalled();
+    });
 
     it('atomic-claim-fails + invite missing → notFound', async () => {
         mockPrisma.orgInvite.updateMany.mockResolvedValueOnce({ count: 0 });

@@ -287,13 +287,14 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'gate, like the rest of the section.',
     },
 
-    // ── ERP's section of the admin console (Inflect Business P16.H, U24) ──
+    // ── ERP's section of the admin console (Inflect Business P16.H and P20, U24) ──
     {
         path: new RegExp(`^${T}\\/admin\\/erp(-[^/]+)?(\\/.*)?$`),
         permission: 'erp_accounting.accounting_approve',
         note:
             'Whether ERP\'s own corrections of external documents take a second ' +
-            'approver. The approver\'s key, held by a person and never by an API ' +
+            'approver, and whether one person may both prepare and approve a bank ' +
+            'match. The approver\'s key, held by a person and never by an API ' +
             'key, which the usecases assert too. Behind the module gate: refused ' +
             'where the workspace does not hold ERP.',
     },
@@ -440,6 +441,13 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         note:
             'Read or set this tenant\'s monthly token budget for agentic runs. ' +
             'Inbound A2A refuses until it and the concurrency cap are both set.',
+    },
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/budget$`),
+        permission: 'admin.agent_registry',
+        note:
+            "Set one agent's own monthly token budget (Islestone module 6.3f), " +
+            "under the key of the workspace's.",
     },
     // ── Agent RUNS and agent PROPOSALS (#3472, #3710) ───────────────
     //
@@ -683,6 +691,24 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'AND the autonomy rung AND the per-run and per-day action budgets. ' +
             'Sharing admin.agent_tool_exposure would make every routine tool ' +
             "grant carry the authority to raise an agent's autonomy ceiling.",
+    },
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/tools\\/automatic$`),
+        methods: ['POST'],
+        permission: 'admin.owner_management',
+        note:
+            'Let an agent use a proposing tool it was granted without an ' +
+            'approval (Islestone module 6.3e). The OWNER only: it is the one ' +
+            'act that lets an agent write with nobody deciding, so whoever ' +
+            'may grant a tool may not also say this of it.',
+    },
+    {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/tools\\/automatic$`),
+        methods: ['DELETE'],
+        permission: 'admin.agent_tool_exposure',
+        note:
+            'Have a person decide again: the key that grants and revokes the ' +
+            'tool. Narrowing what an agent may do never waits for the Owner.',
     },
     {
         path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/tools$`),
@@ -1088,6 +1114,15 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'AGENT_MEMORIES_READ with ids and a count, never the text.',
     },
     {
+        path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/memories\\/export$`),
+        methods: ['GET'],
+        permission: 'agent_memory.view',
+        note:
+            'Download one agent\'s memories in use as a CSV file. The key that ' +
+            'reads them. A person only: the usecase refuses a key, an agent and ' +
+            'a job, and audits AGENT_MEMORIES_EXPORTED with a count.',
+    },
+    {
         path: new RegExp(`^${T}\\/admin\\/agents\\/[^/]+\\/memories(\\/[^/]+)?$`),
         methods: ['DELETE'],
         permission: 'agent_memory.manage',
@@ -1209,7 +1244,8 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'admin.tenant_lifecycle',
         note:
             'Turns AI on or off for the whole workspace — the master switch ' +
-            'plus the three per-feature ones. On the same OWNER key as the ' +
+            'plus the three per-feature ones, and what the assistant may do for ' +
+            'people (`/assistant`: charts and files, personal instructions). On the same OWNER key as the ' +
             'process-canvas module rather than a narrower admin read key, for ' +
             'a reason that is contractual rather than technical: a customer ' +
             'may have undertaken that no model processes their data, and the ' +
@@ -1220,6 +1256,18 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'configuration. Note the route can only ever flip the TENANT ' +
             'layer: the env flags are read once at process start, so no ' +
             'permission grants the power to change them from here.',
+    },
+
+    // ── The notes vault ─────────────────────────────────────────────
+    {
+        path: new RegExp(`^${T}\\/admin\\/notes-vault(\\/.*)?$`),
+        permission: 'admin.manage',
+        note:
+            'Import, read about and delete the workspace\'s notes vault: the ' +
+            'Markdown notes a document search finds for every member and agent. ' +
+            'The usecase asks the key again and refuses an API key, an agent ' +
+            'and a job, because choosing which notes to hand over is a ' +
+            'person\'s decision.',
     },
 
     // ── Lightweight agent builder (Inflect Business P11.3c; U25) ────
@@ -1602,7 +1650,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'admin.tenant_lifecycle',
         methods: ['GET'],
         note:
-            'Enumerates the files ClamAV condemned. Same OWNER-only key ' +
+            'Enumerates the files found infected. Same OWNER-only key ' +
             'as the reversal it feeds, deliberately: it is the ONLY ' +
             'source of the fileId that write consumes, so a weaker tier ' +
             'here would be disclosure with no matching capability — and ' +
@@ -1616,26 +1664,11 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         path: new RegExp(`^${T}\\/admin\\/files\\/[^/]+\\/clear-quarantine$`),
         permission: 'admin.tenant_lifecycle',
         note:
-            'Returns a file ClamAV condemned to circulation — the only ' +
+            'Returns a file found infected to circulation — the only ' +
             'way back from a terminal INFECTED verdict. Serving suspected ' +
             'malware again is OWNER-grade authority, the same class as ' +
             'tenant deletion and DEK rotation; ADMIN is explicitly denied ' +
             'this key. Audited as FILE_QUARANTINE_CLEARED before the write.',
-    },
-    // ── Bounded AV catch-up rescan ──────────────────────────────────
-    {
-        path: new RegExp(`^${T}\\/admin\\/av-rescan$`),
-        permission: 'admin.tenant_lifecycle',
-        note:
-            'Enqueues the bounded per-tenant `av-rescan` job, which turns ' +
-            'evidence stuck at scanStatus PENDING into CLEAN or INFECTED. ' +
-            'Same OWNER-only key as clear-quarantine directly above, because ' +
-            'it is the same authority — deciding what the download gate will ' +
-            'serve — applied in BULK rather than one file at a time. A ' +
-            'SIBLING of admin/files rather than nested under it: matching is ' +
-            'first-match-wins, and an exact-anchored path here means a future ' +
-            'sub-route cannot silently inherit this gate. Audited as ' +
-            'AV_RESCAN_INITIATED at enqueue time.',
     },
     // ── Per-tenant DEK rotation — GAP-22 alias path ─────────────────
     {
@@ -1714,7 +1747,8 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         permission: 'admin.members',
         note:
             'Inviting the people at an audited company as Clients, with their level, ' +
-            'and changing a Client’s level. Changes who can reach the client namespace — the members key.',
+            'and changing a Client’s level. Changes who can reach the client namespace — the members key. ' +
+            'Also how long the client’s files are kept (owner decision 24), the same partner’s or manager’s.',
     },
 
     // ── Trust Center — publish toggle (OWNER) ───────────────────────
@@ -2000,7 +2034,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         path: new RegExp(`^${T}\\/admin\\/security-settings\\/external-ai-acknowledgement$`),
         permission: 'admin.manage',
         note:
-            'Recording or withdrawing the tenant acknowledgement that data read ' +
+            'Reading, recording or withdrawing the tenant acknowledgement that data read ' +
             'over a connection marked as reaching a business system may be sent ' +
             'to an external model provider. Without it, an EXTERNAL-residency ' +
             'agent run over such a connection refuses (#3872).',
@@ -2346,8 +2380,8 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         methods: ['POST'],
         permission: 'admin.manage',
         note:
-            'Upload a client\'s evidence into an external NIS2 assessment (#6287): type, size, ' +
-            'virus scan and hash checked per file, each refused by name. The files stay with ' +
+            'Upload a client\'s evidence into an external NIS2 assessment (#6287): type, size ' +
+            'and hash checked per file, each refused by name. The files stay with ' +
             'the assessment and never enter the evidence register.',
     },
     {
@@ -2406,6 +2440,138 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         note:
             'Make a remediation task in this workspace for one confirmed gap of an external ' +
             'NIS2 assessment (#6290). Idempotent; createNis2ExternalGapTask asks the Admin tier again.',
+    },
+    // Infleqt Audit 6a, 6b: the client data imported for an audit. A person
+    // only, and the audit edition only; the usecase refuses both. The first
+    // three also ask evidence.download there: they show a client's file.
+    {
+        path: new RegExp(`^${T}\\/audits\\/datasets\\/(sources|[^/]+\\/refusals(\\/export)?)$`),
+        methods: ['GET'],
+        permission: 'audits.fieldwork',
+        note: 'The client files that may be imported into an audit, and the rows a refused import could not take, as a page and as CSV.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/datasets\\/preview$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'The first lines of a client file and how it is probably to be read. Stores nothing.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/datasets\\/[^/]+\\/cancel$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Stop an import of client data that waits or runs (6c), whoever started it. What it stored is cleared.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/datasets\\/[^/]+\\/remove-lines$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Remove the lines of a completed audit\'s client data and keep its summaries (6d); the usecase asks audits.manage and records a refusal.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/datasets\\/[^/]+\\/summarise$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Have the summaries of imported client data made again after every try failed (6d); the usecase asks audits.manage and records a refusal.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/datasets$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Import a client file into an audit, read as the auditor said.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/datasets(\\/[^/]+(\\/rows)?)?$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'List the client data imported for an audit, read one import, and page through the lines of a complete one.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/datasets\\/[^/]+$`),
+        methods: ['DELETE'],
+        permission: 'audits.fieldwork',
+        note: 'Remove an attempt, or delete a complete dataset; the usecase asks audits.manage for the second and records a refusal.',
+    },
+    // Infleqt Audit 7a: the inventory work of an audit. Audit edition only; the
+    // usecases refuse elsewhere.
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/(readiness|items|facets|item|ledger)$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'What an audit\'s inventory data is enough for, the items of a stock list, one of them, and the balances in the accounts recorded beside it.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/ledger$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Record the balance of the inventory accounts for one or more stock lists. Records are added, never changed.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/(places|counts|counts\\/[^/]+|counts\\/[^/]+\\/(sheet|results))$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'The places of a stock list, the test counts of an audit, one of them with how it was drawn, its blind sheet, and its results (Infleqt Audit 7b).',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/counts\\/[^/]+\\/(print|export)$`),
+        methods: ['GET'],
+        permission: 'audits.fieldwork',
+        note: 'The blind count sheet as a PDF, and the whole test count as an Excel file.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/counts(\\/[^/]+\\/(places|lines|entries|decisions|conclusion|evidence))?$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Draw a test count, record what was counted, decide about a difference, conclude, and attach evidence. Records are added, never changed.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/counts\\/[^/]+\\/evidence\\/[^/]+$`),
+        methods: ['DELETE'],
+        permission: 'audits.fieldwork',
+        note: 'Take evidence off a test count. The evidence itself stays.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/counts\\/[^/]+\\/review$`),
+        methods: ['POST'],
+        permission: 'audits.manage',
+        note: 'Review the conclusion about a test count, as another person than the one who gave it.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/counts\\/[^/]+$`),
+        methods: ['PATCH'],
+        permission: 'audits.fieldwork',
+        note: 'Set a test count aside, once.',
+    },
+    // Infleqt Audit 7c: the calculations over a whole stock list. Audit edition only.
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/runs(\\/[^/]+(\\/results)?)?$`),
+        methods: ['GET'],
+        permission: 'audits.view',
+        note: 'The calculations of an audit with what another can be made with, one of them, and the items it lists.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/runs\\/[^/]+\\/export$`),
+        methods: ['GET'],
+        permission: 'audits.fieldwork',
+        note: 'A calculation as an Excel file.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/runs(\\/[^/]+\\/(decisions|conclusion))?$`),
+        methods: ['POST'],
+        permission: 'audits.fieldwork',
+        note: 'Make a calculation, decide about a listed item, and conclude. Records are added, never changed.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/runs\\/[^/]+\\/review$`),
+        methods: ['POST'],
+        permission: 'audits.manage',
+        note: 'Review the conclusion about a calculation, as another person than the one who gave it.',
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/inventory\\/runs\\/[^/]+$`),
+        methods: ['PATCH'],
+        permission: 'audits.fieldwork',
+        note: 'Set a calculation aside, once.',
     },
     // #6038 — evidence requests. Reading takes audits.view (drafts only for
     // fieldwork); the auditor side writes under audits.fieldwork, the client
@@ -2509,6 +2675,21 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         methods: ['POST', 'DELETE'],
         permission: 'audits.fieldwork',
         note: 'Attach or remove a template file; whoever may edit the request, while it is draft, open or returned.',
+    },
+    // Infleqt Audit 5 — a template file of any size, sent in pieces. Looking at
+    // one's own unfinished files and stopping one take what seeing requests
+    // takes; sending takes fieldwork, and the usecase asks the edit right.
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/template-uploads(\\/[^/]+)?$`),
+        methods: ['GET', 'DELETE'],
+        permission: 'audits.view',
+        note: "The caller's own template files still being sent: list them, see one, or stop one.",
+    },
+    {
+        path: new RegExp(`^${T}\\/audits\\/evidence-requests\\/template-uploads(\\/[^/]+\\/(complete|parts(\\/[^/]+)?))?$`),
+        methods: ['POST', 'PUT'],
+        permission: 'audits.fieldwork',
+        note: 'Send a template file in pieces to a request the caller may edit, while it is draft, open or returned.',
     },
     // Infleqt Audit 4Uh (#6451) — the firm's tags on a request: put on and
     // taken off by fieldwork at any status; the usecase asks again. The
@@ -2795,6 +2976,15 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'closeConnectedAccessReview: OWNER + ADMIN.',
     },
     {
+        path: new RegExp(`^${T}\\/access-reviews\\/[^/]+\\/leaver-access$`),
+        methods: ['GET'],
+        permission: 'access_reviews.close',
+        note:
+            'What closing would stop: the keys and links of the people the ' +
+            'campaign revokes, asked by the dialog that closes it. The key of ' +
+            'the act it describes, never the view key every role holds.',
+    },
+    {
         // BEFORE the decision pattern below, for readability rather than
         // necessity: `/decisions/X/revoke` cannot match
         // `^…/decisions/[^/]+$` because `[^/]+` admits no slash, so neither
@@ -2986,18 +3176,23 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'in createAccessReview: OWNER + ADMIN.',
     },
     {
-        // The in-product assistant. Both surfaces take the SAME key, and the
+        // The in-product assistant. Both surfaces take the SAME keys, and the
         // reason is worth stating: proposing is safe at reader level because a
         // proposal lands in the review queue as PENDING and creates nothing —
         // the route's own docblock makes that argument. So the gate is about
-        // what the assistant may READ, which is `controls.view`.
+        // what the assistant may READ: the compliance product
+        // (`controls.view`), or a held module that declares itself to the
+        // assistant (`crm.view`, `erp.bank_view`, `pm.view`; Islestone module
+        // 6.4d, #6958). One function then says
+        // who has it and for which of the two (`requireAssistantAccess`).
         //
         // The streaming route must MATCH this, never loosen it: a transport
         // that is easier to reach than the POST it mirrors would be a privilege
         // escalation introduced by a change of transport.
         path: new RegExp(`^${T}\\/assistant\\/ask$`),
         methods: ['POST'],
-        permission: 'controls.view',
+        permission: ['controls.view', 'crm.view', 'erp.bank_view', 'pm.view'],
+        mode: 'any',
         note:
             'Asks the assistant and returns a finished answer. Reader-level '
             + 'because every action it can take is queued as an agent-proposal '
@@ -3006,11 +3201,20 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     {
         path: new RegExp(`^${T}\\/assistant\\/stream$`),
         methods: ['POST'],
-        permission: 'controls.view',
+        permission: ['controls.view', 'crm.view', 'erp.bank_view', 'pm.view'],
+        mode: 'any',
         note:
-            'The same turn as /assistant/ask, streamed as SSE. Same key by '
+            'The same turn as /assistant/ask, streamed as SSE. Same keys by '
             + 'design — see the note above; a streaming transport grants no '
             + 'additional read.',
+    },
+    {
+        path: new RegExp(`^${T}\\/assistant\\/agents$`),
+        methods: ['GET'],
+        permission: 'controls.view',
+        note:
+            'The agents a person may put a question to: names and ids. The key '
+            + 'that asking takes, since the asker need not read the register.',
     },
     {
         // Asking the workspace a question (#3869). SAME KEY as the assistant

@@ -19,7 +19,6 @@ import {
     createPkcePair,
     pkceChallengeFor,
     CalendarNoRefreshTokenError,
-    GOOGLE_CALENDAR_SCOPES,
     MICROSOFT_CALENDAR_SCOPES,
     type CalendarToken,
 } from '@/app-layer/integrations/providers/calendar/token';
@@ -69,13 +68,11 @@ describe('the Google authorize URL', () => {
     const url = () =>
         new URL(buildCalendarAuthorizeUrl({ provider: 'google-calendar', redirectUri: REDIRECT, state: 's1', codeChallenge: CHALLENGE }));
 
-    it('asks for calendar.events, NOT full calendar access', () => {
-        // The narrower scope is what Google's verification asks us to justify.
-        // Requesting full calendar access when we only write events is what
-        // turns a 10-day review into a rejection.
-        expect(url().searchParams.get('scope')).toBe(GOOGLE_CALENDAR_SCOPES.join(' '));
-        expect(url().searchParams.get('scope')).not.toContain('auth/calendar ');
-        expect(url().searchParams.get('scope')).not.toBe('https://www.googleapis.com/auth/calendar');
+    it("asks for the calendars this app makes, and for none of the person's own", () => {
+        // Owner decision 856. A wider scope reaches every calendar the person has,
+        // and Google's verification asks to justify it.
+        expect(url().searchParams.get('scope')).toBe('https://www.googleapis.com/auth/calendar.app.created');
+        expect(url().searchParams.has('include_granted_scopes')).toBe(false);
     });
 
     it('sets BOTH access_type=offline AND prompt=consent', () => {

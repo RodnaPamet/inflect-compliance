@@ -8,6 +8,9 @@
  *   4. purgeRetiredAgentMemories — agent memories expired or replaced (Step 8)
  *   5. finishFileReleases — stored files claimed for deletion whose bytes remain
  *   6. purgeTrustCenterAgentVisitsOlderThan — signed-agent visit counts past a year
+ *   7. purgeClientFilesPastPeriod — an audit client's files on finished requests
+ *   8. purgeExpiredAssistantChats — saved chats with the assistant past the workspace's period
+ *   9. releaseAbandonedUploads — files whose upload never finished and that nothing holds
  *
  * All operations are:
  *   - Tenant-scoped (never cross-tenant in one pass)
@@ -31,14 +34,19 @@ import {
     deleteFileBytes,
     lockFiles,
     releaseClaimedFiles,
+    type FileClaim,
     type FileReleaseOutcome,
 } from '../services/stored-file-release';
 import { deleteKnowledgeOfPurgedRow } from '../services/knowledge-purge';
 import { AgentMemoryRepository } from '../repositories/AgentMemoryRepository';
+import { AssistantChatRepository } from '../repositories/AssistantChatRepository';
+import { ASSISTANT_SETTINGS_SELECT, assistantSettingsFrom } from '../usecases/assistant-settings';
 import {
     DEFAULT_AGENT_MEMORY_REPLACED_KEEP_DAYS,
     readAgentMemoryReplacedKeepDays,
 } from '@/lib/agentic/memory/replaced-keep-days';
+import { heldPeriodInTx, itemPastPeriod, REQUEST_IS_OVER, templatePastPeriod } from '../usecases/client-file-retention';
+import { clientFileCutoff } from '@/lib/client/file-retention';
 import { recordAgentMemoryPurge } from '@/lib/observability/integration-metrics';
 
 /** Minimal delegate interface for dynamic model access by string key */
@@ -208,17 +216,29 @@ async function inTenantTx<T>(db: LifecycleDb, tenantId: string, fn: (tx: Prisma.
  * and the versions that file replaced: the row and the claim in one
  * transaction, the bytes after it. A row a RESTRICT child holds down takes its
  * claim back with it, and keeps its files.
+ *
+ * With `lapsedBefore`, the row goes only if it is still archived and lapsed
+ * before then: its date may have been moved, or it restored, since the list was
+ * read. Null when it stays.
  */
 async function purgeEvidenceRow(
     db: LifecycleDb,
     row: { id: string; tenantId: string; fileRecordId?: string | null },
-): Promise<FileReleaseOutcome> {
+    lapsedBefore?: Date,
+): Promise<FileReleaseOutcome | null> {
     const claim = await inTenantTx(db, row.tenantId, async (tx) => {
+        // First, so a row that stays keeps its knowledge too.
+        if (lapsedBefore) {
+            const [due] = await tx.$queryRaw<Array<{ due: boolean }>>`
+                SELECT "isArchived" AND COALESCE("expiredAt" < ${lapsedBefore.toISOString()}::timestamptz AT TIME ZONE 'UTC', false) AS "due"
+                  FROM "Evidence" WHERE "id" = ${row.id} FOR UPDATE`;
+            if (!due?.due) return null;
+        }
         await deleteKnowledgeOfPurgedRow(tx, 'Evidence', row.tenantId, row.id);
         await tx.$executeRawUnsafe('DELETE FROM "Evidence" WHERE "id" = $1', row.id);
         return claimUnheldFiles(tx, { tenantId: row.tenantId, fileRecordIds: [row.fileRecordId], reader: tx });
     });
-    return releaseClaimedFiles(claim);
+    return claim && releaseClaimedFiles(claim);
 }
 
 /**
@@ -240,6 +260,65 @@ async function purgeFileRecordRow(db: LifecycleDb, row: { id: string; tenantId: 
     if (!file || !(await deleteFileBytes(file))) return false;
     await db.$executeRawUnsafe('DELETE FROM "FileRecord" WHERE "id" = $1', row.id);
     return true;
+}
+
+/** An upload this old that is still not stored was abandoned. */
+const ABANDONED_UPLOAD_AGE_MS = 24 * 60 * 60_000;
+/** Abandoned uploads read at a time, and so claimed in one transaction at most. */
+const ABANDONED_UPLOAD_PAGE = 100;
+
+/**
+ * Release the files of uploads that never finished: recorded `PENDING` or
+ * `FAILED` more than a day ago, with nothing holding them. An upload is now
+ * recorded and marked stored in one transaction, so these are rows an earlier
+ * build left behind.
+ *
+ * A file found infected is left alone, because its record keeps the verdict and
+ * an owner may still clear it. So is one a record points at. Both are walked
+ * past on every run, hence the cursor rather than a limit they could fill.
+ */
+export async function releaseAbandonedUploads(options: PurgeOptions = {}): Promise<FileReleaseOutcome> {
+    return runJob('release-abandoned-uploads', async () => {
+        const db = options.db ?? defaultPrisma;
+        const now = options.now ?? new Date();
+        const total: FileReleaseOutcome = { deleted: 0, held: 0, failed: 0 };
+        if (options.dryRun) return total;
+        let after = '';
+        for (;;) { // guardrail-allow: n+1 — pages by id; each page is one read
+            const page = await db.fileRecord.findMany({
+                where: {
+                    id: { gt: after },
+                    status: { in: ['PENDING', 'FAILED'] },
+                    scanStatus: { not: 'INFECTED' },
+                    deletedAt: null,
+                    createdAt: { lt: new Date(now.getTime() - ABANDONED_UPLOAD_AGE_MS) },
+                    ...(options.tenantId ? { tenantId: options.tenantId } : {}),
+                },
+                orderBy: { id: 'asc' },
+                take: ABANDONED_UPLOAD_PAGE,
+                select: { id: true, tenantId: true },
+            });
+            for (const tenantId of new Set(page.map((f) => f.tenantId))) {
+                const ids = page.filter((f) => f.tenantId === tenantId).map((f) => f.id);
+                const claim = await inTenantTx(db, tenantId, async (tx) => {
+                    // Asked again under the lock: one may have been stored since.
+                    const unfinished = (await lockFiles(tx, tenantId, ids))
+                        .filter((f) => f.status === 'PENDING' || f.status === 'FAILED');
+                    return claimUnheldFiles(tx, { tenantId, fileRecordIds: unfinished.map((f) => f.id), reader: tx });
+                });
+                const outcome = await releaseClaimedFiles(claim);
+                total.deleted += outcome.deleted;
+                total.held += outcome.held;
+                total.failed += outcome.failed;
+            }
+            if (page.length < ABANDONED_UPLOAD_PAGE) break;
+            after = page[page.length - 1].id;
+        }
+        if (total.deleted + total.held + total.failed > 0) {
+            logger.info('release-abandoned-uploads', { component: 'job', ...total });
+        }
+        return total;
+    }, { tenantId: options.tenantId });
 }
 
 /** How long a claimed file is left to the request that claimed it. */
@@ -511,7 +590,8 @@ export async function purgeExpiredEvidenceOlderThan(
             for (const ev of candidates) {
                 let removed = false;
                 try {
-                    const files = await purgeEvidenceRow(db, ev);
+                    const files = await purgeEvidenceRow(db, ev, cutoff);
+                    if (!files) continue;
                     removed = true;
                     purged++;
 
@@ -1182,6 +1262,38 @@ export async function purgeRetiredAgentMemories(options: PurgeOptions = {}): Pro
     }, { tenantId: options.tenantId });
 }
 
+/**
+ * Saved chats with the assistant, `assistantChatKeepDays` after their last
+ * turn. The period is the workspace's as it stands now, also where saving has
+ * been turned off since. The attestation is a count: whose they were, and what
+ * about, was theirs alone.
+ */
+export async function purgeExpiredAssistantChats(options: PurgeOptions = {}): Promise<PurgeResult> {
+    return runJob('purge-assistant-chats', async () => {
+        const now = options.now ?? new Date();
+        const dryRun = options.dryRun ?? false;
+        const db = options.db ?? defaultPrisma;
+        const tenantIds = await AssistantChatRepository.tenantsWithChats(db, options.tenantId);
+        const settings = tenantIds.length === 0
+            ? []
+            : await db.tenantSecuritySettings.findMany({
+                where: { tenantId: { in: tenantIds } },
+                select: { tenantId: true, ...ASSISTANT_SETTINGS_SELECT },
+            });
+        const settingsOf = new Map(settings.map((row) => [row.tenantId, row]));
+        let scanned = 0;
+        for (const tenantId of tenantIds) {
+            const { chatKeepDays } = assistantSettingsFrom(settingsOf.get(tenantId));
+            const cutoff = new Date(now.getTime() - chatKeepDays * 86_400_000);
+            const count = await AssistantChatRepository.purgeOlderThan(db, tenantId, cutoff, dryRun);
+            scanned += count;
+            if (!dryRun && count > 0) await writePurgeAttestation(db, tenantId, 'AssistantChat', count, chatKeepDays, cutoff);
+        }
+        // `blocked` is 0: only a chat's own turns name it, and they go with it.
+        return { model: 'AssistantChat', scanned, purged: dryRun ? 0 : scanned, blocked: 0, dryRun };
+    }, { tenantId: options.tenantId });
+}
+
 /** Signed-agent visit counts (`TrustCenterAgentVisitDay`) past their year. */
 export async function purgeTrustCenterAgentVisitsOlderThan(
     options: PurgeOptions & { retentionDays?: number } = {},
@@ -1212,6 +1324,129 @@ export async function purgeTrustCenterAgentVisitsOlderThan(
         // `blocked` is 0: nothing references the table.
         return { model: 'TrustCenterAgentVisitDay', scanned, purged, blocked: 0, dryRun };
     }, { tenantId: options.tenantId });
+}
+
+/**
+ * Delete the files on an audit client's evidence requests that are past the
+ * period the firm set for the workspace (Infleqt Audit, owner decision 24;
+ * `usecases/client-file-retention.ts` says what the period governs): the
+ * client's uploads no Evidence row stands for, and the firm's template files.
+ * Only on a request that can no longer use them, asked again with the request
+ * and its audit locked, so an audit reopened meanwhile keeps its files.
+ *
+ * The row stays, with the file's name and when it was deleted; the bytes go as
+ * a removal's do (`stored-file-release.ts`), so a file something else holds
+ * stays. One attestation per workspace and table, with the count.
+ */
+export async function purgeClientFilesPastPeriod(options: PurgeOptions = {}): Promise<RowPurgeResult[]> {
+    return runJob('purge-client-files', async () => {
+        const now = options.now ?? new Date();
+        const dryRun = options.dryRun ?? false;
+        const db = options.db ?? defaultPrisma;
+        const items = { model: 'AuditEvidenceRequestClientItem', scanned: 0, purged: 0, blocked: 0, failed: 0, dryRun };
+        const templates = { ...items, model: 'AuditEvidenceRequestTemplate' };
+
+        const periods = await db.tenantSecuritySettings.findMany({
+            where: {
+                clientFileRetentionYears: { not: null },
+                tenant: { deletedAt: null, organization: { productEdition: 'AUDIT' } },
+                ...(options.tenantId ? { tenantId: options.tenantId } : {}),
+            },
+            select: { tenantId: true, clientFileRetentionYears: true },
+        });
+        for (const { tenantId, clientFileRetentionYears: years } of periods) {
+            if (years === null) continue;
+            const cutoff = clientFileCutoff(now, years);
+            const itemWhere = { tenantId, ...itemPastPeriod(cutoff) };
+            const templateWhere = { tenantId, ...templatePastPeriod(cutoff) };
+            const requests = await db.auditEvidenceRequest.findMany({ // guardrail-allow: n+1 — one read per workspace that set a period
+                where: {
+                    tenantId,
+                    AND: [REQUEST_IS_OVER, { OR: [{ clientItems: { some: itemWhere } }, { templates: { some: templateWhere } }] }],
+                },
+                select: { id: true, _count: { select: { clientItems: { where: itemWhere }, templates: { where: templateWhere } } } },
+                orderBy: { id: 'asc' },
+            });
+            const purged = { items: 0, templates: 0 };
+            for (const request of requests) {
+                items.scanned += request._count.clientItems;
+                templates.scanned += request._count.templates;
+                if (dryRun) continue;
+                try {
+                    const done = await inTenantTx(db, tenantId, (tx) => dropRequestFiles(tx, tenantId, request.id, years, cutoff, now));
+                    if (!done) continue;
+                    purged.items += done.items;
+                    purged.templates += done.templates;
+                    await releaseClaimedFiles(done.claim);
+                } catch (err) {
+                    items[rowNotPurged('AuditEvidenceRequest', { id: request.id, tenantId }, err, false)] += 1;
+                }
+            }
+            items.purged += purged.items;
+            templates.purged += purged.templates;
+            const days = Math.round((now.getTime() - cutoff.getTime()) / 86_400_000);
+            if (purged.items > 0) {
+                await writePurgeAttestation(db, tenantId, items.model, purged.items, days, cutoff, 'CLIENT_FILE_PERIOD');
+            }
+            if (purged.templates > 0) {
+                await writePurgeAttestation(db, tenantId, templates.model, purged.templates, days, cutoff, 'CLIENT_FILE_PERIOD');
+            }
+        }
+        logger.info('client file retention purge', {
+            component: 'job', dryRun, tenants: periods.length,
+            items: dryRun ? items.scanned : items.purged,
+            templates: dryRun ? templates.scanned : templates.purged,
+            failed: items.failed,
+        });
+        return [items, templates];
+    }, { tenantId: options.tenantId });
+}
+
+/** One request's files past the period: each row keeps the name and the time, and the files are claimed. */
+async function dropRequestFiles(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    requestId: string,
+    years: number,
+    cutoff: Date,
+    now: Date,
+): Promise<{ items: number; templates: number; claim: FileClaim } | null> {
+    const over = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT r."id" FROM "AuditEvidenceRequest" r
+          JOIN "Audit" a ON a."id" = r."auditId" AND a."tenantId" = r."tenantId"
+         WHERE r."id" = ${requestId} AND r."tenantId" = ${tenantId}
+           AND (r."status" = 'CANCELLED' OR a."status" IN ('COMPLETED', 'CANCELLED'))
+           FOR UPDATE OF r FOR SHARE OF a`;
+    if (over.length === 0) return null; // Reopened since the list was read.
+    // Held until the deletion commits: a change of the period either commits
+    // first and is read here, or waits until this is done.
+    if ((await heldPeriodInTx(tx, tenantId)) !== years) return null; // The next run decides by the new one.
+    const select = { id: true, fileRecordId: true, fileRecord: { select: { originalName: true } } } as const;
+    const items = await tx.auditEvidenceRequestClientItem.findMany({
+        where: { tenantId, requestId, ...itemPastPeriod(cutoff) },
+        select,
+    });
+    const templates = await tx.auditEvidenceRequestTemplate.findMany({
+        where: { tenantId, requestId, ...templatePastPeriod(cutoff) },
+        select,
+    });
+    const gone = (row: { fileRecord: { originalName: string } | null }) => ({
+        fileRecordId: null,
+        deletedFileName: row.fileRecord?.originalName ?? '',
+        fileDeletedAt: now,
+    });
+    for (const item of items) {
+        await tx.auditEvidenceRequestClientItem.updateMany({ where: { id: item.id, tenantId }, data: gone(item) });
+    }
+    for (const template of templates) {
+        await tx.auditEvidenceRequestTemplate.updateMany({ where: { id: template.id, tenantId }, data: gone(template) });
+    }
+    const claim = await claimUnheldFiles(tx, {
+        tenantId,
+        fileRecordIds: [...items, ...templates].map((row) => row.fileRecordId),
+        reader: tx,
+    });
+    return { items: items.length, templates: templates.length, claim };
 }
 
 async function writePurgeAttestation(

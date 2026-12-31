@@ -100,6 +100,13 @@ describe("the PM module's plan-checked reads, in this repository", () => {
         expect(coverage(readers(sources), listed, exempt)).toEqual({ unchecked: [], stale: [] });
     });
 
+    it('a query held over its budget says why, and to a figure above it', () => {
+        const over = PM_PLAN_CHECKED_QUERIES.filter((q) => q.overBudget);
+        expect(over.filter((q) => q.overBudget!.upTo <= q.maxBuffers || q.overBudget!.because.length < 40).map((q) => q.name)).toEqual([]);
+        // Two of A41a's five; A41d brought the others back. One that comes back within its budget leaves this list; none joins it without the owner's decision.
+        expect(over.map((q) => q.name)).toEqual(['my work: to review', 'refs: work items (100 ids)']);
+    });
+
     it('every exemption carries a reason, and every query an index or why none', () => {
         for (const [method, reason] of Object.entries(PM_PLAN_CHECK_EXEMPT)) expect({ method, long: reason.length > 20 }).toEqual({ method, long: true });
         for (const q of PM_PLAN_CHECKED_QUERIES) {

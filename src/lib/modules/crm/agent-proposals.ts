@@ -90,6 +90,12 @@ const taskProposal: ModuleProposalAction<CrmTaskProposalItem, CrmTaskProposalSto
         });
     },
 
+    async check(ctx, stored) {
+        const { readCrmTaskProposalTarget } = await import('@/app-layer/usecases/crm/tasks');
+        const { account, deal, title, description, due } = stored;
+        await readCrmTaskProposalTarget(ctx, { accountId: account.id, dealId: deal?.id ?? null, title, description, deadline: due }, { approving: true });
+    },
+
     reviewFields(stored) {
         const due = stored.due === null
             ? null

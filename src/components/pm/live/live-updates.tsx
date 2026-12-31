@@ -27,7 +27,7 @@
  * list's pages, a page's references) hear `useLiveResync`. An `access` resync
  * also refreshes the page's server components at once (`router.refresh()`), so
  * a changed role's affordances, or a removed member's refusal, arrive from the
- * server.
+ * server; a reconnect that is refused asks for the same, once (#6909).
  *
  * Outside the provider every hook is inert, so a component reads as before.
  */

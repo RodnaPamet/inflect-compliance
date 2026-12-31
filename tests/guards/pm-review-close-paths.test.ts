@@ -83,6 +83,7 @@ describe('review rounds end on every close', () => {
             `${DIR}/work-item-moves.ts#moveWorkItemOnBoard`,
             `${DIR}/work-item-relations.ts#markDuplicateCancelled`,
             `${DIR}/work-item.ts#setWorkItemState`,
+            `${DIR}/work-item.ts#softDeleteImportedItemsInTx`,
             `${DIR}/work-item.ts#softDeleteSubtrees`,
             `${DIR}/workflow-state.ts#moveItemsBetweenStates`,
         ]);

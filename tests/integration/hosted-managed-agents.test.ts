@@ -47,8 +47,9 @@ jest.mock('@/env', () => {
     };
 });
 
-// The plan entitlement: no plan includes hosting (the owner opens one), so the
-// writes below that need it hold it through this seam; `null` is the real one.
+// The plan entitlement: only ENTERPRISE includes hosting (owner decision,
+// 2026-12-26), so a refusal is tested through this seam with `false`; `null` is
+// the real one.
 const mockEntitled: { value: boolean | null } = { value: true };
 jest.mock('@/lib/billing/entitlements', () => {
     const actual = jest.requireActual('@/lib/billing/entitlements') as typeof import('@/lib/billing/entitlements');
@@ -274,13 +275,21 @@ describeFn('Step 6b — the opt-in has one writer: an owner, in person, audited'
         expect(await auditRows()).toEqual([]);
     });
 
-    it('a plan without the entitlement cannot opt in (the real entitlement: no plan includes it)', async () => {
-        mockEntitled.value = null;
+    it('a plan without the entitlement cannot opt in', async () => {
+        mockEntitled.value = false;
         await expect(setHostedManagedAgentsOptIn(ownerCtx(tenantId), true)).rejects.toMatchObject({
             status: 409,
             details: { reason: 'HOSTED_NOT_ENTITLED' },
         });
         expect(await auditRows()).toEqual([]);
+    });
+
+    it('the real entitlement admits an ENTERPRISE workspace (self-hosted resolves to ENTERPRISE)', async () => {
+        mockEntitled.value = null;
+        // Its own workspace, so the opt-in and audit rows the next test reads stay empty.
+        const enterpriseId = await newTenant('optin-enterprise');
+        const result = await setHostedManagedAgentsOptIn(ownerCtx(enterpriseId), true);
+        expect(result.setting).toMatchObject({ entitled: true, optedIn: true, hostedRefusal: null });
     });
 
     it('an owner in person opts in and out; each change is audited with the terms beside it, and opting out runs the clean-up', async () => {

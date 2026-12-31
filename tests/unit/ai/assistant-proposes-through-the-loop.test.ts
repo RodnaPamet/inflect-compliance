@@ -28,12 +28,14 @@
  * shape end to end.
  */
 
+// No stop is in force. The switch has suites of its own: `assistant-loop-bounds`, `pm-delegate-stopped-mid-run`.
+jest.mock('@/app-layer/ai/assistant/agents-stopped', () => ({ assistantStopped: async () => false }));
 jest.mock('@/app-layer/ai/risk-assessment/feature-gate', () => ({
     enforceFeatureGate: jest.fn(),
 }));
 jest.mock('@/app-layer/ai/risk-assessment/rate-limiter', () => ({
     checkRateLimit: jest.fn(),
-    recordGeneration: jest.fn(),
+    takeGeneration: jest.fn(async () => async () => undefined),
 }));
 jest.mock('@/app-layer/ai/guard', () => ({
     guardUntrustedInput: jest.fn().mockResolvedValue({ blocked: false, reviewRequired: false }),
@@ -51,6 +53,11 @@ jest.mock('@/lib/db-context', () => ({
     runInTenantContext: jest.fn(async (_c: unknown, fn: (db: unknown) => unknown) =>
         fn({ tenantSecuritySettings: { findUnique: async () => null } }),
     ),
+}));
+// The workspace's module policy is a read; this one has the compliance product.
+jest.mock('@/lib/server/module-policy-surface.server', () => ({
+    ...jest.requireActual('@/lib/server/module-policy-surface.server'),
+    readPolicyOf: async () => 'LEGACY',
 }));
 jest.mock('@/app-layer/usecases/dashboard', () => ({
     getDashboardData: jest.fn().mockResolvedValue({ stats: {}, recentActivity: [] }),
@@ -74,7 +81,8 @@ jest.mock('@/app-layer/ai/assistant/tools', () => {
     return { ...actual, assistantTools: jest.fn() };
 });
 
-import { askAssistant, OFF_SCOPE_RULE, proposeCapabilityRule } from '@/app-layer/usecases/assistant';
+import { askAssistant } from '@/app-layer/usecases/assistant';
+import { OFF_SCOPE_RULE, proposeCapabilityRule } from '@/app-layer/ai/assistant/system-prompt';
 import { assistantProviderFor } from '@/app-layer/ai/assistant/turn-provider';
 import {
     assistantTools,
@@ -121,6 +129,8 @@ function toolSetReturning(result: string) {
         omitted: [],
         externalConnections: [],
         proposals: () => outcomes,
+        quotedPaths: () => new Set<string>(),
+        moduleReads: () => [],
     };
 }
 
@@ -299,8 +309,9 @@ describe('the noun and the title come from the proposal, not its stored code (#5
         expect(res.message).not.toContain('Untitled');
     });
 
-    it('titlesOf prefers title, falls back to name, and drops an item with neither', () => {
+    it('titlesOf prefers title, falls back to name, then to the work item it is about, and drops an item with none', () => {
         expect(titlesOf({ items: [{ title: 'T', name: 'N' }, { name: 'N2' }, { other: 1 }] })).toEqual(['T', 'N2']);
+        expect(titlesOf({ items: [{ workItem: 'ENG-12', title: 'T' }, { workItem: 'ENG-12', comment: 'Seen' }] })).toEqual(['T', 'ENG-12']);
     });
 });
 
@@ -325,6 +336,8 @@ async function systemPromptFor(toolNames: string[], question = 'what can you do?
         omitted: [],
         externalConnections: [],
         proposals: () => [],
+        quotedPaths: () => new Set<string>(),
+        moduleReads: () => [],
     });
     (assistantProviderFor as jest.Mock).mockReturnValue({
         complete: async (req: { system: string }) => {

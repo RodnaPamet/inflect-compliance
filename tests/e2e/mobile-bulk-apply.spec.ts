@@ -10,6 +10,9 @@
  * fully inside the viewport and at least 44 px tall, set the status, tap
  * Apply, and read the control back from the API.
  *
+ * The bar also has to stand on the uploads panel, which lies across the bottom of
+ * the screen while a large file is on its way and used to cover it.
+ *
  * It mutates, so each test gets its own empty tenant and creates the control
  * it acts on.
  */
@@ -103,3 +106,39 @@ for (const config of MOBILE_E2E_CONFIGS) {
         });
     });
 }
+
+test('the bar for a selected card stands on the uploads panel, open and folded', async ({ authedPage: page, isolatedTenant }, testInfo) => {
+    test.setTimeout(3 * 60_000);
+    const slug = isolatedTenant.tenantSlug;
+    const phone = PHONE_CONFIGS[MOBILE_E2E_CONFIGS[0]];
+    const post = async (path: string, data: object) => {
+        const res = await page.request.post(`/api/t/${slug}${path}`, { headers: { 'Content-Type': 'application/json' }, data });
+        expect(res.ok(), `${path} failed: ${res.status()} ${await res.text()}`).toBe(true);
+        return (await res.json()) as { id: string };
+    };
+    // Enough cards that the page scrolls, so the bar is held to the screen and not to the end of the list.
+    for (let i = 1; i <= 8; i++) await post('/controls', { name: `Quarterly access review ${i}`, code: `MOB-UP-${i}`, status: 'NOT_STARTED', isCustom: true });
+    // A file begun and left, as after the page was closed: the panel offers it again.
+    const upload = await post('/uploads', { purpose: 'EVIDENCE_FILE', fileName: 'ledger.csv', mimeType: 'text/csv', sizeBytes: 40 * 1024 * 1024 });
+    await page.addInitScript(([key, id]) => window.localStorage.setItem(key, JSON.stringify([id])), [`inflect:uploads:/api/t/${slug}/uploads`, upload.id]);
+
+    await page.setViewportSize({ width: 360, height: phone.height });
+    await page.context().addCookies(preferenceCookies(phone, testInfo.project.use.baseURL!));
+    await page.goto(`/t/${slug}/controls`, { waitUntil: 'domcontentloaded' });
+    const panel = page.getByTestId('uploads-panel');
+    await expect(panel).toBeVisible({ timeout: 60_000 });
+    await page.locator('main [data-testid="data-table-card-select"]').first().tap();
+    const apply = page.locator('[data-testid="selection-toolbar"] #bulk-apply-btn');
+    const onTop = () => apply.evaluate((el) => {
+        const { left, top, width, height } = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+    });
+
+    await expectReachable(apply, 'Apply, above the open panel');
+    await expect.poll(onTop).toBe(true);
+    // The page is not at its end, where it would clear the panel anyway.
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight - window.scrollY)).toBeGreaterThan(200);
+    await panel.locator('[aria-controls="uploads-panel-list"]').tap();
+    await expectReachable(apply, 'Apply, above the folded panel');
+    await expect.poll(onTop).toBe(true);
+});

@@ -106,10 +106,8 @@ export function useDashboardWrites() {
             triggerUndo({
                 message: t('deletedToast', { name: d.name }),
                 undoMessage: t('undo'),
+                removedFrom: [{ key: listUrl, without: (list: DashboardListResponse) => ({ ...list, dashboards: list.dashboards.filter((one) => one.id !== d.id) }) }],
                 action: () => pmSend('DELETE', apiUrl(DASHBOARD_PATHS.one(d.id))),
-                onCommit: () => {
-                    void mutate(listUrl);
-                },
                 onError: (err) => {
                     void mutate(listUrl);
                     toast.error(refusalSentence(err, t('failed')));

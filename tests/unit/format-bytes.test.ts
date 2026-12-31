@@ -22,6 +22,14 @@ describe('formatBytes with a locale', () => {
         expect(formatBytes(1073741823, 'en')).toBe('1024.0 MB');
         expect(formatBytes(10737418240, 'en')).toBe('10.0 GB');
         expect(formatBytes(1610612736, 'bg')).toBe('1,5 GB');
+        expect(formatBytes(3_000_000_000, 'en')).toBe('2.8 GB');
+        expect(formatBytes(3_000_000_000, 'bg')).toBe('2,8 GB');
+    });
+
+    it('says terabytes from one on', () => {
+        expect(formatBytes(1099511627775, 'en')).toBe('1024.0 GB');
+        expect(formatBytes(5 * 1024 ** 4, 'en')).toBe('5.0 TB');
+        expect(formatBytes(5.5 * 1024 ** 4, 'bg')).toBe('5,5 TB');
     });
 
     it('leaves bytes and the absent size alone', () => {

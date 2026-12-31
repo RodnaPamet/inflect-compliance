@@ -34,7 +34,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Heading } from '@/components/ui/typography';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
-import { apiErrorMessage } from '@/lib/api-error';
+import { apiErrorMessage, apiErrorReason } from '@/lib/api-error';
+import { goesInPieces, sendInPieces, showUnfinished } from '@/lib/upload/any-size';
+import { useUploadSaved } from '@/lib/upload/use-upload-saved';
 import { RequestItemList, type RequestItem } from '@/components/evidence-requests/RequestItemList';
 import { RequestTemplateList } from '@/components/evidence-requests/RequestTemplateList';
 import { RequestHistoryList, RequestPageBody } from '@/components/evidence-requests/RequestPageBody';
@@ -44,7 +46,6 @@ import { CLIENT_STATUS_VARIANT, clientApi, type ClientRequestDetail as Detail } 
 import {
     acceptedKinds,
     refusalBeforeSending,
-    sizeText,
     uploadRefusalOf,
     type FileKind,
     type UploadLimits,
@@ -100,6 +101,13 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
         // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount; the reply's setState lands async.
         void load();
     }, [load]);
+
+    // A file sent in pieces is on the list only once it is saved.
+    useUploadSaved((upload) => {
+        if (upload.purpose !== 'CLIENT_REQUEST_FILE' || upload.targetId !== requestId) return;
+        void load();
+        router.refresh();
+    });
 
     /**
      * POST/DELETE to the request's API, then reload. Returns whether it worked.
@@ -304,7 +312,7 @@ export function ClientRequestDetail({ tenantSlug, requestId }: { tenantSlug: str
                                                 onRemove={removeItem}
                                                 onEditDescription={setDescribing}
                                             />
-                                            {r.actions.LINK && <AddItems onAct={act} limits={r.uploadLimits} />}
+                                            {r.actions.LINK && <AddItems tenantSlug={tenantSlug} requestId={requestId} onAct={act} limits={r.uploadLimits} />}
                                         </section>
                                         {r.responseNote && (
                                             <section className="space-y-tight" aria-labelledby="client-request-response-heading">
@@ -369,23 +377,30 @@ export type Act = (
 
 /**
  * Upload a file, or add a web link. Shown only while the request takes them.
- * The upload states its limits before a file is chosen, and a refusal is said
- * in place and in plain words (Infleqt Audit 3H, decisions 77 and 78): a file
- * the limits refuse is not sent at all.
+ * The upload states what it takes before a file is chosen, and a refusal is
+ * said in place and in plain words (Infleqt Audit 3H, decisions 77 and 78): a
+ * kind of file it does not take is not sent at all. A large file goes in
+ * pieces, its progress in the uploads panel, and joins the list once saved.
  */
-function AddItems({ onAct, limits }: { onAct: Act; limits: UploadLimits }) {
+function AddItems({
+    tenantSlug,
+    requestId,
+    onAct,
+    limits,
+}: {
+    tenantSlug: string;
+    requestId: string;
+    onAct: Act;
+    limits: UploadLimits;
+}) {
+    const toast = useToast();
     const tItems = useTranslations('clientRequests');
     const kinds = acceptedKinds(limits.acceptedTypes)
         .map((k) => (KNOWN_KINDS.has(k) ? tItems(`fileKinds.${k as FileKind}`) : k))
         .join(', ');
-    const size = sizeText(limits.maxBytes);
     const [refusal, setRefusal] = useState<UploadRefusal | null>(null);
     const refusalText = (r: UploadRefusal) =>
-        r === 'TOO_LARGE'
-            ? tItems('uploadRefused.tooLarge', { size })
-            : r === 'WRONG_TYPE'
-                ? tItems('uploadRefused.wrongType', { types: kinds })
-                : tItems('uploadRefused.infected');
+        r === 'WRONG_TYPE' ? tItems('uploadRefused.wrongType', { types: kinds }) : tItems('uploadRefused.infected');
     const [file, setFile] = useState<File | null>(null);
     const [fileTitle, setFileTitle] = useState('');
     const [fileDescription, setFileDescription] = useState('');
@@ -404,15 +419,32 @@ function AddItems({ onAct, limits }: { onAct: Act; limits: UploadLimits }) {
         }
         setRefusal(null);
         setBusy('file');
-        const form = new FormData();
-        form.set('file', file);
-        if (fileTitle.trim()) form.set('title', fileTitle.trim());
-        if (fileDescription.trim()) form.set('description', fileDescription.trim());
-        const kept = await onAct('/files', { method: 'POST', body: form }, tItems('uploadFailed'), (body) => {
-            const why = uploadRefusalOf(body);
-            if (why) setRefusal(why);
-            return why !== null;
-        });
+        const title = fileTitle.trim();
+        const description = fileDescription.trim();
+        let kept: boolean;
+        if (goesInPieces(file)) {
+            kept = await sendInPieces(`/api/t/${tenantSlug}/client/uploads`, file, {
+                purpose: 'CLIENT_REQUEST_FILE',
+                targetId: requestId,
+                details: { ...(title ? { title } : {}), ...(description ? { description } : {}) },
+            }).then(
+                () => true,
+                (err: unknown) => {
+                    toast.error((err instanceof Error && err.message) || tItems('uploadFailed'));
+                    return false;
+                },
+            );
+        } else {
+            const form = new FormData();
+            form.set('file', file);
+            if (title) form.set('title', title);
+            if (description) form.set('description', description);
+            kept = await onAct('/files', { method: 'POST', body: form }, tItems('uploadFailed'), (body) => {
+                const why = uploadRefusalOf(body);
+                if (why) setRefusal(why);
+                return why !== null;
+            });
+        }
         if (kept) {
             setFile(null);
             setFileTitle('');
@@ -456,7 +488,7 @@ function AddItems({ onAct, limits }: { onAct: Act; limits: UploadLimits }) {
                 }}
                 id="client-request-upload"
             >
-                <FormField label={tItems('fileLabel')} description={tItems('uploadLimits', { size, types: kinds })}>
+                <FormField label={tItems('fileLabel')} description={tItems('uploadLimits', { types: kinds })}>
                     <FilePicker
                         key={pickerKey}
                         inputId="client-request-file"
@@ -542,6 +574,11 @@ function SubmitDialog({
                 body: JSON.stringify({ responseNote: note.trim() || null }),
             },
             tSubmit('submitFailed'),
+            (body) => {
+                // It may have been begun on another device: show it, so it can be finished or cancelled.
+                if (apiErrorReason(body) === 'FILE_ON_ITS_WAY') void showUnfinished().catch(() => undefined);
+                return false;
+            },
         );
         setBusy(false);
         if (ok) onClose();

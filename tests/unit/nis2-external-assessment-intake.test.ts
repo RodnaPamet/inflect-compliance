@@ -4,7 +4,7 @@
  * and a bad file never stops the rest. A queue that refuses leaves no PENDING
  * row nothing will read. The writes take the Admin tier.
  */
-jest.mock('@/app-layer/services/scanned-upload', () => ({ storeScannedUpload: jest.fn() }));
+jest.mock('@/app-layer/services/stored-upload', () => ({ storeUpload: jest.fn() }));
 jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: jest.fn() }));
 jest.mock('@/app-layer/events/audit', () => ({ logEvent: jest.fn(async () => undefined) }));
 jest.mock('@/lib/db-context', () => ({ runInTenantContext: jest.fn() }));
@@ -15,13 +15,13 @@ import {
     MAX_FILES_PER_UPLOAD,
     rereadNis2ExternalAssessmentFile,
 } from '@/app-layer/usecases/nis2-external-assessment';
-import { storeScannedUpload } from '@/app-layer/services/scanned-upload';
+import { storeUpload } from '@/app-layer/services/stored-upload';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { runInTenantContext } from '@/lib/db-context';
 import { badRequest } from '@/lib/errors/types';
 import { makeRequestContext } from '../helpers/make-context';
 
-const store = storeScannedUpload as jest.MockedFunction<typeof storeScannedUpload>;
+const store = storeUpload as jest.MockedFunction<typeof storeUpload>;
 const queue = enqueue as jest.MockedFunction<typeof enqueue>;
 const run = runInTenantContext as jest.MockedFunction<typeof runInTenantContext>;
 

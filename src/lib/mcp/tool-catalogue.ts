@@ -59,9 +59,50 @@ export const MCP_PROPOSE_TOOL_NAMES = [
  */
 export const MCP_MODULE_READ_TOOL_NAMES = {
     CRM: ['crm_get_sales_metrics', 'crm_list_sales_metric_records', 'crm_list_deals'],
-    ERP: [],
-    PM: [],
+    ERP: ['erp_list_unmatched_bank_transactions', 'erp_suggest_bank_matches'],
+    PM: [
+        'pm_get_setup',
+        'pm_list_projects',
+        'pm_list_milestones',
+        'pm_list_custom_fields',
+        'pm_list_cycles',
+        'pm_search',
+        'pm_find_related',
+        'pm_list_work_items',
+        'pm_get_work_item',
+        'pm_list_work_item_comments',
+        'pm_list_delegated_work',
+        'pm_get_delegated_work',
+        'pm_report_delegated_work',
+    ],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
+
+/**
+ * The module tools that work on the calling agent's own record (`ownRecord` in
+ * `tools/types.ts`), which a run is never offered: only an agent calling with
+ * its own key is. What builds an agent that runs here leaves them out.
+ */
+export const MCP_OWN_RECORD_TOOL_NAMES: readonly string[] = ['pm_list_delegated_work', 'pm_get_delegated_work', 'pm_report_delegated_work'];
+
+/**
+ * A module's read tools for a person alone (Islestone module 6.4e), by the
+ * module that declares them: `MODULE_PERSON_TOOLS` in `registry.ts`, by name.
+ * The in-product assistant offers them to somebody signed in who asks it, and
+ * nothing else is: `mayUsePersonTools` (`person-tools.ts`) is the rule and
+ * says why.
+ *
+ * Out of `MCP_TOOL_NAMES`, so `/api/mcp` does not know them, the register
+ * grants none, no policy card or run profile names one and no API key's scope
+ * opens one. `moduleOfMcpTool` does know them: what they return is the
+ * module's, and is recorded and drawn as such.
+ */
+export const MCP_MODULE_PERSON_TOOL_NAMES = {
+    CRM: ['crm_find_customers', 'crm_get_customer', 'crm_find_contacts', 'crm_find_orders', 'crm_get_order'],
+    PM: ['pm_get_analytics', 'pm_get_cycle_progress', 'pm_get_forecast', 'pm_search_pages', 'pm_get_page', 'pm_explain_dates', 'pm_show_list'],
+} as const satisfies Readonly<Partial<Record<keyof typeof MCP_MODULE_READ_TOOL_NAMES, readonly string[]>>>;
+
+const MODULE_PERSON_TOOL_NAMES: Readonly<Partial<Record<string, readonly string[]>>> = MCP_MODULE_PERSON_TOOL_NAMES;
+const MODULE_PERSON_TOOL_NAME_LIST: readonly string[] = Object.values(MCP_MODULE_PERSON_TOOL_NAMES).flat();
 
 type ModuleReadToolName = (typeof MCP_MODULE_READ_TOOL_NAMES)[keyof typeof MCP_MODULE_READ_TOOL_NAMES][number];
 
@@ -77,8 +118,8 @@ const MODULE_READ_TOOL_NAME_LIST: readonly string[] = Object.values(MCP_MODULE_R
  */
 export const MCP_MODULE_PROPOSE_TOOL_NAMES = {
     CRM: ['crm_propose_task'],
-    ERP: [],
-    PM: [],
+    ERP: ['erp_propose_bank_match'],
+    PM: ['pm_propose_work_item', 'pm_propose_work_item_change', 'pm_propose_assignment', 'pm_propose_comment', 'pm_propose_plan', 'pm_propose_answer', 'pm_propose_schedule_change'],
 } as const satisfies Readonly<Record<keyof typeof MCP_MODULE_READ_TOOL_NAMES, readonly string[]>>;
 
 type ModuleProposeToolName = (typeof MCP_MODULE_PROPOSE_TOOL_NAMES)[keyof typeof MCP_MODULE_PROPOSE_TOOL_NAMES][number];
@@ -96,15 +137,15 @@ export function isModuleProposeTool(name: string): boolean {
 }
 
 /**
- * The module whose tool this is (`CRM`, `ERP`, `PM`), read or propose, or
- * `null` for one of the legacy product's tools or a name this build does not
- * know.
+ * The module whose tool this is (`CRM`, `ERP`, `PM`), read, propose or a
+ * person's alone, or `null` for one of the legacy product's tools or a name
+ * this build does not know.
  */
 export function moduleOfMcpTool(name: string): keyof typeof MCP_MODULE_READ_TOOL_NAMES | null {
     for (const moduleId of Object.keys(MCP_MODULE_READ_TOOL_NAMES) as (keyof typeof MCP_MODULE_READ_TOOL_NAMES)[]) {
         const reads: readonly string[] = MCP_MODULE_READ_TOOL_NAMES[moduleId];
         const proposes: readonly string[] = MCP_MODULE_PROPOSE_TOOL_NAMES[moduleId];
-        if (reads.includes(name) || proposes.includes(name)) return moduleId;
+        if (reads.includes(name) || proposes.includes(name) || MODULE_PERSON_TOOL_NAMES[moduleId]?.includes(name)) return moduleId;
     }
     return null;
 }
@@ -187,6 +228,7 @@ export function isGrantableAgentTool(name: string): boolean {
 export function mcpToolCapabilityClass(name: string): 'read' | 'propose' {
     return MCP_READ_TOOL_NAMES.includes(name as (typeof MCP_READ_TOOL_NAMES)[number]) ||
         MODULE_READ_TOOL_NAME_LIST.includes(name) ||
+        MODULE_PERSON_TOOL_NAME_LIST.includes(name) ||
         isRunBoundTool(name)
         ? 'read'
         : 'propose';
@@ -230,12 +272,35 @@ export const MCP_TOOL_KEY_SCOPE: Readonly<
     crm_get_sales_metrics: 'crm:read',
     crm_list_sales_metric_records: 'crm:read',
     crm_list_deals: 'crm:read',
+    pm_get_setup: 'pm:read',
+    pm_list_projects: 'pm:read',
+    pm_list_milestones: 'pm:read',
+    pm_list_custom_fields: 'pm:read',
+    pm_list_cycles: 'pm:read',
+    pm_search: 'pm:read',
+    pm_find_related: 'pm_work_items:read',
+    pm_list_work_items: 'pm_work_items:read',
+    pm_get_work_item: 'pm_work_items:read',
+    pm_list_work_item_comments: 'pm_work_items:read',
+    pm_list_delegated_work: 'pm_work_items:read',
+    pm_get_delegated_work: 'pm_work_items:read',
+    pm_report_delegated_work: 'pm_work_items:read',
     propose_risks: 'risks:read',
     propose_controls: 'controls:read',
     draft_policy: 'policies:read',
     propose_finding: 'findings:read',
     propose_process_map: 'processes:read',
     crm_propose_task: 'crm:read',
+    erp_list_unmatched_bank_transactions: 'erp_accounting:read',
+    erp_suggest_bank_matches: 'erp_accounting:read',
+    erp_propose_bank_match: 'erp_accounting:read',
+    pm_propose_work_item: 'pm_work_items:read',
+    pm_propose_work_item_change: 'pm_work_items:read',
+    pm_propose_assignment: 'pm_work_items:read',
+    pm_propose_comment: 'pm_work_items:read',
+    pm_propose_plan: 'pm_work_items:read',
+    pm_propose_answer: 'pm_work_items:read',
+    pm_propose_schedule_change: 'pm_work_items:read',
 };
 
 /**

@@ -40,7 +40,7 @@ function rows(tenantId: string, a: string, b: string): Array<[string, Record<str
         ['ErpCostAdjustmentLine', { ...base('ErpCostAdjustmentLine'), adjustmentId: id('ErpCostAdjustment'), lineNo: 1, targetKind: 'HOLD', targetId: id('ErpCostHold'), amountMinor: 36000 }],
         ['ErpValueBatch', { ...base('ErpValueBatch'), ...book, batchNo: 1, entryDay: at, entryCount: 1, fromEntryNo: 1, toEntryNo: 1, totalsJson: [], contentHash: hash, startedByUserId: a }],
         ['ErpStockExport', { ...base('ErpStockExport'), ...book, ...command('ErpStockExport'), exportNumber: 1, seriesId: id('ErpStockExport'), revision: 1, startsOn: at, endsOn: at, warehouseIds: ['warehouse-1'], throughEntryNo: 1, ledgerThroughNo: 1, progressJson: {}, preparedByUserId: a }],
-        ['ErpStockExportFile', { ...base('ErpStockExportFile'), exportId: id('ErpStockExport'), fileKind: 'stock', fileName: 'stock.csv', rowCount: 1, controlsJson: {}, contentSha256: hash, byteLength: 3, fileStorageKey: 'key-1' }],
+        ['ErpStockExportFile', { ...base('ErpStockExportFile'), exportId: id('ErpStockExport'), fileKind: 'stock', exportFileName: 'stock.csv', rowCount: 1, controlsJson: {}, contentSha256: hash, byteLength: 3, fileStorageKey: 'key-1' }],
         ['ErpStockExportPart', { ...base('ErpStockExportPart'), exportId: id('ErpStockExport'), fileKind: 'stock', partNo: 1, rowCount: 1, partSha256: hash, partCsv: 'a' }],
     ];
 }

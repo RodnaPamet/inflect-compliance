@@ -1,5 +1,5 @@
 /**
- * Review steps on a work item (Islestone modules A13a and A13e; Islestone's
+ * Review steps on a work item (Islestone modules A13a, A13e and A36b; Islestone's
  * `usecases/review.ts`, its ADR 0009 and owner decisions 148 to 165, same
  * licensor): read an item's rounds, edit the steps not yet opened, send a
  * round, respond (and change a response while its step is open), skip a step,
@@ -19,8 +19,8 @@
  * (`refusePm`), then a 403.
  *
  * A step names members, recipient lists or both; a list's people are asked
- * when the step opens. The rule that appends a step (Islestone's 5.1d) and the
- * automation events wait for their areas.
+ * when the step opens. A round sent, completed or returned is an automation
+ * event (A35a), and a rule may add one step a round (`appendWorkItemReviewStep`).
  */
 import { REVIEW_LIMITS } from '@/app-layer/domain/pm/review-steps';
 import { isClosedCategory } from '@/app-layer/domain/pm/workflow-state';
@@ -28,6 +28,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { isOwnWork, reviewAffordances, reviewStandingBasis, type ReviewAffordances } from '@/app-layer/policies/pm/review';
 import { assertCanEditWorkItems, assertCanReadWorkItems } from '@/app-layer/policies/pm/work-item';
+import { PmMemberRepository } from '@/app-layer/repositories/pm/PmMemberRepository';
 import { RecipientListRepository } from '@/app-layer/repositories/pm/RecipientListRepository';
 import { ReviewRepository, type NewStep, type ReviewRoundRow, type ReviewStepRow } from '@/app-layer/repositories/pm/ReviewRepository';
 import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
@@ -40,7 +41,9 @@ import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
+import { recordAutomationEvent } from './automation-events';
 import { ringReviewRequested, ringWatchers } from './bells';
+import { refuseForSeat } from './person-refusal';
 import { refusePm } from './policy';
 import {
     clearWaitingOnForRound,
@@ -192,8 +195,12 @@ async function stepOf(db: PrismaTx, ctx: RequestContext, workItemId: string, rou
 
 // ─── Edit the steps not yet opened ──────────────────────────────────────────
 
-/** Check and clean the steps a person sends: names, people who may be asked, and live lists of the workspace or the item's project. */
-async function cleanSteps(db: PrismaTx, ctx: RequestContext, item: ReviewItem, input: readonly WorkItemReviewStepInput[], firstPosition: number): Promise<NewStep[]> {
+/**
+ * Check and clean the steps a person sends: names, people who may be asked, and live lists of the workspace or the
+ * item's project. Whoever the steps named `before` stays, also when they may not be chosen any more (8.1d): every
+ * save sends all the steps, and each is asked again as its step opens.
+ */
+async function cleanSteps(db: PrismaTx, ctx: RequestContext, item: ReviewItem, input: readonly WorkItemReviewStepInput[], firstPosition: number, before: ReadonlySet<string> = new Set()): Promise<NewStep[]> {
     const out: NewStep[] = [];
     const lists = await RecipientListRepository.byIds(db, ctx, [...new Set(input.flatMap((s) => s.recipientListIds))]);
     const allMembers = [...new Set(input.flatMap((s) => s.memberIds))];
@@ -201,8 +208,11 @@ async function cleanSteps(db: PrismaTx, ctx: RequestContext, item: ReviewItem, i
         throw badRequest("The work item's assignee cannot review it: a person does not review their own work.", { reason: 'REVIEWER_IS_ASSIGNEE', userId: item.assigneeId });
     }
     const eligible = await eligibleReviewers(db, ctx, item, { memberIds: allMembers, listIds: [] });
-    const notEligible = eligible.dropped.map((d) => d.userId);
+    const dropped = eligible.dropped.map((d) => d.userId);
+    const staying = await PmMemberRepository.lockMembers(db, ctx, dropped.filter((id) => before.has(id)));
+    const notEligible = dropped.filter((id) => !staying.has(id));
     if (notEligible.length > 0) {
+        await refuseForSeat(db, ctx, notEligible, { reason: 'REVIEWER_NOT_ELIGIBLE', userIds: notEligible });
         throw badRequest('A reviewer must be an active member who can see this project.', { reason: 'REVIEWER_NOT_ELIGIBLE', userIds: notEligible });
     }
     input.forEach((s, i) => {
@@ -247,7 +257,8 @@ export async function setWorkItemReviewSteps(ctx: RequestContext, workItemId: st
         if (kept.length + input.steps.length > REVIEW_LIMITS.maxSteps) {
             throw badRequest(`A round has at most ${REVIEW_LIMITS.maxSteps} steps.`, { reason: 'TOO_MANY_STEPS' });
         }
-        const steps = await cleanSteps(db, ctx, item, input.steps, lastKept + 1);
+        const named = (round?.steps ?? []).filter((s) => s.status === 'PENDING').flatMap((s) => s.reviewers.filter((r) => r.withdrawnAt === null).map((r) => r.userId));
+        const steps = await cleanSteps(db, ctx, item, input.steps, lastKept + 1, new Set(named));
         let target = round;
         if (!target) {
             if (steps.length === 0) return;
@@ -280,6 +291,54 @@ export async function setWorkItemReviewSteps(ctx: RequestContext, workItemId: st
         });
     });
     return getWorkItemReview(ctx, workItemId);
+}
+
+/** Whether a rule has added its step to a round, and the record that it has, both in the step's transaction (Islestone's decision 627). */
+export interface AppendStepOnce {
+    alreadyAdded(db: PrismaTx, roundId: string): Promise<boolean>;
+    record(db: PrismaTx, roundId: string): Promise<void>;
+}
+
+/**
+ * Add one step after every step of the item's live round, or as the first of a
+ * new planned round when it has none (A36b, an automation rule's "Add review
+ * step"). It replaces no step and opens none: on an open round it waits for the
+ * steps before it. Refused on a closed item (`ITEM_CLOSED`) and past the round's
+ * most (`TOO_MANY_STEPS`), and checked as the editor's steps are. The caller acts
+ * on the round as the lock finds it, so it names no version. Audited as a change
+ * of the steps, with `appended`.
+ */
+export async function appendWorkItemReviewStep(
+    ctx: RequestContext,
+    workItemId: string,
+    input: WorkItemReviewStepInput,
+    once: AppendStepOnce,
+): Promise<{ added: boolean; roundId: string; position: number | null }> {
+    await assertCanEditWorkItems(ctx, workItemId);
+    return runInPmContext(ctx, async (db) => {
+        const { item, round } = await lockForReview(db, ctx, workItemId);
+        if (isClosedCategory(item.stateCategory)) throw new ConflictError('A closed work item gets no review step.', { reason: 'ITEM_CLOSED' });
+        if (round && (await once.alreadyAdded(db, round.id))) return { added: false, roundId: round.id, position: null };
+        const existing = round?.steps ?? [];
+        if (existing.length + 1 > REVIEW_LIMITS.maxSteps) throw badRequest(`A round has at most ${REVIEW_LIMITS.maxSteps} steps.`, { reason: 'TOO_MANY_STEPS' });
+        const position = existing.reduce((m, s) => Math.max(m, s.position), 0) + 1;
+        const steps = await cleanSteps(db, ctx, item, [input], position);
+        if (!round) await ReviewRepository.createRound(db, ctx, workItemId, (await ReviewRepository.lastRoundNumber(db, ctx, workItemId)) + 1);
+        const target = round ?? (await ReviewRepository.liveRound(db, ctx, workItemId))!;
+        await ReviewRepository.createSteps(db, ctx, { id: target.id, workItemId }, steps);
+        if (round && (await ReviewRepository.updateRound(db, ctx, round.id, round.version, {})) === 0) throw roundChanged(round);
+        await once.record(db, target.id);
+        const { memberIds, recipientListIds } = steps[0]!;
+        await logEvent(db, ctx, {
+            action: 'WORK_ITEM_REVIEW_STEPS_CHANGED',
+            entityType: 'WorkItem',
+            entityId: workItemId,
+            details: `Added a review step to ${keyOf(item)}`,
+            detailsJson: { category: 'custom', event: 'review_steps_changed', roundId: target.id, removedStepIds: [], appended: true, stepCount: 1, memberIds, recipientListIds },
+            metadata: { roundId: target.id, stepCount: 1, appended: true },
+        });
+        return { added: true, roundId: target.id, position };
+    });
 }
 
 // ─── Send for review ────────────────────────────────────────────────────────
@@ -323,6 +382,7 @@ export async function sendWorkItemReview(ctx: RequestContext, workItemId: string
             detailsJson: { category: 'custom', event: 'review_round_started', roundId: round.id, roundNumber: round.number, stepCount: round.steps.length },
             metadata: { roundId: round.id },
         });
+        recordAutomationEvent(db, ctx, { event: 'REVIEW_ROUND_SENT', entityId: round.id, stableKey: `${round.id}:SENT`, data: { projectId: item.projectId, workItemId, roundNumber: round.number } });
     });
     return getWorkItemReview(ctx, workItemId);
 }
@@ -471,6 +531,7 @@ export async function addReviewStepReviewer(ctx: RequestContext, workItemId: str
         if (existing) throw new ConflictError('This person is already a reviewer of this step.', { reason: 'ALREADY_REVIEWER' });
         const eligible = await eligibleReviewers(db, ctx, item, { memberIds: [input.userId], listIds: [] });
         if (eligible.userIds.length === 0) {
+            await refuseForSeat(db, ctx, [input.userId], { reason: 'REVIEWER_NOT_ELIGIBLE', userIds: [input.userId] });
             throw badRequest('A reviewer must be an active member who can see this project.', { reason: 'REVIEWER_NOT_ELIGIBLE', userIds: [input.userId] });
         }
         await ReviewRepository.addReviewers(db, ctx, step, [{ userId: input.userId, viaRecipientListId: null }]);

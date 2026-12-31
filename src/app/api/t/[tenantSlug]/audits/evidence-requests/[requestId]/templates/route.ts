@@ -12,6 +12,7 @@ import { withApiErrorHandling } from '@/lib/errors/api';
 import { requirePermission } from '@/lib/security/permission-middleware';
 import { jsonResponse } from '@/lib/api-response';
 import { badRequest } from '@/lib/errors/types';
+import { readUploadForm } from '@/lib/http/read-upload-form';
 
 type Params = { tenantSlug: string; requestId: string };
 
@@ -25,7 +26,7 @@ export const GET = withApiErrorHandling(
 export const POST = withApiErrorHandling(
     requirePermission<Params>('audits.fieldwork', async (req: NextRequest, { params }, ctx) => {
         const { requestId } = await params;
-        const form = await req.formData();
+        const form = await readUploadForm(req);
         const file = form.get('file');
         if (!file || !(file instanceof File)) throw badRequest('Choose a file to attach.', { reason: 'FILE_REQUIRED' });
         return jsonResponse(await addRequestTemplate(ctx, requestId, file), { status: 201 });

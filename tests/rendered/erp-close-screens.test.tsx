@@ -517,6 +517,22 @@ describe('one close', () => {
         expect(values()).toEqual([expect.stringMatching(/2,400\.00/), expect.stringMatching(/0\.00/), expect.stringMatching(/2,400\.00/)]);
     });
 
+    it('says only whether withheld payroll matches, and names the pay run to post with a way to it', () => {
+        const held = (liability: string, matches: boolean) => ({
+            figure: `PAYROLL_${liability}`, accountCode: '421', currency: 'EUR', ledgerMinor: null, sourceMinor: null, differenceMinor: null, withheld: 'TOO_FEW_PEOPLE', matches,
+        });
+        renderRun({
+            items: [item('PAYROLL', {}, [], [held('NET_PAY', true), held('INCOME_TAX', false)]), item('UNPOSTED', {}, [{ code: 'PAY_RUN_NOT_POSTED', ref: '2026-02/1', count: 1 }])],
+        });
+        const figures = screen.getByTestId('erp-close-figures-PAYROLL');
+        expect(Array.from(figures.querySelectorAll('li')).map((li) => li.textContent)).toEqual([expect.stringMatching(/^Income tax.*Differs/), expect.stringMatching(/^Net pay.*Matches/)]);
+        expect(figures.textContent).not.toMatch(/0[.,]00|EUR|€/);
+        expect(figures.parentElement?.textContent).toMatch(/amounts are hidden because so few people/);
+        const blocker = screen.getByTestId('erp-close-blocker-PAY_RUN_NOT_POSTED');
+        expect(blocker.textContent).toMatch(/2026-02\/1/);
+        expect(blocker.closest('li')?.querySelector('a')?.getAttribute('href')).toBe('/t/acme/erp/hr/payroll?book=b1&period=2026-02');
+    });
+
     it('offers a reopening only while nobody has asked for one', () => {
         const LOCKED = { closeStatus: 'LOCKED', lockedByUserId: 'u-me', lockedAt: '2026-03-03T08:00:00.000Z' } as Partial<CloseRunWire>;
         const free = renderRun(LOCKED, PREPARER, { latestClosed: true });
@@ -562,6 +578,21 @@ describe('outside balances', () => {
         });
     });
 
+    it('are not asked for payroll that ERP runs, and one entered before can only be sent back', async () => {
+        const payroll = item('PAYROLL');
+        const fromRuns = { ...payroll, reading: { ...payroll.reading, readFrom: 'PAY_RUNS' } } as unknown as CloseItemWire;
+        const rows = { imports: [balances({ sourceCode: 'PAYROLL' } as Partial<CloseImportRow>)] };
+        const elsewhere = renderRun({ items: [payroll] }, APPROVER, rows);
+        await tab(/Outside balances/);
+        for (const id of ['new', 'approve', 'reject']) expect(byId(`erp-close-import-${id}-PAYROLL`)).not.toBeNull();
+        elsewhere.unmount();
+        renderRun({ items: [fromRuns] }, APPROVER, rows);
+        await tab(/Outside balances/);
+        expect(screen.getByTestId('erp-close-balances-PAYROLL').textContent).toMatch(/pay runs/);
+        for (const id of ['new', 'approve']) expect(byId(`erp-close-import-${id}-PAYROLL`)).toBeNull();
+        expect(byId('erp-close-import-reject-PAYROLL')).not.toBeNull();
+    });
+
     it('are approved by somebody else than the person who entered them', async () => {
         fetchMock.mockReturnValue(respond(200, {}));
         const items = [item('BANK', {}, [{ code: 'IMPORT_NOT_REVIEWED' }])];
@@ -588,6 +619,52 @@ describe('outside balances', () => {
         });
         await tab(/Outside balances/);
         expect(document.body.textContent).toMatch(/Approved by one person/);
+    });
+});
+
+describe('accounts the close reads from the bank', () => {
+    const read = (accountCode: string) => ({ figure: 'BANK_STATEMENT_BALANCE', accountCode, currency: 'EUR', ledgerMinor: '100', sourceMinor: '100', differenceMinor: '0' });
+    const accounts = ['503', '504'].map((code) => ({ code, label: `Bank ${code}`, statementLine: 'BS.A', requiredDimensions: [] }));
+
+    it('are named with the way to the bank, and nobody is asked for their balance', async () => {
+        renderRun({ items: [item('BANK', {}, [], [read('503')])] });
+        await tab(/Outside balances/);
+        const said = screen.getByTestId('erp-close-balances-from-bank');
+        expect(said.textContent).toMatch(/503.*read from their bank statements/);
+        expect(said.querySelector('a')?.getAttribute('href')).toBe('/t/acme/erp/bank?book=b1');
+        expect(byId('erp-close-import-new-BANK')).toBeNull();
+        expect(byId('erp-close-import-new-PAYROLL')).not.toBeNull();
+    });
+
+    it('show the bank\u2019s figure, and a dash for the account beside them nobody has stated', () => {
+        const other = { ...read('504'), figure: 'ACCOUNT_BALANCE', sourceMinor: '0', differenceMinor: '100' };
+        renderRun({ items: [item('BANK', {}, [{ code: 'IMPORT_MISSING' }], [read('503'), other])] });
+        const values = Array.from(screen.getByTestId('erp-close-figures-BANK').querySelectorAll('dd')).map((dd) => dd.textContent);
+        expect(values).toEqual([expect.stringMatching(/1\.00/), '\u2014', '\u2014', expect.stringMatching(/1\.00/), expect.stringMatching(/1\.00/), expect.stringMatching(/0\.00/)]);
+    });
+
+    it('are left out where another account still needs a stated balance', async () => {
+        mockSwrStore.set('/erp/books/b1/accounts?kind=POSTING&controlKind=BANK', { items: accounts });
+        renderRun({ items: [item('BANK', {}, [{ code: 'IMPORT_MISSING' }], [read('503')])] });
+        await tab(/Outside balances/);
+        await press('erp-close-import-new-BANK');
+        expect(byId('erp-close-import-balance-503')).toBeNull();
+        expect(byId('erp-close-import-balance-504')).not.toBeNull();
+    });
+
+    it('keep the balance stated for another account, and let it be stated again', async () => {
+        renderRun({ items: [item('BANK', {}, [], [read('503')])] }, PREPARER, { imports: [balances({ balances: [{ accountCode: '504', balanceMinor: '2000' }] } as Partial<CloseImportRow>)] });
+        await tab(/Outside balances/);
+        expect(byId('erp-close-import-new-BANK')).not.toBeNull();
+    });
+
+    it('send a person to the bank, or to the matches that wait for approval', () => {
+        renderRun({ items: [item('BANK', {}, [{ code: 'BANK_STATEMENT_GAP', ref: '503' }]), item('UNPOSTED', {}, [{ code: 'BANK_MATCH_NOT_APPROVED', ref: '2026-02-20' }])] });
+        const place = (code: string) => screen.getByTestId(`erp-close-blocker-${code}`).querySelector('a')?.getAttribute('href');
+        expect(place('BANK_STATEMENT_GAP')).toBe('/t/acme/erp/bank?book=b1');
+        expect(place('BANK_MATCH_NOT_APPROVED')).toBe('/t/acme/erp/bank/matches?book=b1');
+        expect(screen.getByTestId('erp-close-blocker-BANK_MATCH_NOT_APPROVED').textContent).toMatch(/2026|Feb/);
+        expect(document.body.textContent).not.toMatch(/2026-02-20/);
     });
 });
 
@@ -758,7 +835,7 @@ describe('the words', () => {
         const inside = ['ERP_CLOSE_REVERSED_BY_HAND'];
         expect(reasons.filter((r) => !inside.includes(r) && !(CLOSE_REFUSALS as readonly string[]).includes(r))).toEqual([]);
         const read = serverText(new RegExp(`^${USECASES}/(sources/|steps)|^src/app-layer/usecases/erp/assets/close-source`));
-        const blockers = codes(read, /(?:\{ code: |blockersOf\()'([A-Z]+_[A-Z_]+)'/g);
+        const blockers = codes(read, /(?:\{ code: |blockersOf\(|named\()'([A-Z]+_[A-Z_]+)'/g);
         expect(blockers.sort()).toEqual([...CLOSE_BLOCKERS].sort());
     });
 

@@ -29,6 +29,7 @@ import { resolveEmbeddingRoute } from '@/lib/ai/embeddings';
 import { logger } from '@/lib/observability/logger';
 import type { KnowledgeSourceModel } from '../services/knowledge-sources';
 import { enqueue } from './queue';
+import type { NotesIndexPayload } from './types';
 
 export type KnowledgeIndexEnqueueResult =
     | { readonly enqueued: true }
@@ -183,6 +184,36 @@ export function enqueueKnowledgeIndexForLibraryAnswers(
     answerIds: ReadonlyArray<string | null | undefined>,
 ): Promise<{ enqueued: number; skipped?: KnowledgeIndexEnqueueResult }> {
     return enqueueRows(ctx, 'QuestionnaireAnswerLibrary', answerIds);
+}
+
+/**
+ * Index the workspace's changed notes, and clear the chunks of removed ones,
+ * after an import finishes or the vault is deleted. One job per workspace: a
+ * request while one waits joins it, and a request while one runs is kept and
+ * runs after it, which is also how the job continues its own walk.
+ */
+export async function enqueueNotesIndex(
+    ctx: { readonly tenantId: string; readonly requestId?: string },
+    walk?: NotesIndexPayload['walk'],
+): Promise<KnowledgeIndexEnqueueResult> {
+    const off = indexIsOn();
+    if (off) return off;
+    try {
+        await enqueue(
+            'notes-index',
+            { tenantId: ctx.tenantId, requestId: ctx.requestId, ...(walk ? { walk } : {}) },
+            { deduplication: { id: `notes-index-${ctx.tenantId}`, keepLastIfActive: true } },
+        );
+        return { enqueued: true };
+    } catch (err) {
+        logger.warn('knowledge_index.enqueue_failed', {
+            component: 'knowledge-index',
+            tenantId: ctx.tenantId,
+            sourceModel: 'KnowledgeNote',
+            error: err instanceof Error ? err.message : String(err),
+        });
+        return { enqueued: false, reason: 'QUEUE_ERROR' };
+    }
 }
 
 /** When a file's index run should run: now, or inside the nightly parser window. */

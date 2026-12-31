@@ -11,7 +11,7 @@ import { readRunDeferralView } from '@/app-layer/usecases/workflow-run-deferral-
 import { getWorkflowDefinition } from '@/lib/agentic/workflow-registry';
 import { profileRunLabel } from '@/lib/agentic/agent-profile';
 import { projectRunSteps } from '@/lib/agentic/run-step-projection';
-import { parseMountedSkillPins } from '@/lib/agentic/flue/skills/mount-gate';
+import { parseMountedSkillPins } from '@/lib/agentic/flue/skills/skill-pins';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { mayReadAgentActivity } from '@/lib/permissions';
 import { listRunCodeFiles } from '@/app-layer/usecases/agent-run-code';

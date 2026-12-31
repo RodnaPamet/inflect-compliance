@@ -22,7 +22,13 @@ export interface FilingTransport<S extends ErpPacketService = ErpPacketService> 
     send(filing: TransportFiling<S>): Promise<{ readonly sent: false } | { readonly sent: true; readonly incomingNumber: string }>;
 }
 
-/** The direct channel approved for a service, or null. Null for every service while U17 is open. */
-export function approvedTransportFor<S extends ErpPacketService>(_service: S): FilingTransport<S> | null {
-    return null;
+/** The approved channel of every service, each decided by name. Null for all of them while U17 is open. */
+const APPROVED_TRANSPORTS: { readonly [S in ErpPacketService]: FilingTransport<S> | null } = {
+    CIT_ANNUAL_RETURN: null,
+    SAF_T: null,
+};
+
+/** The direct channel approved for a service, or null. */
+export function approvedTransportFor<S extends ErpPacketService>(service: S): FilingTransport<S> | null {
+    return APPROVED_TRANSPORTS[service];
 }

@@ -30,14 +30,46 @@ export interface ModuleProposalActionEntry {
     readonly toolName: string;
     /** The key the module's usecase asks: of the proposer's principal and of the approver. */
     readonly permissionKey: PermissionKey;
+    /** Further keys the usecase asks beside it, of both. */
+    readonly alsoRequires?: readonly PermissionKey[];
+    /** `false`: this release reads and decides such proposals and offers nobody the tool (`ModuleProposalAction.offered`). */
+    readonly offered?: false;
+    /** The module's skill whose evaluation record opens the tool (`ModuleProposalAction.behindSkill`). */
+    readonly behindSkill?: string;
 }
 
 export const MODULE_PROPOSAL_ACTION_ENTRIES = [
     { module: 'CRM', action: 'task', toolName: 'crm_propose_task', permissionKey: 'crm.accounts_manage' },
+    {
+        module: 'ERP',
+        action: 'bank_match',
+        toolName: 'erp_propose_bank_match',
+        permissionKey: 'erp_accounting.accounting_manage',
+        alsoRequires: ['erp.bank_view'],
+    },
+    { module: 'PM', action: 'work_item', toolName: 'pm_propose_work_item', permissionKey: 'pm_work_items.create' },
+    { module: 'PM', action: 'work_item_change', toolName: 'pm_propose_work_item_change', permissionKey: 'pm_work_items.edit' },
+    { module: 'PM', action: 'assignment', toolName: 'pm_propose_assignment', permissionKey: 'pm_work_items.assign' },
+    { module: 'PM', action: 'comment', toolName: 'pm_propose_comment', permissionKey: 'pm_work_items.comment' },
+    {
+        module: 'PM',
+        action: 'plan',
+        toolName: 'pm_propose_plan',
+        permissionKey: 'pm_work_items.create',
+        alsoRequires: ['pm_work_items.edit', 'pm_projects.edit'],
+        behindSkill: 'pm-project-planning',
+    },
+    { module: 'PM', action: 'answer', toolName: 'pm_propose_answer', permissionKey: 'pm_work_items.comment', behindSkill: 'pm-question-answering' },
+    { module: 'PM', action: 'schedule_change', toolName: 'pm_propose_schedule_change', permissionKey: 'pm_work_items.edit', behindSkill: 'pm-schedule-change' },
 ] as const satisfies readonly ModuleProposalActionEntry[];
 
 /** `CRM_task`: the action's label and refusal key suffix. */
 export type ModuleProposalActionId = `${(typeof MODULE_PROPOSAL_ACTION_ENTRIES)[number]['module']}_${(typeof MODULE_PROPOSAL_ACTION_ENTRIES)[number]['action']}`;
+
+/** Every key a module proposal asks of its proposer and its approver. */
+export function moduleProposalKeys(entry: Pick<ModuleProposalActionEntry, 'permissionKey' | 'alsoRequires'>): PermissionKey[] {
+    return [entry.permissionKey, ...(entry.alsoRequires ?? [])];
+}
 
 /** The entry a stored row names, or `null` for a row this build does not know. */
 export function moduleProposalEntry(

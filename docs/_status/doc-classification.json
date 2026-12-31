@@ -341,6 +341,9 @@
         "docs/inflect-business/audit-evidence-format.md": {
             "class": "authoritative"
         },
+        "docs/inflect-business/bulgaria-roadmap.md": {
+            "class": "historical"
+        },
         "docs/inflect-business/islestone-module.md": {
             "class": "living"
         },
@@ -437,6 +440,9 @@
         "docs/modal-sheet-strategy.md": {
             "class": "authoritative"
         },
+        "docs/module-questions.md": {
+            "class": "authoritative"
+        },
         "docs/multi-region.md": {
             "class": "living"
         },
@@ -485,6 +491,153 @@
         "docs/plan-prisma-7-migration.md": {
             "class": "historical"
         },
+        "docs/pm-external-agents.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/README.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/adr/0001-code-provenance-and-licences.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0002-work-item-model.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0003-assignee-and-delegate.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0004-authentication-path.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0005-data-sync-strategy.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0006-vocabulary.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0007-third-party-licence-exceptions.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0008-search-over-encrypted-fields.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0009-review-steps.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0010-scheduling-and-working-calendars.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0011-external-calendar-sync.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0012-time-tracking.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0013-workload-and-capacity.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0014-analytics-and-forecasting.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0015-documents-and-collaboration.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0016-canvas.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0017-files-and-attachments.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0018-checklists.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0019-automation-rules.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0020-public-api-and-keys.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0021-importers.md": {
+            "class": "historical"
+        },
+        "docs/pm/adr/0022-chat-and-email.md": {
+            "class": "historical"
+        },
+        "docs/pm/analytics.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/api.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/automation-events.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/calendar-sync.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/canvas.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/chat.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/checklists.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/collaboration.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/electrical.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/files.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/goals.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/guests.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/imports.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/intake.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/launch-checklist.md": {
+            "class": "living"
+        },
+        "docs/pm/live-updates.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/notifications.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/pages.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/public-links.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/scheduling.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/search.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/time-tracking.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/webhooks.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/work-items.md": {
+            "class": "authoritative"
+        },
+        "docs/pm/workload.md": {
+            "class": "authoritative"
+        },
         "docs/post-quantum-cryptography-design.md": {
             "class": "living"
         },
@@ -518,6 +671,18 @@
         "docs/reasoning/ROADMAP.md": {
             "class": "living"
         },
+        "docs/reasoning/f2-study/README.md": {
+            "class": "authoritative"
+        },
+        "docs/reasoning/f2-study/cases.md": {
+            "class": "authoritative"
+        },
+        "docs/reasoning/f2-study/expected-answers.md": {
+            "class": "authoritative"
+        },
+        "docs/reasoning/f2-study/moderator-script.md": {
+            "class": "authoritative"
+        },
         "docs/requirement-mapping-sets.md": {
             "class": "authoritative"
         },
@@ -548,7 +713,13 @@
         "docs/rsc-guidelines.md": {
             "class": "authoritative"
         },
+        "docs/runbooks/app-domain-move.md": {
+            "class": "authoritative"
+        },
         "docs/runbooks/calendar-vendor-verification.md": {
+            "class": "authoritative"
+        },
+        "docs/runbooks/client-data-imports.md": {
             "class": "authoritative"
         },
         "docs/runbooks/crm-pilot.md": {
@@ -563,7 +734,13 @@
         "docs/runbooks/failed-migration-recovery.md": {
             "class": "authoritative"
         },
+        "docs/runbooks/files-bucket.md": {
+            "class": "authoritative"
+        },
         "docs/runbooks/google-calendar-oauth-verification.md": {
+            "class": "authoritative"
+        },
+        "docs/runbooks/infleqt-audit-first-firm.md": {
             "class": "authoritative"
         },
         "docs/runbooks/joule-byoa.md": {
@@ -586,6 +763,9 @@
         },
         "docs/security/aisvs-self-assessment.md": {
             "class": "authoritative"
+        },
+        "docs/security/infleqt-audit-security-review.md": {
+            "class": "historical"
         },
         "docs/shared-ui-package-design.md": {
             "class": "living"

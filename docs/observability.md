@@ -158,6 +158,65 @@ one: an email at least has a named recipient and a retention story.
 3. `withApiErrorHandling` creates a root span for every API request
 4. `traceUsecase(name, ctx, fn)` creates child spans for business operations
 5. `traceOperation(name, attrs, fn)` creates spans for generic operations
+6. `src/lib/agentic/gen-ai-spans.ts` creates the spans of an agent's work (next section)
+
+### The spans of an agent's work
+
+Every engine that runs an agent (Tool Runner, Managed Agents, Flue) and the
+in-app assistant opens the same three spans, under the names of OpenTelemetry's
+conventions for generative AI:
+
+| Span | One for each | Attributes beside `gen_ai.operation.name` |
+|---|---|---|
+| `invoke_agent` | segment of a run, sub-agent, or turn of the assistant | `gen_ai.provider.name`, `gen_ai.agent.id`, `gen_ai.conversation.id` |
+| `chat <model>` | call to a model | `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.conversation.id` |
+| `execute_tool <tool>` | call of a tool | `gen_ai.tool.name`, `gen_ai.conversation.id` |
+
+- **That is the whole list, and none of it is text.** `gen_ai.conversation.id` is
+  the run's id, which `WorkflowRun` has, so what was said is looked up there, by
+  somebody who may read it. No prompt, answer, argument, result, error message,
+  name of a workspace, a person or an agent is on these spans.
+  `tests/guards/flue-telemetry-carries-no-content.test.ts` pins the list, and
+  that no other agent code opens a span. Do not use `traceOperation` for such
+  work: it records an event with the frames of the error's stack, and takes any
+  attribute it is given.
+- **How it ended** is the span's status: OK; ERROR, with the error's class in
+  `error.type` (`_OTHER` where there is no class); or no status, where the run
+  was stopped, aborted or ran into a limit while the span was open.
+- **Input tokens** count what was read from and written to a cache too, as the
+  convention asks. What a run costs is in the decision log, not here.
+- **No agent id** on a sub-agent's span and on the assistant's: neither is a
+  registered agent. The assistant has no run either.
+- **A module's question to a model** ([module-questions.md](module-questions.md)) is one
+  `chat` span alone, with no run and no agent.
+- **Managed Agents** runs the model at Anthropic, so its `chat` spans are drawn
+  from the session's events. A call read back after a reconnect has its tokens
+  and no duration. The SDK's own spans of the session's HTTP calls
+  (`anthropic.*`, no content) stand beside them; for every other client they are
+  off, because they would count each call twice.
+- **Flue** keeps its `flue.*` attributes on the same spans, and has three spans
+  of its own around them (`flue.submission`, `flue.task`, `flue.coordinator`).
+
+A span AROUND the work, such as the worker's `execute <job>` (`job-trace.ts`), is
+like every other span: an error that escapes an engine leaves its class, its code
+and its frames there (next section).
+
+### What a span says of an error
+
+The error's class, its code and the frames of its stack, and never its message,
+which can hold what a person or a record said (`src/lib/observability/span-error.ts`):
+
+- `recordSpanError` is how our own code marks a span as failed. The status says the
+  code, or the class where there is no code, and the event holds the class and the
+  frames. A guard (`tests/unit/observability-guards.test.ts`) keeps every other call of
+  `recordException` out of `src/`.
+- `withoutErrorMessages` stands round the exporter for the spans of others. Next.js
+  opens spans of its own and writes the message and the whole stack of an error on
+  them; both are taken out before anything leaves the process, and a status that is
+  not a code or a class becomes the class or is left out.
+
+The message is in the log line of the same failure, where the redaction above
+applies. The request's or the job's id leads from the trace to it.
 
 ### Backend Compatibility
 

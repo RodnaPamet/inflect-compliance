@@ -8,6 +8,7 @@
  */
 import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { businessSlugOf } from './business';
 
 export type RouteAudience =
     /** `/t/[tenantSlug]/…` — signed in as the seeded tenant OWNER. */
@@ -29,6 +30,20 @@ export type RouteAudience =
      * `acme-client`, not in the audit's tenant.
      */
     | 'client'
+    /**
+     * The PM module's pages (`/t/[tenantSlug]/pm/…`, `/t/[tenantSlug]/admin/pm/…`
+     * and `/org/[orgSlug]/pm`), which open only where the module is held:
+     * signed in as the owner (`PM_OWNER_USER`) of the seed's PM workspace, in
+     * `acme-projects` and its organization, not in the audit's tenant.
+     */
+    | 'pm'
+    /**
+     * CRM's and ERP's pages, and the pages over a client's imported data: none
+     * opens in the audit's tenant. Signed in as the owner (`BUSINESS_OWNER_USER`)
+     * of the workspaces `business-seed.ts` makes; `business.ts` says which page
+     * is measured in which.
+     */
+    | 'business'
     /** Sign-in, invitations and the public pages: no session. */
     | 'anonymous';
 
@@ -48,13 +63,25 @@ const EXTERNAL_AUDIT_ROOT = '/t/[tenantSlug]/external-audit';
 const CLIENT_ROOT = '/t/[tenantSlug]/client';
 /** The seed's audit-firm client workspace, where the `client` audience's pages are measured. */
 export const CLIENT_TENANT_SLUG = 'acme-client';
+/** Where the PM module's pages are measured. */
+const PM_ROOTS = ['/t/[tenantSlug]/pm', '/t/[tenantSlug]/admin/pm', '/org/[orgSlug]/pm'];
+/**
+ * The seed's workspace that holds PM, and its organization
+ * (`PM_SEED_WORKSPACE_SLUG` and `PM_SEED_ORG_SLUG` of `prisma/pm-workspace-seed.ts`,
+ * written again here because that file loads the product's usecases; a unit
+ * test compares the two).
+ */
+export const PM_TENANT_SLUG = 'acme-projects';
+export const PM_ORG_SLUG = 'acme-pm';
 
 /** Pages outside a tenant or org that are reached with a session. */
-const SESSION_ROUTES = new Set(['/account/profile', '/account/security', '/dashboard', '/tenants', '/no-tenant']);
+const SESSION_ROUTES = new Set(['/account/profile', '/account/security', '/dashboard', '/tenants', '/tenants/new-work-item', '/no-tenant']);
 
 export function audienceOf(pattern: string): RouteAudience {
     if (pattern === EXTERNAL_AUDIT_ROOT || pattern.startsWith(`${EXTERNAL_AUDIT_ROOT}/`)) return 'external-auditor';
     if (pattern === CLIENT_ROOT || pattern.startsWith(`${CLIENT_ROOT}/`)) return 'client';
+    if (PM_ROOTS.some((root) => pattern === root || pattern.startsWith(`${root}/`))) return 'pm';
+    if (businessSlugOf(pattern)) return 'business';
     if (pattern === '/t/[tenantSlug]' || pattern.startsWith('/t/[tenantSlug]/')) return 'tenant';
     if (pattern === '/org/[orgSlug]' || pattern.startsWith('/org/[orgSlug]/')) return 'org';
     if (SESSION_ROUTES.has(pattern)) return 'session';

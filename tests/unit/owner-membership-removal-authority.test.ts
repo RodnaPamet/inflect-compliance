@@ -19,13 +19,14 @@
  */
 import { strictMock } from '../helpers/strict-mock';
 
+jest.mock('@/app-layer/usecases/leaver-access', () => jest.requireActual('../helpers/leaver-access-double').leavesNothing());
 jest.mock('@/lib/db-context', () => ({ runInTenantContext: jest.fn() }));
 // The PM module's member-removal hook (Islestone module A1) runs its own SQL
 // against the module's tables; it is proved against a real database in
 // tests/integration/pm-work-core.test.ts. Here it is a no-op, so this suite
 // reads only the membership rule it is about.
 jest.mock('@/lib/modules/pm/member-removal', () => ({
-    pmMemberRemovalHook: { beforeMembershipLock: jest.fn(), afterMembershipLock: jest.fn() },
+    pmMemberRemovalHook: { rowsNaming: jest.fn(async () => []), afterMembershipLock: jest.fn() },
 }));
 jest.mock('@/app-layer/events/audit', () => ({ logEvent: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('@/lib/audit', () =>
@@ -59,6 +60,8 @@ function membershipDb(membership: { role: string; status?: string }, owners = 2)
     };
     const db = {
         $executeRawUnsafe: jest.fn().mockResolvedValue(0),
+        // A removal ends the person's calendar connection. Nobody here has one.
+        userCalendarConnection: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
         tenantMembership: {
             findFirst: jest.fn().mockResolvedValue(row),
             // Nobody here was given restricted access, a line of defence or a module role.

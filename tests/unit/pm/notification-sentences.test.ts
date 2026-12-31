@@ -10,7 +10,7 @@ import path from 'node:path';
 import { bindDateLocale, dateFormattersFor, setDateLocaleRenderScope } from '@inflect/ui/lib/format-date';
 
 import { moduleInAppNotificationTypes, moduleNotificationTitleKey } from '@/lib/modules/notification-sentences';
-import { dateChangePhrase, estimatePhrase, PM_BELLS, SOMEBODY, WATCH_PHRASES, watchPhrase, type PmBellKind, type WatchPhrase } from '@/lib/modules/pm/notification-sentences';
+import { A_WORK_ITEM, dateChangePhrase, estimatePhrase, PM_BELLS, SOMEBODY, WATCH_PHRASES, watchPhrase, type PmBellKind, type WatchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { localizedStockNotification, recordLabel } from '@/lib/notifications/stock-notifications';
 import { fillSentence } from '@/lib/notifications/sentence-template';
 
@@ -111,6 +111,74 @@ describe('what the module stores reads back', () => {
         PM_FILE_QUARANTINED_OWNERS: { label: LABEL },
         PM_FILE_UNCHECKED: { label: LABEL },
         PM_FILE_UNCHECKED_OWNERS: { label: LABEL },
+        PM_CHECKLIST_SIGN_OFF_REQUESTED: { section: 'Doors "A"', record: '"Monday" (Opening, Депо "Изток")' },
+        PM_CHECKLIST_SIGN_OFF_NEEDS_SIGNER: { section: 'Doors', record: 'Opening (Depot)' },
+        PM_CHECKLIST_RECORD_COMPLETED: { record: '"Monday: 1 passed" (Opening, Депо "Изток")', passed: '12', failed: '1', notApplicable: '0', opened: '1' },
+        PM_AUTOMATION_NOTICE: { rule: 'Tell: "Legal"', words: `${LABEL}: ready, "at last"` },
+        PM_AUTOMATION_RULE_HELD_FAILURES: { rule: 'Tell: "Legal"' },
+        PM_AUTOMATION_RULE_HELD_PROJECT: { rule: 'Tell Legal' },
+        PM_AUTOMATION_RULE_HELD_SETTING: { rule: 'Tell Legal' },
+        PM_AUTOMATION_RULE_HELD_ASKER: { rule: 'Tell: "Legal"' },
+        PM_AUTOMATION_RULE_HELD_SEAT: { rule: 'Tell: "Legal"' },
+        PM_AUTOMATION_LIMIT_RULE: { rule: 'Tell Legal' },
+        PM_AUTOMATION_LIMIT_WORKSPACE: {},
+        PM_AUTOMATION_AGENT_LIMIT_RULE: { rule: 'Tell: "Legal"', limit: '20' },
+        PM_AUTOMATION_AGENT_LIMIT_WORKSPACE: { limit: '60' },
+        PM_AUTOMATION_AUTHOR_LEFT: { rules: '"Tell Legal", "Cut and paste"' },
+        PM_AUTOMATION_AUTHOR_LEFT_MORE: { rules: '"One", "Two", "Three"', count: '4' },
+        PM_WEBHOOK_HELD_FAILURES: { webhook: 'Billing (new): "main"', host: 'hooks.example.com' },
+        PM_WEBHOOK_HELD_PROJECT: { webhook: 'Billing', host: 'hooks.example.com:8443' },
+        PM_WEBHOOK_HELD_URL: { webhook: 'Billing', host: 'hooks.example.com' },
+        PM_CHAT_CONNECTION_STOPPED: { slack: 'Acme "Build" Ltd' },
+        PM_CHAT_CHANNEL_REMOVED: {},
+        PM_CHAT_CHANNEL_REMOVED_GONE: {},
+        PM_CHAT_CHANNEL_REMOVED_ARCHIVED: {},
+        PM_CHAT_CHANNEL_REMOVED_SHARED: {},
+        PM_FILE_QUARANTINED_PAGE: {},
+        PM_FILE_QUARANTINED_PAGE_OWNERS: {},
+        PM_FILE_UNCHECKED_PAGE: {},
+        PM_FILE_UNCHECKED_PAGE_OWNERS: {},
+        PM_FILE_QUARANTINED_RECORD: {},
+        PM_FILE_QUARANTINED_RECORD_OWNERS: {},
+        PM_FILE_UNCHECKED_RECORD: {},
+        PM_FILE_UNCHECKED_RECORD_OWNERS: {},
+        PM_IMPORT_COMPLETED: { created: '5', updated: '0', refused: '2' },
+        PM_IMPORT_FAILED: { code: 'IMPORTER_GONE' },
+        // A report's name that says "was filed" itself, and a project named like a period.
+        PM_STATUS_REPORT_DRAFTED: { report: 'Седмичен: "отчет"', project: 'Платформа (нова)', from: '2026-12-14', to: '2026-12-20' },
+        PM_STATUS_REPORT_FILED: { report: 'What was filed: "all"', project: 'Q4 for Sales', from: '2026-12-14', to: '2026-12-20' },
+        PM_STATUS_REPORT_CORRECTED: { report: 'Weekly', project: 'Platform', from: '2026-12-14', to: '2026-12-20', date: '2026-12-21' },
+        PM_WORK_ITEM_COMMENTED: { who: 'Ада Лъвлейс', label: LABEL },
+        PM_EMAIL_COMMENT_NOT_POSTED_UNVERIFIED: { label: LABEL },
+        PM_EMAIL_COMMENT_NOT_POSTED_NOT_ALLOWED: { label: LABEL },
+        PM_EMAIL_COMMENT_NOT_POSTED_ITEM_UNAVAILABLE: { label: LABEL },
+        PM_EMAIL_COMMENT_NOT_POSTED_NO_CONTENT: { label: LABEL },
+        // A rule's name that says "handed" itself.
+        PM_DELEGATE_STARTED_RULE: { rule: 'Handed: "north"', label: LABEL, agent: 'Helper: "north"' },
+        PM_DELEGATE_STARTED_RULE_UNNAMED: { rule: 'Късни елементи', label: LABEL },
+        PM_DELEGATE_STARTED: { who: 'Ада Лъвлейс', label: LABEL, agent: 'Helper: "north"' },
+        PM_DELEGATE_STARTED_UNNAMED: { who: 'Ada', label: LABEL },
+        PM_DELEGATE_QUESTION: { agent: 'Помощник 2.0', label: LABEL },
+        PM_DELEGATE_QUESTION_UNNAMED: { label: LABEL },
+        PM_DELEGATE_HELD: { agent: 'Helper on call', label: recordLabel('Turn the lights on', 'WEB-13') },
+        PM_DELEGATE_HELD_UNNAMED: { label: LABEL },
+        PM_DELEGATE_ENDED_FINISHED: { agent: 'Helper on call', label: LABEL },
+        PM_DELEGATE_ENDED_FINISHED_UNNAMED: { label: LABEL },
+        PM_DELEGATE_ENDED_FAILED: { agent: 'Helper', label: LABEL },
+        PM_DELEGATE_ENDED_FAILED_UNNAMED: { label: LABEL },
+        PM_DELEGATE_ENDED_SILENT: { agent: 'Helper', label: LABEL },
+        PM_DELEGATE_ENDED_SILENT_UNNAMED: { label: LABEL },
+        PM_DELEGATE_ENDED_STOPPED: { agent: 'Helper', label: LABEL },
+        PM_DELEGATE_ENDED_STOPPED_UNNAMED: { label: LABEL },
+        PM_DELEGATE_ENDED_STARTER: { agent: 'Helper', label: LABEL },
+        PM_DELEGATE_ENDED_STARTER_UNNAMED: { label: LABEL },
+        PM_DELEGATE_ENDED_ASKER: { agent: 'Helper', label: LABEL },
+        PM_DELEGATE_ENDED_ASKER_UNNAMED: { label: LABEL },
+        PM_DELEGATE_ENDED_PROPOSALS: { agent: 'Helper: "north"', label: LABEL, count: '12' },
+        PM_DELEGATE_ENDED_PROPOSALS_UNNAMED: { label: LABEL, count: '1' },
+        // A title that says "on" itself, and a name that does.
+        PM_DELEGATE_ENDED_PERSON: { who: 'Ада Лъвлейс', agent: 'Helper on call', label: recordLabel('Turn the lights on', 'WEB-13') },
+        PM_DELEGATE_ENDED_PERSON_UNNAMED: { who: 'Ada', label: recordLabel('Turn on the lights', 'WEB-13') },
     };
 
     it.each(Object.entries(PARAMS))('%s', (kind, params) => {
@@ -157,6 +225,14 @@ describe('what the module stores reads back', () => {
         expect(read(BG, watched(en))?.message).toBe(`${LABEL}: ${bg}`);
     });
 
+    it('an item a bell may no longer name is "a work item" in the reader’s language (A38a)', () => {
+        const s = PM_BELLS.PM_EMAIL_COMMENT_NOT_POSTED_ITEM_UNAVAILABLE;
+        const row = { type: s.type, title: s.title, message: fillSentence(s.body, { label: A_WORK_ITEM }) };
+        expect(EN.notificationBodies.stock.pmAWorkItem).toBe(A_WORK_ITEM);
+        expect(read(EN, row)?.message).toBe(row.message);
+        expect(read(BG, row)?.message).toBe('Отговорът ви по имейл за работен елемент не можа да бъде публикуван. Елементът е изтрит или проектът му е архивиран.');
+    });
+
     it('a mention by a person with no name says so in the reader’s language', () => {
         const s = PM_BELLS.PM_WORK_ITEM_MENTIONED_COMMENT;
         const row = { type: s.type, title: s.title, message: fillSentence(s.body, { who: SOMEBODY, label: LABEL }) };
@@ -182,7 +258,7 @@ describe('what the module stores reads back', () => {
 
 describe('what a workspace may switch off', () => {
     it('the held modules’ bells, each once, under a title it can word', () => {
-        const types = moduleInAppNotificationTypes(['PM']);
+        const types = moduleInAppNotificationTypes(['PM'], () => true);
         expect(types.map((t) => t.type)).toEqual([...new Set(KINDS.map((k) => PM_BELLS[k].type))]);
         // Six sentences share the due reminder's one switch, so it goes by its own name.
         expect(types.find((t) => t.type === 'PM_WORK_ITEM_DUE')?.title).toBe('Work item due');
@@ -190,9 +266,15 @@ describe('what a workspace may switch off', () => {
         for (const t of types) expect(BG.notificationTitles.stock[moduleNotificationTitleKey(t.type, t.title)!.replace('stock.', '')]).toMatch(CYRILLIC);
     });
 
+    it('no type whose writer the deployment keeps shut, so no mute list holds a value the release before cannot read (7.4c)', () => {
+        const all = moduleInAppNotificationTypes(['PM'], () => true).map((t) => t.type);
+        const closed = moduleInAppNotificationTypes(['PM'], (name) => name !== 'PM_STATUS_REPORT_SENDING').map((t) => t.type);
+        expect(all.filter((t) => !closed.includes(t))).toEqual(['PM_STATUS_REPORT_DRAFTED', 'PM_STATUS_REPORT_FILED']);
+    });
+
     it('nothing for a workspace that holds no module, and no key for a type that is no module’s', () => {
-        expect(moduleInAppNotificationTypes([])).toEqual([]);
-        expect(moduleInAppNotificationTypes(['CRM', 'ERP'])).toEqual([]);
+        expect(moduleInAppNotificationTypes([], () => true)).toEqual([]);
+        expect(moduleInAppNotificationTypes(['CRM', 'ERP'], () => true)).toEqual([]);
         expect(moduleNotificationTitleKey('TASK_ASSIGNED', 'You were assigned a task')).toBeNull();
     });
 });

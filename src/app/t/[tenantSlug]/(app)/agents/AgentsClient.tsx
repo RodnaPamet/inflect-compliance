@@ -55,14 +55,12 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { InfoTooltip } from '@/components/ui/tooltip';
 import { TruncationBanner } from '@/components/ui/TruncationBanner';
+import { MonthlyBudgetFields, useMonthlyBudgetDraft } from '@/components/agentic/MonthlyBudgetFields';
 import type { AgentKpiCounts } from '@/app-layer/repositories/RegisteredAgentRepository';
-import { BUDGET_RUN_TOKEN_CEILING, MAX_MONTHLY_TOKEN_BUDGET, monthlyBudgetSettingRefusal } from '@/lib/agentic/monthly-budget';
-import { isSettableConcurrencyCap, MAX_CONCURRENCY_CAP } from '@/lib/agentic/run-concurrency';
+import { isSettableConcurrencyCap, MAX_CONCURRENCY_CAP, type ConcurrencyStanding } from '@/lib/agentic/run-concurrency';
 import { apiRefusalMessage } from '@/lib/api-error';
 import { localizedCheckTitle } from '@/lib/agentic/agentic-check-titles';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
-import { NumberStepper } from '@/components/ui/number-stepper';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { AgentsViewsMenu } from './AgentsViewsMenu';
 import { buildAgentFilters, AGENT_FILTER_KEYS } from './filter-defs';
 import { NewAgentModal, type OwnerOption, type VendorOption } from './NewAgentModal';
@@ -571,8 +569,7 @@ function AgentsInner({
                             <AssurancePanel assurance={assurance} tenantSlug={tenantSlug} canSchedule={canScheduleChecks} />
                         )}
                         <ConcurrencyPanel
-                            cap={governance.concurrency.cap}
-                            inFlight={governance.concurrency.inFlight}
+                            {...governance.concurrency}
                             tenantSlug={tenantSlug}
                             canEdit={canSetCapacity}
                         />
@@ -972,16 +969,11 @@ export interface GovernanceBannerInput {
     /**
      * #3484 — the concurrent-run cap and how much of it is in use.
      *
-     * `cap: null` is NO CAP and `cap: 0` means no agentic run may start. Two
-     * different states, kept apart all the way to the input below, because
-     * collapsing them would turn "stop" into "unlimited" on a form.
-     *
-     * `inFlight` is only COUNTED when a cap is set — the read short-circuits
-     * otherwise, so an uncapped tenant does not pay a query for a figure it
-     * has no denominator for. The panel's uncapped sentence therefore does not
-     * quote it.
+     * `cap: null` means that nobody set one, and the deployment's `defaultCap`
+     * holds; `cap: 0` means no agentic run may start. Two different states, kept
+     * apart all the way to the input below.
      */
-    concurrency: { cap: number | null; inFlight: number };
+    concurrency: ConcurrencyStanding;
     /**
      * #3777 — the monthly token budget and this UTC month's spend, summed only
      * when a budget is set. OPTIONAL here so a caller that predates it reads
@@ -1006,12 +998,11 @@ export interface GovernanceBannerInput {
  */
 export function ConcurrencyPanel({
     cap,
+    defaultCap,
     inFlight,
     tenantSlug,
     canEdit = true,
-}: {
-    cap: number | null;
-    inFlight: number;
+}: ConcurrencyStanding & {
     tenantSlug: string;
     /**
      * Whether this reader may SET the cap (`admin.agent_registry`, the route's
@@ -1023,7 +1014,7 @@ export function ConcurrencyPanel({
 }) {
     const t = useTranslations('agents');
     const router = useRouter();
-    // `''` is the EMPTY input, which submits as "no cap". `'0'` is a cap of
+    // `''` is the EMPTY input, which submits as "none set". `'0'` is a cap of
     // zero. The two are different strings here for the same reason they are
     // different values in the column.
     const [draft, setDraft] = useState(cap === null ? '' : String(cap));
@@ -1083,11 +1074,9 @@ export function ConcurrencyPanel({
                     // This is a status sentence, not an empty state, so the KEY
                     // was wrong rather than the copy.
                     //
-                    // And it quotes NO COUNT. The server only counts when a cap
-                    // is set, so the figure here would be a false zero — the
-                    // same distinction `spentThisMonth` draws about its own
-                    // short circuit.
-                    ? t('register.concurrency.uncapped')
+                    // The two sentences count differently, and each says how
+                    // (`countedStatuses`).
+                    ? t('register.concurrency.uncapped', { cap: defaultCap, inFlight })
                     : t('register.concurrency.capped', { cap, inFlight })}
             </p>
             {canEdit && (
@@ -1121,7 +1110,7 @@ export function ConcurrencyPanel({
             {/* The hint tells an editor what to type, so it goes with the input. */}
             {canEdit && (
                 <p className="text-xs text-content-muted" data-testid="agents-concurrency-hint">
-                    {t('register.concurrency.hint', { max: MAX_CONCURRENCY_CAP })}
+                    {t('register.concurrency.hint', { max: MAX_CONCURRENCY_CAP, cap: defaultCap })}
                 </p>
             )}
             {error && (
@@ -1138,10 +1127,8 @@ export function ConcurrencyPanel({
  * capacity axes in one place, under one key, in one idiom.
  *
  * `budget: null` is NO BUDGET and `0` refuses every run, kept apart as the cap
- * keeps its two. A budget above 0 and below one run's ceiling would refuse
- * every run while reading as a budget; the server refuses it, and this panel
- * refuses it first with the same reason, so nobody saves a budget that can
- * never admit a run.
+ * keeps its two. The fields, and what they refuse before the server does, are
+ * `MonthlyBudgetFields`, which an agent's own budget and a project's share.
  */
 export function BudgetPanel({
     budget,
@@ -1157,16 +1144,9 @@ export function BudgetPanel({
 }) {
     const t = useTranslations('agents');
     const router = useRouter();
-    // A CHOICE BETWEEN TWO STATES, as on the security page's rotation card:
-    // "no budget" is a named choice, never an empty box, and the stepper
-    // starts at a value that admits runs.
-    const [mode, setMode] = useState<'none' | 'set'>(budget === null ? 'none' : 'set');
-    const [value, setValue] = useState<number>(budget ?? BUDGET_RUN_TOKEN_CEILING * 50);
+    const draft = useMonthlyBudgetDraft(budget);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
-
-    const next = mode === 'none' ? null : value;
-    const refusal = monthlyBudgetSettingRefusal(next);
 
     async function save() {
         setSaving(true);
@@ -1175,7 +1155,7 @@ export function BudgetPanel({
             const res = await fetch(`/api/t/${tenantSlug}/admin/agents/budget`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ budget: next }),
+                body: JSON.stringify({ budget: draft.next }),
             });
             if (!res.ok) {
                 const body: unknown = await res.json().catch(() => null);
@@ -1204,60 +1184,17 @@ export function BudgetPanel({
                     : t('register.budget.budgeted', { budget, spent: spentThisMonth })}
             </p>
             {canEdit && (
-                <div className="flex flex-wrap items-center gap-tight">
-                    <RadioGroup
-                        value={mode}
-                        onValueChange={(v) => setMode(v as 'none' | 'set')}
-                        aria-label={t('register.budget.modeAria')}
-                        className="flex flex-wrap items-center gap-compact"
-                    >
-                        {(['none', 'set'] as const).map((m) => (
-                            <label key={m} htmlFor={`agents-budget-mode-${m}`} className="flex items-center gap-tight cursor-pointer">
-                                <RadioGroupItem id={`agents-budget-mode-${m}`} value={m} size="sm" data-testid={`agents-budget-mode-${m}`} />
-                                {m === 'none' ? t('register.budget.useNone') : t('register.budget.useSet')}
-                            </label>
-                        ))}
-                    </RadioGroup>
-                    {mode === 'set' && (
-                        <NumberStepper
-                            id="agent-monthly-budget"
-                            value={value}
-                            onChange={setValue}
-                            min={0}
-                            max={MAX_MONTHLY_TOKEN_BUDGET}
-                            step={BUDGET_RUN_TOKEN_CEILING}
-                            ariaLabel={t('register.budget.inputLabel')}
-                            decrementAriaLabel={t('register.budget.decrease')}
-                            incrementAriaLabel={t('register.budget.increase')}
-                            className="max-w-xs"
-                            data-testid="agents-budget-input"
-                        />
-                    )}
-                    <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={save}
-                        disabled={saving || refusal !== null || next === budget}
-                        data-testid="agents-budget-save"
-                    >
+                <MonthlyBudgetFields
+                    draft={draft}
+                    idPrefix="agents-budget"
+                    modeLabel={t('register.budget.modeAria')}
+                    hint={t('register.budget.hint', { ceiling: draft.ceiling })}
+                    zero={t('register.budget.zero')}
+                >
+                    <Button size="sm" variant="secondary" onClick={save} disabled={saving || !draft.savable} data-testid="agents-budget-save">
                         {t('register.budget.save')}
                     </Button>
-                </div>
-            )}
-            {canEdit && (
-                <p className="text-xs text-content-muted">
-                    {t('register.budget.hint', { ceiling: BUDGET_RUN_TOKEN_CEILING })}
-                </p>
-            )}
-            {canEdit && refusal === 'BELOW_ONE_RUN' && (
-                <InlineNotice variant="warning" data-testid="agents-budget-below-one-run">
-                    {t('register.budget.belowOneRun', { ceiling: BUDGET_RUN_TOKEN_CEILING })}
-                </InlineNotice>
-            )}
-            {canEdit && mode === 'set' && value === 0 && (
-                <p className="text-xs text-content-muted" data-testid="agents-budget-zero">
-                    {t('register.budget.zero')}
-                </p>
+                </MonthlyBudgetFields>
             )}
             {error && (
                 <InlineNotice variant="warning" data-testid="agents-budget-error">

@@ -22,6 +22,7 @@ import * as path from 'path';
 
 import { DB_AVAILABLE } from './db-helper';
 import { prismaTestClient } from '../helpers/db';
+import { addCheckStatement, checkDefinition } from '../helpers/live-check';
 import { makeRequestContext } from '../helpers/make-context';
 import { getPermissionsForRole } from '@/lib/permissions';
 import type { PrismaClient } from '@prisma/client';
@@ -200,12 +201,13 @@ describeFn('a custom role is never built on OWNER or AI_ADMIN (real DB, two tena
             data: { email: `base-role-member-${stamp}@example.com`, name: 'member' },
             select: { id: true },
         });
+        const definition = await checkDefinition(prisma, 'TenantCustomRole', CHECK);
 
         try {
             // A legacy row under a NOT VALID CHECK — the state the WARNING branch leaves.
             await prisma.$executeRawUnsafe(`ALTER TABLE "TenantCustomRole" DROP CONSTRAINT "${CHECK}"`);
             await insertRole(prisma, legacy, a.tenantId, 'OWNER');
-            await prisma.$executeRawUnsafe(migrationStatements()[0]);
+            await prisma.$executeRawUnsafe(addCheckStatement('TenantCustomRole', CHECK, definition));
             expect(await checkState()).toEqual([{ contype: 'c', convalidated: false }]);
 
             const membership = await prisma.tenantMembership.create({
@@ -238,7 +240,7 @@ describeFn('a custom role is never built on OWNER or AI_ADMIN (real DB, two tena
                 }),
             ).toEqual({ baseRole: 'READER', isActive: true });
         } finally {
-            // Whatever happened above, leave the CHECK as the migration did:
+            // Whatever happened above, leave the CHECK as it was found (#6757):
             // present and VALIDATED, with no offending row left behind.
             await prisma.$executeRawUnsafe(
                 `UPDATE "TenantCustomRole" SET "baseRole" = 'READER' WHERE id = $1 AND "baseRole" = 'OWNER'`,
@@ -247,5 +249,6 @@ describeFn('a custom role is never built on OWNER or AI_ADMIN (real DB, two tena
             await prisma.$executeRawUnsafe(`ALTER TABLE "TenantCustomRole" VALIDATE CONSTRAINT "${CHECK}"`);
         }
         expect(await checkState()).toEqual([{ contype: 'c', convalidated: true }]);
+        expect(await checkDefinition(prisma, 'TenantCustomRole', CHECK)).toBe(definition);
     });
 });

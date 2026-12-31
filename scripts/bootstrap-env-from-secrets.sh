@@ -58,7 +58,6 @@ Required IAM (on the EC2 role / operator AWS_PROFILE):
     <env-prefix>-data-encryption-key
     <env-prefix>-auth-secret
     <env-prefix>-jwt-secret
-    <env-prefix>-av-webhook-secret
     <env-prefix>-google-client-secret
     <env-prefix>-microsoft-client-secret
     <rds-secret-name>            (RDS-managed master credentials)
@@ -150,9 +149,6 @@ AUTH_SECRET="$(fetch_secret "${ENV_PREFIX}-auth-secret")"
 echo "fetching: ${ENV_PREFIX}-jwt-secret" >&2
 JWT_SECRET="$(fetch_secret "${ENV_PREFIX}-jwt-secret")"
 
-echo "fetching: ${ENV_PREFIX}-av-webhook-secret" >&2
-AV_WEBHOOK_SECRET="$(fetch_secret "${ENV_PREFIX}-av-webhook-secret")"
-
 echo "fetching: ${ENV_PREFIX}-google-client-secret" >&2
 GOOGLE_CLIENT_SECRET="$(fetch_secret "${ENV_PREFIX}-google-client-secret")"
 
@@ -234,9 +230,6 @@ S3_REGION=${S3_REGION}
 # IAM-based auth — no S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY needed
 # when running on EC2/ECS with the runtime-secrets-read role attached
 # (or use the storage module's access_policy_arn directly).
-
-# ── Antivirus ──
-AV_WEBHOOK_SECRET=${AV_WEBHOOK_SECRET}
 
 # ── Data protection (master KEK) ──
 DATA_ENCRYPTION_KEY=${DATA_ENCRYPTION_KEY}

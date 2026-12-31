@@ -15,6 +15,8 @@
  * - "Where AI runs" sits behind `admin.manage`, the key of the
  *   security-settings endpoint it reads and writes. Somebody without it is
  *   told an administrator decides, not shown a section that would 403.
+ * - "Business data and external AI" sits with it, on the same key: its
+ *   endpoint accepts a consequence of where AI runs.
  * - "Managed Agents engine" (#5964) renders for every admin, above "Agent
  *   engines": its GET is `admin.view` and its PUT `admin.tenant_lifecycle`,
  *   so it shows an owner the toggle and anyone else the state.
@@ -47,10 +49,12 @@ import { AiResidencySection } from './AiResidencySection';
 import { AgentBuilderSection } from './AgentBuilderSection';
 import { AgentEnginesSection } from './AgentEnginesSection';
 import { AgentOversightSection } from './AgentOversightSection';
+import { AssistantSettingsSection } from './AssistantSettingsSection';
 import { Agent365TelemetrySection } from './Agent365TelemetrySection';
 import { HostedAgentsSection } from './HostedAgentsSection';
 import { ManagedAgentsSwitchSection } from './ManagedAgentsSwitchSection';
 import { CodeExecutionSwitchSection } from './CodeExecutionSwitchSection';
+import { ExternalAiDataSection } from './ExternalAiDataSection';
 import { ModuleAgentUsageSection } from './ModuleAgentUsageSection';
 
 export default function AiFeaturesPage() {
@@ -85,6 +89,12 @@ export default function AiFeaturesPage() {
                 <AiFeaturesClient />
             </RequirePermission>
 
+            {/* No second sentence for an administrator: the notice above already
+                says that these switches are an owner's. */}
+            <RequirePermission resource="admin" action="tenant_lifecycle">
+                <AssistantSettingsSection />
+            </RequirePermission>
+
             <RequirePermission
                 resource="admin"
                 action="manage"
@@ -94,7 +104,10 @@ export default function AiFeaturesPage() {
                     </InlineNotice>
                 }
             >
-                <AiResidencySection />
+                <div className="space-y-section">
+                    <AiResidencySection />
+                    <ExternalAiDataSection />
+                </div>
             </RequirePermission>
 
             <ManagedAgentsSwitchSection />

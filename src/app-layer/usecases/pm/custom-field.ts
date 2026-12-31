@@ -35,12 +35,14 @@ import { assertCanManageCustomFields, assertCanReadWorkConfig } from '@/app-laye
 import { assertCanEditWorkItems } from '@/app-layer/policies/pm/work-item';
 import { CustomFieldRepository, type CustomFieldRow, type CustomFieldValueData } from '@/app-layer/repositories/pm/CustomFieldRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
-import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { WorkItemRepository, type WorkItemGateRow } from '@/app-layer/repositories/pm/WorkItemRepository';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
-import { CUSTOM_FIELD_LIMITS, CUSTOM_FIELD_TYPE_SPECS } from '@/lib/pm/work-items/custom-fields';
+import { CUSTOM_FIELD_LIMITS, CUSTOM_FIELD_TYPE_SPECS, type CustomFieldValueData as HeldValue } from '@/lib/pm/work-items/custom-fields';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
+import { auditWords } from './audit-words';
+import { recordWorkItemEvent } from './automation-events';
 import { assertFieldWrite } from './field-set';
 import { assertActiveMember, getWorkItem } from './work-item';
 import { assertProjectWritable, keyOf, loadWritableItem, parseDateOnly, throwWriteConflict } from './work-item-shared';
@@ -143,11 +145,12 @@ export async function createCustomField(ctx: RequestContext, projectId: string, 
             return { ...o, sortKey: last };
         });
         const field = await CustomFieldRepository.createField(db, ctx, { projectId: project.id, name, type: input.type, sortKey, options: optionRows });
+        const say = await auditWords(db, ctx, project.id);
         await logEvent(db, ctx, {
             action: 'CUSTOM_FIELD_CREATED',
             entityType: 'CustomField',
             entityId: field.id,
-            details: `Created field ${name} in ${project.keyPrefix}`,
+            details: `Created field ${say(name)} in ${project.keyPrefix}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'CustomField', operation: 'created' },
             metadata: { projectId: project.id, type: input.type, optionCount: optionRows.length },
         });
@@ -206,11 +209,12 @@ export async function updateCustomField(ctx: RequestContext, projectId: string, 
                         ? 'CUSTOM_FIELD_ARCHIVED'
                         : 'CUSTOM_FIELD_RESTORED'
                     : 'CUSTOM_FIELD_UPDATED';
+            const say = await auditWords(db, ctx, project.id);
             await logEvent(db, ctx, {
                 action,
                 entityType: 'CustomField',
                 entityId: field.id,
-                details: `Changed field ${field.name} in ${project.keyPrefix}`,
+                details: `Changed field ${say(field.name)} in ${project.keyPrefix}`,
                 detailsJson: { category: 'entity_lifecycle', entityName: 'CustomField', operation: 'updated', changedFields },
                 metadata: { projectId: project.id },
             });
@@ -242,11 +246,12 @@ export async function addCustomFieldOption(
         }
         const sortKey = keyBetween(await CustomFieldRepository.lastOptionSortKey(db, ctx, field.id), null);
         const option = await CustomFieldRepository.createOption(db, ctx, { fieldId: field.id, name, color: input.color ?? null, sortKey });
+        const say = await auditWords(db, ctx, project.id);
         await logEvent(db, ctx, {
             action: 'CUSTOM_FIELD_OPTION_CREATED',
             entityType: 'CustomFieldOption',
             entityId: option.id,
-            details: `Added option ${name} to field ${field.name}`,
+            details: `Added option ${say(name)} to field ${say(field.name)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'CustomFieldOption', operation: 'created' },
             metadata: { projectId: project.id, fieldId: field.id },
         });
@@ -284,11 +289,12 @@ export async function updateCustomFieldOption(
         const changedFields = Object.keys(data);
         if (changedFields.length > 0) {
             await CustomFieldRepository.updateOption(db, ctx, option.id, data);
+            const say = await auditWords(db, ctx, project.id);
             await logEvent(db, ctx, {
                 action: 'CUSTOM_FIELD_OPTION_UPDATED',
                 entityType: 'CustomFieldOption',
                 entityId: option.id,
-                details: `Changed option ${option.name} of field ${field.name}`,
+                details: `Changed option ${say(option.name)} of field ${say(field.name)}`,
                 detailsJson: { category: 'entity_lifecycle', entityName: 'CustomFieldOption', operation: 'updated', changedFields },
                 metadata: { projectId: project.id, fieldId: field.id },
             });
@@ -313,11 +319,12 @@ export async function deleteCustomFieldOption(ctx: RequestContext, projectId: st
             });
         }
         await CustomFieldRepository.deleteOption(db, ctx, option.id);
+        const say = await auditWords(db, ctx, project.id);
         await logEvent(db, ctx, {
             action: 'CUSTOM_FIELD_OPTION_DELETED',
             entityType: 'CustomFieldOption',
             entityId: option.id,
-            details: `Deleted option ${option.name} of field ${field.name}`,
+            details: `Deleted option ${say(option.name)} of field ${say(field.name)}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'CustomFieldOption', operation: 'deleted' },
             metadata: { projectId: project.id, fieldId: field.id },
         });
@@ -361,7 +368,7 @@ async function valueRows(
             return parsed.optionIds.map((optionId) => ({ optionId }));
         }
         case 'person':
-            await assertActiveMember(db, ctx, parsed.userId, { fieldName: field.name });
+            await assertActiveMember(db, ctx, field.projectId, parsed.userId, { fieldName: field.name });
             return [{ userId: parsed.userId }];
     }
 }
@@ -385,19 +392,50 @@ export async function checkCustomFieldValues(
     projectId: string,
     raw: Readonly<Record<string, unknown>>,
 ): Promise<Record<string, unknown>> {
+    return Object.fromEntries((await newItemFieldValues(db, ctx, projectId, raw)).map(({ field, value }) => [field.id, value]));
+}
+
+/**
+ * The values a new item would take: each with its field, as it is written
+ * (`value`) and as the item would then hold it (`holds`), read as
+ * {@link checkCustomFieldValues} reads a template's. Asked by an agent's
+ * proposal of an item (6.2c).
+ */
+export async function newItemFieldValues(db: PrismaTx, ctx: RequestContext, projectId: string, raw: Readonly<Record<string, unknown>>) {
     const fieldIds = Object.keys(raw);
-    if (fieldIds.length === 0) return {};
+    if (fieldIds.length === 0) return [];
     const byId = new Map((await CustomFieldRepository.listFields(db, ctx, projectId)).map((f) => [f.id, f]));
-    const out: Record<string, unknown> = {};
+    const out: Array<{ field: CustomFieldRow; value: unknown; holds: HeldValue }> = [];
     for (const fieldId of fieldIds) {
         const field = byId.get(fieldId);
         if (!field) throw badRequest(`${fieldId} is not a live field of this project.`, { reason: 'FIELD_NOT_LIVE' });
         const value = sanitizedRaw(field.type, raw[fieldId]);
-        // guardrail-allow: n+1 — one check per field of the template, bounded by the project's field cap (50).
-        const rows = await valueRows(db, ctx, field, parseCustomFieldValue(field.type, value), new Set());
-        if (rows.length > 0) out[fieldId] = value;
+        const parsed = parseCustomFieldValue(field.type, value);
+        // guardrail-allow: n+1 — one check per field named, bounded by the project's field cap (50).
+        await valueRows(db, ctx, field, parsed, new Set());
+        const holds = heldAs(field.type, parsed);
+        if (holds !== null) out.push({ field, value, holds });
     }
     return out;
+}
+
+/** A parsed value as the API returns it once an item holds it (`customFieldsOf`); null where it clears the field. */
+function heldAs(type: CustomFieldType, parsed: ParsedCustomFieldValue): HeldValue | null {
+    switch (parsed.kind) {
+        case 'clear':
+            return null;
+        case 'text':
+        case 'date':
+            return parsed.value;
+        case 'number':
+            return Number(parsed.value);
+        case 'checked':
+            return true;
+        case 'options':
+            return CUSTOM_FIELD_TYPE_SPECS[type].multiple ? parsed.optionIds : parsed.optionIds[0]!;
+        case 'person':
+            return parsed.userId;
+    }
 }
 
 /**
@@ -430,42 +468,58 @@ export async function writeInitialCustomFieldValues(
 }
 
 /**
+ * What giving an item this value for one field, or none (`null`), refuses, read
+ * and never written; answers the field, the rows the write stores and the value
+ * as the item would then hold it. Asked by the write, and by an agent's proposal
+ * of one (6.2c).
+ */
+export async function assertCustomFieldFits(db: PrismaTx, ctx: RequestContext, item: WorkItemGateRow, fieldId: string, rawValue: unknown) {
+    const field = await CustomFieldRepository.getField(db, ctx, fieldId);
+    if (!field || field.projectId !== item.projectId) throw notFound('Field not found');
+    if (field.archivedAt) throw new ConflictError(`${field.name} is archived and takes no values.`, { reason: 'FIELD_ARCHIVED' });
+    const parsed = parseCustomFieldValue(field.type, sanitizedRaw(field.type, rawValue));
+    const held = CUSTOM_FIELD_TYPE_SPECS[field.type].hasOptions ? await CustomFieldRepository.heldOptionIds(db, ctx, item.id, field.id) : new Set<string>();
+    const rows = await valueRows(db, ctx, field, parsed, held);
+    // The item's type may require this field or hide it (A10b).
+    await assertFieldWrite(db, ctx, item, { customFields: { [field.id]: rows.length > 0 ? 'set' : null } });
+    return { field, rows, holds: heldAs(field.type, parsed) };
+}
+
+/**
  * Set (or clear, with `null`) one field's value on an item. A single-field
  * change: `If-Match` optional, the version increases.
  */
 export async function setWorkItemCustomFieldValue(ctx: RequestContext, workItemId: string, fieldId: string, rawValue: unknown, expectedVersion?: number) {
     await assertCanEditWorkItems(ctx, workItemId);
-    await runInPmContext(ctx, async (db) => {
-        const v = await visibleProjects(ctx, db);
-        await loadWritableItem(db, ctx, v, workItemId);
-        // The item's row first, then a person value's membership (a removal's order).
-        await WorkItemRepository.lockForWrite(db, ctx, [workItemId]);
-        const item = await loadWritableItem(db, ctx, v, workItemId);
-        const field = await CustomFieldRepository.getField(db, ctx, fieldId);
-        if (!field || field.projectId !== item.projectId) throw notFound('Field not found');
-        if (field.archivedAt) throw new ConflictError(`${field.name} is archived and takes no values.`, { reason: 'FIELD_ARCHIVED' });
-        const parsed = parseCustomFieldValue(field.type, sanitizedRaw(field.type, rawValue));
-        const held = CUSTOM_FIELD_TYPE_SPECS[field.type].hasOptions ? await CustomFieldRepository.heldOptionIds(db, ctx, item.id, field.id) : new Set<string>();
-        const rows = await valueRows(db, ctx, field, parsed, held);
-        // The item's type may require this field or hide it (A10b).
-        await assertFieldWrite(db, ctx, item, { customFields: { [field.id]: rows.length > 0 ? 'set' : null } });
-        // The version first: its WHERE is the version check.
-        const count = await WorkItemRepository.updateVersioned(db, ctx, v, item.id, expectedVersion, {});
-        if (count === 0) await throwWriteConflict(db, ctx, v, item.id);
-        await CustomFieldRepository.replaceValues(db, ctx, item, field, rows);
-        await logEvent(db, ctx, {
-            action: 'WORK_ITEM_CUSTOM_FIELD_SET',
-            entityType: 'WorkItem',
-            entityId: item.id,
-            details: rows.length ? `Set ${field.name} on ${keyOf(item)}` : `Cleared ${field.name} on ${keyOf(item)}`,
-            detailsJson: {
-                category: 'entity_lifecycle',
-                entityName: 'WorkItem',
-                operation: 'updated',
-                changedFields: [`customField:${field.id}`],
-            },
-            metadata: { fieldId: field.id, fieldName: field.name, fieldType: field.type, cleared: rows.length === 0 },
-        });
-    });
+    await runInPmContext(ctx, (db) => setCustomFieldInTx(db, ctx, workItemId, fieldId, rawValue, expectedVersion));
     return getWorkItem(ctx, workItemId);
+}
+
+/** The same write in the caller's transaction, which has asked the key (an approved proposal, 6.2c). */
+export async function setCustomFieldInTx(db: PrismaTx, ctx: RequestContext, workItemId: string, fieldId: string, rawValue: unknown, expectedVersion?: number): Promise<void> {
+    const v = await visibleProjects(ctx, db);
+    await loadWritableItem(db, ctx, v, workItemId);
+    // The item's row first, then a person value's membership (a removal's order).
+    await WorkItemRepository.lockForWrite(db, ctx, [workItemId]);
+    const item = await loadWritableItem(db, ctx, v, workItemId);
+    const { field, rows } = await assertCustomFieldFits(db, ctx, item, fieldId, rawValue);
+    // The version first: its WHERE is the version check.
+    const count = await WorkItemRepository.updateVersioned(db, ctx, v, item.id, expectedVersion, {});
+    if (count === 0) await throwWriteConflict(db, ctx, v, item.id);
+    await CustomFieldRepository.replaceValues(db, ctx, item, field, rows);
+    const say = await auditWords(db, ctx, item.projectId);
+    await logEvent(db, ctx, {
+        action: 'WORK_ITEM_CUSTOM_FIELD_SET',
+        entityType: 'WorkItem',
+        entityId: item.id,
+        details: rows.length ? `Set ${say(field.name)} on ${keyOf(item)}` : `Cleared ${say(field.name)} on ${keyOf(item)}`,
+        detailsJson: {
+            category: 'entity_lifecycle',
+            entityName: 'WorkItem',
+            operation: 'updated',
+            changedFields: [`customField:${field.id}`],
+        },
+        metadata: { fieldId: field.id, fieldName: say(field.name), fieldType: field.type, cleared: rows.length === 0 },
+    });
+    recordWorkItemEvent(db, ctx, 'WORK_ITEM_FIELD_CHANGED', item, { fieldId: field.id });
 }

@@ -38,7 +38,7 @@ the defect fixed, and measures both.
 ## The mobile E2E project
 
 `playwright.config.ts` defines a `mobile` project with the iPhone 14 profile
-(touch, so `pointer: coarse` matches) on Chromium. It runs these specs, among others for single features (`mobile-bulk-apply`, `mobile-safe-area`, `mobile-template-install`):
+(touch, so `pointer: coarse` matches) on Chromium. It runs these specs, among others for single features (`mobile-bulk-apply`, `mobile-keyboard`, `mobile-safe-area`, `mobile-template-install`):
 
 - `mobile-layout.spec.ts` loads the routes in `SEED_ROUTES` (in
   `tests/e2e/mobile-ratchet.ts`) against the shared seeded tenant, read-only.
@@ -159,6 +159,26 @@ DATABASE_URL=… npm run mobile:audit -- --base-url http://localhost:3006 --crea
   API once per run, and every configuration reuses that session. The setup's
   `Client request` fixture has the seed's partner, who owns `acme-client`,
   open one request there asked of the Client.
+  The Islestone module's pages (`/t/[tenantSlug]/pm/**`,
+  `/t/[tenantSlug]/admin/pm/**` and `/org/[orgSlug]/pm`) open only where the
+  module is held, so they are measured in the seed's `acme-projects`
+  workspace, signed in as its owner (`pm-owner@acme.com`). The seed gives that
+  workspace its records only while `MODULE_PREVIEW_PM_TENANTS` names it, and
+  the app opens it on the same condition: set it for both. The setup makes what
+  the seed does not: a form for members with one request sent through it, a form
+  anyone with its link opens (the app needs `PM_INTAKE_PUBLIC_FORMS=1`), a link
+  that shows the project's dates to anyone (`PM_PUBLIC_LINKS=1`), a checklist
+  record, a webhook that is off, an import (`PM_IMPORTS=1`) and the draft of a
+  status report. A
+  page of the module that answers 404 or sends the reader elsewhere is listed as
+  not captured.
+  The CRM, ERP and client-data pages (`business.ts`) are measured the same way,
+  in four workspaces `business-seed.ts` makes after the ordinary seed:
+  `acme-sales` (CRM), `acme-books` and `acme-people` (ERP) and `acme-stock`
+  (datasets and inventory work, in an audit firm). Their records are made by the
+  app's own usecases. `MODULE_PREVIEW_CRM_TENANTS=acme-sales` and
+  `MODULE_PREVIEW_ERP_TENANTS=acme-books,acme-people` switch the modules on, for
+  the seed and for the app.
 - **Configurations** (`configs.ts`): 390 px dark Bulgarian, 390 px light
   English, and 360 px dark Bulgarian, all touch. `--configs` picks others.
 - **Open states** (`states.ts`): the navigation drawer, user menu, command

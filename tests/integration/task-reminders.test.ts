@@ -489,6 +489,7 @@ describe('a person’s zone and quiet hours', () => {
         const seller2 = await ctxOf(T1, user.seller2);
         expect(await getTaskReminderPreferences(seller2)).toEqual({
             available: true,
+            remindersApply: true,
             timeZone: 'Europe/Sofia',
             defaultTimeZone: 'Europe/Sofia',
             quietHours: null,

@@ -10,6 +10,8 @@
  *   - `aria-haspopup`, `aria-expanded`, `aria-invalid`, and
  *     `aria-controls` flow through from Radix + our Combobox wiring.
  *   - axe-core finds zero WCAG 2.1 AA violations on the opened picker.
+ *   - The field's label names it and the choice is its value (#6856), and the
+ *     people and async pickers over it hand on what a `<FormField>` gives them.
  */
 
 import { render, screen, waitFor, within } from '@testing-library/react';
@@ -20,6 +22,9 @@ import {
     Combobox,
     type ComboboxOption,
 } from '@/components/ui/combobox';
+import { AsyncCombobox } from '@/components/ui/async-combobox';
+import { FormField } from '@/components/ui/form-field';
+import { UserCombobox } from '@/components/ui/user-combobox';
 
 const FRUITS: ComboboxOption[] = [
     { value: 'apple', label: 'Apple' },
@@ -29,9 +34,11 @@ const FRUITS: ComboboxOption[] = [
 ];
 
 function SingleHarness(props: {
+    id?: string;
     initial?: string | null;
     onChange?: (value: string | null) => void;
     invalid?: boolean;
+    "aria-describedby"?: string;
 }) {
     const [selected, setSelected] = React.useState<ComboboxOption | null>(
         props.initial
@@ -40,7 +47,8 @@ function SingleHarness(props: {
     );
     return (
         <Combobox
-            id="fruit-picker"
+            id={props.id ?? "fruit-picker"}
+            aria-describedby={props["aria-describedby"]}
             name="fruit"
             options={FRUITS}
             selected={selected}
@@ -289,5 +297,76 @@ describe('<Combobox /> -- availability that changes under an open dropdown', () 
             'aria-disabled',
             'false',
         );
+    });
+});
+
+// ─── What it is called, and what it holds ──────────────────────
+
+describe('<Combobox /> -- its name and its value', () => {
+    const picker = () => screen.getByRole('combobox');
+
+    it('is named by the label of its field, and the choice is read beside it', async () => {
+        const user = userEvent.setup();
+        const { container } = render(
+            <FormField label="Fruit" description="For the basket">
+                <SingleHarness initial="banana" />
+            </FormField>,
+        );
+        expect(picker()).toHaveAccessibleName('Fruit');
+        expect(picker()).toHaveTextContent('Banana');
+
+        await user.click(picker());
+        await user.click(within(await screen.findByRole('listbox')).getByRole('option', { name: 'Cherry' }));
+        expect(picker()).toHaveAccessibleName('Fruit');
+        expect(picker()).toHaveTextContent('Cherry');
+        expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it('is named by a plain label too, also one that comes later', () => {
+        const at = (labelled: boolean) => (
+            <>
+                {labelled ? <label htmlFor="fruit-picker">Fruit of the day</label> : null}
+                <SingleHarness initial={labelled ? 'apple' : null} />
+            </>
+        );
+        const { rerender } = render(at(false));
+        expect(picker()).toHaveAccessibleName('Pick a fruit');
+        rerender(at(true));
+        expect(picker()).toHaveAccessibleName('Fruit of the day');
+    });
+
+    it('without a label is named by what it holds, and by its placeholder while empty', () => {
+        const { unmount } = render(<SingleHarness initial="date" />);
+        expect(picker()).toHaveAccessibleName('Date');
+        unmount();
+        render(<SingleHarness />);
+        expect(picker()).toHaveAccessibleName('Pick a fruit');
+    });
+
+    it('keeps the name its page gives it', () => {
+        render(
+            <>
+                <label htmlFor="named">Fruit</label>
+                <Combobox id="named" options={FRUITS} selected={FRUITS[0]!} setSelected={() => {}} buttonProps={{ 'aria-label': 'Fruit for Monday' }} />
+            </>,
+        );
+        expect(picker()).toHaveAccessibleName('Fruit for Monday');
+    });
+});
+
+describe('the pickers over <Combobox /> in a required field with an error', () => {
+    const none = () => {};
+    it.each([
+        ['Combobox', <Combobox key="c" options={FRUITS} selected={null} setSelected={none} />],
+        ['UserCombobox', <UserCombobox key="u" tenantSlug="acme" preloadedMembers={[]} selectedId={null} onChange={none} />],
+        ['UserCombobox, several', <UserCombobox key="us" multiple tenantSlug="acme" preloadedMembers={[]} selectedIds={[]} onChange={none} />],
+        ['AsyncCombobox', <AsyncCombobox key="a" onSearch={async () => []} value={null} onChange={none} />],
+        ['AsyncCombobox, several', <AsyncCombobox key="as" multiple onSearch={async () => []} values={[]} onChange={none} />],
+    ])('%s says so', (_name, child) => {
+        render(<FormField label="Owner" required error="Choose somebody">{child}</FormField>);
+        const field = screen.getByRole('combobox', { name: 'Owner' });
+        expect(field).toBeRequired();
+        expect(field).toBeInvalid();
+        expect(field).toHaveAccessibleDescription('Choose somebody');
     });
 });

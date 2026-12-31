@@ -14,7 +14,7 @@ Production-aware runtime architecture for Inflect Compliance.
 │             │      │
 │             │      └── Queue: inflect-jobs
 │             │
-│             │───▶ S3 / MinIO ◀─── ClamAV
+│             │───▶ S3 / MinIO      ClamAV (project module)
 └─────────────┘
 ```
 
@@ -79,14 +79,14 @@ npx tsx scripts/scheduler.ts --clean  # remove all
 | policy-review-reminder | `0 8 * * *` | Daily 08:00 |
 | retention-sweep | `0 4 * * *` | Daily 04:00 |
 
-## 4. S3 Storage
+## 4. Object storage
 
 | Env var | Required | Default |
 |---|---|---|
 | `STORAGE_PROVIDER` | No | `s3` |
 | `S3_BUCKET` | When s3 | — |
 | `S3_REGION` | When s3 | `us-east-1` |
-| `S3_ENDPOINT` | For MinIO/R2 | — |
+| `S3_ENDPOINT` | When the store is not AWS | — |
 | `S3_ACCESS_KEY_ID` | Optional (IAM) | — |
 | `S3_SECRET_ACCESS_KEY` | Optional (IAM) | — |
 
@@ -94,24 +94,15 @@ npx tsx scripts/scheduler.ts --clean  # remove all
 
 Domains: `evidence`, `reports`, `exports`, `temp`, `general`
 
-## 5. ClamAV Scanning
+## 5. ClamAV
 
 | Env var | Required | Default |
 |---|---|---|
-| `AV_SCAN_MODE` | No | `strict` |
-| `CLAMAV_HOST` | When strict | — |
-| `AV_WEBHOOK_SECRET` | Prod webhook | — |
+| `CLAMAV_HOST` | When the project module's files are on (`PM_FILES=1`) | — |
 
-**Modes:**
-- `strict` — downloads blocked until scan completes
-- `permissive` — downloads allowed while scan pending
-- `disabled` — no scanning (dev only)
-
-**Scanning paths:**
-1. Direct: `scanBuffer()` via clamd TCP INSTREAM
-2. Webhook: POST `/api/storage/av-webhook` (HMAC-authenticated)
-
-**Lifecycle:** Upload → STORED (scanStatus: PENDING) → CLEAN/INFECTED
+Only the project module checks files for malware, through clamd's TCP INSTREAM
+protocol (`src/lib/pm/files/scanner.ts`). Uploads everywhere else are not checked
+(`docs/cloud-storage.md`).
 
 ## 6. Local Dev vs Production
 
@@ -120,8 +111,7 @@ Domains: `evidence`, `reports`, `exports`, `temp`, `general`
 | DB | PgBouncer :5433 | PgBouncer internal |
 | Redis | localhost:6379 | redis:6379 internal |
 | Storage | `local` filesystem | `s3` (default) |
-| AV Scan | `disabled` | `strict` |
-| ClamAV | optional | required (health-gated) |
+| ClamAV (the project module's files) | optional | in the Compose stack (health-gated) |
 | Worker | manual `npx tsx` | daemon process |
 
 ## 7. Deployment Checklist

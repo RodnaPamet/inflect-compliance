@@ -29,10 +29,20 @@
  *   non-200, a proxy refusing the type) is retried here with exponential
  *   backoff, 1 to 60 seconds, jittered; the server's own `retry:` (1 to 5
  *   seconds, jittered) spreads ordinary reconnects after a release.
+ * - **Refused for good** (#6909). An `EventSource` does not say why the browser
+ *   gave up, so for a stream that was open once the client then asks the same
+ *   address for the answer's status alone. No right (403) or nothing there for
+ *   them (404): the person may no longer read the page, and the `end` for
+ *   `access` that says so may never have arrived. The client asks the provider
+ *   once to refresh the page, and closes. A session that ended (401) closes it
+ *   too, but leaves the page: the app's own notice offers the sign-in, and what
+ *   the person was typing stays (#2222). A limit, a restarting server and a
+ *   lost network answer otherwise, or not at all, and are only retried.
  *
- * Nothing here fetches or polls: the provider hands notices to their
- * listeners, and reads stay in the data hooks.
+ * Nothing else here fetches, and nothing polls: the provider hands notices to
+ * their listeners, and reads stay in the data hooks.
  */
+import { pmStatusOf } from '@/lib/pm/data/api-client';
 import { parseChangeNotice, type ChangeNotice } from '@/lib/pm/live/notice-schema';
 
 /** `connecting` before the first `ready`; `idle` while a hidden tab's stream is closed. */
@@ -71,6 +81,8 @@ export interface ChangeNoticeStreamOptions {
     onNotice(notice: ChangeNotice): void;
     onStatus(status: StreamStatus): void;
     onResync(reason: ResyncReason): void;
+    /** The status `url` answers with, or `null` for no answer: the module's own request, or a test's. */
+    statusOf?: (url: string, signal: AbortSignal) => Promise<number | null>;
     EventSourceImpl?: EventSourceCtor;
     visibility?: VisibilitySource;
     now?: () => number;
@@ -86,6 +98,9 @@ export interface ChangeNoticeStreamHandle {
 }
 
 const CLOSED = 2;
+
+/** The answers that asking again does not change: signed out, no right, nothing there for this person. */
+const REFUSALS: ReadonlySet<number | null> = new Set([401, 403, 404]);
 
 function endReason(data: string): string | null {
     try {
@@ -104,6 +119,7 @@ export function openChangeNoticeStream(opts: ChangeNoticeStreamOptions): ChangeN
     const now = opts.now ?? Date.now;
     const random = opts.random ?? Math.random;
     const setTimer = opts.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
+    const statusOf = opts.statusOf ?? pmStatusOf;
     const clearTimer = opts.clearTimer ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>));
 
     let es: NoticeEventSource | null = null;
@@ -114,6 +130,7 @@ export function openChangeNoticeStream(opts: ChangeNoticeStreamOptions): ChangeN
     let pendingResync: ResyncReason | null = null;
     let attempt = 0;
     let retryTimer: unknown = null;
+    let question: AbortController | null = null;
     let hiddenTimer: unknown = null;
     let dropped = 0;
     let status: StreamStatus | null = null;
@@ -150,6 +167,26 @@ export function openChangeNoticeStream(opts: ChangeNoticeStreamOptions): ChangeN
         }, delay);
     };
 
+    const dropQuestion = () => {
+        question?.abort();
+        question = null;
+    };
+
+    /** Why did the browser give up? Beside the retry, which goes on unless the answer is a refusal. */
+    const askWhetherRefused = async () => {
+        dropQuestion();
+        const asked = new AbortController();
+        question = asked;
+        const answer = await statusOf(opts.url, asked.signal);
+        // Closed, hidden, open again or asked anew meanwhile: this answer is of the past.
+        if (question !== asked) return;
+        // Known by its status; a stream that did open is let go.
+        dropQuestion();
+        if (!REFUSALS.has(answer)) return;
+        close();
+        if (answer !== 401) opts.onResync('access');
+    };
+
     function connect() {
         if (closed || idle || !available) return;
         if (!everLive && downAt === null) setStatus('connecting');
@@ -166,6 +203,7 @@ export function openChangeNoticeStream(opts: ChangeNoticeStreamOptions): ChangeN
         es = source;
         source.addEventListener('ready', () => {
             if (es !== source) return;
+            dropQuestion();
             attempt = 0;
             const gap = downAt === null ? 0 : now() - downAt;
             const reason = pendingResync ?? (everLive && gap > RECONNECT_GAP_MS ? 'reconnect' : null);
@@ -212,7 +250,9 @@ export function openChangeNoticeStream(opts: ChangeNoticeStreamOptions): ChangeN
             markDown();
             // The browser reconnects by itself unless it gave up on the
             // connection (a non-200 or the wrong type): then we do.
-            if (source.readyState === CLOSED) scheduleRetry();
+            if (source.readyState !== CLOSED) return;
+            scheduleRetry();
+            if (everLive) void askWhetherRefused();
         };
     }
 
@@ -221,6 +261,7 @@ export function openChangeNoticeStream(opts: ChangeNoticeStreamOptions): ChangeN
         if (closed) return;
         idle = true;
         stopSource();
+        dropQuestion();
         if (retryTimer !== null) {
             clearTimer(retryTimer);
             retryTimer = null;
@@ -247,21 +288,21 @@ export function openChangeNoticeStream(opts: ChangeNoticeStreamOptions): ChangeN
         }
     };
 
+    function close() {
+        if (closed) return;
+        closed = true;
+        stopSource();
+        dropQuestion();
+        if (retryTimer !== null) clearTimer(retryTimer);
+        if (hiddenTimer !== null) clearTimer(hiddenTimer);
+        retryTimer = null;
+        hiddenTimer = null;
+        doc?.removeEventListener('visibilitychange', onVisibility);
+    }
+
     doc?.addEventListener('visibilitychange', onVisibility);
     if (doc?.hidden) onVisibility();
     connect();
 
-    return {
-        close() {
-            if (closed) return;
-            closed = true;
-            stopSource();
-            if (retryTimer !== null) clearTimer(retryTimer);
-            if (hiddenTimer !== null) clearTimer(hiddenTimer);
-            retryTimer = null;
-            hiddenTimer = null;
-            doc?.removeEventListener('visibilitychange', onVisibility);
-        },
-        dropped: () => dropped,
-    };
+    return { close, dropped: () => dropped };
 }

@@ -25,6 +25,11 @@ export interface EmailMessage {
     html?: string;
     from?: string;   // Override default sender
     bcc?: string;    // Compliance mailbox BCC
+    /**
+     * Where a reply goes, when not to the sender. A module's may name whoever
+     * may write through it (Islestone module A38a), so it is never logged.
+     */
+    replyTo?: string;
     attachments?: EmailAttachment[];  // RQ-10 — e.g. a generated report artefact
 }
 
@@ -40,7 +45,8 @@ export class ConsoleEmailProvider implements EmailProvider {
             component: 'mailer',
             to: msg.to,
             subject: msg.subject,
-            bodyPreview: msg.text.substring(0, 200),
+            // An email that can be answered carries what somebody wrote: withheld.
+            bodyPreview: msg.replyTo ? '[withheld]' : msg.text.substring(0, 200),
             ...(msg.from && { from: msg.from }),
             ...(msg.bcc && { bcc: msg.bcc }),
             ...(msg.attachments?.length ? { attachments: msg.attachments.map((a) => a.filename) } : {}),
@@ -85,6 +91,7 @@ export class NodemailerProvider implements EmailProvider {
             text: msg.text,
             ...(msg.html ? { html: msg.html } : {}),
             ...(msg.bcc ? { bcc: msg.bcc } : {}),
+            ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),
             ...(msg.attachments ? { attachments: msg.attachments } : {}),
         });
     }

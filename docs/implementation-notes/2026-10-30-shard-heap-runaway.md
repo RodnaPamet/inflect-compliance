@@ -76,14 +76,52 @@ without the flag, the `Test` step took about 10% longer (3,717 s across the
 seven shards against 3,377 s of medians), and the slowest shard, 3/7, took 758 s and
 779 s against 607-751 s.
 
+**A second retainer (2026-12-27).** On 26 December eleven of twelve shards passed
+4 GB of heapUsed, nine of them before file 50, with the compilation cache off
+and fewer files a shard than in October:
+
+```
+main push run        median peak of the shards   highest
+2026-12-22 18:37            2440 MB              3216 MB   (7 shards)
+2026-12-24 22:14            3481 MB              4717 MB   (10)
+2026-12-26 23:08            5103 MB              6929 MB   (12)
+```
+
+What had changed is the size of one finished file, not their number: a test that
+loads the application now holds about half a gigabyte, and V8 keeps its context
+for longer than it is used. V8 marks the hidden classes ("maps") of code that is
+gone as alive for two more full collections (`--retain-maps-for-n-gc`, default
+2), and a map holds its context. After one file of the ERP suite, a run of its
+own, no coverage: 676 MB held through four forced gc() calls, 215 MB with the
+option at 0, 213 MB after a last-resort collection without it.
+
+The first files of shard 2/12, in the shard's order, with coverage and nothing
+forced (heapUsed in MB, live contexts):
+
+```
+file                       2         4         6         8        10        12        14
+default                1230  3   2007  5   3005  7   2951  9   3902 10   3863 10   3971 10
+--retain-maps-for-n-gc=0
+                       1225  3   2607  5   2517  5   1930  5   2408  5   2326  4   2440  4
+```
+
+With the option the count stays at 4 or 5; without it, it grew by one a file. A
+heap of that size costs more than a crash: a full collection stops the process
+for seconds. A test of 800 small reads went past its 30 seconds that way
+(repeated on a heap of 3.5 GB: 27 full collections). It is also the likely
+reason for the interactive transactions that do not start within their two
+("Unable to start a transaction in the given time"); that one was not repeated.
+
+`node --no-compilation-cache --retain-maps-for-n-gc=0` is what the step runs now.
+
 ## Files
 
 | File | Role |
 | --- | --- |
 | `tests/reporters/heap-summary-reporter.js` | The trail: one stderr line per 2 GB mark from 4 GB, written in `onTestResult`. |
 | `tests/unit/heap-summary-reporter.test.ts` | Quiet at ~2 GB; one line per mark; highest mark only on a jump; never repeats. |
-| `.github/workflows/ci.yml` | The `Test` step runs Jest's bin under `node --no-compilation-cache`. |
-| `tests/guards/in-band-shard-heap-bound.test.ts` | Holds the flag on the command line and out of NODE_OPTIONS. |
+| `.github/workflows/ci.yml` | The `Test` step runs Jest's bin under `node --no-compilation-cache --retain-maps-for-n-gc=0`. |
+| `tests/guards/in-band-shard-heap-bound.test.ts` | Holds both flags on the command line and out of NODE_OPTIONS. |
 | `tests/guardrails/coverage-gate-population.test.ts` | Recognises the `node … jest/bin/jest.js` form, so the shards stay in the coverage census. |
 | `CLAUDE.md` | How to read a shard's trail and summary, and why the shards run without the compilation cache. |
 

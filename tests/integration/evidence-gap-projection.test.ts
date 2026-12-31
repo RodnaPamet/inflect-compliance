@@ -5,7 +5,7 @@
  *
  * Four tenants:
  *   T1  the rich fixture — every evidence shape the roadmap names, direct
- *       links, inherited routes of four strengths (one RELATED-only), a
+ *       links, inherited routes of all five strengths (one RELATED-only), a
  *       retired mapping, a control held on the SEED twin of the source
  *       framework, an N/A control, a control linked to nothing, a deleted
  *       control.
@@ -13,14 +13,17 @@
  *       T1 fixture uses: it must never appear in T1's answer.
  *   T3  controls and no evidence: NOT_ASSESSED, never "no gaps".
  *   T4  evidence that never lapses: COMPLETE and empty.
+ *   T5  evidence with a review date: due inside the window, exactly at the
+ *       horizon, already past, beside an item with none, beside one retention
+ *       archives, and on an N/A control.
  *
  * The clock is frozen (Date only) for every call that reads `new Date()`
  * itself: the coverage loaders, the readiness report and the inherited
  * mapping window. The projection, the sweep and the expiry monitor all take
  * `now` explicitly.
  *
- * ORDER MATTERS: the last test runs the real retention sweep, which archives
- * rows. Everything before it reads the fixtures as created.
+ * ORDER MATTERS: the last tests run the real retention and stale-review
+ * sweeps, which change rows. Everything before it reads the fixtures as created.
  */
 import { MembershipStatus, Role } from '@prisma/client';
 
@@ -37,6 +40,7 @@ import {
     generateReadinessReport,
 } from '@/app-layer/usecases/framework';
 import { runEvidenceRetentionSweep } from '@/app-layer/jobs/retention';
+import { runEvidenceStaleReviewSweep } from '@/app-layer/usecases/evidence-stale-review-sweep';
 import { runEvidenceExpiryMonitor } from '@/app-layer/jobs/evidence-expiry-monitor';
 import {
     projectEvidenceGaps,
@@ -57,7 +61,8 @@ const T1 = 'egp-tenant-1';
 const T2 = 'egp-tenant-2';
 const T3 = 'egp-tenant-3';
 const T4 = 'egp-tenant-4';
-const TENANTS = [T1, T2, T3, T4];
+const T5 = 'egp-tenant-5';
+const TENANTS = [T1, T2, T3, T4, T5];
 const FW = { OWN: 'EGP-OWN', SRC_LIB: 'EGP-SRC-LIB', SRC_SEED: 'EGP-SRC', TGT: 'EGP-TGT' } as const;
 const FRAMEWORK_KEYS = Object.values(FW);
 
@@ -117,6 +122,7 @@ async function evidence(
         status?: 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED';
         retentionUntil?: Date | null;
         expiredAt?: Date | null;
+        nextReviewDate?: Date | null;
         isArchived?: boolean;
         deleted?: boolean;
     },
@@ -129,6 +135,7 @@ async function evidence(
             status: fields.status ?? 'APPROVED',
             retentionUntil: fields.retentionUntil ?? null,
             expiredAt: fields.expiredAt ?? null,
+            nextReviewDate: fields.nextReviewDate ?? null,
             isArchived: fields.isArchived ?? false,
             deletedAt: fields.deleted ? new Date('2026-06-01T00:00:00Z') : null,
         },
@@ -204,7 +211,7 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
         await mk(FW.OWN, 'urn:egp:own', ['O.1', 'O.2', 'O.3', 'O.4', 'O.5', 'O.6', 'O.7', 'O.8']);
         const srcLib = await mk(FW.SRC_LIB, 'urn:egp:src', ['S.1', 'S.2', 'S.3', 'S.4']);
         await mk(FW.SRC_SEED, 'urn:egp:src', ['S.1']);
-        const tgt = await mk(FW.TGT, 'urn:egp:tgt', ['T.1', 'T.2', 'T.3', 'T.4', 'T.5', 'T.6']);
+        const tgt = await mk(FW.TGT, 'urn:egp:tgt', ['T.1', 'T.2', 'T.3', 'T.4', 'T.5', 'T.6', 'T.7']);
 
         const set = await prisma.requirementMappingSet.create({
             data: { sourceFrameworkId: srcLib.id, targetFrameworkId: tgt.id, name: 'EGP SRC → TGT' },
@@ -223,6 +230,7 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
         await map('S.1', 'T.2', 'RELATED');
         await map('S.2', 'T.3', 'INTERSECT');
         await map('S.2', 'T.6', 'SUPERSET');
+        await map('S.2', 'T.7', 'SUBSET'); // the strength no live route carried before 2026-12-24
         await map('S.3', 'T.4', 'RELATED'); // a RELATED-only route
         await map('S.4', 'T.5', 'SUBSET', new Date(NOW.getTime() - DAY)); // retired before NOW
 
@@ -280,6 +288,25 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
         // ── T4: evidence that never lapses ──
         const Z1 = await control(T4, 'Z1', [o('O.1')]);
         await evidence(T4, 'z1 kept', [Z1], { retentionUntil: null });
+
+        // ── T5: review dates ──
+        const inTen = new Date(NOW.getTime() + 10 * DAY);
+        const R1 = await control(T5, 'R1', [o('O.1')]);
+        const R2 = await control(T5, 'R2', [o('O.2')]);
+        const R3 = await control(T5, 'R3', [o('O.3')]);
+        const R4 = await control(T5, 'R4', [o('O.4')]);
+        const R5 = await control(T5, 'R5', [o('O.5'), s('S.1')]);
+        const R6 = await control(T5, 'R6', [o('O.6')]);
+        const R7 = await control(T5, 'R7', [o('O.7')], { applicability: 'NOT_APPLICABLE' });
+        await evidence(T5, 'r1 review due in ten days', [R1], { nextReviewDate: inTen });
+        await evidence(T5, 'r2 review due exactly at the horizon', [R2], { nextReviewDate: B });
+        await evidence(T5, 'r3a review due', [R3], { nextReviewDate: inTen });
+        await evidence(T5, 'r3b no review date', [R3], {});
+        await evidence(T5, 'r4 archived, and due for review before that', [R4], { retentionUntil: days(-1), nextReviewDate: inTen });
+        await evidence(T5, 'r5a archived', [R5], { retentionUntil: days(-1) });
+        await evidence(T5, 'r5b review due', [R5], { nextReviewDate: inTen });
+        await evidence(T5, 'r6 review already past, not yet swept', [R6], { nextReviewDate: new Date(NOW.getTime() - DAY / 2) });
+        await evidence(T5, 'r7 on an N/A control, review due', [R7], { nextReviewDate: inTen });
     });
 
     afterAll(async () => {
@@ -302,7 +329,7 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
         const coverageOwn = before[`coverage:${FW.OWN}`] as Awaited<ReturnType<typeof computeCoverage>>;
         expect({ mapped: coverageOwn.mapped, total: coverageOwn.total }).toEqual({ mapped: 8, total: 8 });
         const inherited = before[`inherited:${FW.TGT}`] as Awaited<ReturnType<typeof computeInheritedCoverage>>;
-        expect(inherited.summary).toEqual({ direct: 0, partiallyCovered: 3, reviewNeeded: 2, notCovered: 1 });
+        expect(inherited.summary).toEqual({ direct: 0, partiallyCovered: 4, reviewNeeded: 2, notCovered: 1 });
         expect(inherited.truncated).toBe(false);
 
         for (const tenantId of TENANTS) {
@@ -342,6 +369,15 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
         // never supported; C13 is deleted.
         expect(lostCodes(p)).toEqual(['C1', 'C10a', 'C11', 'C12', 'C8', 'C9']);
         expect(p.counts).toEqual({ supportedNow: 10, supportedAtHorizon: 4, qualifyingEvidenceNow: 12 });
+        expect(p.keptControlIds.map((id) => codeById[id]).sort()).toEqual(['C10b', 'C2', 'C3', 'C4']);
+
+        // Soonest first: C9's retention has passed, C8's stamp is ten days out,
+        // the other four lapse on one day and go by code.
+        expect(p.controls.map((c) => [codeById[c.controlId], c.lapsesAt])).toEqual([
+            ['C9', new Date(NOW.getTime() - 2 * DAY).toISOString()],
+            ['C8', new Date(NOW.getTime() + 10 * DAY).toISOString()],
+            ...['C1', 'C10a', 'C11', 'C12'].map((code) => [code, days(-1).toISOString()]),
+        ]);
 
         const byCode = Object.fromEntries(p.controls.map((c) => [codeById[c.controlId], c]));
         expect(byCode.C8.evidence.map((e) => e.cause)).toEqual(['EXPIRY']);
@@ -357,6 +393,8 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
         }
     });
 
+    // C11 is marked not applicable: it loses its evidence, and reaches no
+    // requirement (owner decision 2026-12-24; it reached O.2 before that).
     it('names the requirements they reach, directly and through live mappings, each with a witness', async () => {
         const p = complete(await projectEvidenceGaps(ctxFor(T1), { horizonDays: HORIZON_DAYS, now: NOW }));
         const rows = p.requirements.map((r) => [
@@ -372,13 +410,13 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
             [FW.SRC_LIB, 'S.3', 'DIRECT', 'C9', '-'],
             [FW.SRC_LIB, 'S.4', 'DIRECT', 'C8', '-'],
             [FW.OWN, 'O.1', 'DIRECT', 'C1', '-'],
-            [FW.OWN, 'O.2', 'DIRECT', 'C11', '-'],
             [FW.OWN, 'O.8', 'DIRECT', 'C8', '-'],
             [FW.TGT, 'T.1', 'INHERITED', 'C1', 'EQUAL'],
             [FW.TGT, 'T.2', 'INHERITED', 'C1', 'RELATED'],
             [FW.TGT, 'T.3', 'INHERITED', 'C10a', 'INTERSECT'],
             [FW.TGT, 'T.4', 'INHERITED', 'C9', 'RELATED'],
             [FW.TGT, 'T.6', 'INHERITED', 'C10a', 'SUPERSET'],
+            [FW.TGT, 'T.7', 'INHERITED', 'C10a', 'SUBSET'],
         ].sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1])));
 
         // Witnesses are real rows: the link, and for an inherited route a
@@ -414,17 +452,48 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
         expect(p4.counts.supportedNow).toBe(1);
     });
 
+    it('lists apart the controls whose evidence falls due for review, and calls none of them a loss', async () => {
+        const p = complete(await projectEvidenceGaps(ctxFor(T5), { horizonDays: HORIZON_DAYS, now: NOW }));
+        expect(lostCodes(p)).toEqual(['R4']);
+        expect(p.controls[0].evidence.map((e) => e.cause)).toEqual(['RETENTION_SWEEP']);
+
+        const due = Object.fromEntries(p.reviewDue.controls.map((c) => [codeById[c.controlId], c.evidence.map((e) => e.cause).sort()]));
+        expect(due).toEqual({ R1: ['REVIEW_DUE'], R5: ['RETENTION_SWEEP', 'REVIEW_DUE'], R6: ['REVIEW_DUE'], R7: ['REVIEW_DUE'] });
+
+        const reached = p.reviewDue.requirements.map((r) => [r.code, r.via, r.controlIds.map((id) => codeById[id]).join(',')]);
+        expect(reached).toEqual(
+            expect.arrayContaining([
+                ['O.1', 'DIRECT', 'R1'],
+                ['O.5', 'DIRECT', 'R5'],
+                ['O.6', 'DIRECT', 'R6'],
+                ['S.1', 'DIRECT', 'R5'],
+                ['T.1', 'INHERITED', 'R5'],
+            ]),
+        );
+        expect(reached.map(([code]) => code)).not.toContain('O.7'); // R7 is N/A
+        expect(p.keptControlIds.map((id) => codeById[id]).sort()).toEqual(['R2', 'R3']);
+        // R4's item counts until its review date, not until the later archive date.
+        expect(p.controls[0].lapsesAt).toBe(new Date(NOW.getTime() + 10 * DAY).toISOString());
+        // R5 rests on two items: the first to lapse is listed first, the last one is when it runs out.
+        const r5 = p.reviewDue.controls.find((c) => codeById[c.controlId] === 'R5')!;
+        expect(r5.evidence.map((e) => e.cause)).toEqual(['REVIEW_DUE', 'RETENTION_SWEEP']);
+        expect(r5.lapsesAt).toBe(days(-1).toISOString());
+
+        // The losses' requirements are theirs alone.
+        expect(p.requirements.map((r) => r.code)).toEqual(['O.4']);
+    });
+
     it('completeness: a read past its cap is INCOMPLETE and claims no loss; at the cap it is whole', async () => {
         const run = (caps: Parameters<typeof projectEvidenceGaps>[1]['caps']) =>
             projectEvidenceGaps(ctxFor(T1), { horizonDays: HORIZON_DAYS, now: NOW, caps });
 
-        // T1 has 12 qualifying items, 12 live links from them, and 5 live
+        // T1 has 12 qualifying items, 12 live links from them, and 6 live
         // mapping rows leaving the losing controls' requirement families.
         const cases: Array<[Parameters<typeof run>[0], string]> = [
             [{ evidence: 11 }, 'evidence'],
             [{ evidenceLinks: 11 }, 'evidenceLinks'],
             [{ requirementLinks: 3 }, 'requirementLinks'],
-            [{ mappingEdges: 4 }, 'mappingEdges'],
+            [{ mappingEdges: 5 }, 'mappingEdges'],
             [{ familyRequirements: 2 }, 'familyRequirements'],
             [{ catalogue: 1 }, 'catalogue'],
         ];
@@ -438,7 +507,7 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
             expect(p.requirements).toEqual([]);
             incomplete++;
         }
-        for (const caps of [{ evidence: 12 }, { evidenceLinks: 12 }, { mappingEdges: 5 }]) {
+        for (const caps of [{ evidence: 12 }, { evidenceLinks: 12 }, { mappingEdges: 6 }]) {
             expect((await run(caps)).status).toBe('COMPLETE');
         }
         console.log(`[evidence-gap] completeness: ${incomplete} of ${cases.length} capped fixtures reported INCOMPLETE, 0 claimed a loss`);
@@ -469,7 +538,8 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
     it('prevalence (development statistic): share of assessed fixture tenants with any loss', async () => {
         let assessed = 0;
         let withLoss = 0;
-        for (const tenantId of TENANTS) {
+        // T5 exists for the review dates; the figure stays the one the note records.
+        for (const tenantId of TENANTS.filter((t) => t !== T5)) {
             const p = await projectEvidenceGaps(ctxFor(tenantId), { horizonDays: HORIZON_DAYS, now: NOW });
             if (p.status === 'NOT_ASSESSED') continue;
             assessed++;
@@ -503,7 +573,8 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
             for (const key of [FW.OWN, FW.SRC_LIB]) {
                 const cov = await computeCoverage(ctxFor(T1), key);
                 const loaderPairs = new Set(
-                    cov.controlMappings.filter((m) => m.controlCode && losing.has(m.controlCode)).map((m) => `${m.requirementCode}:${m.controlCode}`),
+                    // Coverage counts a link whatever its applicability; the projection leaves C11's out.
+                    cov.controlMappings.filter((m) => m.controlCode && m.controlCode !== 'C11' && losing.has(m.controlCode)).map((m) => `${m.requirementCode}:${m.controlCode}`),
                 );
                 const family = key === FW.OWN ? [FW.OWN] : [FW.SRC_LIB, FW.SRC_SEED];
                 const projectionPairs = new Set(
@@ -522,7 +593,24 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
         console.log(`[evidence-gap] requirement reach vs existing loaders: ${compared} pairs compared, ${mismatches} mismatches`);
     });
 
-    // ─── LAST: the oracle mutates the fixtures ──────────────────────
+    // ─── LAST: the oracles mutate the fixtures ──────────────────────
+
+    it('correctness of the two classes: retention alone brings the losses, stale review then brings the rest', async () => {
+        const p = complete(await projectEvidenceGaps(ctxFor(T5), { horizonDays: HORIZON_DAYS, now: NOW }));
+        const missing = (instant: Date) =>
+            at(instant, async () =>
+                (await generateReadinessReport(ctxFor(T5), FW.OWN)).controlsMissingEvidence.map((c) => c.code).sort(),
+            );
+        const applicable = (codes: string[]) => codes.filter((c) => c !== 'R7').sort(); // readiness leaves N/A out
+
+        expect(await missing(NOW)).toEqual([]);
+        await runEvidenceRetentionSweep({ now: B, tenantId: T5 });
+        expect(await missing(B)).toEqual(applicable(lostCodes(p)));
+        await runEvidenceStaleReviewSweep({ now: B, tenantId: T5 });
+        expect(await missing(B)).toEqual(
+            applicable([...lostCodes(p), ...p.reviewDue.controls.map((c) => codeById[c.controlId])]),
+        );
+    });
 
     it('correctness: zero mismatches against the real sweep at B and the readiness report at B', async () => {
         const projections: Record<string, EvidenceGapProjection> = {};
@@ -545,9 +633,12 @@ describeFn('evidence-gap projection (F0′ fixtures, F1′ measurements)', () =>
         const before: Record<string, Awaited<ReturnType<typeof readinessCodes>>> = {};
         for (const tenantId of [T1, T2]) before[tenantId] = await readinessCodes(tenantId, NOW);
 
-        // The real sweep at B, per fixture tenant (scoped so it cannot touch
+        // The real sweeps at B, per fixture tenant (scoped so it cannot touch
         // another suite's rows in a shared database).
-        for (const tenantId of [T1, T2]) await runEvidenceRetentionSweep({ now: B, tenantId });
+        for (const tenantId of [T1, T2]) {
+            await runEvidenceRetentionSweep({ now: B, tenantId });
+            await runEvidenceStaleReviewSweep({ now: B, tenantId });
+        }
 
         let compared = 0;
         let mismatches = 0;

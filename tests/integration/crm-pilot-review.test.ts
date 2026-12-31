@@ -28,6 +28,7 @@
  */
 import { randomUUID } from 'crypto';
 import { PrismaClient, Role } from '@prisma/client';
+import { afterTheStoreChanged } from '../helpers/changed-store';
 import { prismaTestClient } from '../helpers/db';
 import { previewAndCommitHandoff } from '../helpers/crm-invoice-handoff';
 import { makeRequestContext } from '../helpers/make-context';
@@ -395,7 +396,8 @@ describe('Restore causes duplicate outreach', () => {
         await getStorageProvider().write(document.fileRecord.pathKey, objectBytes);
 
         const before = await readCrmRestoreHold(manager);
-        const released = await releaseCrmRestoreHold(manager, { expectedVersion: before.hold!.version });
+        // The stored offer is found where its record says it is, whatever store is configured now.
+        const released = await afterTheStoreChanged(() => releaseCrmRestoreHold(manager, { expectedVersion: before.hold!.version }));
         expect(released).toMatchObject({ held: false });
         const recoveredMs = Date.now() - restoreStarted;
 

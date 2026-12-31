@@ -19,7 +19,7 @@ import * as path from 'path';
 import { spawnSync } from 'child_process';
 import * as yaml from 'js-yaml';
 
-import { checkRagEvaluationSet, RagEvaluationRecordSchema, type RagEvaluationRecord, type RagEvaluationSet } from '@/lib/ai/evals/rag-record';
+import { checkRagEvaluationSet, RagEvaluationRecordSchema, ragSetHash, type RagEvaluationRecord, type RagEvaluationSet } from '@/lib/ai/evals/rag-record';
 import {
     committedRecords,
     CORPUS_HASH_BEFORE_IT_WAS_STATED,
@@ -29,23 +29,31 @@ import {
     evaluationKey,
     recordEvaluationKey,
     seedCorpusHash,
+    SET_FILE,
     slugOf,
     type EvaluationSubject,
     type PastRun,
+    type WorkspaceText,
 } from '../../scripts/rag-eval/rerun';
+import { workspaceSourcesFor } from '../../scripts/rag-eval/workspace-sources';
 import { resolveSpecifier, specifiersOf } from '../helpers/client-import-graph';
 import { REPO_ROOT, repoFiles, repoRelative } from '../helpers/repo-files';
 
 const read = (rel: string) => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
 const json = (rel: string): unknown => JSON.parse(read(rel));
 
-const SET_FILE = 'evals/rag/sets/seed-policies.json';
 const TEMPLATES_FILE = 'prisma/fixtures/policy-templates-imported.json';
-const SET: RagEvaluationSet = (() => {
-    const c = checkRagEvaluationSet(json(SET_FILE));
+const CONTROLS_FILE = 'prisma/fixtures/internal-controls.json';
+const CORPUS_FILES = ['evals/rag/corpus/seed-corpus.json', 'evals/rag/corpus/notes-vault.json'];
+function loadSet(name: string): RagEvaluationSet {
+    const c = checkRagEvaluationSet(json(`evals/rag/sets/${name}.json`));
     if (!c.ok) throw new Error(`${c.reason}: ${c.detail}`);
     return c.set;
-})();
+}
+/** The set the weekly run measures, and the policies-only one the records committed before it rest on. */
+const SET = loadSet('seed-corpus');
+const POLICIES_ONLY = loadSet('seed-policies');
+const BESIDE: WorkspaceText = { workspace: workspaceSourcesFor(SET, REPO_ROOT)!, controlsRaw: json(CONTROLS_FILE) };
 const RECORDS = committedRecords();
 
 const subjectOf = (r: RagEvaluationRecord): EvaluationSubject => ({
@@ -75,16 +83,51 @@ describe('1. the evaluation key', () => {
 
     it('the corpus hash is over the policies the set draws on: a reworded one moves it, an unrelated template does not', () => {
         const fixture = json(TEMPLATES_FILE) as { templates: Array<{ title: string; contentText: string }> };
-        const used = new Set(SET.cases.flatMap((c) => c.groundTruth.refs.map((r) => r.sourceKey)));
+        const used = new Set(SET.cases.flatMap((c) => c.groundTruth.refs.filter((r) => r.sourceModel === 'Policy').map((r) => r.sourceKey)));
         const edit = (hit: (slug: string) => boolean) => {
             const at = fixture.templates.findIndex((t) => hit(slugOf(t.title)));
             expect(at).toBeGreaterThanOrEqual(0);
             return { templates: fixture.templates.map((t, i) => (i === at ? { ...t, contentText: `${t.contentText} Reworded.` } : t)) };
         };
-        const before = seedCorpusHash(fixture, SET);
-        expect(seedCorpusHash(edit((slug) => used.has(slug)), SET)).not.toBe(before);
-        expect(seedCorpusHash(edit((slug) => !used.has(slug)), SET)).toBe(before);
-        expect(() => seedCorpusHash({ templates: fixture.templates.filter((t) => !used.has(slugOf(t.title))) }, SET)).toThrow(/no library template/);
+        const before = seedCorpusHash(fixture, SET, BESIDE);
+        expect(before).toBe(currentCorpusHash(SET));
+        expect(seedCorpusHash(edit((slug) => used.has(slug)), SET, BESIDE)).not.toBe(before);
+        expect(seedCorpusHash(edit((slug) => !used.has(slug)), SET, BESIDE)).toBe(before);
+        expect(() => seedCorpusHash({ templates: fixture.templates.filter((t) => !used.has(slugOf(t.title))) }, SET, BESIDE)).toThrow(/no library template/);
+    });
+
+    it('and over every control, saved answer and note beside them, asked about or not', () => {
+        const templates = json(TEMPLATES_FILE);
+        const library = json(CONTROLS_FILE) as { controls: Array<{ code: string; objective: string }> };
+        const { controls, savedAnswers, notes } = BESIDE.workspace;
+        const asked = new Set(SET.cases.flatMap((c) => c.groundTruth.refs.filter((r) => r.sourceModel === 'Control').map((r) => r.sourceKey)));
+        const hash = (over: Partial<WorkspaceText>) => seedCorpusHash(templates, SET, { ...BESIDE, ...over });
+        const reworded = (code: string) => ({
+            controls: library.controls.map((c) => (c.code === code ? { ...c, objective: `${c.objective} Reworded.` } : c)),
+        });
+        const before = hash({});
+        const unasked = controls.find((c) => !asked.has(c.toLowerCase()));
+        const unlisted = library.controls.find((c) => !controls.includes(c.code));
+        if (!unasked || !unlisted) throw new Error('the corpus lists no control the set does not ask about, or every control there is');
+        expect(hash({ controlsRaw: reworded(controls.find((c) => asked.has(c.toLowerCase()))!) })).not.toBe(before);
+        expect(hash({ controlsRaw: reworded(unasked) })).not.toBe(before);
+        expect(hash({ controlsRaw: reworded(unlisted.code) })).toBe(before);
+        const answers = savedAnswers.map((a, i) => (i === savedAnswers.length - 1 ? { ...a, answer: `${a.answer} Reworded.` } : a));
+        expect(hash({ workspace: { controls, savedAnswers: answers, notes } })).not.toBe(before);
+        const [first, ...rest] = notes!.notes;
+        const withNotes = (list: typeof rest) => hash({ workspace: { controls, savedAnswers, notes: { ...notes!, notes: list } } });
+        expect(withNotes([{ ...first, text: `${first.text} Reworded.` }, ...rest])).not.toBe(before);
+        expect(withNotes(rest)).not.toBe(before);
+        // The order they are listed in says nothing about what the corpus holds.
+        expect(hash({ workspace: { controls: [...controls].reverse(), savedAnswers: [...savedAnswers].reverse(), notes } })).toBe(before);
+        expect(() => hash({ workspace: { controls: [...controls, 'ICN-999'], savedAnswers, notes } })).toThrow(/no seed control has the code "ICN-999"/);
+    });
+
+    it('a set over policies alone hashes as it did before a set could ask about anything else', () => {
+        expect(workspaceSourcesFor(POLICIES_ONLY, REPO_ROOT)).toBeNull();
+        expect(currentCorpusHash(POLICIES_ONLY)).toBe(CORPUS_HASH_BEFORE_IT_WAS_STATED);
+        // The labelled triples state the same hash (evals/rag/labels).
+        expect(currentCorpusHash(POLICIES_ONLY)).toBe((json('evals/rag/labels/seed-triples.json') as { corpusHash: string }).corpusHash);
     });
 
     it('a record that does not state its corpus is read as one over the text as it stood then', () => {
@@ -140,6 +183,11 @@ describe('2. the decision', () => {
         expect(decide({ runs: [{ displayTitle: title(), createdAt: '2026-12-21T00:10:00Z' }] })).toBe('DAY_SPENT');
         expect(decide({ runs: [{ displayTitle: title('e'.repeat(16)), createdAt: '2026-12-21T08:00:00Z' }] })).toBe('DAY_SPENT');
     });
+
+    it('a run about the projects’ texts spends the day only where it asked a paid model', () => {
+        expect(decide({ runs: [{ displayTitle: title('projects'), createdAt: '2026-12-21T08:00:00Z' }] })).toBe('STALE');
+        expect(decide({ runs: [{ displayTitle: title('projects-judged'), createdAt: '2026-12-21T08:00:00Z' }] })).toBe('DAY_SPENT');
+    });
 });
 
 describe('3. the workflow', () => {
@@ -188,6 +236,7 @@ describe('3. the workflow', () => {
 
         it('this tree’s subject is the one the evaluation set and the seed policies give', () => {
             const s = currentSubject();
+            expect(s.setHash).toBe(ragSetHash(SET));
             expect(s.corpusHash).toBe(currentCorpusHash(SET));
             expect(s.retrieverRevision).toMatchObject({ embeddingModel: job.env.AI_EMBED_LOCAL_MODEL });
             // The reranker and the parser are terms of the revision here.
@@ -238,7 +287,19 @@ describe('3. the workflow', () => {
         expect([...reached].filter((rel) => !covered(rel) && !(rel in NOT_A_TERM)).sort()).toEqual([]);
         // No reason outlives its import.
         expect(Object.keys(NOT_A_TERM).filter((rel) => !reached.has(rel))).toEqual([]);
-        for (const data of [SET_FILE, TEMPLATES_FILE, RERUN, '.github/workflows/rag-eval.yml']) expect([data, covered(data)]).toEqual([data, true]);
+        for (const data of [SET_FILE, ...CORPUS_FILES, TEMPLATES_FILE, CONTROLS_FILE, RERUN, '.github/workflows/rag-eval.yml']) expect([data, covered(data)]).toEqual([data, true]);
+    });
+
+    it('every step of the evaluation is given the set the key is computed from, on the runner and in the judge’s image', () => {
+        const script = evaluation.jobs['rag-eval'].steps.map((s) => s.run ?? '').join('\n');
+        const given = [...script.matchAll(/--set (\S+)/g)].map((m) => m[1]);
+        // corpus, probe, its check, answer twice, judge, noise, check twice; and of the projects' texts their similarities and their corpus.
+        expect(given).toHaveLength(11);
+        // One name for the job, which is this set's except in a dispatch that asks for the projects' (its guard works the choice out).
+        const name = path.basename(SET_FILE, '.json');
+        expect(evaluation.jobs['rag-eval'].env.RAG_EVAL_SET).toBe(`\${{ startsWith(inputs.measure, 'projects') && 'projects' || '${name}' }}`);
+        expect(new Set(given.map((g) => g.replace('${RAG_EVAL_SET}', name)))).toEqual(new Set([`"${SET_FILE}"`, `"/sets/${path.basename(SET_FILE)}"`]));
+        expect(script.match(/evals\/rag\/sets:\/sets:ro/g)).toHaveLength(2);
     });
 
     it('names only files that exist, and none that every merge touches', () => {
@@ -330,7 +391,7 @@ describe('3. the workflow', () => {
         const body = runStep(say.run!).body!;
         expect(body.split('\n')).toContain(`gh workflow run rag-eval.yml --ref main -f evaluation_key=${KEY}`);
         expect(Object.keys(evaluation.on.workflow_dispatch!.inputs)).toContain('evaluation_key');
-        const titled = evaluation['run-name']!.replace('${{ inputs.evaluation_key }}', KEY);
+        const titled = evaluation['run-name']!.replace("${{ startsWith(inputs.measure, 'projects') && inputs.measure || inputs.evaluation_key }}", KEY);
         expect(titled).not.toBe(evaluation['run-name']);
         const { runs } = runStep(job.steps.find((s) => s.id === 'decide')!.run!, { runs: [{ displayTitle: titled, createdAt: '2026-12-15T09:00:00Z' }] });
         expect(decideRerun({ key: KEY, records: [], runs: runs!, now: later })).toBe('ALREADY_RUN');
@@ -341,7 +402,8 @@ describe('3. the workflow', () => {
         const subject = evalSteps.find((s) => s.id === 'subject')!;
         expect(subject.run).toBe('npx tsx scripts/rag-eval/rerun.ts --key');
         const upload = evalSteps.find((s) => /^actions\/upload-artifact@/.test(s.uses ?? ''))!;
-        const name = upload.with!.name.replace(/\$\{\{ steps\.subject\.outputs\.key \|\| '[a-z-]+' \}\}/, KEY);
+        const name = upload.with!.name.replace(/\$\{\{ steps\.subject\.outputs\.key \|\| .+ \}\}/, KEY);
+        expect(name).toBe(`rag-eval-nightly-${KEY}`);
         const { calls, runs } = runStep(job.steps.find((s) => s.id === 'decide')!.run!, {
             runs: [{ displayTitle: 'RAG eval (Ragas, weekly)', createdAt: '2026-12-13T00:41:00Z' }],
             artifacts: { artifacts: [{ name, created_at: '2026-12-13T02:00:00Z' }] },

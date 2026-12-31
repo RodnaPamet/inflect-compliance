@@ -13,6 +13,7 @@ import { runInTenantContext } from '@/lib/db/rls-middleware';
 import { assertCanRead } from '@/app-layer/policies/common';
 import { notFound } from '@/lib/errors/types';
 import { runsWithheldFrom } from '@/app-layer/services/personal-run-text';
+import { isRunHidden, RUN_ABOUT, withoutClosedProposals } from '@/app-layer/usecases/module-record-visibility';
 import { getWorkflowDefinition } from '@/lib/agentic/workflow-registry';
 import {
     projectRunSteps,
@@ -85,9 +86,9 @@ export async function getRunStepFeed(
     const result = await runInTenantContext(ctx, async (db) => {
         const run = await db.workflowRun.findFirst({
             where: { id: runId, tenantId: ctx.tenantId },
-            select: { id: true, status: true, stepCount: true, workflowKey: true },
+            select: { id: true, status: true, stepCount: true, workflowKey: true, ...RUN_ABOUT },
         });
-        if (!run) return null;
+        if (!run || (await isRunHidden(db, ctx, run))) return null;
 
         // `take + 1` so `hasMore` is MEASURED rather than inferred from
         // `stepCount`. The counter is written by the executor and a client
@@ -114,6 +115,7 @@ export async function getRunStepFeed(
                       runId,
                       tenantId: ctx.tenantId,
                       stepSeq: { gte: page[0].seq, lte: page[page.length - 1].seq },
+                      ...(await withoutClosedProposals(db, ctx)),
                   },
                   orderBy: { stepSeq: 'asc' },
                   select: {

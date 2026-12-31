@@ -31,12 +31,17 @@ interface SiteContract {
 
 const SITE_CONTRACTS: ReadonlyArray<SiteContract> = [
     {
-        // Inflect Business P19 — taking a stated amount (adjustment, loss or
-        // advance) off a year's corporate tax. The remove is sent when the
-        // window closes; Undo shows the amount again.
-        file: 'src/app/t/[tenantSlug]/(app)/erp/filings/corporate-tax/EntrySection.tsx',
-        name: 'Corporate tax stated amount removal (Amounts view)',
-        handlers: ['removeEntry'],
+        // A person deleting one of their saved chats with the assistant. The
+        // DELETE is sent when the window closes; Undo shows the chat again.
+        file: 'src/app/t/[tenantSlug]/(app)/my-assistant/ChatsSection.tsx',
+        name: 'Saved chat deletion (My assistant page)',
+        handlers: ['deleteChat'],
+    },
+    {
+        // One thing the assistant remembers about a person, deleted the same way.
+        file: 'src/app/t/[tenantSlug]/(app)/my-assistant/MemorySection.tsx',
+        name: 'Memory deletion (My assistant page)',
+        handlers: ['deleteOne'],
     },
     {
         // Agent Pay 2.4 — clearing where an agent publishes its signing keys.
@@ -45,6 +50,14 @@ const SITE_CONTRACTS: ReadonlyArray<SiteContract> = [
         file: 'src/app/t/[tenantSlug]/(app)/agents/[agentId]/tabs/SigningDirectorySection.tsx',
         name: 'Agent signing key directory removal (agent page, Spending authority card)',
         handlers: ['removeDirectory'],
+    },
+    {
+        // Inflect Business P19 — taking a stated amount (adjustment, loss or
+        // advance) off a year's corporate tax. The remove is sent when the
+        // window closes; Undo shows the amount again.
+        file: 'src/app/t/[tenantSlug]/(app)/erp/filings/corporate-tax/EntrySection.tsx',
+        name: 'Corporate tax stated amount removal (Amounts view)',
+        handlers: ['removeEntry'],
     },
     {
         // Agent memory, Step 9 — deleting one memory an agent holds. The

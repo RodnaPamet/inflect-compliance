@@ -58,9 +58,12 @@ import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
 import { logger } from '@/lib/observability/logger';
 import { isCommerciallyGoverned, type CommercialAccess } from '@/lib/billing/module-plans';
 import { GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
+import { announceSeatChange } from '@/lib/modules/access-changes';
 import {
     readModuleAccess,
+    readModuleAccessByTenantIds,
     readModuleSeatTerms,
+    readableModulesOf,
     seatHolderMembership,
     type ModuleGrantTenant,
 } from '@/lib/server/module-grants.server';
@@ -200,6 +203,19 @@ export async function releaseInviteReservationsInTx(
         data: { state: 'RELEASED', releasedAt: new Date(), releaseCode: code },
     });
     return count;
+}
+
+/** Seats named in one statement: well under what the database takes. */
+const INVITES_PER_STATEMENT = 10_000;
+
+/** The same for every invitation a person who leaves had sent, revoked together (`sentInvitations`, `tenant-invites.ts`). */
+export async function releaseReservationsOfInvitesInTx(db: PrismaTx, inviteIds: readonly string[]): Promise<void> {
+    for (let at = 0; at < inviteIds.length; at += INVITES_PER_STATEMENT) {
+        await db.organizationModuleSeat.updateMany({
+            where: { inviteId: { in: inviteIds.slice(at, at + INVITES_PER_STATEMENT) }, state: 'RESERVED' },
+            data: { state: 'RELEASED', releasedAt: new Date(), releaseCode: 'INVITE_REVOKED' },
+        });
+    }
 }
 
 /**
@@ -416,6 +432,28 @@ async function auditSeatChange(
     }
 }
 
+/** More workspaces of one organization than one person belongs to. */
+const WORKSPACES_TOLD = 500;
+
+/**
+ * Tell the module whose seat it was, in every workspace of the organization that holds
+ * it and where the person is an ACTIVE member, that what they may open has changed: a
+ * connection it holds open for them ends at once, not at its own next look. After the
+ * commit, and whoever gives or takes the seat does not wait for it: the module does work
+ * of its own in each workspace. A hint (`access-changes.ts`), which never throws.
+ */
+function tellOfSeatChange(seatModule: GrantedModuleId, organizationId: string, userId: string): void {
+    void announceSeatChange(seatModule, userId, async () => {
+        const memberships = await prisma.tenantMembership.findMany({
+            where: { userId, ...seatHolderMembership(organizationId) },
+            select: { tenantId: true },
+            take: WORKSPACES_TOLD,
+        });
+        const held = await readModuleAccessByTenantIds(memberships.map((m) => m.tenantId));
+        return [...held].flatMap(([tenantId, access]) => (readableModulesOf(access).includes(seatModule) ? [tenantId] : []));
+    });
+}
+
 function isUniqueViolation(err: unknown): boolean {
     return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 }
@@ -482,6 +520,7 @@ export async function assignModuleSeat(
 
     if (result.changed) {
         await auditSeatChange(ctx, input.userId, { act: 'ASSIGNED', seatId: result.seatId, module: input.module });
+        tellOfSeatChange(input.module, ctx.organizationId, input.userId);
     }
     return result;
 }
@@ -505,6 +544,7 @@ export async function releaseModuleSeat(ctx: OrgContext, input: { readonly seatI
     });
     if (count === 1) {
         await auditSeatChange(ctx, seat.userId, { act: 'RELEASED', seatId: seat.id, module: seatModule, was: seat.state });
+        if (seat.userId) tellOfSeatChange(seatModule, ctx.organizationId, seat.userId);
     }
     return { seatId: seat.id, module: seatModule, userId: seat.userId, state: 'RELEASED', changed: count === 1 };
 }

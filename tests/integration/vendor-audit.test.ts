@@ -121,7 +121,7 @@ describe('Vendor Audit Enhancements', () => {
         });
 
         it('VendorEvidenceBundle has frozenAt field', () => {
-            expect(braceBlockAfter(schema, 'model VendorEvidenceBundle \\{')).toMatch(/frozenAt\s+DateTime\?/);
+            expect(braceBlockAfter(schema, 'model VendorEvidenceBundle\\s')).toMatch(/frozenAt\s+DateTime\?/);
         });
 
         it('VendorEvidenceBundleItem has snapshotJson field', () => {

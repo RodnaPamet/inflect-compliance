@@ -82,6 +82,7 @@ describe('only a run the member starts themselves claims their sign-in', () => {
         ['a system actor', { ...person, actorType: 'SYSTEM' as const }, {}],
         ['an A2A peer', { ...person, a2aInbound: { kind: 'PEER', peerId: 'p', messageId: 'm' } as never }, {}],
         ['an automation rule', person, { profileTrigger: 'AUTOMATION' }],
+        ['a module that asked for the run', person, { profileTrigger: 'DELEGATION' }],
         ['a run an automation execution caused', person, { parentExecutionId: 'exe_1' }],
     ])('refuses %s', (_label, ctx, start) => {
         expect(runMayClaimWorkIq(ctx, start)).toBe(false);

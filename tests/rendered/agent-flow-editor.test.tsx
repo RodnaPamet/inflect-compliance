@@ -390,7 +390,7 @@ describe('the Compiled panel (Phase 4)', () => {
             />,
         );
         expect(screen.getByTestId('agent-flow-compiled-refused').textContent).toMatch(
-            /draws a sub-agent step, which no engine performs yet/,
+            /names another agent profile, which no engine runs/,
         );
         expect(screen.queryByTestId('agent-flow-compiled-run-as')).toBeNull();
         expect(screen.getByTestId('agent-flow-editor').textContent).not.toMatch(/a run receives this message/);

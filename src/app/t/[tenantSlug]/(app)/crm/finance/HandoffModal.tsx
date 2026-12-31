@@ -13,7 +13,8 @@
  * off meanwhile): the dialog then shows the preview the refusal carries, says
  * the queue changed, and asks for another click. The list of entries is read
  * once per opening and never re-read under the person, so what they ticked is
- * what they confirm.
+ * what they confirm. It is read past the shared read cache, which would show
+ * the last opening's list first and tick whatever joined it a moment later.
  *
  * The command id follows the selection (`handoffSelectionKey`). When no
  * answer arrives (a dropped connection, a server error) the handoff may have
@@ -31,8 +32,8 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { Modal } from '@/components/ui/modal';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { apiGet } from '@/lib/api-client';
 import { crmSend } from '@/lib/crm/send';
-import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { CrmPage } from '../_shared/crm-ui';
 import { useCrmT } from '../_shared/use-crm-ui';
@@ -64,12 +65,9 @@ export function HandoffModal({
     const t = useCrmT();
     const locale = useLocale();
     const apiUrl = useTenantApiUrl();
-    // Read once per opening: a re-read on focus would tick an entry that
-    // arrived after the person looked, and the commit would hand it off.
-    const queued = useTenantSWR<CrmPage<IntentWire>>(open ? queuedForHandoffPath() : null, {
-        revalidateOnFocus: false,
-        revalidateOnReconnect: false,
-    });
+    /** The queue as read for this opening; null until that read answers. */
+    const [queued, setQueued] = useState<CrmPage<IntentWire> | null>(null);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [unchecked, setUnchecked] = useState<ReadonlySet<string>>(new Set());
     const [preview, setPreview] = useState<{ key: string; body: HandoffPreviewWire } | null>(null);
     const [previewFailed, setPreviewFailed] = useState(false);
@@ -86,6 +84,8 @@ export function HandoffModal({
 
     if (open && !wasOpen) {
         setWasOpen(true);
+        setQueued(null);
+        setLoadFailed(false);
         setUnchecked(new Set());
         setPreview(null);
         setPreviewFailed(false);
@@ -97,17 +97,34 @@ export function HandoffModal({
     }
     if (!open && wasOpen) setWasOpen(false);
 
-    const rows = useMemo(() => queued.data?.items ?? [], [queued.data]);
+    const rows = useMemo(() => queued?.items ?? [], [queued]);
     const chosen = useMemo(() => rows.filter((r) => !unchecked.has(r.id)).map((r) => r.id), [rows, unchecked]);
     const key = handoffSelectionKey(chosen);
     const current = preview?.key === key ? preview.body : null;
     const resend = unanswered?.key === key ? unanswered.body : null;
 
-    // Ask the server what this selection would hand off; an answer for an
-    // older selection is dropped.
+    // One read per opening; an answer for an earlier opening is dropped.
     useEffect(() => {
-        if (!open || made || chosen.length === 0) return;
+        if (!open) return;
+        let live = true;
+        apiGet<CrmPage<IntentWire>>(apiUrl(queuedForHandoffPath())).then(
+            (page) => {
+                if (live) setQueued(page);
+            },
+            () => {
+                if (live) setLoadFailed(true);
+            },
+        );
+        return () => {
+            live = false;
+        };
+    }, [open, apiUrl]);
+
+    // Ask the server what this selection would hand off; an answer for an
+    // older selection, or for an earlier opening, is dropped.
+    useEffect(() => {
         const seq = ++previewSeq.current;
+        if (!open || made || chosen.length === 0) return;
         void crmSend<HandoffPreviewWire>(apiUrl('/crm/finance/handoffs/preview'), 'POST', { intentIds: chosen }, t('crm.finance.handoff.previewFailed')).then(
             (result) => {
                 if (seq !== previewSeq.current) return;
@@ -219,13 +236,13 @@ export function HandoffModal({
                     </div>
                 ) : (
                     <div className="space-y-default">
-                        {queued.error && !queued.data && (
+                        {loadFailed && (
                             <InlineNotice variant="error" id="crm-finance-handoff-load-error">
                                 {t('crm.finance.handoff.loadFailed')}
                             </InlineNotice>
                         )}
-                        {!queued.data && !queued.error && <p className="text-sm text-content-muted">{t('crm.finance.handoff.loading')}</p>}
-                        {queued.data && rows.length === 0 && (
+                        {!queued && !loadFailed && <p className="text-sm text-content-muted">{t('crm.finance.handoff.loading')}</p>}
+                        {queued && rows.length === 0 && (
                             <InlineNotice variant="info" id="crm-finance-handoff-empty">
                                 {t('crm.finance.handoff.empty')}
                             </InlineNotice>
@@ -245,7 +262,7 @@ export function HandoffModal({
                                     />
                                     {t('crm.finance.handoff.selectAll', { count: rows.length })}
                                 </label>
-                                {queued.data?.nextCursor && (
+                                {queued?.nextCursor && (
                                     <p className="text-xs text-content-muted" id="crm-finance-handoff-capped">
                                         {t('crm.finance.handoff.capped', { max: HANDOFF_MAX })}
                                     </p>

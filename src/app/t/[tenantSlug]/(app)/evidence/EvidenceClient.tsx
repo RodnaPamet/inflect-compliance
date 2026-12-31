@@ -20,12 +20,15 @@ import { useHydratedNow } from '@/lib/hooks/use-hydrated-now';
 // the chunk finished compiling). Static imports — the bundle cost is
 // acceptable and the E2E suite becomes deterministic.
 import { UploadEvidenceModal } from './UploadEvidenceModal';
+import { mayPreview } from '@/lib/upload/any-size';
+import { useUploadSaved } from '@/lib/upload/use-upload-saved';
 import { EvidenceDetailSheet } from './EvidenceDetailSheet';
 import { EditEvidenceModal } from './EditEvidenceModal';
 import type { EditEvidenceInitial } from './EditEvidenceModal';
 import { NewEvidenceTextModal } from './NewEvidenceTextModal';
 import { NewEvidenceLinkModal } from './NewEvidenceLinkModal';
 import { EvidenceBulkImportModal } from './EvidenceBulkImportModal';
+import { EvidenceImportNotice } from './EvidenceImports';
 import { RejectReasonModal } from './RejectReasonModal';
 import { Popover } from '@/components/ui/popover';
 import { CloudUpload, Note, Hyperlink, FileZip2 } from '@inflect/ui/components/ui/icons/glyphs';
@@ -81,8 +84,8 @@ import {
 } from '@/lib/evidence-review-currency';
 import { Heading } from '@/components/ui/typography';
 import { PageBreadcrumbs } from '@/components/layout/PageBreadcrumbs';
-import { Plus, Pen2, Download, BoxArchive, PaperPlane, Check, Xmark, CalendarRefresh, ShieldAlert, CircleHalfDottedClock } from '@inflect/ui/components/ui/icons/glyphs';
-import { isScanServable, isScanInfected } from '@/lib/evidence-scan';
+import { Plus, Pen2, Download, BoxArchive, PaperPlane, Check, Xmark, CalendarRefresh, ShieldAlert } from '@inflect/ui/components/ui/icons/glyphs';
+import { isScanInfected } from '@/lib/evidence-scan';
 import { ownerLabel } from '@/lib/evidence-owner-label';
 import { apiErrorMessage } from '@/lib/api-error';
 import { mayDownloadEvidenceFile } from '@/lib/evidence-download-access';
@@ -206,7 +209,7 @@ interface EvidenceRow {
             code: string | null;
         };
     }>;
-    fileRecord: { id: string; mimeType: string | null; scanStatus?: string | null } | null;
+    fileRecord: { id: string; mimeType: string | null; scanStatus?: string | null; sizeBytes?: number | null } | null;
     /**
      * Tags on the row. FIXED — the row's Edit button now seeds
      * `EditEvidenceModal` with them (see the `tags:` mapping at the edit call
@@ -623,6 +626,7 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
     const [showTextModal, setShowTextModal] = useState(false);
     const [showLinkModal, setShowLinkModal] = useState(false);
     const [showBulkImport, setShowBulkImport] = useState(false);
+    const openImports = useCallback(() => setShowBulkImport(true), []);
     // `?create=1` opens the create menu, as it opens the create form on the
     // Risks and Policies lists — the dashboard's "Add Evidence" quick-add
     // lands here. The menu belongs to the create trigger, which renders only
@@ -679,6 +683,13 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
         },
         [swrMutate, apiUrl],
     );
+
+    // A large file arrives while the person works on; its row may be new here,
+    // or an open record's own.
+    useUploadSaved(({ recordId }) => {
+        void invalidateEvidence();
+        void invalidateEvidenceRecord(recordId);
+    });
 
     // Optimistically flip `isArchived` on the matching row across every
     // cached list variant, WITHOUT revalidating — so the row reacts
@@ -1465,25 +1476,13 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                 // The route refuses archived evidence, and evidence linked to
                 // no control for a role below the write tier.
                 if (!mayDownload(ev)) return null;
-                // R5-P2 #1 — refuse the download affordance for a file the AV gate
-                // would block: an infected/pending link previously rendered
-                // unconditionally and navigated to a 403 the browser saved as a
-                // "file". Show the scan state instead of a broken download.
-                const scan = ev.fileRecord?.scanStatus;
-                if (isScanInfected(scan)) {
+                // R5-P2 #1 — no download for an infected file: the link would
+                // navigate to a 403 the browser saves as a "file".
+                if (isScanInfected(ev.fileRecord?.scanStatus)) {
                     return (
                         <Tooltip content={tx('scan.infectedTooltip')}>
                             <span className={ICON_ACTION_CLASS} aria-label={tx('scan.infected')}>
                                 <ShieldAlert className="size-3.5 text-content-error" />
-                            </span>
-                        </Tooltip>
-                    );
-                }
-                if (!isScanServable(scan)) {
-                    return (
-                        <Tooltip content={tx('scan.pendingTooltip')}>
-                            <span className={ICON_ACTION_CLASS} aria-label={tx('scan.pending')}>
-                                <CircleHalfDottedClock className="size-3.5 text-content-subtle animate-pulse" />
                             </span>
                         </Tooltip>
                     );
@@ -1991,7 +1990,7 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                                             id="create-evidence-bulk"
                                             onClick={() => {
                                                 setCreateMenuOpen(false);
-                                                setShowBulkImport(true);
+                                                openImports();
                                             }}
                                         >
                                             {tx('list.createBulkImport')}
@@ -2039,6 +2038,10 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                         </>
                     }
                 />
+
+                {canUploadEvidence && (
+                    <EvidenceImportNotice onShow={openImports} onEnded={invalidateEvidence} />
+                )}
 
                 {/* Archived warning */}
                 {retentionFilter === 'archived' && displayEvidence.length > 0 && (
@@ -2100,8 +2103,9 @@ function EvidencePageInner({ initialEvidence, initialControls, controlsComplete,
                         }
                         // A thumbnail loads while the user scrolls; it is a
                         // preview, recorded as one rather than as a download.
+                        // A very large picture is opened by the person instead.
                         previewUrl={(ev) =>
-                            ev.fileRecordId
+                            ev.fileRecordId && mayPreview(ev.fileRecord?.sizeBytes)
                                 ? apiUrl(`/evidence/files/${ev.fileRecordId}/download?purpose=preview`)
                                 : null
                         }

@@ -32,6 +32,8 @@ import {
 import { useTranslations } from 'next-intl';
 import { isEvidenceContentEditable } from '@/lib/evidence-content';
 import { apiErrorMessage } from '@/lib/api-error';
+import { extractMutationError } from '@/lib/mutations';
+import { goesInPieces, sendInPieces } from '@/lib/upload/any-size';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { InlineNotice } from '@/components/ui/inline-notice';
@@ -169,7 +171,7 @@ export function EditEvidenceModal({
     const [replacing, setReplacing] = useState(false);
     // Set when a file was replaced while the form held other unsaved edits:
     // the modal stays open so those edits are not lost, and says so.
-    const [replacedNotice, setReplacedNotice] = useState(false);
+    const [replacedNotice, setReplacedNotice] = useState<'saved' | 'sending' | null>(null);
 
     const controlOptions = useMemo<ComboboxOption<ControlOption>[]>(
         () =>
@@ -227,7 +229,7 @@ export function EditEvidenceModal({
             setInitialRetention(ymd);
             setSubmitting(false);
             setReplacing(false);
-            setReplacedNotice(false);
+            setReplacedNotice(null);
             setError(null);
             setIsDirty(false);
         }
@@ -356,6 +358,12 @@ export function EditEvidenceModal({
         setReplacing(true);
         setError(null);
         try {
+            if (goesInPieces(file)) {
+                await sendInPieces(apiUrl('/uploads'), file, { purpose: 'EVIDENCE_REPLACEMENT', targetId: initial.id });
+                setReplacedNotice(isDirty ? 'sending' : null);
+                if (!isDirty) setOpen(false);
+                return;
+            }
             const formData = new FormData();
             formData.append('file', file);
             const res = await fetch(apiUrl(`/evidence/${initial.id}/replace`), {
@@ -372,10 +380,11 @@ export function EditEvidenceModal({
             // not. Closing here (the raw setter, past the unsaved-changes
             // guard) dropped every other edit without asking, so with edits
             // pending the modal stays open for them to be saved.
-            if (isDirty) setReplacedNotice(true);
+            if (isDirty) setReplacedNotice('saved');
             else setOpen(false);
-        } catch {
-            setError(t('edit.replaceFailed'));
+        } catch (err) {
+            // A refusal carries the server's sentence; a lost line, none.
+            setError(extractMutationError(err, t('edit.replaceFailed')));
         } finally {
             setReplacing(false);
             if (fileInputRef.current) fileInputRef.current.value = '';
@@ -445,7 +454,7 @@ export function EditEvidenceModal({
                             id="edit-evidence-replaced"
                             className="mb-4"
                         >
-                            {t('edit.replacedKeepEditing')}
+                            {t(replacedNotice === 'sending' ? 'edit.replaceSending' : 'edit.replacedKeepEditing')}
                         </InlineNotice>
                     )}
                     <fieldset

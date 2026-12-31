@@ -7,7 +7,7 @@
  "src/components/layout/AppShell.tsx": {
   "classification": "COUPLED",
   "derivation": "audited",
-  "reason": "The host product's composition of the generic AppShellFrame: it imports next-auth `signOut`, picks between the two product sidebars, and carries the `/processes` full-bleed route regex (line 130). The file's own T07 comment (lines 125-128) states the route literal belongs with the product rather than the frame — so the coupling is deliberate and is the point of the file, not a defect. Nothing to extract: the file renders no strings at all — `appName` is accepted for caller compatibility and deliberately unrendered (:66-76, :110-112) — so there is no hardcoded copy, no storage key and no brand token. Its imports are `react`, `next/navigation`, `next-auth/react` and the sibling layout modules at :6-12, so nothing arrives from `src/app-layer` or a domain `src/lib` and no mechanical detector fires: the auth dependency is a package import, and the T08 note at :163-168 has already pushed sign-out down a level so a vendoring `UserMenu` does not inherit it. The only GRC vocabulary is comment-side — the sidebar inventories at :79-80 (`Dashboard, Risks, Controls`, `Portfolio, Tenants, Members`)."
+  "reason": "The host product's composition of the generic AppShellFrame: it signs out (`useSignOut`), picks between the two product sidebars, and carries the `/processes` full-bleed route regex (line 130). The file's own T07 comment (lines 125-128) states the route literal belongs with the product rather than the frame — so the coupling is deliberate and is the point of the file, not a defect. Nothing to extract: the file renders no strings at all — `appName` is accepted for caller compatibility and deliberately unrendered (:66-76, :110-112) — so there is no hardcoded copy, no storage key and no brand token. Its imports are `react`, `next/navigation`, `@/lib/hooks/use-sign-out` and the sibling layout modules at :6-12, so nothing arrives from `src/app-layer` or a domain `src/lib` and no mechanical detector fires: the auth dependency is behind that hook, and the T08 note at :163-168 has already pushed sign-out down a level so a vendoring `UserMenu` does not inherit it. The only GRC vocabulary is comment-side — the sidebar inventories at :79-80 (`Dashboard, Risks, Controls`, `Portfolio, Tenants, Members`)."
  },
  "src/components/layout/AppShellFrame.tsx": {
   "classification": "GENERIC",
@@ -94,6 +94,11 @@
   "derivation": "audited",
   "reason": "The tenant GRC nav register plus the product's identity block. Coupling is the whole point: `useNavSections()` enumerates assets/risks/controls/audits/tasks/calendar/tests/evidence/policies/vendors/agents/processes/reports with their permission and module gates, and the brand mark is spelled inline. It reads `useTenantContext/useTenantHref/usePermissions/useModules` and the command-palette provider. Only one of those is an `@/lib` path — `@/lib/tenant-context-provider` (line 7), which this audit reads as an app/infra seam rather than a domain module, the same call it recorded on `src/lib/hooks/use-tenant-mutation.ts`; `@/components/command-palette/command-palette-provider` (line 11) is a sibling component namespace the mechanical detector does not count either way. Nothing else trips: labels and accessible names all route through the `nav` and `common` catalogs (lines 98-191, 238, 249, 259, 266, 323, 339, 374-390), the only hardcoded text is the `IC` monogram at line 256 — a brand mark, not translatable copy — the brand tokens at line 255 are a gradient BACKGROUND, with the comment at lines 364-368 recording the contrast reason the role line declined `brand-default` for text, and there is no storage key. COUPLED is right: this file IS the register, so the GRC vocabulary is its content rather than a leak."
  },
+ "src/components/layout/SkipToContent.tsx": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "The link that jumps over the navigation to the main content, first in every frame. Its one string is the REQUIRED `label` prop, so there is no copy default; it imports the sibling `main-content.ts` only."
+ },
  "src/components/layout/TopChrome.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
@@ -113,6 +118,11 @@
   "classification": "GENERIC",
   "derivation": "audited",
   "reason": "Clean on all five. Copy is translated — `t('staging')`, `t('dev')`, `t('stagingAria')`, `t('devAria')` — the uppercase \"STAGING\"/\"DEV\" strings appear only in the header prose describing the states (lines 15-16), not in the render. Tones are deliberately status, not brand (`bg-bg-warning-emphasis`, `bg-bg-error-emphasis`, `text-content-inverted`), and the header says so. Detection is hostname-pattern matching in the file's own `useAppEnv` hook (lines 86-115) — `window.location.hostname` only, no storage key, and `react` plus `next-intl` the only imports. The rendered copy is the catalogue's \"Staging\"/\"Dev\"; the all-caps look is the `uppercase` class at :58, not a literal. The tokens recur as state names at :40-47, still comment-side, and Vercel at :77 is a deploy aside, not a tenant brand."
+ },
+ "src/components/layout/main-content.ts": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "The id and tabIndex of a frame's main content region, shared by the skip link and the frames. No copy, no imports."
  },
  "src/components/layout/nav-bar.tsx": {
   "classification": "MIXED",
@@ -137,7 +147,7 @@
  "src/components/layout/org-workspace-switcher.tsx": {
   "classification": "MIXED",
   "derivation": "audited",
-  "reason": "Generic in shape — a popover of two membership sections plus a footer link, tokens-only styling, no storage key, no GRC vocabulary (the \"control\" hit at line 4 is the UI-widget sense). This file imports no next-intl at all, so every one of its strings is untranslated; it is the worst copy offender in the slice alongside its tenant twin, and the two share the identical strings so they are one fix. Eight strings in all: the popover `aria-label` at :89, both section headings (:96, :140), both empty states (:100, :144), the `org · ` connective at :122, the footer link at :181 and the trigger `aria-label` at :190. Two notes on the mechanical axes. `useOrgContext` comes from `@/lib/org-context-provider` (:41), a domain `src/lib` module, so `domain-import` fires here as well as the copy finding. And `text-[var(--brand-default)]` at :128 does trip the `brand-as-text` regex but is NOT a finding — it rides an `aria-hidden` lucide `<Check>` whose stroke resolves through `currentColor`, the non-text paint the rule permits, exactly as at the tenant twin's :214."
+  "reason": "The organization pill and its popover. Every string goes through next-intl and the rows come from tenant-switcher.tsx, so what binds it here is the org context it reads its own label from (`useOrgContext`)."
  },
  "src/components/layout/session-expired-notice.tsx": {
   "classification": "MIXED",
@@ -152,7 +162,7 @@
  "src/components/layout/tenant-switcher.tsx": {
   "classification": "MIXED",
   "derivation": "audited",
-  "reason": "Generic in shape (popover over JWT memberships, tokens-only styling, no storage key, no GRC vocabulary) but imports no next-intl, so every visible string is hardcoded English — the same five strings as org-workspace-switcher, which is why the pair should be fixed together. NON-FINDING: `text-[var(--brand-default)]` at line 214 is on an `aria-hidden` lucide `<Check>` icon — a non-text fill, permitted under rule 4 on reading — though the mechanical `BRAND_AS_TEXT` regex DOES match that class, so this is an audited override and not a clean grep: the class is the icon's `currentColor` fill and the icon is `aria-hidden`, so nothing textual is painted at 4.03:1. The five are `Organizations` (line 148), the `org · ` role prefix (166), `Workspaces` (176), `No workspaces in this session.` (186) and `Manage workspaces` (233); the popover `aria-label` at line 139 is byte-identical in the org file too, and the trigger label at 242 differs from its twin there only in the noun. The one `@/lib` import, `@/lib/tenant-context-provider` (52), is the app/infra seam this audit does not count as a domain module."
+  "reason": "The workspace pill, and the list of organizations and workspaces that it, the organization pill and the phone's account menu share. Every string goes through next-intl. What binds it is the tenant context the pill reads its label from (`useTenantContext`), the role names from `@/lib/edition/roles`, and this product's own routes."
  },
  "src/components/layout/use-calendar-badge.ts": {
   "classification": "COUPLED",
@@ -622,12 +632,17 @@
  "src/components/ui/dashboard-widgets/DashboardGrid.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Generic react-grid-layout wrapper: its public contract is {id, position, size, enabled} plus a renderWidget callback and a layout diff, with a below-md stacked fallback. No copy, no storage, no domain imports. The comment-only coupling was removed by #3046 batch 4 — \"the Inflect-flavoured contract\" (:7) now reads \"this contract\", and the `DashboardGridWidget` docblock no longer names `OrgDashboardWidgetDto` (:73), saying instead that a host's own persisted-widget DTO satisfies the shape structurally. The `Epic 41` references are repo-internal roadmap, not product vocabulary."
+  "reason": "Generic react-grid-layout wrapper: its public contract is {id, position, size, enabled} plus a renderWidget callback and a layout diff, with a below-md stacked fallback; the host names its widgets through `widgetName`, for the controls and announcements of a move without a drag (#6905). Every string resolves through next-intl (`common.dashboardGrid`); no storage, no domain imports. The comment-only coupling was removed by #3046 batch 4 — \"the Inflect-flavoured contract\" (:7) now reads \"this contract\", and the `DashboardGridWidget` docblock no longer names `OrgDashboardWidgetDto` (:73), saying instead that a host's own persisted-widget DTO satisfies the shape structurally. The `Epic 41` references are repo-internal roadmap, not product vocabulary."
  },
  "src/components/ui/dashboard-widgets/DashboardWidget.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
   "reason": "Generic card shell: optional title/subtitle/actions slots, a presentational resize handle, and an inline SVG icon. Every string is caller-supplied — `aria-label={title ?? undefined}` has no English fallback. Its coupling was comment-only — the brand name at :19 — and #3046 removed it. Deliberately left: the `id` prop's JSDoc still cites the real `#org-*` E2E selector ids, which carry no domain vocabulary and would become inaccurate documentation if generalised."
+ },
+ "src/components/ui/dashboard-widgets/PlacementControls.tsx": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "The controls that move and resize a `DashboardGrid` widget without a drag (#6905): the button that picks it up, and the bar that takes the arrow keys and has a button for every step. The widget's name is a prop and every other string resolves through next-intl (`common.dashboardGrid`). No storage, no domain imports; the grid owns the layout and the writes."
  },
  "src/components/ui/dashboard-widgets/TargetLine.tsx": {
   "classification": "GENERIC",
@@ -643,6 +658,11 @@
   "classification": "GENERIC",
   "derivation": "audited",
   "reason": "45-line re-export barrel. Its doc comment names only chart shapes (kpi/donut/area) and component names — no brand, no compliance vocabulary, no copy."
+ },
+ "src/components/ui/dashboard-widgets/placement.ts": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "Pure layout arithmetic over `react-grid-layout/core`: one step of one item (a column or a row aside, or one cell of its size) by the library's own bounds, collisions and compaction. No copy, no storage, no React, no domain vocabulary."
  },
  "src/components/ui/dashboard-widgets/types.ts": {
   "classification": "GENERIC",
@@ -758,6 +778,11 @@
   "classification": "GENERIC",
   "derivation": "audited",
   "reason": "Thin wrapper over the shared <ChecklistGearButton>. Its one string is routed through next-intl (`title={t('table.editKpiCards')}`), imports are only `@/components/ui/checklist-gear-button` / `checklist-order` + next-intl + lucide. The comment's phrase \"the filter domain's icon\" is the UI sense of \"domain\", not compliance vocabulary."
+ },
+ "src/components/ui/filter/filter-chip.tsx": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "One filter of a list, drawn to be read and not changed: an icon, a name and a value, all three handed in by the caller, in the frame `filter-list.tsx` shares with it. No copy of its own, no storage key, no brand token used as text and no domain import; the only import is the `ElementType` type from react."
  },
  "src/components/ui/filter/filter-context.tsx": {
   "classification": "GENERIC",
@@ -1002,7 +1027,7 @@
  "src/components/ui/hooks/use-toast-with-undo.ts": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Delayed-commit + undo registry over sonner. `message` and `undoMessage` are REQUIRED props with no defaults, so the English strings ('Item deleted', 'Undo') appear only as JSDoc `e.g.` illustrations, not as a copy default — not rule-1 coupling. pendingId is an in-memory Map key, never storage. Imports only @/components/ui/undo-toast, which is allowed."
+  "reason": "Delayed-commit + undo registry over sonner. `message` and `undoMessage` are REQUIRED props with no defaults, so the English strings ('Item deleted', 'Undo') appear only as JSDoc `e.g.` illustrations, not as a copy default — not rule-1 coupling. pendingId is an in-memory Map key, never storage. Imports @/components/ui/undo-toast, which is allowed, SWR's `mutate`, and @/lib/hooks/pending-removals, a registry of functions by cache key that names no entity."
  },
  "packages/ui/src/components/ui/hooks/use-toast.ts": {
   "classification": "GENERIC",
@@ -1989,6 +2014,16 @@
   "derivation": "audited",
   "reason": "A React context counting drawer nesting depth, plus two read hooks. Zero copy, zero imports beyond react. The docblock talks only about Popover/Modal/Sheet/Combobox — UI primitives, not domain."
  },
+ "src/components/ui/overlay-focus.ts": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "Where the focus goes when a dialog or a sheet opens and closes: on the surface itself, and back to the control that opened it. Imports react only; no copy, no storage key."
+ },
+ "src/components/ui/overlay-name.tsx": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "The accessible name and description of a dialog or a sheet: the visible title, or a hidden stand-in whose text the surface passes. Imports react and Radix only; no copy, no storage key."
+ },
  "src/components/ui/popover.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
@@ -2117,7 +2152,7 @@
  "src/components/ui/table/data-table.tsx": {
   "classification": "MIXED",
   "derivation": "audited",
-  "reason": "742 lines of fully generic table orchestration — virtualization decision, mobile card fallback, hover-prefetch dwell cache, pagination union. No copy at all (it renders no text of its own), no storage, no domain imports, no brand-as-text. The single coupling is the `createColumns` JSDoc example typed against the GRC Control entity, with a control `code` column. Removable in one comment edit."
+  "reason": "742 lines of fully generic table orchestration — virtualization decision, mobile card fallback, hover-prefetch dwell cache, pagination union. No copy of its own: the one string it reads, the scroll region's name, is next-intl (`common.table.tableContentsOf`) around the caller's `resourceName`. No storage, no domain imports, no brand-as-text. The single coupling is the `createColumns` JSDoc example typed against the GRC Control entity, with a control `code` column. Removable in one comment edit."
  },
  "src/components/ui/table/edit-columns-button.tsx": {
   "classification": "GENERIC",
@@ -2289,6 +2324,16 @@
   "derivation": "audited",
   "reason": "Pure shortcut parser + event matcher (incl. the physical-code fix for non-Latin layouts). Every `control` occurrence here is the keyboard modifier alias — `control: 'ctrl'` at line 50 — not the GRC noun. Error strings are developer-facing throws at registration time, not UI copy."
  },
+ "src/lib/hooks/pending-removals.ts": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "A registry of the rows that wait behind an undo toast: functions held by cache key, and a hook that takes those rows out of an SWR answer while it is shown. Imports react and SWR's types; names no entity, holds no copy, stores nothing."
+ },
+ "src/lib/hooks/unsent-work.ts": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "Text kept in localStorage under a workspace and a person until it is sent, with the page as the fallback. No copy, no React, no domain word in its code, and its one import is `@/lib/ui-storage`, through which every key is built."
+ },
  "src/lib/hooks/use-api.ts": {
   "classification": "MIXED",
   "derivation": "audited",
@@ -2303,6 +2348,11 @@
   "classification": "MIXED",
   "derivation": "audited",
   "reason": "The publish/read displayed-order mechanism is generic over T with a pluggable getId; nothing in the runtime code names an entity. But the docblock is the densest domain prose in the slice, and the `CacheKey` type binds it to this app's cache-key registry. Also carries non-rule app coupling: `useParams().tenantSlug` hard-codes the route param name (line 139)."
+ },
+ "src/lib/hooks/use-followed-address.ts": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "State that a page keeps in its address, changed also by a link to the same page (#6857). Takes a text and a callback and gives back the function that names what the page writes itself; it does not read the router. Imports only react: no entity, no copy, no storage."
  },
  "src/lib/hooks/use-hydrated-now.ts": {
   "classification": "GENERIC",
@@ -2323,6 +2373,11 @@
   "classification": "COUPLED",
   "derivation": "audited",
   "reason": "The whole file IS the compliance feature: it fetches the tenant's risk matrix config and falls back to the product's default matrix. Not a defect — it simply does not belong in a shared core."
+ },
+ "src/lib/hooks/use-sign-out.ts": {
+  "classification": "MIXED",
+  "derivation": "audited",
+  "reason": "The one way to sign out by hand. It imports `getSession` and `signOut` of `next-auth/react`, as AppShell did before it, and takes its question from the host's catalogue (`nav.numbersWait`), which speaks of the numbers of a stock count. No domain import: what waits on the device is behind `unsent-work.ts`."
  },
  "src/lib/hooks/use-tenant-mutation.ts": {
   "classification": "MIXED",

@@ -13,6 +13,7 @@
  * `tests/guards/client-reachable-modules-import-no-node-builtins.test.ts`
  * fails if it, or anything it imports, gains one.
  */
+import type { ModuleProposalActionEntry, ModuleProposalActionId } from '@/lib/agentic/module-proposal-catalogue';
 import type { ProcessMapPreview } from '@/lib/agentic/process-map-proposal';
 
 /** What the review UI is being asked to render. See the header. */
@@ -99,6 +100,26 @@ export interface ProposalDiff {
      * controls.
      */
     evidenceFile?: ProposalEvidenceFile;
+    /**
+     * The module action whose approval does less than a reviewer may expect
+     * (`ModuleProposalAction.explainsApproval`): the panel says what approving
+     * does, from `agents.proposals.approvalNote.<id>`.
+     */
+    approvalNote?: ModuleProposalActionId;
+    /**
+     * A module proposal that its module draws itself
+     * (`ModuleProposalAction.drawsReview`): the payload as the action's own schema
+     * read it. `fields` holds the same in plain lines, which stand in until the
+     * drawing is there. Set only on a reviewable diff.
+     */
+    modulePreview?: ModuleProposalPreviewData;
+}
+
+/** What a module's own drawing of its proposal is handed. */
+export interface ModuleProposalPreviewData {
+    readonly module: ModuleProposalActionEntry['module'];
+    readonly action: string;
+    readonly payload: Readonly<Record<string, unknown>>;
 }
 
 /** The file an EVIDENCE proposal names, as the review surfaces show it. */

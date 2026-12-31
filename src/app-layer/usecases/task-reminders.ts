@@ -28,7 +28,7 @@
 import type { GrantedModule, Prisma, TaskStatus } from '@prisma/client';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, forbidden } from '@/lib/errors/types';
-import { modulesReadableBy, type GrantedModuleId } from '@/lib/modules/gate';
+import { MODULE_ROW_READ_KEYS, modulesReadableBy, type GrantedModuleId } from '@/lib/modules/gate';
 import { canonicalTimeZone, deadlineOf, type StoredDeadline } from '@/lib/tasks/deadline';
 import {
     DEFAULT_REMINDER_TIME_ZONE,
@@ -247,8 +247,10 @@ export async function syncModuleTaskRemindersInTx(
 // ─── The person's own preferences ──────────────────────────────────────────
 
 export interface TaskReminderPreferencesView {
-    /** Whether the person reads any module's tasks here (the setting then matters). */
+    /** Whether anything here follows the setting: module tasks, or an audit firm's My day. */
     available: boolean;
+    /** Whether task reminders reach the person here. False where only My day follows the zone. */
+    remindersApply: boolean;
     timeZone: string;
     defaultTimeZone: string;
     quietHours: QuietHours | null;
@@ -262,12 +264,20 @@ export interface TaskReminderPreferencesInput {
 /** The caller's zone and quiet hours in this workspace. */
 export async function getTaskReminderPreferences(ctx: RequestContext): Promise<TaskReminderPreferencesView> {
     assertCanRead(ctx);
-    const available = modulesReadableBy(ctx.heldModules, ctx.appPermissions).length > 0;
+    // Only a module whose records are tasks has these reminders: Islestone's go by its own settings.
+    const remindersApply = modulesReadableBy(ctx.heldModules, ctx.appPermissions).some((m) => MODULE_ROW_READ_KEYS[m].length > 0);
+    // An audit firm holds no module, yet its My day counts "today" in this zone.
+    // Loaded here: every task writer imports this file, and none of them needs it.
+    const isAuditFirm = async () => {
+        const { readTenantEdition } = await import('@/lib/edition/tenant-edition');
+        return (await readTenantEdition({ tenantId: ctx.tenantId })) === 'AUDIT';
+    };
+    const available = remindersApply || (await isAuditFirm());
     const preference = ctx.userId
         ? await runInTenantContext(ctx, async (db) => (await readReminderPreferences(db, ctx.tenantId, [ctx.userId as string])).get(ctx.userId as string))
         : undefined;
     const p = preference ?? reminderPreferenceOf(null);
-    return { available, timeZone: p.timeZone, defaultTimeZone: DEFAULT_REMINDER_TIME_ZONE, quietHours: p.quietHours };
+    return { available, remindersApply, timeZone: p.timeZone, defaultTimeZone: DEFAULT_REMINDER_TIME_ZONE, quietHours: p.quietHours };
 }
 
 /**

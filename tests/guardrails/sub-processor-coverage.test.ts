@@ -175,10 +175,8 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     // Compose stack (not a third-party SaaS). PIPELOCK_PUBLIC_KEY is the PUBLIC
     // half of the mediator's Ed25519 signing keypair, used only to VERIFY
     // ingested receipts — no customer/personal data is ever sent to a third
-    // party, so pipelock is not a sub-processor. PIPELOCK_STRICT_MODE is an
-    // operator feature flag.
+    // party, so pipelock is not a sub-processor.
     PIPELOCK_PUBLIC_KEY: 'public Ed25519 verify key for the self-hosted pipelock MCP mediator — verify-only, no data sent externally, not a sub-processor',
-    PIPELOCK_STRICT_MODE: 'operator feature flag toggling strict receipt enforcement — not an external endpoint',
     // Agent DRIVER seam — selects which engine executes an agentic run. `flue`
     // names `@flue/runtime`, an IN-PROCESS framework library (an npm package we
     // import and run ourselves), not a hosted service: turning this flag on
@@ -212,16 +210,27 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     AUTOMATION_WEB_EVENTS_ENABLED: 'operator switch letting automation events emitted in the web process reach this deployment\'s own job queue — no external endpoint and not a sub-processor; the rules it wakes act through the existing WEBHOOK, NOTIFY and agent paths, whose destinations are triaged on their own',
     AGENT_MANAGED_AGENTS: 'operator override of the per-workspace Managed Agents switch (#5964; unset leaves it to each workspace\'s owner) — a switch in this deployment, not an endpoint; the endpoint it opens is the customer\'s OWN Anthropic workspace, listed in the inventory as the opt-in per-tenant row `anthropic-workspace`',
     AGENT_CODE_EXECUTION: 'operator override of the per-workspace agent code execution switch (Step 4 of docs/agent-code-execution-design.md; unset leaves it to each workspace\'s owner) — a switch in this deployment, not an endpoint; the programs it lets agents run execute on Inflect\'s own OpenShell gateway VM, in the same GCP project and region, which the Google Cloud row already covers',
+    AGENT_DEFAULT_CONCURRENT_RUNS: 'how many agent runs may be at work at once in a workspace that set no number; a number read in-process, not an endpoint, and not a sub-processor',
     AGENT_PROFILES_TENANTS: 'operator allowlist of tenant slugs that opens the same agent profile surface to named tenants only — a list of this deployment\'s own tenants, not an external endpoint, and not a sub-processor',
     MODULE_PREVIEW_CRM_TENANTS: 'operator allowlist of tenant slugs that hold the CRM module while it is a preview behind the module gate — a list of this deployment\'s own tenants, read by no request to anywhere, not an external endpoint, and not a sub-processor',
     MODULE_PREVIEW_ERP_TENANTS: 'operator allowlist of tenant slugs that hold the ERP module while it is a preview behind the module gate — a list of this deployment\'s own tenants, read by no request to anywhere, not an external endpoint, and not a sub-processor',
     MODULE_PREVIEW_PM_TENANTS: 'operator allowlist of tenant slugs that hold the PM (Islestone) module while it is a preview behind the module gate — a list of this deployment\'s own tenants, read by no request to anywhere, not an external endpoint, and not a sub-processor',
     PM_INTAKE_PUBLIC_FORMS: 'operator switch opening the PM module\'s public intake forms on this deployment (unset: closed in production) — it admits requests INTO this deployment, names no endpoint, and is not a sub-processor; the requester emails it leads to go through the email transport the inventory already lists',
+    PM_PUBLIC_LINKS: 'operator switch opening the PM module\'s public links on this deployment (unset: closed in production) — it admits requests INTO this deployment, names no endpoint, and is not a sub-processor; what a link shows is served by this deployment itself, pictures included',
+    PM_PROJECT_GUESTS: 'operator switch letting people of other companies be invited into PM projects on this deployment (unset: closed in production) — it admits people INTO this deployment, names no endpoint, and is not a sub-processor; the invitation goes through the email transport the inventory already lists',
+    PM_EMAIL_COMMENTS: 'operator switch opening the PM module\'s comments by email on this deployment (unset: closed) — a switch, not an endpoint; the provider it opens is Resend, listed in the inventory as not in use until this is set',
     PM_INTAKE_EMAIL: 'operator switch opening the PM module\'s inbound email on this deployment (unset: closed in production) — a switch, not an endpoint; the provider it opens is Resend, listed in the inventory as not in use until this is set',
     PM_INTAKE_EMAIL_DOMAIN: 'the deployment\'s own domain for intake addresses — a name printed in an address, not an endpoint this deployment calls, and not a sub-processor',
     PM_INTAKE_EMAIL_AUTHSERV_ID: 'the name of the receiving mail server whose Authentication-Results header is believed — a string compared against a header, not an endpoint, and not a sub-processor',
     PM_CALENDAR_SYNC: 'operator switch opening the PM module\'s calendar sync on this deployment (unset: closed everywhere) — a switch, not an endpoint; the providers it opens are Google Calendar and Outlook Calendar, listed in the inventory as `pm-calendar`, not in use until this is set',
+    PM_SLACK: 'operator switch opening Slack in the PM module on this deployment (unset: closed everywhere) — a switch, not an endpoint; the provider it opens is Slack, listed in the inventory as `pm-chat`, not in use until this is set',
+    PM_SLACK_APP_ID: 'the id of the operator\'s own Slack app, compared with an installation\'s and a delivery\'s — not an endpoint, and not a sub-processor',
     PM_FILES: 'operator switch opening the PM module\'s files on this deployment (unset: closed everywhere) — a switch, not an endpoint; the bytes go to the object store the deployment already uses (`STORAGE_PROVIDER`), listed in the inventory, and are scanned by its own ClamAV',
+    PM_IMPORTS: 'operator switch opening the PM module\'s imports on this deployment (unset: closed everywhere) — a switch, not an endpoint; a CSV file is uploaded to this deployment and read here, and no source is called',
+    PM_KNOWLEDGE: 'operator switch letting the PM module\'s texts into this deployment\'s own knowledge store (unset: closed everywhere) — a switch, not an endpoint; the passages are embedded by the deployment\'s own embedding service and stay in its Postgres',
+    PM_STATUS_REPORT_SENDING: 'operator switch opening the sending of filed status reports, and the drafts that start by themselves, in the PM module on this deployment (unset: closed everywhere) — a switch, not an endpoint; the emails it leads to go to the workspace\'s own members through the email transport the inventory already lists',
+    PM_WORKSPACE_EXPORT: 'operator switch opening the export of a workspace\'s project data to its owners in the PM module on this deployment (unset: closed everywhere) — a switch, not an endpoint; the files go to the object store the deployment already uses (`STORAGE_PROVIDER`), listed in the inventory, and are deleted after seven days',
+    PM_FEEDBACK_FORM_URL: 'the address of a public form that "Send feedback" in the PM module opens in the person\'s own browser (unset: no button) — a link, which this deployment calls never and adds nothing to; what a person writes there goes from their browser to whoever keeps the form the operator chose, and never through this deployment',
     PM_FILE_UPLOAD_STAGING_PATH: 'a directory on this deployment\'s own disk where an upload\'s chunks wait for their check — a path, not an endpoint, and not a sub-processor',
     PM_FILE_MAX_BYTES: 'the largest file the PM module takes on this deployment, in bytes — a number read by its own upload route, not an endpoint, and not a sub-processor',
     PM_FILE_WORKSPACE_MAX_BYTES: 'the most bytes one workspace\'s files may take in the PM module on this deployment — a number, not an endpoint, and not a sub-processor',
@@ -286,7 +295,6 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
         + 'signing key (#5500), and apart from LOOKUP_HASH_KEY so an index and a '
         + 'signing key can rotate independently; nothing is sent anywhere.',
     DATA_ENCRYPTION_KEY_PREVIOUS: 'previous master KEK for rotation',
-    AV_WEBHOOK_SECRET: 'internal HMAC secret for the AV webhook',
     // Operator config / URLs.
     APP_URL: 'deployment URL config',
     BUILD_SHA: 'the commit the image was built from, reported by the health probes',
@@ -308,6 +316,7 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     // the sender address its workspaces' email defaults to. Both are sent
     // through the SMTP relay already listed; neither names a new service.
     AUDIT_EDITION_HOSTS: 'own-host list for the Infleqt Audit edition',
+    APP_HOSTS: 'own-host list for the main product',
     AUDIT_EDITION_SMTP_FROM: 'sender address config (same SMTP relay)',
     // Feature flags.
     AUTH_REQUIRE_EMAIL_VERIFICATION: 'feature flag',
@@ -319,7 +328,6 @@ const NON_SUBPROCESSOR_ALLOWLIST: Record<string, string> = {
     AI_RISK_DAILY_QUOTA: 'AI usage quota config',
     AI_RISK_USER_RPM: 'AI per-user rate config',
     // Self-hosted ClamAV daemon (in-VPC, not a sub-processor — see the doc's note).
-    AV_SCAN_MODE: 'self-hosted antivirus mode',
     CLAMAV_HOST: 'self-hosted ClamAV daemon host (in-VPC, not a sub-processor)',
     // More feature flags / config / internal secrets.
     AI_RISK_ENABLED: 'AI feature flag',

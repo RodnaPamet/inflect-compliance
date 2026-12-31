@@ -218,11 +218,42 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  `repositories/pm/CalendarSyncRepository.ts` is its only reader and writer.
     CalendarConnection: ['tokenEncrypted'],
 
+    // ─── Slack in the Islestone module (A38b) ─────
+    //  A connected Slack workspace's name, another product's text, and the bot
+    //  token that acts there. NULL once Slack stopped the connection; the token
+    //  is read by its teardown alone.
+    ChatConnection: ['workspaceNameEncrypted', 'tokenEncrypted'],
+    // … and the name of a Slack channel rules post to (A38e): a private one's is its members' own.
+    ChatChannel: ['channelNameEncrypted'],
+
     // ─── The Islestone module's files (A31a) ─────
     //  A file's name is what the person called it, and an allowance's reason is
     //  free text. Everything else of a file is an id, a size, a hash or a type.
     StoredFile: ['fileName', 'allowReason'],
     FileUpload: ['fileName'],
+    //  An idempotent API request keeps its first answer for a day (Islestone
+    //  module A37b): a work item, a comment, a link, as the API sent it.
+    ApiIdempotentRequest: ['responseBodyEncrypted'],
+    //  A webhook's URL (its query may hold a secret), its signing secrets, and
+    //  a delivery's body, which names an item (Islestone module A37c).
+    Webhook: ['urlEncrypted', 'signingSecretEncrypted', 'previousSigningSecretEncrypted'],
+    WebhookDelivery: ['payloadJson'],
+
+    // ─── The Islestone module's imports (A39a) ─────
+    //  The file's name, header, first rows and mapping; each row as the file
+    //  held it; and a person's name or address as the file wrote it.
+    WorkImport: ['scopeEncrypted', 'mappingEncrypted'],
+    ImportStagedEntity: ['payloadEncrypted'],
+    ImportPersonMatch: ['displayNameEncrypted'],
+    //  A connected Jira site's email and API token (A39d) or a Linear key (A40a),
+    //  read only to make a request, and a change the source recorded: names and values of an issue.
+    ImportSource: ['credentialEncrypted'],
+    ImportedChange: ['changeEncrypted'],
+
+    // ─── The Islestone module's automation rules (A35a) ─────
+    //  What the rule does, as JSON text: a comment's words, a notice's, a new
+    //  item's title. An event of the outbox holds ids and names of fields only.
+    PmAutomationRule: ['actionConfigJson'],
 
     // ─── Work IQ delegated token (Agent 365 Step 5) ─────
     //  A member's Microsoft access token, issued for the customer's blueprint,
@@ -345,6 +376,13 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     //  Evidence.description is not searched, so it is encrypted (#5018).
     Evidence: ['description'],
     EvidenceReview: ['comment'],
+    //  What a person wrote beside a file sent in pieces (title, description,
+    //  folder…), as JSON, until its record is made. Named `uploadDetails`, a
+    //  name no other model carries.
+    StoredUpload: ['uploadDetails'],
+    //  The same words beside a ZIP (folder, category), as JSON, from its arrival
+    //  until 30 days after its import ended.
+    ArchiveImport: ['importOptions'],
 
     // ─── Policy ────────────────────────────────────────
     //  Policy.description omitted — searched via PolicyRepository.
@@ -399,6 +437,29 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // only, which every ciphertext is. Named `noteText`, a name no other
     // model carries, because the manifest is keyed by field name.
     AuditEvidenceRequestNote: ['noteText'],
+    // Infleqt Audit 7a (#6255): why the stock list and the accounts differ, in
+    // the auditor's words about the client's business. Sanitised, at most
+    // `LEDGER_NOTE_MAX` characters, added once: the trigger
+    // `audit_inventory_added_only` admits only the re-wrap of a key rotation.
+    AuditInventoryLedgerBalance: ['ledgerDifferenceNote'],
+    // Infleqt Audit 7b (#6256): the auditor's words about a test count (why so
+    // many lines, why drawn again, why set aside, a note on a number), who
+    // counted and who stood by for the client, what was not booked yet, and the
+    // answers of the count memo as JSON. Sanitised and bounded; the same trigger.
+    AuditInventoryCount: ['sizeReason', 'redrawReason', 'setAsideNote'],
+    AuditInventoryCountPlace: ['notBookedYet', 'countedByNames', 'attendedByNames', 'countMemo'],
+    AuditInventoryCountEntry: ['stockCountNote'],
+    // Infleqt Audit 7b-2: why the auditor decided so about a difference, and what
+    // they conclude, in their own words. The same trigger.
+    AuditInventoryDecision: ['inventoryDecisionNote'],
+    AuditInventorySignOff: ['inventoryConclusion'],
+    // Infleqt Audit 7c: why a calculation was set aside. Set once with it; the
+    // trigger `audit_inventory_set_aside` then admits only the re-wrap.
+    AuditInventoryRun: ['setAsideNote'],
+    // Infleqt Audit 7e part 2: why a cut-off test was set aside, and what the auditor
+    // saw of a document (delivery terms, the paper). The same two triggers.
+    AuditInventoryCutoffTest: ['setAsideNote'],
+    AuditInventoryCutoffCheck: ['cutoffNote'],
 
     // ─── Compliance audits (model: Audit, not AuditLog) ────
     Audit: [
@@ -773,6 +834,13 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // parsed file's chunk sits under: headings are the document's own text,
     // so it is encrypted like the chunk. Read with the chunk, never filtered.
     KnowledgeChunk: ['text', 'sectionPath'],
+    // The notes vault: the folders an administrator chose, and each note's path
+    // and text. A folder or file name often names a person, so paths are
+    // encrypted too and matched by keyed digest. The column names are this
+    // vault's own, because a manifest field NAME is encrypted on every model
+    // outside the manifest.
+    KnowledgeVault: ['vaultFolders'],
+    KnowledgeNote: ['vaultNotePath', 'vaultNoteText'],
     // #6286 — a chunk of a client's evidence document uploaded into an
     // external NIS2 assessment. The text and its headings are the document's
     // own words, encrypted like a knowledge chunk.
@@ -797,6 +865,12 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // P05.1b — a seller's private note on an account or a deal, which only
     // its author reads.
     CrmPrivateNote: ['body'],
+    // What one person tells the in-product assistant about themselves,
+    // what it remembers of them, and their saved chats, which only they read.
+    AssistantProfile: ['personalInstructions'],
+    AssistantChat: ['chatTitle'],
+    AssistantChatTurn: ['chatQuestion', 'chatAnswer', 'chatReplay'],
+    AssistantMemory: ['rememberedFact'],
     // P17 — the filer and submitter НАП's files name (a personal number and an
     // address among them), the exact file bytes, and a person's own words on a
     // difference between the VAT accounts and the return.
@@ -863,6 +937,35 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // P25.3e — why an ERP sales order was closed with goods still unsent.
     // Named apart from every other model's columns, as above.
     ErpSalesOrder: ['orderClosingNote'],
+
+    // ERP's employment records (Inflect Business P22; U03, U20). The columns
+    // are named apart from every other model's, because a manifest field NAME
+    // is encrypted on models outside this manifest too. The identifier has a
+    // keyed hash beside it (`personalIdentifierHash`); a payload and a
+    // contract version carry a keyed digest of the whole record.
+    ErpEmployeeStatutoryRecord: ['statutoryName', 'personalIdentifier', 'bankIban'],
+    ErpEmploymentContractVersion: ['baseSalary'],
+    ErpEmploymentSubmission: ['registerPayload', 'registerRefusalText'],
+    ErpAbsence: ['medicalCertificateRef', 'medicalNote'],
+    // P23 — what somebody is paid, and where. A component's label can name a
+    // court or a creditor; the frozen input, the figures and the change are the
+    // whole payslip, and each hash beside them is keyed.
+    ErpPayComponent: ['componentLabel', 'componentAmount'],
+    ErpPayRun: ['runNote', 'specialistNote'],
+    ErpPayslip: ['frozenInput', 'payslipFigures', 'payslipDelta'],
+    ErpSalaryInstruction: ['instructionAmount', 'instructionIban', 'instructionPayee'],
+    // P24 — a declaration's record says who somebody is and what they earned, a
+    // column what a few people cost together, and a protocol repeats both. Each
+    // hash beside them is keyed.
+    ErpInsuredPersonDetail: ['insuredDetails'],
+    ErpDeclarationRecord: ['recordPayload'],
+    ErpDeclarationColumn: ['columnPayload'],
+    ErpDeclarationDispute: ['disputeNote'],
+    ErpDeclarationProtocol: ['protocolBase64'],
+    // A sick note's number, reason and dates, what somebody stated about a
+    // person's insured service, and a certificate to НОИ, which repeats them all.
+    ErpSickDocument: ['sickDocumentDetails', 'insuredServiceStatement', 'sickHoldReference'],
+    ErpNoiCertificate: ['certificatePayload'],
     // P09.2 — a campaign revision's subject and text in each language.
     // Named apart from every other model's columns, as above.
     CrmCampaignRevision: [
@@ -871,6 +974,29 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
         'revisionBodyBg',
         'revisionBodyEn',
     ],
+    // P20.1 — a bank account's IBAN or local number (matched only by the
+    // keyed hash beside it), and what a statement line says in the bank's own
+    // words: the description, the other party, its account, the payment
+    // reference it typed, and the line as received. The amounts, days and the
+    // bank's transaction id stay plaintext: they are compared in the database,
+    // summed and kept unique. Named apart from every other model's columns,
+    // as above.
+    ErpBankAccount: ['bankIdentifier'],
+    ErpBankStatementLine: ['bankNarrative', 'payerText', 'payerIdentifier', 'paymentReference', 'originalLineText'],
+    ErpBankMovement: ['paymentReference'],
+    // P20.1b — the token a bank feed's consent gave.
+    ErpBankFeedConnection: ['feedGrantToken'],
+    // P20.2 — a person's own note on a match (the codes, amounts and
+    // references stay plaintext: they are compared and summed).
+    ErpBankMatch: ['matchNote'],
+    // P21 — who is paid and where, what a tax or salary amount is for, the
+    // reason a payee reads, and what people wrote about a drawer of cash. An
+    // account is matched by its keyed hash and shown by its tail.
+    ErpPayee: ['payeeLegalName', 'payeeAccountNumber'],
+    ErpPaymentObligation: ['obligationLabel'],
+    ErpPaymentInstruction: ['remittanceText'],
+    ErpCashVoucher: ['voucherMemo'],
+    ErpCashCount: ['countNote'],
     // The PM module's work core (Islestone; module map, A1): a work item's
     // description and an item comment's body, each a plain-text projection
     // beside its item-text document (Islestone's decision 369), written
@@ -910,6 +1036,24 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     TimeOff: ['offType'],
     // PM A13a — what a reviewer wrote when they signed off or returned a work item.
     WorkItemReviewer: ['responseText'],
+    // PM A33a — a checklist version's description and a check's guidance.
+    // `guidanceText` and `cancelReasonText`, not the bare words: a name listed
+    // here is sealed on every model, and `CrmBooking.cancelReason` is a code.
+    ChecklistVersion: ['description'],
+    ChecklistCheck: ['guidanceText'],
+    // PM A33b — what a person remarked on a check's result, and why a record was cancelled.
+    CheckResult: ['remark'],
+    // PM A34b — what a person remarked about a product of the equipment library.
+    ElectricalEquipment: ['remark'],
+    ChecklistRecord: ['cancelReasonText'],
+    // PM 6.3a — what a person asked an agent, and what the agent wrote back.
+    DelegateEntry: ['entryText'],
+    // PM 7.4b — a status report whole: what people wrote in it, and its figures, which
+    // name the project's items by title.
+    StatusReport: ['contentJson', 'factsJson'],
+    // PM 8.4h — the name of a firm the workspace works with: whose customer or supplier
+    // somebody is. Two firms of one name are told apart by `Firm.nameHash`.
+    Firm: ['firmName'],
 } as const;
 
 /** Set of model names with at least one encrypted field. Fast-path check. */

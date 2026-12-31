@@ -18,9 +18,9 @@
  * tuple, and the assertion this file most needs is about the third argument.
  */
 const revokeCalendarConnection = jest.fn<
-    Promise<void>,
+    Promise<boolean>,
     [unknown, string, string]
->(async () => {});
+>(async () => true);
 const recordCalendarPushOutcome = jest.fn();
 const recordCalendarConsentRevoked = jest.fn();
 
@@ -100,6 +100,15 @@ describe('a revocation is recorded and the connection stopped', () => {
         expect(recordCalendarConsentRevoked).toHaveBeenCalledWith({ provider: PROVIDER });
     });
 
+    it('a connection that another run ended first is not counted a second time', async () => {
+        // The nightly push and a module's feed share the token, so both meet the refusal.
+        revokeCalendarConnection.mockResolvedValueOnce(false);
+        await expect(markConsentRevoked(ctx, PROVIDER, new IntegrationAuthError(401, 'https://x'))).resolves.toBe(false);
+        expect(recordCalendarConsentRevoked).not.toHaveBeenCalled();
+        await expect(markConsentRevoked(ctx, PROVIDER, new IntegrationAuthError(401, 'https://x'))).resolves.toBe(true);
+        expect(recordCalendarConsentRevoked).toHaveBeenCalledTimes(1);
+    });
+
     it('the reason shown to the user is a FIXED phrase, never the provider body', async () => {
         // A provider error can carry a request id, an email address or a tenant
         // name, and this string is rendered in the user's settings page.
@@ -152,7 +161,7 @@ describe('one user’s failure does not take the batch', () => {
 
 describe('a caller can supply its own revoke', () => {
     it('a disconnect path revokes through the function it passes, not the job default', async () => {
-        const revoke = jest.fn(async () => undefined);
+        const revoke = jest.fn(async () => true);
         await runUserPushGuarded(ctx, PROVIDER, async () => { throw new IntegrationAuthError(401, 'https://x'); }, { revoke });
         expect(revoke).toHaveBeenCalledWith(expect.stringMatching(/withdrawn at the provider \(HTTP 401\)/));
         expect(revokeCalendarConnection).not.toHaveBeenCalled();

@@ -188,15 +188,27 @@ export interface CardCapTerms {
  * `null` means the agent has no policy card — see the header. It yields the
  * ENGINE ceiling on every axis, which is the same thing an agent whose card
  * sits at the top rung gets.
+ *
+ * `reservedTokens` is the run's own `WorkflowRun.tokenCap`: what the card in
+ * force when it STARTED let it use, and what the monthly budgets of its agent
+ * and its group count it at while it lives (`run-budgets.ts`). A card may change
+ * while a run waits for a person. Narrower, it binds at once, as it always did;
+ * wider, it never lets the run spend past what was counted. Such a halt still
+ * names the POLICY_CARD, the one the run opened under. An engine passes the
+ * row's value; `null` is a run older than the column.
  */
-export function resolveRunCaps(card: CardCapTerms | null): EffectiveRunCaps {
+export function resolveRunCaps(card: CardCapTerms | null, reservedTokens: number | null = null): EffectiveRunCaps {
+    const cardTokens = card?.maxTokensPerRun ?? null;
     return {
         STEPS: engineCap('STEPS'),
         // The one axis both declarations speak to today. The card's
         // `maxActionsPerRun` counts tool calls, which is exactly this.
         TOOL_CALLS: strictestOf('TOOL_CALLS', card === null ? null : card.maxActionsPerRun),
         PROPOSALS: engineCap('PROPOSALS'),
-        TOKENS: strictestOf('TOKENS', card === null ? null : (card.maxTokensPerRun ?? null)),
+        TOKENS: strictestOf(
+            'TOKENS',
+            reservedTokens === null ? cardTokens : Math.min(reservedTokens, cardTokens ?? reservedTokens),
+        ),
         RUNTIME_MS: engineCap('RUNTIME_MS'),
     };
 }

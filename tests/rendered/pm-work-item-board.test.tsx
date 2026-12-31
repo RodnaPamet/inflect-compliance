@@ -351,6 +351,34 @@ describe('the PM board', () => {
         expect(JSON.parse(put[1].body as string)).toEqual({ userId: null });
     });
 
+    it('gives a firm that is waited on a lane of its own after the people, and its name on the card (8.4h)', async () => {
+        const acme = { id: 'f-acme', name: 'Acme' };
+        answerColumns([
+            item({ waitingOnFirm: acme }),
+            item({ id: 'w-2', key: 'WEB-2', title: 'Write the brief', sortKey: 'a1', waitingOnUserId: 'u-ana' }),
+            item({ id: 'w-3', key: 'WEB-3', title: 'Order the glass', sortKey: 'a2' }),
+        ]);
+        renderBoard({ laneBy: 'waitingOn' });
+        await screen.findByText('Fix the footer');
+        const lanes = screen.getAllByRole('heading').map((h) => h.textContent).filter((h) => ['Ana Petrova', 'Acme', 'Waiting on nobody'].includes(h!));
+        expect(lanes).toEqual(['Ana Petrova', 'Acme', 'Waiting on nobody']);
+        const whole = (id: string) => document.querySelector<HTMLElement>(`[data-work-item-card="${id}"]`)!;
+        expect(whole('w-1')).toHaveTextContent('Waiting on Acme');
+        expect(whole('w-2')).not.toHaveTextContent('Waiting on');
+        // Over into it from the person above: one write, of the firm.
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(item({ id: 'w-2', waitingOnFirm: acme, version: 2 })) });
+        card('WEB-2', 'Write the brief').focus();
+        fireEvent.keyDown(card('WEB-2', 'Write the brief'), { key: ' ' });
+        fireEvent.keyDown(card('WEB-2', 'Write the brief'), { key: 'ArrowDown' });
+        expect(announcements()).toHaveTextContent('Lane Acme.');
+        await act(async () => {
+            fireEvent.keyDown(card('WEB-2', 'Write the brief'), { key: ' ' });
+        });
+        await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/w-2/waiting-on'))).toBe(true));
+        const put = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/w-2/waiting-on'))! as [string, RequestInit];
+        expect(JSON.parse(put[1].body as string)).toEqual({ firmId: 'f-acme' });
+    });
+
     it('sets no waiting-on lane in a closed column: the move alone clears it (A10a)', async () => {
         answerColumns([
             item({ id: 'w-2', key: 'WEB-2', title: 'Write the brief', sortKey: 'a1', waitingOnUserId: 'u-ana', stateId: 's-doing', stateCategory: 'STARTED' }),
@@ -370,6 +398,23 @@ describe('the PM board', () => {
         });
         await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/w-1/move'))).toBe(true));
         expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/waiting-on'))).toBe(false);
+    });
+
+    it("marks a card whose agent has a live session, in words and with the agent's name for a screen reader (6.3b)", async () => {
+        const delegate = (status: 'ACTIVE' | 'AWAITING_INPUT' | null, name: string | null = 'Nightly') => ({ agentId: 'ag-1', name, status });
+        answerColumns([
+            item({ delegate: delegate('ACTIVE') }),
+            item({ id: 'w-2', key: 'WEB-2', title: 'Asked', sortKey: 'a1', delegate: delegate('AWAITING_INPUT', null) }),
+            item({ id: 'w-3', key: 'WEB-3', title: 'Ended', sortKey: 'a2', delegate: delegate(null) }),
+            item({ id: 'w-4', key: 'WEB-4', title: 'Nobody’s', sortKey: 'a3', delegate: null }),
+        ]);
+        const { container } = renderBoard();
+        await screen.findByText('Fix the footer');
+        const on = (id: string) => document.querySelector(`[data-work-item-card="${id}"]`)!.textContent;
+        expect(on('w-1')).toContain('Agent Nightly: Working');
+        expect(on('w-2')).toContain('Agent Removed agent: Has a question');
+        for (const id of ['w-3', 'w-4']) expect(on(id)).not.toMatch(/Agent|Nightly/);
+        expect(await axe(container)).toHaveNoViolations();
     });
 
     it('has no axe violations', async () => {

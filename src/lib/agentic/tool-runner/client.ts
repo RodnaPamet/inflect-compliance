@@ -40,9 +40,16 @@
  *   ANTHROPIC_LOG            → `logLevel` is pinned to 'warn'; at 'debug' the
  *                              SDK logs requests, which carry tenant content.
  *                              Its logger is ours, and drops the arguments
- *   ANTHROPIC_OPEN_TELEMETRY_* → tracing is pinned to `metadata_only`, so no
- *                              span carries message content; no trace context
- *                              is sent to Anthropic
+ *   ANTHROPIC_OPEN_TELEMETRY_* → the SDK's own spans are pinned OFF for every
+ *                              client that sends Messages calls: the engines
+ *                              open one span per call themselves
+ *                              (`gen-ai-spans.ts`), and the SDK's would count
+ *                              each call twice and carry each tool's
+ *                              description, which a connected server or a
+ *                              workspace writes. A Managed Agents session's
+ *                              client keeps them, for its HTTP calls, pinned
+ *                              to `metadata_only`: no span carries message
+ *                              content. No trace context is sent to Anthropic
  *   ANTHROPIC_WEBHOOK_SIGNING_KEY → `webhookKey` is null; a run verifies no
  *                              webhooks
  *   ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN and the credential chain → never
@@ -64,9 +71,10 @@
  *
  *   • a POST to `/v1/messages` on the pinned origin; and
  *   • a body that asks Anthropic to hold nothing and call nothing on the run's
- *     behalf: no `thread` (server-held conversation state), no `container`, no
- *     `mcp_servers`, and no tool with a `type` other than `custom`, because a
- *     server tool runs at Anthropic, outside the funnel.
+ *     behalf: no `thread` (server-held conversation state), no `resumption` (a
+ *     token that stands for a part of a turn Anthropic keeps), no `container`,
+ *     no `mcp_servers`, and no tool with a `type` other than `custom`, because
+ *     a server tool runs at Anthropic, outside the funnel.
  *
  * The engine still sets `thread: false` on its runner; this makes forgetting it
  * a refused request rather than a stored conversation. Storing anything new at
@@ -141,7 +149,7 @@ const sdkLogger = {
 export const MESSAGES_PATH = '/v1/messages';
 
 /** Body members that ask Anthropic to hold state or call out on the run's behalf. */
-const REFUSED_BODY_MEMBERS = ['thread', 'container', 'mcp_servers'] as const;
+const REFUSED_BODY_MEMBERS = ['thread', 'resumption', 'container', 'mcp_servers'] as const;
 
 /** Why `messagesOnlyFor`'s middleware refused a request. */
 export type ToolRunnerRequestRefusal =
@@ -289,7 +297,7 @@ export function clientForRun(
         webhookKey: null,
         logLevel: 'warn',
         logger: sdkLogger,
-        openTelemetry: { propagation: false, traces: { enabled: true, contentMode: 'metadata_only' } },
+        openTelemetry: { propagation: false, traces: { enabled: false, contentMode: 'metadata_only' } },
         middleware: [messagesOnlyFor(opts, sent)],
     });
     LAST_REQUEST.set(client, sent);
@@ -732,7 +740,12 @@ export function managedAgentsClientFor(input: {
         webhookKey: null,
         logLevel: 'warn',
         logger: sdkLogger,
-        openTelemetry: { propagation: false, traces: { enabled: true, contentMode: 'metadata_only' } },
+        openTelemetry: {
+            propagation: false,
+            // The two memory calls are Messages calls, and `remember.ts` opens
+            // their spans; a session's own calls are spanned nowhere else.
+            traces: { enabled: input.rememberModel === undefined, contentMode: 'metadata_only' },
+        },
         middleware: [
             managedAgentsOnlyFor({
                 runId: input.runId,

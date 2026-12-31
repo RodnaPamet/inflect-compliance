@@ -59,18 +59,20 @@ const EXPECTED_AI_ADMIN: { [D in keyof PermissionSet]: PermissionSet[D] } = {
     // Agent memory is about agents (Step 4, owner decisions 2026-12-20): all three.
     agent_memory: { recall: true, view: true, manage: true },
     // No role holds a restricted key (U20).
-    erp: { payroll_view: false, bank_view: false, treasury_view: false },
+    erp: { payroll_view: false, bank_view: false, treasury_view: false, medical_view: false },
     // READER's CRM read, and no CRM write (Inflect Business P03.1a).
     crm: { view: true, leads_manage: false, accounts_manage: false, team_manage: false, import: false, forms_manage: false, deals_manage: false, quotes_approve: false, finance_review: false, mail_review: false, campaigns_manage: false, campaigns_approve: false, fulfilment: false },
     // READER's ERP books read, and no ERP write (Inflect Business P14.1a).
     erp_accounting: { view: true, records_manage: false, accounting_manage: false, accounting_approve: false, filings_manage: false },
     // READER's ERP stock read, and no stock or purchasing write (P25.1a).
     erp_inventory: { view: true, warehouse: false, purchasing: false, sales: false, approve: false, manage: false },
+    // READER's own leave and team dates (Inflect Business P22), nothing of HR or payroll.
+    erp_hr: { view: false, manage: false, approve: false, team_view: true, payroll_prepare: false, payroll_approve: false },
     // The PM module's keys come from a person's role in the module, never from
     // an inflect role (owner decision 802): AI_ADMIN's set holds none of them.
     pm: { view: false, export: false },
     pm_projects: { view: false, create: false, edit: false, archive: false, manage_members: false },
-    pm_work_items: { view: false, create: false, edit: false, assign: false, comment: false, delete: false },
+    pm_work_items: { view: false, create: false, edit: false, assign: false, comment: false, delete: false, delegate: false },
     pm_views: { view: false, create: false, edit: false, share: false },
     pm_cycles: { view: false, manage: false },
     pm_intake: { view: false, triage: false, manage: false },
@@ -82,7 +84,7 @@ const EXPECTED_AI_ADMIN: { [D in keyof PermissionSet]: PermissionSet[D] } = {
     pm_checklists: { view: false, record: false, manage: false },
     pm_automations: { view: false, manage: false },
     pm_integrations: { view: false, manage: false },
-    pm_admin: { view: false, manage: false, allow_files: false },
+    pm_admin: { view: false, manage: false, allow_files: false, public_links: false, guests: false },
     admin: {
         // ── tenant-wide: NONE ──
         view: false,
@@ -194,7 +196,7 @@ describe('admin.agent_ownership — who holds it by default', () => {
     it('the table above covers every built-in role', () => {
         // TENANT_ROLES is compile-time exhaustive over `Role`.
         expect([...TENANT_ROLES].sort()).toEqual(
-            ['ADMIN', 'AI_ADMIN', 'AUDITOR', 'CLIENT', 'EDITOR', 'EXTERNAL_AUDITOR', 'OWNER', 'READER'].sort(),
+            ['ADMIN', 'AI_ADMIN', 'AUDITOR', 'CLIENT', 'EDITOR', 'EXTERNAL_AUDITOR', 'OWNER', 'PROJECT_GUEST', 'READER'].sort(),
         );
     });
 
@@ -247,11 +249,11 @@ describe('AI_ADMIN sorts after every role with tenant authority — never as mor
     it('is the last Role member with tenant authority, in prisma/schema AND in a freshly-migrated database', () => {
         const r = enumOrderReport();
         const declared = r.declared.find((e) => e.prismaName === 'Role');
-        expect(declared?.members).toEqual(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN', 'EXTERNAL_AUDITOR', 'CLIENT']);
+        expect(declared?.members).toEqual(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN', 'EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST']);
         expect(r.reconstructed.get(declared?.physicalName ?? 'Role')).toEqual(declared?.members);
     });
 
     it('TENANT_ROLES is in that same declaration order', () => {
-        expect([...TENANT_ROLES]).toEqual(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN', 'EXTERNAL_AUDITOR', 'CLIENT']);
+        expect([...TENANT_ROLES]).toEqual(['OWNER', 'ADMIN', 'EDITOR', 'READER', 'AUDITOR', 'AI_ADMIN', 'EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST']);
     });
 });

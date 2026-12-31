@@ -22,11 +22,10 @@ import { STOCK_EXPORT_KINDS, isStockExportKind, type StockExportKind } from '@/l
 import type { StockManifest } from '@/lib/erp/costing/export/manifest';
 import { verifyStockExport } from '@/lib/erp/costing/export/verify';
 import { minorAsText } from '@/lib/erp/ledger';
-import { getStorageProvider } from '@/lib/storage';
 import { approvedAloneInTx } from '../close/approver';
 import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPageSize, erpStaleVersion } from '../policy';
 import { asJson, cleanTaxRef, lockTaxBook, oneOf } from '../tax-support';
-import { exportAltered, exportSelect, exportUnreadable, exportView, readExportRow, worksOnExports, type ExportPins, type ExportProgress, type ExportRow } from './exports-records';
+import { exportAltered, exportSelect, exportUnreadable, exportView, readExportRow, storedBytes, worksOnExports, type ExportPins, type ExportProgress, type ExportRow } from './exports-records';
 import { EXPORT_START } from './exports-rows';
 import {
     assertStockExportActive, audit, cleanCostingDay, COSTING_CLOSED_CODES, dayInZone, lockCostingBook, readCostingBook, refuseOwnApproval, runCostingTx, type CostingClosedCode,
@@ -272,7 +271,7 @@ export async function approveErpStockExport(ctx: RequestContext, exportId: strin
     });
     if (first.done) return first.done;
     if (first.alone === null) return refuseOwnApproval(ctx, 'ErpStockExport', exportId);
-    await assertStoredFilesWhole(first.row);
+    await assertStoredFilesWhole(ctx, first.row);
     const outcome = await decideExport(ctx, exportId, input.expectedVersion, 'APPROVED', ['PREPARED'], async (db, row) => {
         const approvedAlone = await approvedAloneInTx(db, ctx, row.bookId, row.preparedByUserId);
         return approvedAlone === null ? null : { approvedByUserId: ctx.userId, approvedAt: new Date(), approvedAlone };
@@ -280,11 +279,10 @@ export async function approveErpStockExport(ctx: RequestContext, exportId: strin
     return outcome ?? refuseOwnApproval(ctx, 'ErpStockExport', exportId);
 }
 
-async function assertStoredFilesWhole(row: ExportRow): Promise<void> {
-    const storage = getStorageProvider();
+async function assertStoredFilesWhole(ctx: RequestContext, row: ExportRow): Promise<void> {
     const checked = await (async () => {
         try {
-            return await verifyStockExport(row.manifestText as string, Object.fromEntries(row.files.map((f) => [f.fileKind, storage.readStream(f.fileStorageKey)])));
+            return await verifyStockExport(row.manifestText as string, Object.fromEntries(row.files.map((f) => [f.fileKind, storedBytes(ctx, f.fileStorageKey)])));
         } catch {
             throw exportUnreadable();
         }
@@ -348,7 +346,7 @@ export async function readErpStockExportFile(ctx: RequestContext, exportId: stri
     const text = row.manifestText as string;
     const file = kind === 'manifest'
         ? { name: 'manifest.json', mimeType: 'application/json', sha256: row.manifestSha256 as string, byteLength: Buffer.byteLength(text), open: () => Readable.from([Buffer.from(text)]) }
-        : storedFile(row, kind);
+        : storedFile(ctx, row, kind);
     if (await digestOf(file.open(), kind) !== file.sha256) {
         await logDownload(ctx, row, kind, file.sha256, 'ERP_STOCK_EXPORT_FILE_ALTERED');
         throw exportAltered('FILE_HASH', kind);
@@ -361,10 +359,10 @@ export async function readErpStockExportFile(ctx: RequestContext, exportId: stri
     };
 }
 
-function storedFile(row: ExportRow, kind: StockExportKind) {
+function storedFile(ctx: RequestContext, row: ExportRow, kind: StockExportKind) {
     const f = row.files.find((one) => one.fileKind === kind);
     if (!f || row.files.length !== STOCK_EXPORT_KINDS.length) throw exportAltered('FILE_MISSING', kind);
-    return { name: f.fileName, mimeType: 'text/csv; charset=utf-8', sha256: f.contentSha256, byteLength: f.byteLength, open: () => getStorageProvider().readStream(f.fileStorageKey) };
+    return { name: f.exportFileName, mimeType: 'text/csv; charset=utf-8', sha256: f.contentSha256, byteLength: f.byteLength, open: () => storedBytes(ctx, f.fileStorageKey) };
 }
 
 async function digestOf(bytes: AsyncIterable<Uint8Array>, kind: string): Promise<string> {

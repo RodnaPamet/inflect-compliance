@@ -11,6 +11,9 @@
  * - Classification registry correctness
  */
 
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+
 import {
     encryptField,
     decryptField,
@@ -294,11 +297,33 @@ describe('isSealedEnvelope', () => {
             `v1:${payload}A`,
             `v1:${payload} `,
             `v1:${payload}\n`,
+            `v1:${payload.slice(0, 40)}A===`,
+            `v1:${payload.slice(0, 40)}=AAA`,
             payload,
             null,
             undefined,
         ];
         expect(texts.filter((text) => isSealedEnvelope(text))).toEqual([]);
+    });
+
+    it('reads a value of many megabytes in a process that no longer optimises its expressions', () => {
+        // V8 stops optimising them by itself, once a process has made more than a megabyte of
+        // their code. The flag brings that about, in a process of its own: here the expressions
+        // that this file has used already would stay optimised.
+        const program = `
+            const { encryptField, decryptField, isSealedEnvelope } = require('./src/lib/security/encryption');
+            const text = 'x'.repeat(12 * 1024 * 1024);
+            const sealed = encryptField(text);
+            const damaged = sealed.slice(0, -4) + 'A AA';
+            process.stdout.write(JSON.stringify([isSealedEnvelope(sealed), isSealedEnvelope(damaged), decryptField(sealed) === text]));
+        `;
+        const out = execFileSync(process.execPath, ['--no-regexp-optimization', '--require', 'tsx/cjs', '-e', program], {
+            cwd: path.resolve(__dirname, '../..'),
+            env: { ...process.env, NODE_OPTIONS: '' },
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        expect(out).toBe('[true,false,true]');
     });
 });
 

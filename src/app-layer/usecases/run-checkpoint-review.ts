@@ -42,6 +42,7 @@ import { assertCanRead } from '@/app-layer/policies/common';
 import { notFound } from '@/lib/errors/types';
 import { buildProposalDiffs } from '@/app-layer/usecases/agent-proposal-diff';
 import { visibleProposalWhere } from '@/app-layer/usecases/agent-proposals';
+import { isRunHidden, RUN_ABOUT } from '@/app-layer/usecases/module-record-visibility';
 import type { ProposalDiff } from '@/lib/agentic/proposal-diff';
 import { viewerMayApproveProposal } from '@/lib/agentic/proposal-approve-permission';
 import type { RequestContext } from '@/app-layer/types';
@@ -157,28 +158,30 @@ export async function getRunCheckpointReview(
 ): Promise<RunCheckpointReview> {
     assertCanRead(ctx);
 
-    const run = await runInTenantContext(ctx, (db) =>
-        db.workflowRun.findFirst({
+    const run = await runInTenantContext(ctx, async (db) => {
+        const row = await db.workflowRun.findFirst({
             where: { id: runId, tenantId: ctx.tenantId },
             select: {
                 id: true,
                 workflowKey: true,
                 status: true,
                 approvalExpiresAt: true,
+                ...RUN_ABOUT,
             },
-        }),
-    );
+        });
+        return row && !(await isRunHidden(db, ctx, row)) ? row : null;
+    });
     if (!run) throw notFound('Workflow run not found');
 
     // `take: MAX + 1`, so "there are more" is ANSWERED rather than assumed. A
     // read of exactly the bound cannot tell a checkpoint that queued the
     // ceiling from one that queued a hundred, and those are different things
     // to tell a reviewer.
-    const rows = await runInTenantContext(ctx, (db) =>
+    const rows = await runInTenantContext(ctx, async (db) =>
         db.agentProposal.findMany({
             // A module proposal the reviewer may not read is not listed, as on
             // the queue (`visibleProposalWhere`).
-            where: { tenantId: ctx.tenantId, runId, status: 'PENDING', ...visibleProposalWhere(ctx) },
+            where: { tenantId: ctx.tenantId, runId, status: 'PENDING', ...(await visibleProposalWhere(ctx, db)) },
             // By step, then by creation — one step can queue several, and
             // their order within it is the order the agent produced them.
             orderBy: [{ stepSeq: 'asc' }, { createdAt: 'asc' }],

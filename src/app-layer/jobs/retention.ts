@@ -38,7 +38,9 @@ export async function runEvidenceRetentionSweep(
         // Find evidence with retentionUntil < now AND not already archived AND not soft-deleted
         const where: Prisma.EvidenceWhereInput = {
             retentionUntil: { not: null, lt: now },
-            isArchived: false,
+            // An audit client's file somebody archived by hand still lapses:
+            // without `expiredAt` the 365-day purge would never reach it.
+            OR: [{ isArchived: false }, { retentionSetBy: 'CLIENT_PERIOD', expiredAt: null }],
             deletedAt: null,
         };
         if (options.tenantId) {
@@ -47,7 +49,7 @@ export async function runEvidenceRetentionSweep(
 
         const candidates = await prisma.evidence.findMany({
             where,
-            select: { id: true, tenantId: true, title: true, expiredAt: true },
+            select: { id: true, tenantId: true, title: true, expiredAt: true, isArchived: true },
         });
 
         const scanned = candidates.length;
@@ -60,22 +62,24 @@ export async function runEvidenceRetentionSweep(
         }
 
         for (const ev of candidates) {
-            const updateData: Prisma.EvidenceUpdateInput = {
+            const updateData: Prisma.EvidenceUpdateManyMutationInput = {
                 isArchived: true,
+                // So a longer period does not bring back what a person archived.
+                expiredWhileArchived: ev.isArchived,
             };
 
             // Only set expiredAt if not already set (idempotent)
-            if (!ev.expiredAt) {
-                updateData.expiredAt = now;
-                expired++;
-            }
+            if (!ev.expiredAt) updateData.expiredAt = now;
 
-            archived++;
-
-            await prisma.evidence.update({
-                where: { id: ev.id },
+            // Only while it is still due: its date may have been moved, or it
+            // archived by hand, since the list was read.
+            const { count } = await prisma.evidence.updateMany({
+                where: { ...where, id: ev.id, isArchived: ev.isArchived },
                 data: updateData,
             });
+            if (count === 0) continue;
+            if (!ev.expiredAt) expired++;
+            archived++;
 
             // Emit audit events
             await prisma.auditLog.createMany({

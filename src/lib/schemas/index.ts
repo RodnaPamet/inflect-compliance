@@ -344,7 +344,7 @@ export const LinkEvidenceSchema = z.object({
     url: httpUrl().optional().nullable(),
     note: z.string().optional().nullable(),
 }).strip().openapi('EvidenceLinkRequest', {
-    description: 'Attach evidence to a control. LINK kinds carry a URL and create a DRAFT evidence-library record of type LINK, joined to the control and titled by the note, or by the URL when there is none; the response is that record. FILE kinds reference an uploaded FileRecord by `fileId` (required) and are joined to the control as an evidence-library record: the live record that already holds that file when there is one, otherwise a new DRAFT record of type FILE titled by the note, or by the file name when there is none; the response is that record. A file the evidence upload would refuse (type, size, malware scan) or that is not stored is refused. INTEGRATION_RESULT kinds are emitted by automation runs.',
+    description: 'Attach evidence to a control. LINK kinds carry a URL and create a DRAFT evidence-library record of type LINK, joined to the control and titled by the note, or by the URL when there is none; the response is that record. FILE kinds reference an uploaded FileRecord by `fileId` (required) and are joined to the control as an evidence-library record: the live record that already holds that file when there is one, otherwise a new DRAFT record of type FILE titled by the note, or by the file name when there is none; the response is that record. A file the evidence upload would refuse (type, size, found infected before) or that is not stored is refused. INTEGRATION_RESULT kinds are emitted by automation runs.',
 });
 
 export const InstallTemplatesSchema = z.object({
@@ -1337,8 +1337,8 @@ export const AuthRegisterSchema = z.object({
     // code (#4686); a schema floor here answered a bare VALIDATION_ERROR.
     password: z.string().min(1),
     name: z.string().min(1),
-    // Omitted: an account only, for the invitation in the request's
-    // `inflect_invite_token` cookie (#4689). Present: a new workspace.
+    // Omitted: an account only, for the workspace or organization invitation
+    // in the request's cookie (#4689). Present: a new workspace.
     orgName: z.string().optional(),
 }).strip().openapi('AuthRegisterRequest', {
     description: 'Self-service signup payload. With `orgName`, creates a workspace and makes the new account its Owner. Without it, creates an account only, and only for the pending invitation in the request\'s invite cookie, sent to the same email. The password must be 8 to 128 characters and is checked against HIBP via k-anonymity before persistence; emailVerification is initiated server-side.',

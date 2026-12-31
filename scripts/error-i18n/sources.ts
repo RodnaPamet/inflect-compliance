@@ -16,6 +16,9 @@
  * the agent memory refusals, which reach a person on the Memory page and in the
  * behaviour editor.
  *
+ * A message looked up in a table the same file declares (`MESSAGES[code]`) is
+ * collected as every sentence of the table.
+ *
  * A message held in a variable is not collected: there is no sentence here to
  * translate, and the runtime leaves it as it is.
  *
@@ -39,7 +42,9 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..');
  * factories of `src/lib/errors/types.ts`, and the PM module's audited refusal
  * (`refusePm(ctx, entity, entityId, reason, message)`,
  * `src/app-layer/usecases/pm/policy.ts`), which hands its message to
- * `forbidden` in a variable.
+ * `forbidden` in a variable, and the ERP usecases' refused field
+ * (`invalid(field, message, …)`, and the two of payments and cash), which hands
+ * its own to `badRequest` the same way.
  */
 export const ERROR_FACTORIES: ReadonlyMap<string, number> = new Map([
     ['badRequest', 0],
@@ -50,6 +55,9 @@ export const ERROR_FACTORIES: ReadonlyMap<string, number> = new Map([
     ['rateLimited', 0],
     ['gone', 0],
     ['refusePm', 4],
+    ['invalid', 1],
+    ['invalidPayment', 1],
+    ['cashInvalid', 1],
 ]);
 
 /** The error classes whose first constructor argument is the message. */
@@ -77,7 +85,6 @@ export const MACHINE_ONLY_PREFIXES: readonly string[] = [
     'src/app/api/stripe/',
     'src/app/api/webhooks/',
     'src/app/api/integrations/webhooks/',
-    'src/app/api/storage/av-webhook/',
     'src/app/api/staging/',
     'src/app/api/evals/',
     'src/app-layer/jobs/',
@@ -95,7 +102,11 @@ export const NAMED_REFUSALS: Readonly<Record<string, 'refuse-call' | 'message-pr
     'src/lib/agentic/memory/profile-memory.ts': 'message-property',
 };
 
-/** The messages `toApiErrorResponse` writes itself, which no factory call carries. */
+/**
+ * The messages `toApiErrorResponse` writes itself, which no factory call
+ * carries, and the one the rate limiter writes in its 429
+ * (`src/lib/security/rate-limit-middleware.ts`).
+ */
 export const ENVELOPE_MESSAGES: readonly string[] = [
     'An unexpected internal server error occurred',
     'An error occurred',
@@ -107,6 +118,7 @@ export const ENVELOPE_MESSAGES: readonly string[] = [
     'Not Found',
     'Conflict',
     'Too many requests',
+    'Too many requests. Retry after {0} seconds.',
     'Gone',
 ];
 
@@ -208,6 +220,41 @@ function sentencesOfClass(node: ts.ClassLikeDeclaration): string[] {
     return [];
 }
 
+/**
+ * The factories a file declares for itself with the refusal's reason first:
+ * `const conflict = (reason, message) => …`. Their sentence is the second
+ * argument. An imported factory is never one: its second argument is details,
+ * which no person reads.
+ */
+function reasonFirstFactories(sf: ts.SourceFile): ReadonlySet<string> {
+    const names = new Set<string>();
+    const note = (name: string, params: readonly ts.ParameterDeclaration[]) => {
+        if (ERROR_FACTORIES.has(name) && params[0]?.name.getText() === 'reason') names.add(name);
+    };
+    for (const statement of sf.statements) {
+        if (ts.isFunctionDeclaration(statement) && statement.name) note(statement.name.text, statement.parameters);
+        if (!ts.isVariableStatement(statement)) continue;
+        for (const d of statement.declarationList.declarations) {
+            if (ts.isIdentifier(d.name) && d.initializer && ts.isArrowFunction(d.initializer)) note(d.name.text, d.initializer.parameters);
+        }
+    }
+    return names;
+}
+
+/** The sentences of a table this file declares, for `TABLE[code]` as a message. */
+function tableSentences(sf: ts.SourceFile, arg: ts.Expression): readonly ts.Expression[] {
+    if (!ts.isElementAccessExpression(arg) || !ts.isIdentifier(arg.expression)) return [];
+    const table = arg.expression.text;
+    for (const statement of sf.statements) {
+        if (!ts.isVariableStatement(statement)) continue;
+        for (const d of statement.declarationList.declarations) {
+            if (!ts.isIdentifier(d.name) || d.name.text !== table || !d.initializer || !ts.isObjectLiteralExpression(d.initializer)) continue;
+            return d.initializer.properties.flatMap((p) => (ts.isPropertyAssignment(p) ? [p.initializer] : []));
+        }
+    }
+    return [];
+}
+
 /** The translatable sentences `text`, the source of `file`, raises, each with its line. */
 export function sentencesRaisedIn(file: string, text: string): Array<{ sentence: string; line: number }> {
     if (!Object.hasOwn(NAMED_REFUSALS, file) && !CANDIDATE.test(text)) return [];
@@ -220,6 +267,7 @@ export function sentencesRaisedIn(file: string, text: string): Array<{ sentence:
             if (sentence !== null) found.push({ sentence, line });
         }
     };
+    const reasonFirst = reasonFirstFactories(sf);
     const visit = (node: ts.Node): void => {
         if (ts.isClassLike(node)) add(node, sentencesOfClass(node));
         const refusal = namedRefusalMessage(file, node);
@@ -234,9 +282,10 @@ export function sentencesRaisedIn(file: string, text: string): Array<{ sentence:
                     if (ts.isPropertyAssignment(property) && property.name.getText() === 'error') add(node, [sentenceOf(property.initializer)]);
                 }
             }
-            const at = ts.isNewExpression(node) ? (ERROR_CLASSES.has(name) ? 0 : undefined) : ERROR_FACTORIES.get(name);
+            const own = ts.isIdentifier(node.expression) && reasonFirst.has(name) ? 1 : ERROR_FACTORIES.get(name);
+            const at = ts.isNewExpression(node) ? (ERROR_CLASSES.has(name) ? 0 : undefined) : own;
             const message = at === undefined ? undefined : node.arguments?.[at];
-            if (message) add(node, sentencesOf(message));
+            if (message) add(node, [message, ...tableSentences(sf, message)].flatMap(sentencesOf));
         }
         ts.forEachChild(node, visit);
     };

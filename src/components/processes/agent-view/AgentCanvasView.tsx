@@ -49,6 +49,7 @@ import { AGENT_VIEW_NODE_SHAPE_TYPE, AgentViewNodeShapeUtil, type AgentViewNodeS
 import { useAgentViewNodeText } from './agent-view-text';
 import { reachOrder, replayMarkOf } from './replay-marks';
 import { TLDRAW_ASSET_URLS } from '../tldraw/asset-urls';
+import { frameVisibleContent } from '../tldraw/frame-content';
 import { TldrawReaderLanguage, TLDRAW_READER_OVERRIDES } from '../tldraw/reader-language';
 
 /** Module scope: a new array each render would remount the editor. */
@@ -142,7 +143,7 @@ export function AgentCanvasView({ projection, diff = null, replay = null, onEdit
                 }),
             );
             editor.updateInstanceState({ isReadonly: true });
-            editor.zoomToFit();
+            frameVisibleContent(editor);
             setEditor(editor);
             onEditorReady?.(editor);
         },

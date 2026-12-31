@@ -93,6 +93,8 @@ export const INTERACTIVE_RUN_REFUSALS = [
     'AGENT_KILL_SWITCHED',
     /** The designated agent's circuit breaker is latched OPEN. */
     'AGENT_BREAKER_LATCHED',
+    /** The person chose an agent that takes no questions (`askable-agents.ts`). */
+    'AGENT_NOT_ASKABLE',
 ] as const;
 
 export type InteractiveRunRefusal = (typeof INTERACTIVE_RUN_REFUSALS)[number];
@@ -102,19 +104,12 @@ export type InteractiveAgentResolution =
     | { readonly ok: false; readonly refusal: InteractiveRunRefusal; readonly detail: string };
 
 /**
- * Which agent answers for this requester, or the named reason none does.
- *
- * ── ORDER IS DELIBERATE ─────────────────────────────────────────────────────
- *
- * The caller is refused BEFORE it learns anything about the deployment or the
- * tenant: a machine caller gets `NOT_A_PERSON` and stops, rather than being
- * told whether the feature is enabled or which agent is designated. The two
- * free checks come first for that reason, not for speed.
- *
- * After that it is cheapest-first and most-specific-first, so the reason names
- * the thing an operator would actually change.
+ * Who asks, and whether this deployment answers at all. `null` admits.
+ * Shared with `askable-agents.ts`, so the list and the start cannot disagree.
  */
-export async function resolveInteractiveAgent(ctx: RequestContext): Promise<InteractiveAgentResolution> {
+export function interactiveRunsRefusal(
+    ctx: RequestContext,
+): Extract<InteractiveAgentResolution, { ok: false }> | null {
     // 1. WHO IS ASKING. An API key, a bound agent or a job must not reach this
     //    path: the designation is a tenant's answer to "which agent answers our
     //    PEOPLE", and a credential inheriting it would be acting as a person it
@@ -139,6 +134,59 @@ export async function resolveInteractiveAgent(ctx: RequestContext): Promise<Inte
             detail: 'AGENT_INTERACTIVE_RUNS is not enabled on this deployment.',
         };
     }
+    return null;
+}
+
+/**
+ * Is this agent stopped? The two checks `startWorkflowRun` does not make (see
+ * the header), asked for whichever agent answers. `null` when it is not.
+ */
+export async function agentStopRefusal(
+    tenantId: string,
+    agentId: string,
+): Promise<Extract<InteractiveAgentResolution, { ok: false }> | null> {
+    // 5. THE KILL SWITCH, which `startWorkflowRun` does not ask about.
+    const kill = await resolveKillState(tenantId, agentId);
+    if (kill) {
+        return {
+            ok: false,
+            refusal: 'AGENT_KILL_SWITCHED',
+            detail: `A kill switch is in force for this agent (scope: ${kill.scope}).`,
+        };
+    }
+
+    // 6. THE BREAKER LATCH, which it does not ask about either. `OPEN` is the
+    //    tripped state; `null` is an agent the breaker has never observed,
+    //    which is not a refusal.
+    const latch = await readBreakerLatch(tenantId, agentId);
+    if (latch?.state === 'OPEN') {
+        return {
+            ok: false,
+            refusal: 'AGENT_BREAKER_LATCHED',
+            detail: "This agent's circuit breaker is latched OPEN and must be reset.",
+        };
+    }
+
+    return null;
+}
+
+/**
+ * Which agent answers for this requester, or the named reason none does.
+ *
+ * ── ORDER IS DELIBERATE ─────────────────────────────────────────────────────
+ *
+ * The caller is refused BEFORE it learns anything about the deployment or the
+ * tenant: a machine caller gets `NOT_A_PERSON` and stops, rather than being
+ * told whether the feature is enabled or which agent is designated. The two
+ * free checks come first for that reason, not for speed.
+ *
+ * After that it is cheapest-first and most-specific-first, so the reason names
+ * the thing an operator would actually change.
+ */
+export async function resolveInteractiveAgent(ctx: RequestContext): Promise<InteractiveAgentResolution> {
+    // 1 and 2: who asks, and the deployment.
+    const refused = interactiveRunsRefusal(ctx);
+    if (refused) return refused;
 
     // 3. THE TENANT'S HALF. NULL is a refusal, never a fallback: resolving to
     //    "the only ACTIVE agent" would silently change which agent answers the
@@ -208,29 +256,8 @@ export async function resolveInteractiveAgent(ctx: RequestContext): Promise<Inte
         };
     }
 
-    // 5. THE KILL SWITCH, which `startWorkflowRun` does not ask about.
-    const kill = await resolveKillState(ctx.tenantId, agent.id);
-    if (kill) {
-        return {
-            ok: false,
-            refusal: 'AGENT_KILL_SWITCHED',
-            detail: `A kill switch is in force for the designated agent (scope: ${kill.scope}).`,
-        };
-    }
-
-    // 6. THE BREAKER LATCH, which it does not ask about either. `OPEN` is the
-    //    tripped state; `null` is an agent the breaker has never observed,
-    //    which is not a refusal.
-    const latch = await readBreakerLatch(ctx.tenantId, agent.id);
-    if (latch?.state === 'OPEN') {
-        return {
-            ok: false,
-            refusal: 'AGENT_BREAKER_LATCHED',
-            detail: "The designated agent's circuit breaker is latched OPEN and must be reset.",
-        };
-    }
-
-    return { ok: true, agentId: agent.id };
+    // 5 and 6: the stops.
+    return (await agentStopRefusal(ctx.tenantId, agent.id)) ?? { ok: true, agentId: agent.id };
 }
 
 /**
@@ -272,18 +299,47 @@ export async function startInteractiveRun(
     input: Record<string, unknown> = {},
 ): Promise<{ readonly runId: string }> {
     const resolved = await resolveInteractiveAgent(ctx);
-    if (!resolved.ok) {
-        // `forbidden`, not a thrown Error: the refusal is a decision about
-        // authority and reaches the caller as a 403 carrying the code, so a
-        // client can tell "designate an agent" from "lift the kill switch".
-        throw forbidden(`${resolved.refusal}: ${resolved.detail}`);
-    }
+    if (!resolved.ok) throw interactiveRefusal(resolved);
+    return startAs(ctx, resolved.agentId, workflowKey, input);
+}
+
+/**
+ * The same, for an agent the person CHOSE (the assistant's picker) in place of
+ * the workspace's own. `resolved` is `askable-agents.ts`'s answer: the agent
+ * takes questions, by the approved version this key names or as the Ask agent.
+ * Everything else is the same path, stops included.
+ */
+export async function startRunOfChosenAgent(
+    ctx: RequestContext,
+    chosen: { readonly agentId: string; readonly workflowKey: string },
+    input: Record<string, unknown>,
+): Promise<{ readonly runId: string }> {
+    const refused = interactiveRunsRefusal(ctx) ?? (await agentStopRefusal(ctx.tenantId, chosen.agentId));
+    if (refused) throw interactiveRefusal(refused);
+    return startAs(ctx, chosen.agentId, chosen.workflowKey, input);
+}
+
+/**
+ * `forbidden`, not a thrown Error: the refusal is a decision about authority
+ * and reaches the caller as a 403 carrying the code, so a client can tell
+ * "designate an agent" from "lift the kill switch".
+ */
+export function interactiveRefusal(refused: { readonly refusal: InteractiveRunRefusal; readonly detail: string }): Error {
+    return forbidden(`${refused.refusal}: ${refused.detail}`);
+}
+
+async function startAs(
+    ctx: RequestContext,
+    agentId: string,
+    workflowKey: string,
+    input: Record<string, unknown>,
+): Promise<{ readonly runId: string }> {
     const { startWorkflowRun } = await import('./workflow-runs');
     // `readOnlyAuthority`, because a person asking a question is not making a
     // write. Verified inside `startWorkflowRun` against the definition's own
     // `readOnly` declaration, so this is a claim that cannot be made falsely —
-    // and `ad-hoc-question` declares it.
-    const started = await startWorkflowRun(interactiveRunContext(ctx, resolved.agentId), workflowKey, input, {
+    // and `ad-hoc-question` and a profile's question key both declare it.
+    const started = await startWorkflowRun(interactiveRunContext(ctx, agentId), workflowKey, input, {
         readOnlyAuthority: true,
         // The Ask path is the ASK trigger (#5367): a profile key runs from here
         // only when its version allows it. Ignored for a registered workflow key.

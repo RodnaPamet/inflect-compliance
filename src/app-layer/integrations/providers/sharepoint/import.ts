@@ -13,17 +13,22 @@
 import type { RequestContext } from '../../../types';
 import { validateProviderConfig } from '../../config-schema';
 import { runInTenantContext } from '@/lib/db-context';
-import { Prisma } from '@prisma/client';
+import { Prisma, type SyncStatus } from '@prisma/client';
 import { uploadEvidenceFile } from '../../../usecases/evidence';
 import { assertMayChangeEvidenceControlLinks } from '../../../usecases/evidence-control-links';
+import { ValidationError } from '@/lib/errors/types';
 import { edgeLogger } from '@/lib/observability/edge-logger';
 import { FILE_MAX_SIZE_BYTES } from '@/lib/storage';
+import { MAX_IN_MEMORY_BYTES } from '@/lib/storage/in-memory-limit';
 import { assertHoldsRecordKind } from '@/lib/server/module-policy-surface.server';
 import { getSharePointClient } from './service';
 import { encodeRemoteId } from './client';
 import type { SharePointClient } from './client';
 
 export const SP_IMPORT_MAX_ITEMS = 20;
+
+/** `errorMessage` of a mapping whose newest version is too large; the health page words it. */
+export const SP_ERROR_TOO_LARGE = 'FILE_TOO_LARGE';
 
 /** The route `importSharePointItems` serves, named on a refusal's audit row. */
 const SP_IMPORT_SURFACE = { method: 'POST', path: '/api/t/[tenantSlug]/integrations/sharepoint/import' } as const;
@@ -67,7 +72,7 @@ async function importOne(
 
     // ═══ CLAIM THE DRIVE ITEM BEFORE DOWNLOADING OR STORING IT ═══
     //
-    // `uploadEvidenceFile` is NOT idempotent: it AV-scans and stores a NEW
+    // `uploadEvidenceFile` is NOT idempotent: it stores a NEW
     // object every time, and mints a new Evidence row. The mapping that would
     // have deduped the item was written AFTERWARDS, so two overlapping delta
     // syncs — or a delta sync overlapping a manual picker import — both
@@ -121,7 +126,10 @@ async function importOne(
                 select: { localEntityId: true, syncStatus: true },
             }),
         );
-        if (existing && existing.syncStatus === 'SYNCED') {
+        // A FAILED row (its newest version was too large) holds an earlier
+        // import as a SYNCED one does, but not what the file is now, so
+        // picking the file again tries it again.
+        if (existing && (existing.syncStatus === 'SYNCED' || existing.syncStatus === 'FAILED')) {
             // ═══ A CHANGED ITEM IS NOT A REPEAT (#5193) ═══
             //
             // Returning the existing id here is what made "re-import changed
@@ -132,11 +140,11 @@ async function importOne(
             //
             // The claim for this path is a STATUS TRANSITION, not an insert:
             // the row already exists, so `createMany` can never be the
-            // interlock. `updateMany` scoped to `syncStatus: 'SYNCED'` is —
+            // interlock. `updateMany` scoped to the status just read is —
             // exactly one concurrent caller moves it to PENDING and gets
             // count 1; a loser gets 0 and falls through to the refusal below,
             // which is the same answer it would have had before.
-            if (!opts.reimportChanged) return existing.localEntityId;
+            if (!opts.reimportChanged && existing.syncStatus === 'SYNCED') return existing.localEntityId;
 
             const reclaim = await runInTenantContext(ctx, (db) =>
                 db.integrationSyncMapping.updateMany({
@@ -145,13 +153,13 @@ async function importOne(
                         provider: 'sharepoint',
                         remoteEntityType: 'DriveItem',
                         remoteEntityId,
-                        syncStatus: 'SYNCED',
+                        syncStatus: existing.syncStatus,
                     },
                     data: { syncStatus: 'PENDING' },
                 }),
             );
             if (reclaim.count === 1) {
-                return await reimportChangedItem(ctx, client, connectionId, sel, target, existing.localEntityId);
+                return await reimportChangedItem(ctx, client, connectionId, sel, target, existing);
             }
         }
         throw new Error(
@@ -214,7 +222,7 @@ async function downloadAndStore(
     const item = await client.getItem(sel.driveId, sel.itemId);
     const name = sel.name ?? item.name ?? 'sharepoint-file';
     const mimeType = item.file?.mimeType ?? 'application/octet-stream';
-    const ab = await client.downloadItemContent(sel.driveId, sel.itemId, FILE_MAX_SIZE_BYTES);
+    const ab = await client.downloadItemContent(sel.driveId, sel.itemId, Math.min(FILE_MAX_SIZE_BYTES, MAX_IN_MEMORY_BYTES));
     const file = new File([ab], name, { type: mimeType });
 
     const evidence = await uploadEvidenceFile(ctx, file, {
@@ -269,8 +277,8 @@ async function downloadAndStore(
  *
  * ── ON FAILURE ──────────────────────────────────────────────────────────────
  *
- * The caller claimed the mapping by moving it SYNCED → PENDING. If anything
- * here throws, the status is put BACK to SYNCED, because the row still
+ * The caller claimed the mapping by moving it to PENDING. If anything here
+ * throws, the status is put BACK to what it was, because the row still
  * describes a real, intact evidence import — the previous one. Leaving it
  * PENDING would make every later pass refuse it with "already being imported by
  * another pass", which is how a transient Graph error would have frozen the
@@ -282,8 +290,9 @@ async function reimportChangedItem(
     connectionId: string,
     sel: { driveId: string; itemId: string; name?: string },
     target: { controlIds: string[]; category?: string; description?: string; folder?: string },
-    previousEvidenceId: string,
+    previous: { localEntityId: string; syncStatus: SyncStatus },
 ): Promise<string> {
+    const previousEvidenceId = previous.localEntityId;
     const remoteEntityId = encodeRemoteId(sel.driveId, sel.itemId);
     try {
         // The links the PREVIOUS row carried. Read before the upload, so a
@@ -301,7 +310,7 @@ async function reimportChangedItem(
 
         return await downloadAndStore(ctx, client, connectionId, sel, target, controlIds);
     } catch (err) {
-        // Back to SYNCED — see the docblock. Scoped to the row still sitting at
+        // Back to what it was — see the docblock. Scoped to the row still sitting at
         // the PENDING this call set, so it can never undo somebody else's work.
         await runInTenantContext(ctx, (db) =>
             db.integrationSyncMapping.updateMany({
@@ -313,12 +322,15 @@ async function reimportChangedItem(
                     syncStatus: 'PENDING',
                     localEntityId: previousEvidenceId,
                 },
-                data: { syncStatus: 'SYNCED' },
+                data: { syncStatus: previous.syncStatus },
             }),
         ).catch(() => undefined);
         throw err;
     }
 }
+
+/** The download's or the upload's refusal of a file over its limit. */
+const isTooLarge = (err: unknown): boolean => err instanceof ValidationError && err.message === SP_ERROR_TOO_LARGE;
 
 /** Create/refresh the Evidence ↔ DriveItem sync mapping (keyed on the remote id). */
 async function upsertEvidenceMapping(
@@ -437,6 +449,13 @@ export interface SpDeltaSyncResult {
     /** Changed items whose re-import threw. Their drive's token is held back. */
     failed: number;
     /**
+     * Changed items over the size one import takes. Their mapping is FAILED,
+     * with the reason on the SharePoint health page, and holds no token: the
+     * same version is refused every time, so it is not asked again. A later
+     * version is.
+     */
+    tooLarge: number;
+    /**
      * Drives whose walk stopped at its page bound with changes still unread
      * (#5555).
      *
@@ -494,6 +513,7 @@ export async function runSharePointDeltaSync(
     let reimported = 0;
     let staled = 0;
     let failed = 0;
+    let tooLarge = 0;
     let tokensHeld = 0;
     let drivesTruncated = 0;
 
@@ -526,7 +546,7 @@ export async function runSharePointDeltaSync(
                 await runInTenantContext(ctx, (db) =>
                     db.integrationSyncMapping.update({
                         where: { id: mapping.id },
-                        data: { syncStatus: 'STALE', lastSyncedAt: new Date() },
+                        data: { syncStatus: 'STALE', errorMessage: null, lastSyncedAt: new Date() },
                     }),
                 );
                 staled++;
@@ -556,6 +576,25 @@ export async function runSharePointDeltaSync(
                     // reported `reimported: N`.
                     reimported++;
                 } catch (err) {
+                    if (isTooLarge(err)) {
+                        await runInTenantContext(ctx, (db) =>
+                            db.integrationSyncMapping.update({
+                                where: { id: mapping.id },
+                                data: {
+                                    syncStatus: 'FAILED',
+                                    errorMessage: SP_ERROR_TOO_LARGE,
+                                    // The refused version's tags, so a walk that repeats does not download it again.
+                                    remoteDataJson: { ...prev, cTag: it.cTag, eTag: it.eTag } as Prisma.InputJsonValue,
+                                },
+                            }),
+                        );
+                        tooLarge++;
+                        edgeLogger.warn('SharePoint delta re-import refused — the new version is too large', {
+                            component: 'sharepoint',
+                            remoteId,
+                        });
+                        continue;
+                    }
                     failed++;
                     edgeLogger.error('SharePoint delta re-import failed', {
                         component: 'sharepoint',
@@ -580,7 +619,7 @@ export async function runSharePointDeltaSync(
         // is why holding the token is affordable here and why re-walking is not
         // re-importing.
         //
-        // A permanently failing item does hold its drive's cursor. That is
+        // An item that keeps failing for any reason but its size does hold its drive's cursor. That is
         // deliberate: the alternative is losing its changes silently, and this
         // way the run reports `failed > 0` every time, which is a signal
         // somebody can act on. `tokensHeld` carries it to the caller.
@@ -599,7 +638,7 @@ export async function runSharePointDeltaSync(
     }
 
     await writeDeltaTokens(ctx, connectionId, tokens);
-    return { drivesSynced: driveIds.size, reimported, staled, failed, tokensHeld, drivesTruncated };
+    return { drivesSynced: driveIds.size, reimported, staled, failed, tooLarge, tokensHeld, drivesTruncated };
 }
 
 async function readDeltaTokens(ctx: RequestContext, connectionId: string): Promise<Record<string, string>> {

@@ -433,6 +433,8 @@ const KEPT_LATIN = new Set([
     // Microsoft's product names Teams and Outlook (Agent 365 Step 6, #6341),
     // where a message to an agent comes from.
     'Teams', 'Outlook',
+    // The product a PM chat connection is to (Islestone module A38b).
+    'Slack',
 ]);
 const foreignWords = (text: string): string[] =>
     (text.replace(/\{[^{}]*\}/g, ' ').match(/[A-Za-z][A-Za-z0-9]*/g) ?? []).filter((w) => !KEPT_LATIN.has(w));
@@ -457,6 +459,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
     },
     'src/app-layer/jobs/dsar-erasure.ts': { sites: 1, codes: ['ERASURE_EXECUTED'], why: 'imported ERASURE_EXECUTED_ACTION' },
     'src/app-layer/repositories/DashboardRepository.ts': { sites: 1, codes: [], why: 'projects a stored row for the feed' },
+    'src/app-layer/services/audit-dataset-loader.ts': {
+        sites: 1,
+        codes: ['AUDIT_DATASET_SEALED', 'AUDIT_DATASET_REFUSED', 'AUDIT_DATASET_FAILED'],
+        why: 'the loader’s one way to record how an import ended (Infleqt Audit 6a)',
+    },
     'src/app-layer/usecases/access-review.ts': {
         sites: 2,
         codes: ['ACCESS_REVIEW_EVIDENCE_GENERATED', 'ACCESS_REVIEW_EVIDENCE_REGENERATED'],
@@ -485,6 +492,26 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         ],
         why: 'each inbox command names its audit action to the one command runner (Inflect Business P08.2)',
     },
+    'src/app-layer/usecases/erp/bank-feeds.ts': {
+        sites: 1,
+        codes: ['ERP_BANK_FEED_PAUSED', 'ERP_BANK_FEED_RESUMED', 'ERP_BANK_FEED_REVOKED', 'ERP_BANK_FEED_GAP_ACCEPTED', 'ERP_BANK_FEED_ROLLED_BACK'],
+        why: 'each change to a feed names its audit action to the one locked writer (Inflect Business P20.1b)',
+    },
+    'src/app-layer/usecases/erp/cash-boxes.ts': {
+        sites: 1,
+        codes: ['ERP_CASH_BOX_CUSTODIAN_CHANGED', 'ERP_CASH_BOX_CLOSED'],
+        why: 'each change to a cash box names its audit action to the one locked writer (Inflect Business P21.1)',
+    },
+    'src/app-layer/usecases/erp/payment-notices.ts': {
+        sites: 1,
+        codes: ['ERP_PAYMENT_HELD', 'ERP_PAYMENT_ACCEPTED', 'ERP_PAYMENT_REJECTED'],
+        why: 'a notice moves a payment to one of three states and the action names the state (noticeDecision, Inflect Business P21.3)',
+    },
+    'src/app-layer/usecases/erp/payment-settlement.ts': {
+        sites: 1,
+        codes: ['ERP_PAYMENT_UNSETTLED', 'ERP_PAYMENT_RETURNED', 'ERP_PAYMENT_SETTLED'],
+        why: 'the FOLLOWS table names the action for each way a payment follows its bank match (Inflect Business P21.3)',
+    },
     'src/app-layer/usecases/crm/pipelines.ts': {
         sites: 1,
         codes: ['CRM_STAGE_ADDED', 'CRM_STAGE_RENAMED', 'CRM_STAGES_REORDERED', 'CRM_STAGE_RETIRED'],
@@ -512,6 +539,74 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         sites: 5,
         codes: ['POLICY_DRAFT_UPDATED', 'POLICY_PUBLISHED', 'POLICY_VERSION_CREATED', 'POLICY_REVERTED', 'POLICY_ARCHIVED'],
         why: 'buildAction(<prefix>, <operation>); the policy adapter is the one config',
+    },
+    'src/app-layer/usecases/erp/hr/benefits/certificates.ts': {
+        sites: 2,
+        codes: [
+            'ERP_NOI_CERTIFICATE_PREPARED',
+            'ERP_NOI_CERTIFICATE_SUBMITTED',
+            'ERP_NOI_CERTIFICATE_APPROVED',
+            'ERP_NOI_CERTIFICATE_DISCARDED',
+            'ERP_NOI_CERTIFICATE_READ',
+            'ERP_NOI_CERTIFICATE_SHEET_EXPORTED',
+        ],
+        why: 'the one step writer of a certificate, and its two whole reads (P24.2)',
+    },
+    'src/app-layer/usecases/erp/hr/benefits/documents.ts': {
+        sites: 1,
+        codes: [
+            'ERP_BENEFIT_DOCUMENT_RECORDED',
+            'ERP_BENEFIT_DOCUMENT_CHANGED',
+            'ERP_BENEFIT_DOCUMENT_HELD',
+            'ERP_BENEFIT_DOCUMENT_RELEASED',
+            'ERP_BENEFIT_DOCUMENT_WITHDRAWN',
+        ],
+        why: 'each change to a benefit document names its audit action to the one locked writer (P24.2)',
+    },
+    'src/app-layer/usecases/erp/hr/benefits/mandates.ts': {
+        sites: 1,
+        codes: [
+            'ERP_NOI_MANDATE_ACTIVATED',
+            'ERP_NOI_MANDATE_REVOKED',
+        ],
+        why: 'a mandate activated or revoked by the one locked writer (P24.2)',
+    },
+    'src/app-layer/usecases/erp/hr/declarations/attempt-support.ts': {
+        sites: 1,
+        codes: [
+            'ERP_DECLARATION_ATTEMPT_PREPARED',
+            'ERP_DECLARATION_ATTEMPT_HANDED_OFF',
+            'ERP_DECLARATION_ATTEMPT_SIGNING_REFUSED',
+            'ERP_DECLARATION_ATTEMPT_UNCERTAIN',
+            'ERP_DECLARATION_ATTEMPT_RECEIPT',
+            'ERP_DECLARATION_ATTEMPT_RECEIPT_WITHDRAWN',
+            'ERP_DECLARATION_ATTEMPT_ACCEPTED',
+            'ERP_DECLARATION_ATTEMPT_PARTLY_ACCEPTED',
+            'ERP_DECLARATION_ATTEMPT_REJECTED',
+            'ERP_DECLARATION_ATTEMPT_NOT_SENT',
+            'ERP_DECLARATION_ATTEMPT_OWNER_CHANGED',
+        ],
+        why: 'ERP_DECLARATION_ATTEMPT_<kind>, the one step writer of a payroll filing (P24.1)',
+    },
+    'src/app-layer/usecases/erp/hr/declarations/declarations.ts': {
+        sites: 1,
+        codes: [
+            'ERP_DECLARATION_PREPARED',
+            'ERP_DECLARATION_SUBMITTED',
+            'ERP_DECLARATION_APPROVED',
+            'ERP_DECLARATION_DISCARDED',
+        ],
+        why: 'ERP_DECLARATION_<verb>, the steps of a payroll declaration (P24.1)',
+    },
+    'src/app-layer/usecases/erp/hr/declarations/views.ts': {
+        sites: 1,
+        codes: [
+            'ERP_DECLARATION_READ',
+            'ERP_DECLARATION_RECORD_READ',
+            'ERP_DECLARATION_MONTH_READ',
+            'ERP_DECLARATION_SHEET_EXPORTED',
+        ],
+        why: 'the read event, upper-cased: each read of declared figures goes on record (P24.1)',
     },
     'src/app-layer/usecases/erp/assets/depreciation.ts': {
         sites: 1,
@@ -572,6 +667,34 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['ERP_TAX_PACKAGE_SUBMITTED', 'ERP_TAX_PACKAGE_APPROVED'],
         why: 'the one step writer’s parameter: a return sent for approval or approved (P17)',
     },
+    'src/app-layer/usecases/erp/hr/absences.ts': {
+        sites: 1,
+        codes: ['ERP_HR_ABSENCE_RECORDED', 'ERP_HR_ABSENCE_DECIDED', 'ERP_HR_ABSENCE_CANCELLED'],
+        why: 'logAbsence takes its caller’s literal code (Inflect Business P22.3)',
+    },
+    'src/app-layer/usecases/erp/hr/employments.ts': {
+        sites: 1,
+        codes: [
+            'ERP_EMPLOYMENT_CANCELLED', 'ERP_EMPLOYMENT_STARTED', 'ERP_EMPLOYMENT_TERMINATION_RECORDED',
+            'ERP_EMPLOYMENT_ENDED', 'ERP_EMPLOYMENT_ACCOUNT_LINKED', 'ERP_EMPLOYMENT_RESTRICTED',
+        ],
+        why: 'the one writer of an employment’s changes takes each change’s code (P22.1)',
+    },
+    'src/app-layer/usecases/erp/hr/steps.ts': {
+        sites: 1,
+        codes: ['ERP_HR_STEP_COMPLETED', 'ERP_HR_STEP_CANCELLED', 'ERP_HR_STEP_RESCHEDULED'],
+        why: 'a step’s change names what happened to it (P22.2)',
+    },
+    'src/app-layer/usecases/erp/hr/submissions.ts': {
+        sites: 1,
+        codes: [
+            'ERP_REGISTER_RECORD_PREPARED', 'ERP_REGISTER_RECORD_APPROVED', 'ERP_REGISTER_RECORD_VALIDATED',
+            'ERP_REGISTER_RECORD_READY', 'ERP_REGISTER_RECORD_RECEIVED', 'ERP_REGISTER_RECORD_AWAITING_EVIDENCE',
+            'ERP_REGISTER_RECORD_UNKNOWN', 'ERP_REGISTER_RECORD_ACCEPTED', 'ERP_REGISTER_RECORD_REJECTED',
+            'ERP_REGISTER_RECORD_CANCELLED', 'ERP_REGISTER_RECORD_COPY_GIVEN',
+        ],
+        why: 'a register record’s step names the status it reached (P22.2)',
+    },
     'src/app-layer/usecases/evidence-request-templates.ts': {
         sites: 1,
         codes: ['EVIDENCE_REQUEST_TEMPLATE_ADDED', 'EVIDENCE_REQUEST_TEMPLATE_REMOVED'],
@@ -592,15 +715,40 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['CYCLE_CREATED', 'CYCLE_UPDATED', 'CYCLE_DELETED'],
         why: 'auditCycle(<action>), the PM module\'s one cycle audit helper (A6a)',
     },
+    'src/app-layer/usecases/pm/firms.ts': {
+        sites: 1,
+        codes: ['FIRM_CREATED', 'FIRM_RENAMED', 'FIRM_RETIRED', 'FIRM_BROUGHT_BACK', 'FIRM_PERSON_CHANGED'],
+        why: 'record(<action>), the one audit site of the acts on the firms of a workspace (8.4h)',
+    },
+    'src/app-layer/usecases/pm/import-source.ts': {
+        sites: 1,
+        codes: ['IMPORT_SOURCE_CONNECTED', 'IMPORT_SOURCE_REMOVED'],
+        why: "auditSource(<action>), the connected sources' one audit helper (A39d)",
+    },
     'src/app-layer/usecases/pm/intake-form.ts': {
         sites: 1,
         codes: ['INTAKE_FORM_CREATED', 'INTAKE_FORM_UPDATED', 'INTAKE_FORM_PUBLISHED', 'INTAKE_FORM_UNPUBLISHED', 'INTAKE_FORM_ARCHIVED', 'INTAKE_FORM_RESTORED'],
         why: 'auditForm(<action>), the intake form usecases\' one audit helper (A8a)',
     },
+    'src/app-layer/usecases/pm/project-access.ts': {
+        sites: 1,
+        codes: ['PROJECT_MADE_PRIVATE', 'PROJECT_OPENED', 'PROJECT_PEOPLE_ADDED', 'PROJECT_PERSON_TAKEN_OUT'],
+        why: 'act(<write>), the one audit site of the four acts on who sees a project (8.4d); each write returns its code',
+    },
+    'src/app-layer/usecases/pm/project-guests.ts': {
+        sites: 1,
+        codes: ['PROJECT_GUEST_INVITED', 'PROJECT_GUEST_INVITE_WITHDRAWN', 'PROJECT_GUEST_ADDED', 'PROJECT_GUEST_LEVEL_CHANGED', 'PROJECT_GUEST_ENDED'],
+        why: 'record(<action>), the one audit site of the acts on the guests of a project (8.4g)',
+    },
     'src/app-layer/usecases/pm/project-template.ts': {
         sites: 1,
         codes: ['CUSTOM_FIELD_CREATED', 'MILESTONE_CREATED', 'ITEM_TEMPLATE_CREATED'],
         why: "audit(<action>), applyProjectTemplateInTx's one helper for what a project template makes (A7c2)",
+    },
+    'src/app-layer/usecases/pm/status-report.ts': {
+        sites: 1,
+        codes: ['STATUS_REPORT_DRAFT_UPDATED', 'STATUS_REPORT_FIGURES_UPDATED', 'STATUS_REPORT_FILED'],
+        why: 'changeDraft, the one path of every change of a draft (7.4b)',
     },
     'src/app-layer/usecases/pm/time-entry.ts': {
         sites: 1,
@@ -611,6 +759,14 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         sites: 1,
         codes: ['TIMESHEET_SUBMITTED', 'TIMESHEET_WITHDRAWN', 'TIMESHEET_APPROVED', 'TIMESHEET_RETURNED', 'TIMESHEET_REOPENED'],
         why: "auditTimesheet(<action>), the timesheet usecases' one audit helper (A20a)",
+    },
+    'src/app-layer/usecases/pm/work-import.ts': {
+        sites: 1,
+        codes: [
+            'WORK_IMPORT_MAPPING_SET', 'WORK_IMPORT_PEOPLE_SET', 'WORK_IMPORT_DRY_RUN_STARTED', 'WORK_IMPORT_STARTED', 'WORK_IMPORT_STOPPED',
+            'WORK_IMPORT_RESUMED', 'WORK_IMPORT_CANCELLED', 'WORK_IMPORT_UNDO_STARTED',
+        ],
+        why: "auditImport(<action>), the import acts' one audit helper (A39a)",
     },
     'src/app-layer/usecases/org-members.ts': { sites: 1, codes: ['ORG_ADMIN_PROVISIONED', 'ORG_ADMIN_DEPROVISIONED'], why: 'TenantFanoutAuditAction' },
     'src/app/t/[tenantSlug]/(app)/admin/audit-log/page.tsx': { sites: 2, codes: [], why: 'the page reads stored rows' },

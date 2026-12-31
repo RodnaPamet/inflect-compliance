@@ -91,6 +91,58 @@ export interface IntakeFollowUpView {
     createdAt: string;
 }
 
+/** Why a record is shown beside a request (7.2a). */
+interface SimilarWhy {
+    /** The request's own words that it has too, as the request writes them; none where it was found by its meaning alone. */
+    words: string[];
+    /** Near in meaning, on a deployment that opened that search: where, a line of the item or of a comment on it (null: its title). */
+    near: { line: string | null } | null;
+}
+
+/** A work item or another open request that looks like a request (7.2a): the request can be merged into it. */
+export type SimilarToRequest = SimilarWhy &
+    (
+        | { type: 'workItem'; id: string; title: string; key: string; stateName: string }
+        | { type: 'request'; id: string; title: string; projectId: string; status: IntakeRequestStatus; createdAt: string }
+    );
+
+/** The best first, at most `SIMILAR_SHOWN`; none for a request that is decided. */
+export interface SimilarRecords {
+    hits: SimilarToRequest[];
+}
+
+export const SIMILAR_SHOWN = 5;
+
+export type SuggestedPriority = 'URGENT' | 'HIGH' | 'MEDIUM' | 'LOW';
+
+/** One choice, and what in the request points to it: a sentence an AI model wrote. */
+interface Suggested {
+    id: string;
+    why: string;
+}
+
+/** What an AI model would put into the "Accept" dialog (7.2b). A person reads it, changes it and accepts, or does not. */
+export interface IntakeSuggestion {
+    /** Goes back with what the person decided. */
+    answerId: string;
+    /** The model that wrote it. */
+    model: string;
+    project: Suggested | null;
+    type: Suggested | null;
+    labels: Suggested[];
+    priority: { value: SuggestedPriority; why: string } | null;
+    /** The fields for which something was suggested that is no longer there to choose. */
+    gone: Array<'project' | 'type' | 'labels'>;
+}
+
+/** What of a suggestion stood in the dialog when it opened: an accept is compared with it. */
+export interface SuggestionShown {
+    projectId: string | null;
+    typeId: string | null;
+    labelIds: string[];
+    priority: SuggestedPriority | null;
+}
+
 export interface IntakeRequestPage {
     items: IntakeRequestRow[];
     pageInfo: { nextCursor?: string; hasNextPage: boolean };
@@ -120,6 +172,8 @@ export interface OpenIntakeForm {
     projectId: string;
     projectName: string;
     projectKeyPrefix: string;
+    /** Only its people and the Owners see the project (8.4d). */
+    isPrivate?: boolean;
     name: string;
     definition: IntakeFormDefinition;
     definitionVersion: number;
@@ -130,6 +184,8 @@ export interface ProjectIntakeSettings {
     projectId: string;
     projectName: string;
     keyPrefix: string;
+    /** Only its people and the Owners see the project (8.4d). */
+    isPrivate?: boolean;
     enabled: boolean;
     notifyUserIds: string[];
     /** The one recipient list rung beside the notify list (A12g), or none. */

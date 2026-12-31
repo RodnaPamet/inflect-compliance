@@ -29,7 +29,7 @@
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { AGENT_PERSONAS_ACTIVE } from '@/lib/agentic/personas/brake';
 import { AGENT_PERSONAS, personaByKey, personaProfileInput, type AgentPersona } from '@/lib/agentic/personas';
-import { readToolMounted } from '@/lib/mcp/mount-gated-tools';
+import { toolMounted } from '@/lib/mcp/mount-gated-tools';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
@@ -115,7 +115,7 @@ export async function listPersonasForAgent(ctx: RequestContext, agentId: string)
                 intendedPurpose: p.intendedPurpose,
                 input: personaProfileInput(p),
                 ungrantedTools: p.toolNames.filter((t) => !granted.has(t)),
-                unavailableTools: p.toolNames.filter((t) => !readToolMounted(t)),
+                unavailableTools: p.toolNames.filter((t) => !toolMounted(t)),
             })),
         };
     });

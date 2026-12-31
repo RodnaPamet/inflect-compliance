@@ -1,8 +1,8 @@
 {
   "id": "retriever-seed",
-  "version": "2",
-  "provenance": "SYNTHETIC. The questions were written by hand for this benchmark, in the style of an inbound security questionnaire, and each names the corpus chunks that answer it. The corpus is the seed's own policy text (the starter and flagship templates in prisma/seed.ts, and the ciso-toolkit fixture it loads), chunked by scripts/retriever-benchmark/corpus.ts. No customer or tenant data. The 50 cases with locale \"bg\" translate every fourth English case (q004 to q200) into Bulgarian and keep its relevance labels, so they measure cross-lingual retrieval: a Bulgarian question over the English corpus. Translated by the assistant on 2026-11-13; for review by a Bulgarian speaker.",
-  "contentHash": "sha256:297f425a247bb6f6800528187765f404fee8e9f879c41f2727897fe11573e92f",
+  "version": "3",
+  "provenance": "SYNTHETIC. The questions were written by hand for this benchmark, in the style of an inbound security questionnaire, and each names the corpus chunks that answer it. The corpus is the seed's own policy text (the starter and flagship templates in prisma/seed.ts, and the ciso-toolkit fixture it loads), chunked by scripts/retriever-benchmark/corpus.ts. No customer or tenant data. The 200 cases with locale \"bg\" translate every English case into Bulgarian and keep its relevance labels, so they measure cross-lingual retrieval: a Bulgarian question over the English corpus. Translated by the assistant, every fourth (q004 to q200) on 2026-11-13 and the rest on 2026-12-29; the first 50 were accepted unreviewed by the owner, and no Bulgarian speaker has reviewed any of them.",
+  "contentHash": "sha256:a981ce425902a2abdd9034902081a05abdb381f345360995310c316a11731d0e",
   "corpus": [
     {
       "id": "asset-management-policy/purpose",
@@ -4227,6 +4227,38 @@
       ]
     },
     {
+      "id": "bg-q001",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Поддържате ли актуален опис на информационните си активи и има ли всеки актив определен собственик?",
+      "relevant": [
+        "asset-management-policy/policy-statements-1",
+        "asset-and-data-management-policy/requirements-asset-inventory"
+      ],
+      "translationOf": "q001"
+    },
+    {
+      "id": "bg-q002",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как се борави с активите според степента на тяхната чувствителност?",
+      "relevant": [
+        "asset-management-policy/policy-statements-2"
+      ],
+      "translationOf": "q002"
+    },
+    {
+      "id": "bg-q003",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Какво се случва с хардуера в края на жизнения му цикъл и документира ли се извеждането му от употреба?",
+      "relevant": [
+        "asset-management-policy/policy-statements-4",
+        "asset-and-data-management-policy/procedures-asset-disposal-process"
+      ],
+      "translationOf": "q003"
+    },
+    {
       "id": "bg-q004",
       "kind": "task",
       "locale": "bg",
@@ -4235,6 +4267,36 @@
         "asset-management-policy/policy-statements-3"
       ],
       "translationOf": "q004"
+    },
+    {
+      "id": "bg-q005",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Обхваща ли управлението на активите ви облачните ресурси и софтуера, както и хардуера?",
+      "relevant": [
+        "asset-management-policy/scope"
+      ],
+      "translationOf": "q005"
+    },
+    {
+      "id": "bg-q006",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Извършвате ли сканиране за уязвимости с удостоверен достъп и по какъв график?",
+      "relevant": [
+        "vulnerability-management-policy/policy-statements-1"
+      ],
+      "translationOf": "q006"
+    },
+    {
+      "id": "bg-q007",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Колко бързо трябва да се отстраняват критичните уязвимости в сравнение с по-малко сериозните?",
+      "relevant": [
+        "vulnerability-management-policy/policy-statements-2"
+      ],
+      "translationOf": "q007"
     },
     {
       "id": "bg-q008",
@@ -4247,6 +4309,36 @@
       "translationOf": "q008"
     },
     {
+      "id": "bg-q009",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как гарантирате, че системите работят с поддържани версии на софтуера?",
+      "relevant": [
+        "vulnerability-management-policy/policy-statements-3"
+      ],
+      "translationOf": "q009"
+    },
+    {
+      "id": "bg-q010",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Включени ли са контейнерите и зависимостите от трети страни в управлението на уязвимостите?",
+      "relevant": [
+        "vulnerability-management-policy/scope"
+      ],
+      "translationOf": "q010"
+    },
+    {
+      "id": "bg-q011",
+      "kind": "task",
+      "locale": "bg",
+      "question": "На кой етап от софтуерния проект се определят изискванията за сигурност?",
+      "relevant": [
+        "secure-development-sdlc-policy/policy-statements-1"
+      ],
+      "translationOf": "q011"
+    },
+    {
       "id": "bg-q012",
       "kind": "task",
       "locale": "bg",
@@ -4255,6 +4347,36 @@
         "secure-development-sdlc-policy/policy-statements-2"
       ],
       "translationOf": "q012"
+    },
+    {
+      "id": "bg-q013",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Използват ли се някога реални клиентски данни в среди за разработка или тестване?",
+      "relevant": [
+        "secure-development-sdlc-policy/policy-statements-3"
+      ],
+      "translationOf": "q013"
+    },
+    {
+      "id": "bg-q014",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Можете ли да върнете предишна версия на софтуера и номерират ли се версиите?",
+      "relevant": [
+        "secure-development-sdlc-policy/policy-statements-4"
+      ],
+      "translationOf": "q014"
+    },
+    {
+      "id": "bg-q015",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Прилага ли се политиката ви за сигурна разработка към външни разработчици и към CI/CD процесите?",
+      "relevant": [
+        "secure-development-sdlc-policy/scope"
+      ],
+      "translationOf": "q015"
     },
     {
       "id": "bg-q016",
@@ -4267,6 +4389,38 @@
       "translationOf": "q016"
     },
     {
+      "id": "bg-q017",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Криптирани ли са поверителните данни, когато се съхраняват?",
+      "relevant": [
+        "data-protection-and-encryption-policy/policy-statements-1",
+        "cryptography-and-data-protection-policy/requirements-data-at-rest-protection"
+      ],
+      "translationOf": "q017"
+    },
+    {
+      "id": "bg-q018",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Криптирате ли данните, изпращани през обществени мрежи, например чрез TLS?",
+      "relevant": [
+        "data-protection-and-encryption-policy/policy-statements-2",
+        "cryptography-and-data-protection-policy/requirements-data-in-transit-protection"
+      ],
+      "translationOf": "q018"
+    },
+    {
+      "id": "bg-q019",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Съхраняват ли се ключовете за криптиране отделно от данните, които защитават?",
+      "relevant": [
+        "data-protection-and-encryption-policy/policy-statements-3"
+      ],
+      "translationOf": "q019"
+    },
+    {
       "id": "bg-q020",
       "kind": "task",
       "locale": "bg",
@@ -4275,6 +4429,37 @@
         "data-protection-and-encryption-policy/policy-statements-4"
       ],
       "translationOf": "q020"
+    },
+    {
+      "id": "bg-q021",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как се генерират, разпространяват и съхраняват криптографските ключове?",
+      "relevant": [
+        "cryptography-and-data-protection-policy/requirements-key-management",
+        "data-protection-and-encryption-policy/policy-statements-3"
+      ],
+      "translationOf": "q021"
+    },
+    {
+      "id": "bg-q022",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Подменят ли се редовно криптографските ключове?",
+      "relevant": [
+        "cryptography-and-data-protection-policy/procedures-key-management-process"
+      ],
+      "translationOf": "q022"
+    },
+    {
+      "id": "bg-q023",
+      "kind": "task",
+      "locale": "bg",
+      "question": "На какви минимални настройки за сигурност трябва да отговаря един телефон, преди да получи достъп до фирмени данни?",
+      "relevant": [
+        "mobile-device-and-byod-policy/policy-statements-1"
+      ],
+      "translationOf": "q023"
     },
     {
       "id": "bg-q024",
@@ -4287,6 +4472,36 @@
       "translationOf": "q024"
     },
     {
+      "id": "bg-q025",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Разрешено ли е телефони с премахнати защити (jailbreak или root) да се свързват с корпоративни данни?",
+      "relevant": [
+        "mobile-device-and-byod-policy/policy-statements-4"
+      ],
+      "translationOf": "q025"
+    },
+    {
+      "id": "bg-q026",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Какво трябва да направи служител, ако мобилното му устройство бъде откраднато?",
+      "relevant": [
+        "mobile-device-and-byod-policy/policy-statements-3"
+      ],
+      "translationOf": "q026"
+    },
+    {
+      "id": "bg-q027",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Обхваща ли политиката ви за мобилни устройства личните устройства на служителите?",
+      "relevant": [
+        "mobile-device-and-byod-policy/scope"
+      ],
+      "translationOf": "q027"
+    },
+    {
       "id": "bg-q028",
       "kind": "task",
       "locale": "bg",
@@ -4295,6 +4510,36 @@
         "privacy-policy/policy-statements-1"
       ],
       "translationOf": "q028"
+    },
+    {
+      "id": "bg-q029",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Записвате ли правното основание за всяка дейност по обработване на лични данни?",
+      "relevant": [
+        "privacy-policy/policy-statements-2"
+      ],
+      "translationOf": "q029"
+    },
+    {
+      "id": "bg-q030",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как обработвате искания на субекти на данни, като достъп, изтриване или преносимост?",
+      "relevant": [
+        "privacy-policy/policy-statements-3"
+      ],
+      "translationOf": "q030"
+    },
+    {
+      "id": "bg-q031",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Колко дълго се пазят личните данни, преди да бъдат унищожени?",
+      "relevant": [
+        "privacy-policy/policy-statements-4"
+      ],
+      "translationOf": "q031"
     },
     {
       "id": "bg-q032",
@@ -4307,6 +4552,36 @@
       "translationOf": "q032"
     },
     {
+      "id": "bg-q033",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Следите ли външни източници на информация за заплахи?",
+      "relevant": [
+        "threat-intelligence-and-management-policy/policy-statements-1"
+      ],
+      "translationOf": "q033"
+    },
+    {
+      "id": "bg-q034",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как се използват индикаторите за компрометиране във вашето наблюдение?",
+      "relevant": [
+        "threat-intelligence-and-management-policy/policy-statements-3"
+      ],
+      "translationOf": "q034"
+    },
+    {
+      "id": "bg-q035",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Използва ли се информацията за заплахи в правилата ви за откриване и в решенията за риска?",
+      "relevant": [
+        "threat-intelligence-and-management-policy/policy-statements-2"
+      ],
+      "translationOf": "q035"
+    },
+    {
       "id": "bg-q036",
       "kind": "task",
       "locale": "bg",
@@ -4315,6 +4590,36 @@
         "threat-intelligence-and-management-policy/policy-statements-4"
       ],
       "translationOf": "q036"
+    },
+    {
+      "id": "bg-q037",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Подкрепя ли висшето ръководство програмата за сигурност и осигурява ли ѝ достатъчен бюджет?",
+      "relevant": [
+        "security-governance-policy/policy-statements-1"
+      ],
+      "translationOf": "q037"
+    },
+    {
+      "id": "bg-q038",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Официално ли са възложени ролите и отговорностите по информационна сигурност?",
+      "relevant": [
+        "security-governance-policy/policy-statements-2"
+      ],
+      "translationOf": "q038"
+    },
+    {
+      "id": "bg-q039",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Докладват ли се на ръководството показателите и целите по сигурността?",
+      "relevant": [
+        "security-governance-policy/policy-statements-3"
+      ],
+      "translationOf": "q039"
     },
     {
       "id": "bg-q040",
@@ -4327,6 +4632,36 @@
       "translationOf": "q040"
     },
     {
+      "id": "bg-q041",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как се определят сроковете за съхранение на различните видове данни?",
+      "relevant": [
+        "data-retention-and-disposal-policy/policy-statements-1"
+      ],
+      "translationOf": "q041"
+    },
+    {
+      "id": "bg-q042",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Изтривате ли данните след изтичане на срока им за съхранение и как се постъпва при правна забрана за изтриване?",
+      "relevant": [
+        "data-retention-and-disposal-policy/policy-statements-2"
+      ],
+      "translationOf": "q042"
+    },
+    {
+      "id": "bg-q043",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как се унищожават носителите на данни и записва ли се унищожаването в дневник?",
+      "relevant": [
+        "data-retention-and-disposal-policy/policy-statements-3"
+      ],
+      "translationOf": "q043"
+    },
+    {
       "id": "bg-q044",
       "kind": "task",
       "locale": "bg",
@@ -4335,6 +4670,36 @@
         "data-retention-and-disposal-policy/policy-statements-4"
       ],
       "translationOf": "q044"
+    },
+    {
+      "id": "bg-q045",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Какъв е редът за ескалация, когато има съмнение за пробив в сигурността на данните?",
+      "relevant": [
+        "data-breach-notification-policy/policy-statements-1"
+      ],
+      "translationOf": "q045"
+    },
+    {
+      "id": "bg-q046",
+      "kind": "task",
+      "locale": "bg",
+      "question": "В какъв срок уведомявате регулаторите и засегнатите лица за пробив?",
+      "relevant": [
+        "data-breach-notification-policy/policy-statements-2"
+      ],
+      "translationOf": "q046"
+    },
+    {
+      "id": "bg-q047",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Документирате ли решенията и хронологията на всеки пробив?",
+      "relevant": [
+        "data-breach-notification-policy/policy-statements-3"
+      ],
+      "translationOf": "q047"
     },
     {
       "id": "bg-q048",
@@ -4347,6 +4712,36 @@
       "translationOf": "q048"
     },
     {
+      "id": "bg-q049",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как следите законите, регулациите и договорните условия, които се отнасят за вас?",
+      "relevant": [
+        "compliance-and-audit-management-policy/policy-statements-1"
+      ],
+      "translationOf": "q049"
+    },
+    {
+      "id": "bg-q050",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Съпоставени ли са контролите ви с изискванията за съответствие и проверява ли се тяхната ефективност?",
+      "relevant": [
+        "compliance-and-audit-management-policy/policy-statements-2"
+      ],
+      "translationOf": "q050"
+    },
+    {
+      "id": "bg-q051",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Провеждате ли вътрешни одити и отстранявате ли констатираните пропуски?",
+      "relevant": [
+        "compliance-and-audit-management-policy/policy-statements-3"
+      ],
+      "translationOf": "q051"
+    },
+    {
       "id": "bg-q052",
       "kind": "task",
       "locale": "bg",
@@ -4355,6 +4750,36 @@
         "compliance-and-audit-management-policy/policy-statements-4"
       ],
       "translationOf": "q052"
+    },
+    {
+      "id": "bg-q053",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Кой одобрява политиките за сигурност, преди да бъдат публикувани?",
+      "relevant": [
+        "policy-management-policy/policy-statements-1"
+      ],
+      "translationOf": "q053"
+    },
+    {
+      "id": "bg-q054",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Потвърждават ли служителите, че са запознати с политиките за сигурност, и записват ли се тези потвърждения?",
+      "relevant": [
+        "policy-management-policy/policy-statements-3"
+      ],
+      "translationOf": "q054"
+    },
+    {
+      "id": "bg-q055",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Колко често се преглеждат политиките за сигурност и пазят ли се предишните версии?",
+      "relevant": [
+        "policy-management-policy/policy-statements-4"
+      ],
+      "translationOf": "q055"
     },
     {
       "id": "bg-q056",
@@ -4367,6 +4792,36 @@
       "translationOf": "q056"
     },
     {
+      "id": "bg-q057",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Оценявате ли доставчика на облачни услуги, преди да въведете нов SaaS инструмент?",
+      "relevant": [
+        "cloud-security-policy/policy-statements-1"
+      ],
+      "translationOf": "q057"
+    },
+    {
+      "id": "bg-q058",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как откривате отклонения от конфигурацията в облачната си среда?",
+      "relevant": [
+        "cloud-security-policy/policy-statements-2"
+      ],
+      "translationOf": "q058"
+    },
+    {
+      "id": "bg-q059",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Изисква ли се силно удостоверяване за вход в конзолите за управление на облака?",
+      "relevant": [
+        "cloud-security-policy/policy-statements-3"
+      ],
+      "translationOf": "q059"
+    },
+    {
       "id": "bg-q060",
       "kind": "task",
       "locale": "bg",
@@ -4375,6 +4830,36 @@
         "cloud-security-policy/policy-statements-4"
       ],
       "translationOf": "q060"
+    },
+    {
+      "id": "bg-q061",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Знаете ли кои задължения по сигурността са на облачния ви доставчик и кои са ваши?",
+      "relevant": [
+        "cloud-security-policy/policy-statements-1"
+      ],
+      "translationOf": "q061"
+    },
+    {
+      "id": "bg-q062",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Могат ли потребителите да изключват защитния софтуер на работните си станции?",
+      "relevant": [
+        "acceptable-use-policy/business-use-of-information-assets"
+      ],
+      "translationOf": "q062"
+    },
+    {
+      "id": "bg-q063",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Позволено ли е служебните компютри да се използват за лични цели?",
+      "relevant": [
+        "acceptable-use-policy/personal-use-of-information-assets"
+      ],
+      "translationOf": "q063"
     },
     {
       "id": "bg-q064",
@@ -4387,6 +4872,36 @@
       "translationOf": "q064"
     },
     {
+      "id": "bg-q065",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Могат ли служителите да инсталират софтуер, изтеглен от интернет?",
+      "relevant": [
+        "acceptable-use-policy/use-of-internet"
+      ],
+      "translationOf": "q065"
+    },
+    {
+      "id": "bg-q066",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Могат ли служителите да публикуват в социалните мрежи от името на компанията?",
+      "relevant": [
+        "acceptable-use-policy/use-of-social-media"
+      ],
+      "translationOf": "q066"
+    },
+    {
+      "id": "bg-q067",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Изисквате ли отпечатаните документи да се заключват в края на деня?",
+      "relevant": [
+        "acceptable-use-policy/clear-desk-policy"
+      ],
+      "translationOf": "q067"
+    },
+    {
       "id": "bg-q068",
       "kind": "task",
       "locale": "bg",
@@ -4395,6 +4910,36 @@
         "acceptable-use-policy/clear-screen-policy"
       ],
       "translationOf": "q068"
+    },
+    {
+      "id": "bg-q069",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Какви са последиците при нарушаване на правилата за допустимо използване?",
+      "relevant": [
+        "acceptable-use-policy/compliance"
+      ],
+      "translationOf": "q069"
+    },
+    {
+      "id": "bg-q070",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Отнасят ли се правилата ви за допустимо използване и за изпълнители и трети страни?",
+      "relevant": [
+        "acceptable-use-policy/purpose-and-scope"
+      ],
+      "translationOf": "q070"
+    },
+    {
+      "id": "bg-q071",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Наблюдавате ли как служителите използват информационните системи на компанията?",
+      "relevant": [
+        "acceptable-use-policy/personal-use-of-information-assets"
+      ],
+      "translationOf": "q071"
     },
     {
       "id": "bg-q072",
@@ -4407,6 +4952,36 @@
       "translationOf": "q072"
     },
     {
+      "id": "bg-q073",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Кой одобрява стандартите и процедурите, за разлика от политиките?",
+      "relevant": [
+        "document-control-policy/requirements-approval-process"
+      ],
+      "translationOf": "q073"
+    },
+    {
+      "id": "bg-q074",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Изтриват ли се или се архивират остарелите документи?",
+      "relevant": [
+        "document-control-policy/requirements-review-and-update"
+      ],
+      "translationOf": "q074"
+    },
+    {
+      "id": "bg-q075",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Колко дълго пазите историята на версиите и записите за одобрение на документите?",
+      "relevant": [
+        "document-control-policy/evidence-to-retain"
+      ],
+      "translationOf": "q075"
+    },
+    {
       "id": "bg-q076",
       "kind": "task",
       "locale": "bg",
@@ -4415,6 +4990,37 @@
         "document-control-policy/requirements-document-structure"
       ],
       "translationOf": "q076"
+    },
+    {
+      "id": "bg-q077",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как се номерират версиите на документите по сигурността?",
+      "relevant": [
+        "document-control-policy/requirements-document-lifecycle-management"
+      ],
+      "translationOf": "q077"
+    },
+    {
+      "id": "bg-q078",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Вградена ли е информационната сигурност в бизнес процесите ви?",
+      "relevant": [
+        "information-security-policy/requirements-information-security-governance"
+      ],
+      "translationOf": "q078"
+    },
+    {
+      "id": "bg-q079",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Избират ли се контролите за сигурност според класификацията на актива?",
+      "relevant": [
+        "information-security-policy/requirements-information-asset-protection",
+        "asset-and-data-management-policy/requirements-asset-protection"
+      ],
+      "translationOf": "q079"
     },
     {
       "id": "bg-q080",
@@ -4428,6 +5034,37 @@
       "translationOf": "q080"
     },
     {
+      "id": "bg-q081",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Колко дълго се съхраняват записите от прегледите на достъпа?",
+      "relevant": [
+        "information-security-policy/evidence-to-retain",
+        "identity-and-access-management-policy/evidence-to-retain"
+      ],
+      "translationOf": "q081"
+    },
+    {
+      "id": "bg-q082",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Кой може да разреши изключение от политиката за информационна сигурност?",
+      "relevant": [
+        "information-security-policy/exceptions-and-deviations"
+      ],
+      "translationOf": "q082"
+    },
+    {
+      "id": "bg-q083",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Къде се документират идентифицираните рискове?",
+      "relevant": [
+        "risk-management-policy/requirements-risk-identification"
+      ],
+      "translationOf": "q083"
+    },
+    {
       "id": "bg-q084",
       "kind": "task",
       "locale": "bg",
@@ -4436,6 +5073,36 @@
         "risk-management-policy/requirements-risk-assessment"
       ],
       "translationOf": "q084"
+    },
+    {
+      "id": "bg-q085",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Какви варианти за третиране на риска разглеждате?",
+      "relevant": [
+        "risk-management-policy/requirements-risk-treatment"
+      ],
+      "translationOf": "q085"
+    },
+    {
+      "id": "bg-q086",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Колко често се актуализира регистърът на рисковете?",
+      "relevant": [
+        "risk-management-policy/requirements-risk-monitoring"
+      ],
+      "translationOf": "q086"
+    },
+    {
+      "id": "bg-q087",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Докладват ли се на ръководството резултатите от прегледите на риска?",
+      "relevant": [
+        "risk-management-policy/procedures-risk-review-process"
+      ],
+      "translationOf": "q087"
     },
     {
       "id": "bg-q088",
@@ -4448,6 +5115,36 @@
       "translationOf": "q088"
     },
     {
+      "id": "bg-q089",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как се документират и приемат остатъчните рискове?",
+      "relevant": [
+        "risk-management-policy/requirements-risk-treatment"
+      ],
+      "translationOf": "q089"
+    },
+    {
+      "id": "bg-q090",
+      "kind": "task",
+      "locale": "bg",
+      "question": "По какъв признак се класифицират данните?",
+      "relevant": [
+        "asset-and-data-management-policy/requirements-data-classification"
+      ],
+      "translationOf": "q090"
+    },
+    {
+      "id": "bg-q091",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Прилагате ли свеждане на данните до минимум в съответствие с GDPR?",
+      "relevant": [
+        "asset-and-data-management-policy/requirements-data-protection"
+      ],
+      "translationOf": "q091"
+    },
+    {
       "id": "bg-q092",
       "kind": "task",
       "locale": "bg",
@@ -4456,6 +5153,36 @@
         "asset-and-data-management-policy/procedures-asset-disposal-process"
       ],
       "translationOf": "q092"
+    },
+    {
+      "id": "bg-q093",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Пазите ли сертификати за унищожаване на активи и за какъв срок?",
+      "relevant": [
+        "asset-and-data-management-policy/evidence-to-retain"
+      ],
+      "translationOf": "q093"
+    },
+    {
+      "id": "bg-q094",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Преминават ли доставчиците през оценка на сигурността, преди да бъдат ангажирани?",
+      "relevant": [
+        "third-party-and-external-systems-policy/requirements-third-party-risk-assessment"
+      ],
+      "translationOf": "q094"
+    },
+    {
+      "id": "bg-q095",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Съдържат ли договорите ви с доставчици клауза за право на одит?",
+      "relevant": [
+        "third-party-and-external-systems-policy/requirements-contractual-security-requirements"
+      ],
+      "translationOf": "q095"
     },
     {
       "id": "bg-q096",
@@ -4468,6 +5195,36 @@
       "translationOf": "q096"
     },
     {
+      "id": "bg-q097",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Какъв е процесът ви за включване на нов доставчик?",
+      "relevant": [
+        "third-party-and-external-systems-policy/procedures-third-party-onboarding"
+      ],
+      "translationOf": "q097"
+    },
+    {
+      "id": "bg-q098",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Поддържате ли каталог на външните системи и услуги, от които зависите?",
+      "relevant": [
+        "third-party-and-external-systems-policy/requirements-external-systems-management"
+      ],
+      "translationOf": "q098"
+    },
+    {
+      "id": "bg-q099",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Подлагат ли се високорисковите доставчици на допълнителна проверка?",
+      "relevant": [
+        "third-party-and-external-systems-policy/requirements-third-party-risk-assessment"
+      ],
+      "translationOf": "q099"
+    },
+    {
       "id": "bg-q100",
       "kind": "task",
       "locale": "bg",
@@ -4478,6 +5235,36 @@
       "translationOf": "q100"
     },
     {
+      "id": "bg-q101",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Предоставя ли се достъпът на принципа на най-малките привилегии?",
+      "relevant": [
+        "identity-and-access-management-policy/requirements-access-control"
+      ],
+      "translationOf": "q101"
+    },
+    {
+      "id": "bg-q102",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Изисква ли се многофакторно удостоверяване за администраторските акаунти?",
+      "relevant": [
+        "identity-and-access-management-policy/requirements-authentication"
+      ],
+      "translationOf": "q102"
+    },
+    {
+      "id": "bg-q103",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как е защитен отдалеченият достъп до корпоративната мрежа?",
+      "relevant": [
+        "identity-and-access-management-policy/requirements-remote-access"
+      ],
+      "translationOf": "q103"
+    },
+    {
       "id": "bg-q104",
       "kind": "task",
       "locale": "bg",
@@ -4486,6 +5273,36 @@
         "identity-and-access-management-policy/procedures-user-provisioning"
       ],
       "translationOf": "q104"
+    },
+    {
+      "id": "bg-q105",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как се провеждат прегледите на потребителския достъп?",
+      "relevant": [
+        "identity-and-access-management-policy/procedures-access-review"
+      ],
+      "translationOf": "q105"
+    },
+    {
+      "id": "bg-q106",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как управлявате привилегированите акаунти?",
+      "relevant": [
+        "identity-and-access-management-policy/procedures-privileged-access-management"
+      ],
+      "translationOf": "q106"
+    },
+    {
+      "id": "bg-q107",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Колко дълго се пазят журналите за удостоверяване?",
+      "relevant": [
+        "identity-and-access-management-policy/evidence-to-retain"
+      ],
+      "translationOf": "q107"
     },
     {
       "id": "bg-q108",
@@ -4499,6 +5316,36 @@
       "translationOf": "q108"
     },
     {
+      "id": "bg-q109",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Наблюдавате ли неуспешните опити за вход?",
+      "relevant": [
+        "identity-and-access-management-policy/requirements-authentication"
+      ],
+      "translationOf": "q109"
+    },
+    {
+      "id": "bg-q110",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Сегментирана ли е мрежата ви?",
+      "relevant": [
+        "network-security-policy/requirements-network-architecture"
+      ],
+      "translationOf": "q110"
+    },
+    {
+      "id": "bg-q111",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как се контролира и удостоверява достъпът до мрежата?",
+      "relevant": [
+        "network-security-policy/requirements-access-control"
+      ],
+      "translationOf": "q111"
+    },
+    {
       "id": "bg-q112",
       "kind": "task",
       "locale": "bg",
@@ -4507,6 +5354,36 @@
         "network-security-policy/requirements-network-monitoring"
       ],
       "translationOf": "q112"
+    },
+    {
+      "id": "bg-q113",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Правят ли се резервни копия на конфигурациите на мрежовите устройства?",
+      "relevant": [
+        "network-security-policy/requirements-network-maintenance"
+      ],
+      "translationOf": "q113"
+    },
+    {
+      "id": "bg-q114",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Имате ли планирани периоди за поддръжка на мрежовото оборудване?",
+      "relevant": [
+        "network-security-policy/procedures-network-maintenance"
+      ],
+      "translationOf": "q114"
+    },
+    {
+      "id": "bg-q115",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Колко дълго се съхраняват журналите от наблюдението на мрежата?",
+      "relevant": [
+        "network-security-policy/evidence-to-retain"
+      ],
+      "translationOf": "q115"
     },
     {
       "id": "bg-q116",
@@ -4519,6 +5396,37 @@
       "translationOf": "q116"
     },
     {
+      "id": "bg-q117",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как се постъпва с остарели системи, които не поддържат криптиране?",
+      "relevant": [
+        "cryptography-and-data-protection-policy/exceptions-and-deviations"
+      ],
+      "translationOf": "q117"
+    },
+    {
+      "id": "bg-q118",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Криптирани ли са резервните копия?",
+      "relevant": [
+        "cryptography-and-data-protection-policy/requirements-data-at-rest-protection",
+        "backup-and-recovery-policy/requirements-backup-security"
+      ],
+      "translationOf": "q118"
+    },
+    {
+      "id": "bg-q119",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как проверявате, че контролите за криптиране действително работят?",
+      "relevant": [
+        "cryptography-and-data-protection-policy/procedures-data-encryption-process"
+      ],
+      "translationOf": "q119"
+    },
+    {
       "id": "bg-q120",
       "kind": "task",
       "locale": "bg",
@@ -4527,6 +5435,36 @@
         "operations-security-policy/requirements-change-management"
       ],
       "translationOf": "q120"
+    },
+    {
+      "id": "bg-q121",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Какъв е процесът ви за заявяване на промени?",
+      "relevant": [
+        "operations-security-policy/procedures-change-management-process"
+      ],
+      "translationOf": "q121"
+    },
+    {
+      "id": "bg-q122",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Тестват ли се пачовете, преди да бъдат внедрени?",
+      "relevant": [
+        "operations-security-policy/requirements-patch-management"
+      ],
+      "translationOf": "q122"
+    },
+    {
+      "id": "bg-q123",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Поддържате ли базови конфигурации за системите си?",
+      "relevant": [
+        "operations-security-policy/requirements-configuration-management"
+      ],
+      "translationOf": "q123"
     },
     {
       "id": "bg-q124",
@@ -4540,6 +5478,36 @@
       "translationOf": "q124"
     },
     {
+      "id": "bg-q125",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Колко дълго се съхраняват журналите за управление на пачовете?",
+      "relevant": [
+        "operations-security-policy/evidence-to-retain"
+      ],
+      "translationOf": "q125"
+    },
+    {
+      "id": "bg-q126",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Колко често се правят резервни копия на критичните данни?",
+      "relevant": [
+        "backup-and-recovery-policy/requirements-backup-requirements"
+      ],
+      "translationOf": "q126"
+    },
+    {
+      "id": "bg-q127",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Съхраняват ли се резервните копия отделно от производствените системи?",
+      "relevant": [
+        "backup-and-recovery-policy/requirements-backup-requirements"
+      ],
+      "translationOf": "q127"
+    },
+    {
       "id": "bg-q128",
       "kind": "task",
       "locale": "bg",
@@ -4549,6 +5517,36 @@
         "business-continuity-and-dr-policy/requirements-business-continuity-planning"
       ],
       "translationOf": "q128"
+    },
+    {
+      "id": "bg-q129",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Колко често тествате възстановяването от резервно копие?",
+      "relevant": [
+        "backup-and-recovery-policy/requirements-testing-and-validation"
+      ],
+      "translationOf": "q129"
+    },
+    {
+      "id": "bg-q130",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Какви стъпки следвате, за да възстановите данните след загуба?",
+      "relevant": [
+        "backup-and-recovery-policy/procedures-recovery-process"
+      ],
+      "translationOf": "q130"
+    },
+    {
+      "id": "bg-q131",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Колко дълго се съхраняват журналите за резервните копия?",
+      "relevant": [
+        "backup-and-recovery-policy/evidence-to-retain"
+      ],
+      "translationOf": "q131"
     },
     {
       "id": "bg-q132",
@@ -4561,6 +5559,36 @@
       "translationOf": "q132"
     },
     {
+      "id": "bg-q133",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Кои събития записвате в журналите?",
+      "relevant": [
+        "logging-and-monitoring-policy/requirements-logging-requirements"
+      ],
+      "translationOf": "q133"
+    },
+    {
+      "id": "bg-q134",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Определени ли са срокове за съхранение на журналите и спазват ли се?",
+      "relevant": [
+        "logging-and-monitoring-policy/requirements-logging-requirements"
+      ],
+      "translationOf": "q134"
+    },
+    {
+      "id": "bg-q135",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как защитавате целостта на журналите си?",
+      "relevant": [
+        "logging-and-monitoring-policy/requirements-log-management"
+      ],
+      "translationOf": "q135"
+    },
+    {
       "id": "bg-q136",
       "kind": "task",
       "locale": "bg",
@@ -4569,6 +5597,36 @@
         "logging-and-monitoring-policy/requirements-log-analysis"
       ],
       "translationOf": "q136"
+    },
+    {
+      "id": "bg-q137",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Генерират ли се сигнали за сигурността и предприемат ли се действия по тях?",
+      "relevant": [
+        "logging-and-monitoring-policy/requirements-monitoring-requirements"
+      ],
+      "translationOf": "q137"
+    },
+    {
+      "id": "bg-q138",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Колко дълго се съхраняват журналите на сигналите за сигурността?",
+      "relevant": [
+        "logging-and-monitoring-policy/evidence-to-retain"
+      ],
+      "translationOf": "q138"
+    },
+    {
+      "id": "bg-q139",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как включвате нова система в събирането на журнали?",
+      "relevant": [
+        "logging-and-monitoring-policy/procedures-log-collection-process"
+      ],
+      "translationOf": "q139"
     },
     {
       "id": "bg-q140",
@@ -4581,6 +5639,36 @@
       "translationOf": "q140"
     },
     {
+      "id": "bg-q141",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Управляват ли се централизирано лаптопите и настолните компютри?",
+      "relevant": [
+        "endpoint-security-policy/requirements-device-management"
+      ],
+      "translationOf": "q141"
+    },
+    {
+      "id": "bg-q142",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Какво правите, когато на лаптоп бъде открит зловреден софтуер?",
+      "relevant": [
+        "endpoint-security-policy/procedures-malware-response-process"
+      ],
+      "translationOf": "q142"
+    },
+    {
+      "id": "bg-q143",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Поддържа ли се актуална защитата на крайните устройства?",
+      "relevant": [
+        "endpoint-security-policy/requirements-endpoint-protection"
+      ],
+      "translationOf": "q143"
+    },
+    {
       "id": "bg-q144",
       "kind": "task",
       "locale": "bg",
@@ -4589,6 +5677,36 @@
         "endpoint-security-policy/procedures-device-compliance-process"
       ],
       "translationOf": "q144"
+    },
+    {
+      "id": "bg-q145",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Колко дълго се пазят докладите за инциденти със зловреден софтуер?",
+      "relevant": [
+        "endpoint-security-policy/evidence-to-retain"
+      ],
+      "translationOf": "q145"
+    },
+    {
+      "id": "bg-q146",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Колко често служителите преминават обучение за осведоменост по сигурността?",
+      "relevant": [
+        "security-awareness-and-hr-policy/requirements-security-awareness-program"
+      ],
+      "translationOf": "q146"
+    },
+    {
+      "id": "bg-q147",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Извършвате ли проверка на миналото на новоназначените служители?",
+      "relevant": [
+        "security-awareness-and-hr-policy/requirements-hr-security-processes"
+      ],
+      "translationOf": "q147"
     },
     {
       "id": "bg-q148",
@@ -4601,6 +5719,37 @@
       "translationOf": "q148"
     },
     {
+      "id": "bg-q149",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Записани ли са отговорностите по сигурността в длъжностните характеристики?",
+      "relevant": [
+        "security-awareness-and-hr-policy/requirements-hr-security-processes"
+      ],
+      "translationOf": "q149"
+    },
+    {
+      "id": "bg-q150",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Обучени ли са служителите как да докладват инцидент със сигурността?",
+      "relevant": [
+        "security-awareness-and-hr-policy/requirements-incident-reporting"
+      ],
+      "translationOf": "q150"
+    },
+    {
+      "id": "bg-q151",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Може ли нарушение на сигурността от служител да доведе до дисциплинарни мерки?",
+      "relevant": [
+        "security-awareness-and-hr-policy/procedures-incident-response-process",
+        "acceptable-use-policy/compliance"
+      ],
+      "translationOf": "q151"
+    },
+    {
       "id": "bg-q152",
       "kind": "task",
       "locale": "bg",
@@ -4609,6 +5758,36 @@
         "security-awareness-and-hr-policy/requirements-security-awareness-program"
       ],
       "translationOf": "q152"
+    },
+    {
+      "id": "bg-q153",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Класифицирате ли последователно инцидентите със сигурността?",
+      "relevant": [
+        "incident-response-and-communications-policy/requirements-incident-detection"
+      ],
+      "translationOf": "q153"
+    },
+    {
+      "id": "bg-q154",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Обучен ли е и в готовност ли е екипът ви за реагиране при инциденти?",
+      "relevant": [
+        "incident-response-and-communications-policy/requirements-incident-response"
+      ],
+      "translationOf": "q154"
+    },
+    {
+      "id": "bg-q155",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Кой одобрява външните съобщения по време на инцидент?",
+      "relevant": [
+        "incident-response-and-communications-policy/requirements-communications"
+      ],
+      "translationOf": "q155"
     },
     {
       "id": "bg-q156",
@@ -4623,6 +5802,36 @@
       "translationOf": "q156"
     },
     {
+      "id": "bg-q157",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как общувате със заинтересованите страни по време на инцидент?",
+      "relevant": [
+        "incident-response-and-communications-policy/procedures-communications-process"
+      ],
+      "translationOf": "q157"
+    },
+    {
+      "id": "bg-q158",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Колко дълго се пазят журналите от реагирането при инциденти?",
+      "relevant": [
+        "incident-response-and-communications-policy/evidence-to-retain"
+      ],
+      "translationOf": "q158"
+    },
+    {
+      "id": "bg-q159",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Какви стъпки за ограничаване и премахване на заплахата се предприемат след инцидент?",
+      "relevant": [
+        "incident-response-and-communications-policy/procedures-incident-response-process"
+      ],
+      "translationOf": "q159"
+    },
+    {
       "id": "bg-q160",
       "kind": "task",
       "locale": "bg",
@@ -4633,6 +5842,36 @@
       "translationOf": "q160"
     },
     {
+      "id": "bg-q161",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Има ли действащ план за възстановяване след бедствие и тества ли се той?",
+      "relevant": [
+        "business-continuity-and-dr-policy/requirements-disaster-recovery-planning"
+      ],
+      "translationOf": "q161"
+    },
+    {
+      "id": "bg-q162",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Колко често се тестват плановете за непрекъснатост на дейността?",
+      "relevant": [
+        "business-continuity-and-dr-policy/requirements-continuity-testing"
+      ],
+      "translationOf": "q162"
+    },
+    {
+      "id": "bg-q163",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Имате ли обучен екип за управление на кризи?",
+      "relevant": [
+        "business-continuity-and-dr-policy/requirements-crisis-management"
+      ],
+      "translationOf": "q163"
+    },
+    {
       "id": "bg-q164",
       "kind": "task",
       "locale": "bg",
@@ -4641,6 +5880,36 @@
         "business-continuity-and-dr-policy/procedures-business-continuity-planning-process"
       ],
       "translationOf": "q164"
+    },
+    {
+      "id": "bg-q165",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Колко дълго се съхраняват плановете за непрекъснатост на дейността?",
+      "relevant": [
+        "business-continuity-and-dr-policy/evidence-to-retain"
+      ],
+      "translationOf": "q165"
+    },
+    {
+      "id": "bg-q166",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как планирате прегледите на контролираните документи?",
+      "relevant": [
+        "document-control-policy/procedures-document-review"
+      ],
+      "translationOf": "q166"
+    },
+    {
+      "id": "bg-q167",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Може ли директорът по информационна сигурност (CISO) да одобри изключение от правилата за контрол на документите?",
+      "relevant": [
+        "document-control-policy/exceptions-and-deviations"
+      ],
+      "translationOf": "q167"
     },
     {
       "id": "bg-q168",
@@ -4654,6 +5923,36 @@
       "translationOf": "q168"
     },
     {
+      "id": "bg-q169",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Преглеждате ли периодично съществуващите си доставчици?",
+      "relevant": [
+        "third-party-and-external-systems-policy/procedures-third-party-review"
+      ],
+      "translationOf": "q169"
+    },
+    {
+      "id": "bg-q170",
+      "kind": "task",
+      "locale": "bg",
+      "question": "При какви условия може да се ангажира доставчик без пълната оценка?",
+      "relevant": [
+        "third-party-and-external-systems-policy/exceptions-and-deviations"
+      ],
+      "translationOf": "q170"
+    },
+    {
+      "id": "bg-q171",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Какви инструменти и сензори са внедрени за наблюдение на мрежата?",
+      "relevant": [
+        "network-security-policy/procedures-network-monitoring"
+      ],
+      "translationOf": "q171"
+    },
+    {
       "id": "bg-q172",
       "kind": "task",
       "locale": "bg",
@@ -4662,6 +5961,36 @@
         "logging-and-monitoring-policy/procedures-security-monitoring-process"
       ],
       "translationOf": "q172"
+    },
+    {
+      "id": "bg-q173",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как се настройва защитният софтуер на нов лаптоп?",
+      "relevant": [
+        "endpoint-security-policy/procedures-endpoint-protection-setup"
+      ],
+      "translationOf": "q173"
+    },
+    {
+      "id": "bg-q174",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Какви стъпки по сигурността се извършват при постъпване на нов служител?",
+      "relevant": [
+        "security-awareness-and-hr-policy/procedures-new-hire-security-process"
+      ],
+      "translationOf": "q174"
+    },
+    {
+      "id": "bg-q175",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как се подбира и поддържа актуално съдържанието на обученията по сигурност?",
+      "relevant": [
+        "security-awareness-and-hr-policy/procedures-security-training-process"
+      ],
+      "translationOf": "q175"
     },
     {
       "id": "bg-q176",
@@ -4674,6 +6003,36 @@
       "translationOf": "q176"
     },
     {
+      "id": "bg-q177",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Какво следва след тест на непрекъснатостта, актуализират ли се плановете?",
+      "relevant": [
+        "business-continuity-and-dr-policy/procedures-continuity-testing-process"
+      ],
+      "translationOf": "q177"
+    },
+    {
+      "id": "bg-q178",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как решавате на кои системи трябва да се правят резервни копия?",
+      "relevant": [
+        "backup-and-recovery-policy/procedures-backup-process"
+      ],
+      "translationOf": "q178"
+    },
+    {
+      "id": "bg-q179",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Следи ли се и докладва ли се състоянието на неотстранените уязвимости?",
+      "relevant": [
+        "operations-security-policy/requirements-vulnerability-management"
+      ],
+      "translationOf": "q179"
+    },
+    {
       "id": "bg-q180",
       "kind": "task",
       "locale": "bg",
@@ -4682,6 +6041,36 @@
         "operations-security-policy/procedures-patch-management-process"
       ],
       "translationOf": "q180"
+    },
+    {
+      "id": "bg-q181",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Наблюдавате ли достъпа до чувствителни данни и тяхното използване?",
+      "relevant": [
+        "cryptography-and-data-protection-policy/procedures-data-protection-process"
+      ],
+      "translationOf": "q181"
+    },
+    {
+      "id": "bg-q182",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Опишете как на нов вид данни се определя ниво на класификация.",
+      "relevant": [
+        "asset-and-data-management-policy/procedures-data-classification-process"
+      ],
+      "translationOf": "q182"
+    },
+    {
+      "id": "bg-q183",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как се проверява верността на регистъра на активите?",
+      "relevant": [
+        "asset-and-data-management-policy/procedures-asset-inventory-process"
+      ],
+      "translationOf": "q183"
     },
     {
       "id": "bg-q184",
@@ -4694,6 +6083,36 @@
       "translationOf": "q184"
     },
     {
+      "id": "bg-q185",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Записва ли се в журнал и одобрява ли се отдалеченият достъп?",
+      "relevant": [
+        "identity-and-access-management-policy/requirements-remote-access"
+      ],
+      "translationOf": "q185"
+    },
+    {
+      "id": "bg-q186",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Предотвратява ли се активно неразрешеният достъп до мрежата?",
+      "relevant": [
+        "network-security-policy/requirements-access-control"
+      ],
+      "translationOf": "q186"
+    },
+    {
+      "id": "bg-q187",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Кой има достъп до съхранените журнали и проверява ли се този достъп?",
+      "relevant": [
+        "logging-and-monitoring-policy/requirements-log-management"
+      ],
+      "translationOf": "q187"
+    },
+    {
       "id": "bg-q188",
       "kind": "task",
       "locale": "bg",
@@ -4702,6 +6121,36 @@
         "information-security-policy/requirements-compliance-and-monitoring"
       ],
       "translationOf": "q188"
+    },
+    {
+      "id": "bg-q189",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Ескалират ли се значимите рискове?",
+      "relevant": [
+        "information-security-policy/requirements-risk-management"
+      ],
+      "translationOf": "q189"
+    },
+    {
+      "id": "bg-q190",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Кога директорът по информационна сигурност (CISO) може да разреши изключение от процеса за управление на риска?",
+      "relevant": [
+        "risk-management-policy/exceptions-and-deviations"
+      ],
+      "translationOf": "q190"
+    },
+    {
+      "id": "bg-q191",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Обхваща ли политиката ви за уведомяване при пробиви и предполагаемите пробиви, а не само потвърдените?",
+      "relevant": [
+        "data-breach-notification-policy/scope"
+      ],
+      "translationOf": "q191"
     },
     {
       "id": "bg-q192",
@@ -4714,6 +6163,36 @@
       "translationOf": "q192"
     },
     {
+      "id": "bg-q193",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Каква е целта на политиката ви за съхранение на данни?",
+      "relevant": [
+        "data-retention-and-disposal-policy/purpose"
+      ],
+      "translationOf": "q193"
+    },
+    {
+      "id": "bg-q194",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Кои активи са обхванати от управлението на заплахите?",
+      "relevant": [
+        "threat-intelligence-and-management-policy/scope"
+      ],
+      "translationOf": "q194"
+    },
+    {
+      "id": "bg-q195",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Имате ли политика за сигурно въвеждане и използване на SaaS услуги?",
+      "relevant": [
+        "cloud-security-policy/purpose"
+      ],
+      "translationOf": "q195"
+    },
+    {
       "id": "bg-q196",
       "kind": "task",
       "locale": "bg",
@@ -4722,6 +6201,36 @@
         "security-governance-policy/scope"
       ],
       "translationOf": "q196"
+    },
+    {
+      "id": "bg-q197",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Защо всеки потребител носи отговорност за защитата на информационните активи?",
+      "relevant": [
+        "acceptable-use-policy/introduction"
+      ],
+      "translationOf": "q197"
+    },
+    {
+      "id": "bg-q198",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Длъжни ли са потребителите да съобщят на ИТ отдела за изгубено или компрометирано устройство?",
+      "relevant": [
+        "acceptable-use-policy/business-use-of-information-assets"
+      ],
+      "translationOf": "q198"
+    },
+    {
+      "id": "bg-q199",
+      "kind": "task",
+      "locale": "bg",
+      "question": "Как се създават, одобряват и поддържат политиките за сигурност?",
+      "relevant": [
+        "policy-management-policy/purpose"
+      ],
+      "translationOf": "q199"
     },
     {
       "id": "bg-q200",

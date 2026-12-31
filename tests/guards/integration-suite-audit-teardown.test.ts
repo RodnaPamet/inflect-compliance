@@ -17,8 +17,8 @@
  * before it. `resetDatabase` TRUNCATEs, and a TRUNCATE bypasses row-level DELETE
  * triggers, so emptiness is purely a function of suite ordering.
  *
- * Suite ordering is a function of the FILE LIST: `jest --shard=K/4` is a
- * deterministic hash over file paths, so adding any test file anywhere
+ * Suite ordering is a function of the FILE LIST: `jest --shard=K/4` divides
+ * that list (`tests/setup/shard-sequencer.js`), so adding any test file anywhere
  * re-partitions all four shards and changes who shares a database with whom.
  * The result is that a PR which touches none of this code reddens suites it has
  * never heard of, and the author goes looking for a defect in their own diff.
@@ -166,7 +166,6 @@ const GRANDFATHERED: ReadonlySet<string> = new Set([
     'epic-a-security.test.ts',
     'epic-b-encryption.test.ts',
     'evidence-file-access.test.ts',
-    'evidence-import.test.ts',
     'evidence-lifecycle.test.ts',
     'external-write-policy.test.ts',
     'fair-recompute.test.ts',

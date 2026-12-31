@@ -15,7 +15,7 @@ import { useMemo, useState } from 'react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
-import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
+import { usePersonFilterOptions } from '@/components/pm/work-items/data/use-work-config';
 import { useDurationText } from '@/components/pm/work-items/fields/EstimateInput';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { DatePicker } from '@/components/ui/date-picker/date-picker';
@@ -80,7 +80,7 @@ export function TimeTotalsView({
     const duration = useDurationText();
     const label = useSubjectLabel();
     const apiUrl = useTenantApiUrl();
-    const { members } = useMembers();
+    const people = usePersonFilterOptions();
     // The month so far.
     const [from, setFrom] = useState(`${today.slice(0, 8)}01`);
     const [to, setTo] = useState(today);
@@ -122,7 +122,7 @@ export function TimeTotalsView({
     ]);
 
     const projectOptions: ComboboxOption[] = [{ value: ALL, label: t('allProjects') }, ...projects.map((p) => ({ value: p.id, label: `${p.keyPrefix} ${p.name}` }))];
-    const memberOptions: ComboboxOption[] = [{ value: ALL, label: t('everyone') }, ...members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id }))];
+    const memberOptions: ComboboxOption[] = [{ value: ALL, label: t('everyone') }, ...people];
     const billableOptions = BILLABLE.map((value) => ({ value, label: t(`billableOption.${value}`) }));
     const picked = (options: ComboboxOption[], value: string) => options.find((o) => o.value === value) ?? null;
     const total = data?.total;

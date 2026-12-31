@@ -8,7 +8,7 @@
  *
  * Each entry carries the FileRecord id — prior versions download through
  * the existing `/evidence/files/[fileId]/download` route, which re-applies
- * the tenant path guard and the AV-scan gate.
+ * the tenant path guard and the infected-file gate.
  */
 import { NextRequest } from 'next/server';
 import { getTenantCtx } from '@/app-layer/context';

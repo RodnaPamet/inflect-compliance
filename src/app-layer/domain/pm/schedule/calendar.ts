@@ -207,6 +207,20 @@ export function workingDaysInclusive(c: CompiledCalendar, a: EpochDay, b: EpochD
     return weekdaysIn(c, a, b) - holidaysIn(c, a, b);
 }
 
+/** The days in `[a, b]` nobody works, told apart (7.5a, "Why late"). */
+export interface DaysOff {
+    /** Days that are no working weekday. */
+    weekend: number;
+    /** Holidays on what would be a working weekday, oldest first. */
+    holidays: readonly EpochDay[];
+}
+
+/** The days off in the inclusive span `[a, b]`; none when `b < a`. */
+export function daysOffIn(c: CompiledCalendar, a: EpochDay, b: EpochDay): DaysOff {
+    if (b < a) return { weekend: 0, holidays: [] };
+    return { weekend: b - a + 1 - weekdaysIn(c, a, b), holidays: [...c.holidays.slice(lowerBound(c.holidays, a), lowerBound(c.holidays, b + 1))] };
+}
+
 /** From a working weekday `from`, the `k`-th working weekday after it (holidays ignored). */
 function advanceWeekdays(c: CompiledCalendar, from: EpochDay, k: number): EpochDay {
     if (k === 0) return from;

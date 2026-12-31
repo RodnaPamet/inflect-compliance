@@ -15,13 +15,14 @@ Open **{{ui:nav.agents}}** under **{{ui:nav.manage}}** in the sidebar, then choo
 | Action | Roles |
 | --- | --- |
 | Open the page and read what an agent remembers | Owner, Admin, AI admin |
+| [Download what an agent remembers](#download-what-an-agent-remembers) | Owner, Admin, AI admin |
 | [Give an agent starting facts](#give-an-agent-starting-facts) | Owner, Admin, AI admin |
 | Delete one memory, or all of an agent's memories | Owner, Admin, AI admin |
 | Turn memory on or off for the workspace | Owner, on [AI features](../admin/ai-features.md) |
 
 Auditors, Editors and Readers cannot open the page, because a memory can name a person. An agent's memories can still shape the answers it gives to other people who run it.
 
-If your workspace uses custom roles, what you can do depends on the permissions your role was given. Reading, adding or deleting an agent's memories also needs a membership whose built-in role is Owner, Admin or AI admin. An API key can do none of these.
+If your workspace uses custom roles, what you can do depends on the permissions your role was given. Reading, downloading, adding or deleting an agent's memories also needs a membership whose built-in role is Owner, Admin or AI admin. An API key can do none of these.
 
 ## What it is for
 
@@ -94,6 +95,14 @@ The panel starts with the memories in use. Turn on **{{ui:agents.memory.sheet.sh
 
 Each time you open an agent's memories, the workspace's audit log records that you did, with the number shown but not their text.
 
+### Download what an agent remembers
+
+Click **{{ui:agents.memory.export.open}}** at the bottom of the panel. You get a CSV file, which a spreadsheet can open. If each row lands in one column, import the file as text in your spreadsheet and choose the comma as the separator. It holds the memories in use, one per row, with the kind, the dates, the person each one is about, who added it, and the run it came from. Replaced and expired memories are not in it.
+
+**Look after the file.** It can name people, and Inflect cannot reach it. When a memory expires, or somebody deletes it, or a person's data is erased, the copy stays as it is. Delete the file when you no longer need it.
+
+The workspace's audit log records that you downloaded the memories and how many, but not their text.
+
 ### Give an agent starting facts
 
 A new agent knows nothing about how your team works. Starting facts tell it, before it has learned anything. You can add more later in the same way.
@@ -164,6 +173,8 @@ Turning memory off for the workspace deletes nothing. Agents stop using their me
 | The AI guard only observes in this workspace | The guard records harmful text and does not stop it, so no facts can be added | Ask whoever runs your Inflect installation to set the guard to block |
 | Memory search is not available now | Memory search is not set up, or it does not answer | Ask whoever runs your Inflect installation |
 | {{ui:agents.memory.startingFacts.changed}} | The agent's approved behaviour, its free places or a fact's result is no longer what the preview showed | Read the new preview, then add the facts again |
+| **{{ui:agents.memory.export.open}}** cannot be clicked | The agent holds no memory in use, or a memory you deleted can still be brought back | Nothing, or wait a few seconds |
+| {{ui:agents.memory.export.failed}} | The file could not be prepared, or the connection was lost | Try again |
 | {{ui:agents.memory.sheet.full}} | The agent has reached the limit of 500 memories in use | Delete the ones it no longer needs |
 | {{ui:agents.memory.sheet.truncated}} | The panel shows 500 at most, replaced and expired ones included | Delete some to see older ones |
 | {{ui:agents.memory.indexTruncated}} | The list shows 500 agents at most | Nothing |

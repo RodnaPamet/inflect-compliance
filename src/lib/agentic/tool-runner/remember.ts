@@ -48,6 +48,7 @@ import { resolveGuardMode } from '@/app-layer/ai/guard';
 import type { RequestContext } from '@/app-layer/types';
 import { screenMemoryFacts } from '@/app-layer/services/agent-memory-fact-checks';
 import { runsWithPersonalData } from '@/app-layer/services/personal-run-text';
+import { isAboutClosed } from '@/app-layer/usecases/module-record-visibility';
 import type { MemoryEmbedder } from '@/app-layer/services/agent-memory-embedding';
 import {
     AGENT_MEMORY_MAX_TEXT,
@@ -58,6 +59,7 @@ import {
 import { readAgentOversightSettings } from '@/app-layer/usecases/agent-oversight-settings';
 import { parseProfileRunKey, remembers } from '@/lib/agentic/agent-profile';
 import { recordStep } from '@/lib/agentic/drivers/step-recorder';
+import { inSpan, startModelCallSpan } from '@/lib/agentic/gen-ai-spans';
 import { AGENT_MEMORY_REMEMBER_ACTIVE } from '@/lib/agentic/memory/remember-brake';
 import {
     REMEMBER_MAX_TOKENS,
@@ -303,9 +305,12 @@ export async function rememberAfterRun(
             effectiveMode: effectiveProfileMemory(memory, workspaceEnabled).mode,
             testRun: parseProfileRunKey(rt.def.key)?.testRun === true,
             a2aStarted: Boolean(rt.ctx.a2aInbound),
-            personalSource: await runInTenantContext(rt.ctx, async (db) =>
-                (await runsWithPersonalData(db, rt.ctx.tenantId, [rt.runId])).has(rt.runId),
-            ),
+            // What a run about closed records was told is no more everybody's than
+            // what it read: a later run of the agent may be anybody's.
+            personalSource:
+                (await runInTenantContext(rt.ctx, async (db) =>
+                    (await runsWithPersonalData(db, rt.ctx.tenantId, [rt.runId])).has(rt.runId),
+                )) || (rt.ctx.agentRun !== undefined && (await isAboutClosed(rt.ctx, rt.ctx.agentRun))),
             guardMode,
             stepsLeft: rt.budget.remaining('STEPS'),
             tokensLeft: rt.budget.remaining('TOKENS'),
@@ -475,7 +480,11 @@ async function call(
     rt.markActivity();
     let reply: BetaMessage;
     try {
-        reply = (await rt.client.beta.messages.create(request, { signal: rt.signal })) as BetaMessage;
+        reply = (await inSpan(
+            startModelCallSpan({ runId: rt.runId, provider: 'anthropic', model: request.model }),
+            () => rt.client.beta.messages.create(request, { signal: rt.signal }),
+            { tokens: (message) => tokensOf(message as BetaMessage), stopped: () => rt.stopped() },
+        )) as BetaMessage;
     } catch {
         if (rt.stopped()) return { kind: 'STOPPED' };
         pending.push({ purpose, seq, status: 'FAILED', tokens: 0, input: { decisionDigest, ...inputFacts }, output: { failed: 'ERROR' } });

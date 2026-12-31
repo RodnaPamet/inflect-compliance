@@ -10,7 +10,7 @@
  * agent runs because a human used the assistant.
  *
  * The justification then names a replacement bound — the daily quota in
- * `checkRateLimit`, which governs this path from `runGoverned` and therefore
+ * `takeGeneration`, which governs this path from `runGoverned` and therefore
  * covers BOTH `askAssistant` and `streamAssistant`. That argument is sound.
  *
  * What it did not say was how large the bound is (#3918), and "bounded" without
@@ -28,7 +28,7 @@
  * ═══ WHAT THIS IS NOT ═══
  *
  * Not a limiter. Nothing reads these numbers to refuse a turn — the refusing is
- * done by `checkRateLimit` and `DEFAULT_LOOP_BOUNDS`. This module exists so the
+ * done by `takeGeneration` and `DEFAULT_LOOP_BOUNDS`. This module exists so the
  * size of the accepted exposure is stated somewhere a reader will find it, next
  * to the reasoning that accepted it.
  *
@@ -38,6 +38,8 @@ import { LIMITS } from '@/app-layer/ai/risk-assessment/rate-limiter';
 
 import {
     ASSISTANT_HISTORY_MAX_CHARS,
+    ASSISTANT_INSTRUCTIONS_MAX_CHARS,
+    ASSISTANT_MEMORY_MAX_CHARS,
     ASSISTANT_QUESTION_MAX_CHARS,
     MAX_UTF8_BYTES_PER_CODE_UNIT,
 } from './limits';
@@ -125,4 +127,21 @@ export const ASSISTANT_USER_INPUT_CEILING = {
         MAX_UTF8_BYTES_PER_CODE_UNIT *
         DEFAULT_LOOP_BOUNDS.iterations *
         LIMITS.TENANT_DAILY_QUOTA,
+} as const;
+
+/**
+ * The worst case of what goes with EVERY question: a person's standing
+ * instructions and what the assistant remembers about them, re-sent on each
+ * round trip as the question is.
+ *
+ * Apart from the figure above, because it is not part of the comparison that
+ * chose the question and the history. Its own bound: never larger than one tool
+ * result (`tests/unit/ai/assistant-spend-ceiling.test.ts`).
+ */
+const STANDING_CHARS = ASSISTANT_INSTRUCTIONS_MAX_CHARS + ASSISTANT_MEMORY_MAX_CHARS;
+export const ASSISTANT_STANDING_TEXT_CEILING = {
+    charsPerRequest: STANDING_CHARS,
+    bytesPerRequest: STANDING_CHARS * MAX_UTF8_BYTES_PER_CODE_UNIT,
+    bytesPerTurn: STANDING_CHARS * MAX_UTF8_BYTES_PER_CODE_UNIT * DEFAULT_LOOP_BOUNDS.iterations,
+    bytesPerTenantDay: STANDING_CHARS * MAX_UTF8_BYTES_PER_CODE_UNIT * DEFAULT_LOOP_BOUNDS.iterations * LIMITS.TENANT_DAILY_QUOTA,
 } as const;

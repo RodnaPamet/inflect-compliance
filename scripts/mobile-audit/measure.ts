@@ -59,7 +59,8 @@
  *                      row with any other child — a form row of labelled
  *                      fields, a navigation strip with a caption — is not a
  *                      button group, and wraps by design.
- *   wideTables         a `<table>` wider than the screen.
+ *   wideTables         a `<table>` wider than the screen. One inside a 1px
+ *                      screen-reader-only box (a chart's figures) is not shown.
  *   englishLeaks       (Bulgarian only) English UI text on the page — see
  *                      `leaks.ts`, which runs Node-side over the texts this
  *                      module collects. Text the page declares to be in
@@ -450,8 +451,16 @@ export function collectInPage(opts: CollectOptions): RawMeasurement {
     }
 
     // ── wideTables ────────────────────────────────────────────────────────
+    /** Inside a 1px screen-reader-only box: the figures of a chart, as a table nobody sees. */
+    const inScreenReaderBox = (el: Element): boolean => {
+        for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+            const r = a.getBoundingClientRect();
+            if (r.width <= 1 && r.height <= 1 && getComputedStyle(a).overflow === 'hidden') return true;
+        }
+        return false;
+    };
     for (const t of Array.from(document.querySelectorAll('table'))) {
-        if (!isShown(t)) continue;
+        if (!isShown(t) || inScreenReaderBox(t)) continue;
         const r = t.getBoundingClientRect();
         if (r.width > vw + EPS) record(out.wideTables, t, r, `${Math.round(r.width)}px wide`);
     }

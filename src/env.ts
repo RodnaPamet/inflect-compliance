@@ -10,9 +10,13 @@ import { parseCidr } from "@/lib/security/cidr";
 import { createEnv } from '@t3-oss/env-nextjs';
 import { z } from 'zod';
 import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, isPlaceholderEncryptionKey } from '@/lib/security/encryption-constants';
+import { isFeedbackAddress } from '@/lib/security/feedback-form-address';
 import { checkProductionPmCalendarSync } from '@/lib/security/startup-pm-calendar-sync-check';
+import { checkProductionPmSlack } from '@/lib/security/startup-pm-slack-check';
 import { checkProductionPmFiles } from '@/lib/security/startup-pm-files-check';
+import { checkProductionPmImports } from '@/lib/security/startup-pm-imports-check';
 import { checkProductionPmIntakeEmail } from '@/lib/security/startup-pm-intake-email-check';
+import { MAX_CONCURRENCY_CAP } from '@/lib/agentic/run-concurrency';
 import { AGENT_FLUE_MODEL_DEFAULT } from '@/lib/ai/model-defaults';
 import { checkWebBotAuthSeed, seedRefusalMessage } from '@/lib/web-bot-auth/seed';
 import { templatePasswordRefusal, templateSecretRefusal } from '@/lib/security/template-secrets';
@@ -260,9 +264,7 @@ export const env = createEnv({
         S3_ACCESS_KEY_ID: z.string().optional(),
         S3_SECRET_ACCESS_KEY: z.string().optional(),
 
-        // AV Scanning
-        AV_WEBHOOK_SECRET: z.string().optional(),          // HMAC secret for webhook auth
-        AV_SCAN_MODE: z.enum(["strict", "permissive", "disabled"]).default("strict"),
+        // The PM module's malware scanner; nothing else scans a file.
         CLAMAV_HOST: z.string().optional(),                  // ClamAV daemon host (e.g. clamav:3310)
 
         // Agent-action receipts (pipelock mediator). The mediator's Ed25519
@@ -272,10 +274,6 @@ export const env = createEnv({
         // ingest usecase normalises it. Absent ⇒ every receipt is flagged
         // verified:false (fail-safe: unverifiable, never auto-trusted).
         PIPELOCK_PUBLIC_KEY: z.string().optional(),
-        // Strict-mode hook (default OFF). When "1", the MCP guard seam may
-        // reject agent tool actions that arrive without a valid verified
-        // receipt. Off by default — balanced (detect+sign) is the norm.
-        PIPELOCK_STRICT_MODE: z.enum(["0", "1"]).default("0"),
 
         // Data Protection (Epic 8) — GAP-03 enforcement.
         //
@@ -425,6 +423,11 @@ export const env = createEnv({
         // picks the sign-in page's name and switches public sign-up off: what
         // a signed-in person may reach is the organization's edition.
         AUDIT_EDITION_HOSTS: z.string().optional(),
+        // The host names the main product is served on besides the one in
+        // APP_URL, comma-separated and exact (lib/http/own-hosts.ts); unset
+        // means the default there. A sign-in, a passkey and a page's editing
+        // connection then work on each of them, not only on APP_URL's.
+        APP_HOSTS: z.string().optional(),
         // The address an audit-edition workspace's own email is sent from
         // when the workspace has saved none. Unset falls back to SMTP_FROM.
         // It must be an address the mail provider has verified.
@@ -526,6 +529,18 @@ export const env = createEnv({
         // operator can disable one feature without touching the others.
         AI_RISK_SUGGESTIONS_ENABLED: z.string().default('true'),
         AI_ASSISTANT_ENABLED: z.string().default('true'),
+        // Who has the assistant through a module (Islestone module 6.4d). '1'
+        // opens it in a workspace that holds PM, CRM or ERP and not the
+        // compliance product, and to everyone who may write in the module;
+        // anything else, and it is for whom it was: Editors and above
+        // of a workspace that has the compliance product. More people share
+        // the same AI_RISK_DAILY_QUOTA.
+        AI_ASSISTANT_MODULE_ACCESS: z.enum(['0', '1']).optional(),
+        // Whether a module may put its declared questions to the model
+        // (Islestone module 7.9, docs/module-questions.md). '1' opens them;
+        // anything else, and each is refused before a fact is read. They have
+        // a daily number of their own, apart from AI_RISK_DAILY_QUOTA.
+        AI_MODULE_QUESTIONS: z.enum(['0', '1']).optional(),
         AI_QUESTIONNAIRE_ENABLED: z.string().default('true'),
 
         // ─── Sandbox runtime (#3995) ───────────────────────────────────────
@@ -667,6 +682,12 @@ export const env = createEnv({
         // human in the loop, so it is a third, separate key: only '1'/'true'
         // turns it on, and without it threshold B raises the finding only.
         AGENT_BEHAVIOUR_DETECTOR_LATCH: z.string().optional(),
+        // How many agent runs may be at work at once in a workspace whose
+        // administrator set no number of their own (launch gate H7). Unset: 2
+        // (`DEFAULT_CONCURRENT_RUNS`, src/lib/agentic/run-concurrency.ts). A
+        // workspace's own number wins, also a higher one. No 0: a workspace is
+        // stopped by its own setting or a kill switch, never by a default.
+        AGENT_DEFAULT_CONCURRENT_RUNS: emptyToUndefined(z.coerce.number().int().min(1).max(MAX_CONCURRENCY_CAP).optional()),
         // RUNS STARTED BY A PERSON IN A BROWSER (#3868 step 2) — opt-in.
         //
         // Every Flue run today is started by a job, a credential or an
@@ -1000,6 +1021,18 @@ export const env = createEnv({
         // form answers, and no form can be made public.
         PM_INTAKE_PUBLIC_FORMS: z.enum(['0', '1']).optional(),
 
+        // The PM module's public links (Islestone module 8.4e): '1' opens
+        // them, '0' closes them, unset closes them in production and opens
+        // them elsewhere. Closed, every address answers the one 404 a wrong
+        // one answers, no link can be made, and no page speaks of them.
+        PM_PUBLIC_LINKS: z.enum(['0', '1']).optional(),
+
+        // Guests of the PM module's projects (Islestone module 8.4g): '1' opens
+        // them, '0' closes them, unset closes them in production and opens them
+        // elsewhere. Closed, nobody can be invited, no invitation of a guest
+        // can be used, and a guest who is there sees no project.
+        PM_PROJECT_GUESTS: z.enum(['0', '1']).optional(),
+
         // The PM module's inbound email (Islestone module A9c; its decisions
         // 120 to 123): '1' opens it, '0' closes it, unset closes it in
         // production and opens it elsewhere. Closed, the webhook answers 200
@@ -1012,6 +1045,19 @@ export const env = createEnv({
             .optional()
             .superRefine((val, ctx) => {
                 const check = checkProductionPmIntakeEmail({ ...process.env, PM_INTAKE_EMAIL: val });
+                if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
+            }),
+        // The PM module's comments by email (Islestone module A38a): '1' opens
+        // them, anything else keeps them closed, in every environment. Closed,
+        // no email about a comment carries its text or a reply address, and the
+        // webhook stores nothing for one. Independent of PM_INTAKE_EMAIL, whose
+        // webhook, domain, authserv-id and Resend values it shares; production
+        // refuses '1' without them, by the same check.
+        PM_EMAIL_COMMENTS: z
+            .enum(['0', '1'])
+            .optional()
+            .superRefine((val, ctx) => {
+                const check = checkProductionPmIntakeEmail({ ...process.env, PM_INTAKE_EMAIL: undefined, PM_EMAIL_COMMENTS: val });
                 if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
             }),
         // The domain of every project's intake address, whose MX record names
@@ -1042,6 +1088,25 @@ export const env = createEnv({
                 if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
             }),
 
+        // Slack in the PM module (Islestone module A38b): '1' opens it, anything
+        // else keeps it closed, in every environment. Closed, or without the four
+        // values of the operator's own Slack app, its routes are a 404, its
+        // receiver reads nothing and Slack is never called. Open, whoever manages
+        // a workspace's integrations still has to connect it. Production refuses
+        // '1' without the four (`src/lib/security/startup-pm-slack-check.ts`,
+        // which the web and worker startups ask again).
+        PM_SLACK: z
+            .enum(['0', '1'])
+            .optional()
+            .superRefine((val, ctx) => {
+                const check = checkProductionPmSlack({ ...process.env, PM_SLACK: val });
+                if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
+            }),
+        PM_SLACK_APP_ID: emptyToUndefined(z.string().regex(/^A[A-Z0-9]{2,30}$/, 'PM_SLACK_APP_ID is the A… id Slack shows for the app').optional()),
+        PM_SLACK_CLIENT_ID: emptyToUndefined(z.string().optional()),
+        PM_SLACK_CLIENT_SECRET: emptyToUndefined(z.string().optional()),
+        PM_SLACK_SIGNING_SECRET: emptyToUndefined(z.string().optional()),
+
         // The PM module's files (Islestone module A31): '1' opens uploads and
         // attachments, anything else keeps them closed, in every environment.
         // Closed, the routes are a 404 and no job runs. The store and the
@@ -1059,6 +1124,52 @@ export const env = createEnv({
                 if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
             }),
         PM_FILE_UPLOAD_STAGING_PATH: emptyToUndefined(z.string().optional()),
+        // The PM module's imports (Islestone module A39; its decision 719): '1'
+        // opens them, anything else keeps them closed, in every environment.
+        // Closed, the routes are a 404 and a running import waits where it is.
+        // An uploaded CSV file waits for its dry run in the staging directory
+        // above, so production refuses '1' without it
+        // (`src/lib/security/startup-pm-imports-check.ts`, which the web and
+        // worker startups ask again).
+        PM_IMPORTS: z
+            .enum(['0', '1'])
+            .optional()
+            .superRefine((val, ctx) => {
+                const check = checkProductionPmImports({ ...process.env, PM_IMPORTS: val });
+                if (!check.ok) ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
+            }),
+        // Jira Cloud beside CSV files (Islestone module A39d): '1' opens it
+        // while PM_IMPORTS is open. Production refuses it without PM_FILES=1
+        // (the check above): attachments go through the files' store and check.
+        PM_IMPORT_JIRA: z.enum(['0', '1']).optional(),
+        // Linear beside them (Islestone module A40a), on the same terms.
+        PM_IMPORT_LINEAR: z.enum(['0', '1']).optional(),
+        // The PM module's texts in the knowledge store (Islestone module 6.5b1):
+        // '1' lets the index run read work items, pages and comments of a
+        // workspace that holds the module; anything else, and nothing of the
+        // module's is read for the index or embedded. It needs the store and
+        // the embedding service beside it (VECTOR_STORE_BACKEND,
+        // AI_EMBED_LOCAL_*): without them a run names what is missing.
+        PM_KNOWLEDGE: z.enum(['0', '1']).optional(),
+        // Sending the PM module's status reports (Islestone module 7.4c): '1'
+        // sends a filed report to its recipient list and lets the schedule start
+        // each period's draft; anything else, and neither happens and the pages
+        // say so. Both write notification types the release before this one cannot
+        // read, so it is opened only once this release runs in every container
+        // (`docs/deployment.md`).
+        PM_STATUS_REPORT_SENDING: z.enum(['0', '1']).optional(),
+        // Taking a workspace's project data away in one piece (Islestone module
+        // 8.3a): '1' opens "Export everything" in the PM module's settings and the
+        // module's records in the owner's export (admin/modules); anything else, and
+        // neither is there. The job it queues is new, so it is opened only once
+        // this release runs in every container (`docs/deployment.md`).
+        PM_WORKSPACE_EXPORT: z.enum(['0', '1']).optional(),
+        // The address "Send feedback" opens in the PM module (Islestone module
+        // 9.1): a public form, the operator's own or another's. Unset, there is no
+        // button. A link in the person's browser: this deployment calls it never
+        // and adds nothing to it, so an address that carries a query, a fragment
+        // or an account is refused (`src/lib/security/feedback-form-address.ts`).
+        PM_FEEDBACK_FORM_URL: emptyToUndefined(z.string().refine(isFeedbackAddress, 'PM_FEEDBACK_FORM_URL must be an https address with no account, query or fragment').optional()),
         // The deployment's ceilings: a workspace may lower its own limits,
         // never raise them past these. Unset: 100 MB a file (clamd's own
         // stream limit, so never set it higher than that) and 10 GB a workspace.
@@ -1087,10 +1198,11 @@ export const env = createEnv({
         // cron firing time AND the calendar-day classification ("due
         // today / tomorrow / in a week"). Must be one zone so a task
         // due near local midnight is not mis-bucketed. IANA zone name,
-        // DST-aware; defaults to Europe/London.
+        // DST-aware; defaults to Europe/Sofia, where most users are (owner
+        // decision 850).
         NOTIFICATIONS_TZ: z
             .string()
-            .default('Europe/London')
+            .default('Europe/Sofia')
             .refine(
                 (val) => {
                     try {
@@ -1160,15 +1272,12 @@ export const env = createEnv({
         S3_ACCESS_KEY_ID: process.env.S3_ACCESS_KEY_ID,
         S3_SECRET_ACCESS_KEY: process.env.S3_SECRET_ACCESS_KEY,
 
-        AV_WEBHOOK_SECRET: process.env.AV_WEBHOOK_SECRET,
-        AV_SCAN_MODE: process.env.AV_SCAN_MODE,
         CLAMAV_HOST: process.env.CLAMAV_HOST,
 
         LOOKUP_HASH_KEY: process.env.LOOKUP_HASH_KEY,
         DERIVED_SUBKEY_KEY: process.env.DERIVED_SUBKEY_KEY,
 
         PIPELOCK_PUBLIC_KEY: process.env.PIPELOCK_PUBLIC_KEY,
-        PIPELOCK_STRICT_MODE: process.env.PIPELOCK_STRICT_MODE,
 
         DATA_ENCRYPTION_KEY: process.env.DATA_ENCRYPTION_KEY,
         DATA_ENCRYPTION_KEY_PREVIOUS: process.env.DATA_ENCRYPTION_KEY_PREVIOUS,
@@ -1183,6 +1292,7 @@ export const env = createEnv({
         SMTP_PASS: process.env.SMTP_PASS,
         SMTP_FROM: process.env.SMTP_FROM,
         AUDIT_EDITION_HOSTS: process.env.AUDIT_EDITION_HOSTS,
+        APP_HOSTS: process.env.APP_HOSTS,
         AUDIT_EDITION_SMTP_FROM: process.env.AUDIT_EDITION_SMTP_FROM,
 
         STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
@@ -1217,6 +1327,8 @@ export const env = createEnv({
         AI_RISK_PLAN_REQUIRED: process.env.AI_RISK_PLAN_REQUIRED,
         AI_RISK_SUGGESTIONS_ENABLED: process.env.AI_RISK_SUGGESTIONS_ENABLED,
         AI_ASSISTANT_ENABLED: process.env.AI_ASSISTANT_ENABLED,
+        AI_ASSISTANT_MODULE_ACCESS: process.env.AI_ASSISTANT_MODULE_ACCESS,
+        AI_MODULE_QUESTIONS: process.env.AI_MODULE_QUESTIONS,
         A2A_HOST_CONSUMERS: process.env.A2A_HOST_CONSUMERS,
         A2A_HOST_CONSUMER_TOKEN_SECRET: process.env.A2A_HOST_CONSUMER_TOKEN_SECRET,
         A2A_GRPC_PORT: process.env.A2A_GRPC_PORT,
@@ -1230,6 +1342,7 @@ export const env = createEnv({
         AGENT_BEHAVIOUR_DETECTOR: process.env.AGENT_BEHAVIOUR_DETECTOR,
         AGENT_BEHAVIOUR_DETECTOR_TENANTS: process.env.AGENT_BEHAVIOUR_DETECTOR_TENANTS,
         AGENT_BEHAVIOUR_DETECTOR_LATCH: process.env.AGENT_BEHAVIOUR_DETECTOR_LATCH,
+        AGENT_DEFAULT_CONCURRENT_RUNS: process.env.AGENT_DEFAULT_CONCURRENT_RUNS,
         AGENT_INTERACTIVE_RUNS: process.env.AGENT_INTERACTIVE_RUNS,
         AGENT_PROFILES: process.env.AGENT_PROFILES,
         AGENT_PROFILES_TENANTS: process.env.AGENT_PROFILES_TENANTS,
@@ -1275,14 +1388,29 @@ export const env = createEnv({
         VENDOR_MONITOR_TLS_PROVIDER: process.env.VENDOR_MONITOR_TLS_PROVIDER,
         NVD_SYNC_ENABLED: process.env.NVD_SYNC_ENABLED,
         PM_INTAKE_PUBLIC_FORMS: process.env.PM_INTAKE_PUBLIC_FORMS,
+        PM_PUBLIC_LINKS: process.env.PM_PUBLIC_LINKS,
+        PM_PROJECT_GUESTS: process.env.PM_PROJECT_GUESTS,
         PM_INTAKE_EMAIL: process.env.PM_INTAKE_EMAIL,
+        PM_EMAIL_COMMENTS: process.env.PM_EMAIL_COMMENTS,
         PM_INTAKE_EMAIL_DOMAIN: process.env.PM_INTAKE_EMAIL_DOMAIN,
         PM_INTAKE_EMAIL_AUTHSERV_ID: process.env.PM_INTAKE_EMAIL_AUTHSERV_ID,
         PM_RESEND_API_KEY: process.env.PM_RESEND_API_KEY,
         PM_RESEND_WEBHOOK_SECRET: process.env.PM_RESEND_WEBHOOK_SECRET,
         PM_CALENDAR_SYNC: process.env.PM_CALENDAR_SYNC,
+        PM_SLACK: process.env.PM_SLACK,
+        PM_SLACK_APP_ID: process.env.PM_SLACK_APP_ID,
+        PM_SLACK_CLIENT_ID: process.env.PM_SLACK_CLIENT_ID,
+        PM_SLACK_CLIENT_SECRET: process.env.PM_SLACK_CLIENT_SECRET,
+        PM_SLACK_SIGNING_SECRET: process.env.PM_SLACK_SIGNING_SECRET,
         PM_FILES: process.env.PM_FILES,
         PM_FILE_UPLOAD_STAGING_PATH: process.env.PM_FILE_UPLOAD_STAGING_PATH,
+        PM_IMPORTS: process.env.PM_IMPORTS,
+        PM_IMPORT_JIRA: process.env.PM_IMPORT_JIRA,
+        PM_IMPORT_LINEAR: process.env.PM_IMPORT_LINEAR,
+        PM_KNOWLEDGE: process.env.PM_KNOWLEDGE,
+        PM_STATUS_REPORT_SENDING: process.env.PM_STATUS_REPORT_SENDING,
+        PM_WORKSPACE_EXPORT: process.env.PM_WORKSPACE_EXPORT,
+        PM_FEEDBACK_FORM_URL: process.env.PM_FEEDBACK_FORM_URL,
         PM_FILE_MAX_BYTES: process.env.PM_FILE_MAX_BYTES,
         PM_FILE_WORKSPACE_MAX_BYTES: process.env.PM_FILE_WORKSPACE_MAX_BYTES,
         NVD_API_KEY: process.env.NVD_API_KEY,

@@ -17,22 +17,28 @@ import { Input } from '@/components/ui/input';
 import { StatusBadge } from '@/components/ui/status-badge';
 import type { CrmSearchHit, CrmSearchResult } from '@/app-layer/usecases/crm/search';
 import { ACCOUNT_STATUS_VARIANT, LEAD_STATUS_VARIANT, type CrmAccountStatusValue, type CrmLeadStatusValue } from '../_shared/crm-ui';
+import { STAGE_KIND_VARIANT, type CrmStageKindValue } from '../deals/deal-ui';
 import { useCrmHref, useCrmT } from '../_shared/use-crm-ui';
 
-type Group = 'leads' | 'accounts' | 'people';
+type Group = 'leads' | 'accounts' | 'people' | 'deals';
 
-const GROUP_PATH: Record<Group, string> = { leads: 'crm/leads', accounts: 'crm/accounts', people: 'crm/people' };
+/** A deal opens beside its list; every other record has a page. */
+const GROUP_PATH: Record<Group, string> = { leads: 'crm/leads/', accounts: 'crm/accounts/', people: 'crm/people/', deals: 'crm/deals?deal=' };
 
 export function CrmSearchClient({ query, result }: { query: string; result: CrmSearchResult | null }) {
     const t = useCrmT();
     const href = useCrmHref();
-    const total = result ? result.leads.length + result.accounts.length + result.people.length : 0;
+    const total = result ? result.leads.length + result.accounts.length + result.people.length + result.deals.length : 0;
 
     const status = (group: Group, hit: CrmSearchHit) => {
         if (!hit.status) return null;
         if (group === 'leads') {
             const s = hit.status as CrmLeadStatusValue;
             return <StatusBadge variant={LEAD_STATUS_VARIANT[s] ?? 'neutral'} size="sm">{t(`crm.leads.status.${s}`)}</StatusBadge>;
+        }
+        if (group === 'deals') {
+            const k = hit.status as CrmStageKindValue;
+            return <StatusBadge variant={STAGE_KIND_VARIANT[k] ?? 'neutral'} size="sm">{t(`crm.deals.kind.${k}`)}</StatusBadge>;
         }
         const s = hit.status as CrmAccountStatusValue;
         return <StatusBadge variant={ACCOUNT_STATUS_VARIANT[s] ?? 'neutral'} size="sm">{t(`crm.accounts.status.${s}`)}</StatusBadge>;
@@ -49,7 +55,7 @@ export function CrmSearchClient({ query, result }: { query: string; result: CrmS
                 <ul className="divide-y divide-border-subtle">
                     {hits.map((hit) => (
                         <li key={hit.id} className="flex flex-wrap items-center gap-compact py-tight text-sm">
-                            <Link href={href(`${GROUP_PATH[group]}/${hit.id}`)} className="font-medium text-content-default hover:underline" id={`crm-search-hit-${hit.id}`}>
+                            <Link href={href(`${GROUP_PATH[group]}${hit.id}`)} className="font-medium text-content-default hover:underline" id={`crm-search-hit-${hit.id}`}>
                                 {hit.title || t('crm.leads.untitled')}
                             </Link>
                             {hit.subtitle && <span className="text-content-muted">{hit.subtitle}</span>}
@@ -85,7 +91,7 @@ export function CrmSearchClient({ query, result }: { query: string; result: CrmS
                 <EmptyState variant="no-results" title={t('crm.search.emptyTitle')} description={t('crm.search.emptyDesc', { query })} data-testid="crm-search-empty" />
             ) : (
                 <div className="space-y-default">
-                    {(result.truncated.leads || result.truncated.accounts || result.truncated.people) && (
+                    {(result.truncated.leads || result.truncated.accounts || result.truncated.people || result.truncated.deals) && (
                         <InlineNotice variant="info" id="crm-search-truncated">
                             {t('crm.search.truncatedNotice')}
                         </InlineNotice>
@@ -93,6 +99,7 @@ export function CrmSearchClient({ query, result }: { query: string; result: CrmS
                     {section('leads', result.leads, result.truncated.leads)}
                     {section('accounts', result.accounts, result.truncated.accounts)}
                     {section('people', result.people, result.truncated.people)}
+                    {section('deals', result.deals, result.truncated.deals)}
                 </div>
             )}
         </DashboardLayout>

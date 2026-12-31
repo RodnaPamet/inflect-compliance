@@ -35,6 +35,7 @@ jest.mock('next/navigation', () => ({
 jest.mock('next-intl', () => {
     const en = require('../../messages/en.json');
     return {
+        useLocale: () => 'en',
         useTranslations: (ns?: string) => (key: string) => {
             const dotted = ns ? `${ns}.${key}` : key;
             let cur: unknown = en;
@@ -73,12 +74,19 @@ jest.mock('@/components/LinkedTasksPanel', () => ({ __esModule: true, default: (
 
 // The undo toast commits at once, so a test does not wait out its window.
 const toastError = jest.fn();
+interface Undoable {
+    removedFrom?: Array<{ key: unknown; without: (answer: unknown) => unknown }>;
+    action: () => Promise<unknown>;
+    onError?: (e: unknown) => void;
+}
+const undone: Undoable[] = [];
 jest.mock('@/components/ui/hooks', () => {
     const actual = jest.requireActual('@/components/ui/hooks');
     return {
         ...actual,
         useToast: () => ({ error: toastError, success: jest.fn(), info: jest.fn() }),
-        useToastWithUndo: () => (input: { action: () => Promise<unknown>; onError?: (e: unknown) => void }) => {
+        useToastWithUndo: () => (input: Undoable) => {
+            undone.push(input);
             void input.action().catch((e) => input.onError?.(e));
             return 'toast';
         },
@@ -215,8 +223,31 @@ describe('download and preview follow the route\'s record gates', () => {
     });
 });
 
+describe('only an infected file is held back (owner decision, 2026-12-26)', () => {
+    const withScan = (scanStatus: string) => {
+        const row = fileEvidence({ evidenceControlLinks: LINKED });
+        return { ...row, fileRecord: { ...row.fileRecord, scanStatus } };
+    };
+
+    it('a PENDING file previews and downloads, and nothing is said of a check', () => {
+        swr.detail = { data: withScan('PENDING'), isLoading: false, error: undefined };
+        renderSheet();
+        expect(screen.getByTestId('evidence-sheet-preview-image')).toBeInTheDocument();
+        expect(document.getElementById('evidence-sheet-download-btn')).not.toBeNull();
+        expect(document.body.textContent).not.toMatch(/virus|scan|pending/i);
+    });
+
+    it('an INFECTED file does neither, and says why', () => {
+        swr.detail = { data: withScan('INFECTED'), isLoading: false, error: undefined };
+        renderSheet();
+        expect(screen.queryByTestId('evidence-sheet-preview-image')).toBeNull();
+        expect(document.getElementById('evidence-sheet-download-btn')).toBeNull();
+        expect(screen.getByRole('alert')).toHaveTextContent(EN.evidence.scan.infectedPreview);
+    });
+});
+
 describe('a failed unlink is reported', () => {
-    it('restores the control and shows the server reason', async () => {
+    it('shows the server reason, and writes nothing into the record', async () => {
         swr.detail = { data: fileEvidence({ evidenceControlLinks: LINKED }), isLoading: false, error: undefined };
         global.fetch = jest.fn(async () => ({
             ok: false,
@@ -230,11 +261,12 @@ describe('a failed unlink is reported', () => {
         await waitFor(() =>
             expect(toastError).toHaveBeenCalledWith('You do not have permission to edit evidence.'),
         );
-        // The optimistic removal is rolled back to the record as it was.
-        const restores = mutateDetail.mock.calls.filter(
-            ([v]) => v && typeof v === 'object' && (v as { evidenceControlLinks?: unknown[] }).evidenceControlLinks?.length === 1,
-        );
-        expect(restores.length).toBeGreaterThan(0);
+        // The control is only left out while the toast stands (`removedFrom`),
+        // so a refusal has nothing to put back.
+        expect(mutateDetail).not.toHaveBeenCalled();
+        const [removal] = undone.at(-1)!.removedFrom!;
+        expect(removal.key).toMatch(/\/evidence\/ev_1$/);
+        expect(removal.without({ title: 'kept', evidenceControlLinks: LINKED })).toEqual({ title: 'kept', evidenceControlLinks: [] });
     });
 });
 

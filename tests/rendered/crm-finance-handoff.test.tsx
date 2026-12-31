@@ -8,7 +8,8 @@
  *   2. Creating the handoff names the preview it confirms and sends one
  *      command id per selection. A refusal because the queue changed shows
  *      the queue as it is now, says so, and waits for another click; the list
- *      is never re-read under the person. A lost answer offers "Send again",
+ *      is never re-read under the person (a second opening's own list:
+ *      `money-dialogs-read-per-opening.test.tsx`). A lost answer offers "Send again",
  *      which sends the SAME body (the server replays the first batch); a
  *      changed selection is a new command. The done step offers the batch's
  *      file and tells the queue to read again.
@@ -60,16 +61,14 @@ jest.mock('@/lib/tenant-context-provider', () => {
     };
 });
 
-/** What a read of a path returns, every path read again, and the options each read was asked with. */
+/** What a read of a path returns, and every path read again. */
 const mockSwrStore = new Map<string, unknown>();
 const mockRereads: string[] = [];
-const mockSwrOptions = new Map<string, unknown>();
 jest.mock('@/lib/hooks/use-tenant-swr', () => {
     const { useReducer } = jest.requireActual('react') as typeof import('react');
     return {
-        useTenantSWR: (path: string | null, options?: unknown) => {
+        useTenantSWR: (path: string | null) => {
             const [, reread] = useReducer((n: number) => n + 1, 0);
-            if (path) mockSwrOptions.set(path, options);
             return {
                 data: path && mockSwrStore.has(path) ? mockSwrStore.get(path) : undefined,
                 error: undefined,
@@ -228,6 +227,7 @@ function jsonResponse(status: number, body: unknown) {
     return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response;
 }
 
+const QUEUE_URL = `/api/t/acme${queuedForHandoffPath()}`;
 const PREVIEW_URL = '/api/t/acme/crm/finance/handoffs/preview';
 const COMMIT_URL = '/api/t/acme/crm/finance/handoffs';
 
@@ -235,12 +235,17 @@ const originalFetch = global.fetch;
 let fetchMock: jest.Mock;
 /** The answers the commit route gives, in order; the preview route answers from the body. */
 let commitAnswers: Array<() => Promise<Response>>;
+/** The queue the dialog reads. */
+let queue: IntentWire[];
+const queueReads = () => fetchMock.mock.calls.filter(([u]) => u === QUEUE_URL).length;
 const callsTo = (url: string) =>
     (fetchMock.mock.calls as Array<[string, RequestInit]>).filter(([u]) => u === url).map(([, init]) => JSON.parse(String(init.body)));
 
 beforeEach(() => {
     commitAnswers = [];
+    queue = QUEUE;
     fetchMock = jest.fn(async (url: string, init: RequestInit) => {
+        if (url === QUEUE_URL) return jsonResponse(200, { items: queue, nextCursor: null });
         if (url === PREVIEW_URL) return jsonResponse(200, previewOf(JSON.parse(String(init.body)).intentIds));
         if (url === COMMIT_URL) {
             const next = commitAnswers.shift();
@@ -252,7 +257,6 @@ beforeEach(() => {
     global.fetch = fetchMock as unknown as typeof fetch;
     mockSwrStore.clear();
     mockRereads.length = 0;
-    mockSwrOptions.clear();
     HELD_MEANWHILE.clear();
     HELD_MEANWHILE.add('i3');
 });
@@ -268,7 +272,6 @@ async function settle() {
 }
 
 async function renderHandoff(onDone = jest.fn()) {
-    mockSwrStore.set(queuedForHandoffPath(), { items: QUEUE, nextCursor: null });
     render(<HandoffModal open onClose={jest.fn()} onDone={onDone} />);
     await settle();
     return onDone;
@@ -293,6 +296,13 @@ const previewChanged = (ids: string[]) =>
     });
 
 describe('the hand-off dialog', () => {
+    it('says so when the queue cannot be read, and offers nothing to create', async () => {
+        fetchMock.mockImplementationOnce(async () => jsonResponse(503, { error: { code: 'INTERNAL', message: 'Down' } }));
+        await renderHandoff();
+        expect(document.getElementById('crm-finance-handoff-load-error')).toBeInTheDocument();
+        expect(confirmButton()).toBeDisabled();
+    });
+
     it("asks the server's preview in queue order and shows what it leaves out", async () => {
         await renderHandoff();
         expect(callsTo(PREVIEW_URL)).toEqual([{ intentIds: ['i1', 'i2', 'i3'] }]);
@@ -319,7 +329,13 @@ describe('the hand-off dialog', () => {
 
     it('reads the queue once per opening, never again on focus or reconnect', async () => {
         await renderHandoff();
-        expect(mockSwrOptions.get(queuedForHandoffPath())).toEqual({ revalidateOnFocus: false, revalidateOnReconnect: false });
+        await act(async () => {
+            window.dispatchEvent(new Event('focus'));
+            document.dispatchEvent(new Event('visibilitychange'));
+            window.dispatchEvent(new Event('online'));
+        });
+        await settle();
+        expect(queueReads()).toBe(1);
     });
 
     it('names the preview it confirms', async () => {
@@ -350,7 +366,7 @@ describe('the hand-off dialog', () => {
         const rows = screen.getAllByRole('listitem').filter((li) => li.closest('#crm-finance-handoff-rows'));
         expect(within(rows[1]).getByText('Held for review: release it first')).toBeInTheDocument();
         // The list is not read again: what the person ticked stays what they confirm.
-        expect(mockRereads).toEqual([]);
+        expect(queueReads()).toBe(1);
         expect(document.getElementById('crm-finance-handoff-error')).toBeNull();
         expect(confirmButton().textContent).toBe('Create handoff');
         expect(confirmButton().disabled).toBe(false);
@@ -391,7 +407,7 @@ describe('the hand-off dialog', () => {
         expect(document.getElementById('crm-finance-handoff-error')!.textContent).toBe('That command id was already used for another handoff.');
         expect(document.getElementById('crm-finance-handoff-unanswered')).toBeNull();
         expect(confirmButton().textContent).toBe('Create handoff');
-        expect(mockRereads).toEqual([]);
+        expect(queueReads()).toBe(1);
     });
 
     it('holds the selection still while a handoff is out', async () => {
@@ -419,7 +435,7 @@ describe('the hand-off dialog', () => {
         );
         expect(confirmButton().textContent).toBe('Send again');
         expect(onDone).not.toHaveBeenCalled();
-        expect(mockRereads).toEqual([]);
+        expect(queueReads()).toBe(1);
 
         // A server error is no answer either.
         commitAnswers.push(async () => jsonResponse(502, { error: { code: 'INTERNAL', message: 'Bad gateway' } }));
@@ -467,7 +483,7 @@ describe('the hand-off dialog', () => {
     });
 
     it('offers nothing to create when the server would hand off nothing', async () => {
-        mockSwrStore.set(queuedForHandoffPath(), { items: [QUEUE[2]], nextCursor: null });
+        queue = [QUEUE[2]];
         render(<HandoffModal open onClose={jest.fn()} onDone={jest.fn()} />);
         await settle();
         expect(document.getElementById('crm-finance-handoff-nothing')).toBeInTheDocument();

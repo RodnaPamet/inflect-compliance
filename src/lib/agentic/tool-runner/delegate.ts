@@ -64,6 +64,7 @@ import {
 } from '@/lib/agentic/engine-tools';
 import { catalogBytes, MAX_CATALOG_BYTES } from '@/lib/agentic/flue/skills';
 import { isTenantSkillPin } from '@/lib/agentic/flue/skills/mount-gate';
+import { inSpan, startToolCallSpan } from '@/lib/agentic/gen-ai-spans';
 import type { EffectiveRunCaps } from '@/lib/agentic/run-caps';
 import { fanOutRefusalMessage } from '@/lib/agentic/subagent-fanout';
 import type { WorkflowDefinition } from '@/lib/agentic/workflow-types';
@@ -421,6 +422,13 @@ export function delegateTool(dc: DelegationContext, queue: SerialQueue): BetaRun
         },
         parse: (content: unknown) => asToolArgs(content),
         run: (args: Record<string, unknown>, context?: BetaToolRunContext) =>
-            queue.run(() => delegate(dc, args, context?.toolUse.id ?? `${DELEGATE_TOOL_NAME}:unidentified`), context?.toolUse.id),
+            queue.run(
+                () =>
+                    // Its own name only: the sub-agent's is written by a workspace.
+                    inSpan(startToolCallSpan({ runId: dc.binding.runId, tool: DELEGATE_TOOL_NAME }), () =>
+                        delegate(dc, args, context?.toolUse.id ?? `${DELEGATE_TOOL_NAME}:unidentified`),
+                    ),
+                context?.toolUse.id,
+            ),
     };
 }

@@ -78,12 +78,12 @@ declared in `dependencies`.
 | | |
 |---|---|
 | **Direct?** | Yes (sole copy in the tree — no transitive dupes). |
-| **Runtime use** | `src/app-layer/jobs/evidence-import.ts` — `JSZip.loadAsync()` on uploaded evidence archives. Registered as the `evidence-import` executor in `src/app-layer/jobs/executor-registry.ts`, so it is a live background-job path. |
-| **Classification** | `dependencies` — **correct**. The job runs in the shipped worker. |
+| **Runtime use** | Writes the workbooks and packs people export (`src/lib/xlsx/write-xlsx.ts`, `src/app-layer/usecases/audit-pack-sharepoint-export.ts`) and opens a policy document read from SharePoint (`src/app-layer/integrations/providers/sharepoint/docx.ts`). Uploaded ZIP archives do not reach it: `src/lib/archive/zip-reader.ts` reads those. |
+| **Classification** | `dependencies` — **correct**. The exports run in the shipped app. |
 | **Version** | `3.10.1` is `latest`. v3 is the current stable line (no v4). |
-| **Exposure** | Decompresses untrusted ZIPs — a zip-bomb / path-traversal surface. The code already mitigates: `evidence-import.ts` cross-checks the central directory's declared sizes via jszip and rejects oversized entries, and `tests/integration/evidence-import.test.ts` exercises traversal-form normalisation. The decompression bound is the application's responsibility and is already implemented. |
+| **Exposure** | One untrusted input: a `.docx` from a connected SharePoint. `src/lib/archive/inflate-entry.ts` bounds what one entry may unpack to, whatever its header claims (`tests/unit/bounded-inflation.test.ts`). |
 | **Maintenance** | Slower cadence (last publish 2025-03) but stable and not deprecated. |
-| **Decision** | **Reviewed — correctly classified, at latest, no action.** The untrusted-archive risk is real but already bounded in `evidence-import.ts`; that bound is the durable mitigation. |
+| **Decision** | **Reviewed — correctly classified, at latest, no action.** The bound on what an entry unpacks to is the durable mitigation, and it is ours. |
 
 ### pdfkit — `^0.18.0`
 
@@ -135,7 +135,7 @@ re-added: `tests/unit/mailer.test.ts` (nodemailer transport
 wiring), `tests/pdf/generators.test.ts` + `tests/pdf/table.test.ts`
 (pdfkit), `tests/unit/library-loader.test.ts` +
 `tests/unit/mapping-set-importer.test.ts` (js-yaml parsing),
-`tests/integration/evidence-import.test.ts` (jszip archive
+`tests/unit/bounded-inflation.test.ts` (jszip archive
 extraction) — 192 tests, all green.
 
 ## Review — 2026-09-20 — the agent runtime
@@ -571,7 +571,7 @@ raw-`fetch` providers (decision 3 of that design).
 | **Runtime use** | `src/lib/agentic/tool-runner/client.ts`, `clientForRun`: one `new Anthropic({...})` per agent run. It is the only file under `src/` that may load the package at all (`local/anthropic-client-single-seam`, see below); everything else may write `import type` only. Today nothing calls `clientForRun` outside its tests. The engine that will (Step 2b) is not selectable until Step 2c. |
 | **Classification** | `dependencies`, the deliberate answer for the same reason `@flue/runtime`'s entry gives: the client is built to be executed by the worker, and `npm prune --omit=dev` stripping it would crash a path CI cannot see. |
 | **Version** | `1.3.0` is `latest` (published 2026-10-23). Apache-2.0 from 1.0.0 (MIT before; the package ships both texts and says which applies to which version). Pinned EXACTLY, like pi-ai: this is the layer that talks to the provider, and a caret on 1.x would admit every future minor. The package ships a `require` export condition, so it loads under Jest's CommonJS `node` project and needs no dynamic-import boundary (unlike `@flue/runtime`, see `flue/driver.ts`). |
-| **Exposure** | Holds the API key and sends tenant content to Anthropic, the existing sub-processor. The constructor reads several `ANTHROPIC_*` variables on its own. `clientForRun` pins every one that would move a run's traffic or widen what is logged or traced: `baseURL` (else `ANTHROPIC_BASE_URL`), `logLevel: 'warn'` with our own logger (else `ANTHROPIC_LOG`, which at `debug` logs requests), `openTelemetry` at `metadata_only` with no trace propagation (else `ANTHROPIC_OPEN_TELEMETRY_*`), and `webhookKey: null`. Passing `apiKey` means the SDK reads no other credential source. One variable cannot be pinned: `ANTHROPIC_CUSTOM_HEADERS` is merged into every request, so `clientForRun` refuses while it is set (`SDK_AMBIENT_HEADERS_SET`). The SDK keeps no process-wide default client or provider registry, so one client per run is complete isolation. The SDK can also reach Files, Skills, batches, server-held threads and Managed Agents; each client carries a middleware that refuses, before `fetch`, anything but a Messages call, and a Messages call asking for a `thread`, a `container`, `mcp_servers` or a server tool. |
+| **Exposure** | Holds the API key and sends tenant content to Anthropic, the existing sub-processor. The constructor reads several `ANTHROPIC_*` variables on its own. `clientForRun` pins every one that would move a run's traffic or widen what is logged or traced: `baseURL` (else `ANTHROPIC_BASE_URL`), `logLevel: 'warn'` with our own logger (else `ANTHROPIC_LOG`, which at `debug` logs requests), `openTelemetry` at `metadata_only` with no trace propagation (else `ANTHROPIC_OPEN_TELEMETRY_*`; since 2026-12-25 the SDK's own spans are off for this client, because the engines open theirs), and `webhookKey: null`. Passing `apiKey` means the SDK reads no other credential source. One variable cannot be pinned: `ANTHROPIC_CUSTOM_HEADERS` is merged into every request, so `clientForRun` refuses while it is set (`SDK_AMBIENT_HEADERS_SET`). The SDK keeps no process-wide default client or provider registry, so one client per run is complete isolation. The SDK can also reach Files, Skills, batches, server-held threads and Managed Agents; each client carries a middleware that refuses, before `fetch`, anything but a Messages call, and a Messages call asking for a `thread`, a `container`, `mcp_servers` or a server tool. |
 | **API version** | 1.x hard-codes `anthropic-version: 2026-10-21` and sends the key as `Authorization: Bearer`. That version refuses `temperature` / `top_p` / `top_k` on every Messages request, a `document` block in an assistant turn, and a cited `text` block in a user turn. The Tool Runner engine is written against it (a Step 2b obligation in the design doc), and a unit test asserts the version a request carries, so a bump that moves it fails there. The raw-`fetch` Anthropic callers (posture summary, risk suggestions, the assistant) do not use this package and stay on `2023-06-01`. |
 | **Maintenance** | Anthropic's official SDK, frequent releases (1.0.0 to 1.3.0 in three days). No advisories. |
 | **Audit** | `npm audit --omit=dev` reports the same findings before and after the addition: the tracked tiptap/tldraw exemption (28 moderate) and nothing else. No new advisory. |
@@ -906,6 +906,300 @@ exact versions Islestone pins, its decisions 453 and 454, adopted by decisions
 | `@uppy/core` | `dependencies` ✓ | `6.3.2` exact | Adopt |
 | `@uppy/tus` | `dependencies` ✓ | `6.0.1` exact | Adopt |
 | `pdfjs-dist` | `dependencies` ✓ | `6.5.438` exact | Adopt; parses untrusted input, in the browser alone |
+
+## Review — 2026-12-24 — the PM timeline's chart moves to 2.8.5 (#6753)
+
+Dependabot's production group (#6753) moved `@svar-ui/react-gantt` from 2.8.3
+to 2.8.5 and stopped at `npm ci`: the grid's patch names
+`@svar-ui/react-grid` 2.7.7, and 2.8.5 brings 2.7.9. This is the reading the
+2026-12-22 review asks for before such a move.
+
+### `@svar-ui/react-gantt` — `2.8.5` (exact)
+
+**1. Where is it used?** The same one file,
+`src/components/pm/work-items/timeline/svar-adapter.tsx`, loaded through
+`import()`. No source edit: the adapter's columns (a string `header`, a
+`template`), its `init(api)` and the props on the guard's allowlist are
+accepted by 2.8.5's types. The package's own changes from 2.8.3 are a
+column's `cell` and `header` types, a narrowed API object handed to some
+inner callbacks, and the `Material` theme leaving the type declarations; the
+adapter uses none of them and gives the theme as `Willow`.
+
+**2. Is it classified correctly?** `dependencies`, unchanged.
+
+**3. The licence, read again.** Every `@svar-ui` package the lockfile holds
+declares `MIT`, and each installed `license.txt` is the MIT text with no PRO,
+trial or commercial clause; react-gantt's is byte for byte 2.8.3's. No PRO,
+trial or `wx-` name entered the tree. The packages that moved:
+
+| Package | From | To |
+|---------|------|----|
+| `@svar-ui/react-gantt` | 2.8.3 | 2.8.5 |
+| `@svar-ui/react-grid` | 2.7.7 | 2.7.9 |
+| `@svar-ui/grid-store`, `grid-locales`, `grid-data-provider` | 2.7.6 | 2.7.7 |
+| `@svar-ui/gantt-store`, `gantt-locales`, `gantt-data-provider` | 2.8.3 | 2.8.4 |
+| `@svar-ui/react-core`, `react-menu`, `react-filter`, `react-toolbar`, `react-comments`, `react-tasklist` | 2.6.2 | 2.6.4 |
+| `@svar-ui/core-locales`, `filter-locales`, `filter-store`, `comments-locales`, `tasklist-locales` | 2.6.2 | 2.6.3 |
+| `@svar-ui/react-editor` | 2.7.1 | 2.7.4 |
+| `@svar-ui/editor-locales` | 2.7.0 | 2.7.2 |
+| `@svar-ui/lib-react` | 1.3.0 | 1.3.1 |
+
+`lib-dom`, `lib-state` and `lib-data-provider` stay where they were. With
+`lib-react` at 1.3.1 at the top, the two nested 1.3.1 copies under
+`react-core` and `react-editor`, each with its own `lib-dom` 0.12.2, leave
+the tree. `date-fns` stays at 3.6.0 in its three nested copies.
+`pm-svar-core-only.test.ts` holds the new list.
+
+**4. Exposure.** The CDN addresses in the packages are the ones the earlier
+review names, and no more: `react-core` still carries the themes' fonts and
+icon font on `cdn.svar.dev`, and `react-editor` its editor scripts on
+`cdn.svar.dev` and `cdnjs.cloudflare.com`. `fonts={false}` and the refused
+editor still hold them back. The grid's own changes are focus (its table no
+longer takes `tabIndex`, and focus is not moved when it is already inside),
+columns fixed to the right, the sort icon, and its cell editor reading the
+store's state; none of them reaches the adapter.
+
+**5. The patch is renewed.** `@svar-ui/react-grid` 2.7.9 fixes none of the
+five lines the patch changes: rows are still numbered from 0 among those
+drawn, `aria-rowcount` still counts the drawn rows, and a list whose rows open
+and close is still a plain `grid` with no levels. So
+`patches/@svar-ui+react-grid+2.7.7.patch` is replaced by
+`patches/@svar-ui+react-grid+2.7.9.patch`, made with `patch-package` from
+the same five edits on 2.7.9's `dist/index.es.js`. Rendered through the
+adapter in jsdom, the unpatched 2.7.9 grid numbers four rows 0 to 3 and calls
+a list with a child row a `grid`; patched, the rows are 1 to 4 and that list
+is a `treegrid` whose child row is at level 2.
+
+**6. Decision.** Adopt `2.8.5`, exact. 2.8.6 was published 2026-12-22; it is
+a separate reading when it is taken.
+
+### Summary — 2026-12-24
+
+| Package | Classification | Version | Decision |
+|---------|----------------|---------|----------|
+| `@svar-ui/react-gantt` | `dependencies` ✓ | `2.8.5` exact | Adopt; licence read again, grid patch renewed for react-grid 2.7.9 |
+
+`npm audit --omit=dev --audit-level=moderate` reports 0 findings after the
+install, and `npm run license:check` passes.
+
+## Review — 2026-12-29 — the production group of 2026-12-28 (#6897)
+
+Dependabot's production group moved 72 packages and stopped at `npm ci`: the
+grid's patch names `@svar-ui/react-grid` 2.7.9, and `@svar-ui/react-gantt`
+2.8.6 brings 2.7.10. Fourteen packages this document pins exactly, or reads on
+every move, are in the group. Each was read as a difference between the two
+installed versions.
+
+### `@svar-ui/react-gantt` — `2.8.6` (exact)
+
+**1. Where is it used?** The same one file,
+`src/components/pm/work-items/timeline/svar-adapter.tsx`, with no source edit.
+
+**2. Is it classified correctly?** `dependencies`, unchanged.
+
+**3. The licence, read again.** Every `@svar-ui` package the lockfile holds
+declares `MIT` in its `package.json`. Every `license.txt` is byte for byte the
+one of the version before it, with no PRO, trial or commercial clause; the ten
+packages that ship none (`comments-locales`, `core-locales`, `filter-locales`,
+`grid-locales`, `tasklist-locales`, `grid-data-provider`, `lib-data-provider`,
+`lib-dom`, `lib-react`, `lib-state`) shipped none before. No PRO, trial or
+`wx-` name entered the tree. The packages that moved:
+
+| Package | From | To |
+|---------|------|----|
+| `@svar-ui/react-gantt` | 2.8.5 | 2.8.6 |
+| `@svar-ui/react-grid` | 2.7.9 | 2.7.10 |
+| `@svar-ui/gantt-store`, `gantt-locales`, `gantt-data-provider` | 2.8.4 | 2.8.5 |
+| `@svar-ui/grid-store`, `grid-locales`, `grid-data-provider` | 2.7.7 | 2.7.8 |
+
+The others stay where they were. `pm-svar-core-only.test.ts` holds the
+new list.
+
+**4. Exposure.** The packages name the same hosts, the same number of times, as
+before: `cdn.svar.dev` and `cdnjs.cloudflare.com` stay behind `fonts={false}`
+and the refused editor. The gantt's own changes are in its editor (read-only
+links, resources and segments, the toolbar, a checkbox's value), in the dates
+of its conflict panel and tooltip, and in the store: adding days keeps midnight
+across a clock change, and a milestone counts as an end on a working calendar.
+The grid's are the column resize grip, an editor that closes when its cell goes
+away, and a scrollbar measured on a fractional screen. The adapter draws dates
+it is given, moves none through the store, and uses no editor, so none reaches
+it.
+
+**5. The patch is renewed.** 2.7.10 fixes none of the five lines the patch
+changes, so `patches/@svar-ui+react-grid+2.7.9.patch` is replaced by
+`patches/@svar-ui+react-grid+2.7.10.patch`, made with `patch-package` from the
+same five edits on 2.7.10's `dist/index.es.js`. `tests/rendered/pm-timeline.test.tsx`
+now holds what the patch is for: through the adapter the list's rows are
+numbered from 1, and a list with sub-items is a `treegrid` whose sub-item is at
+level 2. Without the patch that test fails: the rows start at 0 and the list is
+a plain `grid`.
+
+**6. Decision.** Adopt `2.8.6`, exact.
+
+### `@anthropic-ai/sdk` — `1.25.0` (exact)
+
+Read from 1.17.0. It still speaks `anthropic-version: 2026-10-21` and has the
+same three dependencies. The client reads no new `ANTHROPIC_*` variable.
+pi-ai's nested `0.129.0` copy is unchanged.
+
+Two things are new for us. A Messages body can carry `resumption`, by which
+Anthropic keeps part of a turn and continues it from a token. That is state
+held at Anthropic, as a `thread` is, so the client's middleware refuses it
+(`REFUSED_BODY_MEMBERS` in `tool-runner/client.ts`). Nothing here sends it, and
+the SDK sends it only when asked to. A stream that receives nothing for five
+minutes now ends with an error; Node's own `fetch` already ended it at the same
+five minutes, and the Managed Agents engine reopens a dropped stream.
+
+### `@earendil-works/pi-ai` — `1.12.0` (exact)
+
+Read from 1.8.0. The same exports, the same import sites, no source edit. Its
+two first-party dependencies, `pi-telemetry` and `pi-schema`, move with it, and
+its `openai`, `@google/genai` and `@anthropic-ai/sdk` stay. One copy serves this
+code and `@flue/runtime` 2.3.1. A stop reason for an answer that breaks its
+schema is new; no agent run here asks for a schema. 1.12.0, which Dependabot
+took when it rebased the group, was read from 1.11.0: model lists of other
+providers, a sign-in message, the order in which providers are listed, and no
+change to the Anthropic and OpenAI-compatible modules this code imports or to
+their model lists.
+
+### `@tus/server` — `2.4.11`, `@tus/file-store` — `2.1.4` (both exact)
+
+Read from 2.4.7 and 2.1.2. **The server now obeys `X-HTTP-Method-Override`**,
+which the protocol allows. The upload routes decide by the request's own method,
+so a `HEAD` or `PATCH` on one's own upload could have dropped its staged bytes
+as a `DELETE` and kept their reservation, or read finished ones back unchecked
+as a `GET`. `src/lib/pm/files/tus.ts` refuses a request that carries the header
+before tus reads it, and a start that carries it reserves nothing
+(`tests/integration/pm-files.test.ts`). The licences are unchanged. 2.4.11,
+read from 2.4.9, still obeys the header in the same place: a request aborted
+before tus sees it ends at once, a finished upload no longer names an expiry,
+a store's `remove` is told when finished uploads may not be deleted (the file
+store ignores it, and the server checks before), and an error that carries no
+status no longer sends its message to the client.
+
+### `write-excel-file` — `4.1.23` (exact)
+
+Read from 4.1.1. **It is no longer one package with one dependency.** Its Node
+entry now writes the archive through `archiver-node` 9.0.1 (MIT), which brings
+42 more, among them `tar-stream`, `readable-stream` and `minimatch`. Their
+licences are MIT, Apache-2.0, BSD-3-Clause and BlueOak-1.0.0, and none has an
+install script. It stays server only, in one file. A formula is now
+made of a cell's `formula` member and no longer of `type: 'Formula'`; the export
+passes neither. The package also escapes a text that looks like one of the
+format's own `_x0041_` escapes, which it wrote as another character before.
+A workbook of 50,000 rows takes about a quarter less time and memory than with
+4.1.1 on one machine, and the file is about 30 % larger. Four of the packages
+(`is-stream`, `zip-stream`, `compress-commons`, `crc32-stream`) are ESM only:
+Node 24 loads them by `require(esm)`, and Jest through
+`ESM_TRANSFORM_ALLOW_LIST`. The archive tree also brings, through `tar-stream`
+3.3.0 under `archiver-node`, `bare-fs`, `bare-buffer`, `bare-url` and
+`bare-path`, which carry 52 prebuilt native libraries for the Bare runtime
+(about 6.2 MB), and Node never loads them: `tar-stream` picks Node's own `fs`
+through its imports map, and the workbook export, which writes through
+`archiver-node/zip`, never loads `tar-stream`; none has an install script.
+
+### `@hocuspocus/server` and `@hocuspocus/provider` — `4.11.0` (exact)
+
+Read from 4.9.0. They move together, as the protocol asks; what they bring
+moves in minor versions, all MIT. The limits in front of the parser are ours and
+did not move. `tests/integration/pm-collab-server.test.ts` holds a refused
+token, the rates and the closes.
+
+### `@tiptap/y-tiptap` — `3.3.3`, the page's five extensions — `3.35.3` (all exact)
+
+Read from 3.3.1 and 3.35.1. A column width that is not a number is dropped from
+a pasted table, a toggle keeps its attributes when it is made from a selection,
+and a link's title is escaped. Reading a snapshot no longer changes the document
+it reads.
+
+### `file-type` — `22.4.0`, `sharp` — `0.35.6`, `@uppy/core` — `6.5.0`, `@uppy/tus` — `6.0.3` (all exact)
+
+`file-type` (from 22.3.0) knows more types and reads `strtok3` 10.10. It still
+gets at most 4,100 bytes. `sharp` (from 0.35.5) changes its types and its
+prebuilt libraries only: libvips 8.18.8. The `overrides` entry moves with it.
+`@uppy/core` (from 6.3.2) drops `namespace-emitter` for an emitter of its own;
+`@uppy/tus` moves in patches.
+
+### `next` — `16.5.3` (exact)
+
+Read from 16.5.0, because a patch of ours stands on it. The files the patch
+changes are the same in both, so the patch is the same text under a new name
+(see "`next` is patched"). `tests/guardrails/next-build-memory.test.ts` fails on
+16.5.3 without it. What else changed is hardening: the image optimiser (switched
+off here), a repeated query key in a middleware matcher, and a server action's
+redirect, which is followed only on its own origin.
+
+### `jose` — `^6.3.1`, `js-yaml` — `^5.6.1`, `valibot` — `^1.6.0`
+
+Minor moves within the major each was adopted at, with no dependency of their
+own. No source edit.
+
+### Summary — 2026-12-29
+
+| Package | Classification | Version | Decision |
+|---------|----------------|---------|----------|
+| `@svar-ui/react-gantt` | `dependencies` ✓ | `2.8.6` exact | Adopt; licence read again, grid patch renewed for react-grid 2.7.10 |
+| `@anthropic-ai/sdk` | `dependencies` ✓ | `1.25.0` exact | Adopt; same API version; `resumption` refused |
+| `@earendil-works/pi-ai` | `dependencies` ✓ | `1.12.0` exact | Adopt |
+| `@tus/server` | `dependencies` ✓ | `2.4.11` exact | Adopt; the method override is refused before it |
+| `@tus/file-store` | `dependencies` ✓ | `2.1.4` exact | Adopt |
+| `write-excel-file` | `dependencies` ✓ | `4.1.23` exact | Adopt; brings `archiver-node` |
+| `@hocuspocus/server`, `@hocuspocus/provider` | `dependencies` ✓ | `4.11.0` exact | Adopt |
+| `@tiptap/y-tiptap` | `dependencies` ✓ | `3.3.3` exact | Adopt |
+| `@tiptap/extension-table`, `-details`, `-table-of-contents`, `-collaboration`, `-collaboration-caret` | `dependencies` ✓ | `3.35.3` exact | Adopt |
+| `file-type` | `dependencies` ✓ | `22.4.0` exact | Adopt |
+| `sharp` | `dependencies` ✓ | `0.35.6` exact | Adopt |
+| `@uppy/core`, `@uppy/tus` | `dependencies` ✓ | `6.5.0`, `6.0.3` exact | Adopt |
+
+`npm audit --omit=dev --audit-level=moderate` reports 0 findings after the
+install, and `npm run license:check` passes.
+
+## `@prisma/client` is patched — 2026-12-27
+
+`patches/@prisma+client+7.10.1.patch` changes two places of
+`runtime/client.js`: Prisma's table of query arguments stays packed, where the
+published runtime unpacks it into about 400 MB of objects per client on this
+schema. The queries, their plans and their results are the same: all 1,598,089
+entries were read both ways and compared
+([note](./implementation-notes/2026-12-27-prisma-memory.md)).
+
+`patch-package` stops the install when the patch no longer applies, which every
+Prisma update can bring about. Then read the two places again in the new version,
+and renew the patch or drop it if Prisma has solved it: with the patch gone,
+`tests/guardrails/prisma-client-memory.test.ts` says whether it has.
+
+## `next` is patched — 2026-12-28
+
+`patches/next+16.5.3.patch` changes four files of Next's build, none of which runs
+in production: `build/compiler.js` and three webpack plugins. As
+published, a production build of this product held 8.0 GB of an 8 GB heap. The
+patch lets a finished compilation go, shares what was copied for every page, and
+minifies sixteen chunks at a time instead of reading out all of them. What is
+built is the same (`docs/implementation-notes/2026-12-28-build-memory.md`).
+
+`tests/guardrails/next-build-memory.test.ts` runs the patched code and fails
+without the patch. An update of Next stops at `npm ci` when the patch no longer
+fits. Then run that test on the new version without it: drop the parts that pass,
+and renew the others. It was made on 16.5.0 and renewed on 2026-12-29 for 16.5.3,
+where every part is still needed.
+
+## `@visx/text` is patched — 2026-12-28
+
+`patches/@visx+text+4.0.0.patch` changes one line of `hooks/useText.js`, in both
+builds of the package: where the first line of a chart label starts. The package
+wrote a CSS `calc()` over two lengths and had `reduce-css-calc` 1.3 work it out,
+which brings `math-expression-evaluator`, 25 KB in every page with a chart. That
+calculator has a method called `eval`, so the signed-in nightly security scan
+names the script (rule 10110, "Dangerous JS Functions"). It is no JavaScript
+`eval`, but accepting the rule would hide a real one. The patch does the sum
+itself; two lengths in different units stay a `calc()`. For 162 combinations of
+anchor, line count, line height and capital height it answers what the
+calculator answered, and `tests/rendered/chart-text-first-line.test.tsx` holds
+the ones the charts use.
+
+4.0.0 is the newest release and still asks for the calculator. When a newer one
+no longer does, drop the patch.
 
 ## Re-running this review
 

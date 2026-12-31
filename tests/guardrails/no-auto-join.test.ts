@@ -128,8 +128,9 @@ const ALLOWLISTED_MEMBERSHIP_SITES: ReadonlyArray<AllowlistedSite> = [
             'AUDITOR row, tagged provisionedByOrgId, for a user who already ' +
             'holds OrgMembership(role=ORG_READER) in the firm that owns ' +
             'the workspace; refuses anybody else, and anybody the workspace ' +
-            'already holds another way. Leaving the firm or promotion to its ' +
-            'Admin releases the tagged rows (releaseFirmStaffAssignments). ' +
+            'already holds another way. Promotion to its Admin releases the ' +
+            'tagged rows (releaseFirmStaffAssignments), and leaving the firm ' +
+            'every row the person holds there (releaseLeaverClients). ' +
             'Audited FIRM_STAFF_ASSIGNED / FIRM_STAFF_UNASSIGNED.',
     },
     {

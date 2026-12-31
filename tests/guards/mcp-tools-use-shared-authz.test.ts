@@ -35,9 +35,9 @@ import * as path from 'node:path';
 import { Linter } from 'eslint';
 
 import { repoFiles, repoRelative, REPO_ROOT } from '../helpers/repo-files';
-import { MODULE_READ_TOOLS, READ_TOOLS } from '@/lib/mcp/tools/registry';
+import { MODULE_PERSON_TOOLS, MODULE_READ_TOOLS, READ_TOOLS } from '@/lib/mcp/tools/registry';
 import { PROPOSE_TOOLS } from '@/lib/mcp/tools/propose-tools';
-import { MCP_MODULE_READ_TOOL_NAMES, MCP_READ_TOOL_NAMES, MCP_PROPOSE_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
+import { MCP_MODULE_PERSON_TOOL_NAMES, MCP_MODULE_READ_TOOL_NAMES, MCP_READ_TOOL_NAMES, MCP_PROPOSE_TOOL_NAMES, MCP_TOOL_KEY_SCOPE, isGrantableAgentTool, isKnownMcpTool } from '@/lib/mcp/tool-catalogue';
 import { PERMISSION_SCHEMA } from '@/lib/permissions';
 
 // `require`, not `import`: under ts-jest's CommonJS output an ESM default
@@ -177,7 +177,8 @@ describe('every declared authorization resolves to a real gate', () => {
     const ALL_TOOLS = [
         ...READ_TOOLS.map((t) => ({ name: t.name, authorize: t.authorize })),
         // A module's agent tools (P02.2b) resolve to a real gate like any other.
-        ...Object.values(MODULE_READ_TOOLS)
+        // And those a person's assistant alone has (Islestone module 6.4e).
+        ...[...Object.values(MODULE_READ_TOOLS), ...Object.values(MODULE_PERSON_TOOLS)]
             .flat()
             .map((t) => ({ name: t.name, authorize: t.authorize })),
         ...PROPOSE_TOOLS.map((t) => ({ name: t.name, authorize: t.authorize })),
@@ -251,5 +252,15 @@ describe('the grantable tool catalogue matches the registries', () => {
             Object.entries(MCP_MODULE_READ_TOOL_NAMES).map(([id, names]) => [id, [...names].sort()]),
         );
         expect(listed).toEqual(declared);
+    });
+
+    it("and each module's tools for a person alone, which no list of what an agent may be given holds (6.4e)", () => {
+        const names = Object.fromEntries(Object.entries(MODULE_PERSON_TOOLS).map(([id, tools]) => [id, tools.map((t) => t.name)]));
+        expect(names).toEqual(MCP_MODULE_PERSON_TOOL_NAMES);
+        for (const name of Object.values(names).flat()) {
+            expect({ name, known: isKnownMcpTool(name), grantable: isGrantableAgentTool(name) }).toEqual({ name, known: false, grantable: false });
+            expect(Object.keys(MCP_TOOL_KEY_SCOPE)).not.toContain(name);
+        }
+        for (const t of Object.values(MODULE_PERSON_TOOLS).flat()) expect(t.authorize.basis).toBe('effective');
     });
 });

@@ -68,10 +68,10 @@ export const GET = withApiErrorHandling(
             }),
         );
 
-        const nodeStream = openReportArtefact(ctx, run.outputPath);
+        const nodeStream = await openReportArtefact(ctx, run.outputPath);
         const mime = (FORMAT_META[run.format as ReportFormat] ?? FORMAT_META.PDF).mime;
         return new NextResponse(
-            Readable.toWeb(nodeStream as Readable) as unknown as BodyInit,
+            Readable.toWeb(nodeStream) as unknown as BodyInit,
             {
                 headers: {
                     'Content-Type': mime,

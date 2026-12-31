@@ -295,21 +295,21 @@ describe('deploy — a pushed host config is reloaded, not merely copied', () =>
     });
 
     it('apply.sh restores its backup when the reload or the verification fails', () => {
-        // Two failure paths, one in `caddy_apply` for a rejected reload and one
-        // for a hostname that stops answering, and both must put the previous
-        // file back and reload again — otherwise the FILE disagrees with what
-        // is being served, which is drift created by the anti-drift tool.
+        // Four failure paths in `caddy_apply`: a file that did not land whole, a
+        // rejected reload, an unreadable list of hostnames and a hostname that
+        // stops answering. Each must put the previous file back and reload
+        // again — otherwise the FILE disagrees with what is being served, which
+        // is drift created by the anti-drift tool.
         //
-        // The needle is `cp -a '${backup}'` and not `cp -a …bak…`: the backup
-        // path is held in a variable, so the literal `.bak.` appears only where
-        // that variable is ASSIGNED. The first draft looked for `.bak.` and
-        // reported 0 against code that was correct — a needle aimed one level
-        // off the construct it names.
+        // All go through one helper, `caddy_restore`, which copies and reloads
+        // in one command. That it works, and says when it did not, is run in
+        // deploy-apply-outcome.test.ts.
         const restores = executableLines().filter(
-            (l) => /cp -a '\$\{backup\}'/.test(l) && /caddy reload/.test(l),
+            (l) => /cp -a '\$1' '\$\{CADDY_REMOTE\}' && \$\{CADDY_RELOAD\}/.test(l),
         );
-        expect(restores.length).toBeGreaterThanOrEqual(2);
-        // And the backup is actually taken, with a timestamp, so the two
+        expect(restores).toHaveLength(1);
+        expect(executableLines().filter((l) => /^\s*caddy_restore "\$backup" "\$before"$/.test(l))).toHaveLength(4);
+        // And the backup is actually taken, with a timestamp, so the
         // restores above have something to restore.
         expect(executableLines().some((l) => /backup="\$\{CADDY_REMOTE\}\.bak\.\$\{TS\}"/.test(l))).toBe(
             true,

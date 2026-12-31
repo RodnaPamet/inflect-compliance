@@ -30,7 +30,10 @@ import {
     CALENDAR_VENDOR_OPERATIONS,
 } from '@/app-layer/integrations/providers/calendar/vendor-observation';
 import { WORKSPACE_HEADER_TALLY_MESSAGE } from '@/lib/agentic/managed-agents/workspace-header';
+import { KNOWLEDGE_RERANK_POOL } from '@/app-layer/services/knowledge-search-revision';
 import { MANAGED_AGENTS_ENDPOINT_NAMES } from '@/lib/agentic/tool-runner/client';
+import { TEI_DEADLINE_MS } from '@/lib/ai/embeddings/tei-provider';
+import { MAX_CHUNK_CHARS } from '@/lib/knowledge/paragraph-chunker';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const read = (rel: string) => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
@@ -53,6 +56,14 @@ const code = (rel: string) =>
         .filter((l) => l.trim() !== '' && !/^\s*#/.test(l));
 
 const SCRIPTS = ['deploy/vm-check/remote.sh', 'deploy/vm-check/vm.sh'];
+
+/**
+ * The files bucket check's one call: a container of its own, removed when it
+ * ends, on the image already there. No other compose verb, and no variable but
+ * the bucket's three public settings.
+ */
+const PROBE_RUN =
+    'docker compose --env-file .env --env-file .env.prod -f docker-compose.prod.yml run --rm --no-deps --pull never -T --interactive=false --label com.centurylinklabs.watchtower.enable=false -e S3_BUCKET="$FILES_BUCKET" -e S3_ENDPOINT="$FILES_ENDPOINT" -e S3_REGION="$FILES_REGION" --entrypoint node worker dist/file-store-probe.mjs 2>&1 | probe_lines';
 
 describe('the VM check workflow', () => {
     it('runs only when a person dispatches it', () => {
@@ -133,7 +144,7 @@ describe('the scripts it runs', () => {
         const calls = remote.flatMap((l) => l.match(/\bdocker\s+[a-z]+/g) ?? []);
         // `images` and `system` (#6178, the images check): `docker images` and
         // `docker system df`, each with a --format naming its fields.
-        expect([...new Set(calls.map((c) => c.split(/\s+/)[1]))].sort()).toEqual(['exec', 'images', 'inspect', 'logs', 'ps', 'system']);
+        expect([...new Set(calls.map((c) => c.split(/\s+/)[1]))].sort()).toEqual(['compose', 'exec', 'images', 'inspect', 'logs', 'ps', 'system']);
         // The images check reads `--all` beside the default listing (#6178), each with its fields named.
         expect(
             remote.filter(
@@ -161,22 +172,29 @@ describe('the scripts it runs', () => {
         expect(reads.filter((l) => !/^\s*[a-z]+="\$\(docker logs /.test(l))).toEqual([]);
     });
 
-    it('docker exec runs only the read-only queries, the bcrypt probe, the tei-embed timing curl, two printenv reads and the pooler’s version', () => {
+    it('docker exec runs only the read-only queries, the bcrypt probe, the timing checks’ curl, two printenv reads and the pooler’s version', () => {
         const execs = remote.filter((l) => /\bdocker\s+exec\b/.test(l));
         const psql = execs.filter((l) => l.includes('need postgres'));
         // access-review-dates, automation-rules, migrate-role and
         // posture-provider-names.
         // +audit-job-writes (#2851): the AuditLog JOB-rows-per-week read.
+        // +audit-web-writes (#6923): people's requests and those with an automatic row, by size.
         // +knowledge-index: the evidence PDFs in the knowledge index.
         // +backup-sizes and +continuous-backup: sizes, and the slot's state.
-        expect(psql).toHaveLength(8);
+        // +evidence-gap-prevalence: one row of counts over the evidence dates.
+        // +evidence-chain-prevalence: counts per gap code and per read.
+        // +workspace-purge: what deleted workspaces still hold.
+        // +firm-leavers (Infleqt Audit 5H): one row of counts over memberships.
+        // +pm-without-subscription: one row of counts over the module's grants.
+        // +app-domain: one row of counts of what is tied to the old address.
+        expect(psql).toHaveLength(15);
         expect(psql.filter((l) => !l.includes("PGOPTIONS='-c default_transaction_read_only=on'"))).toEqual([]);
         // bcrypt's probe, and posture-provider-names' digest step — the second
         // reads the query's rows on stdin and runs no query of its own.
         // +audit-domain (Infleqt Audit 5a): `node -e` reducing nine named
         // settings to shapes; it reads no other variable and runs no query.
         expect(execs.filter((l) => l.includes('need app'))).toHaveLength(3);
-        // tei-embed-timing: the timed request and the token count.
+        // The two timing checks share these: the timed request and the token count.
         const tei = execs.filter((l) => /docker exec -i "\$(1|id)" curl /.test(l));
         expect(tei).toHaveLength(2);
         // migrate-role: one named variable each, into a variable, never stdout.
@@ -195,7 +213,7 @@ describe('the scripts it runs', () => {
         expect(execs).toHaveLength(psql.length + app.length + tei.length + printenv.length + version.length);
     });
 
-    describe('tei-embed-timing', () => {
+    describe('tei-embed-timing and tei-rerank-timing', () => {
         const fn = (name: string) => {
             const lines = read('deploy/vm-check/remote.sh').split('\n');
             const start = lines.findIndex((l) => l.startsWith(`${name}() {`));
@@ -214,18 +232,21 @@ describe('the scripts it runs', () => {
         });
 
         it('no answer reaches stdout: the timed request discards it, the token count only counts it', () => {
-            const timed = teiExecs.filter((l) => l.includes('/v1/embeddings'));
+            const timed = teiExecs.filter((l) => l.includes('"$TEI_URL/$2"'));
             expect(timed).toHaveLength(1);
             expect(timed[0]).toContain("curl -sS -o /dev/null -w '%{http_code} %{time_total}\\n'");
             const counted = teiExecs.filter((l) => l.includes('/tokenize'));
             expect(counted).toHaveLength(1);
-            expect(counted[0]).toMatch(/^\s*tokens="\$\(tei_body tokenize \| docker exec .*\| grep -o '"id":' \| wc -l \|\| true\)"$/);
+            expect(counted[0]).toMatch(/^\s*tei_body "\$2" 1 "\$\{3:-0\}" \| docker exec .*\| grep -o '"id":' \| wc -l \|\| true$/);
+            // The route is always one of the two the seam itself calls.
+            const routes = remote.flatMap((l) => [...l.matchAll(/\btei_time "\$id" (\S+)/g)].map((m) => m[1]));
+            expect([...new Set(routes)].sort()).toEqual(['rerank', 'v1/embeddings']);
         });
 
         it('sends only text generated from a fixed word list, never anything read from the stack', () => {
             const body = fn('tei_body');
             // awk with no input file: everything it prints is built in BEGIN.
-            expect(body).toMatch(/awk -v kind="\$1" -v n="\$\{2:-0\}" -v words="\$TEI_PASSAGE_WORDS" -v model="\$TEI_MODEL" '/);
+            expect(body).toMatch(/awk -v kind="\$1" -v n="\$\{2:-0\}" -v chars="\$\{3:-0\}" -v words="\$TEI_PASSAGE_WORDS" -v model="\$TEI_MODEL" '/);
             expect(body).not.toMatch(/\$\(|getline|ENVIRON|docker|psql|\bcat\b|\bhead\b/);
         });
 
@@ -234,16 +255,21 @@ describe('the scripts it runs', () => {
             expect(remote).toContain('TEI_BATCH_SIZES="8 16 32 64"');
             expect(remote).toContain('TEI_BATCH_REPS=3');
             expect(remote).toContain('TEI_BUDGET_S=480');
+            expect(remote).toContain('RERANK_RUNS=10');
+            expect(remote).toContain('RERANK_TABLE_RUNS=3');
             const timing = fn('tei_timing');
-            expect(timing.split('\n').filter((l) => /&\s*$|\bxargs\b|\bparallel\b|\bwait\b/.test(l))).toEqual([]);
+            const reranking = fn('rerank_timing');
+            expect(`${timing}\n${reranking}`.split('\n').filter((l) => /&\s*$|\bxargs\b|\bparallel\b|\bwait\b/.test(l))).toEqual([]);
             expect((timing.match(/-ge "\$TEI_BUDGET_S"/g) ?? []).length).toBe(2);
+            expect((reranking.match(/-ge "\$TEI_BUDGET_S"/g) ?? []).length).toBe(1);
             // The worst case — every request cut at the timeout just inside the
             // budget — still ends well inside the job's time limit.
             expect((480 + 60 + 2 * 60 + 60) / 60).toBeLessThan(job['timeout-minutes'] ?? 0);
         });
 
         it('never starts, stops, restarts or recreates a container', () => {
-            expect(remote.filter((l) => /\bdocker\s+(run|start|stop|restart|kill|rm|create|compose|update|network|cp)\b/.test(l))).toEqual([]);
+            // The one exception is the files bucket's own container, held below.
+            expect(remote.filter((l) => /\bdocker\s+(run|start|stop|restart|kill|rm|create|compose|update|network|cp)\b/.test(l) && l.trim() !== PROBE_RUN)).toEqual([]);
         });
     });
 
@@ -261,9 +287,14 @@ describe('the scripts it runs', () => {
         // and posture-provider-names. #5741 and #5742 each added one and each
         // moved this literal from 2 to 3, so merging them had to move it again —
         // which is exactly the kind of count two green branches get wrong.
-        // +audit-job-writes (#2851). +knowledge-index (one heredoc, two statements).
-        // +backup-sizes, +continuous-backup.
-        expect(queries).toHaveLength(8);
+        // +audit-job-writes (#2851). +audit-web-writes (#6923). +knowledge-index (one heredoc, two statements).
+        // +backup-sizes, +continuous-backup, +evidence-gap-prevalence.
+        // +evidence-chain-prevalence (one heredoc, two statements).
+        // +workspace-purge (one heredoc, two statements).
+        // +firm-leavers.
+        // +pm-without-subscription.
+        // +app-domain.
+        expect(queries).toHaveLength(15);
         expect(queries.filter((q) => !/^\s*SELECT\b/.test(q))).toEqual([]);
         expect(queries.filter((q) => /\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|GRANT|COPY|SET)\b/i.test(q))).toEqual([]);
     });
@@ -301,6 +332,120 @@ describe('the scripts it runs', () => {
         expect(statements.filter((q) => !/ GROUP BY (size_band|1) ORDER BY (size_band|1)$/.test(q))).toEqual([]);
     });
 
+    it('the evidence-gap-prevalence query returns one row of counts, and names nothing', () => {
+        const gaps = queries.filter((q) => q.includes('controls_losing_it'));
+        expect(gaps).toHaveLength(1);
+        const statements = gaps[0].split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
+        expect(statements).toHaveLength(1);
+        const outer = statements[0].split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}/);
+        expect(outer.map((c) => c.trim().split(/\s+/).pop())).toEqual([
+            'tenants_assessed',
+            'tenants_with_a_loss',
+            'tenants_with_a_review_due',
+            'controls_with_evidence',
+            'controls_losing_it',
+            'controls_due_for_review',
+            'tenants_with_the_panel_on',
+        ]);
+        // Every column is a count, and nothing groups the outer row by tenant.
+        expect(outer.filter((c) => !/^\(?(SELECT )?count\(/.test(c.trim()))).toEqual([]);
+        expect(statements[0].trim().endsWith(') supported')).toBe(true);
+        expect(statements[0]).not.toMatch(/"(name|title|code|slug|key)"/);
+    });
+
+    it('the evidence-chain-prevalence query returns fixed names and counts, never a record', () => {
+        const chain = queries.filter((q) => q.includes('ACCEPTED_NOT_OFFERED'));
+        expect(chain).toHaveLength(1);
+        const statements = chain[0].split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
+        const outer = statements.map((q) => q.split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}|, (?=limits\.)/).map((c) => c.trim()));
+        expect(outer.map((cols) => cols.map((c) => c.split(/\s+/).pop()))).toEqual([
+            ['codes.gap', 'workspaces_judged', 'judged', 'workspaces_with_it', 'would_be_listed'],
+            ['limits.answer', 'limits.read', 'rows_it_takes', 'workspaces_looked_at', 'workspaces_with_rows', 'past_half', 'cut'],
+        ]);
+        // Every column is a literal of the statement's own lists, or a count.
+        expect(outer.flat().filter((c) => !/^(CASE WHEN )?count\(/.test(c))).toEqual(['codes.gap', 'limits.answer', 'limits.read', 'limits.most AS rows_it_takes']);
+        expect(statements.map((q) => q.slice(q.lastIndexOf('GROUP BY')))).toEqual([
+            'GROUP BY codes.place, codes.gap ORDER BY codes.place',
+            'GROUP BY limits.place, limits.answer, limits.read, limits.most ORDER BY limits.place',
+        ]);
+        // Nothing that names a customer, a quote or an invoice is read at all.
+        expect(chain[0]).not.toMatch(/"(name|title|slug|accountName|quoteNumber|externalReference|externalIssuer|buyerJson)"/);
+    });
+
+    it('the firm-leavers query returns one row of counts, and names no firm, client, person or key', () => {
+        const leavers = queries.filter((q) => q.includes('still_there_after_leaving'));
+        expect(leavers).toHaveLength(1);
+        const statements = leavers[0].split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
+        expect(statements).toHaveLength(1);
+        const outer = statements[0].split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}/);
+        expect(outer.map((c) => c.trim().split(/\s+/).pop())).toEqual([
+            'audit_firms',
+            'clients_with_people',
+            'memberships',
+            'still_there_after_leaving',
+            'others_outside_the_firm',
+            'staff_outside_the_team_panel',
+            'keys_of_people_who_left',
+            'pack_links_of_people_who_left',
+            'scim_tokens',
+        ]);
+        expect(outer.filter((c) => !/^\(?(SELECT )?count\(/.test(c.trim()))).toEqual([]);
+        expect(statements[0]).toMatch(/\n\) m$/);
+        expect(statements[0]).not.toMatch(/"(name|slug|email|keyPrefix|keyHash|tokenHash|label|detailsJson)"/);
+    });
+
+    it('the pm-without-subscription query returns one row of counts, and names no organization', () => {
+        const left = queries.filter((q) => q.includes('without_a_subscription'));
+        expect(left).toHaveLength(1);
+        const statements = left[0].split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
+        expect(statements).toHaveLength(1);
+        const outer = statements[0].split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}/);
+        expect(outer.map((c) => c.trim().split(/\s+/).pop())).toEqual([
+            'organizations_with_a_live_grant',
+            'without_a_subscription',
+            'of_those_with_a_workspace',
+        ]);
+        expect(outer.filter((c) => !/^count\(\*\)/.test(c.trim()))).toEqual([]);
+        // The row under those counts holds two yes-or-no answers, and nothing groups it.
+        expect(statements[0].match(/\bAS (subscribed|in_use)\b/g)).toHaveLength(2);
+        expect(statements[0]).not.toMatch(/GROUP BY|"(name|slug|seats)"/);
+    });
+
+    it('the app-domain query returns one row of counts, and names no person, workspace or address', () => {
+        const tied = queries.filter((q) => q.includes('people_with_only_an_old_passkey'));
+        expect(tied).toHaveLength(1);
+        const statements = tied[0].split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
+        expect(statements).toHaveLength(1);
+        const outer = statements[0].split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}/);
+        expect(outer.map((c) => c.trim().split(/\s+/).pop())).toEqual([
+            'passkeys_on_the_old_host',
+            'passkeys_on_the_new_host',
+            'people_with_only_an_old_passkey',
+            'saml_sign_ins',
+            'oidc_sign_ins',
+            'scim_tokens',
+            'sharepoint_subscriptions',
+            'peer_agents',
+            'emails_waiting',
+        ]);
+        expect(outer.filter((c) => !/^\(?(SELECT )?count\(/.test(c.trim()))).toEqual([]);
+        expect(statements[0]).toMatch(/\n\) held$/);
+        expect(statements[0]).not.toMatch(/"(name|slug|email|configJson|emailDomains|label|tokenHash|cardUrl|toEmail|bodyText|publicKey)"/);
+    });
+
+    it('the audit-web-writes query returns a size for each period, never how much people did', () => {
+        const rows = queries.filter((q) => q.includes('of_them_with_an_automatic_row'));
+        expect(rows).toHaveLength(1);
+        const statements = rows[0].split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
+        expect(statements).toHaveLength(1);
+        const outer = statements[0].split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}/);
+        expect(outer.map((c) => c.trim().split(/\s+/).pop())).toEqual(['period', 'requests_of_people', 'of_them_with_an_automatic_row', 'automatic_rows_naming_nobody']);
+        const size = /^CASE WHEN (\w+) = 0 THEN 'none' WHEN \1 < 10 THEN 'under 10' WHEN \1 < 100 THEN 'under 100' ELSE '100 or more' END AS \w+$/;
+        expect(outer.slice(1).filter((c) => !size.test(c.trim()))).toEqual([]);
+        // What it reads of a row, beside the two JSON keys that tell the kinds apart. The ids only group the rows of one request.
+        expect([...new Set(statements[0].match(/"\w+"/g))].sort()).toEqual(['"AuditLog"', '"action"', '"actorType"', '"createdAt"', '"detailsJson"', '"id"', '"metadataJson"', '"requestId"', '"tenantId"', '"userId"']);
+    });
+
     it('remote.sh writes no file on the VM', () => {
         // Redirects to stderr and /dev/null only; the report goes to stdout.
         const writes = remote.flatMap((l) =>
@@ -313,6 +458,55 @@ describe('the scripts it runs', () => {
         const calls = code('deploy/vm-check/vm.sh').filter((l) => /^\s*ssh_vm\s/.test(l));
         expect(calls.length).toBeGreaterThan(0);
         expect(calls.filter((l) => !l.includes('vm-check-stage'))).toEqual([]);
+    });
+});
+
+/**
+ * file-store: the one check that starts a container and writes anywhere. What it
+ * writes is the program's (`tests/unit/file-store-probe.test.ts`); held here is
+ * that this is all that runs, and what of its output reaches the public log.
+ */
+describe('file-store', () => {
+    const FILE = path.join(REPO_ROOT, 'deploy/vm-check/remote.sh');
+    /** The check, on a fake VM whose `docker` prints what the test says. */
+    function check(said: string, exit = 0) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-check-files-'));
+        try {
+            fs.writeFileSync(path.join(root, 'said'), said);
+            fs.writeFileSync(path.join(root, 'docker'), `#!/usr/bin/env bash\ncat "${root}/said"\necho "KEY=GOOG1SECRET in a compose warning" >&2\nexit ${exit}\n`, { mode: 0o755 });
+            const script = fs.readFileSync(FILE, 'utf8').replace(/^ {4}cd \/opt\/inflect$/m, `    cd "${root}"`);
+            const r = spawnSync('bash', ['-c', script, 'remote.sh', 'file-store'], { env: { NODE_ENV: 'test', PATH: `${root}:/usr/bin:/bin` }, encoding: 'utf8' });
+            return { status: r.status, out: r.stdout + r.stderr };
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    }
+
+    it('runs exactly one container, and no other compose command', () => {
+        const compose = code('deploy/vm-check/remote.sh').filter((l) => /\bdocker\s+compose\b/.test(l)).map((l) => l.trim());
+        expect(compose).toEqual([PROBE_RUN]);
+    });
+
+    it('the build ships the program it runs', () => {
+        expect(codeOf(read('scripts/build-worker.mjs'))).toMatch(/entryPoints: \['scripts\/file-store-probe-main\.ts'\],\s*outfile: 'dist\/file-store-probe\.mjs'/);
+    });
+
+    it('prints the program’s own lines, and withholds every other', () => {
+        const r = check('[file-store-probe] PASS write\n{"level":30,"msg":"s3://x"}\n[file-store-probe] RESULT: the bucket works (16 of 16 steps)\n');
+        expect(r.status).toBe(0);
+        expect(r.out.split('\n').filter(Boolean)).toEqual(['## The files bucket', 'PASS write', 'RESULT: the bucket works (16 of 16 steps)', '[2 line(s) withheld: this log is public]']);
+    });
+
+    it('fails when a step failed, and passes when the bucket is not configured yet', () => {
+        expect(check('[file-store-probe] FAIL list: AccessDenied (403)\n[file-store-probe] RESULT: 1 of 16 steps FAILED\n', 1).status).toBe(1);
+        expect(check('[file-store-probe] NOT CONFIGURED: S3_ACCESS_KEY_ID not set.\n').status).toBe(0);
+    });
+
+    it('an image without the program is a failure that says so, never a silence', () => {
+        const r = check('Error: Cannot find module /app/dist/file-store-probe.mjs\n', 1);
+        expect(r.status).not.toBe(0);
+        expect(r.out).toContain('the app image is older than it');
+        expect(r.out).not.toContain('Cannot find module');
     });
 });
 
@@ -339,6 +533,8 @@ describe('disk', () => {
         expect(branch.filter((l) => /\bfind\b/.test(l) && !/\| wc -l/.test(l))).toEqual([]);
         expect(branch.filter((l) => /\bdu\b/.test(l) && !/\| awk '\{ print \$1 \}'/.test(l))).toEqual([]);
         expect(branch.filter((l) => /\bdf\b/.test(l) && !/--output=/.test(l))).toEqual([]);
+        // The metadata service names projects and accounts too: only a disk's type, one word, may be kept of its answer.
+        expect(branch.filter((l) => /\bcurl\b/.test(l) && !/instance\/disks\/.*\| grep -oE '"type": \?"\[A-Z0-9_-\]\{1,40\}"'/.test(l))).toEqual([]);
     });
 });
 
@@ -489,7 +685,13 @@ exec)
         printf 'usage_usec 90000000\\nnr_periods 900\\nnr_throttled 300\\nthrottled_usec 4000000\\n' > "$FAKE_CG/cpu.stat"
     fi
     if [ "$n" = "\${FAKE_TIMEOUT_AT:-none}" ]; then printf '000 60.001\\n'; exit 28; fi
-    awk -v n="$n" 'BEGIN { printf "200 %.6f\\n", (n == 0 ? 0.0123 : n * 0.3) }'
+    if [ "$n" = 0 ]; then
+        q="$(( $(cat "$FAKE_ROOT/queries" 2>/dev/null || echo 0) + 1 ))"; echo "$q" > "$FAKE_ROOT/queries"
+        # The warm-up is the first query, so counted call k is query k + 1.
+        if [ "$q" -gt "\${FAKE_QUERY_FAILS_AFTER:-999}" ]; then printf '503 0.001\\n'; exit 0; fi
+        if [ "$q" -gt "\${FAKE_QUERY_SLOW_AFTER:-999}" ]; then printf '200 0.250100\\n'; exit 0; fi
+    fi
+    awk -v n="$n" -v s="\${FAKE_QUERY_S:-0.0123}" 'BEGIN { printf "200 %.6f\\n", (n == 0 ? s : n * 0.3) }'
     ;;
 *) echo "fake docker: $1" >&2; exit 2 ;;
 esac
@@ -544,6 +746,27 @@ esac
         expect(rows).toContain('| Tokens in one synthetic passage | 600 (the model reads 512; --auto-truncate cuts the rest) |');
     });
 
+    // D-L4-10: the limit is on the p95 of the 20 counted calls.
+    const queryVerdict = (stdout: string) => stdout.split('\n').filter((l) => l.startsWith('- Query p95'));
+
+    it('judges the query’s p95 against the 250 ms limit, and the limit itself is within it', () => {
+        expect(queryVerdict(ok.stdout)).toEqual(['- Query p95: within 250 ms (12.3 ms of 20 calls)']);
+        expect(queryVerdict(run({ FAKE_QUERY_S: '0.25' }).stdout)).toEqual(['- Query p95: within 250 ms (250.0 ms of 20 calls)']);
+        // One slow call in 20 is above the p95; two are not.
+        expect(queryVerdict(run({ FAKE_QUERY_SLOW_AFTER: '20' }).stdout)).toEqual(['- Query p95: within 250 ms (12.3 ms of 20 calls)']);
+        expect(queryVerdict(run({ FAKE_QUERY_SLOW_AFTER: '19' }).stdout)).toEqual(['- Query p95: over 250 ms (250.1 ms of 20 calls)']);
+    });
+
+    it('never says a query is within the limit when the calls were not all answered', () => {
+        // The warm-up answers, then nothing does: no figure at all.
+        expect(queryVerdict(run({ FAKE_QUERY_FAILS_AFTER: '1' }).stdout)).toEqual([
+            '- Query p95: not judged against 250 ms (0 of 20 calls answered, HTTP 503)',
+        ]);
+        expect(queryVerdict(run({ FAKE_QUERY_FAILS_AFTER: '6' }).stdout)).toEqual([
+            '- Query p95: not judged against 250 ms (5 of 20 calls answered, HTTP 503)',
+        ]);
+    });
+
     it('reads the cgroup before and after: memory.peak and CPU throttling', () => {
         const rows = ok.stdout.split('\n');
         expect(rows).toContain('| memory.peak (MiB) | 1717 | 1812 |');
@@ -596,6 +819,140 @@ esac
         expect(r.status).toBe(1);
         expect(r.bodies).toBe('');
         expect(r.stderr).toContain('not healthy: no load sent');
+    });
+});
+
+/**
+ * tei-rerank-timing RUN, against the same kind of fake `docker`. The fake
+ * answers a pool of passages cut at 1,200 characters in FAKE_TEXT_S seconds and
+ * a pool of whole ones in FAKE_TABLE_S.
+ */
+describe('tei-rerank-timing, run against a fake docker', () => {
+    const SENTINEL = 'SENTINEL_FROM_THE_SERVICE';
+    const FAKE_DOCKER = `#!/usr/bin/env bash
+echo "$*" >> "$FAKE_ROOT/calls"
+case "$1" in
+ps) echo "$FAKE_ID" ;;
+inspect) case "$3" in *Health*) echo "\${FAKE_HEALTH:-healthy}" ;; *) echo 2026-12-17T10:00:00.123456Z ;; esac ;;
+exec)
+    body="$(cat)"; printf '%s\\n' "$body" >> "$FAKE_ROOT/bodies"
+    if [[ "\${*: -1}" == */tokenize ]]; then
+        printf '[['; for i in $(seq 1 "$(( \${#body} / 10 ))"); do printf '{"id":%d,"text":"${SENTINEL}"},' "$i"; done; printf ']]'; exit 0
+    fi
+    [[ " $* " == *" -o /dev/null "* ]] || printf '[{"index":0,"score":0.9,"text":"${SENTINEL}"}]'
+    n="$(grep -o 'synthetic passage' <<< "$body" | wc -l)"
+    if [ "$n" != ${KNOWLEDGE_RERANK_POOL} ]; then printf '200 0.500000\\n'; exit 0; fi
+    kind=text; [ "\${#body}" -lt ${KNOWLEDGE_RERANK_POOL * 2_000} ] || kind=table
+    q="$(( $(cat "$FAKE_ROOT/$kind" 2>/dev/null || echo 0) + 1 ))"; echo "$q" > "$FAKE_ROOT/$kind"
+    if [ "$kind" = table ]; then
+        if [ -n "\${FAKE_TABLE_CUT:-}" ]; then printf '000 60.001\\n'; exit 28; fi
+        printf '200 %s\\n' "\${FAKE_TABLE_S:-11.5}"; exit 0
+    fi
+    if [ "$q" -gt "\${FAKE_TEXT_FAILS_AFTER:-999}" ]; then printf '503 0.001\\n'; exit 0; fi
+    if [ "$q" -gt "\${FAKE_TEXT_SLOW_AFTER:-999}" ]; then printf '200 %s\\n' "\${FAKE_TEXT_SLOW_S:-6.01}"; exit 0; fi
+    printf '200 %s\\n' "\${FAKE_TEXT_S:-5.25}"
+    ;;
+*) echo "fake docker: $1" >&2; exit 2 ;;
+esac
+`;
+
+    function run(env: Record<string, string> = {}) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-check-rerank-'));
+        const bin = path.join(root, 'bin');
+        fs.mkdirSync(bin);
+        fs.writeFileSync(path.join(bin, 'docker'), FAKE_DOCKER, { mode: 0o755 });
+        const id = 'e'.repeat(64);
+        const cg = path.join(root, 'cgroup', 'system.slice', `docker-${id}.scope`);
+        fs.mkdirSync(cg, { recursive: true });
+        fs.writeFileSync(path.join(cg, 'memory.max'), '2147483648\n');
+        fs.writeFileSync(path.join(cg, 'memory.peak'), '1677721600\n');
+        const p = spawnSync('bash', [path.join(REPO_ROOT, 'deploy/vm-check/remote.sh'), 'tei-rerank-timing'], {
+            env: { NODE_ENV: 'test', PATH: `${bin}:/usr/bin:/bin`, FAKE_ROOT: root, FAKE_ID: id, CGROUP_ROOT: path.join(root, 'cgroup'), ...env },
+            encoding: 'utf8',
+        });
+        const readOr = (f: string) => (fs.existsSync(path.join(root, f)) ? fs.readFileSync(path.join(root, f), 'utf8') : '');
+        const result = { status: p.status, stdout: p.stdout, stderr: p.stderr, calls: readOr('calls'), bodies: readOr('bodies') };
+        fs.rmSync(root, { recursive: true, force: true });
+        return result;
+    }
+    const verdicts = (stdout: string) => stdout.split('\n').filter((l) => l.startsWith('- '));
+
+    const ok = run();
+
+    it('times the pool the search really re-orders, against the seam’s own deadline', () => {
+        const remote = read('deploy/vm-check/remote.sh');
+        const constant = (name: string) => Number(new RegExp(`^${name}=(\\d+)$`, 'm').exec(remote)?.[1]);
+        expect(constant('RERANK_POOL')).toBe(KNOWLEDGE_RERANK_POOL);
+        expect(constant('RERANK_TEXT_CHARS')).toBe(MAX_CHUNK_CHARS);
+        expect(constant('TEI_DEADLINE_S') * 1000).toBe(TEI_DEADLINE_MS);
+    });
+
+    it('prints both lengths’ figures, and judges the p50 against 6 s and the slowest against 15 s', () => {
+        expect(ok.status).toBe(0);
+        const rows = ok.stdout.split('\n');
+        expect(rows).toContain('| Text | 10 | 5.25 | 5.25 | 5.25 | 5.25 |');
+        expect(rows).toContain('| Table | 3 | 11.50 | 11.50 | 11.50 | 11.50 |');
+        expect(rows).toContain('| tei-rerank memory limit (MiB) | 2048 |');
+        expect(rows).toContain('| memory.peak (MiB) | 1600 | 1600 |');
+        expect(verdicts(ok.stdout)).toEqual([
+            '- Pool p50: within 6 s (5.25 s of 10 runs)',
+            '- Text passages: within 15 s (slowest 5.25 s of 10 runs)',
+            '- Table passages: within 15 s (slowest 11.50 s of 3 runs)',
+        ]);
+    });
+
+    it('the limit is on the p50: four slow runs of ten are within it, six are over', () => {
+        expect(verdicts(run({ FAKE_TEXT_S: '6.00' }).stdout)[0]).toBe('- Pool p50: within 6 s (6.00 s of 10 runs)');
+        expect(verdicts(run({ FAKE_TEXT_SLOW_AFTER: '6', FAKE_TEXT_SLOW_S: '9.5' }).stdout).slice(0, 2)).toEqual([
+            '- Pool p50: within 6 s (5.25 s of 10 runs)',
+            '- Text passages: within 15 s (slowest 9.50 s of 10 runs)',
+        ]);
+        expect(verdicts(run({ FAKE_TEXT_SLOW_AFTER: '4' }).stdout)[0]).toBe('- Pool p50: over 6 s (6.01 s of 10 runs)');
+    });
+
+    it('a slowest run past 15 s is over the deadline, whichever length it is', () => {
+        expect(verdicts(run({ FAKE_TEXT_SLOW_AFTER: '9', FAKE_TEXT_SLOW_S: '15.2' }).stdout)[1]).toBe(
+            '- Text passages: over 15 s (slowest 15.20 s of 10 runs)',
+        );
+        expect(verdicts(run({ FAKE_TABLE_S: '18.75' }).stdout)[2]).toBe('- Table passages: over 15 s (slowest 18.75 s of 3 runs)');
+        expect(verdicts(run({ FAKE_TABLE_CUT: '1' }).stdout)[2]).toBe('- Table passages: over 15 s (no answer within 60 s)');
+    });
+
+    it('never says the pool is within its limit when the runs were not all answered', () => {
+        const r = run({ FAKE_TEXT_FAILS_AFTER: '4' });
+        expect(r.status).toBe(0);
+        expect(verdicts(r.stdout)).toEqual([
+            '- Pool p50: not judged against 6 s (4 of 10 runs answered, HTTP 503)',
+            '- Text passages: over 15 s (HTTP 503)',
+            '- Table passages: not measured (the text ones stopped early)',
+        ]);
+    });
+
+    it('sends the seam’s request with synthetic text only, one at a time, and prints no answer', () => {
+        const bodies = ok.bodies.trim().split('\n').map((b) => JSON.parse(b) as { query?: string; texts?: string[]; inputs?: string });
+        // Two token counts, the warm-up of 10, then 10 pools of text and 3 of tables.
+        expect(bodies.filter((b) => b.texts === undefined)).toHaveLength(2);
+        const pools = bodies.filter((b) => b.texts !== undefined);
+        expect(pools.map((b) => b.texts?.length)).toEqual([10, ...Array(13).fill(KNOWLEDGE_RERANK_POOL)]);
+        expect(Object.keys(pools[0]).sort()).toEqual(['query', 'raw_scores', 'return_text', 'texts', 'truncate']);
+        const longest = pools.map((b) => Math.max(...(b.texts ?? []).map((t) => t.length)));
+        expect(longest.slice(0, 11)).toEqual(Array(11).fill(1200));
+        expect(longest.slice(11).filter((l) => l < 3000)).toEqual([]);
+        const texts = bodies.flatMap((b) => [...(b.texts ?? []), b.query ?? '', b.inputs ?? '']);
+        expect(texts.filter((t) => !/^[a-z0-9 .]*$/.test(t))).toEqual([]);
+        const calls = ok.calls.split('\n').filter(Boolean);
+        expect(calls.filter((l) => !/^(ps|inspect|exec) /.test(l))).toEqual([]);
+        expect(calls.filter((l) => l.startsWith('exec ') && !/ curl .*--max-time 60 .*--data-binary @- http:\/\/127\.0\.0\.1:8080\/(rerank|tokenize)$/.test(l))).toEqual([]);
+        expect(calls.filter((l) => l.startsWith('ps '))).toEqual(['ps --no-trunc -qf label=com.docker.compose.service=tei-rerank']);
+        expect(ok.stdout).not.toContain(SENTINEL);
+        expect(ok.stdout).not.toContain('score');
+    });
+
+    it('sends nothing to a container that is not healthy', () => {
+        const r = run({ FAKE_HEALTH: 'unhealthy' });
+        expect(r.status).toBe(1);
+        expect(r.bodies).toBe('');
+        expect(r.stderr).toContain('tei-rerank is unhealthy, not healthy: no load sent');
     });
 });
 
@@ -898,6 +1255,53 @@ esac
         expect([...lists[0]].sort()).toEqual([...CALENDAR_VENDOR_OPERATIONS].sort());
         expect([...lists[1]].sort()).toEqual([...new Set(CALENDAR_VENDOR_OPERATIONS.map((o) => o.split('.')[0]))].sort());
         expect([...lists[2]].sort()).toEqual([...ALL_DAY_DATE_SHAPES].sort());
+    });
+});
+
+/**
+ * workspace-purge (Islestone module H8): its verdict, with a database that
+ * answers what it is told to. What its two statements find is tested on a real
+ * one, in tests/integration/pm-workspace-purge.test.ts.
+ */
+describe('workspace-purge', () => {
+    const FAKE_DOCKER = `#!/usr/bin/env bash
+case "$1" in
+ps) echo id-postgres ;;
+exec) cat >/dev/null; [ -n "$FAKE_ANSWER" ] || { echo 'ERROR: SENTINELVALUE' >&2; exit 3; }; printf '%s\n' "$FAKE_ANSWER" ;;
+*) echo "fake docker: $1" >&2; exit 2 ;;
+esac
+`;
+    function run(answer: string) {
+        const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-check-purge-'));
+        fs.writeFileSync(path.join(bin, 'docker'), FAKE_DOCKER, { mode: 0o755 });
+        const p = spawnSync('bash', [path.join(REPO_ROOT, 'deploy/vm-check/remote.sh'), 'workspace-purge'], {
+            env: { NODE_ENV: 'test', PATH: `${bin}:/usr/bin:/bin`, FAKE_ANSWER: answer },
+            encoding: 'utf8',
+        });
+        fs.rmSync(bin, { recursive: true, force: true });
+        return p;
+    }
+
+    it('fails and names each table that still holds rows of a workspace past its time', () => {
+        const p = run('2|1\nPmComment|12\nWorkItem|340');
+        expect(p.status).toBe(1);
+        expect(p.stdout.split('\n').filter((l) => /^\| \w+ \| \d+ \|$/.test(l))).toEqual(['| 2 | 1 |', '| PmComment | 12 |', '| WorkItem | 340 |']);
+        expect(p.stdout).toContain('LEFT BEHIND');
+        expect(p.stdout).not.toContain('EMPTY');
+    });
+
+    it('says EMPTY only when a workspace was due', () => {
+        expect(run('0|3')).toMatchObject({ status: 0, stdout: expect.stringContaining('EMPTY') });
+        const none = run('4|0');
+        expect(none.status).toBe(0);
+        expect(none.stdout).toContain('proves nothing yet');
+        expect(none.stdout).not.toContain('EMPTY');
+    });
+
+    it('fails without a verdict when the database does not answer', () => {
+        const p = run('');
+        expect(p.status).not.toBe(0);
+        expect(p.stdout).not.toMatch(/EMPTY|proves nothing|LEFT BEHIND/);
     });
 });
 
@@ -1318,7 +1722,7 @@ ps) case "$*" in *service=app*) echo app1 ;; *service=clamav*) [ -n "$NO_CLAMAV"
 inspect) echo healthy ;;
 exec) shift; shift; env -i PATH="$PATH" \\
     AUDIT_EDITION_SMTP_FROM='Infleqt Audit <noreply@infleqt.io>' SMTP_FROM='noreply@inflect.bg' \\
-    APP_URL='https://app.inflect.bg' NEXTAUTH_URL='https://app.inflect.bg' AV_SCAN_MODE='strict' \\
+    APP_URL='https://app.inflect.bg' NEXTAUTH_URL='https://app.inflect.bg' \\
     CLAMAV_HOST='clamav:3310' FILE_MAX_SIZE_BYTES='26214400' REDIS_PASSWORD='not-printed' "$@" ;; # pragma: allowlist secret
 *) echo "fake docker: $*" >&2; exit 2 ;;
 esac`);
@@ -1353,7 +1757,6 @@ esac`);
         expect(out).toContain('| HTTPS https://audit.infleqt.io/api/readyz | 200 |');
         expect(out).toContain('| AUDIT_EDITION_SMTP_FROM | set, domain infleqt.io |');
         expect(out).toContain('| AUDIT_EDITION_HOSTS | unset (the default, audit.infleqt.io) |');
-        expect(out).toContain('| AV_SCAN_MODE | strict |');
         expect(out).toContain('| CLAMAV_HOST | set |');
         expect(out).toContain('| FILE_MAX_SIZE_BYTES | 26214400 bytes |');
         expect(out).toContain('clamav health: healthy');

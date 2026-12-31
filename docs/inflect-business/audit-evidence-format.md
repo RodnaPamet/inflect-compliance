@@ -4,9 +4,11 @@ ERP gives an auditor the stock of a period as five CSV files and one manifest.
 This page is the format, for whoever reads the files. It needs nothing of ERP's
 code or database.
 
-No receiver has validated this format. The Audit product does not read it: the
-receiving side is issue 6255, and until a receiver accepts a set, treat the
-columns ERP added to the first sample as a proposal.
+No receiver has validated this format. Infleqt Audit's inventory work (issue
+6255) imports a client's stock lists through its own import, where the auditor
+says what each column is. It knows nothing of this format, and nobody has
+imported a set with it. Until a receiver accepts one, treat the columns ERP
+added to the first sample as a proposal.
 
 Three other files about stock exist and are separate: the tax authority's
 SAF-T file, the N-18 stock annex and this export. They share no code, no codes

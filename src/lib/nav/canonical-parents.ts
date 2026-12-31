@@ -57,6 +57,14 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.auditCycles',
     'parentLabels.auditWorkpapers',
     'parentLabels.auditEvidenceRequests',
+    'parentLabels.auditClientData',
+    'parentLabels.auditInventory',
+    'parentLabels.auditTestCounts',
+    'parentLabels.auditTestCount',
+    'parentLabels.auditValuations',
+    'parentLabels.auditAgeings',
+    'parentLabels.auditComparisons',
+    'parentLabels.auditCutoffTests',
     'parentLabels.businessContinuity',
     'parentLabels.crmAccounts',
     'parentLabels.crmLeads',
@@ -66,14 +74,22 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.crmFinance',
     'parentLabels.erpLedger',
     'parentLabels.erpJournals',
+    'parentLabels.erpSalesOrders',
+    'parentLabels.erpPurchasing',
+    'parentLabels.erpBank',
     'parentLabels.erpTax',
     'parentLabels.erpAssets',
     'parentLabels.erpClose',
     'parentLabels.erpFinancialStatements',
     'parentLabels.erpFilings',
-    'parentLabels.erpSalesOrders',
-    'parentLabels.erpPurchasing',
+    'parentLabels.erpPayments',
+    'parentLabels.erpCash',
     'parentLabels.crmMarketing',
+    'parentLabels.erpEmployment',
+    // P23: payroll, the parent of one pay run.
+    'parentLabels.erpPayroll',
+    'parentLabels.erpDeclarations',
+    'parentLabels.erpBenefits',
     'parentLabels.externalTools',
     'parentLabels.framework',
     'parentLabels.integrations',
@@ -81,22 +97,30 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.nis2Gap',
     'parentLabels.nis2External',
     'parentLabels.pmAnalytics',
+    'parentLabels.pmAutomations',
+    'parentLabels.pmChecklistRecords',
+    'parentLabels.pmChecklists',
     'parentLabels.pmCycles',
     'parentLabels.pmForms',
     'parentLabels.pmRoadmap',
     'parentLabels.pmGoals',
     'parentLabels.pmInbox',
+    'parentLabels.pmNotificationPreferences',
     'parentLabels.pmInitiatives',
     'parentLabels.pmTime',
     'parentLabels.pmMilestones',
     'parentLabels.pmPages',
     'parentLabels.pmPage',
     'parentLabels.pmProject',
+    'parentLabels.pmProjectStatus',
     'parentLabels.pmProjects',
+    'parentLabels.pmImports',
     'parentLabels.pmSettings',
+    'parentLabels.pmStatusReports',
     'parentLabels.pmTeams',
     'parentLabels.pmWorkItemTypes',
     'parentLabels.pmWorkingCalendars',
+    'parentLabels.pmWebhooks',
     'parentLabels.pmWorkItems',
     'parentLabels.riskRegister',
     'parentLabels.soa',
@@ -251,6 +275,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // admin console's AI section (U25), so Back returns there.
     '/admin/agent-builder': { href: '/admin/ai-features', labelKey: 'parentLabels.aiFeatures' },
     '/admin/modules': { href: '/admin', labelKey: 'sections.admin' },
+    '/admin/notes-vault': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/integrations': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/integrations/sharepoint-health': { href: '/admin/integrations', labelKey: 'parentLabels.integrations' },
     '/admin/integrations/[connectionId]': { href: '/admin/integrations', labelKey: 'parentLabels.integrations' },
@@ -280,11 +305,23 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/admin/pm/intake': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/recipient-lists': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/calendar-sync': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/chat': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/time-tracking': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/working-calendars': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/working-calendars/[teamId]': { href: '/admin/pm/working-calendars', labelKey: 'parentLabels.pmWorkingCalendars' },
     '/admin/pm/workload': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/pm/files': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/ai-use': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/firms': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/guests': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/public-links': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/webhooks': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/webhooks/[webhookId]': { href: '/admin/pm/webhooks', labelKey: 'parentLabels.pmWebhooks' },
+    '/admin/pm/import': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/import/[importId]': { href: '/admin/pm/import', labelKey: 'parentLabels.pmImports' },
+    '/admin/pm/export': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/electrical-design': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
+    '/admin/pm/electrical-equipment': { href: '/admin/pm', labelKey: 'parentLabels.pmSettings' },
     '/admin/erp': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/mcp': { href: '/admin', labelKey: 'sections.admin' },
     '/admin/members': { href: '/admin', labelKey: 'sections.admin' },
@@ -336,6 +373,26 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/audits/requests/import': { href: '/audits/requests', labelKey: 'parentLabels.auditEvidenceRequests' }, // #6039
     '/audits/requests/new': { href: '/audits/requests', labelKey: 'parentLabels.auditEvidenceRequests' }, // 4Uc
     '/audits/requests/[requestId]/edit': { href: '/audits/requests', labelKey: 'parentLabels.auditEvidenceRequests' }, // 4Uc
+    '/audits/datasets': { href: '/audits', labelKey: 'sections.audits' }, // Infleqt Audit 6b
+    '/audits/inventory': { href: '/audits', labelKey: 'sections.audits' }, // Infleqt Audit 7a
+    '/audits/inventory/counts': { href: '/audits/inventory', labelKey: 'parentLabels.auditInventory' }, // 7b
+    '/audits/inventory/counts/new': { href: '/audits/inventory/counts', labelKey: 'parentLabels.auditTestCounts' }, // 7b
+    '/audits/inventory/counts/[countId]': { href: '/audits/inventory/counts', labelKey: 'parentLabels.auditTestCounts' }, // 7b
+    '/audits/inventory/counts/[countId]/enter': { href: '/audits/inventory/counts/[countId]', labelKey: 'parentLabels.auditTestCount' }, // 7b
+    '/audits/inventory/valuation': { href: '/audits/inventory', labelKey: 'parentLabels.auditInventory' }, // Infleqt Audit 7c
+    '/audits/inventory/valuation/new': { href: '/audits/inventory/valuation', labelKey: 'parentLabels.auditValuations' }, // 7c
+    '/audits/inventory/valuation/[runId]': { href: '/audits/inventory/valuation', labelKey: 'parentLabels.auditValuations' }, // 7c
+    '/audits/inventory/ageing': { href: '/audits/inventory', labelKey: 'parentLabels.auditInventory' }, // Infleqt Audit 7d
+    '/audits/inventory/ageing/new': { href: '/audits/inventory/ageing', labelKey: 'parentLabels.auditAgeings' }, // 7d
+    '/audits/inventory/ageing/[runId]': { href: '/audits/inventory/ageing', labelKey: 'parentLabels.auditAgeings' }, // 7d
+    '/audits/inventory/comparison': { href: '/audits/inventory', labelKey: 'parentLabels.auditInventory' }, // Infleqt Audit 7e
+    '/audits/inventory/comparison/new': { href: '/audits/inventory/comparison', labelKey: 'parentLabels.auditComparisons' }, // 7e
+    '/audits/inventory/comparison/[runId]': { href: '/audits/inventory/comparison', labelKey: 'parentLabels.auditComparisons' }, // 7e
+    '/audits/inventory/cut-off': { href: '/audits/inventory', labelKey: 'parentLabels.auditInventory' }, // 7e, the cut-off test
+    '/audits/inventory/cut-off/new': { href: '/audits/inventory/cut-off', labelKey: 'parentLabels.auditCutoffTests' }, // 7e
+    '/audits/inventory/cut-off/[testId]': { href: '/audits/inventory/cut-off', labelKey: 'parentLabels.auditCutoffTests' }, // 7e
+    '/audits/datasets/new': { href: '/audits/datasets', labelKey: 'parentLabels.auditClientData' }, // 6b
+    '/audits/datasets/[datasetId]': { href: '/audits/datasets', labelKey: 'parentLabels.auditClientData' }, // 6b
 
     // Auth
     '/auth/mfa': { href: '/dashboard', labelKey: 'sections.dashboard' },
@@ -378,11 +435,28 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/pm/time/timesheets': { href: '/pm/time', labelKey: 'parentLabels.pmTime' },
     '/pm/time/totals': { href: '/pm/time', labelKey: 'parentLabels.pmTime' },
     '/pm/inbox/notification-preferences': { href: '/pm/inbox', labelKey: 'parentLabels.pmInbox' },
+    '/pm/inbox/linked-accounts': { href: '/pm/inbox/notification-preferences', labelKey: 'parentLabels.pmNotificationPreferences' },
     // A7b: a project's milestones are reached from its page, a milestone from them.
     '/pm/projects/[projectKey]/milestones': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     '/pm/projects/[projectKey]/intake': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     '/pm/projects/[projectKey]/milestones/[milestoneId]': { href: '/pm/projects/[projectKey]/milestones', labelKey: 'parentLabels.pmMilestones' },
+    '/pm/projects/[projectKey]/people': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     '/pm/projects/[projectKey]/recipient-lists': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
+    '/pm/projects/[projectKey]/status': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
+    '/pm/projects/[projectKey]/status/reports': { href: '/pm/projects/[projectKey]/status', labelKey: 'parentLabels.pmProjectStatus' },
+    '/pm/projects/[projectKey]/status/reports/[reportId]': { href: '/pm/projects/[projectKey]/status/reports', labelKey: 'parentLabels.pmStatusReports' },
+    // A35e: the execution log and the analytics are the Automations page's other tabs.
+    '/pm/automations/analytics': { href: '/pm/automations', labelKey: 'parentLabels.pmAutomations' },
+    '/pm/automations/executions': { href: '/pm/automations', labelKey: 'parentLabels.pmAutomations' },
+    // A33c: a checklist is reached from the Checklists page, a record from its
+    // Records tab, and a project's checklists from its page.
+    '/pm/checklists/[checklistId]': { href: '/pm/checklists', labelKey: 'parentLabels.pmChecklists' },
+    '/pm/checklists/new': { href: '/pm/checklists', labelKey: 'parentLabels.pmChecklists' },
+    '/pm/checklists/records': { href: '/pm/checklists', labelKey: 'parentLabels.pmChecklists' },
+    '/pm/checklists/records/[recordId]': { href: '/pm/checklists/records', labelKey: 'parentLabels.pmChecklistRecords' },
+    '/pm/projects/[projectKey]/checklists': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
+    '/pm/projects/[projectKey]/checklists/new': { href: '/pm/projects/[projectKey]/checklists', labelKey: 'parentLabels.pmChecklists' },
+    '/pm/projects/[projectKey]/checklists/records': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     // A24: a project's pages are reached from its page, a page from the pages.
     '/pm/projects/[projectKey]/pages': { href: '/pm/projects/[projectKey]', labelKey: 'parentLabels.pmProject' },
     '/pm/pages/[pageId]': { href: '/pm/pages', labelKey: 'parentLabels.pmPages' },
@@ -400,6 +474,16 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/crm/finance/accounting': { href: '/crm/finance', labelKey: 'parentLabels.crmFinance' },
     // P10.3b: fulfilment is reached from the CRM home.
     '/crm/fulfilment': { href: '/crm', labelKey: 'parentLabels.crmHome' },
+    // P22.1: one employment is opened from the register.
+    '/erp/hr/[employmentId]': { href: '/erp/hr', labelKey: 'parentLabels.erpEmployment' },
+    // P23: one pay run is opened from payroll.
+    '/erp/hr/payroll/[runId]': { href: '/erp/hr/payroll', labelKey: 'parentLabels.erpPayroll' },
+    // P24: declarations are reached from payroll; what belongs to sick notes from their list.
+    '/erp/hr/declarations': { href: '/erp/hr/payroll', labelKey: 'parentLabels.erpPayroll' },
+    '/erp/hr/declarations/[declarationId]': { href: '/erp/hr/declarations', labelKey: 'parentLabels.erpDeclarations' },
+    '/erp/hr/declarations/month': { href: '/erp/hr/declarations', labelKey: 'parentLabels.erpDeclarations' },
+    '/erp/hr/benefits/[documentId]': { href: '/erp/hr/benefits', labelKey: 'parentLabels.erpBenefits' },
+    '/erp/hr/benefits/mandates': { href: '/erp/hr/benefits', labelKey: 'parentLabels.erpBenefits' },
     // P09.1b: marketing is reached from the CRM home, a list from marketing.
     '/crm/marketing': { href: '/crm', labelKey: 'parentLabels.crmHome' },
     '/crm/marketing/lists/[listId]': { href: '/crm/marketing', labelKey: 'parentLabels.crmMarketing' },
@@ -408,14 +492,8 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // ERP (Inflect Business P15.3b): an account's ledger is reached from the
     // trial balance, a journal from the journal list.
     '/erp/ledger/accounts/[accountId]': { href: '/erp/ledger', labelKey: 'parentLabels.erpLedger' },
+    '/erp/bank/accounts/[bankAccountId]': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
     '/erp/journals/[journalId]': { href: '/erp/journals', labelKey: 'parentLabels.erpJournals' },
-    '/erp/tax/packages/[packageId]': { href: '/erp/tax', labelKey: 'parentLabels.erpTax' },
-    '/erp/assets/[assetId]': { href: '/erp/assets', labelKey: 'parentLabels.erpAssets' },
-    '/erp/close/[runId]': { href: '/erp/close', labelKey: 'parentLabels.erpClose' },
-    '/erp/financial-statements/[setId]': { href: '/erp/financial-statements', labelKey: 'parentLabels.erpFinancialStatements' },
-    '/erp/filings/packets/[packetId]': { href: '/erp/filings', labelKey: 'parentLabels.erpFilings' },
-    '/erp/filings/saft': { href: '/erp/filings', labelKey: 'parentLabels.erpFilings' },
-    '/erp/filings/corporate-tax': { href: '/erp/filings', labelKey: 'parentLabels.erpFilings' },
     // P25.3d2: the month's deliveries and the outlets open from the orders.
     '/erp/sales-orders/deliveries': { href: '/erp/sales-orders', labelKey: 'parentLabels.erpSalesOrders' },
     '/erp/sales-orders/outlets': { href: '/erp/sales-orders', labelKey: 'parentLabels.erpSalesOrders' },
@@ -424,6 +502,23 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/erp/purchasing/reorder': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
     '/erp/purchasing/reorder/rules': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
     '/erp/purchasing/supplier-terms': { href: '/erp/purchasing', labelKey: 'parentLabels.erpPurchasing' },
+    // P20.3: the bank's transactions and matches are reached from the bank overview.
+    '/erp/bank/transactions': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
+    '/erp/bank/matches': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
+    '/erp/tax/packages/[packageId]': { href: '/erp/tax', labelKey: 'parentLabels.erpTax' },
+    '/erp/assets/[assetId]': { href: '/erp/assets', labelKey: 'parentLabels.erpAssets' },
+    '/erp/close/[runId]': { href: '/erp/close', labelKey: 'parentLabels.erpClose' },
+    '/erp/financial-statements/[setId]': { href: '/erp/financial-statements', labelKey: 'parentLabels.erpFinancialStatements' },
+    '/erp/filings/packets/[packetId]': { href: '/erp/filings', labelKey: 'parentLabels.erpFilings' },
+    '/erp/filings/saft': { href: '/erp/filings', labelKey: 'parentLabels.erpFilings' },
+    '/erp/filings/corporate-tax': { href: '/erp/filings', labelKey: 'parentLabels.erpFilings' },
+    '/erp/payments/[batchId]': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/payments/amounts': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/payments/limits': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/payments/payees': { href: '/erp/payments', labelKey: 'parentLabels.erpPayments' },
+    '/erp/cash/boxes': { href: '/erp/cash', labelKey: 'parentLabels.erpCash' },
+    '/erp/cash/counts': { href: '/erp/cash', labelKey: 'parentLabels.erpCash' },
+    '/erp/cash/vouchers': { href: '/erp/cash', labelKey: 'parentLabels.erpCash' },
 
     // Frameworks — a subpage of Internal Audit (frameworks are the
     // standards an audit is conducted against; not a top-level section).
@@ -483,6 +578,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/risks/scenarios': { href: '/risks', labelKey: 'sections.risks' },
 
     // Security (self-service)
+    '/my-assistant': { href: '/dashboard', labelKey: 'sections.dashboard' },
     '/security/mfa': { href: '/dashboard', labelKey: 'sections.dashboard' },
     '/security-testing': { href: '/audits', labelKey: 'sections.audits' },
     '/vulnerabilities': { href: '/risks', labelKey: 'parentLabels.riskRegister' },

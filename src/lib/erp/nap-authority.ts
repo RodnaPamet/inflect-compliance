@@ -16,8 +16,8 @@
  *
  * @module lib/erp/nap-authority
  */
-
-import { datasetKindOf } from './filing/contract';
+import { localDateOf } from '@/lib/tasks/deadline';
+import { ERP_DEFAULT_TIME_ZONE } from './books';
 
 /** The НАП services the register knows. */
 export const ERP_FILING_SERVICES = [
@@ -28,6 +28,14 @@ export const ERP_FILING_SERVICES = [
     'SAF_T',
 ] as const;
 export type ErpFilingServiceCode = (typeof ERP_FILING_SERVICES)[number];
+
+/**
+ * What a mandate may cover: the periodic filings above, and the Employment
+ * Register (ЕЕТЗ, P22). The register is filed per event, never per period, so
+ * it is not a service of the filing register (`ErpFilingObligation`).
+ */
+export const NAP_AUTHORITY_SERVICES = [...ERP_FILING_SERVICES, 'EMPLOYMENT_REGISTER'] as const;
+export type NapAuthorityServiceCode = (typeof NAP_AUTHORITY_SERVICES)[number];
 
 /**
  * The services whose direct submission channel has been independently
@@ -82,6 +90,15 @@ export function daysBetween(from: string, to: string): number {
     return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
+/**
+ * НАП's own calendar day. A mandate is a Bulgarian legal day, whatever zone a
+ * book keeps or a server runs in, so its last day ends at midnight in Sofia.
+ * The database asks the same day through `erp_nap_today()`.
+ */
+export function napToday(now: Date): string {
+    return localDateOf(now, ERP_DEFAULT_TIME_ZONE);
+}
+
 export type NapAuthorityState = 'REQUESTED' | 'ACTIVE' | 'EXPIRED' | 'REVOKED' | 'NOT_YET_VALID';
 
 /** What the state reader needs of an authority. */
@@ -108,15 +125,4 @@ export function expiryRemindersDue(a: NapAuthorityFacts, today: string): number[
     if (napAuthorityState(a, today) !== 'ACTIVE') return [];
     const left = daysBetween(today, a.validTo);
     return NAP_EXPIRY_REMINDER_DAYS.filter((d) => left <= d).sort((x, y) => x - y).slice(0, 1);
-}
-
-/**
- * A filing period label: `YYYY-MM` for a monthly service and `YYYY` for an
- * annual one. A SAF-T file is monthly, annual (assets) or for a range of days
- * asked for (stock), `YYYY-MM-DD..YYYY-MM-DD`.
- */
-export function isFilingPeriodFor(service: ErpFilingServiceCode, label: unknown): label is string {
-    if (typeof label !== 'string') return false;
-    if (service === 'CIT_ANNUAL_RETURN' || service === 'SAF_T') return datasetKindOf(service, label) !== null;
-    return /^\d{4}-(0[1-9]|1[0-2])$/.test(label);
 }

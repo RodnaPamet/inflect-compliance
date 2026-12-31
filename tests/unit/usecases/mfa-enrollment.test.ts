@@ -23,18 +23,22 @@ jest.mock('@/lib/prisma', () => {
         user: { findUniqueOrThrow: jest.fn(), findUnique: jest.fn() },
         tenant: { findUnique: jest.fn() },
         tenantMembership: { findUnique: jest.fn(), findMany: jest.fn() },
-        tenantSecuritySettings: { findMany: jest.fn() },
+        tenantSecuritySettings: { findMany: jest.fn(), findUnique: jest.fn() },
         userSession: { findUnique: jest.fn(), updateMany: jest.fn() },
         userMfaEnrollment: {
             findUnique: jest.fn(),
             findMany: jest.fn(),
+            count: jest.fn(async () => 1),
             upsert: jest.fn(),
             update: jest.fn(),
             deleteMany: jest.fn(),
         },
         userPasskey: { findMany: jest.fn(), deleteMany: jest.fn() },
-        $transaction: jest.fn(async (writes: Promise<unknown>[]) => Promise.all(writes)),
-    };
+        $executeRawUnsafe: jest.fn(async () => 0),
+        $transaction: jest.fn(async (work: Promise<unknown>[] | ((tx: unknown) => Promise<unknown>)) =>
+            typeof work === 'function' ? work(prisma) : Promise.all(work),
+        ),
+    } as Record<string, unknown>;
     return { __esModule: true, default: prisma, prisma };
 });
 

@@ -1,8 +1,8 @@
 /**
  * The PM module's milestones (Islestone module A7a; Islestone's
  * `usecases/milestone.ts`, same licensor; its owner decisions 62 and 72 and
- * ADR 0006 "Milestone"). Islestone's import, calendar sync, automation event
- * and field-set check arrive with their own parts of the module.
+ * ADR 0006 "Milestone"). Islestone's import, calendar sync and
+ * field-set check arrive with their own parts of the module.
  *
  * - A milestone belongs to one project: a name (unique in the project), an
  *   optional due date (date-only) and a place in the project's order
@@ -31,11 +31,11 @@ import { dayKey, fromDayKey } from '@/app-layer/domain/pm/cycle';
 import { keyBetween } from '@/app-layer/domain/pm/fractional-index';
 import { isLate, progressByKey } from '@/app-layer/domain/pm/progress';
 import { assertCanManageMilestones, assertCanReadMilestones, mayReadMilestones } from '@/app-layer/policies/pm/milestone';
-import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { seesProject, visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanEditWorkItems } from '@/app-layer/policies/pm/work-item';
 import { MilestoneRepository, type MilestoneRow } from '@/app-layer/repositories/pm/MilestoneRepository';
 import { ProjectRepository } from '@/app-layer/repositories/pm/ProjectRepository';
-import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemRepository';
+import { WorkItemRepository, type WorkItemGateRow } from '@/app-layer/repositories/pm/WorkItemRepository';
 import { MILESTONE_NAME_MAX } from '@/app-layer/schemas/pm/milestone.schemas';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, badRequest, notFound } from '@/lib/errors/types';
@@ -43,6 +43,8 @@ import { watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import type { MilestoneData, MilestoneProgress, ViewMilestone } from '@/lib/pm/work-items/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { auditWords } from './audit-words';
+import { recordWorkItemEvent } from './automation-events';
 import { ringWatchers } from './bells';
 import { syncCalendars } from './calendar-sync-enqueue';
 import { cycleToday } from './cycle';
@@ -112,6 +114,11 @@ function cleanName(raw: string): string {
     return name;
 }
 
+/** The name a Jira version's milestone takes: a milestone's own rules, cut to its bound, since the source allows longer ones. */
+export function importedMilestoneName(raw: string): string {
+    return sanitizePlainText(raw).replace(/[\r\n\t]+/g, ' ').trim().slice(0, MILESTONE_NAME_MAX).trim() || 'Version';
+}
+
 function nameTaken(name: string): never {
     throw new ConflictError(`This project already has a milestone named ${name}.`, { reason: 'MILESTONE_NAME_TAKEN' });
 }
@@ -144,29 +151,67 @@ export interface CreateMilestoneInput {
     dueDate?: string | null;
 }
 
+/**
+ * The create inside a caller's transaction: a person's own, and an approved
+ * plan's (7.1a). The caller asked `pm_projects.edit` and that the project may
+ * be written.
+ */
+export async function createMilestoneInTx(db: PrismaTx, ctx: RequestContext, project: { id: string; keyPrefix: string }, input: CreateMilestoneInput): Promise<MilestoneRow> {
+    const name = cleanName(input.name);
+    // The project row lock serialises milestone writes (the name and the order).
+    await ProjectRepository.lock(db, ctx, project.id);
+    if (await MilestoneRepository.nameTaken(db, ctx, project.id, name)) nameTaken(name);
+    const sortKey = keyBetween(await MilestoneRepository.lastSortKey(db, ctx, project.id), null);
+    const m = await MilestoneRepository.create(db, ctx, { projectId: project.id, name, dueDate: input.dueDate ? fromDayKey(input.dueDate) : null, sortKey });
+    const say = await auditWords(db, ctx, project.id);
+    await logEvent(db, ctx, {
+        action: 'MILESTONE_CREATED',
+        entityType: 'Milestone',
+        entityId: m.id,
+        details: `Created milestone ${say(name)} in ${project.keyPrefix}`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'Milestone', operation: 'created', summary: 'MILESTONE_CREATED' },
+        metadata: { projectId: project.id, dueDate: input.dueDate ?? null },
+    });
+    return m;
+}
+
 export async function createMilestone(ctx: RequestContext, projectId: string, input: CreateMilestoneInput): Promise<MilestoneData> {
     await assertCanManageMilestones(ctx);
-    const name = cleanName(input.name);
-    const dueDate = input.dueDate ? fromDayKey(input.dueDate) : null;
+    // A name nobody could save is refused before a transaction opens.
+    cleanName(input.name);
     return runInPmContext(ctx, async (db) => {
         const v = await visibleProjects(ctx, db);
         const project = await loadProject(db, ctx, v, projectId);
         assertProjectWritable(project);
-        // The project row lock serialises milestone writes (the name and the order).
-        await ProjectRepository.lock(db, ctx, project.id);
-        if (await MilestoneRepository.nameTaken(db, ctx, project.id, name)) nameTaken(name);
-        const sortKey = keyBetween(await MilestoneRepository.lastSortKey(db, ctx, project.id), null);
-        const m = await MilestoneRepository.create(db, ctx, { projectId: project.id, name, dueDate, sortKey });
-        await logEvent(db, ctx, {
-            action: 'MILESTONE_CREATED',
-            entityType: 'Milestone',
-            entityId: m.id,
-            details: `Created milestone ${name} in ${project.keyPrefix}`,
-            detailsJson: { category: 'entity_lifecycle', entityName: 'Milestone', operation: 'created', summary: 'MILESTONE_CREATED' },
-            metadata: { projectId: project.id, dueDate: input.dueDate ?? null },
-        });
+        const m = await createMilestoneInTx(db, ctx, project, input);
         return { ...toViewMilestone(m), progress: { scope: 0, done: 0 }, late: false };
     });
+}
+
+/**
+ * A milestone an import makes from a Jira version (A39d; Islestone's decision
+ * 726), in the import's transaction, as `createMilestone` makes one, audited with
+ * `via: 'import'`. A name the project already holds returns that milestone
+ * (`created: false`).
+ */
+export async function createImportedMilestoneInTx(db: PrismaTx, ctx: RequestContext, project: { id: string; keyPrefix: string }, input: { name: string; dueDate: string | null }, importId: string): Promise<{ id: string; created: boolean }> {
+    await assertCanManageMilestones(ctx);
+    const name = importedMilestoneName(input.name);
+    await ProjectRepository.lock(db, ctx, project.id);
+    const existing = await MilestoneRepository.idByName(db, ctx, project.id, name);
+    if (existing) return { id: existing, created: false };
+    const sortKey = keyBetween(await MilestoneRepository.lastSortKey(db, ctx, project.id), null);
+    const m = await MilestoneRepository.create(db, ctx, { projectId: project.id, name, dueDate: input.dueDate ? fromDayKey(input.dueDate) : null, sortKey });
+    const say = await auditWords(db, ctx, project.id);
+    await logEvent(db, ctx, {
+        action: 'MILESTONE_CREATED',
+        entityType: 'Milestone',
+        entityId: m.id,
+        details: `Created milestone ${say(name)} in ${project.keyPrefix} from an import`,
+        detailsJson: { category: 'entity_lifecycle', entityName: 'Milestone', operation: 'created', summary: 'MILESTONE_CREATED', via: 'import' },
+        metadata: { projectId: project.id, dueDate: input.dueDate, importId },
+    });
+    return { id: m.id, created: true };
 }
 
 export interface UpdateMilestoneInput {
@@ -214,11 +259,12 @@ export async function updateMilestone(ctx: RequestContext, projectId: string, mi
         if (changedFields.length > 0) {
             await MilestoneRepository.update(db, ctx, m, data);
             syncCalendars(db, ctx, 'workspace');
+            const say = await auditWords(db, ctx, project.id);
             await logEvent(db, ctx, {
                 action: 'MILESTONE_UPDATED',
                 entityType: 'Milestone',
                 entityId: m.id,
-                details: `Changed milestone ${data.name ?? m.name} in ${project.keyPrefix}`,
+                details: `Changed milestone ${say(data.name ?? m.name)} in ${project.keyPrefix}`,
                 detailsJson: { category: 'entity_lifecycle', entityName: 'Milestone', operation: 'updated', changedFields },
                 metadata: {
                     projectId: project.id,
@@ -253,16 +299,18 @@ export async function deleteMilestone(ctx: RequestContext, projectId: string, mi
         // Locked in id order before the write (Islestone's decision 173).
         const locked = await WorkItemRepository.lockForWrite(db, ctx, rows.map((r) => r.id));
         const cleared = await WorkItemRepository.clearMilestoneIncludingDeleted(db, ctx, locked, m.id);
+        const say = await auditWords(db, ctx, project.id);
         for (const r of rows) {
             // guardrail-allow: n+1 — one audit entry per item the milestone's delete cleared, at most MILESTONE_CLEAR_CAP.
             await logEvent(db, ctx, {
                 action: 'WORK_ITEM_MILESTONE_CHANGED',
                 entityType: 'WorkItem',
                 entityId: r.id,
-                details: `Took ${keyOf(r)} off milestone ${m.name}`,
+                details: `Took ${keyOf(r)} off milestone ${say(m.name)}`,
                 detailsJson: { category: 'custom', event: 'milestone_changed', fromMilestoneId: m.id, toMilestoneId: null, reason: 'milestone_deleted' },
                 metadata: { fromMilestoneId: m.id, toMilestoneId: null, reason: 'milestone_deleted' },
             });
+            if (!r.deletedAt) recordWorkItemEvent(db, ctx, 'WORK_ITEM_MILESTONE_CHANGED', r, { fromMilestoneId: m.id, toMilestoneId: null });
         }
         await MilestoneRepository.delete(db, ctx, m);
         syncCalendars(db, ctx, 'workspace');
@@ -270,7 +318,7 @@ export async function deleteMilestone(ctx: RequestContext, projectId: string, mi
             action: 'MILESTONE_DELETED',
             entityType: 'Milestone',
             entityId: m.id,
-            details: `Deleted milestone ${m.name} in ${project.keyPrefix}`,
+            details: `Deleted milestone ${say(m.name)} in ${project.keyPrefix}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'Milestone', operation: 'deleted', summary: 'MILESTONE_DELETED' },
             metadata: { projectId: project.id, clearedItems: cleared },
         });
@@ -280,12 +328,19 @@ export async function deleteMilestone(ctx: RequestContext, projectId: string, mi
 
 // ─── An item's milestone ──────────────────────────────────────────────────
 
-/** A milestone an item of `projectId` may be aimed at: one of that project (400 otherwise). */
+/** A milestone an item of `projectId` may be aimed at: one of that project. Another project's is a 400 that names it to whoever sees that project, and a 404 to anybody else (8.4b). */
 export async function assertMilestoneOfProject(db: PrismaTx, ctx: RequestContext, milestoneId: string, projectId: string): Promise<MilestoneRow> {
     const m = await MilestoneRepository.getById(db, ctx, milestoneId);
     if (!m) throw notFound('Milestone not found');
-    if (m.projectId !== projectId) throw badRequest(`The milestone ${m.name} belongs to another project.`);
-    return m;
+    if (m.projectId === projectId) return m;
+    if (!seesProject(await visibleProjects(ctx, db), m.projectId)) throw notFound('Milestone not found');
+    throw badRequest(`The milestone ${m.name} belongs to another project.`);
+}
+
+/** What aiming an item at this milestone, or at none, refuses, read and never written; answers the milestone. Asked by the write, and by an agent's proposal of one (6.2c). */
+export async function assertMilestoneFits(db: PrismaTx, ctx: RequestContext, item: WorkItemGateRow, milestoneId: string | null): Promise<MilestoneRow | null> {
+    await assertFieldWrite(db, ctx, item, { milestoneId });
+    return milestoneId ? assertMilestoneOfProject(db, ctx, milestoneId, item.projectId) : null;
 }
 
 /**
@@ -294,25 +349,29 @@ export async function assertMilestoneOfProject(db: PrismaTx, ctx: RequestContext
  */
 export async function setWorkItemMilestone(ctx: RequestContext, id: string, input: { milestoneId: string | null }, expectedVersion?: number) {
     await assertCanEditWorkItems(ctx, id);
-    await runInPmContext(ctx, async (db) => {
-        const v = await visibleProjects(ctx, db);
-        await loadWritableItem(db, ctx, v, id);
-        await WorkItemRepository.lockForWrite(db, ctx, [id]);
-        const item = await loadWritableItem(db, ctx, v, id);
-        if (item.milestoneId === input.milestoneId) return;
-        await assertFieldWrite(db, ctx, item, { milestoneId: input.milestoneId });
-        const to = input.milestoneId ? await assertMilestoneOfProject(db, ctx, input.milestoneId, item.projectId) : null;
-        const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { milestoneId: to?.id ?? null });
-        if (count === 0) await throwWriteConflict(db, ctx, v, id);
-        await logEvent(db, ctx, {
-            action: 'WORK_ITEM_MILESTONE_CHANGED',
-            entityType: 'WorkItem',
-            entityId: id,
-            details: to ? `Aimed ${keyOf(item)} at milestone ${to.name}` : `Took ${keyOf(item)} off its milestone`,
-            detailsJson: { category: 'custom', event: 'milestone_changed', fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null },
-            metadata: { fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null },
-        });
-        ringWatchers(db, ctx, id, 'updated', to ? watchPhrase('milestone', { name: to.name }) : watchPhrase('milestoneCleared'));
-    });
+    await runInPmContext(ctx, (db) => setMilestoneInTx(db, ctx, id, input, expectedVersion));
     return getWorkItem(ctx, id);
+}
+
+/** The same write in the caller's transaction, which has asked the key (an approved proposal, 6.2c). */
+export async function setMilestoneInTx(db: PrismaTx, ctx: RequestContext, id: string, input: { milestoneId: string | null }, expectedVersion?: number): Promise<void> {
+    const v = await visibleProjects(ctx, db);
+    await loadWritableItem(db, ctx, v, id);
+    await WorkItemRepository.lockForWrite(db, ctx, [id]);
+    const item = await loadWritableItem(db, ctx, v, id);
+    if (item.milestoneId === input.milestoneId) return;
+    const to = await assertMilestoneFits(db, ctx, item, input.milestoneId);
+    const count = await WorkItemRepository.updateVersioned(db, ctx, v, id, expectedVersion, { milestoneId: to?.id ?? null });
+    if (count === 0) await throwWriteConflict(db, ctx, v, id);
+    const say = await auditWords(db, ctx, item.projectId);
+    await logEvent(db, ctx, {
+        action: 'WORK_ITEM_MILESTONE_CHANGED',
+        entityType: 'WorkItem',
+        entityId: id,
+        details: to ? `Aimed ${keyOf(item)} at milestone ${say(to.name)}` : `Took ${keyOf(item)} off its milestone`,
+        detailsJson: { category: 'custom', event: 'milestone_changed', fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null },
+        metadata: { fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null },
+    });
+    recordWorkItemEvent(db, ctx, 'WORK_ITEM_MILESTONE_CHANGED', item, { fromMilestoneId: item.milestoneId, toMilestoneId: to?.id ?? null });
+    ringWatchers(db, ctx, id, 'updated', to ? watchPhrase('milestone', { name: to.name }) : watchPhrase('milestoneCleared'));
 }

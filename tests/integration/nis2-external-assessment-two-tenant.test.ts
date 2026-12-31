@@ -24,8 +24,7 @@ import {
     rereadNis2ExternalAssessmentFile,
 } from '@/app-layer/usecases/nis2-external-assessment';
 import { extractNis2ExternalFile } from '@/app-layer/services/nis2-external-extract';
-import { unpackNis2ExternalArchive } from '@/app-layer/services/nis2-external-unpack';
-import JSZip from 'jszip';
+import { runNis2ExternalUnpackJob } from '@/app-layer/jobs/nis2-external-unpack';
 import { runInTenantContext } from '@/lib/db-context';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
@@ -214,13 +213,9 @@ describeFn('External NIS2 assessment — tenant isolation', () => {
     describe('archives (#6294)', () => {
         let archiveA = '';
         let zipRecordA = '';
-        let zipBytes: Buffer = Buffer.alloc(0);
 
+        // What an unpack takes in and names is archive-import.test.ts, on both stores.
         beforeAll(async () => {
-            const zip = new JSZip();
-            zip.file('policies/incident-procedure.txt', `${TEXT} Archive copy ${TAG}.`);
-            zip.file('photo.png', 'not a document');
-            zipBytes = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
             zipRecordA = (
                 await globalPrisma.fileRecord.create({
                     data: {
@@ -228,8 +223,8 @@ describeFn('External NIS2 assessment — tenant isolation', () => {
                         pathKey: `${A}/${randomUUID()}.zip`,
                         originalName: 'dump.zip',
                         mimeType: 'application/zip',
-                        sizeBytes: zipBytes.byteLength,
-                        sha256: createHash('sha256').update(zipBytes).digest('hex'),
+                        sizeBytes: 4,
+                        sha256: randomUUID(),
                         status: 'STORED',
                         scanStatus: 'CLEAN',
                         uploadedByUserId: USER_A,
@@ -244,11 +239,7 @@ describeFn('External NIS2 assessment — tenant isolation', () => {
         });
 
         it("B's unpack of A's archive finds nothing to do", async () => {
-            const result = await unpackNis2ExternalArchive(
-                { tenantId: B, archiveId: archiveA },
-                { readArchive: async () => zipBytes },
-            );
-            expect(result.outcome).toBe('NOT_PENDING');
+            expect((await runNis2ExternalUnpackJob({ tenantId: B, archiveId: archiveA })).outcome).toBe('NOT_RUNNING');
             const row = await globalPrisma.nis2ExternalAssessmentArchive.findUnique({ where: { id: archiveA } });
             expect(row?.status).toBe('PENDING');
         });
@@ -287,27 +278,6 @@ describeFn('External NIS2 assessment — tenant isolation', () => {
                 globalPrisma.nis2ExternalAssessmentArchive.update({ where: { id: row.id }, data: { status: 'FAILED' } }),
             ).rejects.toThrow();
             await globalPrisma.nis2ExternalAssessmentArchive.delete({ where: { id: row.id } });
-        });
-
-        it("A's unpack takes the document in through the upload intake and names the rest", async () => {
-            const result = await unpackNis2ExternalArchive(
-                { tenantId: A, archiveId: archiveA },
-                { readArchive: async () => zipBytes },
-            );
-            expect(result).toMatchObject({ outcome: 'UNPACKED', entries: 2, added: 1, refused: 1 });
-
-            const detail = await getNis2ExternalAssessment(ctxOf(A, USER_A), assessA);
-            expect(detail.files.map((f) => f.originalName)).toContain('policies/incident-procedure.txt');
-            const archive = detail.archives.find((a) => a.id === archiveA);
-            expect(archive).toMatchObject({ status: 'UNPACKED', addedCount: 1, refusedCount: 1 });
-            expect(archive?.entries).toContainEqual({ name: 'photo.png', outcome: 'REFUSED', code: 'FILE_TYPE_NOT_ALLOWED' });
-
-            // The document's stored file names its uploader, not the job.
-            const taken = await globalPrisma.nis2ExternalAssessmentFile.findFirst({
-                where: { assessmentId: assessA, originalName: 'policies/incident-procedure.txt' },
-                select: { uploadedById: true, fileRecord: { select: { uploadedByUserId: true } } },
-            });
-            expect(taken).toEqual({ uploadedById: USER_A, fileRecord: { uploadedByUserId: USER_A } });
         });
     });
 });

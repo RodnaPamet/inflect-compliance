@@ -3,7 +3,8 @@
  *
  * With `orgName`: a new workspace, and the account as its Owner. Without it:
  * an account only, for the pending invitation in the request's
- * `inflect_invite_token` cookie, which must have been sent to the same email
+ * `inflect_invite_token` (workspace) or `inflect_org_invite_token`
+ * (organization) cookie, which must have been sent to the same email
  * (#4689). Accepting an invite by password used to need a throwaway
  * workspace; the sign-in that follows redeems the invitation as usual.
  *
@@ -21,6 +22,7 @@
 import { cookies } from 'next/headers';
 import { Prisma, type Role } from '@prisma/client';
 import prisma from '@/lib/prisma';
+import { previewOrgInviteByToken } from '@/app-layer/usecases/org-invites';
 import { previewInviteByToken } from '@/app-layer/usecases/tenant-invites';
 import type { RegisterRefusal } from '@/lib/auth/register-refusals';
 import { issueEmailVerification } from '@/lib/auth/email-verification';
@@ -169,17 +171,23 @@ async function handleRegister(
     // sent to this email (#4689). Without that, an unnamed registration
     // would make an account that belongs nowhere, so it is refused. The
     // email check runs here rather than at redemption, which burns the
-    // invitation on a mismatch.
+    // invitation on a mismatch; for the same reason the other cookie is
+    // dropped below when its invitation was sent to somebody else.
     if (!orgName) {
-        const token = (await cookies()).get('inflect_invite_token')?.value;
-        if (!token) {
+        const jar = await cookies();
+        const token = jar.get('inflect_invite_token')?.value;
+        const orgToken = jar.get('inflect_org_invite_token')?.value;
+        if (!token && !orgToken) {
             return refuse('WORKSPACE_NAME_REQUIRED', 'A workspace name is required.');
         }
-        const invite = await previewInviteByToken(token, email);
-        if (!invite) {
+        const invites = [
+            { cookie: 'inflect_invite_token', preview: token ? await previewInviteByToken(token, email) : null },
+            { cookie: 'inflect_org_invite_token', preview: orgToken ? await previewOrgInviteByToken(orgToken, email) : null },
+        ].filter(({ preview }) => preview !== null);
+        if (invites.length === 0) {
             return refuse('INVITE_UNAVAILABLE', 'The invitation for this account is no longer available.');
         }
-        if (!invite.matchesSession) {
+        if (!invites.some(({ preview }) => preview?.matchesSession)) {
             return refuse('INVITE_EMAIL_MISMATCH', 'Register with the email address the invitation was sent to.');
         }
         const invitedPasswordHash = await hashPassword(password);
@@ -197,13 +205,17 @@ async function handleRegister(
         }
         recordUserSignup({ signupSource: 'credentials' });
         await issueEmailVerification(email, { userId: user.id, brand }).catch(() => undefined);
-        return jsonResponse({
+        const response = jsonResponse({
             user: { id: user.id, email: user.email, name: user.name, role: null },
             // The sign-in that follows redeems the invitation; no workspace
             // is created here.
             tenant: null,
             emailVerificationRequired: env.AUTH_REQUIRE_EMAIL_VERIFICATION === '1',
         });
+        for (const { cookie, preview } of invites) {
+            if (!preview?.matchesSession) response.cookies.set(cookie, '', { path: '/', maxAge: 0 });
+        }
+        return response;
     }
 
     // Tenant, user and OWNER membership are ONE transaction (#5303). They

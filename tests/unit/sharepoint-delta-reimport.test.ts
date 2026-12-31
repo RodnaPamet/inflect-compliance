@@ -67,7 +67,8 @@ jest.mock('@/lib/db-context', () => ({
     runInTenantContext: async (_c: unknown, fn: (d: unknown) => unknown) => fn(db),
 }));
 
-import { runSharePointDeltaSync } from '@/app-layer/integrations/providers/sharepoint/import';
+import { badRequest } from '@/lib/errors/types';
+import { importSharePointItems, runSharePointDeltaSync } from '@/app-layer/integrations/providers/sharepoint/import';
 
 const ctx = { tenantId: 't-1', userId: 'u-1' } as never;
 const REMOTE = 'drive-1:item-1';
@@ -201,5 +202,60 @@ describe('a FAILED re-import', () => {
         // Scoped to the row THIS call set pending, so it cannot undo another
         // pass's work.
         expect(restore.where).toMatchObject({ syncStatus: 'PENDING', localEntityId: 'ev-old' });
+    });
+});
+
+describe('a changed item whose new version is TOO LARGE', () => {
+    beforeEach(() => {
+        getDelta.mockResolvedValue({ items: [{ id: 'item-1', cTag: 'v2', eTag: 'e2' }], deltaToken: 'tok-new' });
+    });
+
+    it.each([
+        ['the download', () => downloadItemContent.mockRejectedValue(badRequest('FILE_TOO_LARGE'))],
+        ['the upload, under a deployment\u2019s lower limit', () => uploadEvidenceFile.mockRejectedValue(badRequest('FILE_TOO_LARGE'))],
+    ])('refused by %s, is marked FAILED with the reason and lets the drive move on', async (_l, refuse) => {
+        refuse();
+        const out = await runSharePointDeltaSync(ctx, 'conn-1');
+        expect(out).toMatchObject({ reimported: 0, failed: 0, tooLarge: 1, tokensHeld: 0 });
+        expect(storedTokens()['drive-1']).toBe('tok-new');
+        expect(mappingUpdate.mock.calls).toEqual([[{
+            where: { id: 'map-1' },
+            // The evidence id is not in it: the version before stays the document's evidence.
+            data: { syncStatus: 'FAILED', errorMessage: 'FILE_TOO_LARGE', remoteDataJson: { cTag: 'v2', eTag: 'e2' } },
+        }]]);
+    });
+
+    it('is not downloaded again for the same version, when the drive is walked again', async () => {
+        mappingFindMany.mockResolvedValue([
+            { id: 'map-1', remoteEntityId: REMOTE, remoteDataJson: { cTag: 'v2', eTag: 'e2' }, localEntityId: 'ev-old' },
+        ]);
+        await runSharePointDeltaSync(ctx, 'conn-1');
+        expect(downloadItemContent).not.toHaveBeenCalled();
+    });
+});
+
+describe('an item that is FAILED', () => {
+    beforeEach(() => {
+        mappingFindUnique.mockResolvedValue({ localEntityId: 'ev-old', syncStatus: 'FAILED' });
+        getDelta.mockResolvedValue({ items: [{ id: 'item-1', cTag: 'v3' }], deltaToken: 'tok-new' });
+    });
+
+    it('is taken again when its file next changes', async () => {
+        const out = await runSharePointDeltaSync(ctx, 'conn-1');
+        expect(out).toMatchObject({ reimported: 1, failed: 0, tooLarge: 0 });
+        expect(mappingUpdateMany.mock.calls[0][0]).toMatchObject({ where: { syncStatus: 'FAILED' }, data: { syncStatus: 'PENDING' } });
+        expect(mappingUpsert.mock.calls[0][0]).toMatchObject({ update: { syncStatus: 'SYNCED', localEntityId: 'ev-new', errorMessage: null } });
+    });
+
+    it('is taken again when a person picks it, not answered with the version before', async () => {
+        const out = await importSharePointItems(ctx, { connectionId: 'conn-1', items: [{ driveId: 'drive-1', itemId: 'item-1' }] });
+        expect(out).toMatchObject({ imported: 1, evidenceIds: ['ev-new'] });
+    });
+
+    it('stays FAILED when that attempt breaks off', async () => {
+        downloadItemContent.mockRejectedValue(new Error('Graph 503'));
+        const out = await runSharePointDeltaSync(ctx, 'conn-1');
+        expect(out).toMatchObject({ failed: 1, tokensHeld: 1 });
+        expect(mappingUpdateMany.mock.calls.at(-1)![0]).toMatchObject({ where: { syncStatus: 'PENDING' }, data: { syncStatus: 'FAILED' } });
     });
 });

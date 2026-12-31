@@ -157,11 +157,7 @@ describe('Regression: Import hygiene', () => {
         // key-rotation; row lookups go through `findOwnTenantSession`
         // in `lib/security/session-tracker.ts`, not through
         // `prisma.userSession.…` in the route.
-        // av-rescan is the same shape as key-rotation: the only mention of
-        // prisma in the file is the handle handed to `logEvent` for the
-        // AV_RESCAN_INITIATED row. No `prisma.<model>` query appears in the
-        // route — the job does every read and write, in the worker.
-        // identity-leaver-passes/run (#2484) is that shape a fifth time: the
+        // identity-leaver-passes/run (#2484) is that shape again: the
         // handle goes to `logEvent` for IDENTITY_LEAVER_PASS_REQUESTED — the
         // record that a human asked for an off-schedule directory write,
         // written before the worker has touched anything — and the route runs
@@ -169,13 +165,13 @@ describe('Regression: Import hygiene', () => {
         // than `identity-leaver-passes`, so the sibling report route above it
         // keeps the gate this test applies to every other route.
         // identity-joiner-passes/run (#2687) is the JOINER half of that same
-        // pair, and the same shape a sixth time: the only mention of prisma in
+        // pair, and the same shape once more: the only mention of prisma in
         // the file is the handle handed to `logEvent` for
         // IDENTITY_JOINER_PASS_REQUESTED, and no `prisma.<model>` query appears
         // in the route. Listed by its FULL segment for the same reason as its
         // leaver sibling — `identity-joiner-passes` alone would also exempt the
         // GET report route beside it, which has no business importing prisma.
-        const ROUTE_ALLOWLIST = ['audit-log', 'scim', 'key-rotation', 'tenant-dek-rotation', 'sessions', 'av-rescan', 'identity-leaver-passes/run', 'identity-joiner-passes/run'];
+        const ROUTE_ALLOWLIST = ['audit-log', 'scim', 'key-rotation', 'tenant-dek-rotation', 'sessions', 'identity-leaver-passes/run', 'identity-joiner-passes/run'];
         const routes = walk(routeDir, ['.ts']).filter(f =>
             f.endsWith('route.ts') && !ROUTE_ALLOWLIST.some(a => f.includes(a))
         );

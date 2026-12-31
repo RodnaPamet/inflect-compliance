@@ -5,7 +5,6 @@
  * DRAFT), and the same note renders the same bytes, which is what the stored
  * file's SHA-256 rests on.
  */
-import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 import { createHash } from 'node:crypto';
 import {
     canonicalDefinition,
@@ -24,6 +23,7 @@ import { buildDeliveryNoteDocumentModel, renderDeliveryNoteDocument, type Delive
 import { sampleDeliveryNoteContent } from '@/lib/crm/delivery-note/sample';
 import { formatDay } from '@/lib/crm/quote-document/format';
 import { deliveryNoteSelect, toDeliveryNoteView, type DeliveryNoteRow } from '@/app-layer/usecases/crm/delivery-note-views';
+import { readPdf } from '../../helpers/read-pdf';
 
 const DEFINITION = {
     fields: [
@@ -101,8 +101,7 @@ function input(overrides: Partial<DeliveryNoteDocumentInput> = {}): DeliveryNote
 }
 
 async function textOf(bytes: Buffer): Promise<string> {
-    // A plain Uint8Array copy: pdf-parse reads a pooled Buffer from the pool's start.
-    const parsed = await pdfParse(new Uint8Array(bytes) as unknown as Buffer, { max: 10 });
+    const parsed = await readPdf(bytes, { max: 10 });
     return parsed.text.replace(/[\s\u00A0]+/g, ' ');
 }
 

@@ -15,7 +15,7 @@ import type { AssetBook } from '../helpers/erp-assets-fixture';
 import { OWN as OWN_FILES, PUBLISHED } from '../fixtures/erp-saft/files';
 import { all, drop, set, swapText, type Edit } from '../fixtures/erp-saft/edit';
 import { continueErpFilingPacket, getErpFilingPacket, prepareErpFilingPacket, submitErpFilingPacket, withdrawErpFilingPacket } from '@/app-layer/usecases/erp/filing/packets';
-import { createErpAccount, updateErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
+import { updateErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
 import { saftSchemaOn } from '@/lib/erp/saft/rules';
 import { publishedSchemaBytes, SAFT_SCHEMA_SHA256 } from '@/lib/erp/saft/schema';
 import { validateSaft, type SaftExpected } from '@/lib/erp/saft/validator';

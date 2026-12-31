@@ -161,11 +161,24 @@ export const ADMIN_PAGE_REQUIREMENTS = {
     '/admin/pm/intake': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/recipient-lists': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/calendar-sync': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/chat': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/time-tracking': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/working-calendars': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/working-calendars/[teamId]': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/workload': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     '/admin/pm/files': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/ai-use': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/firms': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/guests': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/public-links': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/webhooks': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/webhooks/[webhookId]': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/import': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/import/[importId]': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    // An export holds every project: the module's Owners alone (8.3a).
+    '/admin/pm/export': { keys: ['pm.export'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/electrical-design': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
+    '/admin/pm/electrical-equipment': { keys: ['pm_admin.view'], roles: LAYERED_ADMIN_SECTION_ROLES },
     // ERP's second approver (P16.H): its route takes the approver's key, held by a person and never a key.
     '/admin/erp': { keys: ['admin.view', 'erp_accounting.accounting_approve'] },
     // `listAgentCredentials` asserts `canAdmin`.
@@ -185,6 +198,8 @@ export const ADMIN_PAGE_REQUIREMENTS = {
     },
     // `GET /personnel` and `listEmployees` are `personnel.view`.
     '/admin/personnel': { keys: ['admin.view', 'personnel.view'] },
+    // `readNotesVault` and every route of the notes vault take `admin.manage`.
+    '/admin/notes-vault': { keys: ['admin.view', 'admin.manage'] },
     // `getPrivacyPosture` asserts `canAdmin`.
     '/admin/privacy': { keys: ['admin.view'], tier: 'canAdmin' },
     // Every membership with its email and role; `GET /admin/members` is `admin.members`.
@@ -220,16 +235,17 @@ export function admitsAdminPage(
     requirement: AdminPageRequirement,
 ): boolean {
     if (requirement.keys.length === 0 && requirement.tier === undefined) return false;
-    const membershipRole = ctx.membershipRole;
-    if (membershipRole == null) return false;
-    const roleAdmitted = requirement.roles
-        ? requirement.roles.includes(membershipRole)
-        : EDGE_ADMIN_ROLES.has(membershipRole);
-    if (!roleAdmitted) return false;
+    if (!admitsRole(ctx, requirement)) return false;
     if (requirement.tier !== undefined && ctx.permissions?.[requirement.tier] !== true) return false;
     const granted = ctx.appPermissions;
     if (!granted) return false;
     return requirement.keys.every((key) => hasPermission(granted, key));
+}
+
+/** Whether the caller's own membership role is one the page is for, whatever they hold. */
+function admitsRole({ membershipRole }: Pick<RequestContext, 'membershipRole'>, { roles }: AdminPageRequirement): boolean {
+    if (membershipRole == null) return false;
+    return roles ? roles.includes(membershipRole) : EDGE_ADMIN_ROLES.has(membershipRole);
 }
 
 const ROUTE_PARAM = /^\[[^\]/]+\]$/;

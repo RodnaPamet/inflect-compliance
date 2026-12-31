@@ -62,6 +62,9 @@ const ADMIN_ONLY_ROUTES = [
     // data and the control honouring that cannot sit where day-to-day
     // administration reaches it.
     'admin/ai-features/route.ts',
+    // What the assistant may do for people (charts and files, personal
+    // instructions), on the same owner's key as the switches beside it.
+    'admin/ai-features/assistant/route.ts',
     // The owner's agent oversight switches (round 15). `admin.tenant_lifecycle`,
     // because they govern what agents and the roles that operate them may do.
     'admin/agent-oversight/route.ts',
@@ -88,6 +91,13 @@ const ADMIN_ONLY_ROUTES = [
     // docs/agent-code-execution-design.md). GET admin.view; PUT
     // admin.tenant_lifecycle, and the usecase refuses a key, an agent and a job.
     'admin/code-execution/route.ts',
+    // The notes vault. `admin.manage`: it decides which notes a document
+    // search finds, and the usecase refuses a key, an agent and a job.
+    'admin/notes-vault/route.ts',
+    'admin/notes-vault/import/route.ts',
+    'admin/notes-vault/import/batches/route.ts',
+    'admin/notes-vault/import/finish/route.ts',
+    'admin/notes-vault/import/cancel/route.ts',
     'admin/calendar/consent/route.ts',
     // Legacy access recertification (Step 2a). Both admin.manage: PUT decides
     // which legacy column means email and which means employeeNumber, and GET
@@ -122,6 +132,8 @@ const ADMIN_ONLY_ROUTES = [
     'admin/crm/products/[productId]/route.ts',
     'admin/crm/quote-settings/route.ts',
     'admin/crm/order-settings/route.ts',
+    // ERP's bank match rule (P20): the approver's key, a person.
+    'admin/erp/bank-match-approval/route.ts',
     // CRM's accounting connections (P07.2), the same section on finance's key,
     // `crm.finance_review` (OWNER and ADMIN by default, never an API key).
     'admin/crm/accounting-connections/route.ts',
@@ -170,6 +182,9 @@ const ADMIN_ONLY_ROUTES = [
     'admin/members/[membershipId]/restricted-access/route.ts',
     // A member's module role (owner decisions 802 and 818), `admin.members`.
     'admin/members/[membershipId]/module-roles/route.ts',
+    // What stops with a membership, and what leavers still have (owner decisions 2026-12-29), `admin.members`.
+    'admin/members/leaver-access/route.ts',
+    'admin/members/left-access/route.ts',
     'admin/settings/route.ts',
     'admin/scim/route.ts',
     'admin/integrations/route.ts',
@@ -221,6 +236,9 @@ const ADMIN_ONLY_ROUTES = [
     'admin/agents/concurrency/route.ts',
     // #3777 — the monthly token budget, the cap's sibling under the same key.
     'admin/agents/budget/route.ts',
+    // Islestone module 6.3f: one agent's own monthly token budget, the workspace's
+    // sibling under the same key.
+    'admin/agents/[agentId]/budget/route.ts',
     'admin/agents/kill-switch/route.ts',
     // The owner-orphan pass's mode and recorded passes (#3670) —
     // `admin.tenant_lifecycle`, the identity ladder's key: the mode decides
@@ -249,6 +267,9 @@ const ADMIN_ONLY_ROUTES = [
     // Deny-by-default MCP tool exposure — its own key,
     // `admin.agent_tool_exposure`, narrower than the register's.
     'admin/agents/[agentId]/tools/route.ts',
+    // Whether the agent may use a tool without an approval (Islestone module
+    // 6.3e): `admin.owner_management` to turn it on, the tools' key to turn it off.
+    'admin/agents/[agentId]/tools/automatic/route.ts',
     // The two-step agent ownership transfer (#3698) — `admin.agent_ownership`
     // since #3699 (`admin.tenant_lifecycle` before it), NOT the register's key: ADMIN holds `agent_registry`, and an agent's
     // accountable owner must not be movable by the role it is accountable to.
@@ -358,6 +379,8 @@ const ADMIN_ONLY_ROUTES = [
     'admin/agents/memories/route.ts',
     'admin/agents/[agentId]/memories/route.ts',
     'admin/agents/[agentId]/memories/[memoryId]/route.ts',
+    // Download one agent's memories in use; `agent_memory.view` by its own rule.
+    'admin/agents/[agentId]/memories/export/route.ts',
     // Starting facts (D-MEM-12): preview a list, then add it. Their own rule,
     // agent_memory.manage.
     'admin/agents/[agentId]/memories/starting-facts/route.ts',
@@ -450,11 +473,6 @@ const ADMIN_ONLY_ROUTES = [
     // The read side of the same escape hatch — the only surface that
     // produces the fileId the reversal consumes. Same OWNER-only key.
     'admin/files/quarantined/route.ts',
-    // Bounded AV catch-up rescan trigger — OWNER-only
-    // (admin.tenant_lifecycle), the same key as clear-quarantine above
-    // because it decides the same thing (what the download gate serves)
-    // for a page of files rather than for one. Audited AV_RESCAN_INITIATED.
-    'admin/av-rescan/route.ts',
     'admin/agent-driver/route.ts',
     // The owner's Flue wiring checklist on AI features. OWNER-only, the key the
     // agent-driver PUT takes; that route's GET is admin.view (#4139).
@@ -538,6 +556,7 @@ const ADMIN_ONLY_ROUTES = [
     // Infleqt Audit 2c (#6233) — the Client people section (admin.members)
     'admin/client-people/route.ts',
     'admin/client-people/[membershipId]/route.ts',
+    'admin/client-people/file-retention/route.ts',
 
     // Epic 44 — risk matrix configuration
     'admin/risk-matrix-config/route.ts',

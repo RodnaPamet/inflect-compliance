@@ -23,6 +23,8 @@
  */
 
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { axe } from 'jest-axe';
 import * as React from 'react';
 
 jest.mock('next/navigation', () => ({
@@ -31,7 +33,7 @@ jest.mock('next/navigation', () => ({
 
 import { AppShellFrame } from '@/components/layout/AppShellFrame';
 
-function renderFrame(opts: { fullBleed?: boolean } = {}) {
+function renderFrame(opts: { fullBleed?: boolean; skipToContentLabel?: string } = {}) {
     return render(
         <AppShellFrame
             sidebar={({ collapsed }) => (
@@ -48,6 +50,7 @@ function renderFrame(opts: { fullBleed?: boolean } = {}) {
                 </header>
             )}
             fullBleed={opts.fullBleed}
+            skipToContentLabel={opts.skipToContentLabel}
         >
             <h1 data-testid="page-content">Controls</h1>
         </AppShellFrame>,
@@ -168,5 +171,46 @@ describe('AppShellFrame landmarks (#3104)', () => {
             expect.arrayContaining(['no-print', 'contents']),
         );
         expect(wrapper?.parentElement).toBe(screen.getByRole('main').parentElement);
+    });
+});
+
+describe('AppShellFrame, the link past the navigation (Islestone module 8.5)', () => {
+    it('is the first thing Tab reaches, and takes the focus to main without touching the address', async () => {
+        const user = userEvent.setup();
+        renderFrame({ skipToContentLabel: 'Skip to content' });
+
+        await user.tab();
+        const link = screen.getByRole('link', { name: 'Skip to content' });
+        expect(link).toHaveFocus();
+        expect(document.getElementById(link.getAttribute('href')!.slice(1))).toBe(screen.getByRole('main'));
+
+        await user.keyboard('{Enter}');
+        expect(screen.getByRole('main')).toHaveFocus();
+        expect(window.location.hash).toBe('');
+    });
+
+    it('leaves main out of the tab order', async () => {
+        const user = userEvent.setup();
+        renderFrame({ skipToContentLabel: 'Skip to content' });
+        for (let i = 0; i < 4; i++) {
+            await user.tab();
+            expect(screen.getByRole('main')).not.toHaveFocus();
+        }
+    });
+
+    it('is seen only while it has the focus, and never on paper', () => {
+        renderFrame({ skipToContentLabel: 'Skip to content' });
+        const classes = screen.getByTestId('skip-to-content').className.split(/\s+/);
+        expect(classes).toEqual(expect.arrayContaining(['sr-only', 'focus:not-sr-only', 'no-print']));
+    });
+
+    it('is left out by a host that gives it no words', () => {
+        renderFrame();
+        expect(screen.queryByTestId('skip-to-content')).toBeNull();
+    });
+
+    it('has no accessibility violation', async () => {
+        const { container } = renderFrame({ skipToContentLabel: 'Skip to content' });
+        expect(await axe(container)).toHaveNoViolations();
     });
 });

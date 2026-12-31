@@ -99,8 +99,8 @@ describe('trust-center download — the happy path still works', () => {
     });
 });
 
-describe('trust-center download — the scan gate', () => {
-    it('refuses a file scanned INFECTED', async () => {
+describe('trust-center download — the infected-file gate', () => {
+    it('refuses a file found INFECTED', async () => {
         findUniqueMock.mockResolvedValue({ ...servable, scanStatus: 'INFECTED' });
 
         const res = await GET(req(), ctx);
@@ -111,14 +111,12 @@ describe('trust-center download — the scan gate', () => {
         expect(createSignedDownloadUrlMock).not.toHaveBeenCalled();
     });
 
-    it('refuses a file whose scan is still PENDING', async () => {
-        // Every file is PENDING between storage and the async scan completing.
+    it('serves a PENDING file: uploads are not checked for viruses', async () => {
         findUniqueMock.mockResolvedValue({ ...servable, scanStatus: 'PENDING' });
 
-        const res = await GET(req(), ctx);
+        await GET(req(), ctx);
 
-        expect(res.status).toBe(404);
-        expect(createSignedDownloadUrlMock).not.toHaveBeenCalled();
+        expect(createSignedDownloadUrlMock).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -230,8 +228,6 @@ describe('trust-center download — a refusal must not cost the single use (#561
     // file that was merely mid-scan spent the requester's one use on a 404 that
     // would have succeeded minutes later.
     const refusals: Array<[string, Record<string, unknown>]> = [
-        ['a scan still PENDING', { scanStatus: 'PENDING' }],
-        ['a scan in progress', { scanStatus: 'SCANNING' }],
         ['an INFECTED verdict', { scanStatus: 'INFECTED' }],
         ['a soft delete', { deletedAt: new Date('2026-01-01') }],
         ['an upload that never reached STORED', { status: 'PENDING' }],

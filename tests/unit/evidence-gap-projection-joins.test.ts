@@ -37,7 +37,7 @@ const NOW = new Date('2026-01-01T00:00:00Z');
 const ctx = makeRequestContext('ADMIN');
 
 function ev(id: string, over: Partial<QualifyingEvidenceRow> = {}): QualifyingEvidenceRow {
-    return { id, status: 'APPROVED', isArchived: false, deletedAt: null, expiredAt: null, retentionUntil: null, ...over };
+    return { id, status: 'APPROVED', isArchived: false, deletedAt: null, expiredAt: null, retentionUntil: null, nextReviewDate: null, ...over };
 }
 function evLink(id: string, evidenceId: string, controlId: string, code: string | null): EvidenceControlEdgeRow {
     return { id, evidenceId, controlId, control: { code, name: `Control ${controlId}` } };
@@ -45,8 +45,15 @@ function evLink(id: string, evidenceId: string, controlId: string, code: string 
 function reqLink(id: string, controlId: string, requirementId: string, frameworkId: string, code: string): ControlRequirementEdgeRow {
     return { id, controlId, requirementId, requirement: { code, frameworkId } };
 }
-function mapping(id: string, source: string, target: string, frameworkId: string, code: string): MappingEdgeRow {
-    return { id, sourceRequirementId: source, targetRequirementId: target, strength: 'EQUAL', targetRequirement: { code, frameworkId } };
+function mapping(
+    id: string,
+    source: string,
+    target: string,
+    frameworkId: string,
+    code: string,
+    strength: MappingEdgeRow['strength'] = 'EQUAL',
+): MappingEdgeRow {
+    return { id, sourceRequirementId: source, targetRequirementId: target, strength, targetRequirement: { code, frameworkId } };
 }
 
 beforeEach(() => {
@@ -131,24 +138,116 @@ describe('projectEvidenceGaps — losses and the requirements they reach', () =>
         ]);
     }
 
-    it('names each losing control with every lapsing item, sorted, and why it lapses', async () => {
+    it('names each losing control with every lapsing item, the first to lapse first, and why it lapses', async () => {
         arrange();
         const out = await projectEvidenceGaps(ctx, { horizonDays: 30, now: NOW });
         if (out.status !== 'COMPLETE') throw new Error(`expected COMPLETE, got ${out.status}`);
         expect(out.counts).toEqual({ supportedNow: 3, supportedAtHorizon: 1, qualifyingEvidenceNow: 4 });
-        expect(out.controls.map((c) => c.controlId)).toEqual(['ctl-1', 'ctl-3']);
-        expect(out.controls[0]).toEqual({
+        // Soonest first: ctl-3 runs out on 10 January, ctl-1 with its last item on the 20th.
+        expect(out.controls.map((c) => c.controlId)).toEqual(['ctl-3', 'ctl-1']);
+        expect(out.controls[1]).toEqual({
             controlId: 'ctl-1',
             code: null,
             name: 'Control ctl-1',
             supportNow: 3,
+            lapsesAt: '2026-01-20T00:00:00.000Z',
             evidence: [
-                { evidenceId: 'ev-a', linkId: 'l1', retentionUntil: '2026-01-10T00:00:00.000Z', expiredAt: null, cause: 'RETENTION_SWEEP' },
-                { evidenceId: 'ev-b', linkId: 'l2', retentionUntil: null, expiredAt: '2026-01-20T00:00:00.000Z', cause: 'EXPIRY' },
-                { evidenceId: 'ev-d', linkId: 'l4', retentionUntil: '2026-01-05T00:00:00.000Z', expiredAt: null, cause: 'RETENTION_SWEEP' },
+                { evidenceId: 'ev-d', linkId: 'l4', retentionUntil: '2026-01-05T00:00:00.000Z', expiredAt: null, nextReviewDate: null, cause: 'RETENTION_SWEEP', reviewFirst: false },
+                { evidenceId: 'ev-a', linkId: 'l1', retentionUntil: '2026-01-10T00:00:00.000Z', expiredAt: null, nextReviewDate: null, cause: 'RETENTION_SWEEP', reviewFirst: false },
+                { evidenceId: 'ev-b', linkId: 'l2', retentionUntil: null, expiredAt: '2026-01-20T00:00:00.000Z', nextReviewDate: null, cause: 'EXPIRY', reviewFirst: false },
             ],
         });
-        expect(out.controls[1]).toMatchObject({ controlId: 'ctl-3', code: 'C-3', supportNow: 1 });
+        expect(out.controls[0]).toMatchObject({ controlId: 'ctl-3', code: 'C-3', supportNow: 1, lapsesAt: '2026-01-10T00:00:00.000Z' });
+        expect(out.keptControlIds).toEqual(['ctl-2']);
+        expect(out.reviewDue).toEqual({ controls: [], requirements: [] });
+    });
+
+    it('lists apart a control that keeps its evidence only if it is reviewed, with its own requirements', async () => {
+        arrange();
+        // ctl-2 rests on ev-c alone, which nothing archives and which falls due for review.
+        repo.listQualifyingEvidence.mockResolvedValue([
+            ev('ev-a', { retentionUntil: new Date('2026-01-10T00:00:00Z') }),
+            ev('ev-b', { expiredAt: new Date('2026-01-20T00:00:00Z') }),
+            ev('ev-c', { nextReviewDate: new Date('2026-01-12T00:00:00Z') }),
+            // Archived first: a review would not bring it back.
+            ev('ev-d', { retentionUntil: new Date('2026-01-05T00:00:00Z'), nextReviewDate: new Date('2026-01-02T00:00:00Z') }),
+        ]);
+        repo.listRequirementEdges.mockResolvedValue([
+            reqLink('rl1', 'ctl-1', 'req-iso-a', 'fw-iso', 'A.5.1'),
+            reqLink('rl2', 'ctl-2', 'req-iso-a', 'fw-iso', 'A.5.1'),
+            reqLink('rl3', 'ctl-2', 'req-dup1', 'fw-soc', 'CC1'),
+        ]);
+        const out = await projectEvidenceGaps(ctx, { horizonDays: 30, now: NOW });
+        if (out.status !== 'COMPLETE') throw new Error(`expected COMPLETE, got ${out.status}`);
+
+        expect(out.controls.map((c) => c.controlId)).toEqual(['ctl-3', 'ctl-1']);
+        expect(out.controls[1].evidence.map((e) => [e.cause, e.reviewFirst])).toEqual([
+            ['RETENTION_SWEEP', true], ['RETENTION_SWEEP', false], ['EXPIRY', false],
+        ]);
+        expect(out.keptControlIds).toEqual([]);
+        expect(out.reviewDue.controls).toEqual([
+            {
+                controlId: 'ctl-2',
+                code: 'C-2',
+                name: 'Control ctl-2',
+                supportNow: 1,
+                lapsesAt: '2026-01-12T00:00:00.000Z',
+                evidence: [
+                    { evidenceId: 'ev-c', linkId: 'l3', retentionUntil: null, expiredAt: null, nextReviewDate: '2026-01-12T00:00:00.000Z', cause: 'REVIEW_DUE', reviewFirst: false },
+                ],
+            },
+        ]);
+        // Each class names only its own controls, on a requirement both reach too.
+        const pairs = (rows: typeof out.requirements) => rows.map((r) => `${r.code}:${r.controlIds.join('+')}:${r.witness.controlId}`);
+        expect(pairs(out.requirements)).toEqual(['A.5.1:ctl-1:ctl-1', 'PR.1:ctl-1:ctl-1', 'CC1:ctl-1:ctl-1']);
+        expect(pairs(out.reviewDue.requirements)).toEqual([
+            'A.5.1:ctl-2:ctl-2',
+            'PR.1:ctl-2:ctl-2',
+            'CC1:ctl-2:ctl-2',
+            'CC1:ctl-2:ctl-2',
+        ]);
+        // One read of each kind serves both classes.
+        expect(repo.listRequirementEdges).toHaveBeenCalledTimes(1);
+        expect(repo.listMappingsFromSources).toHaveBeenCalledTimes(1);
+    });
+
+    it('names every date up to the one that ends an item, so the list is in the order of dates it gives', async () => {
+        const day = (n: number) => new Date(NOW.getTime() + n * 86_400_000);
+        const horizon = day(30);
+        const items: Record<string, [Partial<QualifyingEvidenceRow>, day: number, cause: string, reviewFirst: boolean]> = {
+            'review-then-archive': [{ retentionUntil: day(25), nextReviewDate: day(1) }, 1, 'RETENTION_SWEEP', true],
+            'review-then-expiry': [{ expiredAt: day(20), nextReviewDate: day(2) }, 2, 'EXPIRY', true],
+            'expiry-then-archive': [{ retentionUntil: day(25), expiredAt: day(3) }, 3, 'EXPIRY', false],
+            'archive-then-expiry': [{ retentionUntil: day(4), expiredAt: day(25) }, 4, 'RETENTION_SWEEP', false],
+            'archive-then-review': [{ retentionUntil: day(5), nextReviewDate: day(25) }, 5, 'RETENTION_SWEEP', false],
+            'both-at-once': [{ retentionUntil: day(6), expiredAt: day(6), nextReviewDate: day(6) }, 6, 'RETENTION_SWEEP', false],
+            // Retention is strict and expiry is not, so only the expiry has happened by the horizon.
+            'both-at-the-horizon': [{ retentionUntil: horizon, expiredAt: horizon }, 30, 'EXPIRY', false],
+        };
+        const names = Object.keys(items);
+        repo.listQualifyingEvidence.mockResolvedValue(names.map((name) => ev(name, items[name][0])));
+        repo.listControlEdges.mockResolvedValue([...names].reverse().map((name) => evLink(`l-${name}`, name, `c-${name}`, null)));
+        repo.listRequirementEdges.mockResolvedValue([]);
+        const out = await projectEvidenceGaps(ctx, { horizonDays: 30, now: NOW });
+        if (out.status !== 'COMPLETE') throw new Error(`expected COMPLETE, got ${out.status}`);
+        expect(out.controls.map(({ lapsesAt, evidence: [e] }) => [e.evidenceId, lapsesAt, e.cause, e.reviewFirst])).toEqual(
+            names.map((name) => [name, day(items[name][1]).toISOString(), items[name][2], items[name][3]]),
+        );
+    });
+
+    it('names the strongest mapping that brings a control to a requirement, then the lowest id', async () => {
+        arrange();
+        repo.listMappingsFromSources.mockResolvedValue([
+            mapping('m1', 'req-iso-a', 'req-nist-1', 'fw-nist', 'PR.1', 'RELATED'),
+            mapping('m2', 'req-dup1', 'req-nist-1', 'fw-nist', 'PR.1', 'SUBSET'),
+            mapping('m8', 'req-iso-a', 'req-nist-1', 'fw-nist', 'PR.1', 'EQUAL'),
+            mapping('m9', 'req-iso-a', 'req-nist-1', 'fw-nist', 'PR.1', 'EQUAL'),
+        ]);
+        const out = await projectEvidenceGaps(ctx, { horizonDays: 30, now: NOW });
+        if (out.status !== 'COMPLETE') throw new Error(`expected COMPLETE, got ${out.status}`);
+        const nist = out.requirements.find((r) => r.requirementId === 'req-nist-1')!;
+        expect(nist.witness.mapping).toEqual({ id: 'm8', strength: 'EQUAL' });
+        expect(nist.routes.map((r) => [r.controlId, r.mapping?.id])).toEqual([['ctl-1', 'm8'], ['ctl-3', 'm8']]);
     });
 
     it('reaches requirements directly and through mappings, family siblings included, one witness each', async () => {
@@ -165,11 +264,23 @@ describe('projectEvidenceGaps — losses and the requirements they reach', () =>
             via: 'DIRECT',
             controlIds: ['ctl-1', 'ctl-3'],
             witness: { controlId: 'ctl-1', linkId: 'rl1', linkedRequirementId: 'req-iso-a' },
+            routes: [
+                { via: 'DIRECT', controlId: 'ctl-1', linkId: 'rl1', linkedRequirementId: 'req-iso-a' },
+                { via: 'DIRECT', controlId: 'ctl-3', linkId: 'rl2', linkedRequirementId: 'req-iso-a' },
+            ],
         });
         // A framework outside the catalogue is named by its id.
         expect(byId.get('req-x')).toMatchObject({ frameworkKey: 'fw-unknown', via: 'DIRECT', controlIds: ['ctl-1'] });
         // Direct, and also a mapping target: stays DIRECT and gains the inherited controls.
-        expect(byId.get('req-dup2')).toMatchObject({ via: 'DIRECT', controlIds: ['ctl-1', 'ctl-3'] });
+        expect(byId.get('req-dup2')).toMatchObject({
+            via: 'DIRECT',
+            controlIds: ['ctl-1', 'ctl-3'],
+            // Each control is shown by its OWN link where it has one.
+            routes: [
+                { via: 'INHERITED', controlId: 'ctl-1', mapping: { id: 'm4' } },
+                { via: 'DIRECT', controlId: 'ctl-3', linkId: 'rl5' },
+            ],
+        });
         expect(byId.get('req-nist-1')).toEqual({
             requirementId: 'req-nist-1',
             frameworkKey: 'NIST',
@@ -182,6 +293,10 @@ describe('projectEvidenceGaps — losses and the requirements they reach', () =>
                 linkedRequirementId: 'req-iso-a',
                 mapping: { id: 'm1', strength: 'EQUAL' },
             },
+            routes: [
+                { via: 'INHERITED', controlId: 'ctl-1', linkId: 'rl1', linkedRequirementId: 'req-iso-a', mapping: { id: 'm1', strength: 'EQUAL' } },
+                { via: 'INHERITED', controlId: 'ctl-3', linkId: 'rl2', linkedRequirementId: 'req-iso-a', mapping: { id: 'm1', strength: 'EQUAL' } },
+            ],
         });
         // A mapping from a requirement no lost control reaches builds no impact.
         expect(byId.has('req-nist-2')).toBe(false);

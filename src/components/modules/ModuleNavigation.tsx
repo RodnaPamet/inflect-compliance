@@ -24,19 +24,26 @@
  */
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { Inbox } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import {
+    ArrowUpRight,
     BadgeCheck,
+    Bolt,
     Book2,
     BoxArchive,
     BulletList,
     Calendar6,
+    CalendarIcon,
     CalendarRefresh,
+    CircleCheck,
     CirclePercentage,
+    ChartLine,
     CircleUser,
     Cube,
     FileContent,
     Folder,
+    Gauge6,
     GridIcon,
     InvoiceDollar,
     Lock,
@@ -44,14 +51,17 @@ import {
     MarketingTarget,
     MoneyBills2,
     Msgs,
+    Note,
     OfficeBuilding,
     PaperPlane,
     Receipt2,
     ShieldCheck,
     Shop,
+    SquareChart,
     SquareCheck,
     SquareLayoutGrid5,
     Timer2,
+    Users,
     Versions2,
 } from '@inflect/ui/components/ui/icons/glyphs';
 import { usePermissions, useTenantContext } from '@/lib/tenant-context-provider';
@@ -78,7 +88,7 @@ const MODULE_GLYPH: Record<SwitcherEntry['id'], NavGlyph> = {
     PM: SquareCheck,
 };
 
-/** Rail glyphs by page path; a page with none gets the grid. */
+/** Rail glyphs by page path; a page with none gets the grid. No two entries of the PM module share one (`tests/rendered/pm-inbox.test.tsx`). */
 const RAIL_GLYPH: Record<string, NavGlyph> = {
     crm: SquareLayoutGrid5,
     'crm/leads': MarketingTarget,
@@ -90,27 +100,41 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'crm/bookings': Calendar6,
     'crm/search': Magnifier,
     erp: SquareLayoutGrid5,
-    'erp/accounting': Receipt2,
     'erp/ledger': Book2,
     'erp/journals': BulletList,
     'erp/assets': Cube,
     'erp/stock-value': MoneyBills2,
     'erp/stock-reconciliation': BadgeCheck,
-    'erp/tax': CirclePercentage,
-    'erp/close': Lock,
-    'erp/filings': Calendar6,
-    'erp/financial-statements': FileContent,
     'erp/sales-orders': PaperPlane,
     'erp/inventory': BoxArchive,
     'erp/warehouse': SquareCheck,
     'erp/purchasing': Shop,
+    'erp/bank': MoneyBills2,
+    'erp/tax': CirclePercentage,
+    'erp/close': Lock,
+    'erp/filings': Calendar6,
+    'erp/financial-statements': FileContent,
+    'erp/hr': Users,
+    'erp/hr/attendance': Calendar6,
+    'erp/hr/team': CalendarIcon,
+    'erp/hr/benefits': Note,
+    'erp/hr/payroll': MoneyBills2,
+    'erp/hr/payroll/own': Receipt2,
+    'erp/payments': ArrowUpRight,
+    'erp/cash': ChartLine,
     pm: SquareLayoutGrid5,
     'pm/time': Timer2,
     'pm/work-items': BulletList,
     'pm/projects': Folder,
+    'pm/roadmap': MarketingTarget,
+    'pm/analytics': SquareChart,
+    'pm/workload': Gauge6,
+    'pm/pages': Note,
+    'pm/checklists': CircleCheck,
+    'pm/automations': Bolt,
     'pm/cycles': CalendarRefresh,
     'pm/views': Versions2,
-    'pm/intake': Msgs,
+    'pm/intake': Inbox,
     'pm/forms': FileContent,
     'pm/inbox': Msgs,
     'pm/search': Magnifier,
@@ -223,12 +247,27 @@ export function useModuleRail(pathname: string): ModuleRailSection[] | null {
     }));
 }
 
+/**
+ * The entry a page belongs to: the most specific one whose path holds it, so
+ * a page nested under another entry's path marks one entry, never both.
+ */
+function railItemAt(rail: readonly ModuleRailSection[], pathname: string): string | null {
+    let best: string | null = null;
+    for (const { items } of rail) {
+        for (const item of items) {
+            const holds = pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`));
+            if (holds && (best === null || item.href.length > best.length)) best = item.href;
+        }
+    }
+    return best;
+}
+
 interface ModuleSidebarProps {
     onNavClick?: () => void;
 }
 
 /** One entry of the rail. Its own component, so an entry with a count reads it and the others read nothing. */
-function RailEntry({ item, pathname, onNavClick }: { item: ModuleRailItem; pathname: string; onNavClick?: () => void }) {
+function RailEntry({ item, active, onNavClick }: { item: ModuleRailItem; active: boolean; onNavClick?: () => void }) {
     const count = useRailCount(item.count?.url ?? null);
     return (
         <NavItem
@@ -237,7 +276,7 @@ function RailEntry({ item, pathname, onNavClick }: { item: ModuleRailItem; pathn
             label={item.label}
             badge={count}
             badgeLabel={item.count?.label}
-            active={pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`))}
+            active={active}
             onClick={onNavClick}
             prefetch={false}
         />
@@ -252,13 +291,14 @@ function RailEntry({ item, pathname, onNavClick }: { item: ModuleRailItem; pathn
 export function ModuleSidebar({ onNavClick }: ModuleSidebarProps) {
     const pathname = usePathname() ?? '';
     const rail = useModuleRail(pathname);
+    const current = rail ? railItemAt(rail, pathname) : null;
     return (
         <>
             <ModuleSwitcher onNavClick={onNavClick} />
             {rail?.map((section) => (
                 <NavSection key={section.title} title={section.title}>
                     {section.items.map((item) => (
-                        <RailEntry key={item.href} item={item} pathname={pathname} onNavClick={onNavClick} />
+                        <RailEntry key={item.href} item={item} active={item.href === current} onNavClick={onNavClick} />
                     ))}
                 </NavSection>
             ))}

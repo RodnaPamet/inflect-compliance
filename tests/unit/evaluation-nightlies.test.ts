@@ -10,7 +10,9 @@
  *      RUN (bash, with a stand-in `curl` on PATH): on, off, and every failure
  *      class, which all fail closed with a warning that never prints the token
  *      or the response body. A dispatch runs once and asks nothing.
- *   3. The card is shown to an org admin-tier viewer of every organization by
+ *   3. The check a person runs (evaluation-switches.yml) says the same three
+ *      answers, is RUN the same way, and fails when it could not read them.
+ *   4. The card is shown to an org admin-tier viewer of every organization by
  *      default, except one the operator opts out in
  *      EVALS_CARD_HIDDEN_ORG_SLUGS; unset or empty hides it nowhere.
  */
@@ -306,7 +308,116 @@ describe('2. each workflow asks the product for its own switch, and fails closed
     });
 });
 
-describe('3. who sees the card', () => {
+describe('3. the check that reads the three switches', () => {
+    const FILE = 'evaluation-switches.yml';
+    const wf = yaml.load(read(`.github/workflows/${FILE}`)) as {
+        on: Record<string, unknown>;
+        permissions: Record<string, string>;
+        jobs: Record<string, { steps: Step[] }>;
+    };
+    const step = Object.values(wf.jobs)[0].steps[0];
+
+    it('runs only when a person starts it, holds no permission, and has one step', () => {
+        expect(Object.keys(wf.on)).toEqual(['workflow_dispatch']);
+        expect(wf.permissions).toEqual({});
+        expect(Object.keys(wf.jobs)).toHaveLength(1);
+        expect(Object.values(wf.jobs)[0].steps).toHaveLength(1);
+        expect(step.env).toEqual({
+            SWITCH_URL: '${{ vars.EVALS_SWITCH_URL }}',
+            SWITCH_TOKEN: '${{ secrets.EVALS_SWITCH_READ_TOKEN }}',
+        });
+        expect(step.run).not.toMatch(/\$\{\{/);
+    });
+
+    const HAVE_TOOLS = ['bash', 'jq'].every((bin) => spawnSync(bin, ['--version']).status === 0);
+    const TOKEN = 'tok-' + 'x'.repeat(40);
+    const BODY_MARKER = 'BODY-MARKER-7f3a';
+    const URL_ = 'https://app.example.test/api/evals/nightly-switches';
+
+    function runCheck(opts: { url?: string; token?: string; status?: string; body?: string; exit?: number }) {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-switches-'));
+        try {
+            const log = path.join(dir, 'curl.log');
+            fs.writeFileSync(
+                path.join(dir, 'curl'),
+                [
+                    '#!/usr/bin/env bash',
+                    'printf "%s\\n" "$@" > "$FAKE_LOG"',
+                    'out=""',
+                    'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2;; *) shift;; esac; done',
+                    'printf "%s" "$FAKE_BODY" > "$out"',
+                    'printf "%s" "$FAKE_STATUS"',
+                    'exit "$FAKE_EXIT"',
+                ].join('\n'),
+                { mode: 0o755 },
+            );
+            const summary = path.join(dir, 'summary');
+            fs.writeFileSync(summary, '');
+            const res = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run!], {
+                encoding: 'utf8',
+                env: {
+                    NODE_ENV: 'test',
+                    PATH: `${dir}:${process.env.PATH}`,
+                    GITHUB_STEP_SUMMARY: summary,
+                    SWITCH_URL: opts.url ?? URL_,
+                    SWITCH_TOKEN: opts.token ?? TOKEN,
+                    FAKE_LOG: log,
+                    FAKE_STATUS: opts.status ?? '200',
+                    FAKE_BODY: opts.body ?? '',
+                    FAKE_EXIT: String(opts.exit ?? 0),
+                },
+            });
+            const said = `${res.stdout}${res.stderr}${fs.readFileSync(summary, 'utf8')}`;
+            expect(said).not.toContain(TOKEN);
+            expect(said).not.toContain(BODY_MARKER);
+            return {
+                status: res.status,
+                lines: res.stdout.split('\n').filter(Boolean),
+                curlArgs: fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : null,
+            };
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }
+
+    const run = HAVE_TOOLS ? it : it.skip;
+    const answer = (over: Record<string, unknown> = {}) =>
+        JSON.stringify({ garak: true, ragas: true, inspect: true, note: BODY_MARKER, ...over });
+
+    run('says every evaluation is on, one line for each the product switches', () => {
+        const out = runCheck({ body: answer() });
+        expect(out.status).toBe(0);
+        expect(out.lines).toEqual(EVAL_NIGHTLY_KEYS.map((k) => `${k}: on`));
+        expect(out.curlArgs).toEqual(expect.arrayContaining(['--proto', '=https', `Authorization: Bearer ${TOKEN}`, URL_]));
+    });
+
+    run.each([...EVAL_NIGHTLY_KEYS])('names %s when it is the one that is off, and still succeeds', (key) => {
+        const out = runCheck({ body: answer({ [key]: false }) });
+        expect(out.status).toBe(0);
+        expect(out.lines).toEqual(
+            EVAL_NIGHTLY_KEYS.map((k) => (k === key ? `${k}: OFF: its next scheduled run will be skipped` : `${k}: on`)),
+        );
+    });
+
+    const failures: Array<[string, Parameters<typeof runCheck>[0], string]> = [
+        ['the URL is unset', { url: '' }, 'is not set'],
+        ['the token is unset', { token: '' }, 'is not set'],
+        ['the app cannot be reached', { status: '000', exit: 7 }, 'failed or timed out'],
+        ['the endpoint refuses the token', { status: '401', body: answer() }, 'answered HTTP 401'],
+        ['the endpoint is not configured', { status: '503', body: answer() }, 'answered HTTP 503'],
+        ['one answer is a string', { body: answer({ inspect: 'true' }) }, 'At least one switch was not read'],
+        ['one answer is missing', { body: answer({ garak: undefined }) }, 'At least one switch was not read'],
+        ['the answer is not JSON', { body: `<html>${BODY_MARKER}</html>` }, 'At least one switch was not read'],
+    ];
+    run.each(failures)('fails when %s', (_why, opts, reason) => {
+        const out = runCheck(opts);
+        expect(out.status).toBe(1);
+        expect(out.lines[out.lines.length - 1]).toMatch(/^::error::/);
+        expect(out.lines[out.lines.length - 1]).toContain(reason);
+    });
+});
+
+describe('4. who sees the card', () => {
     it('parses the operator list, ignoring blanks and whitespace', () => {
         expect([...parseEvalsCardOrgSlugs(' acme , ,beta,')]).toEqual(['acme', 'beta']);
         expect(parseEvalsCardOrgSlugs(undefined).size).toBe(0);

@@ -5,8 +5,11 @@
 # Runs ON the VM, as root, from `vm.sh`, which the dispatch-only `VM check`
 # workflow runs (.github/workflows/vm-check.yml). Read-only: it changes nothing
 # on the VM, and its database queries run in read-only transactions.
-# tei-embed-timing sends tei-embed a bounded, serial, synthetic load to time it;
-# that changes no state, and it starts, stops and recreates nothing.
+# tei-embed-timing and tei-rerank-timing send tei-embed and tei-rerank a bounded,
+# serial, synthetic load to time them; that changes no state, and they start,
+# stop and recreate nothing.
+# file-store starts one container of its own, removed when it ends, which writes
+# and removes objects under one prefix of the files bucket.
 #
 #   remote.sh <check>
 #
@@ -26,9 +29,14 @@
 #                        one: what AUTOMATION_WEB_EVENTS_ENABLED would wake
 #   tei-embed-timing     tei-embed's latency and memory under a small, serial,
 #                        synthetic load (Retriever Phase 0.5): a query's
-#                        p50/p95, passage batches of 8/16/32/64 against the
-#                        seam's 15 s deadline, the cgroup's memory and CPU
-#                        throttling before and after
+#                        p50/p95 against its 250 ms limit (D-L4-10), passage
+#                        batches of 8/16/32/64 against the seam's 15 s
+#                        deadline, the cgroup's memory and CPU throttling
+#                        before and after
+#   tei-rerank-timing    tei-rerank's latency and memory the same way: a search's
+#                        pool of 30 passages, its p50 against the 6 s limit
+#                        (D-L4-10) and its slowest run against the seam's 15 s
+#                        deadline, for passages of text and for long tables
 #   migrate-role         the database role `prisma migrate deploy` runs as in
 #                        the app container, whether it is a superuser, and
 #                        whether the vector extension is available and
@@ -36,6 +44,10 @@
 #   audit-job-writes     whether a scheduled job's audit row is landing (#2851):
 #                        rejected inserts from the postgres log, and the JOB rows
 #                        that did land, per week, from the table
+#   audit-web-writes     whether a change somebody makes in the application leaves
+#                        its automatic audit row (#6923): since when it did not,
+#                        and that it does again. Sizes by day and by week, never
+#                        an exact number of what people did
 #   calendar-observations `calendar.vendor_observation` lines in the app's and
 #                        the worker's logs over the last 72 hours, counted per
 #                        provider, operation, status, code and date shape: what
@@ -55,7 +67,8 @@
 #                        directories that grow (Docker's layers, logs and
 #                        volumes, the journal, /tmp, the deploy directory):
 #                        sizes and counts only (#6124, a VM apply that failed
-#                        writing to /tmp)
+#                        writing to /tmp). Also the type of each disk the VM
+#                        has (Infleqt Audit 6a, how large an import it can take)
 #   images               every image on the VM: repository, tag, short digest,
 #                        size, age, and the containers (running or stopped) that
 #                        use it; plus Docker's own disk-use summary. Names and
@@ -75,15 +88,56 @@
 #                        they are this VM's address, what HTTPS /api/readyz
 #                        answers on it, and the app's settings for it and for
 #                        client files, each reduced to a shape: the audit
-#                        hosts, the senders' DOMAINS only, the virus-scan mode,
-#                        whether a scanner host is set, the upload size limit
-#                        and how many file types are allowed; plus the
-#                        scanner container's health
+#                        hosts, the senders' DOMAINS only, whether a
+#                        scanner host is set (the project module's), the
+#                        size a file inside an evidence ZIP may have
+#                        (uploads have no limit) and how many file types
+#                        are allowed; plus the scanner container's health
+#   app-domain           the move to app.infleqt.io (docs/runbooks/app-domain-move.md):
+#                        the same questions about that name, and how many
+#                        passkeys, customer sign-in set-ups, connections and
+#                        waiting emails are tied to the old one. Counts only
 #   knowledge-index      the evidence PDFs the knowledge index should hold,
 #                        per size band: how many are indexed, how many of
 #                        those name a page on every passage, and how many are
 #                        not indexed at all; plus passages against vectors.
 #                        Counts only (document parsing, ragflow.md)
+#   evidence-gap-prevalence
+#                        how often the evidence-gap panel would have something
+#                        to say: tenants holding current evidence, their
+#                        controls that hold some, how many of those hold none
+#                        in 30 days or only evidence due for review by then,
+#                        and how many tenants have the panel on. One row of
+#                        counts (docs/reasoning/ROADMAP.md, F1)
+#   evidence-chain-prevalence
+#                        how often CRM's invoice evidence chain would have
+#                        something to say: per gap code, the entries or
+#                        accepted quotes that could have it and how many do,
+#                        and per read of the chain, and for two reads of the
+#                        evidence-gap panel, how many workspaces are past half
+#                        its limit and past it. Counts only (ROADMAP.md, F5)
+#   workspace-purge      whether the nightly purge empties deleted workspaces:
+#                        how many are within their 90 days and how many past
+#                        them, and each of the project module's tables that
+#                        still holds rows of one past them; fails if any does.
+#                        Table names and counts only (docs/data-retention.md,
+#                        "Proof of a purge")
+#   firm-leavers         audit firms (Infleqt Audit 5H, #6249): who still
+#                        opens a client's workspace after leaving the firm, a
+#                        leftover from before #6833; staff who hold a client
+#                        some other way than the Team panel; and what works
+#                        there without a sign-in: API keys and audit pack links
+#                        made by somebody who no longer opens that client, and
+#                        every SCIM token. One row of counts, no firm, client or
+#                        person
+#                        (docs/security/infleqt-audit-security-review.md)
+#   pm-without-subscription
+#                        who is left before the project module's sale is
+#                        complete: how many organizations hold a live grant of
+#                        it, how many of those have no subscription for it, and
+#                        how many of those still have a workspace. One row of
+#                        counts (docs/inflect-business/islestone-module.md, "How
+#                        the module goes on sale", step 6)
 #   backup-sizes         what continuous backup would have to copy: the
 #                        database's size, the uploaded files' size and number,
 #                        and how much of its change log the database writes in
@@ -93,6 +147,13 @@
 #                        the last copy of the uploaded files, what waits to be
 #                        sent, and the watch's verdict; fails on a fault. If it
 #                        is off, whether anything of it is left behind
+#   file-store           whether the files bucket works from the app's image
+#                        (docs/runbooks/files-bucket.md): write, read, part of
+#                        a file, list, an upload in two parts, an abandoned
+#                        one, a signed upload address and the length it
+#                        refuses, delete, and what a browser on each of our
+#                        sites is told. Steps, codes and counts only. Says so,
+#                        and passes, while the bucket is not configured
 #
 # THE WORKFLOW'S LOGS ARE PUBLIC, because the repository is. So this prints
 # names, states, versions and counts, and never a log line, a row, an
@@ -113,6 +174,27 @@ need() {
     id="$(container "$1")"
     [ -n "$id" ] || { echo "no running '$1' container" >&2; exit 1; }
     printf '%s' "$id"
+}
+
+# The files bucket. None of these is a secret; the key that opens it is, and is
+# read by the container alone, out of .env.prod. Given here, so the bucket can be
+# checked before the compose file names it to the running app.
+FILES_BUCKET=inflect-files-hazel
+FILES_ENDPOINT=https://storage.googleapis.com
+FILES_REGION=auto
+
+# The bucket check's own lines, and nothing else: every line it means to print
+# starts `[file-store-probe] ` (scripts/file-store-probe.ts). No verdict is a
+# failure, whatever the exit code: an image without the program prints only
+# node's error, which is withheld.
+probe_lines() {
+    awk '
+        /^\[file-store-probe\] / { print substr($0, 20); if ($2 == "RESULT:" || $2 == "NOT") seen = 1; next }
+        { n++ }
+        END {
+            if (0 < n) printf "[%d line(s) withheld: this log is public]\n", n
+            if (!seen) { print "no verdict: the check failed to run, or the app image is older than it"; exit 1 }
+        }'
 }
 
 # ── tei-embed-timing ──────────────────────────────────────────────────────────
@@ -143,34 +225,52 @@ TEI_DEADLINE_S=15
 TEI_TIMEOUT_S=60
 TEI_BUDGET_S=480
 TEI_QUERY_CALLS=20
+# D-L4-10 (owner, 2026-12-29): the p95 of turning one question into numbers.
+# It is what this check judges, not a deadline: no search is refused by it.
+TEI_QUERY_LIMIT_MS=250
 TEI_BATCH_SIZES="8 16 32 64"
 TEI_BATCH_REPS=3
 TEI_PASSAGE_WORDS=600
 
 # One request body. kind: query (one 20-token query), passages (n passages of
 # 600 words, more than the model's 512 tokens, so --auto-truncate makes each
-# exactly 512) or tokenize (one passage, for the token count).
+# exactly 512), tokenize (one passage, for the token count), rerank (that query
+# and n passages, the shape of the seam's /rerank call) or rerank-tokenize.
+# chars cuts each passage; 0 leaves it whole. Only the embedder's texts carry
+# its "query: " and "passage: " prefixes.
 tei_body() {
-    awk -v kind="$1" -v n="${2:-0}" -v words="$TEI_PASSAGE_WORDS" -v model="$TEI_MODEL" '
+    awk -v kind="$1" -v n="${2:-0}" -v chars="${3:-0}" -v words="$TEI_PASSAGE_WORDS" -v model="$TEI_MODEL" '
         function passage(p,    s, i) {
-            s = "passage: synthetic passage " p "."
+            s = (kind ~ /^rerank/ ? "" : "passage: ") "synthetic passage " p "."
             for (i = 1; i <= words; i++) s = s " " v[1 + (i * 7 + p * 13) % k]
-            return s
+            return (chars + 0 ? substr(s, 1, chars) : s)
         }
         BEGIN {
             k = split("access account annual approval asset audit backup boundary change control data deadline device employee encryption evidence incident inventory key log monitoring notice owner password policy privilege process record recovery register review risk role schedule security service supplier system test training", v, " ")
-            if (kind == "tokenize") { printf "{\"inputs\":\"%s\"}", passage(1); exit }
+            question = "which supplier must notify the controller of a personal data breach within seventy two hours"
+            if (kind ~ /tokenize$/) { printf "{\"inputs\":\"%s\"}", passage(1); exit }
+            if (kind == "rerank") {
+                printf "{\"query\":\"%s\",\"texts\":[", question
+                for (p = 1; p <= n; p++) printf "%s\"%s\"", (p == 1 ? "" : ","), passage(p)
+                printf "],\"raw_scores\":false,\"return_text\":false,\"truncate\":true}"
+                exit
+            }
             printf "{\"model\":\"%s\",\"input\":[", model
-            if (kind == "query") printf "\"query: which supplier must notify the controller of a personal data breach within seventy two hours\""
+            if (kind == "query") printf "\"query: %s\"", question
             else for (p = 1; p <= n; p++) printf "%s\"%s\"", (p == 1 ? "" : ","), passage(p)
             printf "]}"
         }'
 }
 
-# One timed request to /v1/embeddings, the seam's route: prints
+# One timed request to the seam's route ($2: v1/embeddings or rerank): prints
 # "<http code> <seconds>". A request cut at the timeout prints code 000.
-tei_time() {
-    tei_body "$2" "${3:-0}" | docker exec -i "$1" curl -sS -o /dev/null -w '%{http_code} %{time_total}\n' --max-time "$TEI_TIMEOUT_S" -H 'content-type: application/json' --data-binary @- "$TEI_URL/v1/embeddings" 2>/dev/null || true
+tei_time() { # $1 = container, $2 = route, $3.. = tei_body's arguments
+    tei_body "$3" "${4:-0}" "${5:-0}" | docker exec -i "$1" curl -sS -o /dev/null -w '%{http_code} %{time_total}\n' --max-time "$TEI_TIMEOUT_S" -H 'content-type: application/json' --data-binary @- "$TEI_URL/$2" 2>/dev/null || true
+}
+
+# How many tokens the served model's tokenizer makes of one synthetic passage.
+tei_tokens() { # $1 = container, $2.. = tei_body's arguments
+    tei_body "$2" 1 "${3:-0}" | docker exec -i "$1" curl -sS --max-time "$TEI_TIMEOUT_S" -H 'content-type: application/json' --data-binary @- "$TEI_URL/tokenize" 2>/dev/null | grep -o '"id":' | wc -l || true
 }
 
 # min, median, p95 (nearest rank) and max of the seconds on stdin, times scale.
@@ -199,22 +299,36 @@ tei_snapshot() {
     echo "$(cg_read "$1/memory.current") $(cg_read "$1/memory.peak") $(cg_field "$1/memory.stat" anon) $(cg_field "$1/memory.stat" file) $(cg_field "$1/memory.events" oom_kill) $(cg_field "$1/cpu.stat" usage_usec) $(cg_field "$1/cpu.stat" nr_periods) $(cg_field "$1/cpu.stat" nr_throttled) $(cg_field "$1/cpu.stat" throttled_usec)"
 }
 
-tei_timing() {
-    local id health cg c started tokens start code secs i n r times ok why skip slowest
-    local b_cur b_peak b_anon b_file b_oom b_use b_per b_thr b_thu
-    local a_cur a_peak a_anon a_file a_oom a_use a_per a_thr a_thu
-    id="$(docker ps --no-trunc -qf "label=com.docker.compose.service=tei-embed" | head -n 1)"
-    [ -n "$id" ] || { echo "no running 'tei-embed' container" >&2; exit 1; }
+# The query's p95 against its limit. Judged only on every planned call: a run
+# cut short, or one that measured nothing, reads "not judged", never "within".
+tei_query_verdict() { # $1 = calls answered, $2 = p95 in ms, $3 = why it stopped, if it did
+    if [ "$1" -lt "$TEI_QUERY_CALLS" ]; then
+        echo "- Query p95: not judged against ${TEI_QUERY_LIMIT_MS} ms ($1 of $TEI_QUERY_CALLS calls answered${3:+, $3})"
+    elif awk -v p="$2" -v l="$TEI_QUERY_LIMIT_MS" 'BEGIN { exit !(p <= l) }'; then
+        echo "- Query p95: within ${TEI_QUERY_LIMIT_MS} ms ($2 ms of $1 calls)"
+    else
+        echo "- Query p95: over ${TEI_QUERY_LIMIT_MS} ms ($2 ms of $1 calls)"
+    fi
+}
+
+# The running, healthy container of service $1, or an end to the check. Sets the
+# caller's id, started and cg (its cgroup directory).
+tei_open() {
+    local health c
+    id="$(docker ps --no-trunc -qf "label=com.docker.compose.service=$1" | head -n 1)"
+    [ -n "$id" ] || { echo "no running '$1' container" >&2; exit 1; }
     health="$(docker inspect -f '{{.State.Health.Status}}' "$id")"
-    [ "$health" = healthy ] || { echo "tei-embed is $health, not healthy: no load sent" >&2; exit 1; }
+    [ "$health" = healthy ] || { echo "$1 is $health, not healthy: no load sent" >&2; exit 1; }
     started="$(docker inspect -f '{{.State.StartedAt}}' "$id" | cut -c1-19)"
     cg=""
     for c in "$CGROUP_ROOT/system.slice/docker-$id.scope" "$CGROUP_ROOT/docker/$id"; do
         if [ -d "$c" ]; then cg="$c"; break; fi
     done
+}
 
-    echo "## tei-embed timing (Retriever Phase 0.5)"
-    echo
+# The host's CPU and the limits service $1 runs with, from the caller's id,
+# started and cg. The caller ends the table.
+tei_facts() {
     echo "Synthetic text generated by this check, never tenant data. One request at a time, from inside the container to its own port; each cut at ${TEI_TIMEOUT_S} s. Times are curl's own, in the container."
     echo
     echo "| Fact | Value |"
@@ -222,32 +336,70 @@ tei_timing() {
     echo "| Host CPU | $(awk -F': *' '$1 ~ /^model name/ { print $2; exit }' /proc/cpuinfo) |"
     echo "| Host vCPUs | $(nproc) |"
     echo "| AVX2 / AVX-512F | $(grep -qw avx2 /proc/cpuinfo && echo yes || echo no) / $(grep -qw avx512f /proc/cpuinfo && echo yes || echo no) |"
-    echo "| tei-embed started (UTC) | $started |"
-    echo "| tei-embed memory limit (MiB) | $(cg_mib "$(cg_read "$cg/memory.max")") |"
-    echo "| tei-embed CPU quota (period) | $(cg_read "$cg/cpu.max") |"
-    tokens="$(tei_body tokenize | docker exec -i "$id" curl -sS --max-time "$TEI_TIMEOUT_S" -H 'content-type: application/json' --data-binary @- "$TEI_URL/tokenize" 2>/dev/null | grep -o '"id":' | wc -l || true)"
-    echo "| Tokens in one synthetic passage | $tokens (the model reads 512; --auto-truncate cuts the rest) |"
+    echo "| $1 started (UTC) | $started |"
+    echo "| $1 memory limit (MiB) | $(cg_mib "$(cg_read "$cg/memory.max")") |"
+    echo "| $1 CPU quota (period) | $(cg_read "$cg/cpu.max") |"
+}
+
+# Service $1's cgroup before and after its load, from the caller's two
+# snapshots and start.
+tei_cgroup_table() {
+    echo "## $1 cgroup, before and after the load"
+    echo
+    echo "memory.peak is the high-water mark since the container started; a rise means this load set it."
+    echo
+    echo "| Measure | Before | After |"
+    echo "| --- | --- | --- |"
+    echo "| memory.current (MiB) | $(cg_mib "$b_cur") | $(cg_mib "$a_cur") |"
+    echo "| memory.peak (MiB) | $(cg_mib "$b_peak") | $(cg_mib "$a_peak") |"
+    echo "| anon (MiB) | $(cg_mib "$b_anon") | $(cg_mib "$a_anon") |"
+    echo "| file (MiB) | $(cg_mib "$b_file") | $(cg_mib "$a_file") |"
+    echo "| OOM kills | $b_oom | $a_oom |"
+    echo
+    echo "| CPU during the load | Value |"
+    echo "| --- | --- |"
+    echo "| Wall time (s) | $((SECONDS - start)) |"
+    echo "| CPU used (core-seconds) | $(cg_delta "$b_use" "$a_use" 1000000 %.1f) |"
+    echo "| Throttled periods | $(cg_delta "$b_thr" "$a_thr" 1 %.0f) of $(cg_delta "$b_per" "$a_per" 1 %.0f) |"
+    echo "| Throttled time (s) | $(cg_delta "$b_thu" "$a_thu" 1000000 %.1f) |"
+}
+
+tei_timing() {
+    local id cg started start code secs i n r times ok why skip slowest
+    local b_cur b_peak b_anon b_file b_oom b_use b_per b_thr b_thu
+    local a_cur a_peak a_anon a_file a_oom a_use a_per a_thr a_thu
+    tei_open tei-embed
+
+    echo "## tei-embed timing (Retriever Phase 0.5)"
+    echo
+    tei_facts tei-embed
+    echo "| Tokens in one synthetic passage | $(tei_tokens "$id" tokenize) (the model reads 512; --auto-truncate cuts the rest) |"
     echo
 
     read -r b_cur b_peak b_anon b_file b_oom b_use b_per b_thr b_thu <<< "$(tei_snapshot "$cg")"
     start=$SECONDS
     # Warm-up, not counted: one query and one batch of 8.
-    tei_time "$id" query > /dev/null
-    tei_time "$id" passages 8 > /dev/null
+    tei_time "$id" v1/embeddings query > /dev/null
+    tei_time "$id" v1/embeddings passages 8 > /dev/null
 
     echo "## Query (one 20-token query, \"query: \" prefix)"
     echo
     times=""; why=""
     for i in $(seq 1 "$TEI_QUERY_CALLS"); do
         if [ $((SECONDS - start)) -ge "$TEI_BUDGET_S" ]; then why="time budget"; break; fi
-        read -r code secs <<< "$(tei_time "$id" query)"
+        read -r code secs <<< "$(tei_time "$id" v1/embeddings query)"
         if [ "${code:-}" != 200 ]; then why="HTTP ${code:-none}"; break; fi
         times+="$secs"$'\n'
     done
     echo "| Calls | Min ms | p50 ms | p95 ms | Max ms |"
     echo "| --- | --- | --- | --- | --- |"
-    echo "| $(printf '%s' "$times" | grep -c . || true) | $(printf '%s' "$times" | tei_stats 1000 %.1f | tr ' ' '|' | sed 's/|/ | /g') |"
+    ok="$(printf '%s' "$times" | grep -c . || true)"
+    echo "| $ok | $(printf '%s' "$times" | tei_stats 1000 %.1f | tr ' ' '|' | sed 's/|/ | /g') |"
     [ -z "$why" ] || echo "Stopped early: $why."
+    echo
+    echo "Against the limit for the first step of a search (D-L4-10):"
+    echo
+    tei_query_verdict "$ok" "$(printf '%s' "$times" | tei_stats 1000 %.1f | cut -d' ' -f3)" "$why"
     echo
 
     echo "## Passage batches (512 tokens each, \"passage: \" prefix)"
@@ -265,7 +417,7 @@ tei_timing() {
         times=""; ok=0; why=""
         for r in $(seq 1 "$TEI_BATCH_REPS"); do
             if [ $((SECONDS - start)) -ge "$TEI_BUDGET_S" ]; then why="time budget"; break; fi
-            read -r code secs <<< "$(tei_time "$id" passages "$n")"
+            read -r code secs <<< "$(tei_time "$id" v1/embeddings passages "$n")"
             if [ "${code:-}" = 200 ]; then
                 times+="$secs"$'\n'; ok=$((ok + 1))
             elif [ "${code:-}" = 000 ]; then
@@ -298,24 +450,105 @@ tei_timing() {
     printf '%s' "$verdicts"
     echo
 
-    echo "## tei-embed cgroup, before and after the load"
+    tei_cgroup_table tei-embed
+}
+
+# ── tei-rerank-timing ─────────────────────────────────────────────────────────
+#
+# Retriever Phase 0.5b: the second step of a search on THIS VM, re-ordering the
+# 30 passages the dense search returns (KNOWLEDGE_RERANK_POOL). Reached, bounded
+# and serial exactly as tei-embed-timing is, and with the same synthetic text.
+#
+# Two passage lengths. A chunk of text is at most MAX_CHUNK_CHARS, and D-L4-10's
+# budget is read on a pool of those. A table may pass that and is cut at the model's
+# 512 tokens: a pool of them is the most a search can ask for, so they are read
+# against the deadline alone. Past the deadline a search keeps its first order;
+# it does not fail.
+RERANK_POOL=30
+RERANK_TEXT_CHARS=1200
+# D-L4-10 (owner, 2026-12-11): the p50 of re-ordering the pool.
+RERANK_LIMIT_S=6
+RERANK_RUNS=10
+RERANK_TABLE_RUNS=3
+
+# The pool's p50 against its limit, on every planned run or not at all.
+rerank_verdict() { # $1 = runs answered, $2 = p50 in s, $3 = why it stopped, if it did
+    if [ "$1" -lt "$RERANK_RUNS" ]; then
+        echo "- Pool p50: not judged against ${RERANK_LIMIT_S} s ($1 of $RERANK_RUNS runs answered${3:+, $3})"
+    elif awk -v p="$2" -v l="$RERANK_LIMIT_S" 'BEGIN { exit !(p <= l) }'; then
+        echo "- Pool p50: within ${RERANK_LIMIT_S} s ($2 s of $1 runs)"
+    else
+        echo "- Pool p50: over ${RERANK_LIMIT_S} s ($2 s of $1 runs)"
+    fi
+}
+
+# One length's slowest run against the seam's deadline. A failed run is over it.
+rerank_deadline_verdict() { # $1 = label, $2 = runs answered, $3 = runs planned, $4 = slowest in s, $5 = why it stopped
+    if [ "$2" -lt "$3" ] && [ "$5" != "time budget" ]; then
+        echo "- $1: over ${TEI_DEADLINE_S} s ($5)"
+    elif [ "$2" -lt "$3" ]; then
+        echo "- $1: not judged ($2 of $3 runs, $5)"
+    elif awk -v s="$4" -v d="$TEI_DEADLINE_S" 'BEGIN { exit !(s <= d) }'; then
+        echo "- $1: within ${TEI_DEADLINE_S} s (slowest $4 s of $2 runs)"
+    else
+        echo "- $1: over ${TEI_DEADLINE_S} s (slowest $4 s of $2 runs)"
+    fi
+}
+
+rerank_timing() {
+    local id cg started start code secs r times why label chars planned ok stats verdicts=""
+    local b_cur b_peak b_anon b_file b_oom b_use b_per b_thr b_thu
+    local a_cur a_peak a_anon a_file a_oom a_use a_per a_thr a_thu
+    tei_open tei-rerank
+
+    echo "## tei-rerank timing (Retriever Phase 0.5b)"
     echo
-    echo "memory.peak is the high-water mark since the container started; a rise means this load set it."
+    tei_facts tei-rerank
+    echo "| Tokens in one text passage | $(tei_tokens "$id" rerank-tokenize "$RERANK_TEXT_CHARS") |"
+    echo "| Tokens in one table passage | $(tei_tokens "$id" rerank-tokenize) (the model reads 512 with the question; --auto-truncate cuts the rest) |"
     echo
-    echo "| Measure | Before | After |"
-    echo "| --- | --- | --- |"
-    echo "| memory.current (MiB) | $(cg_mib "$b_cur") | $(cg_mib "$a_cur") |"
-    echo "| memory.peak (MiB) | $(cg_mib "$b_peak") | $(cg_mib "$a_peak") |"
-    echo "| anon (MiB) | $(cg_mib "$b_anon") | $(cg_mib "$a_anon") |"
-    echo "| file (MiB) | $(cg_mib "$b_file") | $(cg_mib "$a_file") |"
-    echo "| OOM kills | $b_oom | $a_oom |"
+
+    read -r b_cur b_peak b_anon b_file b_oom b_use b_per b_thr b_thu <<< "$(tei_snapshot "$cg")"
+    start=$SECONDS
+    # Warm-up, not counted.
+    tei_time "$id" rerank rerank 10 "$RERANK_TEXT_CHARS" > /dev/null
+
+    echo "## Re-ordering $RERANK_POOL passages for one question"
     echo
-    echo "| CPU during the load | Value |"
-    echo "| --- | --- |"
-    echo "| Wall time (s) | $((SECONDS - start)) |"
-    echo "| CPU used (core-seconds) | $(cg_delta "$b_use" "$a_use" 1000000 %.1f) |"
-    echo "| Throttled periods | $(cg_delta "$b_thr" "$a_thr" 1 %.0f) of $(cg_delta "$b_per" "$a_per" 1 %.0f) |"
-    echo "| Throttled time (s) | $(cg_delta "$b_thu" "$a_thu" 1000000 %.1f) |"
+    echo "| Passages | Runs | Min s | p50 s | p95 s | Max s |"
+    echo "| --- | --- | --- | --- | --- | --- |"
+    for label in Text Table; do
+        if [ "$label" = Text ]; then chars=$RERANK_TEXT_CHARS; planned=$RERANK_RUNS; else chars=0; planned=$RERANK_TABLE_RUNS; fi
+        times=""; why=""; ok=0
+        for r in $(seq 1 "$planned"); do
+            if [ $((SECONDS - start)) -ge "$TEI_BUDGET_S" ]; then why="time budget"; break; fi
+            read -r code secs <<< "$(tei_time "$id" rerank rerank "$RERANK_POOL" "$chars")"
+            if [ "${code:-}" = 000 ]; then why="no answer within ${TEI_TIMEOUT_S} s"; break; fi
+            if [ "${code:-}" != 200 ]; then why="HTTP ${code:-none}"; break; fi
+            times+="$secs"$'\n'; ok=$((ok + 1))
+        done
+        stats="$(printf '%s' "$times" | tei_stats 1 %.2f)"
+        echo "| $label | $ok | $(echo "$stats" | sed 's/ / | /g') |"
+        [ "$label" = Table ] || verdicts+="$(rerank_verdict "$ok" "$(echo "$stats" | cut -d' ' -f2)" "$why")"$'\n'
+        verdicts+="$(rerank_deadline_verdict "$label passages" "$ok" "$planned" "$(echo "$stats" | cut -d' ' -f4)" "$why")"$'\n'
+        # A pool of text that fails leaves nothing to learn from a longer one.
+        if [ "$label" = Text ] && [ -n "$why" ]; then
+            echo "| Table | 0 | - | - | - | - |"
+            verdicts+="- Table passages: not measured (the text ones stopped early)"$'\n'
+            break
+        fi
+    done
+    echo
+
+    read -r a_cur a_peak a_anon a_file a_oom a_use a_per a_thr a_thu <<< "$(tei_snapshot "$cg")"
+    echo "## Against the limit (D-L4-10) and the seam's deadline (TEI_DEADLINE_MS, ${TEI_DEADLINE_S} s)"
+    echo
+    echo "The limit is on the p50; the deadline binds every call, so it is read on the slowest."
+    echo
+    printf '%s' "$verdicts"
+    echo
+
+    tei_cgroup_table tei-rerank
 }
 
 # ── migrate-role ──────────────────────────────────────────────────────────────
@@ -621,9 +854,8 @@ END {
 # audit-domain's reading of the app's settings, run with `node -e` in the app
 # container. Each named variable is reduced to a shape before it is printed:
 # a host list only when every entry is a plain host name, a sender only as its
-# domain, the scan mode only when it is one of the three it may be, the size
-# only when it is digits, the allowed types only as a count, the scanner host
-# only as set or unset. Nothing else of the environment is read.
+# domain, the size only when it is digits, the allowed types only as a count,
+# the scanner host only as set or unset. Nothing else of the environment is read.
 AUDIT_DOMAIN_SHAPES='
 const e = process.env;
 const host = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
@@ -643,10 +875,6 @@ function origin(v) {
   try { const u = new URL(v); return host.test(u.hostname) ? u.protocol + "//" + u.hostname : "set, unreadable"; }
   catch (err) { return "set, unreadable"; }
 }
-function mode(v) {
-  if (!v) return "unset (the default, strict)";
-  return ["strict", "permissive", "disabled"].includes(v) ? v : "set, unrecognised";
-}
 function size(v) {
   if (!v) return "unset (the default applies)";
   return /^[0-9]+$/.test(v) ? v + " bytes" : "set, unreadable";
@@ -661,13 +889,35 @@ const rows = [
   ["SMTP_FROM", sender(e.SMTP_FROM)],
   ["APP_URL", origin(e.APP_URL)],
   ["NEXTAUTH_URL", origin(e.NEXTAUTH_URL)],
-  ["AV_SCAN_MODE", mode(e.AV_SCAN_MODE)],
   ["CLAMAV_HOST", e.CLAMAV_HOST ? "set" : "unset"],
   ["FILE_MAX_SIZE_BYTES", size(e.FILE_MAX_SIZE_BYTES)],
   ["FILE_ALLOWED_MIME", types(e.FILE_ALLOWED_MIME)],
 ];
 rows.forEach(function (r) { console.log("| " + r[0] + " | " + r[1] + " |"); });
 '
+
+# Whether a name points at this VM and answers, beside app.inflect.bg: a table of
+# addresses and status codes. audit-domain and app-domain both ask it.
+domain_table() {
+    local domain="$1" vm_ip addrs points origin code
+    vm_ip="$(curl -s --max-time 5 -H 'Metadata-Flavor: Google' 'http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip' | grep -oE '^[0-9]+(\.[0-9]+){3}$' || true)"
+    # Written without an interval expression: mawk, Debian's awk, has none.
+    addrs="$({ getent ahostsv4 "$domain" || true; } | awk '$1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ { print $1 }' | sort -u | tr '\n' ' ' | sed 's/ $//')"
+    if [ -z "$addrs" ]; then points="no: the name does not resolve"
+    elif [ -z "$vm_ip" ]; then points="unknown: this VM's address could not be read"
+    elif [ "$addrs" = "$vm_ip" ]; then points="yes"
+    else points="no"
+    fi
+    echo "| Question | Answer |"
+    echo "| --- | --- |"
+    echo "| A records for $domain | ${addrs:-none} |"
+    echo "| This VM's external address | ${vm_ip:-unreadable} |"
+    echo "| Points at this VM | $points |"
+    for origin in "https://$domain" "https://app.inflect.bg"; do
+        code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$origin/api/readyz" || true)"
+        echo "| HTTPS $origin/api/readyz | ${code:-no answer} |"
+    done
+}
 
 case "$CHECK" in
 containers)
@@ -835,6 +1085,10 @@ tei-embed-timing)
     tei_timing
     ;;
 
+tei-rerank-timing)
+    rerank_timing
+    ;;
+
 migrate-role)
     migrate_role
     ;;
@@ -904,6 +1158,54 @@ SELECT date_trunc('week', "createdAt")::date AS week,
 FROM "AuditLog"
 WHERE "actorType" = 'JOB'
 GROUP BY 1 ORDER BY 1;
+SQL
+    ;;
+
+audit-web-writes)
+    # #6923: every write through the database client leaves an audit row of its
+    # own, beside the entries the use cases write. In the production build the web
+    # application lost the first kind for months, and only the first kind.
+    #
+    # So the two are matched by the request that wrote them: of the requests in
+    # which a person did something, how many left an automatic row that names a
+    # person as well. The first run of this check only counted both kinds, and a
+    # nightly job that acts for a member writes such rows every day: its requests
+    # hold no entry of a person, and are not looked at now. An entry without a
+    # request stands for itself. A request that changed nothing (a refusal, a
+    # sign-in) leaves no automatic row, so the second number may be the smaller.
+    # The jobs' own rows show that the worker ran at all.
+    # SIZES, NOT NUMBERS: how much people do in a week is the customers'.
+    echo "## Automatic audit rows of changes made in the application (#6923)"
+    echo
+    echo "The last ten days one by one, the weeks before them by their Monday."
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT period,
+  CASE WHEN requests = 0 THEN 'none' WHEN requests < 10 THEN 'under 10' WHEN requests < 100 THEN 'under 100' ELSE '100 or more' END AS requests_of_people,
+  CASE WHEN kept = 0 THEN 'none' WHEN kept < 10 THEN 'under 10' WHEN kept < 100 THEN 'under 100' ELSE '100 or more' END AS of_them_with_an_automatic_row,
+  CASE WHEN unnamed = 0 THEN 'none' WHEN unnamed < 10 THEN 'under 10' WHEN unnamed < 100 THEN 'under 100' ELSE '100 or more' END AS automatic_rows_naming_nobody
+FROM (
+  SELECT CASE WHEN now() - interval '10 days' < began THEN began::date::text ELSE 'week of ' || date_trunc('week', began)::date::text END AS period,
+    min(began) AS first,
+    count(*) FILTER (WHERE person) AS requests,
+    count(*) FILTER (WHERE person AND named) AS kept,
+    sum(nameless) AS unnamed
+  FROM (
+    SELECT min("createdAt") AS began,
+      bool_or("actorType" = 'USER' AND "userId" IS NOT NULL) AS person,
+      bool_or(automatic AND "userId" IS NOT NULL) AS named,
+      count(*) FILTER (WHERE automatic AND "userId" IS NULL) AS nameless
+    FROM (
+      SELECT "id", "tenantId", "requestId", "createdAt", "actorType", "userId",
+        "actorType" = 'SYSTEM' AND "metadataJson" ? 'source' AND "detailsJson"['operation'] = to_jsonb(lower("action")) AS automatic
+      FROM "AuditLog" WHERE now() - interval '45 weeks' < "createdAt"
+    ) written
+    GROUP BY "tenantId", coalesce("requestId", "id"), "createdAt"::date
+  ) requests
+  GROUP BY 1
+) periods
+ORDER BY first;
 SQL
     ;;
 
@@ -1062,6 +1364,12 @@ disk)
         df -h --output=target,fstype,size,used,avail,pcent "$mount" | awk -v m="$mount" 'NR == 2 { printf "| %s (on %s) | %s | %s | %s | %s | %s |\n", m, $1, $2, $3, $4, $5, $6 }'
     done
     echo
+    # A large import of client data is only safe on a disk that is not the
+    # slowest kind (Infleqt Audit 6a). The VM's metadata service names each
+    # disk's type; anything that is not one word in capitals reads "unknown".
+    disk_types="$(curl -s --max-time 5 -H 'Metadata-Flavor: Google' 'http://metadata.google.internal/computeMetadata/v1/instance/disks/?recursive=true&alt=json' | grep -oE '"type": ?"[A-Z0-9_-]{1,40}"' | cut -d'"' -f4 | sort | uniq -c | awk '{ printf "%s%s x%s", sep, $2, $1; sep = ", " }' || true)"
+    echo "Disk types of the VM, as its metadata service names them: ${disk_types:-unknown}"
+    echo
     echo "## Filesystems (inodes)"
     echo
     echo "| Mount | Inodes | Used | Free | Use% |"
@@ -1201,12 +1509,12 @@ knowledge-index)
     # gave up leaves nothing behind but a log line, so this counts what is
     # missing from the tables themselves. "Should hold" is the reader's own rule
     # (readFileRecord in src/app-layer/services/knowledge-sources.ts): stored,
-    # scanned clean, not deleted, not replaced by a newer version, and held by
+    # not found infected, not deleted, not replaced by a newer version, and held by
     # live evidence. Counts per size band only: a file's name, id, tenant and
     # exact size are the tenant's, and this log is public.
     echo "## Evidence PDFs in the knowledge index"
     echo
-    echo "A file the index should hold is stored, scanned clean, current, and held by live evidence."
+    echo "A file the index should hold is stored, not found infected, current, and held by live evidence."
     echo
     docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
         sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
@@ -1224,7 +1532,7 @@ FROM (
     (SELECT count(c.page) FROM "KnowledgeChunk" c
       WHERE c."tenantId" = f."tenantId" AND c."sourceModel" = 'FileRecord' AND c."sourceId" = f.id) AS chunks_with_page
   FROM "FileRecord" f
-  WHERE f."mimeType" = 'application/pdf' AND f.status = 'STORED' AND f."deletedAt" IS NULL AND f."scanStatus" = 'CLEAN'
+  WHERE f."mimeType" = 'application/pdf' AND f.status = 'STORED' AND f."deletedAt" IS NULL AND f."scanStatus" != 'INFECTED'
     AND NOT EXISTS (SELECT 1 FROM "FileRecord" n WHERE n."tenantId" = f."tenantId" AND n."previousFileRecordId" = f.id)
     AND EXISTS (SELECT 1 FROM "Evidence" e WHERE e."tenantId" = f."tenantId" AND e."fileRecordId" = f.id
       AND e."deletedAt" IS NULL AND e."isArchived" = false)
@@ -1237,31 +1545,252 @@ FROM "KnowledgeChunk" c GROUP BY 1 ORDER BY 1;
 SQL
     ;;
 
+evidence-gap-prevalence)
+    # Does last-support loss happen on real tenants, and how often (reasoning
+    # roadmap, F1)? The rules are the projection's
+    # (src/app-layer/services/evidence-gap-projection.ts): evidence counts while
+    # it is approved, not archived, not deleted and not expired; the retention
+    # sweep archives it once its date has passed, and the stale-review sweep
+    # takes it out once its review date has. One row of counts over every
+    # tenant: no tenant, control, framework or evidence is named.
+    echo "## Controls that lose their last evidence in the next 30 days"
+    echo
+    echo "Losing: every item it rests on is archived or expires by then. Due for review: some item is only past its review date by then."
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT count(DISTINCT "tenantId") AS tenants_assessed,
+  count(DISTINCT "tenantId") FILTER (WHERE lost) AS tenants_with_a_loss,
+  count(DISTINCT "tenantId") FILTER (WHERE lost_or_due AND NOT lost) AS tenants_with_a_review_due,
+  count(*) AS controls_with_evidence,
+  count(*) FILTER (WHERE lost) AS controls_losing_it,
+  count(*) FILTER (WHERE lost_or_due AND NOT lost) AS controls_due_for_review,
+  (SELECT count(*) FROM "TenantSecuritySettings" s JOIN "Tenant" t ON t.id = s."tenantId" AND t."deletedAt" IS NULL
+    WHERE s."evidenceGapPanelEnabled") AS tenants_with_the_panel_on
+FROM (
+  SELECT l."tenantId", l."controlId", bool_and(e.gone) AS lost, bool_and(e.gone OR e.due) AS lost_or_due
+  FROM "EvidenceControlLink" l
+  JOIN "Tenant" t ON t.id = l."tenantId" AND t."deletedAt" IS NULL
+  JOIN "Control" c ON c.id = l."controlId" AND c."deletedAt" IS NULL
+  JOIN (
+    SELECT id, COALESCE("retentionUntil" < at.horizon, false) OR COALESCE("expiredAt" <= at.horizon, false) AS gone,
+      COALESCE("nextReviewDate" < at.horizon, false) AS due
+    FROM "Evidence", (SELECT now() AT TIME ZONE 'UTC' AS now, now() AT TIME ZONE 'UTC' + interval '30 days' AS horizon) at
+    WHERE status = 'APPROVED' AND NOT "isArchived" AND "deletedAt" IS NULL AND ("expiredAt" IS NULL OR at.now < "expiredAt")
+  ) e ON e.id = l."evidenceId"
+  GROUP BY l."tenantId", l."controlId"
+) supported;
+SQL
+    ;;
+
+evidence-chain-prevalence)
+    # How often CRM's invoice evidence chain would have something to say, and how
+    # close its reads and two of the evidence-gap panel's are to their limits
+    # (reasoning roadmap, F5). The rules are the chain's own
+    # (src/lib/crm/invoice-evidence-chain.ts), written a second time in SQL and
+    # compared with it by tests/integration/evidence-chain-prevalence-check.test.ts.
+    # REVISION_NOT_RECONCILED is not counted: it re-prices each quote and compares
+    # the stored PDFs, which SQL cannot do. One row per gap code and one per read:
+    # no workspace, customer, quote, invoice, id, date or amount is printed.
+    echo "## Gaps CRM's invoice evidence chain would list today"
+    echo
+    echo "Judged: the entries (for ACCEPTED_NOT_OFFERED, the accepted quotes) that could have the gap, in workspaces whose organization holds CRM and that did not switch it off. The release flag and the paid term are not read here."
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT codes.gap,
+  count(DISTINCT e."tenantId") AS workspaces_judged,
+  count(e.id) AS judged,
+  CASE WHEN count(e.id) = 0 THEN 'NOT ASSESSED' WHEN codes.gap = 'REVISION_NOT_RECONCILED' THEN 'NOT COUNTED'
+    ELSE count(DISTINCT e."tenantId") FILTER (WHERE e.listed)::text END AS workspaces_with_it,
+  CASE WHEN count(e.id) = 0 THEN 'NOT ASSESSED' WHEN codes.gap = 'REVISION_NOT_RECONCILED' THEN 'NOT COUNTED'
+    ELSE count(e.id) FILTER (WHERE e.listed)::text END AS would_be_listed
+FROM (VALUES
+  (1, 'ATTEMPT_UNRESOLVED', '{HANDED_OFF,ISSUING,LINKED,IN_REVIEW}'::text[]),
+  (2, 'IN_REVIEW_OPEN', '{HANDED_OFF,ISSUING,LINKED,IN_REVIEW}'),
+  (3, 'HANDED_OFF_NO_LINK', '{HANDED_OFF}'),
+  (4, 'ISSUING_NO_INVOICE', '{ISSUING}'),
+  (5, 'ACCEPTED_NOT_OFFERED', '{ACCEPTED}'),
+  (6, 'LINKED_NO_RECORD', '{LINKED}'),
+  (7, 'REVISION_NOT_RECONCILED', '{HANDED_OFF,ISSUING,IN_REVIEW}')
+) codes(place, gap, statuses)
+LEFT JOIN (
+  SELECT i."tenantId", i.id, i.status::text AS status, found.gap, found.listed
+  FROM "CrmInvoiceIntent" i
+  CROSS JOIN (SELECT now() AT TIME ZONE 'UTC' AS now) at
+  CROSS JOIN LATERAL (VALUES
+    ('ATTEMPT_UNRESOLVED', EXISTS (SELECT 1 FROM "CrmInvoiceAttempt" a WHERE a."tenantId" = i."tenantId" AND a."intentId" = i.id
+      AND (a.state = 'UNKNOWN' OR (a.state = 'DISPATCHING' AND a."dispatchedAt" <= at.now - interval '120 seconds')))),
+    ('IN_REVIEW_OPEN', EXISTS (SELECT 1 FROM "CrmInvoiceLink" l WHERE l."tenantId" = i."tenantId" AND l."intentId" = i.id AND l.state = 'IN_REVIEW')),
+    ('HANDED_OFF_NO_LINK', NOT EXISTS (SELECT 1 FROM "CrmInvoiceLink" l WHERE l."tenantId" = i."tenantId" AND l."intentId" = i.id AND l.state = 'EFFECTIVE')
+      AND COALESCE((SELECT min(v."createdAt") FROM "CrmInvoiceIntentEvent" v WHERE v."tenantId" = i."tenantId" AND v."intentId" = i.id AND v.kind = 'HANDED_OFF'),
+        i."issuerLockedAt") <= at.now - interval '14 days'),
+    ('ISSUING_NO_INVOICE', NOT EXISTS (SELECT 1 FROM "CrmInvoiceAttempt" a WHERE a."tenantId" = i."tenantId" AND a."intentId" = i.id AND a.state IN ('DISPATCHING', 'UNKNOWN'))
+      AND COALESCE((SELECT CASE WHEN a.state IN ('REFUSED', 'NOT_SENT', 'RESOLVED_NOT_ISSUED') THEN COALESCE(a."resolvedAt", a."answeredAt", a."dispatchedAt") ELSE 'infinity' END
+        FROM "CrmInvoiceAttempt" a WHERE a."tenantId" = i."tenantId" AND a."intentId" = i.id ORDER BY a."attemptNumber" DESC LIMIT 1),
+        i."issuerLockedAt") <= at.now - interval '14 days'),
+    ('LINKED_NO_RECORD', EXISTS (SELECT 1 FROM "CrmInvoiceLink" l WHERE l."tenantId" = i."tenantId" AND l."intentId" = i.id AND l.state = 'EFFECTIVE'
+      AND l."recordedAt" <= at.now - interval '7 days'
+      AND NOT EXISTS (SELECT 1 FROM "CrmInvoiceBalanceObservation" o WHERE o."tenantId" = l."tenantId" AND o."linkId" = l.id AND o."unpaidMinor" IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM "CrmInvoiceBalanceObservation" c WHERE c."tenantId" = o."tenantId" AND c."correctsObservationId" = o.id))
+      AND NOT EXISTS (SELECT 1 FROM "CrmInvoiceStatusFact" f WHERE f."tenantId" = l."tenantId" AND f."linkId" = l.id AND f."factKind" != 'RETRACTED'
+        AND NOT EXISTS (SELECT 1 FROM "CrmInvoiceStatusFact" r WHERE r."tenantId" = f."tenantId" AND r."retractsFactId" = f.id)))),
+    ('REVISION_NOT_RECONCILED', NULL)
+  ) found(gap, listed)
+  UNION ALL
+  SELECT r."tenantId", r.id, 'ACCEPTED', 'ACCEPTED_NOT_OFFERED', r."statusChangedAt" <= now() AT TIME ZONE 'UTC' - interval '14 days'
+  FROM "CrmQuoteRevision" r
+  JOIN "CrmQuote" q ON q."tenantId" = r."tenantId" AND q.id = r."quoteId"
+  JOIN "CrmDeal" d ON d."tenantId" = q."tenantId" AND d.id = q."dealId"
+  JOIN "CrmStage" s ON s."tenantId" = d."tenantId" AND s.id = d."stageId" AND s.kind != 'LOST'
+  JOIN "CrmAccount" a ON a."tenantId" = d."tenantId" AND a.id = d."accountId" AND a.visibility = 'TEAM'
+  WHERE r.status = 'ACCEPTED'
+    AND NOT EXISTS (SELECT 1 FROM "CrmInvoiceIntent" i WHERE i."tenantId" = r."tenantId" AND i."revisionId" = r.id)
+    AND COALESCE((SELECT bool_or(o.status != 'CANCELLED') FROM "CrmSalesOrder" o WHERE o."tenantId" = r."tenantId" AND o."revisionId" = r.id), true)
+) e ON e.gap = codes.gap AND e.status = ANY (codes.statuses) AND EXISTS (
+  SELECT 1 FROM "Tenant" t JOIN "OrganizationModuleGrant" g ON g."organizationId" = t."organizationId" AND g.module = 'CRM' AND g."revokedAt" IS NULL
+  WHERE t.id = e."tenantId" AND t."deletedAt" IS NULL
+    AND NOT EXISTS (SELECT 1 FROM "TenantModuleOptOut" x WHERE x."tenantId" = t.id AND x.module = 'CRM'))
+GROUP BY codes.place, codes.gap ORDER BY codes.place;
+SELECT limits.answer, limits.read, limits.most AS rows_it_takes,
+  count(w."tenantId") AS workspaces_looked_at,
+  count(n."tenantId") AS workspaces_with_rows,
+  CASE WHEN count(w."tenantId") = 0 THEN 'NOT ASSESSED' ELSE count(*) FILTER (WHERE limits.most / 2 < n.found)::text END AS past_half,
+  CASE WHEN count(w."tenantId") = 0 THEN 'NOT ASSESSED' ELSE count(*) FILTER (WHERE limits.most < n.found)::text END AS cut
+FROM (VALUES
+  (1, 'evidence chain', 'handedOff', 2000), (2, 'evidence chain', 'events', 2000), (3, 'evidence chain', 'attempts', 2000),
+  (4, 'evidence chain', 'issuing', 2000), (5, 'evidence chain', 'reviewLinks', 2000), (6, 'evidence chain', 'recordLinks', 2000),
+  (7, 'evidence chain', 'observations', 20000), (8, 'evidence chain', 'facts', 20000),
+  (9, 'evidence chain', 'reconcile', 200), (10, 'evidence chain', 'offers', 200),
+  (11, 'evidence-gap panel', 'evidence', 5000), (12, 'evidence-gap panel', 'evidenceLinks', 10000)
+) limits(place, answer, read, most)
+LEFT JOIN (
+  SELECT answers.answer, t.id AS "tenantId"
+  FROM "Tenant" t CROSS JOIN (VALUES ('evidence chain'), ('evidence-gap panel')) answers(answer)
+  WHERE t."deletedAt" IS NULL AND (answers.answer = 'evidence-gap panel' OR (
+    EXISTS (SELECT 1 FROM "OrganizationModuleGrant" g WHERE g."organizationId" = t."organizationId" AND g.module = 'CRM' AND g."revokedAt" IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM "TenantModuleOptOut" x WHERE x."tenantId" = t.id AND x.module = 'CRM')))
+) w ON w.answer = limits.answer
+LEFT JOIN (
+  SELECT r.read, r."tenantId", count(*) AS found
+  FROM (
+    SELECT i."tenantId", k.read FROM "CrmInvoiceIntent" i CROSS JOIN LATERAL (
+      SELECT 'handedOff' AS read UNION ALL
+      SELECT 'events' FROM "CrmInvoiceIntentEvent" v WHERE v."tenantId" = i."tenantId" AND v."intentId" = i.id AND v.kind = 'HANDED_OFF') k
+    WHERE i.status = 'HANDED_OFF'
+      AND NOT EXISTS (SELECT 1 FROM "CrmInvoiceLink" l WHERE l."tenantId" = i."tenantId" AND l."intentId" = i.id AND l.state = 'EFFECTIVE')
+    UNION ALL
+    SELECT "tenantId", 'attempts' FROM "CrmInvoiceAttempt" WHERE state IN ('DISPATCHING', 'UNKNOWN')
+    UNION ALL
+    SELECT i."tenantId", 'issuing' FROM "CrmInvoiceIntent" i WHERE i.status = 'ISSUING'
+      AND NOT EXISTS (SELECT 1 FROM "CrmInvoiceAttempt" a WHERE a."tenantId" = i."tenantId" AND a."intentId" = i.id AND a.state IN ('DISPATCHING', 'UNKNOWN'))
+    UNION ALL
+    SELECT "tenantId", 'reviewLinks' FROM "CrmInvoiceLink" WHERE state = 'IN_REVIEW'
+    UNION ALL
+    SELECT l."tenantId", k.read FROM "CrmInvoiceLink" l
+    JOIN "CrmInvoiceIntent" i ON i."tenantId" = l."tenantId" AND i.id = l."intentId" AND i.status = 'LINKED'
+    CROSS JOIN LATERAL (SELECT count(*) AS n, count("correctsObservationId") AS taken_back FROM "CrmInvoiceBalanceObservation" o WHERE o."tenantId" = l."tenantId" AND o."linkId" = l.id) o
+    CROSS JOIN LATERAL (SELECT count(*) AS n, count("retractsFactId") AS taken_back FROM "CrmInvoiceStatusFact" f WHERE f."tenantId" = l."tenantId" AND f."linkId" = l.id) f
+    CROSS JOIN LATERAL (
+      SELECT 'recordLinks' AS read UNION ALL SELECT 'observations' FROM generate_series(1, o.n) UNION ALL SELECT 'facts' FROM generate_series(1, f.n)) k
+    WHERE l.state = 'EFFECTIVE' AND l."recordedAt" <= now() AT TIME ZONE 'UTC' - interval '7 days'
+      AND (o.n + f.n = 0 OR 0 < o.taken_back + f.taken_back)
+    UNION ALL
+    SELECT "tenantId", 'reconcile' FROM "CrmInvoiceIntent" WHERE status IN ('HANDED_OFF', 'ISSUING', 'IN_REVIEW')
+    UNION ALL
+    SELECT r."tenantId", 'offers' FROM "CrmQuoteRevision" r
+    JOIN "CrmQuote" q ON q."tenantId" = r."tenantId" AND q.id = r."quoteId"
+    JOIN "CrmDeal" d ON d."tenantId" = q."tenantId" AND d.id = q."dealId"
+    JOIN "CrmStage" s ON s."tenantId" = d."tenantId" AND s.id = d."stageId" AND s.kind != 'LOST'
+    JOIN "CrmAccount" a ON a."tenantId" = d."tenantId" AND a.id = d."accountId" AND a.visibility = 'TEAM'
+    WHERE r.status = 'ACCEPTED' AND r."statusChangedAt" <= now() AT TIME ZONE 'UTC' - interval '14 days'
+      AND NOT EXISTS (SELECT 1 FROM "CrmInvoiceIntent" i WHERE i."tenantId" = r."tenantId" AND i."revisionId" = r.id)
+      AND COALESCE((SELECT bool_or(o.status != 'CANCELLED') FROM "CrmSalesOrder" o WHERE o."tenantId" = r."tenantId" AND o."revisionId" = r.id), true)
+    UNION ALL
+    SELECT e."tenantId", k.read FROM "Evidence" e CROSS JOIN LATERAL (
+      SELECT 'evidence' AS read UNION ALL
+      SELECT 'evidenceLinks' FROM "EvidenceControlLink" l JOIN "Control" c ON c.id = l."controlId" AND c."deletedAt" IS NULL
+      WHERE l."tenantId" = e."tenantId" AND l."evidenceId" = e.id) k
+    WHERE e.status = 'APPROVED' AND NOT e."isArchived" AND e."deletedAt" IS NULL AND (e."expiredAt" IS NULL OR now() AT TIME ZONE 'UTC' < e."expiredAt")
+  ) r
+  GROUP BY 1, 2
+) n ON n.read = limits.read AND n."tenantId" = w."tenantId"
+GROUP BY limits.place, limits.answer, limits.read, limits.most ORDER BY limits.place;
+SQL
+    echo "Cut: the workspaces where that read would stop at its limit if the answer were asked for now. The chain would then say its list is partial (reconcile, offers) or give no list; the panel would give none."
+    echo
+    echo "Looked at: for the chain, every workspace whose organization holds CRM and that did not switch it off, released to it or not; for the panel, every workspace, with the panel on or off. Here NOT ASSESSED means there was no such workspace. The panel's other reads can be cut too and are not counted."
+    ;;
+
+firm-leavers)
+    # Infleqt Audit 5H (#6249). Until #6833 (26 December 2026) somebody who left
+    # an audit firm, or moved down to its staff, could keep a client's workspace:
+    # leaving took only the memberships that still looked the way the firm had
+    # made them. A leftover is an ACTIVE membership of a live client, in a role
+    # that is the firm's (not a Client's, an External auditor's or a project guest's), held by
+    # somebody the firm's organization does not hold, that was there when they
+    # left: it carries the firm's tag, or it is older than their removal in the
+    # firm's own trail. One made after that came from an invitation on the
+    # client's own Members page or from SCIM, so it is counted apart.
+    #
+    # Since 29 December 2026 the act that ends a membership stops the API keys
+    # and pack links that person made. Those of people who had left before go on
+    # working until somebody stops them (Members, "Keys and links of people who
+    # have left"), and are counted. A SCIM token goes on, and an older one names
+    # no maker, so every live one is counted.
+    echo "## People who left an audit firm and still open one of its clients"
+    echo
+    echo "still_there_after_leaving should be 0. The rest is for the firm to look at, and may be right."
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT (SELECT count(*) FROM "Organization" WHERE "productEdition" = 'AUDIT') AS audit_firms,
+  count(DISTINCT m."tenantId") AS clients_with_people,
+  count(*) AS memberships,
+  count(*) FILTER (WHERE m.firm_role IS NULL AND m.from_before_leaving) AS still_there_after_leaving,
+  count(*) FILTER (WHERE m.firm_role IS NULL AND NOT m.from_before_leaving) AS others_outside_the_firm,
+  count(*) FILTER (WHERE m.firm_role = 'ORG_READER' AND (m.role = 'OWNER' OR NOT m.tagged)) AS staff_outside_the_team_panel,
+  (SELECT count(*) FROM "TenantApiKey" k
+    JOIN "Tenant" t ON t.id = k."tenantId" AND t."deletedAt" IS NULL
+    JOIN "Organization" o ON o.id = t."organizationId" AND o."productEdition" = 'AUDIT'
+    WHERE k."revokedAt" IS NULL AND (k."expiresAt" IS NULL OR now() AT TIME ZONE 'UTC' < k."expiresAt")
+      AND NOT EXISTS (SELECT 1 FROM "TenantMembership" a
+        WHERE a."tenantId" = k."tenantId" AND a."userId" = k."createdById" AND a.status = 'ACTIVE')) AS keys_of_people_who_left,
+  (SELECT count(*) FROM "AuditPackShare" s
+    JOIN "AuditPack" p ON p.id = s."auditPackId" AND p."deletedAt" IS NULL
+    JOIN "Tenant" t ON t.id = s."tenantId" AND t."deletedAt" IS NULL
+    JOIN "Organization" o ON o.id = t."organizationId" AND o."productEdition" = 'AUDIT'
+    WHERE s."revokedAt" IS NULL AND now() AT TIME ZONE 'UTC' < s."expiresAt"
+      AND NOT EXISTS (SELECT 1 FROM "TenantMembership" a
+        WHERE a."tenantId" = s."tenantId" AND a."userId" = s."createdByUserId" AND a.status = 'ACTIVE')) AS pack_links_of_people_who_left,
+  (SELECT count(*) FROM "TenantScimToken" c
+    JOIN "Tenant" t ON t.id = c."tenantId" AND t."deletedAt" IS NULL
+    JOIN "Organization" o ON o.id = t."organizationId" AND o."productEdition" = 'AUDIT'
+    WHERE c."revokedAt" IS NULL) AS scim_tokens
+FROM (
+  SELECT tm."tenantId", tm.role, om.role AS firm_role, tm."provisionedByOrgId" IS NOT DISTINCT FROM o.id AS tagged,
+    tm."provisionedByOrgId" IS NOT DISTINCT FROM o.id OR EXISTS (SELECT 1 FROM "OrgAuditLog" l
+      WHERE l."organizationId" = o.id AND l."targetUserId" = tm."userId" AND l.action = 'ORG_MEMBER_REMOVED'
+        AND tm."createdAt" < l."occurredAt") AS from_before_leaving
+  FROM "TenantMembership" tm
+  JOIN "Tenant" t ON t.id = tm."tenantId" AND t."deletedAt" IS NULL
+  JOIN "Organization" o ON o.id = t."organizationId" AND o."productEdition" = 'AUDIT'
+  LEFT JOIN "OrgMembership" om ON om."organizationId" = o.id AND om."userId" = tm."userId"
+  WHERE tm.status = 'ACTIVE' AND tm.role NOT IN ('EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST')
+) m;
+SQL
+    echo
+    echo "What removes a leftover: on the firm's own Members page a Partner clicks Add member, adds the person as an Auditor, then Remove. That ends every client they hold. Keys, links and tokens are revoked in the client's workspace: on its API keys page, on the audit pack, on its SCIM page. This check changes nothing."
+    ;;
+
 audit-domain)
     # Infleqt Audit 5a (#6246): is the domain served, and are client files
-    # scanned and limited. Prints addresses, status codes and shapes; never a
+    # limited. Prints addresses, status codes and shapes; never a
     # value that could be a secret (a sender is reduced to its domain, a
     # scanner host to set or unset).
-    domain="audit.infleqt.io"
     echo "## The audit domain"
     echo
-    vm_ip="$(curl -s --max-time 5 -H 'Metadata-Flavor: Google' 'http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip' | grep -oE '^[0-9]+(\.[0-9]+){3}$' || true)"
-    # Written without an interval expression: mawk, Debian's awk, has none.
-    addrs="$({ getent ahostsv4 "$domain" || true; } | awk '$1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ { print $1 }' | sort -u | tr '\n' ' ' | sed 's/ $//')"
-    if [ -z "$addrs" ]; then points="no: the name does not resolve"
-    elif [ -z "$vm_ip" ]; then points="unknown: this VM's address could not be read"
-    elif [ "$addrs" = "$vm_ip" ]; then points="yes"
-    else points="no"
-    fi
-    echo "| Question | Answer |"
-    echo "| --- | --- |"
-    echo "| A records for $domain | ${addrs:-none} |"
-    echo "| This VM's external address | ${vm_ip:-unreadable} |"
-    echo "| Points at this VM | $points |"
-    for origin in "https://$domain" "https://app.inflect.bg"; do
-        code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$origin/api/readyz" || true)"
-        echo "| HTTPS $origin/api/readyz | ${code:-no answer} |"
-    done
+    domain_table audit.infleqt.io
     echo
     echo "## The app's settings for the domain and for client files"
     echo
@@ -1269,11 +1798,111 @@ audit-domain)
     echo "| --- | --- |"
     docker exec "$(need app)" node -e "$AUDIT_DOMAIN_SHAPES"
     echo
-    echo "## The virus scanner"
+    echo "## The virus scanner (the project module's files only)"
     echo
     id="$(container clamav)"
     if [ -z "$id" ]; then echo "no running clamav container"
     else echo "clamav health: $(docker inspect -f '{{.State.Health.Status}}' "$id")"
+    fi
+    ;;
+
+app-domain)
+    # The move to app.infleqt.io: is the new name served, and what is tied to the
+    # old one. A passkey works only on the host it was made on; a customer's SAML
+    # or OIDC set-up holds our callback address; a SharePoint subscription and a
+    # peer agent keep the address they were given. One row of counts over every
+    # workspace that is not deleted: none is named, and no address is printed.
+    echo "## The new address"
+    echo
+    domain_table app.infleqt.io
+    echo
+    echo "## What is tied to the old address"
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -x -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT count(*) FILTER (WHERE held.old_host) AS passkeys_on_the_old_host,
+  count(*) FILTER (WHERE held.new_host) AS passkeys_on_the_new_host,
+  count(DISTINCT (held."userId", held."tenantId")) FILTER (WHERE held.old_host AND NOT held.other_way) AS people_with_only_an_old_passkey,
+  (SELECT count(*) FROM "TenantIdentityProvider" p JOIN "Tenant" t ON t.id = p."tenantId" AND t."deletedAt" IS NULL
+    WHERE p."isEnabled" AND p.type = 'SAML') AS saml_sign_ins,
+  (SELECT count(*) FROM "TenantIdentityProvider" p JOIN "Tenant" t ON t.id = p."tenantId" AND t."deletedAt" IS NULL
+    WHERE p."isEnabled" AND p.type = 'OIDC') AS oidc_sign_ins,
+  (SELECT count(*) FROM "TenantScimToken" c JOIN "Tenant" t ON t.id = c."tenantId" AND t."deletedAt" IS NULL
+    WHERE c."revokedAt" IS NULL) AS scim_tokens,
+  (SELECT count(*) FROM "Policy" d JOIN "Tenant" t ON t.id = d."tenantId" AND t."deletedAt" IS NULL
+    WHERE d."spSubscriptionId" IS NOT NULL) AS sharepoint_subscriptions,
+  (SELECT count(*) FROM "A2aPeer" a JOIN "Tenant" t ON t.id = a."tenantId" AND t."deletedAt" IS NULL) AS peer_agents,
+  (SELECT count(*) FROM "NotificationOutbox" n WHERE n.status = 'PENDING') AS emails_waiting
+FROM (
+  SELECT k."userId", k."tenantId", k."rpId" = 'app.inflect.bg' AS old_host, k."rpId" = 'app.infleqt.io' AS new_host,
+    EXISTS (SELECT 1 FROM "UserMfaEnrollment" e
+      WHERE e."userId" = k."userId" AND e."tenantId" = k."tenantId" AND e."isVerified")
+    OR EXISTS (SELECT 1 FROM "UserPasskey" o
+      WHERE o."userId" = k."userId" AND o."tenantId" = k."tenantId" AND o."rpId" = 'app.infleqt.io') AS other_way
+  FROM "UserPasskey" k JOIN "Tenant" t ON t.id = k."tenantId" AND t."deletedAt" IS NULL
+) held;
+SQL
+    ;;
+
+pm-without-subscription)
+    # Which organizations still hold the project module (Islestone) by their
+    # grant alone, with no subscription that covers it: they keep it in full and
+    # free of charge until they are given one (awaitsSubscription,
+    # src/lib/billing/module-plans.ts). A subscription in any state counts as
+    # one. One row of counts over every organization: none is named.
+    echo "## Organizations holding the project module without a subscription"
+    echo
+    docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT count(*) AS organizations_with_a_live_grant,
+  count(*) FILTER (WHERE NOT subscribed) AS without_a_subscription,
+  count(*) FILTER (WHERE NOT subscribed AND in_use) AS of_those_with_a_workspace
+FROM (
+  SELECT EXISTS (SELECT 1 FROM "OrganizationModuleSubscription" s WHERE s."organizationId" = g."organizationId" AND s.offer = 'PM') AS subscribed,
+    EXISTS (SELECT 1 FROM "Tenant" t WHERE t."organizationId" = g."organizationId" AND t."deletedAt" IS NULL) AS in_use
+  FROM "OrganizationModuleGrant" g WHERE g.module = 'PM' AND g."revokedAt" IS NULL
+) held;
+SQL
+    ;;
+workspace-purge)
+    # Does a deleted workspace's data really go (Islestone module H8)? The
+    # nightly data-lifecycle job empties a workspace 90 days after its deletion
+    # (src/app-layer/usecases/tenant-purge.ts). Of the project module it keeps no
+    # table, so there the answer is a plain one: a day after those 90, for the
+    # job to have come round, none of its tables may hold a row of that workspace.
+    found="$(docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
+        sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+SELECT count(*) FILTER (WHERE at.due <= "deletedAt") AS waiting, count(*) FILTER (WHERE "deletedAt" < at.due) AS due
+FROM public."Tenant", (SELECT now() AT TIME ZONE 'UTC' - interval '91 days' AS due) at WHERE "deletedAt" IS NOT NULL;
+SELECT module_table, rows_left
+FROM (
+  SELECT c.relname AS module_table, (xpath('//n/text()', query_to_xml(format(
+    'SELECT count(*) AS n FROM pm.%I r JOIN public."Tenant" t ON t.id = r."tenantId" WHERE t."deletedAt" < now() AT TIME ZONE ''UTC'' - interval ''91 days''',
+    c.relname), false, false, '')))[1]::text::bigint AS rows_left
+  FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenantId'
+  WHERE c.relnamespace = 'pm'::regnamespace AND c.relkind = 'r'
+) held WHERE 0 < rows_left ORDER BY module_table;
+SQL
+)"
+    IFS='|' read -r waiting due <<< "$found"
+    left="$(sed 1d <<< "$found")"
+    echo "## Deleted workspaces"
+    echo
+    echo "| Within their 90 days | Past them |"
+    echo "| --- | --- |"
+    echo "| $waiting | $due |"
+    echo
+    if [ -n "$left" ]; then
+        echo "LEFT BEHIND in the project module, of workspaces past their 90 days:"
+        echo
+        echo "| Table | Rows |"
+        echo "| --- | --- |"
+        sed 's/^/| /; s/|\([0-9]*\)$/ | \1 |/' <<< "$left"
+        exit 1
+    elif [ "$due" -eq 0 ]; then
+        echo "No workspace is past its 90 days, so there was nothing to purge and this proves nothing yet."
+    else
+        echo "EMPTY: no table of the project module holds a row of a workspace past its 90 days."
     fi
     ;;
 
@@ -1348,6 +1977,17 @@ SQL
         echo "NOT WELL."
         exit 1
     fi
+    ;;
+
+file-store)
+    # A container of its own from the worker service (its image, environment and
+    # networks), removed when it ends: it reads .env.prod as it is now, so a key
+    # the owner has just added is seen with nothing restarted. `--pull never`
+    # keeps to the image already on the VM; the label keeps Watchtower off it.
+    echo "## The files bucket"
+    echo
+    cd /opt/inflect
+    docker compose --env-file .env --env-file .env.prod -f docker-compose.prod.yml run --rm --no-deps --pull never -T --interactive=false --label com.centurylinklabs.watchtower.enable=false -e S3_BUCKET="$FILES_BUCKET" -e S3_ENDPOINT="$FILES_ENDPOINT" -e S3_REGION="$FILES_REGION" --entrypoint node worker dist/file-store-probe.mjs 2>&1 | probe_lines
     ;;
 
 *)

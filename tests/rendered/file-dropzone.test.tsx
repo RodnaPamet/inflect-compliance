@@ -16,6 +16,7 @@
  */
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { axe } from 'jest-axe';
 import * as React from 'react';
 
 import {
@@ -63,6 +64,14 @@ describe('<FileDropzone>', () => {
         expect(
             screen.getByText(/drag and drop files or click to browse/i),
         ).toBeInTheDocument();
+    });
+
+    it('is named by all the text it shows, the hint too (WCAG 2.5.3, #6690)', async () => {
+        const { container } = render(
+            <FileDropzone title="Drop the signed copy here" hint="PDF up to 25 MB" onUpload={async () => undefined} />,
+        );
+        expect(screen.getByRole('button', { name: 'Drop the signed copy here PDF up to 25 MB' })).toBeInTheDocument();
+        expect(await axe(container, { rules: { 'label-content-name-mismatch': { enabled: true } } })).toHaveNoViolations();
     });
 
     it('keeps the file input out of the role="button" area (no nested interactive control)', () => {
@@ -220,6 +229,19 @@ describe('<FileDropzone>', () => {
         expect(zone.getAttribute('aria-disabled')).toBe('true');
         dropFiles(zone, [makeFile('a.pdf')]);
         expect(onUpload).not.toHaveBeenCalled();
+    });
+
+    it('takes a file of any size when it is given no cap, and says where one that was handed over went', async () => {
+        const onFileSettled = jest.fn();
+        const onUpload = jest.fn(async (_file: File, ctx: { handOver: () => void }) => ctx.handOver());
+        render(<FileDropzone maxFileSizeMB={null} onUpload={onUpload} onFileSettled={onFileSettled} />);
+        const large = makeFile('large.pdf');
+        Object.defineProperty(large, 'size', { value: 5000 * 1024 * 1024 });
+        dropFiles(screen.getByTestId('file-dropzone'), [large]);
+        expect(await screen.findByText('Sending. See Uploads.')).toBeInTheDocument();
+        expect(onFileSettled).toHaveBeenCalledWith(expect.objectContaining({ status: 'handed-over' }));
+        // Its progress is in the panel, so this row promises none.
+        expect(screen.queryByRole('progressbar')).toBeNull();
     });
 
     it('multiple=false accepts only the first dropped file', async () => {

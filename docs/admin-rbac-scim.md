@@ -101,6 +101,10 @@ changes the role they were invited at.
 2. Update your IdP with the new token
 3. Revoke the old token
 
+A token goes on working when the person who made it leaves, so rotate it then. The
+page names who made each token (`TenantScimToken.createdByUserId`, recorded since
+2026-12-29) and says when they have left.
+
 ### Role Mapping
 
 | SCIM Role Value | Local Role | Status |
@@ -121,6 +125,15 @@ legal mapping target for the sign-in path. A pushed SCIM group whose
 `externalId` matches an ADMIN mapping therefore assigns nothing; if the same
 user also matches an EDITOR mapping, EDITOR is applied — the ceiling clamps the
 resolution rather than voiding it.
+
+A mapping may also give a role in the PM module (Islestone;
+`TenantEntraGroupMapping.pmRole`, applied by
+`usecases/module-roles-from-groups.ts`). A push has a ceiling of its own there:
+`SCIM_GROUP_PM_ROLES`, MEMBER and VIEWER. A mapping to the module's ADMIN waits
+for the person's next Microsoft sign-in. A push also takes such a role away when
+the person leaves the group, but decides nothing while some mapped group is not
+one the provider pushes, because it cannot know who is in it. A role given by
+hand on `/admin/members` is never changed by a group.
 
 ### A person who already has an account
 
@@ -193,6 +206,13 @@ nothing is *not* refused — a full IdP sync re-pushes it every cycle.
   (`detailsJson.standingCleared`), and reactivation brings none of it back. If
   the person owned an auditor agent, each ACTIVE one raises an independence
   finding (`usecases/membership-standing.ts`)
+- The API keys, shared audit pack links and other links the person made here stop,
+  in the same transaction and for good; SCIM tokens and device tokens go on
+  (`usecases/leaver-access.ts`; audit row `MEMBER_KEYS_AND_LINKS_STOPPED`). A push
+  that repeats itself about somebody already deactivated stops nothing: what they
+  still have is listed on `/admin/members`, and their keys on `/admin/api-keys`.
+  Nobody saw a dialog, so the workspace's Owners and Admins are told by a bell when
+  anything stopped (`SCIM_KEYS_AND_LINKS_STOPPED`, `notifications/scim-deprovision.ts`)
 - Historical records preserved (audit trail, task ownership, evidence)
 - Re-provisioning the same user reactivates their membership — unless it is a
   protected membership (see above). A member who was **removed** on

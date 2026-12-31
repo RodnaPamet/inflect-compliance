@@ -58,7 +58,15 @@ export async function measureRoute(
         if (!state) throw new Error(`no open state ${stateId} in scripts/mobile-audit/states.ts`);
         await state.open(page);
     }
-    const raw = await measurePage(page, { scrollToEnd: !stateId });
+    return measureShown(page, { scrollToEnd: !stateId, dataNames, libraryTexts });
+}
+
+/** The page as it is shown now: for a spec that waited for the page's own data, or opened something on it. */
+export async function measureShown(
+    page: Page,
+    { scrollToEnd = true, dataNames = new Set(), libraryTexts = new Set() }: { scrollToEnd?: boolean; dataNames?: ReadonlySet<string>; libraryTexts?: ReadonlySet<string> } = {},
+): Promise<RouteMeasurement> {
+    const raw = await measurePage(page, { scrollToEnd });
     const leaks = findEnglishLeaks(raw, await leakCatalog(), dataNames, libraryTexts);
     return { raw, counts: countsOf(raw, { englishLeaks: leaks.length, consoleErrors: 0 }) };
 }

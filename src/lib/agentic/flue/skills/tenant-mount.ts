@@ -251,7 +251,8 @@ function outcomeOf(err: unknown): string {
 /**
  * What a run of `def` mounts in `ctx`'s tenant, and the pins its row records:
  * the definition's repository skills, then the tenant's approved skills on it —
- * or, for an agent profile's run, the skills its version names. Either way
+ * or, for an agent profile's run, the skills its version names, a module's own
+ * only while `ctx` holds the module. Either way
  * through the ONE resolver, so the gate, the pins and the catalogue budget are
  * the same for every engine and every kind of run. Throws the resolver's
  * `SkillLoadError` family on any refusal.
@@ -263,7 +264,7 @@ export async function resolveRunSkillMount(
 ): Promise<RunSkillMount> {
     const { declared, tenantVersions } = await readRunSkillInputs(ctx, def);
     try {
-        const mount = resolveRunSkills(declared, tenantVersions);
+        const mount = resolveRunSkills(declared, tenantVersions, ctx.heldModules);
         if (tenantVersions.length > 0) recordTenantSkillMount({ outcome: 'MOUNTED', context });
         return mount;
     } catch (err) {

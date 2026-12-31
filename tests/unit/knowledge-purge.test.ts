@@ -5,7 +5,7 @@
  * real tables is tests/integration/knowledge-index-policy-source.test.ts.
  */
 import { SOFT_DELETE_MODELS } from '@/lib/soft-delete';
-import { deleteKnowledgeOfPurgedRow, purgeTakesKnowledge } from '@/app-layer/services/knowledge-purge';
+import { deleteKnowledgeOfMissingNotes, deleteKnowledgeOfPurgedRow, purgeTakesKnowledge } from '@/app-layer/services/knowledge-purge';
 import { KNOWLEDGE_SOURCE_MODELS } from '@/app-layer/services/knowledge-sources';
 
 function recorder() {
@@ -48,12 +48,21 @@ describe('deleteKnowledgeOfPurgedRow', () => {
         expect(calls[0].values).toEqual(['tenant-1', 'f-1']);
     });
 
-    it.each(['Control', 'QuestionnaireAnswerLibrary'])('a purged %s row takes its own chunks (vector store Phase 2.5)', async (model) => {
+    it.each(['Control', 'QuestionnaireAnswerLibrary', 'KnowledgeNote'])('a purged %s row takes its own chunks (vector store Phase 2.5)', async (model) => {
         const { db, calls } = recorder();
         await deleteKnowledgeOfPurgedRow(db, model, 'tenant-1', 'row-1');
         expect(calls).toHaveLength(1);
         expect(calls[0].sql.endsWith(`"sourceModel" = '${model}' AND "sourceId" = $2`)).toBe(true);
         expect(calls[0].values).toEqual(['tenant-1', 'row-1']);
+    });
+
+    it('the chunks of missing notes go in one statement, in one tenant, and only a note’s', async () => {
+        const { db, calls } = recorder();
+        await expect(deleteKnowledgeOfMissingNotes(db, 'tenant-1')).resolves.toBe(3);
+        expect(calls).toHaveLength(1);
+        expect(calls[0].values).toEqual(['tenant-1']);
+        expect(calls[0].sql).toContain(`c."tenantId" = $1 AND c."sourceModel" = 'KnowledgeNote'`);
+        expect(calls[0].sql).toContain('n."tenantId" = $1 AND n."id" = c."sourceId"');
     });
 
     it('every other soft-delete model, and a row with no tenant, sends no statement', async () => {

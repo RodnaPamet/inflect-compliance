@@ -175,6 +175,40 @@ describe('an approval by one tenant does not move another tenant s pin', () => {
     });
 });
 
+describe("a module's tool is approved like any other (#6808)", () => {
+    const moduleDef = toolDefinitionByName('pm_get_work_item')!;
+
+    it('is listed as blocked after its text changed, also beside hundreds of external pins, and one approval clears it', async () => {
+        await recordBaselinePins(T1, [{ ...moduleDef, description: 'What this tool said a release ago.' }]);
+        // An external tool's pin is a row of the same table. Read together under
+        // one bound, enough of them would hide a built-in tool's.
+        await prisma.mcpToolManifestPin.createMany({
+            data: Array.from({ length: 250 }, (_, i) => ({
+                tenantId: T1,
+                toolName: `mcp__conn-${i}__a_tool`,
+                descriptionHash: 'a'.repeat(64),
+                schemaHash: 'b'.repeat(64),
+                manifestHash: 'c'.repeat(64),
+                approvalSource: 'BASELINE' as const,
+                createdAt: new Date('2026-01-01T00:00:00Z'),
+            })),
+        });
+        const ctx = { ...ctxFor(T1), heldModules: ['PM' as const] };
+        const find = async () => (await listToolManifests(ctx)).find((r) => r.toolName === moduleDef.name);
+        const before = await find();
+        expect(before).toMatchObject({ status: 'DESCRIPTION_CHANGED', blocked: true, approvalSource: 'BASELINE' });
+        expect((await listToolManifests(ctx)).find((r) => r.toolName === TOOL)?.approvalSource).toBe('BASELINE');
+
+        await approveToolManifest(ctx, { toolName: moduleDef.name, expectedManifestHash: before!.liveManifestHash });
+        expect(await find()).toMatchObject({ status: 'APPROVED', blocked: false, approvedByUserId: seeded[T1], revision: 2 });
+        expect((await loadApprovedManifest(T1, moduleDef.name))?.manifestHash).toBe(hashToolManifest(moduleDef).manifestHash);
+    });
+
+    it('is not listed for a workspace that does not hold the module', async () => {
+        expect((await listToolManifests(ctxFor(T1))).some((r) => r.toolName.startsWith('pm_'))).toBe(false);
+    });
+});
+
 describe('row-level security holds even when the predicate is forgotten', () => {
     it('shows an app_user bound to one tenant only that tenant s rows', async () => {
         const rows = await asTenant(T1, (tx) => tx.mcpToolManifestPin.findMany({}));

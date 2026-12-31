@@ -15,6 +15,7 @@
  * module gate (the workspace holds PM) and writes `AUTHZ_DENIED` on a refusal
  * (`assertPm`), so a page offers exactly the writes the usecases admit.
  */
+import { isPersonContext } from '@/app-layer/request-context-kind';
 import type { RequestContext } from '@/app-layer/types';
 import { assertPm, holdsPmKey } from '@/app-layer/usecases/pm/policy';
 
@@ -26,6 +27,17 @@ export const mayManageWorkConfig = (ctx: WorkConfigViewer) => holdsPmKey(ctx, 'p
 export const mayCreateProject = (ctx: WorkConfigViewer) => holdsPmKey(ctx, 'pm_projects', 'create');
 export const mayEditProject = (ctx: WorkConfigViewer) => holdsPmKey(ctx, 'pm_projects', 'edit');
 export const mayArchiveProject = (ctx: WorkConfigViewer) => holdsPmKey(ctx, 'pm_projects', 'archive');
+/**
+ * Make a project that they see private, open it again, and say who is in it (8.4d):
+ * a person who holds `pm_projects.manage_members`, never a key, an agent or a job. Of
+ * a private project they are then one of its people, or an Owner, since nobody else
+ * sees it.
+ *
+ * And whoever put themselves in, as a Member does who makes a project private while
+ * making it: without that they could ask nobody in (one of the owner's questions; the
+ * narrower answer is to leave `putThemselvesIn` out here).
+ */
+export const mayManageWhoSees = (ctx: RequestContext, putThemselvesIn: boolean) => isPersonContext(ctx) && (holdsPmKey(ctx, 'pm_projects', 'manage_members') || (putThemselvesIn && mayCreateProject(ctx)));
 /** Define a project's custom fields and their options (A5a). */
 export const mayManageCustomFields = (ctx: WorkConfigViewer) => holdsPmKey(ctx, 'pm_projects', 'edit');
 

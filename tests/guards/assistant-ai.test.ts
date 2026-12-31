@@ -23,12 +23,18 @@ const read = (rel: string) => codeOf(fs.readFileSync(path.join(ROOT, rel), 'utf8
 describe('assistant AI — governance + propose-not-commit', () => {
     const usecase = read('src/app-layer/usecases/assistant.ts');
 
-    it('follows the governed-AI ordering (gate → rate-limit → record)', () => {
+    it('follows the governed-AI ordering (gate → rate-limit → a place, taken before the answer)', () => {
         expect(usecase).toMatch(/enforceFeatureGate\(ctx, 'assistant'\)/);
         expect(usecase).toMatch(/checkRateLimit\(ctx\.tenantId, ctx\.userId\)/);
-        expect(usecase).toMatch(/recordGeneration\(ctx\.tenantId, ctx\.userId\)/);
+        expect(usecase).toMatch(/takeGeneration\(ctx\.tenantId, ctx\.userId\)/);
         expect(usecase.indexOf('enforceFeatureGate')).toBeLessThan(usecase.indexOf('checkRateLimit'));
-        expect(usecase.indexOf('checkRateLimit')).toBeLessThan(usecase.indexOf('recordGeneration'));
+        // Who has it here is asked after the switches and before anything is counted (Islestone 6.4d).
+        expect(usecase.indexOf('enforceFeatureGate(ctx')).toBeLessThan(usecase.indexOf('requireAssistantAccess(ctx)'));
+        expect(usecase.indexOf('requireAssistantAccess(ctx)')).toBeLessThan(usecase.indexOf('checkRateLimit(ctx'));
+        // The place is taken in one step right before the call, never counted after it (launch gate H7).
+        expect(usecase.indexOf('checkRateLimit(ctx')).toBeLessThan(usecase.indexOf('takeGeneration(ctx'));
+        expect(usecase.indexOf('takeGeneration(ctx')).toBeLessThan(usecase.indexOf('await produce('));
+        expect(usecase).not.toMatch(/recordGeneration/);
     });
 
     it('guards untrusted input AND egress', () => {
@@ -57,9 +63,16 @@ describe('assistant AI — governance + propose-not-commit', () => {
         // already fails on ANY create-usecase import, and the assistant now
         // imports fewer of them than before.
 
-        // The propose surface reaches the MODEL — `readOnly: false` is what
-        // offers it, and `true` would silently return to read-only.
-        expect(usecase).toMatch(/assistantTools\(inv, \{ readOnly: false \}\)/);
+        // The propose surface reaches the MODEL: `readOnly: false` is what
+        // offers it, and `true` would silently return to read-only. Since
+        // Islestone 6.4d the access decides it, which is `true` for everyone
+        // on the compliance ground (`tests/unit/assistant-access.test.ts`),
+        // and narrows a person who has the assistant through a module alone to
+        // that module's tools.
+        expect(usecase).toMatch(
+            /assistantTools\(inv, \{ readOnly: !access\.proposes, \.\.\.\(access\.compliance \? \{\} : \{ onlyModules: access\.modules \}\) \}\)/,
+        );
+        expect(usecase.match(/assistantTools\(/g)).toHaveLength(1);
 
         // The outcome is read from the funnel's structured result, and the
         // user-facing sentence is COMPOSED from it rather than relayed. A
@@ -86,7 +99,21 @@ describe('assistant AI — governance + propose-not-commit', () => {
     // reach ONLY these usecase-layer modules; any other app-layer/usecases
     // import is a propose-not-commit escape and fails CI.
     it('imports ONLY the allowlisted usecase-layer modules (read + the propose queue)', () => {
-        const ALLOWED_USECASE_MODULES = new Set(['dashboard', 'agent-proposals']);
+        const ALLOWED_USECASE_MODULES = new Set([
+            'dashboard',
+            'agent-proposals',
+            // What the owner allows and the asker wrote for every question. The turn takes the read alone (below).
+            'assistant-profile',
+            'assistant-settings',
+            // Saves the finished turn for the asker, in rows nobody else reads (below).
+            'assistant-chats',
+            // Keeps what the asker has just said about themselves, for them alone.
+            'assistant-memory',
+            // In whose time zone "today" is the asker's (#6958). The turn takes the read alone.
+            'task-reminders',
+        ]);
+        expect(usecase).toMatch(/import \{ ownReminderTimeZone \} from '@\/app-layer\/usecases\/task-reminders'/);
+        expect(usecase).not.toMatch(/setMyInstructions|setAssistantSettings|deleteMyChat|deleteAllMyChats|openMyChat|(?:add|edit|delete)\w*Memor/);
         // Match every `from './x'` / `from '../x'` / `@/app-layer/usecases/x` import.
         const importRe = /from\s+['"]((?:\.\.?\/|@\/app-layer\/usecases\/)[^'"]+)['"]/g;
         const offenders: string[] = [];
@@ -112,7 +139,9 @@ describe('assistant AI — governance + propose-not-commit', () => {
 
     it('the ask route is permission-gated and validates input', () => {
         const route = read('src/app/api/t/[tenantSlug]/assistant/ask/route.ts');
-        expect(route).toMatch(/requirePermission<\{ tenantSlug: string \}>\('controls\.view'/);
+        // Any of these keys since Islestone 6.4d: the controls', or the opening key of
+        // a module that declares itself to the assistant.
+        expect(route).toMatch(/requirePermission<\{ tenantSlug: string \}>\(\{ keys: \['controls\.view', 'crm\.view', 'erp\.bank_view', 'pm\.view'\], mode: 'any' \}/);
         expect(route).toMatch(/AskAssistantSchema/);
         expect(route).toMatch(/askAssistant\(ctx, body\)/);
     });

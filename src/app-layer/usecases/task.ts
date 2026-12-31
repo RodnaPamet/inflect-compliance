@@ -143,8 +143,10 @@ async function validateTypeRelevance(
  * `ACCOUNT` and `DEAL` are deliberately absent (Inflect Business P05.1a):
  * they are CRM's records, which this legacy usecase may not read, and only
  * CRM's own task writer attaches them. `PURCHASE_ORDER`, `STOCK_EXCEPTION` and
- * `REORDER_PROPOSAL` are ERP's in the same way (P25.1). A generic link request
- * naming one is refused here (`INVALID_LINK_TYPE`) and by the route's schema.
+ * `REORDER_PROPOSAL` (P25.1), `EMPLOYMENT` (P22), `CLOSE_ITEM` (P18),
+ * `PAYMENT_BATCH` (P21) and `CUTOVER_ITEM` (P27) are ERP's in the same way.
+ * A generic link request naming one is refused here (`INVALID_LINK_TYPE`) and
+ * by the route's schema.
  */
 const LINK_TARGET_MODEL = {
     CONTROL: 'control',
@@ -185,7 +187,7 @@ async function assertTaskInTenant(db: PrismaTx, ctx: RequestContext, taskId: str
     return task;
 }
 
-/** Assert every supplied user id is an ACTIVE member of this tenant. */
+/** Assert every supplied user id is an ACTIVE member of this tenant, and not a guest of its projects, who can open no task. */
 async function assertActiveMembers(
     db: PrismaTx,
     ctx: RequestContext,
@@ -194,7 +196,7 @@ async function assertActiveMembers(
     const ids = [...new Set(userIds.filter((x): x is string => Boolean(x)))];
     if (ids.length === 0) return;
     const members = await db.tenantMembership.findMany({
-        where: { userId: { in: ids }, tenantId: ctx.tenantId, status: 'ACTIVE' },
+        where: { userId: { in: ids }, tenantId: ctx.tenantId, status: 'ACTIVE', role: { not: 'PROJECT_GUEST' } },
         select: { userId: true },
     });
     const ok = new Set(members.map((m) => m.userId));

@@ -57,19 +57,14 @@ jest.mock('@/app-layer/reports/risk-report-render', () => ({
 }));
 
 const storageWrite = jest.fn(async (..._a: any[]) => undefined);
+const openArtefact = jest.fn(() => (async function* () { yield Buffer.from('ARTEFACT'); })());
+const findObjectByKey = jest.fn(async (..._a: any[]): Promise<any> => ({ sizeBytes: 8, open: openArtefact }));
 jest.mock('@/lib/storage', () => ({
     getStorageProvider: () => ({
         write: (...a: any[]) => storageWrite(...a),
-        readStream: () => (async function* () { yield Buffer.from('ARTEFACT'); })(),
     }),
-    // Keep the REAL key shape so assertTenantKey below is a real check rather
-    // than a formality — `${t}/${n}` would not start with `tenants/`.
+    findObjectByKey: (...a: any[]) => findObjectByKey(...a),
     generatePathKey: (t: string, n: string) => `tenants/${t}/reports/2026/07/aaaaaaaa-${n}`,
-    assertTenantKey: (pathKey: string, tenantId: string) => {
-        if (!pathKey.startsWith(`tenants/${tenantId}/`)) {
-            throw new Error(`Tenant isolation violation: "${pathKey}" is not in tenant "${tenantId}"`);
-        }
-    },
 }));
 
 const sendEmail = jest.fn(async (..._a: any[]) => undefined);
@@ -88,6 +83,7 @@ import {
     getReport,
     listReports,
     deliverReportByEmail,
+    openReportArtefact,
     computeNextRun,
     createSchedule,
     updateSchedule,
@@ -95,6 +91,7 @@ import {
     listSchedules,
     FORMAT_META,
 } from '@/app-layer/usecases/risk-report';
+import { MAX_IN_MEMORY_BYTES } from '@/lib/storage/in-memory-limit';
 import { makeRequestContext } from '../helpers/make-context';
 import { hashForLookup } from '@/lib/security/encryption';
 
@@ -440,6 +437,23 @@ describe('deliverReportByEmail', () => {
         expect(arg.attachments[0].contentType).toBe('application/pdf');
         expect(arg.attachments[0].filename).toBe('risk-report-r1.pdf');
     });
+    it('finds the report by its key, as this workspace’s', async () => {
+        await deliverReportByEmail(ctx, completed, ['a@b.com'], 'L');
+        expect(findObjectByKey).toHaveBeenCalledWith(completed.outputPath, { tenantId: ctx.tenantId });
+        expect(sendEmail.mock.calls[0][0].attachments[0].content.toString()).toBe('ARTEFACT');
+    });
+    it('refuses to send one too large for memory, before reading it', async () => {
+        findObjectByKey.mockResolvedValueOnce({ sizeBytes: MAX_IN_MEMORY_BYTES + 1, open: openArtefact });
+        await expect(deliverReportByEmail(ctx, completed, ['a@b.com'], 'L')).rejects.toMatchObject({
+            details: { reason: 'REPORT_TOO_LARGE_TO_SEND' },
+        });
+        expect(openArtefact).not.toHaveBeenCalled();
+        expect(sendEmail).not.toHaveBeenCalled();
+    });
+    it('says the report is gone when no store holds it', async () => {
+        findObjectByKey.mockResolvedValueOnce(null);
+        await expect(openReportArtefact(ctx, completed.outputPath)).rejects.toMatchObject({ status: 404 });
+    });
     it('falls back to PDF meta when the run format is unknown', async () => {
         const n = await deliverReportByEmail(ctx, { ...completed, format: 'WEIRD' }, ['a@b.com'], 'L');
         expect(n).toBe(1);
@@ -461,15 +475,13 @@ describe('deliverReportByEmail', () => {
             complianceMailbox: 'archive@acme.test',
             mutedInAppTypes: [],
         });
-        const readSpy = jest.spyOn(jest.requireMock('@/lib/storage'), 'getStorageProvider');
 
         expect(await deliverReportByEmail(ctx, completed, ['a@b.com'], 'L')).toBe(0);
         expect(sendEmail).not.toHaveBeenCalled();
-        expect(readSpy).not.toHaveBeenCalled();
+        expect(findObjectByKey).not.toHaveBeenCalled();
         // The switch is THIS tenant's.
         expect(mockDbHolder.db.tenantNotificationSettings.findUnique.mock.calls[0][0].where)
             .toEqual({ tenantId: ctx.tenantId });
-        readSpy.mockRestore();
     });
 
     it('sends from the workspace sender with its compliance BCC when email is on', async () => {

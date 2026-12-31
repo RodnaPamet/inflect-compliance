@@ -324,8 +324,16 @@ export const TENANT_TRACKER_PATH = resolvePath(
 export interface TenantTrackerEntry {
     tenantId: string;
     tenantSlug: string;
-    ownerUserId: string;
+    /** The person registered with the tenant, removed with it. Absent: the owner is the seed's and stays. */
+    ownerUserId?: string;
     createdAt: string;
+    /** Modules the tenant holds, whose own tables the teardown clears too. */
+    modules?: readonly 'PM'[];
+}
+
+/** Have the teardown remove a tenant that `createIsolatedTenant` did not make. */
+export function trackTenantForTeardown(entry: Omit<TenantTrackerEntry, 'createdAt' | 'ownerUserId'>): void {
+    appendTenantToTracker({ ...entry, createdAt: new Date().toISOString() });
 }
 
 function appendTenantToTracker(entry: TenantTrackerEntry): void {

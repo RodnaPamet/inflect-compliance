@@ -37,6 +37,9 @@ jest.mock('next-intl', () => {
     };
 });
 
+const mockBegin = jest.fn(async (..._args: unknown[]) => undefined);
+jest.mock('@/lib/upload/upload-queue', () => ({ beginUpload: (...args: unknown[]) => mockBegin(...args) }));
+
 const push = jest.fn();
 /** Asks the router to forget the pages it keeps, so the page gone back to is read again. */
 const refresh = jest.fn();
@@ -190,6 +193,14 @@ describe('a new request', () => {
         expect(screen.queryByTestId('evidence-requests-new-audit')).toBeNull();
     });
 
+    it('starts with the words of the page it was opened from, and sends them as they are then', async () => {
+        render(<RequestFormPage tenantSlug="acme" initialAuditId="a-1" initialText={{ title: 'Selling prices', description: 'Please send the price list.' }} />);
+        expect(title().value).toBe('Selling prices');
+        fireEvent.change(title(), { target: { value: 'Selling prices of 2025' } });
+        await act(async () => void fireEvent.click(document.getElementById('evidence-request-save-draft')!));
+        expect(JSON.parse(String(fetchMock.mock.calls[0]![1].body))).toMatchObject({ title: 'Selling prices of 2025', description: 'Please send the price list.' });
+    });
+
     it('saves a draft with nobody asked yet, and returns to where it started', async () => {
         render(<RequestFormPage tenantSlug="acme" initialAuditId="a-1" back="/t/acme/audits?selected=a-1" />);
         fireEvent.change(title(), { target: { value: 'Leaver list' } });
@@ -224,6 +235,26 @@ describe('a new request', () => {
             fireEvent.click(document.getElementById('evidence-request-save-draft')!);
         });
         expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({ auditId: 'a-1', title: 'Joiner list', requesteeIds: ['client-1'] });
+    });
+
+    it('begins a large template file on the saved draft, says it is still being sent, then opens the request', async () => {
+        render(<RequestFormPage tenantSlug="acme" initialAuditId="a-1" />);
+        fireEvent.click(screen.getByTestId('evidence-request-requestees'));
+        fireEvent.change(title(), { target: { value: 'Leaver list' } });
+        const workbook = new File(['x'], 'workbook.xlsx');
+        Object.defineProperty(workbook, 'size', { value: 26 * 1024 * 1024 });
+        fireEvent.change(document.getElementById('evidence-request-form-template-file')!, { target: { files: [workbook] } });
+        await act(async () => {
+            fireEvent.click(document.getElementById('evidence-request-request')!);
+        });
+        await act(async () => {
+            fireEvent.click(document.getElementById('evidence-request-email-skip')!);
+        });
+        await waitFor(() => expect(mockBegin).toHaveBeenCalledWith('/api/t/acme/audits/evidence-requests/template-uploads', workbook, { purpose: 'REQUEST_TEMPLATE_FILE', targetId: 'r-9' }));
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ open: false });
+        await waitFor(() => expect(fetchMock.mock.calls.at(-1)![0]).toBe('/api/t/acme/audits/evidence-requests/open'));
+        expect(toast.info).toHaveBeenCalledWith(expect.stringMatching(/^A large template is still being sent/));
+        expect(toast.error).not.toHaveBeenCalled();
     });
 
     it('will not Request with nobody to ask, and sends nothing', () => {

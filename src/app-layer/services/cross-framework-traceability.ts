@@ -24,6 +24,8 @@
  */
 
 import {
+    MAPPING_STRENGTH_RANK,
+    composeMappingStrengths,
     type MappingStrengthValue,
 } from '../domain/requirement-mapping.types';
 import type {
@@ -37,6 +39,8 @@ import {
     canonicalRequirementCode,
     frameworkFamilyId,
 } from '../domain/framework-representation';
+import { alignedLibraryRow } from '../domain/mapping-report-alignment';
+import type { MappingReportSource } from './mapping-report-sources';
 
 // ─── Coverage Confidence ─────────────────────────────────────────────
 
@@ -214,6 +218,12 @@ export interface TraceabilityReport {
      * type-checks; every report this module builds sets it.
      */
     readonly depthLimited?: boolean;
+    /**
+     * TRUE when the mapping edges the walk read were cut at their bound
+     * (`MAPPING_WALK_EDGE_CAP`), so `findings` may be missing routes. Set by
+     * the usecase that reads them; this module is handed a loader.
+     */
+    readonly edgesTruncated?: boolean;
 }
 
 // ─── Gap Analysis Types ──────────────────────────────────────────────
@@ -253,6 +263,8 @@ export interface GapAnalysisEntry {
         readonly strength: MappingStrengthValue;
         readonly confidence: CoverageConfidence;
         readonly isDirect: boolean;
+        /** Mapping hops from that source requirement (1 = direct). */
+        readonly depth: number;
     } | null;
     /** Human-readable explanation */
     readonly explanation: string;
@@ -288,6 +300,8 @@ export interface GapAnalysisResult {
      * so a hand-built result still type-checks; `analyzeGaps` always sets it.
      */
     readonly depthLimited?: boolean;
+    /** TRUE when the mapping edges read were cut at their bound, as on `TraceabilityReport`. */
+    readonly edgesTruncated?: boolean;
 }
 
 // ─── Tenant Control-Implementation Overlay ───────────────────────────
@@ -661,9 +675,12 @@ function gapStatusExplanation(status: GapStatus, bestConfidence: CoverageConfide
  * @param sourceFrameworkKey - Source framework key (for reporting)
  * @param targetFrameworkKey - Target framework key (for filtering)
  * @param loadEdges - Edge loader function
- * @param options - `maxDepth`, plus the `frameworks` identity registry that
- *                  lets the target framework be matched as a FAMILY rather
- *                  than a single `Framework.key` (see above)
+ * @param options - `maxDepth`; the `frameworks` identity registry that lets
+ *                  the target framework be matched as a FAMILY rather than a
+ *                  single `Framework.key` (see above); and `sources`, which
+ *                  own requirement(s) each source row stands for, so a row of
+ *                  the source framework's other representation is reported
+ *                  under the requested one's code
  * @returns Gap analysis result with per-requirement status
  */
 export async function analyzeGaps(
@@ -678,7 +695,11 @@ export async function analyzeGaps(
     sourceFrameworkKey: string,
     targetFrameworkKey: string,
     loadEdges: MappingEdgeLoader,
-    options: { maxDepth?: number; frameworks?: FrameworkIdentityRegistry } = {},
+    options: {
+        maxDepth?: number;
+        frameworks?: FrameworkIdentityRegistry;
+        sources?: ReadonlyMap<string, readonly MappingReportSource[]>;
+    } = {},
 ): Promise<GapAnalysisResult> {
     const targetFamily = familyOf(targetFrameworkKey, options.frameworks);
 
@@ -708,42 +729,69 @@ export async function analyzeGaps(
     // representation lands on ITS requirement rows, which carry different ids
     // (and, for ISO 27001 Annex A, a different spelling) from the ones the
     // caller is reporting on.
-    const targetCoverage = new Map<string, {
-        bestConfidence: CoverageConfidence;
-        bestStrength: MappingStrengthValue;
-        bestSource: TraceabilityFinding['source'] | null;
-        isDirect: boolean;
-        sourceCount: number;
-    }>();
+    interface Coverage {
+        strength: MappingStrengthValue;
+        source: { requirementId: string; requirementCode: string; frameworkKey: string };
+        depth: number;
+        sourceIds: Set<string>;
+    }
+    const targetCoverage = new Map<string, Coverage>();
 
     for (const trace of traces) {
+        const sources = options.sources?.get(trace.source.requirementId)
+            ?? [{ ...trace.source, part: false }];
+        const frameworkKey = options.sources ? sourceFrameworkKey : trace.source.frameworkKey;
         for (const path of trace.paths) {
             if (familyOf(path.target.frameworkKey, options.frameworks) !== targetFamily) continue;
 
             const obligation = obligationOf(path.target.requirementCode);
-            const confidence = strengthToConfidence(path.effectiveStrength);
-            const existing = targetCoverage.get(obligation);
-
-            if (!existing || CONFIDENCE_RANK[confidence] > CONFIDENCE_RANK[existing.bestConfidence]) {
-                targetCoverage.set(obligation, {
-                    bestConfidence: confidence,
-                    bestStrength: path.effectiveStrength,
-                    bestSource: trace.source,
-                    isDirect: path.isDirect,
-                    sourceCount: (existing?.sourceCount ?? 0) + 1,
-                });
-            } else {
-                targetCoverage.set(obligation, {
-                    ...existing,
-                    sourceCount: existing.sourceCount + 1,
-                });
+            for (const source of sources) {
+                // A mapping from the whole says less about one part of it.
+                const strength = source.part
+                    ? composeMappingStrengths('SUBSET', path.effectiveStrength)
+                    : path.effectiveStrength;
+                const existing = targetCoverage.get(obligation);
+                const rank = MAPPING_STRENGTH_RANK[strength];
+                const heldRank = existing ? MAPPING_STRENGTH_RANK[existing.strength] : 0;
+                const sourceIds = existing?.sourceIds ?? new Set<string>();
+                sourceIds.add(source.requirementId);
+                // Strongest first, then the shortest route: the report names
+                // how many mappings its best source needed.
+                if (!existing || rank > heldRank || (rank === heldRank && path.depth < existing.depth)) {
+                    targetCoverage.set(obligation, {
+                        strength,
+                        source: {
+                            requirementId: source.requirementId,
+                            requirementCode: source.requirementCode,
+                            frameworkKey,
+                        },
+                        depth: path.depth,
+                        sourceIds,
+                    });
+                }
             }
         }
     }
 
+    /**
+     * What reaches one target requirement: the coverage of its own code, or of
+     * the library row that covers it where the two share no code (NIS2). A
+     * requirement that is only part of that row is wholly inside it, so the
+     * mapping into the row is composed with that step.
+     */
+    const coverageOf = (code: string): Coverage | undefined => {
+        const own = targetCoverage.get(obligationOf(code));
+        const row = alignedLibraryRow(targetFamily, code);
+        const viaRow = row ? targetCoverage.get(obligationOf(row.code)) : undefined;
+        if (!row || !viaRow) return own;
+        const strength = row.part ? composeMappingStrengths(viaRow.strength, 'SUPERSET') : viaRow.strength;
+        if (own && MAPPING_STRENGTH_RANK[own.strength] >= MAPPING_STRENGTH_RANK[strength]) return own;
+        return { ...viaRow, strength };
+    };
+
     // Build gap analysis entries for each target requirement
     const entries: GapAnalysisEntry[] = targetRequirements.map(target => {
-        const coverage = targetCoverage.get(obligationOf(target.requirementCode));
+        const coverage = coverageOf(target.requirementCode);
 
         if (!coverage) {
             return {
@@ -756,22 +804,23 @@ export async function analyzeGaps(
             };
         }
 
-        const status = determineGapStatus(coverage.bestConfidence);
+        const confidence = strengthToConfidence(coverage.strength);
+        const status = determineGapStatus(confidence);
+        const sourceCount = coverage.sourceIds.size;
 
         return {
             targetRequirement: target,
             status,
-            bestConfidence: coverage.bestConfidence,
-            sourceCount: coverage.sourceCount,
-            bestSource: coverage.bestSource ? {
-                requirementId: coverage.bestSource.requirementId,
-                requirementCode: coverage.bestSource.requirementCode,
-                frameworkKey: coverage.bestSource.frameworkKey,
-                strength: coverage.bestStrength,
-                confidence: coverage.bestConfidence,
-                isDirect: coverage.isDirect,
-            } : null,
-            explanation: gapStatusExplanation(status, coverage.bestConfidence, coverage.sourceCount),
+            bestConfidence: confidence,
+            sourceCount,
+            bestSource: {
+                ...coverage.source,
+                strength: coverage.strength,
+                confidence,
+                isDirect: coverage.depth === 1,
+                depth: coverage.depth,
+            },
+            explanation: gapStatusExplanation(status, confidence, sourceCount),
         };
     });
 

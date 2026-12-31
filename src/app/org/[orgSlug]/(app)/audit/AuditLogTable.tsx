@@ -3,6 +3,7 @@
 import { useOrgEdition } from '@/lib/org-context-provider';
 import { orgRoleLabel, tenantRoleLabel } from '@/lib/edition/roles';
 import { startsWithCiphertext } from '@/lib/security/ciphertext-start';
+import type { ModuleOfferId } from '@/lib/billing/module-plans';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ScrollText } from 'lucide-react';
@@ -13,6 +14,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 import { Heading } from '@/components/ui/typography';
 
 interface UserRef {
@@ -211,9 +213,10 @@ const PRODUCT_EDITION_LABEL_KEY: Record<string, string> = {
     AUDIT: 'audit.productEditionAudit',
 };
 /** The granted modules a module row names (Inflect Business P02.1). */
-const GRANTED_MODULE_LABEL_KEY: Record<string, string> = {
+const GRANTED_MODULE_LABEL_KEY: Record<GrantedModuleId, string> = {
     CRM: 'audit.moduleCrm',
     ERP: 'audit.moduleErp',
+    PM: 'audit.modulePm',
 };
 
 /**
@@ -393,10 +396,11 @@ export function summarize(t: OrgTranslate, row: AuditRow, roles: RoleWords = pag
 }
 
 /** A module offer (P12.1a), as words. */
-const MODULE_OFFER_LABEL_KEY: Record<string, string> = {
+const MODULE_OFFER_LABEL_KEY: Readonly<Record<ModuleOfferId, string>> = {
     CRM: 'audit.moduleCrm',
     ERP: 'audit.moduleErp',
     BUSINESS: 'audit.moduleBusiness',
+    PM: 'audit.modulePm',
 };
 
 /** What an organization admin did to a module seat (P12.1c), as words. */

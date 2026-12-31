@@ -20,7 +20,15 @@ Infleqt Audit is the edition of Inflect for audit firms. Your firm is an organiz
 2. Invite the people at the company who will answer your requests. See [Invite the client's people](invite-client-people.md).
 3. Ask the client for evidence for an audit, or copy last year's requests forward. See [Send evidence requests](send-evidence-requests.md).
 4. Accept what the client sent, or return it with a reason. See [Review the client's answers](review-client-answers.md).
-5. Keep track of what is waiting: the request list, {{ui:myDay.title}}, the dashboards, notifications and the Excel export. See [Stay on top of requests](stay-on-top-of-requests.md).
+5. Import the files that are tables, such as stock lists and sales, into the audit as data. See [Import the client's data](import-client-data.md).
+6. Check the client's stock list against the accounts, item by item. See [Check the client's stock list](check-the-stock-list.md).
+7. Count a part of the client's stock yourself, with your phone in the store. See [Count a client's stock](count-the-stock.md).
+8. Compare what you counted with the client's list, and conclude. See [Evaluate a count](evaluate-a-count.md).
+9. Compare what the client's stock is carried at with what it can be sold for. See [Value a client's stock](value-the-stock.md).
+10. Find the items that have not been issued for a long time. See [Find slow-moving stock](age-the-stock.md).
+11. Bring a count made on another day to the day of the stock list. See [Bring a count to the year end](count-on-another-day.md).
+12. Check that the receipts and issues near the period end were booked on the right side of it. See [Test the cut-off of the stock](test-the-cutoff.md).
+13. Keep track of what is waiting: the request list, {{ui:myDay.title}}, the dashboards, notifications and the Excel export. See [Stay on top of requests](stay-on-top-of-requests.md).
 
 ## What happens next
 

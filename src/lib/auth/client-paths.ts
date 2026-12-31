@@ -20,7 +20,7 @@ export const CLIENT_PATH_PREFIXES: readonly string[] = ['/t/[slug]/client', '/ap
  * context with `getClientCtx` and asks the request scope on the server; the
  * edge only pre-filters. Pinned by `tests/unit/client-edge-allowlist.test.ts`.
  */
-export const CLIENT_WRITE_TEMPLATES: ReadonlyArray<{ method: 'POST' | 'DELETE'; template: string }> = [
+export const CLIENT_WRITE_TEMPLATES: ReadonlyArray<{ method: 'POST' | 'PUT' | 'DELETE'; template: string }> = [
     { method: 'POST', template: '/api/t/[slug]/client/requests/*/files' },
     { method: 'POST', template: '/api/t/[slug]/client/requests/*/links' },
     { method: 'DELETE', template: '/api/t/[slug]/client/requests/*/items/*' },
@@ -34,6 +34,13 @@ export const CLIENT_WRITE_TEMPLATES: ReadonlyArray<{ method: 'POST' | 'DELETE'; 
     { method: 'POST', template: '/api/t/[slug]/client/notifications/*/read' },
     // Infleqt Audit 3e part 2: its own Monday summary switch (decision 76).
     { method: 'POST', template: '/api/t/[slug]/client/notification-settings' },
+    // Infleqt Audit 5: a file of any size, sent in pieces to a request asked of
+    // them. The PUT takes a part only while files are kept on a local disk.
+    { method: 'POST', template: '/api/t/[slug]/client/uploads' },
+    { method: 'DELETE', template: '/api/t/[slug]/client/uploads/*' },
+    { method: 'POST', template: '/api/t/[slug]/client/uploads/*/parts' },
+    { method: 'PUT', template: '/api/t/[slug]/client/uploads/*/parts/*' },
+    { method: 'POST', template: '/api/t/[slug]/client/uploads/*/complete' },
 ];
 
 /** Whether a canonical tenant template matches a write template, segment by segment. */

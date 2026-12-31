@@ -16,7 +16,7 @@ Evidence shows that a control is in place, for example a signed policy, a screen
 3. Click the **{{ui:controls.detailPage.tabEvidence}}** tab.
 4. Click **{{ui:panels.evidenceForm.addTrigger}}**, the button with a plus sign. A form opens.
 5. To upload a file:
-    - Under {{ui:panels.evidenceForm.uploadFile}}, choose the file. Its name and size appear below the picker.
+    - Under {{ui:panels.evidenceForm.uploadFile}}, choose the file. It may be of any size. Its name and size appear below the picker.
     - In {{ui:panels.evidenceForm.labelTitle}}, type a name for the evidence if you want one. Without it, the evidence is named after the file.
     - Once a file is chosen, the link fields below are greyed out.
 6. To link a web address instead, leave the file picker empty. Type the address in {{ui:panels.evidenceForm.orLinkUrl}}, and a name for the link in {{ui:panels.evidenceForm.labelTitle}}. A link always needs a title, as the line under the address box says: {{ui:panels.evidenceForm.linkNeedsTitle}}
@@ -71,7 +71,8 @@ When you add a file, a text note or a link on this page with **{{ui:evidence.add
 | There is no **{{ui:panels.evidenceForm.addTrigger}}** button on the tab | Your role cannot add evidence here. A custom role also needs permission to edit controls | Ask an Owner, Admin or Editor |
 | The form offers only a file picker, or only a web address | Your custom role can upload files but not add links, or the other way round | Use the half you have, or ask an Owner, Admin or Editor |
 | **{{ui:panels.evidenceForm.add}}** stays greyed out | No file is chosen, or an address is typed without a title | Choose a file, or type both an address and a title |
-| A red box appears in the form after you add a file, and the file is not in the table | The file was refused. The box gives the reason: its type may not be accepted, it may be too large, or the malware scan may have rejected it | Check the file type against the list above. Try a smaller file, or ask an Owner or Admin |
+| A red box appears in the form after you add a file, and the file is not in the table | The file was refused. The box gives the reason: its type may not be accepted, it may be empty, you may already have 3 unfinished uploads, or the same file may have been found to be unsafe before | Check the file type against the list above. Finish or cancel an unfinished upload in **{{ui:uploads.title}}**, or ask an Owner or Admin |
+| The form closed, but a large file is not in the table | A file larger than 25 MB is sent in the background | Watch **{{ui:uploads.title}}** at the bottom of the page. See [Send a large file](../../guide/comply/evidence.md#send-a-large-file) |
 | A red box appears in the form after you add a link, and the link is not in the table | The link was refused. The box gives the reason, for example that your role cannot add evidence to the library | Follow the reason given. If your role is the cause, ask an Owner or Admin |
 | {{ui:controls.detailPage.errors.linkEvidenceFailed}} | The link was not saved, and no reason came back | Check that the address is complete, then try again. If it keeps failing, reload the page |
 | {{ui:controls.detailPage.couldntLoadEvidence}} | The control's evidence could not be loaded | Reload the page |

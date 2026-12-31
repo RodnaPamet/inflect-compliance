@@ -58,8 +58,13 @@ const APPLY_SH = 'deploy/apply.sh';
 const IAP_SH = 'deploy/lib/iap.sh';
 const SCRIPTS = [VM_SH, REMOTE_SH];
 
-/** The knowledge backfill's one compose call, with no variable but the action's own literal word. */
-const BACKFILL_RUN = 'compose -f docker-compose.prod.yml exec -T worker node dist/knowledge-backfill.mjs --all --totals "$@" 2>&1 | backfill_lines';
+/**
+ * The knowledge backfill's one compose call, with no variable but the action's
+ * own literal word: a container of its own, never `exec` in the running worker,
+ * where the two together pass its memory limit and the kernel kills one.
+ */
+const BACKFILL_RUN =
+    'compose -f docker-compose.prod.yml run --rm --no-deps --pull never -T --interactive=false --label com.centurylinklabs.watchtower.enable=false --entrypoint node worker dist/knowledge-backfill.mjs --all --totals "$@" 2>&1 | backfill_lines || {';
 
 /** Code lines: comments and blank lines dropped. */
 const code = (rel: string) =>
@@ -146,7 +151,65 @@ describe('the VM apply workflow', () => {
         // `${{ inputs.x }}` inside `run:` is pasted into the shell before it
         // runs, so an input becomes code. Through `env:` it stays a value.
         expect(steps.filter((s) => (s.run ?? '').includes('${{')).map((s) => s.name)).toEqual([]);
-        expect(steps.filter((s) => s.run).map((s) => s.run)).toEqual(['deploy/vm-apply/vm.sh "$ACTION"']);
+        expect(steps.filter((s) => s.run).map((s) => s.run)).toEqual([
+            'deploy/vm-apply/assert-current.sh "$ACTION"',
+            'deploy/vm-apply/vm.sh "$ACTION"',
+        ]);
+    });
+});
+
+/** A run approved days after it was dispatched still holds that day's files. */
+describe('a write whose files are no longer main’s is refused', () => {
+    /** A clone of a repository whose main then takes one more commit, changing `file`. */
+    function run(action: string, file: string | null, o: { unreachable?: boolean } = {}) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-apply-current-'));
+        try {
+            const origin = path.join(root, 'origin');
+            const checkout = path.join(root, 'checkout');
+            const git = (cwd: string, ...a: string[]) =>
+                execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+            const put = (rel: string, text: string) => {
+                fs.mkdirSync(path.dirname(path.join(origin, rel)), { recursive: true });
+                fs.writeFileSync(path.join(origin, rel), text);
+            };
+            fs.mkdirSync(origin);
+            git(origin, 'init', '-q', '-b', 'main');
+            for (const f of ['deploy/caddy/Caddyfile', 'prisma.config.ts', 'src/app.ts']) put(f, 'old\n');
+            put('deploy/vm-apply/assert-current.sh', read('deploy/vm-apply/assert-current.sh'));
+            git(origin, 'add', '-A');
+            git(origin, 'commit', '-qm', 'one');
+            git(root, 'clone', '-q', '--depth=1', `file://${origin}`, checkout);
+            if (file) {
+                put(file, 'new\n');
+                git(origin, 'commit', '-qam', 'two');
+            }
+            const commits = [git(checkout, 'rev-parse', 'HEAD'), git(origin, 'rev-parse', 'HEAD')];
+            if (o.unreachable) fs.renameSync(origin, `${origin}-gone`);
+            const p = spawnSync('bash', [path.join(checkout, 'deploy/vm-apply/assert-current.sh'), action], { encoding: 'utf8' });
+            return { status: p.status, out: p.stdout + p.stderr, commits };
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    }
+
+    it.each(['deploy/caddy/Caddyfile', 'prisma.config.ts'])('refuses when %s changed on main, naming both commits', (file) => {
+        const r = run('caddy-apply', file);
+        expect(r.status).toBe(1);
+        for (const c of r.commits) expect(r.out).toContain(c);
+        expect(r.out).toContain(file);
+    });
+
+    it('lets through a write when nothing it pushes changed, and every preflight', () => {
+        expect(run('apply', null).status).toBe(0);
+        expect(run('apply', 'src/app.ts').status).toBe(0);
+        expect(run('preflight', 'deploy/caddy/Caddyfile').status).toBe(0);
+        expect(run('caddy-preflight', 'deploy/caddy/Caddyfile').status).toBe(0);
+    });
+
+    it('refuses when main cannot be read', () => {
+        const r = run('apply', null, { unreachable: true });
+        expect(r.status).toBe(1);
+        expect(r.out).toContain('UNKNOWN');
     });
 });
 
@@ -164,7 +227,7 @@ describe('the action list is the same in the workflow and the script', () => {
 });
 
 describe('every write is preceded by its preflight, in the same run', () => {
-    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'retire-tei-rerank', 'dsar-erase-preflight', 'dsar-erase', 'prune-images', 'postgres-refresh-preflight', 'postgres-refresh', 'audit-entity-index-preflight', 'audit-entity-index', 'continuous-backup-preflight', 'continuous-backup-on', 'continuous-backup-off', 'knowledge-backfill-preflight', 'knowledge-backfill'];
+    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'retire-tei-rerank', 'dsar-erase-preflight', 'dsar-erase', 'audit-firm-preflight', 'audit-firm', 'prune-images', 'postgres-refresh-preflight', 'postgres-refresh', 'audit-entity-index-preflight', 'audit-entity-index', 'continuous-backup-preflight', 'continuous-backup-on', 'continuous-backup-off', 'knowledge-backfill-preflight', 'knowledge-backfill', 'files-copy-preflight', 'files-copy', 'files-bucket-on-preflight', 'files-bucket-on', 'files-bucket-off', 'files-rows-preflight', 'files-rows', 'files-remove-local-preflight', 'files-remove-local'];
     const isPreflight = (a: string) => a === 'preflight' || a.endsWith('-preflight');
 
     it('a preflight action never writes', () => {
@@ -262,8 +325,9 @@ describe('the OrangeHRM lab', () => {
         const services = code(REMOTE_SH).filter((l) => /^\s*LAB_SERVICES=/.test(l)).map((l) => l.trim());
         expect(services).toEqual(['LAB_SERVICES=(orangehrm-mcp orangehrm orangehrm-db)']);
         // The lab's, tei-embed's and the proving server's (each of the last two
-        // asserted with its own action below).
-        const rm = commands(REMOTE_SH).filter((l) => /\bcompose\b.*\brm\b/.test(l));
+        // asserted with its own action below). The command `rm`, not `run`'s
+        // `--rm` option, which removes only the container that `run` made.
+        const rm = commands(REMOTE_SH).filter((l) => /\bcompose\b.*\srm\s/.test(l));
         expect(rm).toHaveLength(3);
         expect(rm.filter((l) => l.includes('rm --stop --force "${LAB_SERVICES[@]}"'))).toHaveLength(1);
         // `down` removes the project's networks, inflect_default first, which
@@ -310,8 +374,9 @@ describe('the DSAR erasure runs the one due request, with fixed arguments, prefl
         expect(branch('dsar-erase')).toEqual(['dsar_erase_present', 'dsar_erase --due --check', 'dsar_erase --due --confirm']);
         // `--confirm` is written nowhere else in remote.sh, and the stamping
         // form (`--due` alone) only in the preflight.
-        // (the knowledge backfill's own `--confirm` is held with its action).
-        expect(code(REMOTE_SH).filter((l) => l.includes('--confirm'))).toEqual(['    dsar_erase --due --confirm', '    knowledge_backfill --confirm']);
+        // (the audit firm's and the knowledge backfill's own `--confirm` are held with their actions, the
+        // files' in files-bucket-switch.test.ts).
+        expect(code(REMOTE_SH).filter((l) => l.includes('--confirm') && !l.includes('dist/files-to-bucket.mjs'))).toEqual(['    dsar_erase --due --confirm', '    audit_firm --confirm', '    knowledge_backfill --confirm']);
         expect(code(REMOTE_SH).filter((l) => l.trim() === 'dsar_erase --due')).toHaveLength(1);
     });
 
@@ -368,9 +433,11 @@ describe('the knowledge backfill reports what is missing, and queues it only on 
         expect(branch('knowledge-backfill')).toEqual(['knowledge_backfill', 'knowledge_backfill --confirm']);
     });
 
-    it('runs the bundled command in the worker container with --totals, passing nothing but --confirm', () => {
+    it('runs the bundled command in a container of its own with --totals, passing nothing but --confirm', () => {
         const body = shellFunction(REMOTE_SH, 'knowledge_backfill').split('\n').slice(1, -1).map((l) => l.trim());
-        expect(body).toEqual([BACKFILL_RUN]);
+        expect(body[0]).toBe(BACKFILL_RUN);
+        expect(body.slice(1).filter((l) => /\b(compose|docker)\b/.test(l))).toEqual([]);
+        expect(code(REMOTE_SH).filter((l) => /\bexec\b.*\bworker\b/.test(l))).toEqual([]);
         const callers = code(REMOTE_SH).map((l) => l.trim()).filter((l) => /^knowledge_backfill(\s|$)/.test(l));
         expect(callers.sort()).toEqual(['knowledge_backfill', 'knowledge_backfill', 'knowledge_backfill --confirm']);
     });
@@ -407,10 +474,40 @@ describe('the knowledge backfill reports what is missing, and queues it only on 
         expect(rc).not.toBe(0);
         expect(out).toEqual([
             '  [1 line(s) withheld: this log is public]',
-            'no totals line: the command failed, or the running worker image is older than this action',
+            'no totals line: the command failed, or the worker image is older than this action',
         ]);
         // A named refusal alone is no report either.
         expect(filter(['[knowledge-backfill] REFUSED TENANT_NOT_FOUND: no live tenant matches']).rc).not.toBe(0);
+    });
+
+    // The whole function, RUN with `compose` stood in for: what it prints, and
+    // that a failure stops the write that would follow it.
+    const runAction = (compose: string) => {
+        const script = [
+            'set -euo pipefail',
+            `compose() { ${compose}; }`,
+            shellFunction(REMOTE_SH, 'backfill_lines'),
+            shellFunction(REMOTE_SH, 'knowledge_backfill'),
+            'knowledge_backfill',
+            'echo WRITE-FOLLOWS',
+        ].join('\n');
+        const r = spawnSync('bash', ['-c', script], { encoding: 'utf8' });
+        return { rc: r.status, out: r.stdout.split('\n').filter(Boolean) };
+    };
+
+    it('a killed command prints nothing itself, so the action names its exit code and no write follows', () => {
+        const NO_TOTALS = 'no totals line: the command failed, or the worker image is older than this action';
+        expect(runAction('return 137')).toEqual({
+            rc: 1,
+            out: [NO_TOTALS, 'exit code 137: the command was killed, as when its container runs out of memory'],
+        });
+        expect(runAction('echo "[knowledge-backfill] FAILED Error"; return 1')).toEqual({
+            rc: 1,
+            out: ['[knowledge-backfill] FAILED Error', NO_TOTALS, 'exit code of the command: 1'],
+        });
+        // A report with a refusal in it (exit 1) stops the write too.
+        expect(runAction(`echo '${TOTALS}'; return 1`)).toEqual({ rc: 1, out: [TOTALS, 'exit code of the command: 1'] });
+        expect(runAction(`echo '${TOTALS}'`)).toEqual({ rc: 0, out: [TOTALS, 'WRITE-FOLLOWS'] });
     });
 });
 
@@ -535,7 +632,8 @@ describe('the scripts it runs print shape, never content', () => {
 
     it('apply.sh relays every VM compose command through show', () => {
         const relayed = executable(APPLY_SH).filter((l) => /\bssh_vm\b/.test(l) && /docker compose/.test(l));
-        expect(relayed.length).toBeGreaterThanOrEqual(5);
+        // Two `config`, one dry run, and the one `up -d` the apply and the rollback share.
+        expect(relayed.length).toBeGreaterThanOrEqual(4);
         expect(relayed.filter((l) => !/\| show compose\b/.test(l))).toEqual([]);
     });
 
@@ -556,12 +654,18 @@ describe('the scripts it runs print shape, never content', () => {
         // word is not a call).
         const unquoted = (l: string) => l.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
         const calls = lines.filter((l) => l.trim() !== DEFINITION && /(^|[\s;&|(!{])compose\s/.test(unquoted(l)));
-        expect(calls.length).toBe(10);
-        // Two exceptions, the DSAR erasure command (#5940), whose own lines are
-        // the report and which `dsar_lines` keeps by their prefix, and the
-        // knowledge backfill, kept by `backfill_lines` the same way: held below.
+        expect(calls.length).toBe(16);
+        // Six exceptions: the DSAR erasure command (#5940), whose own lines are
+        // the report and which `dsar_lines` keeps by their prefix; the audit
+        // firm, the knowledge backfill and the files programs, kept by
+        // `audit_firm_lines`, `backfill_lines` and `files_lines` the same way; and two questions that print nothing at
+        // all: whether the app is ready, and which store a container writes to.
         const DSAR_RUN = 'compose -f docker-compose.prod.yml exec -T app node dist/dsar-erase.mjs "$@" 2>&1 | dsar_lines';
-        const own = [DSAR_RUN, BACKFILL_RUN];
+        const FILES_RUN = 'compose -f docker-compose.prod.yml run --rm --no-deps --pull never -T --interactive=false --label com.centurylinklabs.watchtower.enable=false --entrypoint node worker "$@" 2>&1 | files_lines || {';
+        const STORE_ASKED = `if compose -f docker-compose.prod.yml exec -T "$service" sh -c '[ "$STORAGE_PROVIDER" = s3 ]' </dev/null >/dev/null 2>&1; then n=$((n + 1)); fi`;
+        const readiness = calls.map((l) => l.trim()).filter((l) => /^if compose -f docker-compose\.prod\.yml exec -T app node -e '[^']*api\/readyz[^']*' "\$1" >\/dev\/null 2>&1; then$/.test(l));
+        expect(readiness).toHaveLength(1);
+        const own = [DSAR_RUN, AUDIT_FIRM_RUN, BACKFILL_RUN, FILES_RUN, STORE_ASKED, ...readiness];
         expect(calls.map((l) => l.trim()).filter((l) => own.includes(l)).sort()).toEqual([...own].sort());
         expect(calls.filter((l) => !own.includes(l.trim()) && !/\bcompose\s[^|]*2>&1 \| shape\b/.test(l))).toEqual([]);
     });
@@ -879,7 +983,7 @@ describe('apply.sh on a runner with no ssh key', () => {
                 return { status: x.status, out: `${x.stdout}${x.stderr}` };
             }
         };
-        return { run, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
+        return { dir: vm, run, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
     }
 
     it('rollback-preflight names the newest backup that differs from the live file, skipping identical newer ones', () => {
@@ -897,6 +1001,22 @@ describe('apply.sh on a runner with no ssh key', () => {
             expect(r.out.split('\n').filter((l) => BANNER.some((b) => l.includes(b)))).toEqual([]);
         } finally {
             vm.cleanup();
+        }
+    });
+
+    it('refuses a compose file from before the files bucket, once the bucket was turned on', () => {
+        // Its containers would have no bucket, and every file kept there would be unreadable.
+        const refused = fakeVm({ '20261112-090000': 'before\n' }, 'now\n');
+        const allowed = fakeVm({ '20261112-090000': 'reads .env.file-store\n' }, 'now\n');
+        try {
+            for (const vm of [refused, allowed]) fs.writeFileSync(path.join(vm.dir, '.env.file-store'), 'STORAGE_PROVIDER=s3\n');
+            const r = refused.run();
+            expect(r.status).toBe(1);
+            expect(r.out).toContain('older than the files bucket');
+            expect(allowed.run().status).toBe(0);
+        } finally {
+            refused.cleanup();
+            allowed.cleanup();
         }
     });
 
@@ -1003,6 +1123,11 @@ describe('apply.sh over an IAP connection that drops', () => {
                 '',
             ].join('\n'),
         );
+        // Without its own, the script asks this machine's nslookup, and the answer
+        // is the real record of a host on DNS_PENDING: green until the day the
+        // owner adds it. busybox 1.36's words for a name that does not exist.
+        const nx = "printf \"** server can't find %s: NXDOMAIN\\n\\n\" \"$1\"";
+        exe('nslookup', `#!/usr/bin/env bash\nprintf 'Server:\\t\\t127.0.0.11\\nAddress:\\t127.0.0.11:53\\n\\n'\n${nx}\n${nx}\n`);
         const run = (mode: Record<string, string>, script?: string) => {
             // Typed with NODE_ENV: the repo's ProcessEnv type requires it.
             const env: NodeJS.ProcessEnv = {
@@ -1883,5 +2008,36 @@ docker() {
         expect(r.status).not.toBe(0);
         expect(r.left).toEqual(IMAGES);
         expect(r.calls.filter((c) => c.startsWith('image '))).toEqual([]);
+    });
+});
+
+const AUDIT_FIRM_RUN = 'compose -f docker-compose.prod.yml exec -T app node dist/audit-firm.mjs "$@" 2>&1 | audit_firm_lines';
+
+describe('the audit firm actions', () => {
+    const branch = (action: string): string[] => {
+        const lines = code(REMOTE_SH);
+        const start = lines.findIndex((l) => l === `${action})`);
+        const end = lines.findIndex((l, i) => i > start && l.trim() === ';;');
+        return start < 0 ? [] : lines.slice(start + 1, end).map((l) => l.trim());
+    };
+
+    it('the preflight only reports, and the write reports first and changes only if that passed', () => {
+        expect(branch('audit-firm-preflight')).toEqual(['audit_firm']);
+        expect(branch('audit-firm')).toEqual(['audit_firm', 'audit_firm --confirm']);
+        expect(shellFunction(REMOTE_SH, 'audit_firm').split('\n').slice(1, -1).map((l) => l.trim())).toEqual([AUDIT_FIRM_RUN]);
+        const calls = allCallExpressionsOf(read('scripts/build-worker.mjs'), 'build').filter((c) => c.includes("outfile: 'dist/audit-firm.mjs'"));
+        expect(calls).toHaveLength(1);
+        expect(calls[0]).toContain("entryPoints: ['scripts/audit-firm-main.ts'],");
+    });
+
+    it('keeps the command\'s own lines, withholds the rest, and fails with no report at all', () => {
+        const filter = (input: string) =>
+            spawnSync('bash', ['-c', `${shellFunction(REMOTE_SH, 'audit_firm_lines')}\naudit_firm_lines`], { input, encoding: 'utf8' });
+        const ok = filter('[audit-firm] organization x: edition COMPLIANCE\nError: connect postgres://u:sekret@db/x\n');
+        expect(ok.status).toBe(0);
+        expect(ok.stdout.split('\n').filter(Boolean)).toEqual(['[audit-firm] organization x: edition COMPLIANCE', '  [1 line(s) withheld: this log is public]']);
+        const none = filter('Error: Cannot find module sekret\n');
+        expect(none.status).toBe(1);
+        expect(none.stdout).not.toContain('sekret');
     });
 });

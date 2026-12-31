@@ -93,12 +93,18 @@
 // tokenizers it reads through, and `@tus/server` with its file store and its
 // request adapter (`srvx`), are ESM only. The product loads both by a dynamic
 // import; compiled for Jest that is a `require`.
+//
+// The workbook cluster (2026-12, write-excel-file 4.1.1 → 4.1.23). Its Node entry
+// writes the archive through `archiver-node`, whose CommonJS build requires these,
+// each ESM only. Production requires them the same way, through Node 24's
+// `require(esm)`.
 const ESM_TRANSFORM_ALLOW_LIST =
     'jose|preact|preact-render-to-string|marked' +
     '|sanitize-html|htmlparser2|domhandler|domutils|dom-serializer|domelementtype|entities' +
     '|@tanstack/(?:react-table|table-core)' +
     '|fontkit|brotli|dfa|unicode-properties|unicode-trie|linebreak|@noble/(?:ciphers|hashes)' +
-    '|file-type|strtok3|token-types|uint8array-extras|@tokenizer/inflate|@borewit/text-codec|@tus/(?:server|file-store|utils)|srvx';
+    '|file-type|strtok3|token-types|uint8array-extras|@tokenizer/inflate|@borewit/text-codec|@tus/(?:server|file-store|utils)|srvx' +
+    '|is-stream|zip-stream|compress-commons|crc32-stream';
 
 /**
  * Where the `@svar-ui/*` packages are installed, for the jsdom project's
@@ -201,6 +207,7 @@ const nodeProject = {
     setupFilesAfterEnv: [
         '<rootDir>/tests/setup/jsdom-shims.ts',
         '<rootDir>/tests/setup/disconnect-after-suite.ts',
+        '<rootDir>/tests/setup/exit-code.ts',
     ],
     globalSetup: '<rootDir>/tests/setup/globalSetup.ts',
     globalTeardown: '<rootDir>/tests/setup/teardown.ts',
@@ -420,7 +427,7 @@ const jsdomProject = {
     // Default test timeout set via `jest.setTimeout()` in
     // tests/rendered/setup.ts (project-level testTimeout is ignored).
     setupFiles: ['<rootDir>/jest.setup.js'],
-    setupFilesAfterEnv: ['<rootDir>/tests/rendered/setup.ts'],
+    setupFilesAfterEnv: ['<rootDir>/tests/rendered/setup.ts', '<rootDir>/tests/setup/exit-code.ts'],
     moduleNameMapper: {
         '^@/env$': '<rootDir>/tests/mocks/env.ts',
         // Both env modules take the same mock (#4764). `@t3-oss/env-nextjs`
@@ -581,6 +588,9 @@ const jsdomProject = {
             '@tanstack/(?:react-table|table-core)|' +
             // The PM timeline's chart widget: ES builds only that load (above).
             '@svar-ui/[^/]+|' +
+            // React Flow (the PM rules' flow view, which its rendered test runs for
+            // real): ESM-only, no `require` condition.
+            '@xyflow/[^/]+|' +
             // NextAuth v5 ships as ESM. The edge/node auth split
             // makes middleware.ts directly `import NextAuth from
             // "next-auth"`, so any unit/integration test that
@@ -686,6 +696,7 @@ const flueProject = {
     testEnvironmentOptions: { customExportConditions: ['node', 'import'] },
     // Refuses a Node older than 24.9 by name; see the docblock above.
     globalSetup: '<rootDir>/tests/setup/flue-node-gate.js',
+    setupFilesAfterEnv: ['<rootDir>/tests/setup/exit-code.ts'],
     transform: {
         '^.+\\.tsx?$': ['ts-jest', { useESM: true }],
     },
@@ -741,10 +752,11 @@ const scanProject = {
     ...nodeWithoutDbHooks,
     displayName: 'scan',
     // Narrowed from node's pair: `disconnect-after-suite` closes the prisma
-    // test client, and nothing here opens one, so only the shims remain. They
-    // ARE still needed — `structuredClone` and friends are absent from this
-    // Node's test environment and ratchets that parse fixtures use them.
-    setupFilesAfterEnv: ['<rootDir>/tests/setup/jsdom-shims.ts'],
+    // test client, and nothing here opens one, so the shims remain, and the look
+    // at what a file leaves behind (`exit-code`). The shims ARE still needed:
+    // `structuredClone` and friends are absent from this Node's test environment
+    // and ratchets that parse fixtures use them.
+    setupFilesAfterEnv: ['<rootDir>/tests/setup/jsdom-shims.ts', '<rootDir>/tests/setup/exit-code.ts'],
     testMatch: [
         '<rootDir>/tests/guards/**/*.test.ts',
         '<rootDir>/tests/guardrails/**/*.test.ts',
@@ -762,6 +774,9 @@ const scanProject = {
 
 module.exports = {
     projects: [nodeProject, scanProject, jsdomProject, flueProject],
+    // How `--shard=K/N` divides the files. A global option, like the coverage
+    // scope below. The reason is in the file.
+    testSequencer: '<rootDir>/tests/setup/shard-sequencer.js',
     // Recycle a worker once its heap crosses this after a suite. Over a
     // ~1400-suite run a long-lived worker accumulates module + mock state
     // until GC stalls (or it OOMs), which surfaces as NON-deterministic

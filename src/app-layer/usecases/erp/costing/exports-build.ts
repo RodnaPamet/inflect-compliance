@@ -24,7 +24,7 @@ import { logger } from '@/lib/observability/logger';
 import { buildTenantObjectKey, getStorageProvider } from '@/lib/storage';
 import { assertErpPerson } from '../policy';
 import { asJson } from '../tax-support';
-import { buildDone, exportAltered, exportClosed, exportUnreadable, exportView, lockExportRow, progressOf, readExportRow, scopeOf, type ExportProgress, type ExportRow } from './exports-records';
+import { buildDone, exportAltered, exportClosed, exportUnreadable, exportView, lockExportRow, progressOf, readExportRow, scopeOf, storedBytes, type ExportProgress, type ExportRow } from './exports-records';
 import { EXPORT_START, journalRef, readExportPage } from './exports-rows';
 import { assertStockExportActive, audit, runCostingTx } from './support';
 
@@ -150,7 +150,7 @@ async function recordFiles(
     if (row.exportStatus !== 'BUILDING') throw exportClosed(row);
     await db.erpStockExportFile.createMany({
         data: written.map((w, i) => ({
-            tenantId: ctx.tenantId, exportId, fileKind: w.kind, fileName: files[i].name, rowCount: files[i].rows, controlsJson: asJson(files[i].controls), contentSha256: w.sha256,
+            tenantId: ctx.tenantId, exportId, fileKind: w.kind, exportFileName: files[i].name, rowCount: files[i].rows, controlsJson: asJson(files[i].controls), contentSha256: w.sha256,
             byteLength: w.byteLength, fileStorageKey: w.key,
         })),
     });
@@ -196,7 +196,6 @@ async function changesSince(ctx: RequestContext, row: ExportRow, files: StockMan
     const { earlier, since } = found;
     const old = parseStockManifest(earlier.manifestText as string);
     if ('failure' in old) throw exportAltered(old.failure);
-    const storage = getStorageProvider();
     const compared: StockExportChanges['files'] = [];
     for (const { kind, key, sha256 } of written) {
         const before = earlier.files.find((f) => f.fileKind === kind);
@@ -206,7 +205,7 @@ async function changesSince(ctx: RequestContext, row: ExportRow, files: StockMan
             continue;
         }
         try {
-            compared.push(await compareExportFiles(kind, storage.readStream(before.fileStorageKey), storage.readStream(key)));
+            compared.push(await compareExportFiles(kind, storedBytes(ctx, before.fileStorageKey), storedBytes(ctx, key)));
         } catch {
             throw exportUnreadable(kind);
         }

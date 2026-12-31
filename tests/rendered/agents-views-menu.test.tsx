@@ -1,7 +1,7 @@
 /**
  * The agents "Views ▾" menu (#2436, #2439, #2771).
  *
- * Five claims:
+ * Six claims:
  *
  *   1. THE ENTRIES, IN TWO LABELLED GROUPS. Pinned as exact ordered lists, not
  *      as counts: `>= n` is satisfied by n of the wrong things, and a group
@@ -26,6 +26,10 @@
  *      states, because there are three: a positive count, zero, and `null`
  *      (the page could not read the queue). A badge reading "0" is a
  *      notification about the absence of anything to notify.
+ *
+ *   6. A WORKSPACE WITHOUT COMPLIANCE IS OFFERED THE QUEUE AND THE RUNS ONLY
+ *      (#6796), whatever the viewer's permissions: the register's other pages
+ *      are refused there by path.
  *
  * The menu is CLOSED until its trigger is clicked — a `<Popover>` — so every
  * assertion below opens it first. Reading the closed trigger would assert
@@ -72,8 +76,12 @@ import {
     type AgentsViewRoute,
 } from '@/app/t/[tenantSlug]/(app)/agents/AgentsViewsMenu';
 
+import { OfferedPagesProvider } from '@/lib/modules/use-offered-pages';
+import { explicitOfferedPages } from '@/lib/modules/policy';
+
 const EN = require('../../messages/en.json') as {
     agents: { views: Record<string, string> };
+    common: { ui: { viewsMenu: string } };
 };
 const VIEWS = EN.agents.views;
 
@@ -108,10 +116,12 @@ async function openMenu(
         canReadReports?: boolean;
         canReadMemories?: boolean;
         proposalsAwaitingReview?: number | null;
+        offeredPages?: string[];
     } = {},
 ) {
     const user = userEvent.setup();
     render(
+        <OfferedPagesProvider pages={opts.offeredPages}>
         <AgentsViewsMenu
             current={opts.current ?? 'register'}
             tenantSlug="acme"
@@ -121,7 +131,8 @@ async function openMenu(
             canReadReports={opts.canReadReports}
             canReadMemories={opts.canReadMemories ?? true}
             proposalsAwaitingReview={opts.proposalsAwaitingReview ?? null}
-        />,
+        />
+        </OfferedPagesProvider>,
     );
     const trigger = document.getElementById('agents-views-menu');
     if (trigger) await user.click(trigger);
@@ -130,6 +141,17 @@ async function openMenu(
 
 /** The rendered menu-item rows, in DOM order. */
 const items = () => screen.queryAllByRole('menuitem');
+
+describe('the button that opens it', () => {
+    it('keeps its arrow outside the label, which cuts what does not fit', async () => {
+        const { trigger } = await openMenu();
+        const arrow = screen.getByText('\u25be');
+        expect(trigger!.contains(arrow)).toBe(true);
+        expect(arrow.closest('.truncate')).toBeNull();
+        expect(screen.getByText(EN.common.ui.viewsMenu).closest('.truncate')).not.toBeNull();
+        expect(trigger).toHaveAccessibleName(EN.common.ui.viewsMenu);
+    });
+});
 
 describe('thirteen entries in two labelled groups', () => {
     it('renders exactly those, in order', async () => {
@@ -296,6 +318,14 @@ describe('a view-key reader (#3710) gets exactly the entries whose pages admit i
         cleanup();
         await openMenu({ canReviewProposals: false, canInvestigate: false, canReadMemories: false });
         expect(items()).toEqual([]);
+    });
+});
+
+describe('a workspace without compliance (#6796)', () => {
+    it('is offered the proposals and the runs, and none of the register pages, to a viewer who holds every key', async () => {
+        await openMenu({ current: 'proposals', offeredPages: explicitOfferedPages() });
+        expect(items().map((el) => el.id)).toEqual(['agents-view-proposals', 'agents-view-runs']);
+        expect(screen.queryByText(VIEWS.groupAssurance)).toBeNull();
     });
 });
 

@@ -93,6 +93,7 @@ const DATA = {
     added: '3',
     flagged: '2',
     module: 'CRM',
+    number: '4',
 };
 /** The phrases the product writes into a slot, as stored and as Bulgarian words them. */
 const PHRASES = {

@@ -4,8 +4,7 @@
  * production runs, whose parser term names Docling.
  *
  * Real: the database (RLS), the product's policy PDF export, the evidence
- * upload, the AV webhook route that passes the file CLEAN, the index job and
- * its section chunker, the passage check. Faked: Docling itself — the parse
+ * upload, the index job and its section chunker, the passage check. Faked: Docling itself — the parse
  * seam (`deps.files.parse`) answers as Docling would, with the template's own
  * text (read by the stub's Markdown reader and labelled as Docling's), after
  * checking it was handed the PDF the export made. The parser's
@@ -127,12 +126,12 @@ describeFn('the RAG eval corpus holds a seed template as a parsed evidence PDF',
         expect(docling.seen).toEqual([{ mime: 'application/pdf', pdf: true }]);
     });
 
-    it('passed it CLEAN through the AV webhook and filed it under an evidence record', async () => {
+    it('stored it as the upload does and filed it under an evidence record', async () => {
         const file = await prisma.fileRecord.findUniqueOrThrow({
             where: { id: manifest.answerTenant.sources[0].sourceId },
             select: { scanStatus: true, mimeType: true, tenantId: true },
         });
-        expect(file).toEqual({ scanStatus: 'CLEAN', mimeType: 'application/pdf', tenantId: manifest.answerTenant.id });
+        expect(file).toEqual({ scanStatus: 'PENDING', mimeType: 'application/pdf', tenantId: manifest.answerTenant.id });
         expect(await prisma.evidence.count({ where: { tenantId: manifest.answerTenant.id, fileRecordId: manifest.answerTenant.sources[0].sourceId } })).toBe(1);
     });
 

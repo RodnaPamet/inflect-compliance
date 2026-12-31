@@ -21,6 +21,7 @@ The strip under the title, **{{ui:admin.identityNav.label}}**, links the four id
 | Change the allowed domains and the group gate | Owner, Admin |
 | Add or remove a mapping to Admin, Editor, Reader or Auditor | Owner, Admin |
 | Add or remove a mapping to AI admin | Owner |
+| In a workspace that uses {{ui:modules.names.PM}}, choose the role a group gives in it | Owner, Admin |
 
 An Admin sees the two ID fields greyed out, with a note saying only an Owner can change them. Before the directory is set up, an Admin cannot save the form at all. Editors, Readers, Auditors and AI admins see **{{ui:admin.forbidden.title}}** instead of the page.
 
@@ -84,6 +85,19 @@ When someone signs in with Microsoft from your directory, Inflect looks at the m
 
 Group pushes from your identity provider through [{{ui:admin.scim.title}}](scim.md) use the same mappings.
 
+### Give a role in {{ui:modules.names.PM}} as well
+
+This is here only in a workspace that uses {{ui:modules.names.PM}}. Choose the role in the add row, or in the list on a mapping you already have, where it is saved as soon as you pick it: Admin, Member, Viewer, or **{{ui:admin.entra.mappings.moduleRoleNone}}**. It is decided apart from the workspace role:
+
+- Of a person's groups that give a role in {{ui:modules.names.PM}}, the **highest priority** decides, and at the same priority the role that may do more. A group that gives none says nothing about it.
+- Someone whose groups no longer give one has the default for their workspace role again.
+- A role given **by hand** on the [{{ui:admin.members.title}}](members.md) page stands, whatever their groups say. Set it back to the default there, and their groups decide again.
+- No group gives or takes the Owner role, and a workspace Owner is always Owner in {{ui:modules.names.PM}} too.
+
+It takes effect at the person's next Microsoft sign-in from your directory. A group push changes it at once, but only when every group that gives such a role is one your provider pushes, and it never gives Admin and never changes a workspace Admin: those wait for the sign-in.
+
+Every mapping also gives a workspace role. For a group you make only for {{ui:modules.names.PM}}, set a low priority, so that a person's other groups go on deciding their workspace role.
+
 ### Turn the group gate on
 
 Set **{{ui:admin.entra.enforceGate}}** to **{{ui:admin.entra.on}}** and click **{{ui:admin.entra.save}}**. From then on, a Microsoft sign-in to this workspace is refused when it matches none of the mappings, comes from any directory other than yours, or comes from a domain not on the allowed list. It only takes effect once at least one mapping exists.
@@ -113,6 +127,7 @@ Click the bin icon on its row. It leaves the list at once, and a message offers 
 | **{{ui:admin.entra.mappings.errExists}}** | That group is already mapped | Remove the old mapping first |
 | **{{ui:admin.entra.mappings.errInvalidGuid}}** | The group ID is not in the right form | Copy it again from the Entra admin center |
 | A reason from the server, such as that only an Owner can map a group to AI admin, or that you cannot grant permissions you do not hold | The mapping was not added | Act on the reason |
+| A message that the {{ui:modules.names.PM}} role of a mapping could not be changed, or a reason | The mapping keeps the role it gave there | Act on the reason, then choose again |
 | **{{ui:admin.entra.mappings.errRemove}}**, or the reason it was refused | The mapping was not removed, and is back in the list | Follow the reason if one is given, then try again |
 | **{{ui:admin.forbidden.title}}** | Your role cannot use the admin pages | Ask an Owner or Admin |
 

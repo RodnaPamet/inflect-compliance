@@ -164,14 +164,31 @@ other.
 
 - **Per person and workspace**, as the authenticator is, because a workspace's own
   identity provider can sign somebody in to that workspace alone. At most ten.
-- **Tied to a host.** A browser offers a passkey only on the host it was made on
-  (its RP ID). That is the request's host, and only when the deployment itself
-  names it: `NEXTAUTH_URL`, `AUTH_URL`, `APP_URL` or `AUDIT_EDITION_HOSTS`
+- **Tied to a host.** A passkey belongs to the host it was made on (its RP ID).
+  That is the request's host, and only when the deployment itself
+  names it: `NEXTAUTH_URL`, `AUTH_URL`, `APP_URL`, `APP_HOSTS` or `AUDIT_EDITION_HOSTS`
   (`src/lib/auth/passkey-host.ts`). Any other host, a plain-http one or an IP
-  address gets no passkeys, and the authenticator works there. Changing the
-  production host name orphans every passkey made on the old one: its owner is
-  pointed to the old host at sign-in, so keep that host answering until people
-  have added another factor.
+  address gets no passkeys, and the authenticator works there.
+- **It may answer on our other hosts.** The challenge asks for a passkey made on
+  this host first, else for one made on another host of this deployment. A
+  browser allows the second when `/.well-known/webauthn` on the passkey's own host
+  lists the page's origin (WebAuthn Level 3, related origins). A browser or
+  password manager that does not support this refuses, and the page points to the
+  host the passkey was made on and still offers the person's phone. So after a change of the production host name the
+  old host must keep answering that path itself, never with a redirect, and people
+  whose browser refuses need another factor
+  ([the domain move](runbooks/app-domain-move.md)).
+- **On a phone, by a QR code of our own** (`usecases/passkey-phone.ts`, owner decision,
+  2026-12-29). The browser's own code needs Bluetooth and is missing in Firefox on
+  Linux; ours shows in every browser. The phone opens `/passkey#<secret>`, signed in
+  to nothing, uses or makes the passkey there and shows a six-digit number. The number
+  is typed on the computer that asked, and only then is a passkey added or a pass
+  recorded. **What it gives up:** Bluetooth proves the phone is beside the computer and
+  a link cannot, so somebody with the password can send their code to the account's
+  owner. They still need the number back, which is what an authenticator code is worth
+  too. A passkey used directly in the browser keeps its full protection. The link is
+  hashed at rest, bound to the session, workspace and host, and good for five minutes,
+  one answer and five tries at the number.
 - **User verification is required** at both ends: the device asks for a
   fingerprint, a face or a PIN each time.
 - **The challenge is single use**, lives five minutes and is stored hashed in
@@ -187,10 +204,12 @@ owed; without this, a stolen password could add a passkey and answer the
 challenge with it. While the primary workspace holds the session, only the
 primary's own set-up is open.
 
-Removing one's own takes the same proof, and under REQUIRED the last factor
-stays. A passkey is removed one at a time. An administrator's reset
-(`DELETE /security/mfa/enroll?userId=…`) removes the member's authenticator and
-every passkey they hold in the workspace.
+Removing one's own takes the same proof, and under REQUIRED, or for a Client
+whatever the policy, the last factor stays: the server answers 409
+`LAST_SECOND_FACTOR_STAYS` (`removeOwnSecondFactor`), counting the authenticator
+and every passkey, and two removals at once take turns. A passkey is removed one
+at a time. An administrator's reset (`DELETE /security/mfa/enroll?userId=…`)
+removes the member's authenticator and every passkey they hold in the workspace.
 
 ## Session Revocation
 
@@ -288,6 +307,9 @@ These are the audit events actually emitted today (via `logEvent`):
 | DELETE | `/security/mfa/enroll` | Remove one's own authenticator, or reset a member's MFA (admin) |
 | POST | `/security/mfa/enroll/passkey/start` | Options for making a passkey |
 | POST | `/security/mfa/enroll/passkey/verify` | Check and keep the passkey |
+| POST | `/security/mfa/{enroll,challenge}/passkey/phone/start` | A QR code's secret, to add or use a passkey on one's phone |
+| POST | `/security/mfa/{enroll,challenge}/passkey/phone/verify` | Hand in the number the phone shows |
+| POST | `/api/auth/passkey-phone/{open,answer}` | The phone's side, by the secret alone (not under the workspace) |
 | DELETE | `/security/mfa/enroll/passkeys/[passkeyId]` | Remove one of one's own passkeys |
 | POST | `/security/mfa/challenge/verify` | Login-time TOTP challenge |
 | POST | `/security/mfa/challenge/passkey/start` | Options for answering with a passkey |

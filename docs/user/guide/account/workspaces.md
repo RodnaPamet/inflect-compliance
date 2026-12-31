@@ -34,11 +34,17 @@ A workspace whose Microsoft Entra ID rules did not admit this sign-in is left ou
 
 Click its row. Its dashboard opens. Clicking an organization's row opens that organization's pages.
 
-To move to another workspace later, use the workspace switcher at the top of any page instead of coming back here.
+To move to another workspace later, use the workspace switcher at the top of any page instead of coming back here. It lists your organizations too.
+
+On a phone the switcher is in your account menu: tap your photo at the top of the page. Your organizations and workspaces are at the top of the menu, under **{{ui:common.ui.switcherOrganizations}}** and **{{ui:common.ui.switcherWorkspaces}}**. Tap one to open it.
 
 ### Sign out
 
 Click **{{ui:tenants.signOut}}**. You go back to the sign-in page.
+
+### Choose where a new work item goes
+
+If you have the app on an Android phone's home screen, press and hold its icon and choose **{{ui:modules.pm.workItems.new.title}}**. When several of your workspaces have {{ui:modules.names.PM}}, the page asks {{ui:tenants.forNewWorkItem}} and lists only those. Tap one, and the form for a new item opens there. With one such workspace you go straight to the form, and with none the app opens as usual. How to put the app on the home screen is in the guide to [your work](../projects/my-work.md).
 
 ## What happens next
 

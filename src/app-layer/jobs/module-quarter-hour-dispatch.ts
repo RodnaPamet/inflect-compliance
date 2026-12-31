@@ -10,8 +10,9 @@
  * cron's period), so a second pass in it enqueues nothing.
  *
  * Each such job names the deployment's switch that opens it. Closed, the job
- * is passed over before anything is read, so a deployment without the feature
- * pays one environment read a quarter of an hour.
+ * is passed over before anything is read, so a module whose every job is
+ * closed pays one environment read a quarter of an hour. `ALWAYS` waits on no
+ * switch: work a module must finish wherever it runs (PM's automation, A35b).
  */
 import { env } from '@/env';
 import type { ModuleDeploymentSwitch } from '@/lib/modules/manifest-types';
@@ -24,7 +25,7 @@ import type { ModuleMaintenanceDispatchResult } from './module-maintenance-dispa
 import { enqueue } from './queue';
 import type { JobName } from './types';
 
-const isOpen = (name: ModuleDeploymentSwitch) => env[name] === '1';
+const isOpen = (name: ModuleDeploymentSwitch | 'ALWAYS') => name === 'ALWAYS' || env[name] === '1';
 
 export async function runModuleQuarterHourDispatch(now: Date = new Date()): Promise<ModuleMaintenanceDispatchResult> {
     const work: Array<{ job: string; tenantId: string }> = [];

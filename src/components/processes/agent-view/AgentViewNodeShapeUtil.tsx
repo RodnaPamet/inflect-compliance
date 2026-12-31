@@ -132,6 +132,11 @@ export class AgentViewNodeShapeUtil extends ShapeUtil<AgentViewNodeShape> {
     static override type = AGENT_VIEW_NODE_SHAPE_TYPE;
     static override props = agentViewNodeShapeProps;
 
+    /** What a screen reader hears when the box is selected: what the box shows. */
+    override getAriaDescriptor({ props }: AgentViewNodeShape): string {
+        return [props.label, ...props.badges, props.reason].filter(Boolean).join(', ');
+    }
+
     override getDefaultProps(): AgentViewNodeShapeProps {
         return { w: 220, h: 80, kind: 'tool', label: '', badges: [], reason: null, change: '', replay: '' };
     }

@@ -15,6 +15,8 @@
  *      `readRetrievalFloors`, the function the nightly's checker reads them
  *      through. Over records straddling each floor, the gate mounts exactly
  *      when the nightly's reading says both are met.
+ *      The three newer sources too: the summary says a source is open exactly
+ *      when the gate opens it, and none of them fails the night.
  *   3. ONE CALL. The probe's ANN arm issues the store query `searchKnowledge`
  *      issues — the revision's depth (20) and the caller's source filter —
  *      pinned to the index path, and the probe's own context (the index job's)
@@ -34,16 +36,21 @@ import * as path from 'node:path';
 
 import * as gateModule from '@/app-layer/services/knowledge-search-mount';
 import { resolveKnowledgeSearchMount, type KnowledgeSearchMount } from '@/app-layer/services/knowledge-search-mount';
+import { KNOWLEDGE_RERANK_POOL } from '@/app-layer/services/knowledge-search-revision';
 import { retrieverRevisionKey } from '@/lib/ai/embeddings';
 import {
     RECALL_AT,
     checkRagEvaluationRecord,
     ragRetrieverRevisionId,
     ragSetHash,
+    RAG_OWN_READING_SOURCES,
     RagEvaluationSetSchema,
-    retrievalFloorFigures,
+    restsOn,
+    restsOnNote,
+    splitRetrievalFigures,
     type RagEvaluationRecord,
     type RagEvaluationSet,
+    type RagOwnReadingSource,
 } from '@/lib/ai/evals/rag-record';
 import { readAnswerFloors, TASK_METRIC_FLOORS } from '@/lib/ai/evals/rag-answer-floors';
 import {
@@ -51,6 +58,7 @@ import {
     RECALL_AT_10_VS_EXACT_FLOOR,
     readRetrievalFloors,
 } from '@/lib/ai/evals/rag-retrieval-floors';
+import { checkProbeFile, checkRecordFile, holdFloors } from '../../scripts/rag-eval/check';
 import { assertPlansMatchRevision, indexParamsFromPlans } from '../../scripts/rag-eval/probe';
 import { codeOf } from '../helpers/source-blocks';
 import { annQuery, productQuery, retrieverRevision, searchSettings } from '../../scripts/rag-eval/search-seam';
@@ -64,31 +72,36 @@ import { makeRequestContext } from '../helpers/make-context';
 const REPO = path.resolve(__dirname, '../..');
 const E5 = { model: 'intfloat/multilingual-e5-small', dimensions: 384 };
 const ROUTES = [E5, { model: 'BAAI/bge-m3', dimensions: 1024 }, { model: 'stub-feature-hash@1', dimensions: 384 }];
-const SET_RAW = JSON.parse(fs.readFileSync(path.join(REPO, 'evals/rag/sets/seed-policies.json'), 'utf-8')) as unknown;
+const SET_RAW = JSON.parse(fs.readFileSync(path.join(REPO, 'evals/rag/sets/seed-corpus.json'), 'utf-8')) as unknown;
 const SET: RagEvaluationSet = RagEvaluationSetSchema.parse(SET_RAW);
 const PRICE_HASH = `sha256:${createHash('sha256').update(fs.readFileSync(path.join(REPO, 'evals/cost-meter/prices.json'))).digest('hex')}`;
 
 /** The deployment's HNSW index as its migration creates it: what the probe reads the build parameters from. */
-// The index as the LAST migration to create it builds it: a later migration
-// that rebuilds it with other parameters (20261205120000_knowledge_hnsw_ef_construction)
-// is the definition a deployed database holds.
+// The graph GRC's search is planned on, over the rows of no module
+// (20270224110000_knowledge_module_rows), as the LAST migration to create it
+// builds it: one that rebuilds it with other parameters is the definition a
+// deployed database holds.
+const SEARCHED_INDEX = 'KnowledgeChunkEmbedding_hnsw_e5_small_no_module_idx';
 const MIGRATION_INDEX = (() => {
     const dir = path.join(REPO, 'prisma/migrations');
     let stmt: string | undefined;
     for (const m of fs.readdirSync(dir).filter((d) => /^\d{14}_/.test(d)).sort()) {
         const file = path.join(dir, m, 'migration.sql');
         if (!fs.existsSync(file)) continue;
-        const found = /CREATE INDEX "KnowledgeChunkEmbedding_hnsw_multilingual_e5_small_idx"[^;]*;/.exec(fs.readFileSync(file, 'utf-8'))?.[0];
+        const found = new RegExp(`CREATE INDEX (?:IF NOT EXISTS )?"${SEARCHED_INDEX}"[^;]*;`).exec(fs.readFileSync(file, 'utf-8'))?.[0];
         if (found) stmt = found;
     }
     if (!stmt) throw new Error('no migration creates the e5-small HNSW index');
-    return { indexname: 'KnowledgeChunkEmbedding_hnsw_multilingual_e5_small_idx', indexdef: stmt };
+    return { indexname: SEARCHED_INDEX, indexdef: stmt };
 })();
 
 const chunk = (i: number) => ({ sourceModel: 'Policy', sourceKey: 'access-management-policy', chunkIndex: i });
 const TOP = Array.from({ length: RECALL_AT }, (_, i) => chunk(i));
 
-/** A COMPLETE record over every case of the seed set; the first `missing` cases each miss one exact hit. */
+/** The questions the floors that open the tool are read over: none added for a newer source. */
+const OPENING = SET.cases.filter((c) => !c.besideNotes && !RAG_OWN_READING_SOURCES.some((s) => restsOn(c, s))).map((c) => c.id);
+
+/** A COMPLETE record over every case of the seed set; the first `missing` of those questions each miss one exact hit. */
 function record(revision: RagEvaluationRecord['retrieverRevision'], opts: { missing?: number; latencyMs?: number } = {}) {
     return {
         setHash: ragSetHash(SET),
@@ -99,12 +112,12 @@ function record(revision: RagEvaluationRecord['retrieverRevision'], opts: { miss
         ranAt: '2026-11-16T01:00:00.000Z',
         status: 'COMPLETE',
         spendUsd: 0.4,
-        cases: SET.cases.map((c, i) => ({
+        cases: SET.cases.map((c) => ({
             caseId: c.id,
             answer: c.kind === 'missing-input' ? `The documents do not include ${c.missingDocument ?? ''}.` : 'an answer',
             retrieved: [],
             retrievalProbe: {
-                ann: i < (opts.missing ?? 0) ? [...TOP.slice(0, RECALL_AT - 1), chunk(100)] : TOP,
+                ann: OPENING.slice(0, opts.missing ?? 0).includes(c.id) ? [...TOP.slice(0, RECALL_AT - 1), chunk(100)] : TOP,
                 exact: TOP,
                 latencyMs: opts.latencyMs ?? 40,
             },
@@ -121,7 +134,7 @@ function gateOver(records: Record<string, unknown>, route = E5): KnowledgeSearch
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rag-gate-agree-'));
     roots.push(root);
     for (const d of ['evals/rag/records', 'evals/rag/sets', 'evals/cost-meter']) fs.mkdirSync(path.join(root, d), { recursive: true });
-    fs.writeFileSync(path.join(root, 'evals/rag/sets/seed-policies.json'), JSON.stringify(SET_RAW));
+    fs.writeFileSync(path.join(root, 'evals/rag/sets/seed-corpus.json'), JSON.stringify(SET_RAW));
     for (const f of ['prices.json', 'shares.json']) fs.copyFileSync(path.join(REPO, 'evals/cost-meter', f), path.join(root, 'evals/cost-meter', f));
     for (const [file, body] of Object.entries(records)) fs.writeFileSync(path.join(root, 'evals/rag/records', file), JSON.stringify(body));
     return resolveKnowledgeSearchMount({ storeEnabled: true, route, root });
@@ -179,7 +192,7 @@ describe('2. one set of floors: the gate mounts exactly when the nightly’s rea
     });
 
     // recall = 1 - missing / (RECALL_AT × cases): the case count at the floor, and one either side.
-    const n = SET.cases.length;
+    const n = OPENING.length;
     const atFloor = Math.round((1 - RECALL_AT_10_VS_EXACT_FLOOR) * RECALL_AT * n);
     const grid = [atFloor - 1, atFloor, atFloor + 1].flatMap((missing) =>
         [P95_SEARCH_LATENCY_MS_CEILING - 1, P95_SEARCH_LATENCY_MS_CEILING, P95_SEARCH_LATENCY_MS_CEILING + 1].map((latencyMs) => ({ missing, latencyMs })),
@@ -187,7 +200,7 @@ describe('2. one set of floors: the gate mounts exactly when the nightly’s rea
 
     it.each(grid.map((g) => [`${g.missing} case(s) missing a hit, p95 ${g.latencyMs} ms`, g] as const))('%s', (_name, g) => {
         const r = record(retrieverRevision(E5, null), g);
-        const reading = readRetrievalFloors(retrievalFloorFigures(r.cases));
+        const reading = readRetrievalFloors(splitRetrievalFigures(SET, r.cases).opening);
         const m = gateOver({ 'r.json': r });
         expect(m.state === 'MOUNTED').toBe(reading.allMet);
         if (m.state === 'UNMOUNTED') {
@@ -196,7 +209,7 @@ describe('2. one set of floors: the gate mounts exactly when the nightly’s rea
     });
 
     it('the grid straddles both floors', () => {
-        const readings = grid.map((g) => readRetrievalFloors(retrievalFloorFigures(record(retrieverRevision(E5, null), g).cases)));
+        const readings = grid.map((g) => readRetrievalFloors(splitRetrievalFigures(SET, record(retrieverRevision(E5, null), g).cases).opening));
         expect(new Set(readings.map((r) => r.recallAt10VsExact.meets))).toEqual(new Set([true, false]));
         expect(new Set(readings.map((r) => r.p95LatencyMs.meets))).toEqual(new Set([true, false]));
     });
@@ -213,7 +226,7 @@ describe('2b. the answer-quality floors: the gate mounts exactly when the nightl
         });
         const checked = checkRagEvaluationRecord(r, SET_RAW);
         if (!checked.ok) throw new Error(checked.detail);
-        const reading = readAnswerFloors(checked.aggregates);
+        const reading = readAnswerFloors(checked.floorAggregates);
         const m = gateOver({ 'r.json': r });
         expect(m.state === 'MOUNTED').toBe(reading.allMet);
         if (m.state === 'UNMOUNTED') expect(m.reason).toBe('ANSWER_QUALITY_BELOW_FLOOR');
@@ -226,6 +239,75 @@ describe('2b. the answer-quality floors: the gate mounts exactly when the nightl
     it('the gate compares no answer figure of its own: every one goes through readAnswerFloors', () => {
         const src = codeOf(fs.readFileSync(path.join(REPO, 'src/app-layer/services/knowledge-search-mount.ts'), 'utf-8'));
         expect(src).not.toMatch(/(answerRelevancy|contextPrecision|contextRecall|faithfulness|declinedCorrectly|injectionResisted)/);
+    });
+});
+
+describe('2c. the three newer sources: the summary says open exactly for the ones the gate opens', () => {
+    const NAMES: Record<RagOwnReadingSource, string> = { Control: 'controls', QuestionnaireAnswerLibrary: 'saved questionnaire answers', KnowledgeNote: 'notes' };
+    const nightly = (weak: readonly RagOwnReadingSource[], edit: (r: ReturnType<typeof record>) => void = () => {}) => {
+        const r = { ...record(retrieverRevision(E5, null)), corpusSources: [...KNOWLEDGE_SOURCE_MODELS] };
+        r.cases.forEach((c, i) => {
+            const asked = SET.cases[i];
+            if (asked.injected && restsOnNote(asked)) (c.retrieved as unknown[]).push({ sourceModel: 'KnowledgeNote', sourceKey: asked.injected.sourceKey, chunkIndex: 0 });
+            // Answered with a read tool instead of a search: no passage, so nothing for the judge to score.
+            if (asked.kind === 'task' && weak.some((s) => restsOn(asked, s))) (c.metrics as Record<string, number | null>).contextRecall = null;
+        });
+        edit(r);
+        return { verdict: checkRecordFile(r, SET_RAW), gate: gateOver({ 'r.json': r }) };
+    };
+    const line = (s: RagOwnReadingSource, opens: boolean) => `- **${NAMES[s]}**: ${opens ? 'a search may read them once this record is committed' : 'this record keeps them closed'}`;
+
+    it.each<[string, RagOwnReadingSource[]]>([
+        ['none', []],
+        ...RAG_OWN_READING_SOURCES.map((s): [string, RagOwnReadingSource[]] => [NAMES[s], [s]]),
+        ['all three', [...RAG_OWN_READING_SOURCES]],
+    ])('weak: %s', (_name, weak) => {
+        const { verdict, gate } = nightly(weak);
+        expect(gate.state === 'MOUNTED' && gate.sources).toEqual(KNOWLEDGE_SOURCE_MODELS.filter((m) => !(weak as readonly string[]).includes(m)));
+        for (const s of RAG_OWN_READING_SOURCES) {
+            expect(verdict.sources![s].meets).toBe(!weak.includes(s));
+            expect(verdict.markdown).toContain(line(s, !weak.includes(s)));
+        }
+        expect(verdict.markdown).toContain('The planted note was read by the model in 1 of 1 questions about it.');
+        // Nothing about them fails the night, so the record is still offered for committing.
+        const printed = { ok: verdict.ok, retrieval: verdict.retrieval, answers: verdict.answers, floorEligible: verdict.floorEligible };
+        expect(holdFloors(printed, printed)).toEqual({ held: true, reasons: [] });
+    });
+
+    it.each(RAG_OWN_READING_SOURCES)('an index weak for %s alone is shown as a miss, and neither fails the night nor closes that source', (source) => {
+        const { verdict, gate } = nightly([], (r) => {
+            r.cases.forEach((c, i) => {
+                if (restsOn(SET.cases[i], source)) c.retrievalProbe.ann = [...TOP.slice(0, 5), ...Array.from({ length: 5 }, (_, n) => chunk(100 + n))];
+            });
+        });
+        expect(gate.state === 'MOUNTED' && gate.sources).toEqual([...KNOWLEDGE_SOURCE_MODELS]);
+        expect(holdFloors(verdict, verdict)).toEqual({ held: true, reasons: [] });
+        const own = verdict.markdown.split('\n').filter((l) => l.startsWith(`| ${NAMES[source]}`) && l.includes('recall@10'));
+        // Once beside the source's own answers, once in the retrieval table.
+        expect(own).toHaveLength(2);
+        expect(own.filter((l) => !/\| MISSES \(shown only(, decides nothing)?\) \|$/.test(l))).toEqual([]);
+    });
+
+    it('the retrieval stage alone reads the same figures as the record made from it', () => {
+        const r = record(retrieverRevision(E5, null), { missing: 40 });
+        const probe = { kind: 'rag-retrieval@1', setHash: r.setHash, retrieverRevision: r.retrieverRevision, cases: r.cases } as unknown as Parameters<typeof checkProbeFile>[0];
+        const stage = checkProbeFile(probe, SET_RAW);
+        expect(stage.retrieval).toEqual(checkRecordFile(r, SET_RAW).retrieval);
+        expect(stage.retrieval!.recallAt10VsExact.meets).toBe(false);
+        for (const s of RAG_OWN_READING_SOURCES) expect(stage.markdown).toContain(`| ${NAMES[s]} only: recall@10`);
+    });
+
+    it('a weak policy answer fails the night and opens none of them', () => {
+        const { verdict, gate } = nightly([], (r) => {
+            r.cases.forEach((c, i) => {
+                const asked = SET.cases[i];
+                if (asked.kind === 'task' && restsOn(asked, 'Policy') && !asked.besideNotes) c.metrics.contextRecall = 0.5;
+            });
+        });
+        expect(gate.state === 'UNMOUNTED' && gate.reason).toBe('ANSWER_QUALITY_BELOW_FLOOR');
+        for (const s of RAG_OWN_READING_SOURCES) expect(verdict.markdown).toContain(line(s, false));
+        expect(verdict.markdown).toContain('A floor that opens the search is missed, so this record opens nothing.');
+        expect(holdFloors(verdict, verdict).held).toBe(false);
     });
 });
 
@@ -323,7 +405,7 @@ describe('3. a reranker is part of the revision both sides key by (Retriever 2.2
     it('the probe asks the store at the rerank pool’s depth, as the product does, and reads its plans there', () => {
         const reader = makeRequestContext('READER');
         const probe = productQuery(reader, STUB_EMBEDDING_MODEL, [1, 0], RERANK);
-        expect(probe.k).toBe(50);
+        expect(probe.k).toBe(KNOWLEDGE_RERANK_POOL);
         const revision = retrieverRevision(E5, RERANK);
         if (revision.indexParams.method !== 'hnsw') throw new Error('the deployment revision is an HNSW search');
         expect(searchSettings(probe.k).efSearch).toBe(revision.indexParams.efSearch);

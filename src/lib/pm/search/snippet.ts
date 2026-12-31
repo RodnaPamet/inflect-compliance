@@ -10,6 +10,7 @@
  * Pure and client-safe.
  */
 import { SNIPPET_LENGTH } from './types';
+import { searchWords } from './words';
 
 const MENTION_TOKEN = /<@[^<>\s]{1,80}>/g;
 
@@ -21,10 +22,7 @@ const LEAD = 30;
 
 /** The query's words, lower-cased, each at most {@link STEM_PROBE} letters, longest first. */
 function probes(query: string): string[] {
-    const words = query
-        .toLocaleLowerCase()
-        .split(/[^\p{L}\p{N}]+/u)
-        .filter((w) => w.length >= 2 && w !== 'or');
+    const words = searchWords(query.toLocaleLowerCase()).filter((w) => w !== 'or');
     return [...new Set(words.map((w) => w.slice(0, STEM_PROBE)))].sort((a, b) => b.length - a.length);
 }
 

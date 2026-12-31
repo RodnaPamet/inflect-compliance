@@ -156,6 +156,9 @@ const FK_INDEX_EXEMPT: Record<string, string> = {
     // The PM module's page references (Islestone module A26a).
     'PageWatcher.pageId': R_PRIMARY_KEY,
     'PageItemMention.pageId': R_PRIMARY_KEY,
+    // The imports of one connected source (Islestone module A39d): asked only whether one is in progress, of the workspace's few imports.
+    'WorkImport.importSourceId':
+        "repositories/pm/ImportRepository.ts asks only whether an import of a source is checking, importing or undoing, and at most one import of a workspace is (WorkImport_one_in_progress); a source's row is never deleted but with its workspace.",
     'AuditLog.userId': R_ACTOR,
     'OrgAuditLog.actorUserId': R_ACTOR,
     'OrgAuditLog.targetUserId': R_ACTOR,
@@ -281,6 +284,49 @@ interface CompositeIndex {
 }
 
 const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
+    // ── One person's saved chats with the assistant ─────────────────
+    {
+        model: 'AssistantChat',
+        fields: ['tenantId', 'userId', 'lastTurnAt'],
+        justification:
+            'repositories/AssistantChatRepository.ts::list reads one person\'s chats (equality on tenantId and userId, ORDER BY lastTurnAt desc, id with a keyset cursor, take 31).',
+    },
+    {
+        model: 'AssistantChatTurn',
+        fields: ['tenantId', 'userId', 'createdAt'],
+        justification:
+            'repositories/AssistantChatRepository.ts::wordsBefore reads one person\'s turns for a search (the same equality, ORDER BY createdAt desc, id with a keyset cursor, take 100); a chat\'s own turns by the unique [chatId, position].',
+    },
+    {
+        model: 'AssistantMemory',
+        fields: ['tenantId', 'userId', 'createdAt'],
+        justification:
+            'repositories/AssistantMemoryRepository.ts::list reads what the assistant remembers about one person with each of their questions (equality on tenantId and userId, ORDER BY createdAt, id, take 50).',
+    },
+    // ── A project's status reports (Islestone module 7.4b) ──────────
+    {
+        model: 'StatusReport',
+        fields: ['tenantId', 'projectId', 'createdAt'],
+        justification:
+            "repositories/pm/StatusReportRepository.ts::page reads one project's reports (equality on tenantId and projectId, ORDER BY "
+            + 'createdAt desc, id with a keyset cursor, take 26); the revisions around them, and for a page of definitions their last day and which has a draft that waits (7.4c), by the unique [definitionId, periodFrom, periodTo, revision].',
+    },
+    // ── The sending of the filed ones (Islestone module 7.4c) ───────
+    {
+        model: 'StatusReportSend',
+        fields: ['tenantId', 'sentAt', 'createdAt'],
+        justification:
+            'repositories/pm/StatusReportRepository.ts::sendsOwed reads, every quarter of an hour, what is still owed (equality on tenantId, '
+            + 'sentAt null, createdAt within a week, ORDER BY createdAt, take 100); one report\'s is read by the unique [reportId, tenantId].',
+    },
+    // ── The exports of a whole workspace (Islestone module 8.3a) ────
+    {
+        model: 'WorkspaceExport',
+        fields: ['tenantId', 'requestedAt'],
+        justification:
+            "repositories/pm/WorkspaceExportRepository.ts::latest reads a workspace's last exports (equality on tenantId, ORDER BY requestedAt desc, "
+            + 'id, take 10). One is made a day, so the job\'s reads of the forgotten, the overdue and the expired walk a workspace\'s few rows.',
+    },
     // ── The PM module's intake requests (Islestone module A8a) ──────
     {
         model: 'IntakeRequest',
@@ -370,6 +416,39 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         fields: ['tenantId', 'commentId'],
         justification: "The page comment's cascade, and the removal of a deleted comment's vector (A11d).",
     },
+    {
+        model: 'AttachmentSearchVector',
+        fields: ['tenantId', 'workItemId'],
+        justification: "The removal of the vectors of a deleted item comment's files (A32g). The matches read the partial GIN and recency indexes in SQL.",
+    },
+    {
+        model: 'AttachmentSearchVector',
+        fields: ['tenantId', 'pageId'],
+        justification: "The removal of the vectors of a deleted page comment's files (A32g).",
+    },
+    // ── The PM module's automation (Islestone module A35) ──────────
+    {
+        model: 'PmAutomationRule',
+        fields: ['tenantId', 'triggerEvent', 'status'],
+        justification: "AutomationRuleRepository.listForEvent: the workspace's rules that are On and wait for one event; scheduled and countRecurringOn: those on a date or a schedule (A36a).",
+    },
+    {
+        model: 'AutomationEvent',
+        fields: ['tenantId', 'gaveUpAt', 'createdAt'],
+        justification: 'AutomationEventRepository.waiting: the events nobody is handling, the oldest first, and the purge of those given up.',
+    },
+    // Running, pending and not succeeded executions are partial indexes, in SQL alone: under row-level security a status is
+    // never searched on in an index that names it (A41a, A41d).
+    {
+        model: 'PmAutomationExecution',
+        fields: ['tenantId', 'createdAt'],
+        justification: "AutomationExecutionRepository.page: the log, newest first; purgePage: a workspace's executions past the window, the oldest first.",
+    },
+    {
+        model: 'PmAutomationExecution',
+        fields: ['tenantId', 'rootExecutionId', 'ruleId', 'entityId'],
+        justification: 'AutomationExecutionRepository.ranUnderRoot: whether a rule already ran for an entity in a cascade.',
+    },
     // ── The PM module's time entries (Islestone module A19c) ───────
     {
         model: 'TimeEntry',
@@ -411,6 +490,62 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
         model: 'IntakeInboundEmail',
         fields: ['tenantId', 'projectId', 'senderAddressHash', 'createdAt'],
         justification: "IntakeEmailRepository.countInboundSince for one sender's emails to an address in the last hour: the sender throttle (A9c).",
+    },
+    // ── The PM module's comments by email (Islestone module A38a) ──
+    {
+        model: 'EmailCommentAddress',
+        fields: ['tenantId', 'expiresAt'],
+        justification: 'CommentEmailRepository.expiredAddressPage reads the expired reply addresses, oldest first (equality on tenantId, a range on expiresAt, take 1,000): the nightly purge.',
+    },
+    {
+        model: 'InboundCommentEmail',
+        fields: ['tenantId', 'addressId', 'receivedAt'],
+        justification: "CommentEmailRepository.countInboundSince counts one address's replies of the last hour on every delivery (equality on tenantId and addressId, a range on receivedAt): the address throttle.",
+    },
+    {
+        model: 'InboundCommentEmail',
+        fields: ['tenantId', 'receivedAt'],
+        justification: "CommentEmailRepository.countInboundSince counts the workspace's replies of the last day on every delivery, and purgeableInboundPage reads those past 30 days (equality on tenantId, a range on receivedAt).",
+    },
+    // ── An agent's sessions on a work item (Islestone module 6.3a) ──
+    {
+        model: 'DelegateSession',
+        fields: ['tenantId', 'workItemId', 'createdAt'],
+        justification:
+            "DelegateRepository.listOfItem reads an item's sessions, newest first (equality on tenantId and workItemId, take 10). The live ones of an agent and of a workspace are read through the partial index DelegateSession_live_agent, which the schema cannot name; so are the ended ones whose run here is still to be stopped, through DelegateSession_run_to_stop (6.3c).",
+    },
+    // ── The PM module's Slack (Islestone module A38b) ──
+    {
+        model: 'ChatIdentity',
+        fields: ['tenantId', 'connectionId', 'linkedAt'],
+        justification: "ChatRepository.identitiesOfConnection pages one connection's linked accounts, oldest first (equality on tenantId and connectionId, ORDER BY linkedAt and id, take 51).",
+    },
+    {
+        model: 'ChatChannel',
+        fields: ['tenantId', 'createdAt'],
+        justification: "ChatRepository.channels reads a workspace's Slack channels, oldest first (equality on tenantId, ORDER BY createdAt and id, take 50), and countChannels counts them (A38e).",
+    },
+    // ── ERP's payroll (Inflect Business P23) ────────────────────────
+    {
+        model: 'ErpSickDocument',
+        fields: ['tenantId', 'bookId', 'documentStatus', 'dueOn'],
+        justification:
+            "usecases/erp/hr/benefits/documents.ts lists a book's sick notes and applications by status, the latest due first "
+            + '(equality on tenantId, bookId and documentStatus, ORDER BY dueOn, a page at a time).',
+    },
+    {
+        model: 'ErpPayrollRuleReview',
+        fields: ['tenantId', 'bookId', 'rulesetHash', 'reviewedAt'],
+        justification:
+            "usecases/erp/hr/payroll/rule-reviews.ts reads a book's reviews of the shipped rule sets, the latest first "
+            + '(equality on tenantId and bookId, rulesetHash one or the shipped few).',
+    },
+    {
+        model: 'ErpPayrollEmployerProfile',
+        fields: ['tenantId', 'bookId', 'profileStatus', 'effectiveFrom'],
+        justification:
+            "usecases/erp/hr/payroll/profiles.ts finds the approved values in force for a month (equality on tenantId, bookId and "
+            + 'profileStatus, range and ORDER BY on effectiveFrom), and lists a book\'s values on the same prefix (take bounded).',
     },
     // ── The PM module's work items (Islestone module A2b) ──────────
     // Each shape is plan-checked nightly on the 10k seed (tests/pm-perf/plan-checked-queries.ts).
@@ -873,6 +1008,11 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
 // curated composite index is needed."
 
 const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
+    // ── Who is in a private PM project (Islestone module 8.4d) ──
+    ProjectMember:
+        'repositories/pm/ProjectAccessRepository.ts::peopleOf reads one project\'s people: equality on tenantId and ' +
+        'projectId, served by [tenantId, projectId], at most the 500 a project may hold, sorted in memory; ::guestsOf its at ' +
+        'most 50 guests the same way, and ::placesOf one person\'s projects by [tenantId, userId].',
     // ── ERP's master records (Inflect Business P14.1) ──
     ErpCustomer:
         'usecases/erp/master-records.ts::listErpCustomers pages a workspace\'s customers: equality on tenantId, ' +
@@ -956,74 +1096,6 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/open-items.ts::runErpDueReminders reads one book\'s queued reminders (equality on tenantId and bookId, ' +
         'deliveryStatus, ORDER BY createdAt, take 200), served by [tenantId, bookId, createdAt] and the unique ' +
         '[tenantId, openItemId, reminderStage].',
-    ErpTaxRulesetReview:
-        'usecases/erp/tax-rules.ts reads one book\'s reviews of one ruleset (equality on tenantId, bookId, rulesetVersion, ORDER BY createdAt, take n), served by [tenantId, bookId, rulesetVersion, createdAt].',
-    ErpTaxApproverSetting:
-        'usecases/erp/tax-approver.ts reads one book\'s settings (equality on tenantId and bookId, ORDER BY revision, take 20), served by the unique [tenantId, bookId, revision].',
-    ErpTaxCoefficient:
-        'usecases/erp/tax-rules.ts lists one book\'s coefficients (equality on tenantId and bookId, ORDER BY taxYear, revision, take 100), served by the unique [tenantId, bookId, taxYear, revision].',
-    ErpTaxEntry:
-        'usecases/erp/tax-entries.ts::listErpTaxEntries lists one book\'s decisions (equality on tenantId and bookId, optional periodCode and status, keyset on id, take n), served by [tenantId, bookId, periodCode, entryStatus].',
-    ErpTaxPackage:
-        'usecases/erp/tax-packages.ts::listErpTaxPackages lists one book\'s packages (equality on tenantId and bookId, optional service, period and status, take n), served by the unique [tenantId, bookId, taxService, periodCode, revision].',
-    ErpAssetClass:
-        'usecases/erp/assets/classes.ts lists one book\'s classes (equality on tenantId and bookId, ORDER BY code, take n), served by the unique [tenantId, bookId, code].',
-    FixedAsset:
-        'usecases/erp/assets/reads.ts::listErpAssets pages one book\'s assets (equality on tenantId and bookId, optional status and class, ORDER BY assetNumber, take + 1), served by the unique [tenantId, bookId, assetNumber]; the register reads the same rows to a stated cap.',
-    FixedAssetComponent:
-        'usecases/erp/assets/assets.ts reads one asset\'s components (equality on tenantId and assetId, take n), served by the unique [assetId, componentNo].',
-    FixedAssetEvent:
-        'usecases/erp/assets reads one asset\'s changes (equality on assetId, ORDER BY eventNo, take n) by the unique [assetId, eventNo], and a book\'s undecided or approved ones (equality on tenantId, bookId and eventStatus) by [tenantId, bookId, eventStatus].',
-    FixedAssetSchedule:
-        'usecases/erp/cit/source.ts reads the tax schedules of one book\'s assets above the car limit (equality on tenantId, assetId IN, take n), served by [assetId].',
-    ErpDepreciationRun:
-        'usecases/erp/assets/depreciation.ts lists one book\'s batches (equality on tenantId and bookId, optional period and status, ORDER BY periodCode, runNo, take + 1), served by the unique [tenantId, bookId, periodCode, runNo].',
-    ErpDepreciationLine:
-        'usecases/erp/assets reads one batch\'s lines (equality on runId, take + 1) by the unique [runId, componentId, schedulePurpose], and one asset\'s charges (equality on assetId, take + 1) by [assetId].',
-    ErpFilingScope:
-        'usecases/erp/filing/scope.ts and support.ts read one book\'s decisions for one filing (equality on tenantId, bookId and filingService, optional scopeStatus, ORDER BY revision, take n), served by the unique [tenantId, bookId, filingService, revision].',
-    ErpFilingApproverSetting:
-        'usecases/erp/filing/approver.ts reads one book\'s settings (equality on tenantId and bookId, ORDER BY revision, take 20), served by the unique [tenantId, bookId, revision].',
-    ErpCitEntry:
-        'usecases/erp/cit reads one book\'s entries of one tax year (equality on tenantId, bookId and taxYear, optional kind, take n), served by [tenantId, bookId, taxYear, entryKind].',
-    ErpSaftParty:
-        'usecases/erp/saft reads the latest details of a set of partners (equality on tenantId, bookId and partyKind, partyId IN, take n), served by the unique [tenantId, bookId, partyKind, partyId, revision].',
-    ErpSaftMapping:
-        'usecases/erp/saft reads one book\'s mappings of one kind (equality on tenantId, bookId and mappingKind, ORDER BY sourceKey, revision, take n), served by the unique [tenantId, bookId, mappingKind, sourceKey, revision].',
-    ErpFilingPacket:
-        'usecases/erp/filing/packets.ts lists one book\'s packets (equality on tenantId and bookId, optional service, period and status, take n), served by the unique [tenantId, bookId, filingService, periodLabel, revision].',
-    ErpFilingPacketPart:
-        'usecases/erp/filing/packets.ts reads one packet\'s pieces of one file (equality on packetId and partKind, ORDER BY partNo), served by the unique [packetId, partKind, partNo].',
-    ErpFilingAttempt:
-        'usecases/erp/filing/attempts.ts reads one packet\'s or one filing\'s attempts (equality on tenantId and packetId, or filingId, take n), served by [tenantId, packetId] and the unique [tenantId, filingId, attemptNo]; the unresolved list is served by [tenantId, bookId, attemptStatus].',
-    ErpFilingAttemptEvent:
-        'usecases/erp/filing/attempts.ts reads one attempt\'s steps (equality on attemptId, ORDER BY attemptVersion, take n), served by the unique [attemptId, attemptVersion].',
-    ErpCloseApproverSetting:
-        'usecases/erp/close/approver.ts reads one book\'s settings (equality on tenantId and bookId, ORDER BY revision, take 20), served by the unique [tenantId, bookId, revision].',
-    ErpCloseRun:
-        'usecases/erp/close/runs.ts::listErpCloseRuns lists one book\'s closes (equality on tenantId and bookId, optional periodCode, ORDER BY periodCode, revision, take + 1), served by the unique [tenantId, bookId, periodCode, revision]; a year reads its twelve months by the same.',
-    ErpCloseSnapshot:
-        'usecases/erp/close/runs.ts reads one close\'s snapshots (equality on closeRunId, ORDER BY snapshotNo, take 50), served by the unique [closeRunId, snapshotNo].',
-    ErpCloseItem:
-        'usecases/erp/close/items.ts reads one close\'s checklist (equality on closeRunId, take n), served by the unique [closeRunId, itemCode].',
-    ErpCloseImport:
-        'usecases/erp/close/imports.ts lists one book\'s imports (equality on tenantId and bookId, optional periodCode and sourceCode, ORDER BY the same and revision, take + 1), served by the unique [tenantId, bookId, periodCode, sourceCode, revision].',
-    ErpCloseAdjustment:
-        'usecases/erp/close reads one month\'s entries (equality on tenantId, bookId and periodCode, take n) by [tenantId, bookId, periodCode], and one close\'s (equality on closeRunId, ORDER BY adjustmentNo, take + 1) by the unique [closeRunId, adjustmentNo]; the reversals due read one book\'s posted entries, a handful a month.',
-    ErpPeriodReopening:
-        'usecases/erp/close/reopenings.ts lists one book\'s requests (equality on tenantId and bookId, optional periodCode, ORDER BY createdAt, take + 1), served by [tenantId, bookId, periodCode, createdAt]; a book has a few a year.',
-    ErpReportingProfile:
-        'usecases/erp/statements/profiles.ts lists one book\'s profiles (equality on tenantId and bookId, optional fiscalYear, ORDER BY fiscalYear, revision, take 101), served by the unique [tenantId, bookId, fiscalYear, revision].',
-    ErpStatementMapping:
-        'usecases/erp/statements/source.ts reads one book\'s mappings in force (equality on tenantId and bookId, ORDER BY accountCode, revision, distinct accountCode, take n), served by the unique [tenantId, bookId, accountCode, revision].',
-    ErpStatementComparative:
-        'usecases/erp/statements/comparatives.ts lists one book\'s prior-year figures (equality on tenantId and bookId, optional fiscalYear, ORDER BY fiscalYear, revision, take 51), served by the unique [tenantId, bookId, fiscalYear, revision].',
-    ErpStatementSet:
-        'usecases/erp/statements/sets.ts lists one book\'s sets (equality on tenantId and bookId, optional fiscalYear and status, ORDER BY fiscalYear, revision, take + 1), served by the unique [tenantId, bookId, fiscalYear, revision] and [tenantId, bookId, setStatus].',
-    ErpStatementSignature:
-        'usecases/erp/statements/signatures.ts reads one set\'s signatures (equality on tenantId and setId, take 3), served by the unique [setId, signerRole].',
-    ErpPublicationPackage:
-        'usecases/erp/statements/publication.ts lists one book\'s packages (equality on tenantId and bookId, optional fiscalYear, ORDER BY fiscalYear, packageNo, take 51), served by the unique [tenantId, bookId, fiscalYear, packageNo].',
     ErpPurchaseOrder:
         'usecases/erp/purchase-orders.ts::listErpPurchaseOrders lists a workspace\'s orders (equality on tenantId, optional ' +
         'status/supplierId/warehouseId, ORDER BY createdAt, id, take 101), served by [tenantId, status, createdAt] and ' +
@@ -1123,6 +1195,138 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpDeliveryOutcome:
         'usecases/erp/delivery-outcomes.ts reads one outlet\'s outcomes in a month (equality on tenantId and outletId, a range on ' +
         'outcomeDay, bounded) and one order\'s, served by [tenantId, outletId, outcomeDay] and [tenantId, orderId].',
+    ErpBankAccount:
+        'usecases/erp/bank-accounts.ts lists one book\'s bank accounts (equality on tenantId and bookId, optionally status, ' +
+        'take 200), served by [tenantId, bookId, accountStatus]: a book keeps at most 50 live ones.',
+    ErpBankStatementProfile:
+        'usecases/erp/bank-accounts.ts lists one book\'s live mapping profiles (equality on tenantId, bookId and status, ' +
+        'take 50), served by [tenantId, bookId, profileStatus].',
+    ErpBankStatement:
+        'usecases/erp/bank-statements.ts lists one account\'s statements (equality on tenantId and bankAccountId, ORDER BY ' +
+        'periodTo DESC, paged), served by [tenantId, bankAccountId, periodTo].',
+    ErpBankStatementLine:
+        'usecases/erp/bank-statements.ts reads one statement\'s lines (statementId, ORDER BY lineNo), served by the unique ' +
+        '[statementId, lineNo], and one account\'s lines in review, served by [tenantId, bankAccountId, lineState].',
+    ErpBankMovement:
+        'usecases/erp/bank-statements.ts reads one account\'s transactions around a statement\'s days (equality on tenantId ' +
+        'and bankAccountId, a bookingDay range), served by [tenantId, bankAccountId, bookingDay].',
+    ErpBankFeedConnection:
+        'usecases/erp/bank-feeds.ts lists one book\'s feeds (equality on tenantId and bookId, take 100), served by ' +
+        '[tenantId, bookId, createdAt].',
+    ErpBankFeedCheckpoint:
+        'usecases/erp/bank-feeds.ts reads one feed\'s newest checkpoints (connectionId, ORDER BY sequence DESC, take 50), ' +
+        'served by the unique [connectionId, sequence].',
+    ErpBankMatch:
+        'usecases/erp/bank-matches.ts lists one book\'s matches (equality on tenantId and bookId, optionally matchStatus, ' +
+        'ORDER BY createdAt DESC, paged), served by [tenantId, bookId, matchStatus, createdAt].',
+    ErpBankMatchMovement:
+        'usecases/erp/bank-matches.ts reads what matches took of a set of transactions (equality on tenantId, movementId IN), ' +
+        'served by [tenantId, movementId].',
+    ErpTaxRulesetReview:
+        'usecases/erp/tax-rules.ts reads one book\'s reviews of one ruleset (equality on tenantId, bookId, rulesetVersion, ORDER BY createdAt, take n), served by [tenantId, bookId, rulesetVersion, createdAt].',
+    ErpTaxApproverSetting:
+        'usecases/erp/tax-approver.ts reads one book\'s settings (equality on tenantId and bookId, ORDER BY revision, take 20), served by the unique [tenantId, bookId, revision].',
+    ErpTaxCoefficient:
+        'usecases/erp/tax-rules.ts lists one book\'s coefficients (equality on tenantId and bookId, ORDER BY taxYear, revision, take 100), served by the unique [tenantId, bookId, taxYear, revision].',
+    ErpTaxEntry:
+        'usecases/erp/tax-entries.ts::listErpTaxEntries lists one book\'s decisions (equality on tenantId and bookId, optional periodCode and status, keyset on id, take n), served by [tenantId, bookId, periodCode, entryStatus].',
+    ErpTaxPackage:
+        'usecases/erp/tax-packages.ts::listErpTaxPackages lists one book\'s packages (equality on tenantId and bookId, optional service, period and status, take n), served by the unique [tenantId, bookId, taxService, periodCode, revision].',
+    ErpAssetClass:
+        'usecases/erp/assets/classes.ts lists one book\'s classes (equality on tenantId and bookId, ORDER BY code, take n), served by the unique [tenantId, bookId, code].',
+    FixedAsset:
+        'usecases/erp/assets/reads.ts::listErpAssets pages one book\'s assets (equality on tenantId and bookId, optional status and class, ORDER BY assetNumber, take + 1), served by the unique [tenantId, bookId, assetNumber]; the register reads the same rows to a stated cap.',
+    FixedAssetComponent:
+        'usecases/erp/assets/assets.ts reads one asset\'s components (equality on tenantId and assetId, take n), served by the unique [assetId, componentNo].',
+    FixedAssetEvent:
+        'usecases/erp/assets reads one asset\'s changes (equality on assetId, ORDER BY eventNo, take n) by the unique [assetId, eventNo], and a book\'s undecided or approved ones (equality on tenantId, bookId and eventStatus) by [tenantId, bookId, eventStatus].',
+    FixedAssetSchedule:
+        'usecases/erp/cit/source.ts reads the tax schedules of one book\'s assets above the car limit (equality on tenantId, assetId IN, take n), served by [assetId].',
+    ErpDepreciationRun:
+        'usecases/erp/assets/depreciation.ts lists one book\'s batches (equality on tenantId and bookId, optional period and status, ORDER BY periodCode, runNo, take + 1), served by the unique [tenantId, bookId, periodCode, runNo].',
+    ErpDepreciationLine:
+        'usecases/erp/assets reads one batch\'s lines (equality on runId, take + 1) by the unique [runId, componentId, schedulePurpose], and one asset\'s charges (equality on assetId, take + 1) by [assetId].',
+    ErpFilingScope:
+        'usecases/erp/filing/scope.ts and support.ts read one book\'s decisions for one filing (equality on tenantId, bookId and filingService, optional scopeStatus, ORDER BY revision, take n), served by the unique [tenantId, bookId, filingService, revision].',
+    ErpFilingApproverSetting:
+        'usecases/erp/filing/approver.ts reads one book\'s settings (equality on tenantId and bookId, ORDER BY revision, take 20), served by the unique [tenantId, bookId, revision].',
+    ErpCitEntry:
+        'usecases/erp/cit reads one book\'s entries of one tax year (equality on tenantId, bookId and taxYear, optional kind, take n), served by [tenantId, bookId, taxYear, entryKind].',
+    ErpSaftParty:
+        'usecases/erp/saft reads the latest details of a set of partners (equality on tenantId, bookId and partyKind, partyId IN, take n), served by the unique [tenantId, bookId, partyKind, partyId, revision].',
+    ErpSaftMapping:
+        'usecases/erp/saft reads one book\'s mappings of one kind (equality on tenantId, bookId and mappingKind, ORDER BY sourceKey, revision, take n), served by the unique [tenantId, bookId, mappingKind, sourceKey, revision].',
+    ErpFilingPacket:
+        'usecases/erp/filing/packets.ts lists one book\'s packets (equality on tenantId and bookId, optional service, period and status, take n), served by the unique [tenantId, bookId, filingService, periodLabel, revision].',
+    ErpFilingPacketPart:
+        'usecases/erp/filing/packets.ts reads one packet\'s pieces of one file (equality on packetId and partKind, ORDER BY partNo), served by the unique [packetId, partKind, partNo].',
+    ErpFilingAttempt:
+        'usecases/erp/filing/attempts.ts reads one packet\'s or one filing\'s attempts (equality on tenantId and packetId, or filingId, take n), served by [tenantId, packetId] and the unique [tenantId, filingId, attemptNo]; the unresolved list is served by [tenantId, bookId, attemptStatus].',
+    ErpFilingAttemptEvent:
+        'usecases/erp/filing/attempts.ts reads one attempt\'s steps (equality on attemptId, ORDER BY attemptVersion, take n), served by the unique [attemptId, attemptVersion].',
+    ErpCloseApproverSetting:
+        'usecases/erp/close/approver.ts reads one book\'s settings (equality on tenantId and bookId, ORDER BY revision, take 20), served by the unique [tenantId, bookId, revision].',
+    ErpCloseRun:
+        'usecases/erp/close/runs.ts::listErpCloseRuns lists one book\'s closes (equality on tenantId and bookId, optional periodCode, ORDER BY periodCode, revision, take + 1), served by the unique [tenantId, bookId, periodCode, revision]; a year reads its twelve months by the same.',
+    ErpCloseSnapshot:
+        'usecases/erp/close/runs.ts reads one close\'s snapshots (equality on closeRunId, ORDER BY snapshotNo, take 50), served by the unique [closeRunId, snapshotNo].',
+    ErpCloseItem:
+        'usecases/erp/close/items.ts reads one close\'s checklist (equality on closeRunId, take n), served by the unique [closeRunId, itemCode].',
+    ErpCloseImport:
+        'usecases/erp/close/imports.ts lists one book\'s imports (equality on tenantId and bookId, optional periodCode and sourceCode, ORDER BY the same and revision, take + 1), served by the unique [tenantId, bookId, periodCode, sourceCode, revision].',
+    ErpCloseAdjustment:
+        'usecases/erp/close reads one month\'s entries (equality on tenantId, bookId and periodCode, take n) by [tenantId, bookId, periodCode], and one close\'s (equality on closeRunId, ORDER BY adjustmentNo, take + 1) by the unique [closeRunId, adjustmentNo]; the reversals due read one book\'s posted entries, a handful a month.',
+    ErpPeriodReopening:
+        'usecases/erp/close/reopenings.ts lists one book\'s requests (equality on tenantId and bookId, optional periodCode, ORDER BY createdAt, take + 1), served by [tenantId, bookId, periodCode, createdAt]; a book has a few a year.',
+    ErpReportingProfile:
+        'usecases/erp/statements/profiles.ts lists one book\'s profiles (equality on tenantId and bookId, optional fiscalYear, ORDER BY fiscalYear, revision, take 101), served by the unique [tenantId, bookId, fiscalYear, revision].',
+    ErpStatementMapping:
+        'usecases/erp/statements/source.ts reads one book\'s mappings in force (equality on tenantId and bookId, ORDER BY accountCode, revision, distinct accountCode, take n), served by the unique [tenantId, bookId, accountCode, revision].',
+    ErpStatementComparative:
+        'usecases/erp/statements/comparatives.ts lists one book\'s prior-year figures (equality on tenantId and bookId, optional fiscalYear, ORDER BY fiscalYear, revision, take 51), served by the unique [tenantId, bookId, fiscalYear, revision].',
+    ErpStatementSet:
+        'usecases/erp/statements/sets.ts lists one book\'s sets (equality on tenantId and bookId, optional fiscalYear and status, ORDER BY fiscalYear, revision, take + 1), served by the unique [tenantId, bookId, fiscalYear, revision] and [tenantId, bookId, setStatus].',
+    ErpStatementSignature:
+        'usecases/erp/statements/signatures.ts reads one set\'s signatures (equality on tenantId and setId, take 3), served by the unique [setId, signerRole].',
+    ErpPublicationPackage:
+        'usecases/erp/statements/publication.ts lists one book\'s packages (equality on tenantId and bookId, optional fiscalYear, ORDER BY fiscalYear, packageNo, take 51), served by the unique [tenantId, bookId, fiscalYear, packageNo].',
+    ErpBankMatchTarget:
+        'usecases/erp/payment-obligations.ts looks for a payment of an approved amount made outside any batch: the lines of the ' +
+        'APPROVED matches of the page\'s book, by ledger account and amount, take 500. Reached through the match, served by ' +
+        'ErpBankMatch [tenantId, bookId, matchStatus, createdAt] and then the unique [matchId, position]; the account and the ' +
+        'amount are residual.',
+    ErpPayee:
+        'usecases/erp/payment-payees.ts lists one book\'s payees (equality on tenantId and bookId, optionally payeeStatus, ' +
+        'ORDER BY createdAt DESC, paged), served by [tenantId, bookId, payeeStatus, createdAt]; who shares an account is read by ' +
+        '[tenantId, payeeAccountHash].',
+    ErpPaymentLimit:
+        'usecases/erp/payment-limits.ts lists one book\'s limits (equality on tenantId and bookId, optionally bankAccountId and ' +
+        'limitStatus, paged), served by [tenantId, bankAccountId, limitStatus]: a book keeps a handful per bank account.',
+    ErpPaymentObligation:
+        'usecases/erp/payment-obligations.ts lists one book\'s taxes and salaries to pay (equality on tenantId and bookId, ' +
+        'optionally kind and status, paged), served by [tenantId, bookId, obligationStatus, dueDay].',
+    ErpPaymentBatch:
+        'usecases/erp/payment-batches.ts lists one book\'s batches (equality on tenantId and bookId, optionally batchStatus, ' +
+        'ORDER BY createdAt DESC, paged), served by [tenantId, bookId, batchStatus, createdAt]; a day\'s total reads ' +
+        '[tenantId, bankAccountId, executionDay].',
+    ErpPaymentInstruction:
+        'Read by batch (the unique [batchId, position]), by what it pays (tenantId and openItemId or obligationId IN, served by ' +
+        '[tenantId, openItemId] and [tenantId, obligationId]) and by the match that settled it ([tenantId, settledMatchId]).',
+    ErpPaymentApproval:
+        'usecases/erp/payment-approvals.ts reads one batch\'s decisions (batchId and revision, take 20), served by the unique ' +
+        '[batchId, revision, approverUserId] and [tenantId, batchId].',
+    ErpPaymentNotice:
+        'usecases/erp/payment-notices.ts reads one payment\'s notices (equality on tenantId and instructionId, ORDER BY createdAt ' +
+        'DESC, bounded), served by [tenantId, instructionId, createdAt]; a repeat is found by the unique [tenantId, noticeSource, noticeKey].',
+    ErpCashBox:
+        'usecases/erp/cash-boxes.ts lists one book\'s cash boxes (equality on tenantId and bookId, optionally boxStatus, take ' +
+        '200), served by [tenantId, bookId, boxStatus]: a book keeps at most 50 open ones.',
+    ErpCashVoucher:
+        'usecases/erp/cash-vouchers.ts lists one book\'s vouchers (equality on tenantId and bookId, optionally cashBoxId and ' +
+        'voucherStatus, paged), served by [tenantId, bookId, voucherStatus] and the unique [cashBoxId, voucherNumber].',
+    ErpCashCount:
+        'usecases/erp/cash-counts.ts lists one book\'s counts (equality on tenantId and bookId, optionally cashBoxId and ' +
+        'countStatus, paged), served by [tenantId, cashBoxId, createdAt]: a book keeps at most 50 open boxes.',
     ErpAccountingPolicy:
         'usecases/erp/books.ts reads one book\'s policy revisions (equality on tenantId and bookId, optionally status, ' +
         'ORDER BY revision or effectiveFrom, take 500), served by [tenantId, bookId, status] and the unique [bookId, revision].',
@@ -1143,6 +1347,78 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/journals.ts::postErpSourceEvent reads the other revisions of one source document (equality on bookId, ' +
         'sourceSystem, documentType, sourceId and effectType, ORDER BY revision, take 100), served by the unique [bookId, ' +
         'sourceSystem, documentType, sourceId, revision, effectType]; a document carries a handful of revisions.',
+    ErpEmployment:
+        'usecases/erp/hr/employments.ts::listErpEmployments pages the register (equality on tenantId, optional status, ORDER BY employmentNumber), ' +
+        'served by the unique [tenantId, employmentNumber] and [tenantId, status]; one workspace keeps one employer\'s people.',
+    ErpEmployeeStatutoryRecord:
+        'usecases/erp/hr/event-views.ts reads which of one page\'s employees hold a record: equality on tenantId, employeeId IN (…) , ' +
+        'take = the page\'s employees, served by the unique [tenantId, employeeId]. Never listed or searched.',
+    ErpEmploymentContractVersion:
+        'usecases/erp/hr/contracts.ts reads one employment\'s versions (equality on tenantId and employmentId, take 200), ' +
+        'served by [tenantId, employmentId, effectiveFrom] and the unique [employmentId, revision].',
+    ErpEmploymentEvent:
+        'usecases/erp/hr/events.ts lists the open events by deadline (equality on tenantId and status, ORDER BY submitBy, bounded), ' +
+        'served by [tenantId, status, submitBy], and one employment\'s events by [tenantId, employmentId].',
+    ErpEmploymentSubmission:
+        'usecases/erp/hr/submissions.ts reads one event\'s or one employment\'s attempts (take 200), served by the unique ' +
+        '[eventId, attempt] and [tenantId, employmentId].',
+    ErpShift:
+        'usecases/erp/hr/shifts.ts lists one month\'s shifts (equality on tenantId, range on workedOn, optionally one employment, bounded), ' +
+        'served by [tenantId, workedOn] and [tenantId, employmentId, workedOn].',
+    ErpAbsence:
+        'usecases/erp/hr/absences.ts and availability.ts list absences by employment and day range or by status (bounded), ' +
+        'served by [tenantId, employmentId, startsOn] and [tenantId, absenceStatus, startsOn].',
+    ErpLeaveEntry:
+        'usecases/erp/hr/absences.ts reads one employment\'s leave ledger (equality on tenantId and employmentId, ORDER BY entryOn, take 1000), ' +
+        'served by [tenantId, employmentId, entryOn].',
+    ErpTimeMonthApproval:
+        'usecases/erp/hr/months.ts reads one month\'s approvals (equality on tenantId and periodCode, ORDER BY revision, bounded), ' +
+        'served by [tenantId, periodCode] and the unique [bookId, periodCode, revision].',
+    ErpTimeMonthLine:
+        'usecases/erp/hr/months.ts reads one approval\'s lines (equality on tenantId and approvalId, bounded), ' +
+        'served by the unique [approvalId, employmentId, payCode].',
+    ErpPayComponent:
+        'usecases/erp/hr/payroll/components.ts reads named employments\' pay components (equality on tenantId, employmentId one or a ' +
+        'bounded set, ORDER BY recordedAt, bounded), served by [tenantId, employmentId].',
+    ErpPayTerms:
+        'usecases/erp/hr/payroll/pay-terms.ts reads named employments\' pay terms (equality on tenantId, employmentId one or a ' +
+        'bounded set, ORDER BY termsNumber or effectiveFrom, bounded), served by [tenantId, employmentId] and the unique [employmentId, termsNumber].',
+    ErpPayRun:
+        'usecases/erp/hr/payroll/run-views.ts and runs.ts list one book\'s runs (equality on tenantId and bookId, optionally the month ' +
+        'and the status, ORDER BY runNumber or sequence, bounded), served by [tenantId, bookId, periodCode, runStatus] and the unique [bookId, runNumber].',
+    ErpPayslip:
+        'usecases/erp/hr/payroll reads one run\'s payslips (equality on tenantId and runId, bounded), served by the unique ' +
+        '[runId, employmentId], and named employments\' payslips by [tenantId, employmentId].',
+    ErpSalaryInstruction:
+        'usecases/erp/hr/payroll/instructions.ts reads one run\'s instructions (equality on tenantId and runId, bounded), ' +
+        'served by the unique [runId, employmentId].',
+    ErpDeclaration:
+        'usecases/erp/hr/declarations reads one month\'s declarations (equality on tenantId, bookId, kind and periodLabel, ORDER BY sequence) ' +
+        'and lists a book\'s by month, newest first (bounded), served by [tenantId, bookId, periodLabel] and the unique [bookId, declarationKind, periodLabel, sequence].',
+    ErpDeclarationRecord:
+        'usecases/erp/hr/declarations reads the records of one or a bounded set of declarations (equality on declarationId, ORDER BY recordPosition, ' +
+        'bounded), served by the unique [declarationId, recordPosition].',
+    ErpDeclarationColumn:
+        'usecases/erp/hr/declarations reads one declaration\'s columns (equality on declarationId, ORDER BY columnPosition, four at most), ' +
+        'served by the unique [declarationId, columnPosition].',
+    ErpDeclarationLiability:
+        'usecases/erp/hr/declarations/payments.ts reads one declaration\'s liabilities (equality on declarationId, one row per liability), ' +
+        'served by the unique [declarationId, liability].',
+    ErpDeclarationDispute:
+        'usecases/erp/hr/declarations/disputes.ts reads named months\' doubts of one book, and lists a book\'s (bounded), served by ' +
+        '[tenantId, bookId, periodLabel]; a month has at most one open.',
+    ErpDeclarationAttempt:
+        'usecases/erp/hr/declarations reads one declaration\'s or certificate\'s attempts (equality, ORDER BY attemptNo, bounded), served by the ' +
+        'uniques [declarationId, attemptService, attemptNo] and [certificateId, attemptService, attemptNo], and named commands by [tenantId, commandId].',
+    ErpInsuredPersonDetail:
+        'usecases/erp/hr/declarations/details.ts reads named employments\' details (equality on kind, a bounded set of employments), served by ' +
+        'the unique [employmentId, detailKind] and [tenantId, employmentId].',
+    ErpNoiMandate:
+        'usecases/erp/hr/benefits/mandates.ts lists one book\'s mandates and one signer\'s (equality on tenantId and bookId, bounded; a book has a ' +
+        'handful), served by [tenantId, bookId, signerUserId].',
+    ErpNoiCertificate:
+        'usecases/erp/hr/benefits/certificates.ts lists a book\'s certificates, newest first, a page at a time, served by ' +
+        '[tenantId, bookId, certificateStatus], and one document\'s by [tenantId, documentId].',
     // ── The PM module's work configuration (Islestone module A2a) ──
     Team:
         'repositories/pm/TeamRepository.ts lists a workspace\'s teams (equality on tenantId, ORDER BY name, id, take 200), ' +
@@ -1213,6 +1489,21 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     IntakeForm:
         "repositories/pm/IntakeRepository.ts lists a set of projects' forms (equality on tenantId, projectId IN, archivedAt, take 200), "
         + 'served by [tenantId, projectId, archivedAt]; a project holds a handful (A8).',
+    PublicLink:
+        "repositories/pm/PublicLinkRepository.ts lists a workspace's public links (equality on tenantId, lastDay from today, ORDER BY "
+        + 'lastDay, id, take 200) and those a project, a page or a person ends, served by the unique [tenantId, projectId] and '
+        + '[tenantId, pageId]; a workspace holds at most 200 (PUBLIC_LINKS_PER_WORKSPACE, 8.4e).',
+    Firm:
+        "repositories/pm/FirmRepository.ts reads a workspace's firms whole (equality on tenantId, ORDER BY id, take 501) and one of them "
+        + 'by its name (tenantId + nameHash), served by the unique [tenantId, nameHash]; a workspace holds at most 500 '
+        + '(FIRMS_PER_WORKSPACE, 8.4h).',
+    FirmMember:
+        'repositories/pm/FirmRepository.ts reads who is from a firm (equality on tenantId, or tenantId + userId IN …, ORDER BY userId, '
+        + 'take 5000), served by the primary key [tenantId, userId]; one row a member at most (8.4h).',
+    ProjectGuestInvite:
+        "repositories/pm/GuestRepository.ts lists the waiting invitations of one project (equality on tenantId and projectId, ORDER BY "
+        + 'createdAt, inviteId, take 1000), served by [tenantId, projectId], and the projects of one invitation, served by the primary '
+        + 'key; a workspace holds at most 200 guests and invitations (GUESTS_PER_WORKSPACE, 8.4g).',
     IntakeFollowUp:
         "repositories/pm/IntakeEmailRepository.ts lists one request's later emails (equality on tenantId and requestId, ORDER BY "
         + 'createdAt, id, take 200), served by [tenantId, requestId, createdAt]; a handful a request (A9c).',
@@ -1221,14 +1512,31 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         + 'createdAt desc, id, take 500) and looks one address up by [tenantId, addressHash]; a workspace holds tens (A9c).',
     WorkItemReviewRound:
         "repositories/pm/ReviewRepository.ts lists one item's rounds (equality on tenantId and workItemId, ORDER BY number desc, "
-        + 'take 50), served by the unique [tenantId, workItemId, number], and the open rounds of a state\'s items (status OPEN) '
-        + 'by [tenantId, status]; an item has a handful (A13a).',
+        + 'take 50), served by the unique [tenantId, workItemId, number], and the two newest of each item of a page by '
+        + 'the hash index on workItemId (A41d); an item has a handful (A13a).',
     WorkItemTypeReviewStep:
         "repositories/pm/TypeReviewStepRepository.ts lists one type's default steps (equality on tenantId and typeId, ORDER BY "
         + 'position, take 20), served by the unique [typeId, position] and [tenantId, typeId] (A13b).',
     WorkItemReviewer:
         "repositories/pm/ReviewRepository.ts reads a step's reviewers, served by the unique [stepId, userId], and a person\'s rows "
-        + 'still asked (equality on tenantId and userId, withdrawnAt null, take 2,000) by [tenantId, userId, withdrawnAt] (A13a).',
+        + 'still asked (equality on tenantId and userId, outcome and withdrawnAt null, take 2,000) by [tenantId, userId, withdrawnAt, outcome, stepId, workItemId] (A13a, A41d).',
+    DelegateEntry:
+        "repositories/pm/DelegateRepository.ts reads each session's last entries in order (equality on tenantId and sessionId, a range on seq), and the proposals those entries name (6.3e), served by the unique [tenantId, sessionId, seq] (6.3a).",
+    PmProposalResult:
+        "repositories/pm/PmProposalResultRepository.ts reads the agent that wrote each comment of one page by itself (equality on tenantId, commentId in a page, take the page), served by [commentId, workItemId, tenantId] (6.3e).",
+    PmPlanResult:
+        'repositories/pm/PmPlanResultRepository.ts asks which of a few named proposals made their plan (equality on tenantId, proposalId in them, take their count), served by the unique [tenantId, proposalId] (7.1a).',
+    ProjectKeyPrefix:
+        "usecases/pm/owner-export.ts pages the workspace's prefixes by prefix (equality on tenantId, prefix above the last, take the page), served by the primary key [tenantId, prefix] (8.3a).",
+    WorkItemKeyAlias:
+        "usecases/pm/owner-export.ts pages the workspace's old keys in the order of the key (tenantId, projectId and number above the last, take the page), served by the primary key [tenantId, projectId, number]; there is one row for each move of an item to another project (8.3a).",
+    StatusReportDefinition:
+        "repositories/pm/StatusReportRepository.ts reads one project's definitions by name (equality on tenantId and projectId, at most 50), served by [tenantId, projectId], and those naming a person (equality on tenantId and ownerUserId), served by [tenantId, ownerUserId] (7.4b); "
+        + 'scheduledPage reads those whose drafts start by themselves (equality on tenantId and autoDraft, id above the last, ORDER BY id, take 100), served by [tenantId, autoDraft, id] (7.4c).',
+    KnowledgeSource:
+        'repositories/pm/KnowledgeSourceRepository.ts lists what is due for the knowledge index (equality on tenantId, dueAt <= now, '
+        + 'ORDER BY dueAt DESC, id, at most DUE_SOURCES_MAX), served by [tenantId, dueAt] (6.5b1), and asks which of at most a thousand '
+        + 'named records it has a row of, served by the unique [tenantId, workItemId, pageId, commentId], [tenantId, pageId] and [tenantId, commentId] (6.5b2).',
     WorkItemRecurrence:
         "repositories/pm/RecurrenceRepository.ts reads a workspace's due repeats (equality on tenantId, nextOccurrenceOn <= a "
         + 'horizon, ORDER BY nextOccurrenceOn, id, take 1,000), served by [tenantId, nextOccurrenceOn] (A7d).',
@@ -1260,18 +1568,49 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/CalendarSyncRepository.ts reads a member's own connections (equality on tenantId and userId, ORDER BY provider, "
         + 'take 2) and those of the people a change names (userId IN), served by the unique [tenantId, userId, provider], and a '
         + "workspace's by state (ORDER BY id, take 5,000), served by [tenantId, state] (A18a).",
+    ChatConnection:
+        "repositories/pm/ChatRepository.ts reads a workspace's connections, five at most (equality on tenantId, ORDER BY createdAt, take 10), "
+        + 'served by [tenantId, state]; the receiver finds one by its Slack team through the unique [provider, providerWorkspaceId] (A38b).',
     CalendarSyncedEvent:
         "repositories/pm/CalendarSyncRepository.ts reads one connection's rows (equality on tenantId and connectionId, ORDER BY id, "
         + 'take 5,000), served by [tenantId, connectionId, state]; a run holds at most about 1,200 (A18a).',
-    StoredFile:
-        "repositories/pm/FileRepository.ts lists a workspace's held files past their days (equality on tenantId, an IN on check, a range on checkedAt, "
-        + 'ORDER BY id, take 500), served by [tenantId, check, nextCheckAt], as are the PENDING files due (raw); held files are few (A31a).',
+    ApiKeyProjectLimit:
+        "repositories/pm/ApiKeyLimitRepository.ts reads the limits of a workspace's listed keys (equality on tenantId, an IN on apiKeyId, "
+        + 'ORDER BY apiKeyId), served by [tenantId, apiKeyId]; one row a limited key (A37a).',
+    ApiIdempotentRequest:
+        "repositories/pm/ApiIdempotencyRepository.ts reads one row by its unique [tenantId, apiKeyId, idempotencyKeyHash], and the nightly purge reads a "
+        + "workspace's rows past their expiry (equality on tenantId, a range and ORDER BY on expiresAt, take 5,000), served by [tenantId, expiresAt] (A37b).",
+    Webhook:
+        "repositories/pm/WebhookRepository.ts lists a workspace's webhooks (equality on tenantId, deletedAt null, ORDER BY name in memory of at most 25 live "
+        + 'ones), those that listen to an event and those due a hold, all served by [tenantId, deletedAt, status] (A37c).',
+    WebhookDelivery:
+        "repositories/pm/WebhookRepository.ts pages one webhook's log (equality on tenantId and webhookId, ORDER BY createdAt DESC, id), served by "
+        + '[tenantId, webhookId, createdAt DESC, id], a status being a filter on that walk (A41d); the upkeep reads the waiting '
+        + 'and the claimed ones by two partial indexes (tenantId, nextAttemptAt; tenantId, leaseUntil) and the purge by [tenantId, createdAt] (A37c).',
+    WorkImport:
+        "repositories/pm/ImportRepository.ts lists a workspace's imports (equality on tenantId, ORDER BY createdAt DESC, id, take 50), served by "
+        + '[tenantId, createdAt]; the watchdog and the nightly purge read the same few rows by tenantId, and the one in progress is a partial unique index (A39a).',
+    ImportStagedEntity:
+        "repositories/pm/ImportRepository.ts walks one import's rows in write order (equality on tenantId and workImportId, a range and ORDER BY on ordinal, "
+        + 'take at most 500), served by the unique [tenantId, workImportId, ordinal]; the rows of one outcome are a filter on that walk (A39a).',
+    ImportedEntity:
+        "repositories/pm/ImportRepository.ts reads a chunk's records by the unique key, or on text alone by [tenantId, sourceWorkspaceId, sourceEntityId], one "
+        + "import's in id order by [tenantId, firstImportId, id], and a source's key by [tenantId, sourceKey] (A39a); what a row came from by [tenantId, recordId] (A39d).",
+    ImportSource:
+        "repositories/pm/ImportRepository.ts lists a workspace's connected sites (equality on tenantId, ORDER BY createdAt DESC, take 50), served by "
+        + '[tenantId, createdAt]; the live one of a site is the partial unique ImportSource_one_live_per_source, and the expiry and a removal read the same few rows (A39d).',
+    ImportedChange:
+        "repositories/pm/ImportRepository.ts pages one item's imported history (equality on tenantId and workItemId, a range and ORDER BY on occurredAt, id, "
+        + 'take 101), served by [tenantId, workItemId, occurredAt, id] (A39d).',
+    ImportPersonMatch:
+        "repositories/pm/ImportRepository.ts lists one import's people (equality on tenantId and workImportId, ORDER BY sourceUserId, take 5,000), served by the "
+        + 'unique [tenantId, workImportId, sourceUserId] (A39a).',
     Attachment:
         "repositories/pm/FileRepository.ts lists one file's placements (equality on tenantId and storedFileId, ORDER BY id, take 500), served by "
         + '[tenantId, storedFileId], and the removed ones past the window, served by [tenantId, deletedAt] (A31a).',
     FileUpload:
         "repositories/pm/FileRepository.ts lists a workspace's upload ids once, at its purge (equality on tenantId); an upload lives a day. The caps count "
-        + 'by [tenantId, workItemId] and the sweep reads by [tenantId, expiresAt] (A31a).',
+        + 'by [tenantId, workItemId] and [tenantId, pageId], and the sweep reads by [tenantId, expiresAt] (A31a, A32a).',
     StoredFileRemoval:
         "repositories/pm/FileRepository.ts reads one workspace's queue a page at a time (equality on tenantId, ORDER BY id, take 200), served by "
         + '[tenantId, id]; a row lives a quarter of an hour (A31a).',
@@ -1281,6 +1620,31 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     MemberCapacity:
         "repositories/pm/WorkloadRepository.ts reads a person's capacity rows, newest first, take 200, and those of the named people "
         + '(equality on tenantId, userId one or IN, ORDER BY userId, effectiveFrom), served by the unique [tenantId, userId, effectiveFrom] (A21a).',
+    ElectricalEquipment:
+        "repositories/pm/ElectricalEquipmentRepository.ts lists the workspace's library, or the kinds asked for (equality on tenantId, an IN on "
+        + 'kind, ORDER BY kind, manufacturer, model, id, take 2000: the library is capped at that), and one kind\'s names, served by [tenantId, kind] (A34b).',
+    Checklist:
+        "repositories/pm/ChecklistRepository.ts lists the workspace's checklists and those of the visible projects, or one scope's "
+        + '(equality on tenantId, projectId null, equal or IN, archivedAt null, ORDER BY projectId, name, id, take 500), served by '
+        + '[tenantId, projectId, name] (A33a).',
+    ChecklistVersion:
+        "repositories/pm/ChecklistRepository.ts lists one checklist's versions (equality on tenantId and checklistId, ORDER BY number "
+        + 'desc, take 200), served by [tenantId, checklistId, number] (A33a).',
+    ChecklistSection:
+        "repositories/pm/ChecklistRepository.ts reads one version's sections (equality on tenantId and versionId, ORDER BY position, "
+        + 'at most 30), served by [tenantId, versionId, position] (A33a).',
+    ChecklistCheck:
+        "repositories/pm/ChecklistRepository.ts reads one version's checks (equality on tenantId and versionId, ORDER BY position, "
+        + 'at most 300), served by [tenantId, versionId, position] (A33a).',
+    ChecklistRecord:
+        'repositories/pm/ChecklistRecordRepository.ts reads the records a few bells are about by primary key (id IN, bounded by the ids; '
+        + 'A32d); its lists are raw statements on [tenantId, projectId, status, startedAt] and [tenantId, checklistId, startedAt] (A33b).',
+    CheckResult:
+        "repositories/pm/ChecklistRecordRepository.ts reads one record's results (equality on tenantId and recordId, take 2,400), counts a "
+        + "page's (recordId IN) and finds the one that opened an item (workItemId), served by [tenantId, recordId] and [tenantId, workItemId] (A33b).",
+    ChecklistSignOff:
+        "repositories/pm/ChecklistRecordRepository.ts reads one record's sign-offs (equality on tenantId and recordId, take 480) and clears a "
+        + 'leaving member (signerUserId), served by [tenantId, recordId] and [tenantId, signerUserId] (A33b).',
     Dashboard:
         "repositories/pm/DashboardRepository.ts lists a person's own dashboards and every shared one (equality on tenantId, the "
         + "person's own or SHARED, ORDER BY name, id, take 201) and counts a person's (equality on tenantId and createdByUserId), "
@@ -1550,6 +1914,12 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     Nis2ExternalAssessmentChunk:
         "The embedding pass (#6288) pages one file's or one assessment's passages by id, take 200; " +
         'the [tenantId, fileId] index leads every read, and an assessment holds at most 500 files.',
+    ArchiveImport:
+        "listEvidenceImports reads one person's imports by [tenantId, startedByUserId, createdAt], the unfinished and the last 20 ended; that index leads " +
+        'the read. The daily sweep reads by status or endedAt, each its own index. Rows are deleted a month after they end.',
+    StoredUpload:
+        "The one list read is listStoredUploads: one person's uploads by [tenantId, uploadedByUserId], take 50, ordered by " +
+        'createdAt; the [tenantId, uploadedByUserId, status] index leads the read, and rows are deleted a month after they end.',
     Nis2ExternalAssessmentFile:
         "The spreadsheet's evidence index (#6290) reads one assessment's files by [tenantId, assessmentId], " +
         'take 500, ordered by createdAt; the [tenantId, assessmentId] index leads the read, and the order ' +
@@ -1767,6 +2137,7 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     EvidenceTag: 'Tag filter + option list read (tenantId, tag) — covered by @@index([tenantId, tag]); the distinct read is bounded by take: 500.',
     ConnectedIdentityAccount: 'personnel provider reads all accounts for a tenant (offboarded-access join) — covered by @@index([tenantId, status]); bounded take ≤10000.',
     Device: 'listDevices + device provider read by tenantId (+platform) — covered by @@index([tenantId, platform]); bounded take ≤10000.',
+    TenantScimToken: 'leaver-access.ts reads the live tokens of a workspace by tenantId and their maker: covered by @@index([tenantId]), a handful of rows per workspace.',
     TenantDeviceToken: 'listDeviceTokens by tenantId — covered by @@index([tenantId]) / @@index([tenantId, revokedAt]); bounded take ≤200.',
     BackgroundCheck: 'listBackgroundChecks + training provider by tenantId (+status) — covered by @@index([tenantId, status]) / @@index([tenantId, employeeId]); bounded take ≤10000.',
     AccessReviewConnectedDecision: 'listConnectedDecisions + close by (tenantId, accessReviewId) — covered by @@index([tenantId, accessReviewId]); bounded take ≤5000.',
@@ -1818,6 +2189,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     // Agent 365 message reply outbox (#6341): swept across tenants by what is due.
     Agent365MessageReply:
         'sendDueAgent365Replies reads the due rows ACROSS tenants (the system sweep) by status = PENDING and nextAttemptAt <= now ordered by nextAttemptAt — @@index([status, nextAttemptAt]); an operator re-run adds tenantId — @@index([tenantId, status, nextAttemptAt]); bounded take 50.',
+    // A module's request for an agent's run (Islestone module 6.3c): swept across tenants by what is due.
+    ModuleAgentRun:
+        'deliverModuleAgentRunResults reads the due rows ACROSS tenants (the system sweep) by closedAt IS NULL and nextAttemptAt <= now ordered by nextAttemptAt — the partial index ModuleAgentRun_due (SQL, migration 20270220100000); the prune by closedAt — the partial ModuleAgentRun_closed; a module reads its own requests by (tenantId, id) — @@unique([tenantId, id]); bounded take 50 and 1000.',
     // Agent 365 telemetry outbox (#6338): swept across tenants by what is due.
     Agent365TelemetryExport:
         'exportDueAgent365Telemetry reads the due rows ACROSS tenants (the system sweep) by status = PENDING and nextAttemptAt <= now ordered by nextAttemptAt — @@index([status, nextAttemptAt]); an operator re-run adds tenantId — @@index([tenantId, status, nextAttemptAt]); bounded take 50.',
@@ -2017,8 +2391,16 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         + 'sourceId, chunkIndex]) is exactly that shape, read in order, and is also what makes a '
         + 'position one row. listForTenant (the rebuild, scripts/knowledge-reindex.ts): tenantId '
         + 'with an id cursor, ordered by id, take = REINDEX_PAGE_SIZE (200); the @@unique([id, '
-        + 'tenantId]) is that order with the tenant as its residual. A duplicate @@index over '
+        + 'tenantId]) is that order with the tenant and sourceModule (whose rows the rebuild is '
+        + 'of) as its residual. A duplicate @@index over '
         + 'either would be a second B-tree on a table the job rewrites to satisfy a matcher.',
+    // The notes vault — at most 1,000 notes a workspace.
+    KnowledgeNote:
+        'findByPathDigests reads by (tenantId, vaultId, pathDigest IN …), exactly the '
+        + '@@unique([tenantId, vaultId, pathDigest]), take = the digests asked about; '
+        + 'pageUnindexed reads by tenantId ordered by id, take ≤ 100. A workspace holds one '
+        + 'vault of at most 1,000 notes (NOTES_VAULT_MAX_NOTES), so the sort and the '
+        + 'indexedDigest filter run over very few rows.',
     // RQ-6 — KRIs listed by tenantId (+ optional riskId/isActive) ordered by createdAt.
     KeyRiskIndicator:
         'RQ-6 listKris filters by tenantId (+ optional riskId/isActive) — covered by @@index([tenantId]) + @@index([tenantId, riskId]) + @@index([tenantId, isActive]); bounded take:500.',
@@ -2166,6 +2548,49 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     AuditEvidenceRequestRelation:
         'read by one request through @@unique([tenantId, firstRequestId, secondRequestId]) for the first side and ' +
         '@@index([tenantId, secondRequestId]) for the second; at most 20 a request (Infleqt Audit 4Uo).',
+    AuditDatasetRefusal:
+        'AuditDatasetRepository.refusalsAfter pages one dataset\'s refused lines: equality on tenantId and datasetId, ordinal ' +
+        'after the cursor, ORDER BY ordinal, which is the primary key [tenantId, datasetId, ordinal]; at most 10,000 a dataset.',
+    AuditDatasetMapping:
+        'AuditDatasetRepository.listMappings reads a workspace\'s saved mappings, of which saveMapping keeps 50: equality on ' +
+        'tenantId, served by the unique [tenantId, datasetKind, headerKey]; the sort is of at most 51 rows.',
+    AuditInventoryLedgerBalance:
+        'listed by one audit, newest first: equality on tenantId and auditId, ORDER BY ordinal, which is the unique ' +
+        '[tenantId, auditId, ordinal]; at most 200 an audit (Infleqt Audit 7a).',
+    AuditInventoryCount:
+        'listed by one audit, newest first: equality on tenantId and auditId, ORDER BY number, which is the unique ' +
+        '[tenantId, auditId, number]; at most 50 an audit (Infleqt Audit 7b).',
+    AuditInventoryCountPlace:
+        'read whole for one count: equality on tenantId and countId, ORDER BY place and ordinal, the unique ' +
+        '[tenantId, countId, place, ordinal]; at most 1,000 a count (Infleqt Audit 7b).',
+    AuditInventoryCountLine:
+        'read whole for one count by the unique [tenantId, countId, id]; at most 1,000 a count (Infleqt Audit 7b).',
+    AuditInventoryCountEntry:
+        'read whole for one count by [tenantId, countId, lineId], or for one line by the unique ' +
+        '[tenantId, lineId, ordinal]; at most 100 a line (Infleqt Audit 7b).',
+    AuditInventoryDecision:
+        'read whole for one count by @@index([tenantId, countId]), or for one line by the unique [tenantId, countLineId, ' +
+        'source, ordinal]; at most 50 a line, and a few in practice (Infleqt Audit 7b-2).',
+    AuditInventorySignOff:
+        'read for one count, or for the counts of one audit, by the unique [tenantId, countId, ordinal]; at most 100 a ' +
+        'count (Infleqt Audit 7b-2).',
+    AuditInventoryRun:
+        'listed by one audit and procedure, newest first, by the unique [tenantId, auditId, number], and by its list through ' +
+        '@@index([tenantId, stockDatasetId]); at most a few hundred an audit (Infleqt Audit 7c).',
+    AuditInventoryResult:
+        'paged for one run and outcome in the order of rank, which is the primary key [tenantId, runId, outcome, rank], and by ' +
+        'a few item codes through @@index([tenantId, runId, itemCode]); at most 10,000 an outcome (Infleqt Audit 7c).',
+    AuditInventoryCutoffTest:
+        'listed by one audit, newest first, by the unique [tenantId, auditId, number], and by its file through ' +
+        '@@index([tenantId, datasetId]); at most a hundred an audit (Infleqt Audit 7e).',
+    AuditInventoryCutoffCheck:
+        'read for one test in the order recorded, and for a page of documents by @@index([tenantId, testId, docNo]) and the ' +
+        'unique (NULLS NOT DISTINCT) [tenantId, testId, docNo, flow, bookedOn, ordinal]; at most 5,000 a test (Infleqt Audit 7e).',
+    AuditInventoryEvidence:
+        'read whole for one count by the unique [tenantId, countId, entryId, evidenceId]; at most 200 a count (Infleqt Audit 7b-2).',
+    AuditDataset:
+        'listed by one audit, newest first, through @@index([tenantId, auditId, createdAt]), 50 a page; an audit has a ' +
+        'few tens. Its lines are read by raw SQL along the primary key (tenantId, datasetId, lineNo) (Infleqt Audit 6a).',
     AuditEvidenceRequestBell:
         'read by one request and person through @@unique([tenantId, requestId, userId]), and by the bells of a few ' +
         'requests through the same unique (tenantId, requestId leading); one row per person per request (Infleqt Audit 4Uk).',

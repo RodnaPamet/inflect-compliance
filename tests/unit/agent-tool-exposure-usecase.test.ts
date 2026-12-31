@@ -40,7 +40,8 @@ import {
 } from '@/app-layer/usecases/agent-tool-exposure';
 import { runInTenantContext } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
-import { MCP_TOOL_NAMES, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
+import { toolMounted } from '@/lib/mcp/mount-gated-tools';
+import { MCP_MODULE_PROPOSE_TOOL_NAMES, MCP_TOOL_NAMES, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 import { externalToolName } from '@/lib/mcp/external-tool-name';
 import { a2aSendToolName } from '@/lib/agentic/a2a/send-tool';
 import { ceilingForRiskTier, DENY_CEILING } from '@/lib/agentic/autonomy-ceiling';
@@ -196,7 +197,13 @@ describe('grantAgentTool', () => {
         // Paired positive, and over the WHOLE catalogue rather than one
         // example: a validator keyed on a stale copy of the list would refuse
         // a real tool, which is the same defect pointing the other way.
-        for (const toolName of MCP_TOOL_NAMES) {
+        // One kind is known and still refused, by its own reason: a proposing tool behind a skill no model has passed.
+        const waits: readonly string[] = Object.values(MCP_MODULE_PROPOSE_TOOL_NAMES).flat().filter((name) => !toolMounted(name));
+        for (const toolName of waits) {
+            makeDb();
+            await expect(grantAgentTool(ctxHoldingEveryModule, 'agent-1', { toolName })).rejects.toMatchObject({ details: { reason: 'SKILL_NOT_EVALUATED' } });
+        }
+        for (const toolName of MCP_TOOL_NAMES.filter((name) => !waits.includes(name))) {
             const { upserts } = makeDb();
             await expect(grantAgentTool(ctxHoldingEveryModule, 'agent-1', { toolName })).resolves.toMatchObject({
                 toolName,

@@ -39,6 +39,7 @@ import type { FileCheck } from '@prisma/client';
 
 import { logEvent } from '@/app-layer/events/audit';
 import { FileRepository, type FileUploadRow, type StoredFileRow } from '@/app-layer/repositories/pm/FileRepository';
+import { ImportedEntityRepository } from '@/app-layer/repositories/pm/ImportRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { internal } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
@@ -52,6 +53,8 @@ import { resolveScanner, scanTimeoutMs, type FileScanner } from '@/lib/pm/files/
 import { configuredFileStore, providerOf } from '@/lib/pm/files/storage';
 
 import { ringAttached, ringFileHeld } from './bells';
+import { ringSignOffsAfterEvidence } from './checklist-record';
+import { afterRecordPdfCheck } from './checklist-record-pdf-queue';
 import { queueFileThumbnail } from './file-thumbnail';
 import { auditAttached, makeFileInTx, removeStagedUpload } from './file-upload';
 
@@ -173,16 +176,20 @@ async function storeAndPromote(ctx: RequestContext, { file }: Claimed, bytes: Bu
     const written = await store.write(key, bytes, { mimeType: 'application/octet-stream', maxSizeBytes: bytes.length });
     if (written.sha256 !== sha256 || written.sizeBytes !== bytes.length) throw internal('The file store wrote other bytes than it was given');
     const engine = answer.engine.slice(0, 200);
+    let pdfOf: string | null = null as string | null;
+    let evidence = false as boolean;
     const promoted = await runInPmContext(ctx, async (db) => {
         const usage = await FileRepository.lockUsage(db, ctx);
         const count = await FileRepository.finishCheck(db, ctx, file.id, { check: answer.check, storageKey: key, sha256, contentType, checkEngine: engine, checkedAt: now });
         if (count !== 1) return false;
         await FileRepository.setUsage(db, ctx, promote(usage, file.byteCount));
         const attachments = await FileRepository.attachmentsOfFile(db, ctx, file.id);
+        pdfOf = attachments.find((a) => a.checklistRecordId !== null && a.deletedAt === null)?.checklistRecordId ?? null;
         if (answer.check === 'CLEAN') {
             for (const attachment of attachments) await auditAttached(db, ctx, attachment, file);
+            evidence = attachments.some((a) => a.checkResultId !== null);
             const own = attachments.find((a) => a.parent === 'WORK_ITEM' && a.deletedAt === null);
-            if (own) ringAttached(db, ctx, own.workItemId, file.uploadedByUserId, now);
+            if (own?.workItemId && !(await ImportedEntityRepository.isImported(db, ctx, 'ATTACHMENT', own.id))) ringAttached(db, ctx, own.workItemId, file.uploadedByUserId, now);
             return true;
         }
         await FileRepository.markUploadsHeld(db, ctx, file.id, answer.check);
@@ -201,10 +208,14 @@ async function storeAndPromote(ctx: RequestContext, { file }: Claimed, bytes: Bu
                 ...(answer.signature ? { signature: answer.signature.slice(0, 200) } : {}),
             },
         });
-        ringFileHeld(db, ctx, answer.check, file);
+        // A checklist record's PDF rings nobody: nobody attached it, and its record's page says it is held.
+        if (!attachments.some((a) => a.checklistRecordId !== null)) ringFileHeld(db, ctx, answer.check, file);
         return true;
     });
     if (promoted) {
+        // Drawn once more when its check could not finish (A32f), and otherwise sent to the record's people (A33e).
+        if (pdfOf !== null) await afterRecordPdfCheck(ctx, pdfOf, answer.check);
+        if (evidence) await ringSignOffsAfterEvidence(ctx, file.id);
         if (answer.check === 'CLEAN' && previewKindOf(contentType) === 'image') await queueFileThumbnail(ctx.tenantId, file.id);
         return answer.check;
     }
@@ -254,7 +265,9 @@ async function checkClaimed(ctx: RequestContext, claimed: Claimed, deps: FileChe
 
     const head = bytes.subarray(0, DETECTION_HEAD_BYTES);
     const contentType = await detectContentType(head);
-    const refused = refusedFile({ contentType, fileName: upload.fileName, head });
+    // An image of a page's text or canvas (A32h) has a preview copy or is refused, as a refused type is.
+    const notAnImage = upload.placement === 'EMBEDDED' && previewKindOf(contentType) !== 'image';
+    const refused = refusedFile({ contentType, fileName: upload.fileName, head }) ?? (notAnImage ? 'TYPE' : null);
     if (refused) {
         await refuse(ctx, claimed, refused);
         await removeStagedUpload(upload.id);

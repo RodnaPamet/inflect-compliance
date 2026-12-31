@@ -114,7 +114,7 @@ export function WorkloadCellSheet({ cell, onClose, onOpenItem, onAssign, onMoveD
                                           ? t('summaryOver', { allocated: hours(data.allocatedMinutes), capacity: hours(data.capacityMinutes), over: hours(data.overMinutes) })
                                           : t('summary', { allocated: hours(data.allocatedMinutes), capacity: hours(data.capacityMinutes) })}
                                 </p>
-                                {!data.active && <p className="text-content-muted">{t('inactive')}</p>}
+                                {!data.active && <p className="text-content-muted">{t(data.withoutSeat ? 'withoutSeat' : 'inactive')}</p>}
                                 {data.timeOff.length > 0 && (
                                     <p className="text-content-muted">
                                         {t('timeOff', {
@@ -126,20 +126,27 @@ export function WorkloadCellSheet({ cell, onClose, onOpenItem, onAssign, onMoveD
                             <Heading level={3}>{t('itemsHeading')}</Heading>
                             {data.itemsShown ? (
                                 <>
-                                    <DataTable<WorkloadCellItem>
-                                        data={data.items}
-                                        columns={columns}
-                                        getRowId={(r) => r.id}
-                                        onRowClick={onOpenItem ? (row) => onOpenItem(row.original.id) : undefined}
-                                        selectionEnabled={false}
-                                        emptyState={t('empty')}
-                                        resourceName={(plural) => (plural ? t('resourcePlural') : t('resource'))}
-                                        data-testid="pm-workload-cell-table"
-                                    />
+                                    {(data.items.length > 0 || data.otherProjectsMinutes === 0) && (
+                                        <DataTable<WorkloadCellItem>
+                                            data={data.items}
+                                            columns={columns}
+                                            getRowId={(r) => r.id}
+                                            onRowClick={onOpenItem ? (row) => onOpenItem(row.original.id) : undefined}
+                                            selectionEnabled={false}
+                                            emptyState={t('empty')}
+                                            resourceName={(plural) => (plural ? t('resourcePlural') : t('resource'))}
+                                            data-testid="pm-workload-cell-table"
+                                        />
+                                    )}
                                     {data.moreItems > 0 && <p className="text-xs text-content-muted">{t('moreItems', { count: data.moreItems })}</p>}
                                 </>
                             ) : (
                                 <p className="text-sm text-content-muted">{t('itemsHidden')}</p>
+                            )}
+                            {data.otherProjectsMinutes > 0 && (
+                                <p className="text-sm text-content-default tabular-nums" data-testid="pm-workload-cell-other-projects">
+                                    {t('otherProjects', { hours: hours(data.otherProjectsMinutes) })}
+                                </p>
                             )}
                             {data.rebalance && onAssign && onMoveDates && <RebalanceWays rebalance={data.rebalance} personName={data.name} onAssign={onAssign} onMoveDates={onMoveDates} />}
                             {data.rebalanceNote === 'TOO_FAR_AHEAD' && <p className="text-xs text-content-muted">{t('rebalanceTooFar')}</p>}

@@ -97,6 +97,10 @@ jest.mock('@/app-layer/usecases/access-review-connected', () => ({
     // send an AGENT subject to the agent decide. Not a usecase run: no `ran`.
     scopeOfConnectedDecision: () => Promise.resolve('CONNECTED_APP'),
 }));
+// What stops with the memberships a close ends, read before it.
+jest.mock('@/app-layer/usecases/leaver-access-views', () => ({
+    previewAccessReviewClose: () => { ran('previewAccessReviewClose'); return Promise.resolve({ people: 0, stops: [], staying: [] }); },
+}));
 // The LEGACY_APP create (2026-10-26) — stubbed the same way.
 jest.mock('@/app-layer/usecases/access-review-legacy', () => ({
     createLegacyAccessReview: () => { ran('createLegacyAccessReview'); return Promise.resolve({ accessReviewId: 'r1', subjectCount: 1 }); },
@@ -130,6 +134,7 @@ import { POST as CREATE_CONNECTED } from '@/app/api/t/[tenantSlug]/access-review
 import { POST as CREATE_LEGACY } from '@/app/api/t/[tenantSlug]/access-reviews/legacy/route';
 import { GET as DETAIL, PATCH as UPDATE_SETTINGS } from '@/app/api/t/[tenantSlug]/access-reviews/[reviewId]/route';
 import { POST as REGENERATE_EVIDENCE } from '@/app/api/t/[tenantSlug]/access-reviews/[reviewId]/evidence/regenerate/route';
+import { GET as WHAT_STOPS } from '@/app/api/t/[tenantSlug]/access-reviews/[reviewId]/leaver-access/route';
 import { POST as CLOSE } from '@/app/api/t/[tenantSlug]/access-reviews/[reviewId]/close/route';
 import { PUT as DECIDE } from '@/app/api/t/[tenantSlug]/access-reviews/[reviewId]/decisions/[decisionId]/route';
 import { GET as LIST_CONNECTED } from '@/app/api/t/[tenantSlug]/access-reviews/[reviewId]/connected-decisions/route';
@@ -214,6 +219,7 @@ describe('Step 5a — every access-review route resolves to its intended key', (
         ['POST', `${T}/legacy`, 'access_reviews.create'],
         ['GET', `${T}/r1`, 'access_reviews.view'],
         ['POST', `${T}/r1/close`, 'access_reviews.close'],
+        ['GET', `${T}/r1/leaver-access`, 'access_reviews.close'],
         ['PUT', `${T}/r1/decisions/d1`, 'access_reviews.decide'],
         ['POST', `${T}/r1/decisions/d1/revoke`, 'access_reviews.decide'],
         ['GET', `${T}/r1/connected-decisions`, 'access_reviews.view'],
@@ -323,6 +329,7 @@ function cases(): Case[] {
         { name: 'GET /access-reviews/:id', key: 'view', call: () => DETAIL(makeReq('GET', `${T}/r1`), { params: Promise.resolve({ tenantSlug: 'acme', reviewId: 'r1' }) } as never) },
         { name: 'PATCH /access-reviews/:id', key: 'create', call: () => UPDATE_SETTINGS(makeReq('PATCH', `${T}/r1`, { dueAt: null }), { params: Promise.resolve({ tenantSlug: 'acme', reviewId: 'r1' }) } as never) },
         { name: 'POST /access-reviews/:id/evidence/regenerate', key: 'close', call: () => REGENERATE_EVIDENCE(makeReq('POST', `${T}/r1/evidence/regenerate`), { params: Promise.resolve({ tenantSlug: 'acme', reviewId: 'r1' }) } as never) },
+        { name: 'GET /access-reviews/:id/leaver-access', key: 'close', call: () => WHAT_STOPS(makeReq('GET', `${T}/r1/leaver-access`), { params: Promise.resolve({ tenantSlug: 'acme', reviewId: 'r1' }) } as never) },
         { name: 'POST /access-reviews/:id/close', key: 'close', call: () => CLOSE(makeReq('POST', `${T}/r1/close`), { params: Promise.resolve({ tenantSlug: 'acme', reviewId: 'r1' }) } as never) },
         { name: 'PUT /access-reviews/:id/decisions/:did', key: 'decide', call: () => DECIDE(makeReq('PUT', `${T}/r1/decisions/d1`, { decision: 'CONFIRM' }), { params: Promise.resolve({ tenantSlug: 'acme', reviewId: 'r1', decisionId: 'd1' }) } as never) },
         { name: 'GET /access-reviews/:id/connected-decisions', key: 'view', call: () => LIST_CONNECTED(makeReq('GET', `${T}/r1/connected-decisions`), { params: Promise.resolve({ tenantSlug: 'acme', reviewId: 'r1' }) } as never) },
@@ -378,12 +385,12 @@ describe('Step 5a — the real routes allow and deny exactly as the ladder did',
 
     it('denials really did occur for the non-admin roles — a count, not a vibe', () => {
         // Guards against the whole block above silently becoming all-allow:
-        // 3 non-admin roles x 8 admin-gated cases (6 create + 2 close) = 24.
+        // 3 non-admin roles x 9 admin-gated cases (6 create + 3 close) = 27.
         // #4130 added one of each: the settings PATCH and the regeneration;
         // the LEGACY_APP create added a sixth create.
         const denied = ROLES.flatMap((role) =>
             cases().filter((c) => !getPermissionsForRole(role).access_reviews[c.key]),
         );
-        expect(denied).toHaveLength(24);
+        expect(denied).toHaveLength(27);
     });
 });

@@ -454,14 +454,20 @@ export interface CrmTaskProposalTarget {
  *
  * A private account is refused: a proposal is read by every reviewer of the
  * workspace's queue, and a private record is its owner's alone. Approving the
- * proposal later runs `createCrmTask` as the approver, which asks every check
- * again.
+ * proposal asks this again as the approver (`approving`), before the approval is
+ * recorded, and then runs `createCrmTask`, which asks every check again. An
+ * account made private since is then theirs to act on where they may see it.
+ *
+ * It reads, so it asks `crm.view`. An agent's key holds `crm:read` and no scope
+ * that writes; `crm.accounts_manage` is asked of the person the agent acts for
+ * by the tool, and of the approver by the queue.
  */
 export async function readCrmTaskProposalTarget(
     ctx: RequestContext,
     input: { accountId: string; dealId?: string | null; title: string; description?: string | null; deadline?: CrmDeadlineInput | null },
+    { approving = false }: { approving?: boolean } = {},
 ): Promise<CrmTaskProposalTarget> {
-    await assertCrm(ctx, 'accounts_manage', 'CrmAccount', isRecordId(input.accountId) ? input.accountId : '-');
+    await assertCrm(ctx, 'view', 'CrmAccount', isRecordId(input.accountId) ? input.accountId : '-');
     const title = taskTitle(input.title);
     const description = crmText(input.description);
     const deadline = deadlineFrom(input.deadline);
@@ -472,7 +478,7 @@ export async function readCrmTaskProposalTarget(
             select: { id: true, name: true, visibility: true },
         });
         if (!account) throw notFound('Account not found.', { reason: 'CRM_ACCOUNT_NOT_FOUND' });
-        if (account.visibility === 'PRIVATE') {
+        if (account.visibility === 'PRIVATE' && !approving) {
             throw forbidden('A private account cannot be named in a proposal.', { reason: 'CRM_PROPOSAL_NEEDS_TEAM_ACCOUNT' });
         }
         let deal: CrmTaskProposalTarget['deal'] = null;

@@ -114,6 +114,7 @@
             "label": "Integrations and API",
             "docs": [
                 "docs/api-consumer-guide.md",
+                "docs/pm-external-agents.md",
                 "docs/integration-framework.md",
                 "docs/integration-registry-sync-architecture.md",
                 "docs/integration-observability.md",

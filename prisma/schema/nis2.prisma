@@ -178,7 +178,7 @@ model Nis2ExternalAssessment {
 }
 
 /// Tenant-scoped: one evidence file uploaded into an external assessment, and
-/// how reading its text went. The bytes are a `FileRecord` (scanned, stored,
+/// how reading its text went. The bytes are a `FileRecord` (stored and
 /// deduplicated like every upload); this row is the assessment's claim on it.
 model Nis2ExternalAssessmentFile {
   id           String    @id @default(cuid())
@@ -217,7 +217,7 @@ model Nis2ExternalAssessmentFile {
 }
 
 /// Tenant-scoped: one ZIP archive of a client's evidence uploaded into an
-/// external assessment (#6294). The archive is stored and virus-scanned like
+/// external assessment (#6294). The archive is stored like
 /// any upload; the `nis2-external-unpack` job then takes each entry through
 /// the same checks as a file uploaded on its own, one
 /// `Nis2ExternalAssessmentFile` per entry taken, and records here what became

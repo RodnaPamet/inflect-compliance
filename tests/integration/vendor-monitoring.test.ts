@@ -161,7 +161,7 @@ describeFn('vendor continuous-monitoring (integration)', () => {
         const tlsEventsBefore = await prisma.vendorPostureEvent.count({ where: { tenantId, eventType: 'TLS_GRADE' } });
 
         const refusedAt = '2026-07-02T02:00:00.000Z';
-        const refused = { source: 'header-grade', outcome: 'REFUSED' as const, grade: null, checkedAt: refusedAt, presentHeaders: [], missingHeaders: [] };
+        const refused = { source: 'header-grade', outcome: 'REFUSED' as const, refusalReason: 'ROBOTS' as const, grade: null, checkedAt: refusedAt, presentHeaders: [], missingHeaders: [] };
         const res = await runVendorMonitor(ctx, { vendorId, now: new Date(refusedAt), breachSignal: breachSig, tlsSignal: refused });
         expect(res.tlsGrade).toBe('A');
 
@@ -171,13 +171,22 @@ describeFn('vendor continuous-monitoring (integration)', () => {
             tlsCheckedAt: NOW,
             tlsFetchOutcome: 'REFUSED',
             tlsFetchOutcomeAt: new Date(refusedAt),
+            tlsRefusalReason: 'ROBOTS',
         });
         expect((await getVendorPosture(ctx, vendorId)).tlsGradeStale).toBe(true);
         expect(await prisma.vendorPostureEvent.count({ where: { tenantId, eventType: 'TLS_GRADE' } })).toBe(tlsEventsBefore);
 
         // The next fetch that grades clears it.
         await runVendorMonitor(ctx, { vendorId, now: NOW, breachSignal: breachSig, tlsSignal: cleanTls });
-        expect((await getVendorPosture(ctx, vendorId)).tlsGradeStale).toBe(false);
+        const cleared = await getVendorPosture(ctx, vendorId);
+        expect(cleared.tlsGradeStale).toBe(false);
+        expect(cleared.monitor?.tlsRefusalReason).toBeNull();
+    });
+
+    it('stores only a refusal reason the monitor can state', async () => {
+        await expect(
+            prisma.vendorMonitor.updateMany({ where: { tenantId, vendorId }, data: { tlsRefusalReason: 'BECAUSE' } }),
+        ).rejects.toThrow(/VendorMonitor_tlsRefusalReason_known/);
     });
 
     it('disabling the monitor short-circuits the run', async () => {
@@ -262,7 +271,9 @@ describeFn('vendor report coverage (integration)', () => {
         expect(await prisma.vendorPostureEvent.count({ where: { tenantId, eventType: 'REPORT_COVERAGE_GAP' } })).toBe(1);
         expect(await prisma.finding.count({ where: { tenantId, sourceKind: VENDOR_REPORT_COVERAGE_GAP_KIND } })).toBe(1);
 
-        const view = (await getVendorPosture(ctx, vendorId)).reportCoverage;
+        // Read at the run's own date: on the real clock another financial year
+        // is complete from 31 December 2026, and this report is not about it.
+        const view = (await getVendorPosture(ctx, vendorId, RUN_AT)).reportCoverage;
         expect(view).toMatchObject({ grade: 'GAP', coveredUntil: '2025-09-30', yearEnd: '2025-12-31' });
     });
 

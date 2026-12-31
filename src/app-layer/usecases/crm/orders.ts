@@ -377,7 +377,7 @@ function toEventView(row: EventRow): CrmSalesOrderEventView {
 }
 
 /** The visibility of an order: its deal's. */
-function visibleOrderWhere(ctx: RequestContext): Prisma.CrmSalesOrderWhereInput {
+export function visibleOrderWhere(ctx: RequestContext): Prisma.CrmSalesOrderWhereInput {
     return { revision: { quote: { deal: visibleDealWhere(ctx) } } };
 }
 

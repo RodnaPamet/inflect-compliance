@@ -1,8 +1,9 @@
 /**
  * How the Stripe webhook reads the references an event carries (an id, an
  * empty string, an expanded object, an invoice's parent) and how it maps the
- * live statuses `incomplete` and `unpaid`, a subscription with no metadata,
- * and a re-fetch that fails with something other than an Error.
+ * live statuses `incomplete` and `unpaid`, and a re-fetch that fails with
+ * something other than an Error. Which plan a subscription names, and what
+ * becomes of one that names none, is `stripe-webhook-names-a-plan.test.ts`.
  */
 
 const mockStripe = {
@@ -66,14 +67,6 @@ describe('live statuses', () => {
         await handleWebhookEvent(eventOf('customer.subscription.updated', { id: 'sub_1', customer: 'cus_1' }));
         expect(mockDb.billingAccount.updateMany).toHaveBeenCalledWith(
             expect.objectContaining({ data: expect.objectContaining({ status: 'PAST_DUE', plan: 'PRO' }) }),
-        );
-    });
-
-    it('reads a subscription with no metadata at all as PRO', async () => {
-        mockStripe.subscriptions.retrieve.mockResolvedValue({ id: 'sub_1', status: 'active' });
-        await handleWebhookEvent(eventOf('customer.subscription.updated', { id: 'sub_1', customer: 'cus_1' }));
-        expect(mockDb.billingAccount.updateMany).toHaveBeenCalledWith(
-            expect.objectContaining({ data: expect.objectContaining({ status: 'ACTIVE', plan: 'PRO' }) }),
         );
     });
 });

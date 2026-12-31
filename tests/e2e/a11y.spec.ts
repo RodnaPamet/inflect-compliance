@@ -20,12 +20,18 @@
  *   • /t/{slug}/dashboard    — landing page, dense KPI grid
  *   • /t/{slug}/controls     — list page (DataTable + filter shell)
  *   • /t/{slug}/risks        — list page (filter + heatmap)
- *   • /t/{slug}/evidence     — list page + uploads
  *   • /t/{slug}/tasks        — list page (work items)
  *   • /t/{slug}/coverage     — dashboard-style page
  *
+ * Authenticated, in a workspace the test makes:
+ *   • /t/{slug}/evidence     — list page + uploads, with a row in the list
+ *
  * Modal / interactive surfaces:
  *   • Create-control modal opened from /controls
+ *
+ * The PM module (pm-owner@acme.com → acme-projects, Islestone module HN):
+ *   • My Work, a project's list, board and timeline, a page, a dashboard,
+ *     over the records the seed makes (prisma/pm-workspace-seed.ts)
  *
  * AXE CONFIG
  *
@@ -59,144 +65,10 @@
  *      exclusion list, the assertion, and the actionable report.
  */
 import { test, expect, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
-import { safeGoto, loginAndGetTenant } from './e2e-utils';
-
-// ─── Helpers ─────────────────────────────────────────────────────
-
-interface AxeViolationNode {
-    target: string[];
-    failureSummary?: string;
-    html?: string;
-}
-interface AxeViolation {
-    id: string;
-    impact: 'minor' | 'moderate' | 'serious' | 'critical' | null;
-    description: string;
-    help: string;
-    helpUrl: string;
-    nodes: AxeViolationNode[];
-}
-
-const SEVERITY_GATE: Array<NonNullable<AxeViolation['impact']>> = [
-    'serious',
-    'critical',
-];
-
-/**
- * Run axe against the current page. Logs all violations grouped by
- * impact, then asserts no `serious` or `critical` issues remain.
- */
-async function runA11yScan(page: Page, surfaceLabel: string) {
-    // ThemeProvider mounts after hydration: SSR seeds `data-theme="dark"`,
-    // then a useEffect flips to whichever palette `prefers-color-scheme`
-    // resolves to (Playwright's default is `light`). If axe runs during
-    // that transition window, it samples a mix of dark-theme and
-    // light-theme tokens against the in-flight cream backgrounds and
-    // produces phantom contrast failures (e.g. `#737372` foregrounds
-    // that match neither documented palette). Wait until the theme
-    // attribute matches the emulated colorScheme so the scan runs on a
-    // settled DOM.
-    // Theme settle. Under CI load (multiple workers, dev server
-    // compiling on demand) the post-hydration ThemeProvider effect
-    // can run later than 10 s — the previous timeout caused
-    // intermittent flakes on the coverage-page scan in particular,
-    // which has heavy compute of its own. Bump to 20 s and tolerate
-    // a no-show: if the attribute genuinely never settles, axe
-    // still produces a reproducible report against whatever theme
-    // IS in the DOM, which is more useful than a hard error.
-    await page
-        .waitForFunction(
-            () => {
-                const want = matchMedia('(prefers-color-scheme: dark)').matches
-                    ? 'dark'
-                    : 'light';
-                return (
-                    document.documentElement.getAttribute('data-theme') === want
-                );
-            },
-            undefined,
-            { timeout: 20_000 },
-        )
-        .catch(() => {
-            /* settle window expired — axe runs against current DOM */
-        });
-
-    // Animation settle. Entry animations (R17's dashboard rise-in,
-    // card fade-ins) leave elements mid-transition: axe then samples
-    // a half-faded foreground against the background and reports a
-    // phantom `color-contrast` failure — the `#6f6f6e` / `#777776`
-    // greys that match no documented token, varying run-to-run with
-    // exactly the timing-flake signature. Zero out every animation /
-    // transition so each element snaps to its settled, fully-opaque
-    // colour before the scan; the brief repaint pause lets the
-    // recalculated styles land.
-    await page.addStyleTag({
-        content: `*, *::before, *::after {
-            animation-duration: 0s !important;
-            animation-delay: 0s !important;
-            transition-duration: 0s !important;
-            transition-delay: 0s !important;
-        }`,
-    });
-    await page.waitForTimeout(150);
-
-    const results = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-        // See the docblock for why these are disabled.
-        .disableRules(['region'])
-        .analyze();
-
-    const violations = results.violations as unknown as AxeViolation[];
-
-    const byImpact = new Map<string, AxeViolation[]>();
-    for (const v of violations) {
-        const k = v.impact ?? 'unknown';
-        const arr = byImpact.get(k) ?? [];
-        arr.push(v);
-        byImpact.set(k, arr);
-    }
-
-    if (violations.length > 0) {
-        const lines: string[] = [
-            '',
-            `── axe report — ${surfaceLabel} (${page.url()}) ──`,
-            `   total violations: ${violations.length}`,
-        ];
-        for (const sev of ['critical', 'serious', 'moderate', 'minor', 'unknown']) {
-            const items = byImpact.get(sev) ?? [];
-            if (items.length === 0) continue;
-            lines.push(`   ${sev.padEnd(9)}: ${items.length}`);
-        }
-        for (const sev of ['critical', 'serious', 'moderate', 'minor', 'unknown']) {
-            const items = byImpact.get(sev) ?? [];
-            for (const v of items) {
-                lines.push('');
-                lines.push(`   [${sev}] ${v.id} — ${v.help}`);
-                lines.push(`       ${v.helpUrl}`);
-                for (const n of v.nodes.slice(0, 3)) {
-                    lines.push(`       node: ${n.target.join(' › ')}`);
-                }
-                if (v.nodes.length > 3) {
-                    lines.push(`       … and ${v.nodes.length - 3} more node(s)`);
-                }
-            }
-        }
-
-        console.log(lines.join('\n'));
-    }
-
-    // Hard fail on the severity gate; everything else is logged.
-    const gating = violations.filter(
-        (v) => v.impact !== null && SEVERITY_GATE.includes(v.impact),
-    );
-
-    expect(
-        gating,
-        `Found ${gating.length} ${SEVERITY_GATE.join('/')} accessibility violation(s) on ${surfaceLabel}. ` +
-            `See console output above for rule IDs, help URLs, and DOM nodes.`,
-    ).toEqual([]);
-}
+import { runA11yScan } from './a11y-scan';
+import { signIn } from './audit-firm-session';
+import { createIsolatedTenant, loginAndGetTenant, reloadUntilVisible, safeGoto, signInAs } from './e2e-utils';
+import { PM_OWNER, PM_SEED_WORKSPACE, pmApi } from './pm-workspace';
 
 // ─── Unauthenticated surfaces ────────────────────────────────────
 
@@ -246,12 +118,6 @@ test.describe('a11y — authenticated tenant pages', () => {
         await runA11yScan(page, 'risks list');
     });
 
-    test('evidence list has no critical/serious WCAG violations', async ({ page }) => {
-        await safeGoto(page, `/t/${tenantSlug}/evidence`);
-        await page.waitForSelector('table, h1', { timeout: 30_000 });
-        await runA11yScan(page, 'evidence list');
-    });
-
     test('tasks list has no critical/serious WCAG violations', async ({ page }) => {
         await safeGoto(page, `/t/${tenantSlug}/tasks`);
         await page.waitForSelector('table, [data-testid="tasks-table"], h1', { timeout: 30_000 });
@@ -262,6 +128,30 @@ test.describe('a11y — authenticated tenant pages', () => {
         await safeGoto(page, `/t/${tenantSlug}/coverage`);
         await page.waitForSelector('h1', { timeout: 30_000 });
         await runA11yScan(page, 'coverage');
+    });
+});
+
+// ─── A list that the seed leaves empty ───────────────────────────
+
+test.describe('a11y — the evidence list', () => {
+    /**
+     * The seed makes no evidence, and an empty list draws no table: for as long
+     * as this scan ran on the seeded workspace it met a heading and a drawing,
+     * while every list with one row had sort buttons without a name. The row is
+     * made in a workspace of its own, because this file only reads the shared one.
+     */
+    test('evidence list has no critical/serious WCAG violations', async ({ page }) => {
+        const workspace = await createIsolatedTenant({ namePrefix: 'a11y-evidence' });
+        const tenantSlug = await signInAs(page, workspace);
+        const title = 'A note that the list shows';
+        const made = await page.request.post(`/api/t/${tenantSlug}/evidence`, {
+            data: { title, type: 'TEXT', content: 'What the note says.' },
+        });
+        expect(made.status(), await made.text()).toBe(201);
+
+        await safeGoto(page, `/t/${tenantSlug}/evidence`);
+        await reloadUntilVisible(page, page.locator('#evidence-table tbody').getByText(title));
+        await runA11yScan(page, 'evidence list');
     });
 });
 
@@ -289,5 +179,59 @@ test.describe('a11y — interactive overlays', () => {
         await page.waitForSelector('[role="dialog"]', { timeout: 15_000 });
 
         await runA11yScan(page, 'create-control modal');
+    });
+});
+
+// ─── The PM module (pm-owner@acme.com on acme-projects) ──────────
+//
+// One test per surface, as above, over the seeded project SITE. The board has
+// a stricter scan of its own, at each step of a move (pm-board-accessibility).
+
+test.describe('a11y — PM module', () => {
+    const base = `/t/${PM_SEED_WORKSPACE}/pm`;
+    const FIRST_ITEM = 'Redesign the home page';
+
+    test.beforeEach(async ({ page }) => {
+        await signIn(page, PM_OWNER);
+    });
+
+    test('My Work has no critical/serious WCAG violations', async ({ page }) => {
+        await safeGoto(page, base);
+        await expect(page.getByTestId('pm-my-work').getByText(FIRST_ITEM).first()).toBeVisible({ timeout: 30_000 });
+        await runA11yScan(page, 'PM My Work');
+    });
+
+    test('project list has no critical/serious WCAG violations', async ({ page }) => {
+        await safeGoto(page, `${base}/projects/SITE?layout=list`);
+        await expect(page.getByTestId('pm-work-items-table').getByText(FIRST_ITEM)).toBeVisible({ timeout: 30_000 });
+        await runA11yScan(page, 'PM project list');
+    });
+
+    test('project board has no critical/serious WCAG violations', async ({ page }) => {
+        await safeGoto(page, `${base}/projects/SITE?layout=board`);
+        await expect(page.getByTestId('pm-work-item-board').getByText(FIRST_ITEM)).toBeVisible({ timeout: 30_000 });
+        await runA11yScan(page, 'PM project board');
+    });
+
+    test('project timeline has no critical/serious WCAG violations', async ({ page }) => {
+        await safeGoto(page, `${base}/projects/SITE?layout=timeline`);
+        await expect(page.getByRole('main').getByText(FIRST_ITEM).first()).toBeVisible({ timeout: 30_000 });
+        await runA11yScan(page, 'PM project timeline');
+    });
+
+    test('page has no critical/serious WCAG violations', async ({ page }) => {
+        const { pages } = await pmApi(page, PM_SEED_WORKSPACE)<{ pages: Array<{ id: string; title: string }> }>('GET', '/pages?scope=workspace');
+        const handbook = pages.find((p) => p.title === 'Team handbook')!;
+        await safeGoto(page, `${base}/pages/${handbook.id}`);
+        await expect(page.getByRole('heading', { name: 'Team handbook' })).toBeVisible({ timeout: 30_000 });
+        await runA11yScan(page, 'PM page');
+    });
+
+    test('dashboard has no critical/serious WCAG violations', async ({ page }) => {
+        const { dashboards } = await pmApi(page, PM_SEED_WORKSPACE)<{ dashboards: Array<{ id: string; name: string }> }>('GET', '/dashboards');
+        const relaunch = dashboards.find((d) => d.name === 'Relaunch')!;
+        await safeGoto(page, `${base}/analytics/dashboards/${relaunch.id}`);
+        await expect(page.getByRole('main').getByText('Open work').first()).toBeVisible({ timeout: 30_000 });
+        await runA11yScan(page, 'PM dashboard');
     });
 });

@@ -11,6 +11,7 @@
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
+import { useProjectLabel } from '@/components/pm/projects/access/PrivateMark';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
 import { useProjectCustomFields } from '@/components/pm/work-items/data/use-custom-fields';
 import { useFieldSet, useRefusalText } from '@/components/pm/work-items/data/use-field-sets';
@@ -35,7 +36,7 @@ import { FormField } from '@/components/ui/form-field';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Input } from '@/components/ui/input';
 import { CANVAS_LIMITS } from '@/lib/pm/canvas/schema';
-import { CANVAS_CREATE_ITEMS_MAX, CANVAS_ITEM_TITLE_MAX, type CanvasCreatedItem } from '@/lib/pm/canvas/work-items';
+import { CANVAS_CREATE_ITEMS_MAX, CANVAS_ITEM_TITLE_MAX, type CanvasCreatedItem, type CanvasItemRow } from '@/lib/pm/canvas/work-items';
 import type { CustomFieldValueData } from '@/lib/pm/work-items/custom-fields';
 import { estimateColumnOf } from '@/lib/pm/work-items/estimate';
 import { fieldSetGaps, requirementOf, type FieldKey } from '@/lib/pm/work-items/field-sets';
@@ -69,6 +70,7 @@ export function CreateWorkItemsDialog({
     pageId,
     projectId,
     shapes,
+    description,
     room,
     onCreated,
     onClose,
@@ -76,7 +78,10 @@ export function CreateWorkItemsDialog({
     pageId: string;
     /** A project canvas's project (it may be changed); `null` on a workspace canvas. */
     projectId: string | null;
-    shapes: ReadonlyArray<{ shapeId: string; title: string }>;
+    /** One row an item: a shape, or a line of an electrical design's bill of materials (A34f). */
+    shapes: readonly CanvasItemRow[];
+    /** What becomes of each row, where it is not a shape's own story. */
+    description?: string;
     /** How many more work item shapes the canvas takes. */
     room: number;
     onCreated: (items: CanvasCreatedItem[]) => void;
@@ -167,7 +172,7 @@ export function CreateWorkItemsDialog({
                     ...given,
                     ...(estimate !== null && estimateUnit ? { [estimateColumnOf(estimateUnit)]: estimate } : {}),
                     ...(Object.keys(customFields).length > 0 ? { customFields } : {}),
-                    items: shapes.map((s, i) => ({ shapeId: s.shapeId, title: cleaned[i] })),
+                    items: shapes.map((s, i) => ({ ...s, title: cleaned[i] })),
                 }),
             );
             return null;
@@ -176,13 +181,14 @@ export function CreateWorkItemsDialog({
         }
     };
 
-    const projectOptions = liveProjects.map((p) => ({ value: p.id, label: `${p.name} (${p.keyPrefix})` }));
+    const labelOf = useProjectLabel();
+    const projectOptions = liveProjects.map((p) => ({ value: p.id, label: labelOf(p) }));
     return (
         <SettingsFormModal
             open
             onOpenChange={(open) => !open && onClose()}
             title={t('pages.canvas.items.createTitle')}
-            description={t('pages.canvas.items.createDescription')}
+            description={description ?? t('pages.canvas.items.createDescription')}
             submitLabel={t('pages.canvas.items.submit', { count: shapes.length })}
             submitDisabled={blocker !== null || !form.typeId}
             onSubmit={submit}
@@ -211,12 +217,12 @@ export function CreateWorkItemsDialog({
                 )}
                 {required('assignee') && (
                     <FormField label={t('workItems.fields.assignee')} required>
-                        <AssigneePicker id="pm-canvas-create-assignee" value={form.assigneeId} onChange={(v) => set('assigneeId', v)} />
+                        <AssigneePicker id="pm-canvas-create-assignee" projectId={form.projectId} value={form.assigneeId} onChange={(v) => set('assigneeId', v)} />
                     </FormField>
                 )}
                 {required('waitingOn') && (
                     <FormField label={t('workItems.fields.waitingOn')} required>
-                        <WaitingOnPicker id="pm-canvas-create-waiting-on" value={form.waitingOnUserId} onChange={(v) => set('waitingOnUserId', v)} />
+                        <WaitingOnPicker id="pm-canvas-create-waiting-on" projectId={form.projectId} value={form.waitingOnUserId} onChange={(v) => set('waitingOnUserId', v)} />
                     </FormField>
                 )}
                 {required('labels') && (
@@ -274,7 +280,7 @@ export function CreateWorkItemsDialog({
                 </p>
                 {titles.map((title, i) => (
                     <Input
-                        key={shapes[i]!.shapeId}
+                        key={i}
                         aria-label={t('pages.canvas.items.rowTitle', { number: i + 1 })}
                         value={title}
                         maxLength={CANVAS_ITEM_TITLE_MAX}

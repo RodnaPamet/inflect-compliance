@@ -16,8 +16,11 @@
  *   1. an explicit override
  *   2. the referrer — the page you actually came from — unless it would take
  *      you sideways (sibling) or downwards (descendant)
- *   3. the IA-canonical parent
- *   4. nothing, in which case the caller renders no link at all, which is
+ *   3. the IA-canonical parent, where this workspace is offered it
+ *   4. where it is not: the nearest place of the page's own trail that is
+ *      offered, then the nearest parent above it that is. A guest of a project
+ *      is not offered the workspace's pages, and is offered the project's
+ *   5. nothing, in which case the caller renders no link at all, which is
  *      the documented contract: better no back link than a descending one.
  */
 import {
@@ -47,6 +50,14 @@ export interface BackDestinationInput {
     labelFor: (pathname: string) => string;
     /** Localises a canonical parent's message key. */
     labelForKey: (key: BackLabelKey) => string;
+    /**
+     * Whether this workspace is offered a page. A parent it is not offered (the
+     * agent register, to a workspace without compliance) would only send the
+     * reader somewhere else. Absent, every page is.
+     */
+    offers?: ((href: string) => boolean) | null;
+    /** The page's own trail, the farthest first: the places above it that it names itself. */
+    trail?: ReadonlyArray<BackDestination>;
 }
 
 export function resolveBackDestination({
@@ -57,6 +68,8 @@ export function resolveBackDestination({
     noFallback,
     labelFor,
     labelForKey,
+    offers,
+    trail = [],
 }: BackDestinationInput): BackDestination | null {
     if (override) return override;
     if (!tenantSlug) return null;
@@ -82,12 +95,23 @@ export function resolveBackDestination({
     if (
         referrer &&
         referrer !== pathname &&
+        // The parent itself: the same place, and the parent's own name is the
+        // exact one (a referrer is named by its first segment: "Admin").
+        referrer !== canonical?.href &&
         !referrerIsSibling &&
         !referrerDescends
     ) {
         return { href: referrer, label: labelFor(referrer) };
     }
-    return canonical
-        ? { href: canonical.href, label: labelForKey(canonical.labelKey) }
-        : null;
+    const offered = (href: string) => offers?.(href) ?? true;
+    if (!canonical) return null;
+    if (!offered(canonical.href)) {
+        const own = trail.filter((place) => offered(place.href)).at(-1);
+        if (own) return own;
+    }
+    // Upwards from the parent; the map holds no circle (`back-affordance-no-cycles`).
+    for (let up: typeof canonical | null = canonical; up; up = resolveCanonicalParent(up.href, tenantSlug)) {
+        if (offered(up.href)) return { href: up.href, label: labelForKey(up.labelKey) };
+    }
+    return null;
 }

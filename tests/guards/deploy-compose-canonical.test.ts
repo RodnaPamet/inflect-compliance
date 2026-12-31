@@ -505,10 +505,10 @@ describe('deploy compose — every container has a memory limit and a CPU cap, w
     /** The VM's vCPU count: a cap above it is no cap at all. */
     const HOST_CPUS = 4;
     /**
-     * Batch-shaped, or CPU-bound like the reranker (one core for about 4 s a
-     * search): capped at one core so the request path keeps the other.
+     * Batch-shaped: capped at one core so the request path keeps the others.
+     * The reranker is not one: a person waits for it, and its own cap is below.
      */
-    const BATCH_SERVICES = ['clamav', 'worker', 'harness-scanner', 'tei-embed', 'tei-rerank', 'docling'] as const;
+    const BATCH_SERVICES = ['clamav', 'worker', 'harness-scanner', 'tei-embed', 'docling'] as const;
     /**
      * The window rule (owner, 2026-11-13): a batch service that runs only
      * inside a scheduled window, started and stopped by a host timer, is not
@@ -608,8 +608,12 @@ describe('deploy compose — every container has a memory limit and a CPU cap, w
      * overlap, so one windowed service is counted at a time.
      */
     const MEASURED_WINDOW_PEAK_MIB: Readonly<Record<string, number>> = {
+        // 2026-12-27, not the recorder: resident memory of the production build
+        // of 3.639.0 after opening every page three times, higher than C1b's 593
+        // and than anything the parser window does to it
+        // (docs/implementation-notes/2026-12-27-prisma-memory.md).
+        app: 1340,
         // C1b, 2026-11-14: 9 of 9 recorder passes over 00:15-01:45 UTC.
-        app: 593,
         clamav: 2099,
         postgres: 343,
         'harness-scanner': 134,
@@ -649,6 +653,16 @@ describe('deploy compose — every container has a memory limit and a CPU cap, w
         const found = all.filter((s) => s.name === name);
         expect(found).toHaveLength(1);
         expect(Number(found[0].svc.cpus)).toBeLessThanOrEqual(1);
+    });
+
+    it('tei-rerank leaves the request path half the host, and yields the rest when it is wanted', () => {
+        const found = all.filter((s) => s.name === 'tei-rerank');
+        expect(found).toHaveLength(1);
+        const svc = found[0].svc as LimitedService & { cpu_shares?: unknown };
+        expect(Number(svc.cpus)).toBeLessThanOrEqual(HOST_CPUS / 2);
+        // Half of Compose's default weight of 1,024.
+        expect(Number(svc.cpu_shares)).toBeGreaterThan(0);
+        expect(Number(svc.cpu_shares)).toBeLessThanOrEqual(512);
     });
 
     /**

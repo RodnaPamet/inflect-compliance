@@ -199,6 +199,13 @@ export const SetAgentLifecycleSchema = z.object({
 export type SetAgentLifecycleInput = z.infer<typeof SetAgentLifecycleSchema>;
 
 /**
+ * An agent's own monthly token budget (Islestone module 6.3f): `null` clears
+ * it, 0 refuses every run. The shape alone; the bounds, with the reason one
+ * below a run's ceiling is refused, are the usecase's.
+ */
+export const SetAgentTokenBudgetSchema = z.object({ budget: z.number().int().nullable() }).strict();
+
+/**
  * Register an agent — one payload describing BOTH the agent and the EU AI Act
  * register entry that must cover it.
  *

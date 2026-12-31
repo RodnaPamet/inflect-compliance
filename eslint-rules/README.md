@@ -440,6 +440,19 @@ route, which needs no import at all.
 **What it cannot see.** A computed module specifier, and a token assembled from
 pieces at run time. Comments are not literals, so prose may name the token.
 
+### `sign-out-single-seam`
+
+Under `src/`, only `src/lib/hooks/use-sign-out.ts` imports `signOut` of
+`next-auth/react`, and a page that signs out on the server (`signOut` of `@/auth`)
+also imports `<SignOutForm>`.
+
+**Why.** Numbers of a stock count can wait on a phone until there is a signal
+(Infleqt Audit 7b), and only the person who typed them can send them. Whoever
+signs out by hand is asked first; a second way out would ask nothing.
+
+**What it cannot see.** A computed module name, and a page that imports
+`<SignOutForm>` and signs out from another form.
+
 ### `shaded-list-rows`
 
 Under `src/app` and `src/components`, an intrinsic `li`, `div`, `section` or

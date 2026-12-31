@@ -9,7 +9,7 @@
  * caller holds the workspace's graph lock (`lockWorkItemGraph`) around it and
  * the insert.
  */
-import type { WorkItemRelationType } from '@prisma/client';
+import { Prisma, type WorkItemRelationType } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
 import { recordNotice } from '@/lib/pm/live/collector';
@@ -30,6 +30,29 @@ const END_SELECT = {
     projectId: true,
     project: { select: { keyPrefix: true, deletedAt: true } },
 } as const;
+
+/** An open item of a project that an open item blocks (7.4a). */
+export interface BlockedItemRow {
+    id: string;
+    number: number;
+    title: string;
+    keyPrefix: string;
+    dueDate: Date | null;
+    /** How many such items the project has, those past the read's limit included. */
+    total: number;
+}
+
+/** An open item that blocks another, with how many do: all of them, and those the reader does not see, whose names are never read. */
+export interface OpenBlockerRow {
+    blockedId: string;
+    /** Null for one the reader does not see. */
+    blocker: { id: string; number: number; title: string; keyPrefix: string } | null;
+    total: number;
+    hidden: number;
+}
+
+/** `b` still holds others up: live, neither done nor cancelled, in a live project (`bp`), whoever may see it. */
+const STILL_BLOCKS = Prisma.sql`b."deletedAt" IS NULL AND bp."deletedAt" IS NULL AND b."stateCategory" IN ('BACKLOG', 'UNSTARTED', 'STARTED')`;
 
 export class WorkItemRelationRepository {
     /** True when `fromId` already reaches `toId` through BLOCKS edges. */
@@ -174,4 +197,53 @@ export class WorkItemRelationRepository {
         return new Set(rows.map((r) => r.id));
     }
 
+    /**
+     * The open items of a project that an open item blocks, wherever that one
+     * is (7.4a), the first due first; at most `take`, with the total. The
+     * caller has asked whether the project is visible. The relation is a
+     * correlated scalar subquery, never `EXISTS`, for the reason
+     * `WorkItemTransitionRepository`'s completions give.
+     */
+    static async blockedItems(db: PrismaTx, ctx: RequestContext, projectId: string, take: number): Promise<BlockedItemRow[]> {
+        return db.$queryRaw<BlockedItemRow[]>(Prisma.sql`
+            SELECT w."id", w."number", w."title", p."keyPrefix", w."dueDate", (count(*) OVER ())::int AS "total"
+              FROM "pm"."WorkItem" w
+              JOIN "pm"."Project" p ON p."tenantId" = ${ctx.tenantId} AND p."id" = w."projectId" AND p."deletedAt" IS NULL
+             WHERE w."tenantId" = ${ctx.tenantId} AND w."projectId" = ${projectId} AND w."deletedAt" IS NULL
+               AND w."stateCategory" IN ('BACKLOG', 'UNSTARTED', 'STARTED')
+               AND (SELECT 1 FROM "pm"."WorkItemRelation" r
+                      JOIN "pm"."WorkItem" b ON b."tenantId" = r."tenantId" AND b."id" = r."fromId"
+                      JOIN "pm"."Project" bp ON bp."tenantId" = b."tenantId" AND bp."id" = b."projectId"
+                     WHERE r."tenantId" = ${ctx.tenantId} AND r."toId" = w."id" AND r."type" = 'BLOCKS' AND ${STILL_BLOCKS} LIMIT 1) IS NOT NULL
+             ORDER BY w."dueDate" ASC NULLS LAST, w."number" ASC
+             LIMIT ${take}`);
+    }
+
+    /**
+     * The open items that block each of `ids`, at most `each` for one, the
+     * first due first, those the reader sees before those they do not.
+     */
+    static async openBlockersOf(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, ids: readonly string[], each: number): Promise<OpenBlockerRow[]> {
+        if (ids.length === 0) return [];
+        const all = v.kind === 'ALL';
+        const granted = v.kind === 'GRANTED' ? [...v.projectIds] : [];
+        const rows = await db.$queryRaw<Array<{ blockedId: string; id: string; number: number; title: string | null; keyPrefix: string; total: number; hidden: number }>>(Prisma.sql`
+            WITH o AS (
+                SELECT r."toId" AS "blockedId", b."id", b."number", b."title", bp."keyPrefix", b."dueDate", (${all}::boolean OR b."projectId" = ANY(${granted}::text[])) AS "visible"
+                  FROM "pm"."WorkItemRelation" r
+                  JOIN "pm"."WorkItem" b ON b."tenantId" = r."tenantId" AND b."id" = r."fromId"
+                  JOIN "pm"."Project" bp ON bp."tenantId" = b."tenantId" AND bp."id" = b."projectId"
+                 WHERE r."tenantId" = ${ctx.tenantId} AND r."toId" = ANY(${[...ids]}::text[]) AND r."type" = 'BLOCKS' AND ${STILL_BLOCKS}
+            ), n AS (
+                SELECT o.*, row_number() OVER (PARTITION BY o."blockedId" ORDER BY o."visible" DESC, o."dueDate" ASC NULLS LAST, o."number", o."id") AS "ord",
+                       (count(*) OVER a)::int AS "total", (count(*) FILTER (WHERE NOT o."visible") OVER a)::int AS "hidden"
+                  FROM o
+                WINDOW a AS (PARTITION BY o."blockedId")
+            )
+            SELECT n."blockedId", n."id", n."number", CASE WHEN n."visible" THEN n."title" END AS "title", n."keyPrefix", n."total", n."hidden"
+              FROM n
+             WHERE n."ord" <= ${each}
+             ORDER BY n."blockedId", n."ord"`);
+        return rows.map(({ blockedId, total, hidden, title, ...b }) => ({ blockedId, blocker: title === null ? null : { ...b, title }, total, hidden }));
+    }
 }

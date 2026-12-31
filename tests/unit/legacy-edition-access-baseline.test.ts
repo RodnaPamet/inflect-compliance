@@ -141,6 +141,85 @@ describe('what the baseline says about the legacy profiles', () => {
                     'org-api:tenants/[tenantId]/team GET',
                     'org-api:tenants/[tenantId]/team POST',
                     'org-api:tenants/[tenantId]/team DELETE',
+                    'page:audits/datasets',
+                    'page:audits/datasets/new',
+                    'page:audits/datasets/[datasetId]',
+                    'api:audits/datasets GET',
+                    'api:audits/datasets/[datasetId] GET',
+                    'api:audits/datasets/[datasetId] DELETE',
+                    'api:audits/datasets/[datasetId]/rows GET',
+                    'api:audits/datasets POST',
+                    'api:audits/datasets/sources GET',
+                    'api:audits/datasets/preview POST',
+                    'api:audits/datasets/[datasetId]/refusals GET',
+                    'api:audits/datasets/[datasetId]/refusals/export GET',
+                    'api:audits/datasets/[datasetId]/cancel POST',
+                    'api:audits/datasets/[datasetId]/remove-lines POST',
+                    'api:audits/datasets/[datasetId]/summarise POST',
+                    // Infleqt Audit 7a: the inventory work on that data.
+                    'page:audits/inventory',
+                    'api:audits/inventory/readiness GET',
+                    'api:audits/inventory/items GET',
+                    'api:audits/inventory/facets GET',
+                    'api:audits/inventory/item GET',
+                    'api:audits/inventory/ledger GET',
+                    'api:audits/inventory/ledger POST',
+                    // 7b: the test counts.
+                    'page:audits/inventory/counts',
+                    'page:audits/inventory/counts/new',
+                    'page:audits/inventory/counts/[countId]',
+                    'page:audits/inventory/counts/[countId]/enter',
+                    'api:audits/inventory/counts GET',
+                    'api:audits/inventory/counts POST',
+                    'api:audits/inventory/counts/[countId] GET',
+                    'api:audits/inventory/counts/[countId] PATCH',
+                    'api:audits/inventory/counts/[countId]/entries POST',
+                    'api:audits/inventory/counts/[countId]/lines POST',
+                    'api:audits/inventory/counts/[countId]/places POST',
+                    'api:audits/inventory/counts/[countId]/results GET',
+                    'api:audits/inventory/counts/[countId]/decisions POST',
+                    'api:audits/inventory/counts/[countId]/conclusion POST',
+                    'api:audits/inventory/counts/[countId]/review POST',
+                    'api:audits/inventory/counts/[countId]/evidence POST',
+                    'api:audits/inventory/counts/[countId]/evidence/[attachmentId] DELETE',
+                    'api:audits/inventory/counts/[countId]/export GET',
+                    'api:audits/inventory/counts/[countId]/print GET',
+                    'api:audits/inventory/counts/[countId]/sheet GET',
+                    // Infleqt Audit 7c: the valuation.
+                    'page:audits/inventory/valuation',
+                    'page:audits/inventory/valuation/new',
+                    'page:audits/inventory/valuation/[runId]',
+                    // Infleqt Audit 7d: the ageing.
+                    'page:audits/inventory/ageing',
+                    'page:audits/inventory/ageing/new',
+                    'page:audits/inventory/ageing/[runId]',
+                    // Infleqt Audit 7e: the count on another day.
+                    'page:audits/inventory/comparison',
+                    'page:audits/inventory/comparison/new',
+                    'page:audits/inventory/comparison/[runId]',
+                    // Infleqt Audit 7e: the cut-off test.
+                    'page:audits/inventory/cut-off',
+                    'page:audits/inventory/cut-off/new',
+                    'page:audits/inventory/cut-off/[testId]',
+                    'api:audits/inventory/cut-off GET',
+                    'api:audits/inventory/cut-off POST',
+                    'api:audits/inventory/cut-off/[testId] GET',
+                    'api:audits/inventory/cut-off/[testId] PATCH',
+                    'api:audits/inventory/cut-off/[testId]/checks POST',
+                    'api:audits/inventory/cut-off/[testId]/conclusion POST',
+                    'api:audits/inventory/cut-off/[testId]/document GET',
+                    'api:audits/inventory/cut-off/[testId]/documents GET',
+                    'api:audits/inventory/cut-off/[testId]/review POST',
+                    'api:audits/inventory/runs GET',
+                    'api:audits/inventory/runs POST',
+                    'api:audits/inventory/runs/[runId] GET',
+                    'api:audits/inventory/runs/[runId] PATCH',
+                    'api:audits/inventory/runs/[runId]/conclusion POST',
+                    'api:audits/inventory/runs/[runId]/decisions POST',
+                    'api:audits/inventory/runs/[runId]/export GET',
+                    'api:audits/inventory/runs/[runId]/results GET',
+                    'api:audits/inventory/runs/[runId]/review POST',
+                    'api:audits/inventory/places GET',
                     'api:audits/evidence-requests/copy-forward POST',
                     'api:audits/evidence-requests/find-replace POST',
                     'api:audits/evidence-requests/find-replace/preview POST',
@@ -160,6 +239,13 @@ describe('what the baseline says about the legacy profiles', () => {
                     'api:audits/evidence-requests/[requestId]/templates POST',
                     'api:audits/evidence-requests/[requestId]/templates/[templateId] DELETE',
                     'api:audits/evidence-requests/[requestId]/templates/[templateId]/download GET',
+                    'api:audits/evidence-requests/template-uploads GET',
+                    'api:audits/evidence-requests/template-uploads POST',
+                    'api:audits/evidence-requests/template-uploads/[uploadId] GET',
+                    'api:audits/evidence-requests/template-uploads/[uploadId] DELETE',
+                    'api:audits/evidence-requests/template-uploads/[uploadId]/complete POST',
+                    'api:audits/evidence-requests/template-uploads/[uploadId]/parts POST',
+                    'api:audits/evidence-requests/template-uploads/[uploadId]/parts/[partNumber] PUT',
                     'api:audits/evidence-requests/export/xlsx GET',
                     'api:audits/evidence-requests/release POST',
                     'api:audits/evidence-requests/tags GET',
@@ -227,7 +313,7 @@ describe('the reserved CRM and ERP roots, behind the module gate (P01.1)', () =>
     });
 
     it('the first CRM and ERP slices are on disk as their own rows (P01.3)', () => {
-        for (const id of ['page:crm/accounts', 'api:crm/accounts GET', 'api:crm/access GET', 'page:erp/accounting', 'api:erp/accounting GET', 'api:erp/access GET']) {
+        for (const id of ['page:crm/accounts', 'api:crm/accounts GET', 'api:crm/access GET', 'page:erp/ledger', 'api:erp/books GET', 'api:erp/access GET']) {
             expect({ id, present: byId.has(id) }).toEqual({ id, present: true });
         }
     });
@@ -336,5 +422,9 @@ describe('the new workspace profiles (P02.1b, explicit module policy)', () => {
 
     it('PM only: reaches PM and Platform, refuses every GRC, Audit, CRM and ERP route (owner decision 798)', () => {
         expectProfile(['PM']);
+    });
+
+    it.each([[['CRM', 'PM']], [['ERP', 'PM']], [['CRM', 'ERP', 'PM']]] as const)('PM beside %s: reaches each held module and Platform, refuses the rest (owner decision 862)', (held) => {
+        expectProfile([...held]);
     });
 });

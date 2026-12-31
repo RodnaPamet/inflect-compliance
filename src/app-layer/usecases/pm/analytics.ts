@@ -84,7 +84,7 @@ export type AnalyticsQuery = Omit<ListWorkItemsQuery, 'order' | 'dir' | 'cursor'
  * recorded fields (project, team, initiative through its projects, cycle,
  * milestone; judged on each row as recorded) or on status (set aside).
  */
-const CURRENT_VALUE_FILTERS = ['typeId', 'priority', 'labelId', 'parentId', 'assigneeId', 'createdById', 'waitingOnId', 'goalScope', 'reviewerId', 'watching', 'q', 'ids'] as const;
+const CURRENT_VALUE_FILTERS = ['typeId', 'priority', 'labelId', 'parentId', 'assigneeId', 'createdById', 'waitingOnId', 'goalScope', 'reviewerId', 'delegate', 'agentAsks', 'watching', 'q', 'ids'] as const;
 
 /** The 422 of a read over its bound: a whole sentence for each thing counted, never a cut answer. */
 export function tooLarge(what: AnalyticsTooLargeDetails['what'], count: number, limit: number): AppError {
@@ -316,10 +316,11 @@ export async function getDurations(ctx: RequestContext, query: AnalyticsQuery & 
         const measured = rows.map((r) => {
             const meter = meterFor(r.teamId);
             const cycleTime = r.startedAt ? meter.elapsedDays(r.startedAt, r.completedAt) : null;
-            const leadTime = meter.elapsedDays(r.createdAt, r.completedAt);
+            // An imported item's arrival is not its creation (A39a): no lead time.
+            const leadTime = r.createdAt ? meter.elapsedDays(r.createdAt, r.completedAt) : null;
             if (cycleTime === null) doneWithoutStarting += 1;
             else cycleTimes.push(cycleTime);
-            leadTimes.push(leadTime);
+            if (leadTime !== null) leadTimes.push(leadTime);
             return { ...r, cycleTime, leadTime };
         });
 

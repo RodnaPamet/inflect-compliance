@@ -480,7 +480,9 @@ describe('a cut inherited-reach read (#6381 follow-up)', () => {
         const banners = screen.getAllByTestId('list-truncation-banner');
         expect(banners).toHaveLength(1);
         const banner = within(screen.getByTestId(`inherited-cut-${cut}`)).getByTestId('list-truncation-banner');
-        expect(banner.textContent).toContain(`Showing the first ${cap} results.`);
+        expect(banner.textContent).toContain(`Reading stopped at its limit of ${cap}.`);
+        // Every framework is listed: it is a count that was cut, not the list.
+        expect(banner.textContent).not.toMatch(/Showing the first/);
         expect(banner.textContent).toContain(en.frameworks.list.inheritedTruncatedBy[cut]);
         for (const other of ['MAPPING_EDGES', 'REQUIREMENTS', 'CANDIDATE_FRAMEWORKS'].filter((c) => c !== cut)) {
             expect(screen.queryByTestId(`inherited-cut-${other}`)).toBeNull();
@@ -504,6 +506,22 @@ describe('a cut inherited-reach read (#6381 follow-up)', () => {
         expect(screen.getByTestId('inherited-cut-MAPPING_EDGES')).toBeTruthy();
         expect(screen.getByTestId('inherited-cut-CANDIDATE_FRAMEWORKS')).toBeTruthy();
         expect(screen.queryByTestId('inherited-cut-REQUIREMENTS')).toBeNull();
+    });
+
+    it('says some counts are missing when a hint could not be worked out, and only then', () => {
+        const list = (inheritedFailed?: boolean) => (
+            <FrameworksClient frameworks={FRAMEWORKS} coverages={coverages} inheritedFailed={inheritedFailed} tenantSlug="acme" />
+        );
+        const { rerender } = render(list(true));
+        expect(screen.getByTestId('inherited-reach-failed').textContent).toContain(en.frameworks.list.inheritedFailed);
+        // A failure is not a read that stopped at a bound.
+        expect(screen.queryByTestId('list-truncation-banner')).toBeNull();
+
+        rerender(list(false));
+        expect(screen.queryByTestId('inherited-reach-failed')).toBeNull();
+        rerender(list());
+        expect(screen.queryByTestId('inherited-reach-failed')).toBeNull();
+        expect(bg.frameworks.list.inheritedFailed).not.toBe(en.frameworks.list.inheritedFailed);
     });
 
     it('a named bound with the summary not cut shows nothing', () => {

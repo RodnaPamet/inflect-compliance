@@ -1,20 +1,13 @@
 /**
- * AV Scan — Antivirus Scanning Module
+ * The ClamAV client, and the one rule about a stored file's verdict.
  *
- * Provides file scanning via ClamAV (clamd TCP protocol) or external
- * webhook-based scanning. Every uploaded file passes through this module
- * before being treated as safe/usable.
+ * Uploads in Inflect Compliance and Infleqt Audit, and CRM and ERP documents,
+ * are not checked for viruses (owner decision, 2026-12-26). The Islestone
+ * project module checks its own files, and it is the only caller of
+ * `scanBuffer` and `isClamavAvailable` (`src/lib/pm/files/scanner.ts`).
  *
- * Scanning Modes (controlled by AV_SCAN_MODE env var):
- *   - strict:      downloads blocked until scan completes (default)
- *   - permissive:  downloads allowed while scan is pending
- *   - disabled:    no scanning (dev/test only)
- *
- * Architecture:
- *   - scanFile(): triggers ClamAV scan via TCP (clamd protocol)
- *   - scanBuffer(): scans a Buffer directly
- *   - isDownloadAllowed(): gate check for download routes
- *   - triggerAsyncScan(): enqueues scan via BullMQ (future)
+ * `isDownloadAllowed` is asked before any stored file is served: a file an
+ * earlier check found infected stays blocked, and every other one is served.
  *
  * @module lib/storage/av-scan
  */
@@ -36,8 +29,6 @@ export type ScanResult = {
     /** Raw engine output */
     rawOutput?: string;
 };
-
-export type ScanStatus = 'PENDING' | 'CLEAN' | 'INFECTED' | 'SKIPPED';
 
 // ─── ClamAV Integration ───
 
@@ -76,21 +67,7 @@ export async function scanBuffer(buffer: Buffer, opts: { timeoutMs?: number } = 
     const clamav = parseClamavHost();
 
     if (!clamav) {
-        // ClamAV not configured — check scan mode
-        const mode = env.AV_SCAN_MODE;
-        if (mode === 'disabled') {
-            return {
-                status: 'CLEAN',
-                engine: 'disabled',
-                durationMs: 0,
-                rawOutput: 'AV scanning disabled',
-            };
-        }
-
-        logger.warn('ClamAV not configured (CLAMAV_HOST not set)', {
-            component: 'av-scan',
-            scanMode: mode,
-        });
+        logger.warn('ClamAV not configured (CLAMAV_HOST not set)', { component: 'av-scan' });
 
         return {
             status: 'ERROR',
@@ -224,59 +201,17 @@ export async function scanStream(stream: Readable, maxBytes = 100 * 1024 * 1024)
 // ─── Download Gate ───
 
 /**
- * Check whether a file with the given scan status should be downloadable.
- * Respects the AV_SCAN_MODE environment variable.
- *
- * @param scanStatus - current scan status of the file
- * @returns true if download should be allowed, false to block
+ * May a stored file be served? Only one an earlier virus check found infected
+ * may not. The status is required, so a read that forgot to select it does not
+ * compile rather than let such a file through.
  */
-export function isDownloadAllowed(
-    // `undefined` is in the signature because the body already handles it
-    // (see the PENDING branch below) and callers legitimately hold an optional
-    // scanStatus. Omitting it from the type pushed call sites into writing
-    // `x !== undefined && !isDownloadAllowed(x)` — a fail-OPEN guard around a
-    // fail-closed predicate, which is how an unscanned file reached a bundle.
-    scanStatus: ScanStatus | string | null | undefined,
-): boolean {
-    const mode = env.AV_SCAN_MODE;
-
-    // Infected files are NEVER downloadable — checked FIRST, so the claim
-    // "regardless of mode" is actually true.
-    //
-    // This used to sit below the `disabled` early-return, which meant a file
-    // already marked INFECTED became servable the moment an operator set
-    // AV_SCAN_MODE=disabled. Scanning being off explains why NEW files are not
-    // scanned; it does not un-know a verdict already recorded on an old one.
-    // The AV webhook writes INFECTED with no mode check, so such rows exist.
-    if (scanStatus === 'INFECTED') return false;
-
-    // Disabled mode: allow anything not already known-infected.
-    if (mode === 'disabled') return true;
-
-    // Clean and skipped files are always allowed
-    if (scanStatus === 'CLEAN' || scanStatus === 'SKIPPED') return true;
-
-    // PENDING (or null/undefined): depends on mode
-    if (mode === 'strict') {
-        // Strict: block until scan completes
-        return false;
-    }
-
-    // Permissive: allow pending downloads
-    return true;
+export function isDownloadAllowed(scanStatus: string): boolean {
+    return scanStatus !== 'INFECTED';
 }
 
-/**
- * Get a human-readable reason for download denial.
- */
-export function getBlockedReason(scanStatus: ScanStatus | string | null): string {
-    if (scanStatus === 'INFECTED') {
-        return 'This file has been flagged as infected by antivirus scanning and cannot be downloaded.';
-    }
-    if (scanStatus === 'PENDING' || !scanStatus) {
-        return 'This file is pending antivirus scanning and cannot be downloaded yet. Please try again shortly.';
-    }
-    return 'Download not available.';
+/** The refusal for a file `isDownloadAllowed` blocks. */
+export function getBlockedReason(): string {
+    return 'This file has been flagged as infected by antivirus scanning and cannot be downloaded.';
 }
 
 // ─── ClamAV Health Check ───

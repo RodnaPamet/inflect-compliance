@@ -15,7 +15,7 @@ import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
 import { purgeEvidence } from '@/app-layer/usecases/evidence';
 import { removeRequestTemplate } from '@/app-layer/usecases/evidence-request-templates';
-import { finishFileReleases, purgeExpiredEvidenceOlderThan, purgeSoftDeletedOlderThan } from '@/app-layer/jobs/data-lifecycle';
+import { finishFileReleases, purgeExpiredEvidenceOlderThan, purgeSoftDeletedOlderThan, releaseAbandonedUploads } from '@/app-layer/jobs/data-lifecycle';
 import { FileRepository } from '@/app-layer/repositories/FileRepository';
 import { buildTenantObjectKey, getProviderByName } from '@/lib/storage';
 
@@ -299,6 +299,44 @@ describe('a file attached while it is being purged', () => {
             expect(await FileRepository.holdForAttach(tx, T, [file.id])).toBe(false);
             expect(await FileRepository.findBySha256(tx, T, sha256)).toBeNull();
         });
+    });
+});
+
+describe('an upload that never finished', () => {
+    const DAYS = 86_400_000;
+    async function unfinished(status: 'PENDING' | 'FAILED', data: { scanStatus?: string; createdAt?: Date } = {}): Promise<Stored> {
+        const file = await storedFile();
+        await prisma.fileRecord.update({
+            where: { id: file.id },
+            data: { status, scanStatus: 'PENDING', createdAt: new Date(Date.now() - 2 * DAYS), ...data },
+        });
+        return file;
+    }
+
+    it('goes after a day, unless something holds it, it was found infected, or it is stored', async () => {
+        const pending = await unfinished('PENDING');
+        const failed = await unfinished('FAILED');
+        const recent = await unfinished('PENDING', { createdAt: new Date() });
+        const infected = await unfinished('FAILED', { scanStatus: 'INFECTED' });
+        const held = await unfinished('FAILED');
+        await deletedEvidence(held, null);
+        const stored = await storedFile();
+        await prisma.fileRecord.update({ where: { id: stored.id }, data: { createdAt: new Date(Date.now() - 2 * DAYS) } });
+
+        expect(await releaseAbandonedUploads({ tenantId: T, dryRun: true })).toEqual({ deleted: 0, held: 0, failed: 0 });
+        expect(await exists(pending.pathKey)).toBe(true);
+
+        expect(await releaseAbandonedUploads({ tenantId: T })).toEqual({ deleted: 2, held: 1, failed: 0 });
+        for (const gone of [pending, failed]) {
+            expect(await exists(gone.pathKey)).toBe(false);
+            expect(await recordOf(gone.id)).toEqual({ status: 'DELETED', deletedAt: expect.any(Date) });
+            expect(await attested(gone.id)).toBe(1);
+        }
+        for (const [kept, status] of [[recent, 'PENDING'], [infected, 'FAILED'], [held, 'FAILED'], [stored, 'STORED']] as const) {
+            expect(await exists(kept.pathKey)).toBe(true);
+            expect(await recordOf(kept.id)).toEqual({ status, deletedAt: null });
+        }
+        expect(await releaseAbandonedUploads({ tenantId: T })).toEqual({ deleted: 0, held: 1, failed: 0 });
     });
 });
 

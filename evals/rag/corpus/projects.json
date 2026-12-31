@@ -1,0 +1,589 @@
+{
+  "about": "The project texts of a made-up company that sells and hires garden tools, for the evaluation of the PM module's search by meaning (docs/ai-architecture/ragas.md, \"The module's own set\"). Nobody and nothing in it is real. The set evals/rag/sets/projects.json asks about some of it; the rest stands beside it, as in a workspace. `relatedItems` are pairs of work items about one matter, for the reading of the similarity floor.",
+  "projects": [
+    {
+      "key": "SHOP",
+      "name": "Web shop"
+    },
+    {
+      "key": "MOVE",
+      "name": "Warehouse move"
+    },
+    {
+      "key": "APP",
+      "name": "Courier app"
+    },
+    {
+      "key": "KLI",
+      "name": "Обслужване на клиенти"
+    },
+    {
+      "key": "OFS",
+      "name": "Офис"
+    }
+  ],
+  "workItems": [
+    {
+      "key": "wi-billed-twice",
+      "project": "SHOP",
+      "title": "Some buyers are billed twice",
+      "description": "When the bank is slow to answer, the buyer presses Pay again and the card is charged a second time.\n\nThe second charge must be refused while the first is still open for the same basket. One basket keeps one open payment for fifteen minutes.",
+      "comments": [
+        {
+          "key": "wc-billed-twice-cause",
+          "text": "Found it. The button works again after eight seconds, and the bank takes up to twelve. Petra will keep it switched off until the bank has answered."
+        }
+      ]
+    },
+    {
+      "key": "wi-money-back",
+      "project": "SHOP",
+      "title": "When a returned tool is paid back",
+      "description": "The buyer gets the money ten working days after the parcel reached the hall, not ten days after they wrote to us.\n\nCut hoses and opened seed bags are not taken back.",
+      "comments": []
+    },
+    {
+      "key": "wi-hire-deposit",
+      "project": "SHOP",
+      "title": "Deposit for hired machines",
+      "description": "The deposit for a tiller or a chipper is released two days after the machine is back and has been looked over. A machine that comes back dirty costs thirty euro.",
+      "comments": []
+    },
+    {
+      "key": "wi-few-left",
+      "project": "SHOP",
+      "title": "Say when only a few pieces are left",
+      "description": "Below five pieces the page says that few are left and never how many, because two other shops were reading our stock from it.",
+      "comments": []
+    },
+    {
+      "key": "wi-spring-search",
+      "project": "SHOP",
+      "title": "Finding a product takes too long in spring",
+      "description": "In April a search took four seconds. It must answer within half a second while two hundred people are on the site.",
+      "comments": [
+        {
+          "key": "wc-spring-search-pictures",
+          "text": "The search was not the slow part. Every result loaded the photo in its full size. With small copies the page is there after 300 milliseconds."
+        }
+      ]
+    },
+    {
+      "key": "wi-same-postcode",
+      "project": "SHOP",
+      "title": "Parcels go to the wrong town",
+      "description": "Two towns in the north share one postcode. The order form must ask which of them it is and may not guess.",
+      "comments": []
+    },
+    {
+      "key": "wi-parcel-back",
+      "project": "SHOP",
+      "title": "A parcel came back after nine days",
+      "description": "It had gone to the other town that has the same postcode. The buyer in the right one had bought a rake elsewhere by then.",
+      "comments": []
+    },
+    {
+      "key": "wi-gift-cards",
+      "project": "SHOP",
+      "title": "Gift cards for the winter",
+      "description": "Cards of 25, 50 and 100 euro, valid for two years. They pay for hire as well as for goods.",
+      "comments": [
+        {
+          "key": "wc-gift-cards-tax",
+          "text": "The accountant says the tax is due on the day a card is spent and not on the day it is sold, because our goods have two different rates."
+        }
+      ]
+    },
+    {
+      "key": "wi-seed-dates",
+      "project": "SHOP",
+      "title": "Seeds past their date",
+      "description": "A bag of seeds leaves the shop three months before the date printed on it. It then goes to the school garden in Vidin and is not thrown away.",
+      "comments": []
+    },
+    {
+      "key": "wi-broken-pots",
+      "project": "SHOP",
+      "title": "Clay pots arrive in pieces",
+      "description": "Clay pots break on the way more often than anything else we send. Try boxes with a card frame around each pot.",
+      "comments": []
+    },
+    {
+      "key": "wi-newsletter",
+      "project": "SHOP",
+      "title": "Fewer letters to subscribers",
+      "description": "Two letters a month and no more. Whoever has opened none for half a year is asked once whether they still want them, and is then taken off the list.",
+      "comments": []
+    },
+    {
+      "key": "wi-photo-size",
+      "project": "SHOP",
+      "title": "New photos of the hand tools",
+      "description": "Every tool is photographed on white and once in a hand, so that people see how big it is.",
+      "comments": [
+        {
+          "key": "wc-photo-hand",
+          "text": "The photos in a hand sell. Orders for the small pruning saw went up by a third in the two weeks after we added one."
+        }
+      ]
+    },
+    {
+      "key": "wi-old-hall",
+      "project": "MOVE",
+      "title": "Hand back the old hall",
+      "description": "The lease on Mill Road ends on 30 September. The hall goes back empty, with white walls and the floor repaired, or the 8,000 euro we left with the owner are gone.",
+      "comments": []
+    },
+    {
+      "key": "wi-racks",
+      "project": "MOVE",
+      "title": "Racks for the heavy pallets",
+      "description": "The new hall has room for racks of six metres. The lowest beam carries 1,200 kilograms, because bags of soil are the heaviest goods we have.",
+      "comments": [
+        {
+          "key": "wc-racks-choice",
+          "text": "We take the racks from Halden. They put them up themselves and can start in the second week of August. The other offer was cheaper, but we would have had to find fitters."
+        }
+      ]
+    },
+    {
+      "key": "wi-trucks",
+      "project": "MOVE",
+      "title": "Two forklift trucks are enough",
+      "description": "In the new hall the goods stand closer to the gates, so we keep two of the five trucks and give the others back in October.",
+      "comments": []
+    },
+    {
+      "key": "wi-charging",
+      "project": "MOVE",
+      "title": "Where the trucks are charged",
+      "description": "Four places along the east wall. The fire officer wants three metres between them and anything that burns, so the paint moves to the other side.",
+      "comments": []
+    },
+    {
+      "key": "wi-count",
+      "project": "MOVE",
+      "title": "Count the goods before they move",
+      "description": "Each shelf is counted on the evening before it is packed, by two people who do not see each other's number. If they differ by more than two in a hundred, a third person counts.",
+      "comments": []
+    },
+    {
+      "key": "wi-lorries",
+      "project": "MOVE",
+      "title": "Where lorries wait",
+      "description": "Three lorries can stand in the yard. The fourth waits at the petrol station and is called by phone.",
+      "comments": [
+        {
+          "key": "wc-lorries-neighbours",
+          "text": "I spoke with the neighbours. They accept lorries from six in the morning and none on a Sunday."
+        }
+      ]
+    },
+    {
+      "key": "wi-etiketi",
+      "project": "MOVE",
+      "title": "Етикетите падат от стелажите",
+      "description": "Сутрин намираме етикети на пода, най-вече до северната врата, където е най-студено. Никой не знае кое откъде е паднало.",
+      "comments": []
+    },
+    {
+      "key": "wi-cold-labels",
+      "project": "MOVE",
+      "title": "Labels fall off in the cold",
+      "description": "Labels in the unheated part come off below five degrees. We try the ones that are sewn on.",
+      "comments": [
+        {
+          "key": "wc-cold-labels-result",
+          "text": "After three weeks of frost all the sewn labels were still there, and eleven of forty glued ones lay on the floor. We order the sewn ones."
+        }
+      ]
+    },
+    {
+      "key": "wi-move-insurance",
+      "project": "MOVE",
+      "title": "Goods on the road between the halls",
+      "description": "While goods are on the way between the halls the haulier answers for them, up to 50,000 euro a load. Dearer machines go in two loads.",
+      "comments": []
+    },
+    {
+      "key": "wi-heating",
+      "project": "MOVE",
+      "title": "Heating in the packing room",
+      "description": "Only the packing room is heated, to sixteen degrees. The rest of the hall stays cold, and people there get warm jackets.",
+      "comments": []
+    },
+    {
+      "key": "wi-no-signal",
+      "project": "APP",
+      "title": "Deliveries where there is no signal",
+      "description": "The phone keeps up to sixty deliveries and sends them when it is connected again. What a driver has entered may not be lost, not even when the battery dies.",
+      "comments": []
+    },
+    {
+      "key": "wi-proof",
+      "project": "APP",
+      "title": "Proof that a parcel was handed over",
+      "description": "A photo of the parcel at the door is enough. A signature is asked for only when the goods cost more than 300 euro.",
+      "comments": [
+        {
+          "key": "wc-proof-faces",
+          "text": "No face and no house number may be on the photo. The app blurs both before it sends anything, and after ninety days the photo is deleted."
+        }
+      ]
+    },
+    {
+      "key": "wi-battery",
+      "project": "APP",
+      "title": "Phones are empty before the round is over",
+      "description": "By three in the afternoon every second phone is empty, and the driver finishes the round from paper.",
+      "comments": [
+        {
+          "key": "wc-battery-cause",
+          "text": "It was the position. The app asked for it every ten seconds. Once a minute is enough for the map, and the phones now last until the evening."
+        }
+      ]
+    },
+    {
+      "key": "wi-van-cable",
+      "project": "APP",
+      "title": "A cable in every van",
+      "description": "Drivers ask for a cable in the van, so that the phone does not go dead on a long round. Two vans have one already.",
+      "comments": []
+    },
+    {
+      "key": "wi-gloves",
+      "project": "APP",
+      "title": "Buttons are too small for gloves",
+      "description": "In winter drivers wear gloves. Every button of the round is at least 14 millimetres high, and nothing needs two fingers.",
+      "comments": []
+    },
+    {
+      "key": "wi-lost-phone",
+      "project": "APP",
+      "title": "A driver loses the phone",
+      "description": "The desk can sign a phone out within a minute. The addresses on it are erased the next time it is switched on, connected or not.",
+      "comments": []
+    },
+    {
+      "key": "wi-route-order",
+      "project": "APP",
+      "title": "Order of the stops",
+      "description": "The app proposes an order and the driver may change it. Shops that close at noon always come first.",
+      "comments": []
+    },
+    {
+      "key": "wi-heavy-parcel",
+      "project": "APP",
+      "title": "Parcels one person cannot lift",
+      "description": "Over 25 kilograms two people deliver. The app shows this on the evening before, so that a second driver can be found.",
+      "comments": []
+    },
+    {
+      "key": "wi-tips",
+      "project": "APP",
+      "title": "Tips paid by card",
+      "description": "Customers ask whether they can leave something for the driver by card. Not this year: we do not know yet how it would have to be taxed.",
+      "comments": []
+    },
+    {
+      "key": "wi-otgovor",
+      "project": "KLI",
+      "title": "Кога отговаряме на писмо",
+      "description": "Всяко писмо от клиент получава отговор до края на следващия работен ден. Ако трябва да проверим нещо в склада, казваме това веднага и даваме дата.",
+      "comments": []
+    },
+    {
+      "key": "wi-telefon",
+      "project": "KLI",
+      "title": "Обаждания след края на деня",
+      "description": "След 18 часа обажданията поема телефонен секретар. Връщаме ги до 10 часа на другата сутрин.",
+      "comments": []
+    },
+    {
+      "key": "wi-schupeno",
+      "project": "KLI",
+      "title": "Стоката пристига счупена",
+      "description": "Клиентът изпраща снимка до три дни след като е получил пратката. Пращаме нова стока веднага и не чакаме куриерът да поеме вината.",
+      "comments": [
+        {
+          "key": "wc-schupeno-prichina",
+          "text": "Повечето счупени саксии бяха увити само в хартия. От март ги слагаме в картон с вълни и оплакванията намаляха наполовина."
+        }
+      ]
+    },
+    {
+      "key": "wi-chasti",
+      "project": "KLI",
+      "title": "Резервни части за косачки",
+      "description": "Държим ножове и ремъци за модели до осем години назад. За по-стари питаме производителя, който обикновено отговаря за две седмици.",
+      "comments": []
+    },
+    {
+      "key": "wi-otzivi",
+      "project": "KLI",
+      "title": "Лоши отзиви на страницата",
+      "description": "Лош отзив не се изтрива. Отговаряме под него с името си и предлагаме какво можем да направим.",
+      "comments": [
+        {
+          "key": "wc-otzivi-kakvo-mahame",
+          "text": "Махаме само отзиви с обиди или с чужд телефонен номер. През пролетта бяха четири."
+        }
+      ]
+    },
+    {
+      "key": "wi-dvoino-plashtane",
+      "project": "KLI",
+      "title": "Клиентка е платила два пъти",
+      "description": "Картата на г-жа Илиева е таксувана два пъти за една и съща поръчка. Върнахме едната сума и ѝ писахме защо се е случило.",
+      "comments": []
+    },
+    {
+      "key": "wi-firmena-faktura",
+      "project": "KLI",
+      "title": "Фактура след като поръчката е изпратена",
+      "description": "Фирмите често искат фактура, след като стоката е тръгнала. Издаваме я до петия ден на следващия месец, по-късно вече не можем.",
+      "comments": []
+    },
+    {
+      "key": "wi-obuchenie-kosachki",
+      "project": "KLI",
+      "title": "Показване как се работи с косачка",
+      "description": "Всяка първа събота от месеца показваме в двора как се пали и чисти косачка. Идват по десетина души и не се иска записване.",
+      "comments": [
+        {
+          "key": "wc-obuchenie-dazhd",
+          "text": "При дъжд го правим под навеса, но тогава има място само за шестима, затова пишем на страницата да се обадят."
+        }
+      ]
+    },
+    {
+      "key": "wi-parking",
+      "project": "OFS",
+      "title": "Местата за коли пред офиса",
+      "description": "Имаме шест места. Две са за посетители до обяд. Другите се дават на този, който ги е поискал предния ден.",
+      "comments": []
+    },
+    {
+      "key": "wi-studena-zala",
+      "project": "OFS",
+      "title": "В голямата зала е студено",
+      "description": "Сутрин залата е на четиринадесет градуса.",
+      "comments": [
+        {
+          "key": "wc-studena-zala-reshenie",
+          "text": "Оказа се, че термостатът виси над радиатора и мисли, че е топло. Преместиха го на отсрещната стена и сега е добре."
+        }
+      ]
+    },
+    {
+      "key": "wi-kluchove",
+      "project": "OFS",
+      "title": "Ключове за офиса",
+      "description": "Ключ има всеки, който отваря или заключва поне веднъж седмично.",
+      "comments": [
+        {
+          "key": "wc-kluchove-rezerven",
+          "text": "Резервният ключ е при портиера, а не при счетоводството. Дава се срещу подпис."
+        }
+      ]
+    },
+    {
+      "key": "wi-kafe",
+      "project": "OFS",
+      "title": "Нова кафемашина",
+      "description": "Старата тече и ремонтът излиза колкото половината нова. Вземаме такава, която мели зърната сама, и я чистим по ред, по един човек на седмица.",
+      "comments": []
+    },
+    {
+      "key": "wi-hartia",
+      "project": "OFS",
+      "title": "По-малко хартия",
+      "description": "Печатаме само това, което трябва да се подпише на ръка. Всичко друго се пази в системата, а принтерът на втория етаж се връща.",
+      "comments": []
+    }
+  ],
+  "pages": [
+    {
+      "key": "pg-outage",
+      "project": "SHOP",
+      "title": "When the shop is down",
+      "body": [
+        "Whoever sees it first writes in the shift channel and calls the person on duty. Do not wait to be sure.",
+        "The person on duty puts up the page that says we are working on it. After thirty minutes the founders are told as well.",
+        "On the next working day we write down what happened, without names. The question is what let it happen, not who did it."
+      ],
+      "comments": [
+        {
+          "key": "pc-outage-rehearsal",
+          "text": "We tried this in February with the shop switched off on purpose. Calling worked, but nobody knew where the page to put up was. It is now pinned in the channel."
+        }
+      ]
+    },
+    {
+      "key": "pg-prices",
+      "project": "SHOP",
+      "title": "How a price is changed",
+      "body": [
+        "Prices change on Mondays before eight, so that a basket filled on Sunday is still right.",
+        "A price that falls by more than a third needs a second pair of eyes. In 2024 a comma in the wrong place sold forty chippers for the price of a rake."
+      ],
+      "comments": []
+    },
+    {
+      "key": "pg-spring-plan",
+      "project": "SHOP",
+      "title": "Plan for the spring season",
+      "body": [
+        "Spring brings half of the year's orders in ten weeks. Nothing new goes live in the shop between 1 March and 10 May, except repairs.",
+        "Four people help with packing from the middle of February. They are the same as last year if they want to come."
+      ],
+      "comments": [
+        {
+          "key": "pc-spring-helpers",
+          "text": "Three of the four from last year said yes. Mira has started to study in Plovdiv, so we need one new person."
+        }
+      ]
+    },
+    {
+      "key": "pg-moving-day",
+      "project": "MOVE",
+      "title": "Moving day, hour by hour",
+      "body": [
+        "The evening before, everything loose is taped shut and every pallet gets the number of the shelf it goes to. Nobody lifts a pallet without a number, however sure they are where it belongs.",
+        "At four the gates of the old hall are opened and the lamps in the yard are switched on. Two people stand at the gate with the list and tick off what leaves. Whoever drives waits until both have ticked.",
+        "At five the last lorry of the old hall is loaded. At seven the first shelves are filled in the new one, beginning with what is ordered most.",
+        "Glass, paint and the machines with a petrol engine go last and travel alone. They are carried in by hand through the side door, because the ramp shakes them. The tanks are emptied two days before.",
+        "At ten there is bread and soup in the packing room for everybody, the drivers of the haulier included. For half an hour all the gates are shut and nobody works, also when we are late.",
+        "In the afternoon the shelves nearest to the gates are checked against the list from the morning. What stands in the wrong place gets a red ribbon and stays there until the next day, so that nobody carries the same thing twice.",
+        "Orders are taken all day, but nothing is sent until noon of the next day. The shop says so from the week before.",
+        "Zlatka decides if something has to be left behind. There is one person to ask on that day, not three."
+      ],
+      "comments": []
+    },
+    {
+      "key": "pg-new-driver",
+      "project": "APP",
+      "title": "The first week of a new driver",
+      "body": [
+        "On the first two days the new driver rides along and carries nothing alone. From the third day they drive and the other one sits beside them.",
+        "On Friday we ask them what we should have told them on Monday. The best answers are on this page."
+      ],
+      "comments": [
+        {
+          "key": "pc-new-driver-dogs",
+          "text": "From last Friday: tell people about the dogs. Seven addresses on the northern round have one that is not tied up, and the list was only in Boris's head."
+        }
+      ]
+    },
+    {
+      "key": "pg-kod",
+      "project": "APP",
+      "title": "Как проверяваме промените в приложението",
+      "body": [
+        "Всяка промяна я чете поне още един човек, преди да стигне до телефоните на шофьорите.",
+        "Нова версия пускаме във вторник сутрин, първо на трима шофьори. Ако до четвъртък няма оплакване, я получават всички."
+      ],
+      "comments": []
+    },
+    {
+      "key": "pg-reklamacia",
+      "project": "KLI",
+      "title": "Как приемаме рекламация",
+      "body": [
+        "Първо благодарим и питаме какво се е случило. Не искаме касова бележка, ако поръчката се вижда при нас.",
+        "За машина с двигател викаме майстора. Той идва до седем дни и сам решава дали се поправя на място."
+      ],
+      "comments": [
+        {
+          "key": "pc-reklamacia-maistor",
+          "text": "Майсторът вече е само в сряда и петък. Не обещавайте друг ден по телефона, а питайте него."
+        }
+      ]
+    },
+    {
+      "key": "pg-purvi-den",
+      "project": "OFS",
+      "title": "Първи ден на нов колега",
+      "body": [
+        "Компютърът и достъпът са готови от предния ден. Ако не са, първият ден се мести, а не се чака на рецепцията.",
+        "Обядът на първия ден е с целия екип и го плаща фирмата."
+      ],
+      "comments": []
+    },
+    {
+      "key": "pg-otpuski",
+      "project": null,
+      "title": "Отпуски и заместване",
+      "body": [
+        "Отпуската се пише в общия календар, преди да се купят билети. Одобрява я този, с когото работите най-много, а не непременно началникът. Ако не отговори до три дни, смятаме, че е съгласен.",
+        "Двама души с една и съща работа не излизат заедно. Ако и двамата искат едни и същи дни, решават помежду си, а ако не могат, предимство има този, който миналата година е отстъпил.",
+        "Болничен се съобщава сутринта с едно съобщение, без подробности. Никой не пита какво ви е. Дните, в които сте били болни през отпуската, се връщат, щом донесете листа от лекаря.",
+        "За сватба, раждане и погребение има по три свободни дни, които не влизат в отпуската. За кръводаряване дните са два. За преместване в друго жилище е един, веднъж на две години.",
+        "Неизползваните дни се пренасят до края на юни. След това не изчезват, но сядаме заедно и ги слагаме в календара, защото който не почива, накрая работи по-зле. Най-малко веднъж в годината всеки излиза за цели десет дни наведнъж.",
+        "Работа от къщи не е отпуска и не се заявява като такава. Казва се предния ден, за да знаят другите кого да търсят по телефона и кого на съседното бюро.",
+        "Отпуска над пет дни се заявява поне месец по-рано. Между 1 март и 10 май отпуски над три дни няма.",
+        "Преди да тръгне, всеки пише кой го замества и докъде е стигнал. Без това отпуската не започва."
+      ],
+      "comments": []
+    },
+    {
+      "key": "pg-travel",
+      "project": null,
+      "title": "Travelling for the company",
+      "body": [
+        "Up to four hundred kilometres we take the train. A flight needs a yes from one of the founders.",
+        "A hotel may cost up to 110 euro a night, and up to 150 in a capital. Bring the bills within two weeks, or the money comes with the next month's pay."
+      ],
+      "comments": []
+    },
+    {
+      "key": "pg-meetings",
+      "project": null,
+      "title": "How we meet",
+      "body": [
+        "A meeting has a question it wants answered, written in the invitation. Without one you may stay away.",
+        "On Wednesdays there are none, so that everybody has one whole day to work."
+      ],
+      "comments": [
+        {
+          "key": "pc-meetings-remote",
+          "text": "If one person joins from home, everybody joins from their own screen. Half a room and half a screen does not work, we have tried it twice."
+        }
+      ]
+    }
+  ],
+  "relatedItems": [
+    [
+      "wi-billed-twice",
+      "wi-dvoino-plashtane"
+    ],
+    [
+      "wi-trucks",
+      "wi-charging"
+    ],
+    [
+      "wi-otgovor",
+      "wi-telefon"
+    ],
+    [
+      "wi-money-back",
+      "wi-hire-deposit"
+    ],
+    [
+      "wi-etiketi",
+      "wi-cold-labels"
+    ],
+    [
+      "wi-van-cable",
+      "wi-battery"
+    ],
+    [
+      "wi-parcel-back",
+      "wi-same-postcode"
+    ],
+    [
+      "wi-broken-pots",
+      "wi-schupeno"
+    ]
+  ]
+}

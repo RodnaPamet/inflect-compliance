@@ -15,6 +15,14 @@
  *      not see it, never its id; the pages that name the item are listed (A26c).
  *   8. "Here now" is told what the person is doing here, the description before a
  *      comment, and never what they wrote (A28c).
+ *   9. In the Activity, what an automation rule did names the rule, a link only
+ *      for a reader of rules (A35e).
+ *  10. A comment that asked an agent and the agent's session lead to each other,
+ *      with the focus (6.3d).
+ *  11. What an import's source recorded is asked for only where the item says an
+ *      import brought it (#6904; the list itself is `pm-import.test.tsx`).
+ *  12. What is near in meaning is in the Links tab where the deployment opened
+ *      that search (6.5c; the list itself is `pm-related.test.tsx`).
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -52,13 +60,18 @@ jest.mock('next/navigation', () => ({
 
 
 const mockReads: Record<string, unknown> = {};
+const mockAsked = new Set<string>();
 jest.mock('@/lib/hooks/use-tenant-swr', () => ({
-    useTenantSWR: (path: string | null) => ({ data: path ? mockReads[path] : undefined, error: undefined, isLoading: false, mutate: jest.fn() }),
+    useTenantSWR: (path: string | null) => {
+        if (path) mockAsked.add(path);
+        return { data: path ? mockReads[path] : undefined, error: undefined, isLoading: false, mutate: jest.fn() };
+    },
 }));
 jest.mock('@/lib/tenant-context-provider', () => ({
     ...jest.requireActual('@/lib/tenant-context-provider'),
     useTenantContext: () => ({ tenantSlug: 'acme', userId: 'u-ana' }),
     useCurrentUserId: () => 'u-ana',
+    usePermissions: () => jest.requireActual('@/lib/permissions').getPermissionsForRole('EDITOR'),
     useTenantHref: () => (path: string) => `/t/acme${path}`,
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
 }));
@@ -192,6 +205,10 @@ beforeEach(() => {
     global.fetch = fetchMock as unknown as typeof fetch;
 });
 
+afterEach(() => {
+    delete mockReads['/pm/work-items/w-1/delegate'];
+});
+
 describe('the PM work-item detail', () => {
     it('shows the key, state, title, description and properties', () => {
         renderSheet();
@@ -211,6 +228,39 @@ describe('the PM work-item detail', () => {
         const offered = (await screen.findAllByRole('option')).map((o) => o.textContent);
         expect(offered.join()).toContain('Bob Stone');
         expect(offered.join()).not.toMatch(/Ana Petrova|Unassigned/);
+    });
+
+    it('names an assignee who has no seat, says so in the picker, and offers them to nothing else (8.1d)', async () => {
+        const late = { id: 'u-late', name: 'Late Ivanov', email: 'late@example.test', image: null, away: 'NO_SEAT' };
+        const view = renderSheet(ALL, CONFIG, { assigneeId: 'u-late' });
+        mockReads['/pm/members'] = [...(mockReads['/pm/members'] as unknown[]), late];
+        view.rerender(sheet());
+        const user = userEvent.setup();
+        const assignee = screen.getByRole('combobox', { name: 'Assignee' });
+        expect(assignee).toHaveTextContent('Late Ivanov');
+        await user.click(assignee);
+        expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toContain('Late Ivanov (no seat)');
+        await user.keyboard('{Escape}');
+        await user.click(within(screen.getByRole('region', { name: 'Watchers' })).getByRole('combobox', { name: 'Add a watcher' }));
+        expect((await screen.findAllByRole('option')).map((o) => o.textContent).join()).not.toContain('Late');
+    });
+
+    it('says that its project is private, who can see it, and offers those people alone (8.4d)', async () => {
+        const open = renderSheet();
+        const link = () => screen.getByRole('link', { name: 'Who can see this' });
+        expect(link()).toHaveAttribute('href', '/t/acme/pm/projects/WEB/people');
+        expect(screen.queryByTestId('pm-private-mark')).toBeNull();
+        open.unmount();
+
+        const closed = { ...CONFIG, projects: CONFIG.projects.map((p) => ({ ...p, isPrivate: true as const })) };
+        // Who sees this one project; the workspace's list, which the page holds for names, has Bob in it too.
+        mockReads['/pm/members?projectId=p-web'] = [{ id: 'u-ana', name: 'Ana Petrova', email: 'ana@example.test', image: null }, { id: 'u-vera', name: 'Vera Lind', email: 'vera@example.test', image: null }];
+        renderSheet(ALL, closed);
+        expect(screen.getAllByTestId('pm-private-mark')[0]).toHaveTextContent('Private');
+        expect(link()).toBeInTheDocument();
+        await userEvent.setup().click(within(screen.getByRole('region', { name: 'Watchers' })).getByRole('combobox', { name: 'Add a watcher' }));
+        expect((await screen.findAllByRole('option')).map((o) => o.textContent).join()).toBe('Vera Lind');
+        delete mockReads['/pm/members?projectId=p-web'];
     });
 
     it('saves a title edit naming the version read', async () => {
@@ -298,6 +348,48 @@ describe('the PM work-item detail', () => {
         expect(within(items[1] as HTMLElement).queryByRole('button', { name: 'Delete' })).toBeNull();
     });
 
+    it('leads from a comment that asked an agent to its session on the Overview and back, with the focus (6.3d)', async () => {
+        const session = (id: string, commentId: string, over: Record<string, unknown> = {}) => ({
+            id, agent: { id: 'ag-1', name: 'Helper' }, status: 'ACTIVE', startedByUserId: 'u-ana', createdAt: '2026-12-18T11:00:00.000Z', pickedUpAt: null, lastSignAt: null, endedAt: null, endReason: null, endedByUserId: null,
+            entries: [{ id: `e-${id}`, seq: 1, kind: 'PROMPT', authorUserId: 'u-ana', text: `Said in ${commentId}`, proposalId: null, commentId, commentDeleted: false, createdAt: '2026-12-18T11:00:00.000Z' }],
+            earlierEntries: 0, runsHere: false, run: null, tokensUsed: null, startRefusal: null, ...over,
+        });
+        mockReads['/pm/work-items/w-1/delegate'] = {
+            delegate: { id: 'ag-1', name: 'Helper', ready: true },
+            sessions: [session('se-2', 'c-mine'), session('se-1', 'c-theirs', { status: 'COMPLETE', endReason: 'FINISHED', endedAt: '2026-12-18T10:45:00.000Z' })],
+            proposals: [],
+            affordances: { delegate: true, steer: true, decide: true },
+        };
+        renderSheet();
+        const [mine, theirs] = (mockReads['/pm/work-items/w-1/comments'] as { items: Array<Record<string, unknown>> }).items;
+        mine!.askedAgent = { id: 'ag-1', name: 'Helper', sessionId: 'se-2' };
+        theirs!.askedAgent = { id: 'ag-1', name: 'Helper', sessionId: 'se-1' };
+        const tab = (name: string) => act(async () => void fireEvent.click(screen.getByRole('radio', { name })));
+        const press = (within_: HTMLElement, name: string) => act(async () => void fireEvent.click(within(within_).getByRole('button', { name })));
+        const commentOf = (said: string) => screen.getByText(said).closest('li')!;
+
+        await tab('Comments');
+        await press(commentOf('Mine'), 'Open the agent session');
+        // The one at work is the section itself.
+        const panel = await screen.findByRole('region', { name: 'Agent session' });
+        await waitFor(() => expect(panel).toHaveFocus());
+        expect(screen.getByRole('radio', { name: 'Overview' })).toBeChecked();
+        await press(within(panel).getByText('Said in c-mine').closest('li')!, 'Open the comment');
+        await waitFor(() => expect(commentOf('Mine')).toHaveFocus());
+        // It takes the focus for this once: a click on a comment later moves nothing.
+        act(() => commentOf('Mine').blur());
+        expect(commentOf('Mine')).not.toHaveAttribute('tabindex');
+
+        // An earlier session is opened to be read.
+        await press(commentOf('Theirs'), 'Open the agent session');
+        const earlier = (await screen.findByText('Said in c-theirs')).closest('details')!;
+        await waitFor(() => expect(earlier.querySelector('summary')).toHaveFocus());
+        expect(earlier.open).toBe(true);
+        // Another tab opened by hand leads nowhere.
+        await tab('Comments');
+        expect(document.activeElement?.closest('li')).toBeNull();
+    });
+
     it('names a linked page by its title or as one the reader may not see, never by its id, and lists the pages and canvases that name the item (A26c, A30a)', async () => {
         const link = (id: string, over: Record<string, unknown>) => ({ id, type: 'PAGE', createdByUserId: 'u-ana', createdAt: '2026-12-18T10:00:00.000Z', ...over });
         mockReads['/pm/work-items/w-1/links'] = [link('l-1', { location: 'pg-1', title: 'Roadmap', access: 'read' }), link('l-2', { location: 'pg-hidden', title: null, access: 'none' })];
@@ -316,6 +408,21 @@ describe('the PM work-item detail', () => {
         const naming = within(await screen.findByRole('region', { name: 'Mentioned in pages and canvases' }));
         expect(within(naming.getByRole('list', { name: 'Pages' })).getByRole('link', { name: 'Release notes' })).toHaveAttribute('href', '/t/acme/pm/pages/pg-3');
         expect(within(naming.getByRole('list', { name: 'Canvases' })).getByRole('link', { name: 'Launch map' })).toHaveAttribute('href', '/t/acme/pm/pages/cv-1');
+    });
+
+    it('shows what is near in meaning in the Links tab only where the deployment opened that search (6.5c)', async () => {
+        const near = { type: 'workItem', id: 'w-7', title: 'The footer is off on phones', subtitle: 'WEB-7', href: '/t/acme/pm/work-items/WEB-7', score: 0.02, matchedIn: 'title', snippet: null, foundBy: 'meaning' };
+        mockReads['/pm/work-items/w-1/related'] = { hits: [near], meta: { byMeaning: true } };
+        const { unmount } = renderSheet({ ...ALL, related: true });
+        expect(screen.queryByRole('region', { name: 'Related by meaning' })).toBeNull();
+        fireEvent.click(screen.getByRole('radio', { name: 'Links' }));
+        const related = within(await screen.findByRole('region', { name: 'Related by meaning' }));
+        expect(related.getByRole('link', { name: 'The footer is off on phones' })).toHaveAttribute('href', '/t/acme/pm/work-items/WEB-7');
+        unmount();
+        renderSheet();
+        fireEvent.click(screen.getByRole('radio', { name: 'Links' }));
+        await screen.findByRole('region', { name: 'Mentioned in pages and canvases' });
+        expect(screen.queryByRole('region', { name: 'Related by meaning' })).toBeNull();
     });
 
     it('gives a reader no title editor, disabled pickers and no Delete', () => {
@@ -408,6 +515,26 @@ describe('the PM work-item detail', () => {
         expect(JSON.parse(init.body as string)).toEqual({ userId: 'u-bob' });
     });
 
+    it('waits on a firm in the same field, offered after the people by its name; a retired one only where it stands (8.4h)', async () => {
+        const firms = [{ id: 'f-acme', name: 'Acme' }, { id: 'f-old', name: 'Globex', retired: true as const }];
+        const picker = () => document.getElementById('pm-waiting-on-w-1')!;
+        const { unmount } = renderSheet(ALL, { ...CONFIG, firms });
+        fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify({ ...ITEM, waitingOnFirm: { id: 'f-acme', name: 'Acme' }, version: 5 }) });
+        await userEvent.click(picker());
+        expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Nobody', 'Ana Petrova', 'Bob Stone', 'Acme (firm)']);
+        await userEvent.click(screen.getByRole('option', { name: 'Acme (firm)' }));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
+        expect([url, JSON.parse(init.body as string)]).toEqual(['/api/t/acme/pm/work-items/w-1/waiting-on', { firmId: 'f-acme' }]);
+        unmount();
+        const retired = renderSheet(ALL, { ...CONFIG, firms }, { waitingOnFirm: { id: 'f-old', name: 'Globex' } });
+        expect(picker()).toHaveTextContent('Globex (retired firm)');
+        retired.unmount();
+        // One that the workspace got after this page was opened.
+        renderSheet(ALL, { ...CONFIG, firms }, { waitingOnFirm: { id: 'f-new', name: 'Initech' } });
+        expect(picker()).toHaveTextContent('Initech (firm)');
+    });
+
     it('says a closed item waits on nobody, and offers no picker there (A10a)', () => {
         renderSheet(ALL, CONFIG, { stateCategory: 'DONE' });
         expect(screen.getByText('A closed item waits on nobody.')).toBeInTheDocument();
@@ -432,5 +559,78 @@ describe('the PM work-item detail', () => {
     it("gives a reader the project's fields read-only", () => {
         renderSheet(READER);
         expect((document.getElementById('pm-cf-f-customer-w-1') as HTMLInputElement).disabled).toBe(true);
+    });
+
+    it('names the rule behind an Activity entry in place of its actor, linked where the server says so (A35e)', () => {
+        const at = '2026-12-18T12:00:00.000Z';
+        const change = { kind: 'change', createdAt: at, actorUserId: 'sys_t1', action: 'WORK_ITEM_ASSIGNED', detailsJson: {} };
+        mockReads['/pm/work-items/w-1/activity'] = {
+            items: [
+                { ...change, id: 'a-1', automation: { ruleId: 'r/1', name: 'Assign Ana', linkable: true } },
+                { ...change, id: 'a-2', automation: { ruleId: 'r-2', name: null, linkable: false } },
+                { ...change, id: 'a-3', actorUserId: 'u-bob' },
+                { ...change, id: 'a-4', actorUserId: 'u-bob', action: 'WORK_ITEM_WAITING_ON_CHANGED', firmWait: { from: null, to: 'Acme', toPerson: false } },
+                { ...change, id: 'a-5', actorUserId: 'u-bob', action: 'WORK_ITEM_WAITING_ON_CHANGED', firmWait: { from: 'Acme', to: 'Globex', toPerson: false } },
+                { ...change, id: 'a-6', actorUserId: 'u-bob', action: 'WORK_ITEM_WAITING_ON_CHANGED', firmWait: { from: 'Acme', to: null, toPerson: true } },
+                { ...change, id: 'a-7', actorUserId: 'u-bob', action: 'WORK_ITEM_WAITING_ON_CHANGED', firmWait: { from: 'Acme', to: null, toPerson: false } },
+                { ...change, id: 'a-8', actorUserId: 'u-bob', action: 'WORK_ITEM_STATE_CHANGED', detailsJson: { fromStateId: 's-todo', toStateId: 's-doing' }, firmWait: { from: 'Acme', to: null, toPerson: false } },
+            ],
+            pageInfo: { hasNextPage: false },
+        };
+        try {
+            renderSheet();
+            fireEvent.click(screen.getByRole('radio', { name: 'Activity' }));
+            const entries = within(screen.getByRole('list', { name: 'Activity' })).getAllByRole('listitem');
+            expect(within(entries[0]!).getByRole('link', { name: 'Automation: Assign Ana' })).toHaveAttribute('href', '/t/acme/pm/automations?rule=r%2F1');
+            expect(entries[1]).toHaveTextContent(/^Automation: a removed rule /);
+            expect(within(entries[1]!).queryByRole('link')).toBeNull();
+            expect(entries[2]).toHaveTextContent(/^Bob Stone /);
+            // 8.4h: who set it, and when and how it ended.
+            expect(entries.slice(3).map((e) => e.textContent!.split(' · ')[0])).toEqual([
+                'Bob Stone set this to wait on Acme',
+                'Bob Stone changed what this waits on from Acme to Globex',
+                'Bob Stone ended the wait on Acme and named a person instead',
+                'Bob Stone ended the wait on Acme',
+                'Bob Stone moved this from Todo to In progress, which ended the wait on Acme',
+            ]);
+        } finally {
+            delete mockReads['/pm/work-items/w-1/activity'];
+        }
+    });
+
+    it('asks for what a source recorded only on an item that an import brought (#6904)', async () => {
+        const history = '/pm/work-items/w-1/imported-changes';
+        mockReads[history] = {
+            changes: [{ id: 'i-1', occurredAt: '2025-12-18T12:00:00.000Z', who: 'Ana', field: 'status', from: 'Open', to: 'Done', sourceKind: 'JIRA' }],
+            next: null,
+            source: { sourceKind: 'JIRA', sourceKey: 'ALP-7' },
+        };
+        const openActivity = async (over: Partial<WorkItemDetailData>) => {
+            mockAsked.clear();
+            const { unmount } = renderSheet(ALL, CONFIG, over);
+            fireEvent.click(screen.getByRole('radio', { name: 'Activity' }));
+            // A lazily loaded part has had its turns.
+            await act(async () => {
+                for (let i = 0; i < 20; i++) await Promise.resolve();
+                await new Promise((r) => setTimeout(r, 0));
+            });
+            return unmount;
+        };
+        try {
+            const close = await openActivity({ imported: true });
+            expect(await screen.findByText(/ALP-7/)).toBeInTheDocument();
+            expect(mockAsked).toContain(history);
+            close();
+            const closeOther = await openActivity({ imported: false });
+            expect(mockAsked).toContain('/pm/work-items/w-1/activity');
+            expect(mockAsked).not.toContain(history);
+            closeOther();
+            // A server of the release before, for the minutes that the two run side by side.
+            const closeOlder = await openActivity({});
+            expect(mockAsked).toContain(history);
+            closeOlder();
+        } finally {
+            delete mockReads[history];
+        }
     });
 });

@@ -65,6 +65,9 @@ export async function updateEvidenceRetention(
         if (nextRetentionUntil !== undefined) {
             updateData.retentionUntil = nextRetentionUntil;
         }
+        // Set or cleared by hand: an audit firm's period for client files
+        // (`client-file-retention.ts`) never overwrites it.
+        updateData.retentionSetBy = 'PERSON';
 
         // A new retention date that has not passed, or none at all, ends the
         // lapse. Left set, `expiredAt` keeps the row under Archived and keeps
@@ -236,6 +239,8 @@ export async function unarchiveEvidence(ctx: RequestContext, evidenceId: string)
             updateData.retentionUntil = null;
             updateData.retentionPolicy = RetentionPolicy.NONE;
             updateData.retentionDays = null;
+            // Kept by a person's decision, which the firm's period does not undo.
+            updateData.retentionSetBy = 'PERSON';
         }
 
         const updated = await db.evidence.update({

@@ -14,11 +14,11 @@ export const dynamic = 'force-dynamic';
  */
 export default async function PmIntakePage({ params }: { params: Promise<{ tenantSlug: string }> }) {
     const { tenantSlug } = await params;
-    const { config, workItemAffordances, affordances } = await intakePageContext(tenantSlug);
+    const { config, workItemAffordances, affordances, suggestion } = await intakePageContext(tenantSlug);
     const t = await getTranslations('modules.pm.nav');
     return (
         <WorkConfigProvider config={config} affordances={workItemAffordances}>
-            <IntakeView title={t('intake')} affordances={affordances} />
+            <IntakeView title={t('intake')} affordances={affordances} suggestion={suggestion} />
         </WorkConfigProvider>
     );
 }

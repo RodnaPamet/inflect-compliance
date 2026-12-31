@@ -25,8 +25,10 @@ import prisma from '@/lib/prisma';
 import type { Role } from '@prisma/client';
 import { externalAuditHome } from '@/lib/auth/external-audit-paths';
 import { clientHome } from '@/lib/auth/client-paths';
+import { projectGuestHome } from '@/lib/auth/project-guest-paths';
 
 export interface WorkspaceDestination {
+    id: string;
     slug: string;
     name: string;
     role: Role;
@@ -37,6 +39,8 @@ export interface WorkspaceDestination {
 export interface OrganizationDestination {
     slug: string;
     name: string;
+    /** The organization's product edition. Absent reads as the whole product. */
+    edition?: ProductEdition;
 }
 
 export interface SignInDestinations {
@@ -78,20 +82,25 @@ export async function readSignInDestinations(
                   where: { userId },
                   orderBy: { createdAt: 'asc' },
                   take: 100,
-                  include: { organization: { select: { slug: true, name: true } } },
+                  include: { organization: { select: { slug: true, name: true, productEdition: true } } },
               }),
     ]);
     return {
         workspaces: active
             .filter((m) => !entraDenied.has(m.tenant.id))
             .map((m) => ({
+                id: m.tenant.id,
                 slug: m.tenant.slug,
                 name: m.tenant.name,
                 role: m.role,
                 edition: coerceEdition(m.tenant.organization?.productEdition ?? null),
             })),
         entraRefusedWorkspaces: active.filter((m) => entraDenied.has(m.tenant.id)).map((m) => m.tenant.name),
-        organizations: orgs.map((m) => ({ slug: m.organization.slug, name: m.organization.name })),
+        organizations: orgs.map((m) => ({
+            slug: m.organization.slug,
+            name: m.organization.name,
+            edition: coerceEdition(m.organization.productEdition ?? null),
+        })),
         deactivatedWorkspaces: deactivated.map((m) => m.tenant.name),
     };
 }
@@ -99,12 +108,14 @@ export async function readSignInDestinations(
 /**
  * A workspace's front door for the role held there: the dashboard, except for
  * an External auditor and a Client, whose screens are their own namespaces
- * (#6041, Infleqt Audit 2a) — the edge would refuse the dashboard and redirect
+ * (#6041, Infleqt Audit 2a), and a project's guest, who has the projects that name
+ * them (module map, 8.4f) — the edge would refuse the dashboard and redirect
  * anyway.
  */
 export function workspaceHome(w: Pick<WorkspaceDestination, 'slug' | 'role'>): string {
     if (w.role === 'EXTERNAL_AUDITOR') return externalAuditHome(w.slug);
     if (w.role === 'CLIENT') return clientHome(w.slug);
+    if (w.role === 'PROJECT_GUEST') return projectGuestHome(w.slug);
     return `/t/${w.slug}/dashboard`;
 }
 

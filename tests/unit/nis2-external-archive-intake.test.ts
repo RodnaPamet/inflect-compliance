@@ -5,20 +5,23 @@
  * application/zip; one whose bytes the assessment already holds is a
  * duplicate; and a queue that refuses leaves it FAILED, not PENDING for ever.
  */
-jest.mock('@/app-layer/services/scanned-upload', () => ({ storeScannedUpload: jest.fn() }));
+jest.mock('@/app-layer/services/stored-upload', () => ({ storeUpload: jest.fn() }));
 jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: jest.fn() }));
 jest.mock('@/app-layer/events/audit', () => ({ logEvent: jest.fn(async () => undefined) }));
 jest.mock('@/lib/db-context', () => ({ runInTenantContext: jest.fn() }));
 
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { NIS2_ARCHIVE_REASONS } from '@/app-layer/services/nis2-external-unpack';
 import { addNis2ExternalAssessmentFiles, isZipUpload } from '@/app-layer/usecases/nis2-external-assessment';
-import { storeScannedUpload } from '@/app-layer/services/scanned-upload';
+import { storeUpload } from '@/app-layer/services/stored-upload';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { logEvent } from '@/app-layer/events/audit';
 import { runInTenantContext } from '@/lib/db-context';
 import { badRequest } from '@/lib/errors/types';
 import { makeRequestContext } from '../helpers/make-context';
 
-const store = storeScannedUpload as jest.MockedFunction<typeof storeScannedUpload>;
+const store = storeUpload as jest.MockedFunction<typeof storeUpload>;
 const queue = enqueue as jest.MockedFunction<typeof enqueue>;
 const run = runInTenantContext as jest.MockedFunction<typeof runInTenantContext>;
 
@@ -38,6 +41,7 @@ function fakeDb(existing: ArchiveRow[] = []) {
             updateMany: jest.fn(async () => ({ count: 1 })),
         },
         nis2ExternalAssessmentArchive: {
+            count: jest.fn(async () => archives.filter((a) => a.status === 'PENDING').length),
             findFirst: jest.fn(async ({ where }: { where: { fileRecordId: string } }) =>
                 archives.find((a) => a.fileRecordId === where.fileRecordId) ?? null,
             ),
@@ -131,5 +135,13 @@ describe('addNis2ExternalAssessmentFiles with an archive', () => {
         await addNis2ExternalAssessmentFiles(admin(), 'assess-1', [new File(['PK'], 'e.zip', { type: 'application/zip' })]);
 
         expect(archives[0]).toMatchObject({ status: 'FAILED', statusReason: 'ENQUEUE_FAILED' });
+    });
+});
+
+describe('what became of an archive is said in words, in both languages', () => {
+    it.each(['en', 'bg'])('%s: every reason of an external NIS2 assessment', (locale) => {
+        const messages = JSON.parse(readFileSync(join(__dirname, '../../messages', `${locale}.json`), 'utf8')) as { audits: { nis2External: { reason: Record<string, string> } } };
+        expect(NIS2_ARCHIVE_REASONS.length).toBeGreaterThan(20);
+        expect(NIS2_ARCHIVE_REASONS.filter((code) => !messages.audits.nis2External.reason[code])).toEqual([]);
     });
 });

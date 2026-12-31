@@ -5,13 +5,14 @@
  * `IntakeFormPage.tsx`, same licensor): the form, and after a send, its
  * confirmation text and a short reference to quote.
  */
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { Button } from '@/components/ui/button';
+import { TextLink } from '@/components/ui/text-link';
 import { intakeFormsPath } from '@/lib/pm/intake/paths';
 import { intakeReference } from '@/lib/pm/intake/reference';
 import type { IntakeRequestRow, OpenIntakeForm } from '@/lib/pm/intake/types';
@@ -28,7 +29,7 @@ export function IntakeFormPage({ form, back }: { form: OpenIntakeForm; back?: Pa
 
     return (
         <DashboardLayout
-            header={{ title: form.name, description: t('in', { project: `${form.projectName} (${form.projectKeyPrefix})` }), back }}
+            header={{ title: form.name, description: <ProjectName isPrivate={form.isPrivate}>{t('in', { project: `${form.projectName} (${form.projectKeyPrefix})` })}</ProjectName>, back }}
             data-testid="pm-intake-form-page"
         >
             {sent ? (
@@ -37,9 +38,9 @@ export function IntakeFormPage({ form, back }: { form: OpenIntakeForm; back?: Pa
                     <p className="text-sm text-content-muted">{t('reference', { reference: intakeReference(sent.id) })}</p>
                     <div className="flex gap-tight">
                         <Button variant="secondary" text={t('another')} onClick={() => setSent(null)} />
-                        <Link className="self-center text-sm underline" href={tenantHref(intakeFormsPath())}>
+                        <TextLink href={tenantHref(intakeFormsPath())} tone="underline" className="self-center text-sm">
                             {t('allForms')}
-                        </Link>
+                        </TextLink>
                     </div>
                 </div>
             ) : (

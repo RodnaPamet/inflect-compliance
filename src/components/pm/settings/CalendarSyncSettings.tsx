@@ -12,7 +12,6 @@
  * workspace: this page says whether it is given and, to a person who may open
  * Admin → Integrations, links there. Islestone's page has the two buttons.
  */
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
@@ -20,9 +19,11 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { useCalendarSyncSettings } from '@/components/pm/calendar-sync/use-calendar-sync';
 import { Switch } from '@/components/ui/switch';
+import { TextLink } from '@/components/ui/text-link';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Card } from '@inflect/ui/components/ui/card';
 import { Heading } from '@inflect/ui/components/ui/typography';
+import { WhoMayChange } from './WhoMayChange';
 
 export interface CalendarSyncSettingsProps {
     /** `pm_integrations.manage`. */
@@ -49,7 +50,7 @@ export function CalendarSyncSettings({ canManage, open, integrations, back }: Ca
     return (
         <DashboardLayout header={{ title: t('title'), description: t('description'), back }} data-testid="pm-calendar-sync-settings">
             {!open && <p className="text-sm text-content-muted">{t('closed')}</p>}
-            {open && !canManage && <p className="text-sm text-content-muted">{t('managersOnly')}</p>}
+            {open && !canManage && <WhoMayChange unseen>{t('managersOnly')}</WhoMayChange>}
             {error && (
                 <p role="alert" className="text-sm text-content-error">
                     {t('loadFailed')}
@@ -80,9 +81,9 @@ export function CalendarSyncSettings({ canManage, open, integrations, back }: Ca
                     <p className="text-sm">{data.microsoft.consentGranted ? t('microsoftGranted') : t('microsoftNotGranted')}</p>
                     <p className="text-xs text-content-muted">{t('microsoftHelp')}</p>
                     {integrations && (
-                        <Link href={tenantHref('/admin/integrations')} className="text-sm text-content-emphasis underline">
+                        <TextLink href={tenantHref('/admin/integrations')} tone="underline" className="text-sm text-content-emphasis">
                             {t('openIntegrations')}
-                        </Link>
+                        </TextLink>
                     )}
                 </Card>
             )}

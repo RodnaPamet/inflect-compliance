@@ -7,8 +7,9 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { randomUUID } from 'crypto';
 import { DB_URL, DB_AVAILABLE } from './db-helper';
 import { hashForLookup } from '@/lib/security/encryption';
+import { afterTheStoreChanged } from '../helpers/changed-store';
 import { makeRequestContext } from '../helpers/make-context';
-import { listTemplates, generateReport, getReport, deliverReportByEmail } from '@/app-layer/usecases/risk-report';
+import { listTemplates, generateReport, readReportArtefact, getReport, deliverReportByEmail } from '@/app-layer/usecases/risk-report';
 import { getStorageProvider } from '@/lib/storage';
 import { setEmailProvider, StubEmailProvider } from '@/lib/mailer';
 import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
@@ -63,6 +64,9 @@ describeFn('RQ-10 — report generation (integration)', () => {
         const chunks: Buffer[] = [];
         for await (const c of stream) chunks.push(Buffer.from(c as Buffer));
         expect(Buffer.concat(chunks).toString('utf8')).toContain('Metric,Value');
+        // The run keeps only the key, so the older store is asked once another is configured.
+        const later = await afterTheStoreChanged(() => readReportArtefact(ctx, run.outputPath!));
+        expect(later.equals(Buffer.concat(chunks))).toBe(true);
 
         const reloaded = await getReport(ctx, run.id);
         expect(reloaded.status).toBe('COMPLETED');

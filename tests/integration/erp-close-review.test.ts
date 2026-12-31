@@ -224,7 +224,12 @@ it('remeasures what is open however many foreign items were settled before', asy
               FROM "ErpOpenItem" i, generate_series(1, 2501) n WHERE i."journalId" = ${owed} AND i."id" NOT LIKE '%-%'`;
     });
     const ctx = { tenantId: w.T1, bookId: c.bookId, currency: 'EUR', endDay: '2026-01-31', endsOn: new Date('2026-01-31') } as CloseScope;
-    const read = await runInTenantContext(c.owner, (db) => readForeignBalancesInTx(db, ctx)).catch((e) => e.details?.reason);
+    // Rows joined one by one, as a database that has not counted these tables yet may choose: still inside the transaction's limit.
+    const read = await runInTenantContext(c.owner, async (db) => {
+        await db.$executeRaw`SET LOCAL enable_hashjoin = off`;
+        await db.$executeRaw`SET LOCAL enable_mergejoin = off`;
+        return readForeignBalancesInTx(db, ctx);
+    }).catch((e) => e.details?.reason ?? e.message);
     expect(read).toEqual([{ balanceKind: 'RECEIVABLE', currency: 'USD', foreignMinor: '10000', carryingMinor: '9000' }]);
 });
 

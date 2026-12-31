@@ -16,8 +16,8 @@ the product calls it. What it erases and keeps is described in `docs/dsar.md`.
 
 ## Before you run it
 
-The command checks every step but steps 5 and 8 itself and refuses with a named
-reason. Steps 5 and 8 are yours to check.
+The command checks every step but steps 5, 8, 9 and 10 itself and refuses
+with a named reason. Steps 5, 8, 9 and 10 are yours to check.
 
 1. **The request is on the register as an ERASURE request.** A person who asked
    outside the product is recorded on `/admin/dsar-requests` first. Every
@@ -68,9 +68,46 @@ reason. Steps 5 and 8 are yours to check.
      is removed (check 4), it reads "a person no longer in this workspace" for
      them, as for every other former member. The erasure deletes the ones linked
      to them, so one already deleted by hand does no harm.
+   - Somebody may have downloaded an agent's memories as a file. The erasure
+     does not reach such a copy. Ask an Owner, Admin or Auditor of the workspace
+     to read through its audit log for **Agent memories downloaded**, which names
+     who took each file, and ask those people to delete what mentions the person.
    - A fact the person **added** is not one about them. It stays, and afterwards
      the page no longer names who added it. Delete it only if its text mentions
      them.
+9. **Each workspace that keeps a notes vault has looked for the person in its
+   notes.** The erasure neither searches the vault nor reports on it, because
+   nothing marks a note as being about somebody (`docs/dsar.md`).
+   - Ask an Owner or Admin of each workspace the plan lists whether it imported
+     notes. The workspace's audit log lists each import (**Notes import
+     finished**).
+   - They search the notes they imported, in the program they write them in: the
+     text, the file names and the folder names.
+   - They take the person out there and import the notes again. Finishing an
+     import removes every note it does not name, and its search text. Or they
+     delete the vault.
+   - The notes outside Inflect are the workspace's own to clean.
+
+10. **Employment records with no account link.** Where the workspace uses ERP,
+    the erasure restricts the person's employment records instead of deleting
+    them, and it finds them by the linked account only. Ask the HR lead whether
+    the person has an employment that was never linked, and have them restrict it
+    by hand on the employment's page before you run the erasure. Afterwards there
+    is no account left to find it by.
+
+11. **Other people's saved chats with the assistant.** The person's own chats are
+    gone with their membership. Somebody else may have asked the assistant about
+    them, and such a chat is private: neither the erasure nor an Owner can read
+    it.
+    - Ask an Owner of each workspace the plan lists whether **Saved chats** is on
+      (**Admin › AI features**), or was within the period shown there.
+    - If so, ask the people who use the assistant there to search their own chats
+      for the person, on **My assistant**, and to delete what they find.
+    - What nobody deletes goes by itself when the period since the chat's last
+      question is over.
+    - Where **Memory** is on there, ask them to look through **Memory** on the same
+      page too. The assistant refuses a fact with somebody else's address or number,
+      but does not recognise a bare name typed by hand, and a memory never expires.
 
 ## Run it in production
 
@@ -121,7 +158,7 @@ The command needs the environment the application runs with:
 # 1. The plan. Writes nothing but the preflight stamp on this request.
 npm run dsar:erase -- --request <requestId>
 
-# 2. Within 24 hours, only when the plan is clean and steps 5 and 8 above hold:
+# 2. Within 24 hours, only when the plan is clean and steps 5, 8, 9 and 10 above hold:
 npm run dsar:erase -- --request <requestId> --confirm
 ```
 
@@ -185,10 +222,13 @@ The DSAR register is not a blocker: its rows survive the erasure, unlinked
 
 ## After the erasure
 
-The command prints four things:
+The command prints:
 
 - **The receipt:** `user deleted`, audit rows pseudonymized, erasure records
   written.
+- **Employment records restricted:** how many of the person's ERP employments
+  were restricted. `0` also covers an employment that was never linked to the
+  account (step 10 above).
 - **The register line:** `register: request completed=<id> requests cleared=N`.
 - **The memory line:** `agent memories linked to the subject deleted=N`, across
   every workspace. It is a count, never a memory, and it says nothing about

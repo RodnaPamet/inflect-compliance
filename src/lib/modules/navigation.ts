@@ -89,13 +89,7 @@ export function railGroups(items: readonly ModuleNavItem[], holds: (permission: 
     return [...groups].map(([sectionKey, entries]) => ({ sectionKey, items: entries }));
 }
 
-/** Whether a permission set holds `domain.action` (a dotted key from a manifest). */
-export function holdsDottedKey(permissions: unknown, key: string): boolean {
-    const [domain, action, ...rest] = key.split('.');
-    if (!domain || !action || rest.length > 0) return false;
-    const set = (permissions as Record<string, Record<string, unknown> | undefined> | null | undefined)?.[domain];
-    return set?.[action] === true;
-}
+export { holdsDottedKey } from './dotted-key';
 
 // ─── Remembered location, per workspace, person and module ───
 

@@ -4,7 +4,16 @@
         "jsx": "react-jsx",
         "module": "commonjs",
         "moduleResolution": "bundler",
-        "target": "ES2020",
+        // The SAME target as the root config, which the `node` project uses.
+        // Coverage of one file is only addable across projects when both
+        // measured the same emitted code: at ES2020 here and ES2017 there,
+        // `?.` and `??` are emitted differently, so a file loaded by both had
+        // two statement maps, and `scripts/check-merged-coverage.ts` keeps one
+        // of them and discards the other's hits. Which one won changed with
+        // how the shards were cut, so the merged figure moved between runs of
+        // the same code. `tests/guards/coverage-config-resolution.test.ts`
+        // holds the projects to one target.
+        "target": "ES2017",
         "noEmit": false,
         // `true`, as the root config has it, so ts-jest transpiles each file on
         // its own. At `false` it built a TypeScript language service over this

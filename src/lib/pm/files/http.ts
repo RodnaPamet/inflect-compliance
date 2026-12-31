@@ -8,11 +8,12 @@
  *     browser marks cross-site is refused before anything is read.
  *   - {@link sessionUserId}: the rate-limit key of the upload tiers, per member.
  *   - {@link fileResponse}: the bytes the app streams itself, with the headers
- *     that keep a file from running as a page.
+ *     that keep a file from running as a page; {@link fileReadResponse} answers
+ *     a read with them or with the redirect to a download's link.
  */
 import { Readable } from 'node:stream';
 
-import type { NextRequest } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 
 import { env } from '@/env';
 import { AppError, notFound } from '@/lib/errors/types';
@@ -67,4 +68,15 @@ export function fileResponse(file: StreamedFile): Response {
     });
     if (file.byteCount !== null) headers.set('Content-Length', String(file.byteCount));
     return new Response(Readable.toWeb(file.body) as ReadableStream<Uint8Array>, { status: 200, headers });
+}
+
+/** What a read of a file comes to: the store's own link, a token for the local store's route, or bytes to stream. */
+export type FileRead = { kind: 'link'; url: string } | { kind: 'token'; token: string } | ({ kind: 'stream' } & StreamedFile);
+
+/** A read's answer: its bytes, or a redirect to its link (`contentPath` is the local store's route, which takes the token). */
+export function fileReadResponse(read: FileRead, contentPath: string): Response {
+    if (read.kind === 'stream') return fileResponse(read);
+    const location = read.kind === 'link' ? read.url : `${contentPath}?token=${encodeURIComponent(read.token)}`;
+    // The link holds a credential: kept in no cache, and sent on to nobody as a referrer.
+    return new NextResponse(null, { status: 302, headers: { Location: location, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
 }

@@ -33,8 +33,7 @@ export const GET = withApiErrorHandling(async (req: NextRequest, { params: p }: 
     const { token } = await p;
     // RESOLVE, do not spend (#5614). Every gate below is a reason to serve
     // nothing, and none of them is a reason to cost the requester their one
-    // use: a mid-scan file becomes servable when the scan finishes, and a
-    // quarantined one when a rescan clears it. The token is spent further
+    // use: a quarantined file becomes servable when an owner clears it. The token is spent further
     // down, immediately before the URL that serves the bytes is minted.
     const resolved = await resolveDownloadToken(token);
     if (!resolved) return jsonResponse({ error: 'invalid_or_expired' }, { status: 404 });
@@ -42,10 +41,10 @@ export const GET = withApiErrorHandling(async (req: NextRequest, { params: p }: 
         where: { id: resolved.fileRecordId },
         // scanStatus / status / deletedAt are SELECTED so they can be gated on
         // below. Selecting only pathKey + originalName is what made this route
-        // serve INFECTED, mid-scan and soft-deleted files: a column you don't
+        // serve INFECTED and soft-deleted files: a column you don't
         // load is a gate you can't apply.
         // id / tenantId / sha256 are selected for the distribution ledger
-        // below: the exposure report joins on the CONTENT HASH, so a row that
+        // below: it is joined on the CONTENT HASH, so a row that
         // does not carry it cannot be answered for later.
         // storageProvider is selected for the same reason as the three above —
         // it decides WHICH provider can read `pathKey` (#5615). Presigning with
@@ -60,7 +59,7 @@ export const GET = withApiErrorHandling(async (req: NextRequest, { params: p }: 
     // Only behind a live token, and it decides nothing: a signature is a label.
     noteSignedApiVisit(req, { surface: 'trust_center_download', center: { tenantId: file.tenantId } });
 
-    // ─── Single shared AV + lifecycle gate ───
+    // ─── Single shared infected-file + lifecycle gate ───
     // The same three-part predicate the internal serving paths use
     // (audit-pack-sharepoint-export, downloadEvidenceFile).
     // This is the only UNAUTHENTICATED serving path in the repo, so it is the
@@ -84,7 +83,7 @@ export const GET = withApiErrorHandling(async (req: NextRequest, { params: p }: 
     // ─── Provider rail ───
     // Read with the provider that WROTE the bytes, not the configured default
     // (#5615) — that is the dual-read `FileRecord.storageProvider` exists for,
-    // and what the authenticated paths do (`evidence.ts`, `av-rescan.ts`,
+    // and what the authenticated paths do (`evidence.ts`,
     // `stored-file-release.ts`).
     //
     // `local` is refused rather than served, because the local provider has no
@@ -125,7 +124,7 @@ export const GET = withApiErrorHandling(async (req: NextRequest, { params: p }: 
     //
     // The context is the ACCESS REQUEST, not the document. That is what makes
     // "who received it" answerable: the request row carries the approved
-    // requester, so an exposure report on this channel can name a person
+    // requester, so the ledger's entry on this channel can name a person
     // rather than only a file. Recording the fileRecordId as context would
     // have said nothing the entry does not already carry.
     await recordFileDistribution({

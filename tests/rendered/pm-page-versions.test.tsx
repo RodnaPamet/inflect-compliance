@@ -177,6 +177,13 @@ describe('the list and a version', () => {
         expect(screen.queryByRole('button', { name: 'Save version' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Restore this version' })).toBeNull();
         expect(screen.getByText('1 person edited')).toBeInTheDocument();
+        expect(screen.getByTestId('page-header-actions')).toContainElement(screen.getByRole('button', { name: 'Compare' }));
+    });
+
+    it('keeps no line in the header for a reader with nothing to compare', () => {
+        view({ ...DATA, versions: [], affordances: { save: false, restore: false } });
+        expect(screen.getByRole('button', { name: /^Current/ })).toBeInTheDocument();
+        expect(screen.queryByTestId('page-header-actions')).toBeNull();
     });
 });
 
@@ -228,7 +235,7 @@ describe('the compare', () => {
     ];
     const diff = (fromId: string, toId: string) => {
         answer();
-        return mount(<PageVersionDiff pageId="pg-1" options={OPTIONS} fromId={fromId} toId={toId} onChange={jest.fn()} />);
+        return mount(<PageVersionDiff pageId="pg-1" canvasKind={null} options={OPTIONS} fromId={fromId} toId={toId} onChange={jest.fn()} />);
     };
 
     it('opens on the chosen version against Current', async () => {

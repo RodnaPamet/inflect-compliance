@@ -42,6 +42,8 @@ export interface ModuleAgentProposalCounts {
     readonly rejected: number;
     readonly expired: number;
     readonly quarantined: number;
+    /** Made at once, with no person deciding. Never among the accepted. */
+    readonly automatic: number;
 }
 
 export interface ModuleAgentUsageRow {
@@ -65,7 +67,7 @@ function moduleToolsOf(moduleId: GrantedModuleId): readonly string[] {
     return [...MCP_MODULE_READ_TOOL_NAMES[moduleId], ...MCP_MODULE_PROPOSE_TOOL_NAMES[moduleId]];
 }
 
-const NO_PROPOSALS: ModuleAgentProposalCounts = { pending: 0, accepted: 0, rejected: 0, expired: 0, quarantined: 0 };
+const NO_PROPOSALS: ModuleAgentProposalCounts = { pending: 0, accepted: 0, rejected: 0, expired: 0, quarantined: 0, automatic: 0 };
 
 function addProposals(
     counts: ModuleAgentProposalCounts,
@@ -84,6 +86,8 @@ function addProposals(
             return { ...counts, expired: counts.expired + n };
         case 'QUARANTINED':
             return { ...counts, quarantined: counts.quarantined + n };
+        case 'AUTOMATIC':
+            return { ...counts, automatic: counts.automatic + n };
     }
 }
 
@@ -95,7 +99,7 @@ export async function readModuleAgentUsage(ctx: RequestContext, now: Date = new 
         });
     }
     const since = new Date(now.getTime() - MODULE_AGENT_USAGE_WINDOW_DAYS * 86_400_000);
-    const held = new Set<GrantedModuleId>(ctx.heldModules ?? []);
+    const held = new Set<GrantedModuleId>(ctx.heldModules ?? []); // Those it may only read are among them.
     const readOnly = new Set<GrantedModuleId>(ctx.readOnlyModules ?? []);
     const shown = GRANTED_MODULES.filter((m) => held.has(m) || readOnly.has(m));
     if (shown.length === 0) {
@@ -175,7 +179,7 @@ export async function readModuleAgentUsage(ctx: RequestContext, now: Date = new 
         truncated,
         modules: shown.map((m) => ({
             module: m,
-            access: held.has(m) ? 'FULL' : 'READ_ONLY',
+            access: readOnly.has(m) ? 'READ_ONLY' : 'FULL',
             toolsOffered: moduleToolsOf(m).length,
             agentsGranted: agentsByModule.get(m)?.size ?? 0,
             toolCalls: callsByModule.get(m) ?? 0,

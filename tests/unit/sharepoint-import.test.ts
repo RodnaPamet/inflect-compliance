@@ -45,6 +45,7 @@ jest.mock('@/lib/observability/edge-logger', () => ({
 }));
 
 import { FILE_MAX_SIZE_BYTES } from '@/lib/storage';
+import { MAX_IN_MEMORY_BYTES } from '@/lib/storage/in-memory-limit';
 import { importSharePointItems, runSharePointDeltaSync, SP_IMPORT_MAX_ITEMS } from '@/app-layer/integrations/providers/sharepoint/import';
 
 const ctx = { tenantId: 't1', userId: 'u1', permissions: { canWrite: true } } as any;
@@ -128,10 +129,12 @@ describe('importSharePointItems', () => {
         expect(upsertArg.create.remoteEntityId).toBe('d1:a');
     });
 
-    it('downloads a file under the upload limit it is about to meet', async () => {
+    it('downloads a file, held in memory whole, under the lower of its two limits', async () => {
         const client = fakeClient();
         mockGetClient.mockResolvedValue(client);
         await importSharePointItems(ctx, { connectionId: 'c1', items: [{ driveId: 'd1', itemId: 'a' }] });
+        // An import keeps the deployment's own limit, which an upload from a page no longer has.
+        expect(FILE_MAX_SIZE_BYTES).toBeLessThan(MAX_IN_MEMORY_BYTES);
         expect(client.downloadItemContent).toHaveBeenCalledWith('d1', 'a', FILE_MAX_SIZE_BYTES);
     });
 

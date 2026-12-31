@@ -164,13 +164,17 @@ function formatArgument(body, params, locale, raw) {
  * (`formatIcu` above), so a count reads as the real translator renders it.
  */
 function createTranslator({ locale, messages, namespace }) {
-    return (key, params) => {
-        const path = namespace ? `${namespace}.${key}` : key;
-        const val = path
-            .split('.')
-            .reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), messages);
-        return typeof val === 'string' ? formatIcu(val, params, locale || 'en') : path;
+    const pathOf = (key) => (namespace ? `${namespace}.${key}` : key);
+    const at = (key) => pathOf(key)
+        .split('.')
+        .reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), messages);
+    const t = (key, params) => {
+        const val = at(key);
+        return typeof val === 'string' ? formatIcu(val, params, locale || 'en') : pathOf(key);
     };
+    // The real translator's `has`: is there copy under this key?
+    t.has = (key) => at(key) !== undefined;
+    return t;
 }
 
 module.exports = {

@@ -56,7 +56,7 @@
  * the direction that matters: a context added to branch protection and not here
  * would be missing from every verdict this tool ever gives. Reading it also
  * means `Test` arrives as the ROLLUP name it is, so matching is exact and the
- * seven `Test (shard N/7)` rows are never mistaken for the thing that gates.
+ * `Test (shard K/N)` rows are never mistaken for the thing that gates.
  *
  * `--required "A,B"` and `--rollup-file <path>` replace the two reads for
  * offline use; they are how `tests/guards/required-checks-verdict.test.ts` exercises

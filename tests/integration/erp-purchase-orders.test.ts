@@ -32,6 +32,7 @@ import {
     type ErpPurchaseOrderContentInput,
     type ErpPurchaseOrderView,
 } from '@/app-layer/usecases/erp/purchase-orders';
+import { getErpPurchaseOrderForDesk } from '@/app-layer/usecases/erp/purchasing-screens';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(180_000);
@@ -228,6 +229,55 @@ describe('submission and approval', () => {
         await expect(prisma.$executeRawUnsafe(
             `UPDATE "ErpPurchaseOrder" SET "status" = 'APPROVED', "approvedByUserId" = $1, "approvedAt" = now(), "version" = "version" + 1 WHERE "id" = $2`, w.user.clerk, byOwner.id,
         )).rejects.toThrow('ErpPurchaseOrder_second_person');
+    });
+
+    test('whoever wrote the current revision neither approves it nor is asked to', async () => {
+        const own = await draft(clerk);
+        expect(own.revisedByUserId).toBeNull();
+        const lines = [{ itemId: paint, quantity: '900', unitPrice: '999.00', vatRateBp: 900 }];
+        const edited = await updateErpPurchaseOrder(owner, own.id, { ...content({ lines }), expectedVersion: 1 });
+        expect(edited).toMatchObject({ revision: 2, revisedByUserId: w.user.owner });
+        expect(await reasonOf(submitErpPurchaseOrder(clerk, own.id, { expectedVersion: edited.version, approverUserId: w.user.owner }))).toBe('ERP_PURCHASE_APPROVER_INELIGIBLE');
+        const order = await submitErpPurchaseOrder(clerk, own.id, { expectedVersion: edited.version, approverUserId: w.user.controller });
+        expect(await reasonOf(approveErpPurchaseOrder(owner, order.id, approval(order)))).toBe('ERP_PURCHASE_ORDER_SECOND_PERSON');
+        expect((await getErpPurchaseOrderForDesk(owner, order.id)).can.approve).toBe(false);
+        expect((await getErpPurchaseOrderForDesk(controller, order.id)).can.approve).toBe(true);
+
+        // The database holds the same rule for any writer, and the editor is the edit's alone to write.
+        const set = (columns: string, ...values: string[]) => prisma.$executeRawUnsafe(
+            `UPDATE "ErpPurchaseOrder" SET ${columns}, "version" = "version" + 1 WHERE "id" = $1`, order.id, ...values,
+        );
+        await expect(set(`"status" = 'APPROVED', "approvedByUserId" = $2, "approvedAt" = now()`, w.user.owner)).rejects.toThrow('ErpPurchaseOrder_editor_not_approver');
+        await expect(set(`"status" = 'APPROVED', "approvedByUserId" = $2, "approvedAt" = now(), "revisedByUserId" = 'x'`, w.user.controller)).rejects.toThrow('ERP_PURCHASE_ORDER_FIXED');
+        expect((await approveErpPurchaseOrder(controller, order.id, approval(order))).status).toBe('APPROVED');
+    });
+
+    test('an edit by a build that names no editor is still its writer’s, also on an order edited before', async () => {
+        const own = await draft(clerk);
+        const second = await updateErpPurchaseOrder(owner, own.id, { ...content(), expectedVersion: 1 });
+        expect(second).toMatchObject({ revision: 2, revisedByUserId: w.user.owner });
+
+        // What the build before the editor was recorded writes: the next revision and its lines, and no editor.
+        const lines = await prisma.erpPurchaseOrderLine.findMany({ where: { tenantId: w.T1, orderId: own.id, revision: 2 } });
+        const olderBuildEdit = (db: Pick<PrismaClient, 'erpPurchaseOrder' | 'erpPurchaseOrderLine'>, revision: number) => db.erpPurchaseOrder
+            .updateMany({ where: { id: own.id, tenantId: w.T1 }, data: { revision, version: { increment: 1 } } })
+            .then(() => db.erpPurchaseOrderLine.createMany({ data: lines.map(({ id: _id, ...line }) => ({ ...line, revision })) }));
+        await runInTenantContext(controller, (db) => olderBuildEdit(db, 3));
+
+        const third = await getErpPurchaseOrder(clerk, own.id);
+        expect(third).toMatchObject({ revision: 3, revisedByUserId: w.user.controller });
+        const order = await submitErpPurchaseOrder(clerk, own.id, { expectedVersion: third.version, approverUserId: w.user.owner });
+        expect(await reasonOf(approveErpPurchaseOrder(controller, order.id, approval(order)))).toBe('ERP_PURCHASE_ORDER_SECOND_PERSON');
+        await expect(prisma.$executeRawUnsafe(
+            `UPDATE "ErpPurchaseOrder" SET "status" = 'APPROVED', "approvedByUserId" = $1, "approvedAt" = now(), "version" = "version" + 1 WHERE "id" = $2`, w.user.controller, order.id,
+        )).rejects.toThrow('ErpPurchaseOrder_editor_not_approver');
+
+        // An edit no person stands behind names nobody, so nobody approves it.
+        const back = await returnErpPurchaseOrder(owner, order.id, { expectedVersion: order.version, decisionCode: 'WRONG_PRICE' });
+        await olderBuildEdit(prisma, 4);
+        const unnamed = await getErpPurchaseOrder(clerk, own.id);
+        expect(unnamed).toMatchObject({ revision: 4, version: back.version + 1, revisedByUserId: null });
+        expect(await reasonOf(submitErpPurchaseOrder(clerk, own.id, { expectedVersion: unnamed.version, approverUserId: w.user.owner }))).toBe('ERP_PURCHASE_APPROVER_INELIGIBLE');
     });
 
     test('an approver who may not approve is not accepted', async () => {

@@ -68,11 +68,12 @@ jest.mock('@/lib/db/rls-middleware', () => ({ withRlsTripwireExtension: <T>(c: T
 
 const loggerWarn = jest.fn<void, [string, Record<string, unknown>?]>();
 const loggerInfo = jest.fn<void, [string, Record<string, unknown>?]>();
+const loggerError = jest.fn<void, [string, Record<string, unknown>?]>();
 jest.mock('@/lib/observability/logger', () => ({
     logger: {
         warn: (m: string, f?: Record<string, unknown>) => loggerWarn(m, f),
         info: (m: string, f?: Record<string, unknown>) => loggerInfo(m, f),
-        error: jest.fn(),
+        error: (m: string, f?: Record<string, unknown>) => loggerError(m, f),
         debug: jest.fn(),
     },
 }));
@@ -159,6 +160,7 @@ beforeEach(() => {
     appendAuditEntryMock.mockClear();
     appendAuditEntryMock.mockImplementation((): Promise<void> => Promise.resolve());
     loggerWarn.mockClear();
+    loggerError.mockClear();
     loggerInfo.mockClear();
     recordSlowQueryMock.mockClear();
     for (const k of Object.keys(auditContext)) {
@@ -498,33 +500,12 @@ describe('audit extension — when the audit write itself fails', () => {
         expect(result).toStrictEqual({ id: 'r1', title: 'T' });
     });
 
-    it('stays silent about the failure outside development', async () => {
-        // NODE_ENV is set explicitly rather than relied on: the env mock reads
-        // process.env first, so an assertion against its fallback would depend
-        // on the var being unset.
+    // NODE_ENV is set explicitly rather than relied on: the env mock reads
+    // process.env first, so an assertion against its fallback would depend
+    // on the var being unset.
+    it.each(['production', 'development'])('says in %s that the row is missing and why, without the row payload', async (nodeEnv) => {
         const savedNodeEnv = process.env.NODE_ENV;
-        (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
-        appendAuditEntryMock.mockImplementation(
-            (): Promise<void> => Promise.reject(new Error('audit chain broken')),
-        );
-
-        try {
-            await op('create')({
-                model: 'Risk',
-                operation: 'create',
-                args: { data: { title: 'T' } },
-                query: async (): Promise<unknown> => ({ id: 'r1' }),
-            });
-        } finally {
-            (process.env as Record<string, string | undefined>).NODE_ENV = savedNodeEnv;
-        }
-
-        expect(loggerWarn).not.toHaveBeenCalled();
-    });
-
-    it('logs the reason in development, without the row payload', async () => {
-        const savedNodeEnv = process.env.NODE_ENV;
-        (process.env as Record<string, string | undefined>).NODE_ENV = 'development';
+        (process.env as Record<string, string | undefined>).NODE_ENV = nodeEnv;
         appendAuditEntryMock.mockImplementation(
             (): Promise<void> => Promise.reject(new Error('audit chain broken')),
         );
@@ -540,10 +521,7 @@ describe('audit extension — when the audit write itself fails', () => {
             (process.env as Record<string, string | undefined>).NODE_ENV = savedNodeEnv;
         }
 
-        expect(loggerWarn).toHaveBeenCalledWith('Failed to write audit log', {
-            component: 'audit-middleware',
-            error: 'audit chain broken',
-        });
+        expect(loggerError.mock.calls).toEqual([['Failed to write audit log', { component: 'audit-middleware', error: 'audit chain broken' }]]);
     });
 
     it('stringifies a non-Error rejection instead of reading .message off it', async () => {
@@ -564,7 +542,7 @@ describe('audit extension — when the audit write itself fails', () => {
             (process.env as Record<string, string | undefined>).NODE_ENV = savedNodeEnv;
         }
 
-        expect(loggerWarn).toHaveBeenCalledWith('Failed to write audit log', {
+        expect(loggerError).toHaveBeenCalledWith('Failed to write audit log', {
             component: 'audit-middleware',
             error: 'plain string rejection',
         });
@@ -608,21 +586,19 @@ describe('slow-query listener', () => {
         expect(recordSlowQueryMock).toHaveBeenCalledWith('unknown');
     });
 
-    it('truncates the logged statement and params so a slow query cannot dump a row', () => {
-        const longQuery = `SELECT * FROM "Risk" WHERE note = '${'x'.repeat(2_000)}'`;
-        const longParams = `[${'"p",'.repeat(500)}"p"]`;
-
-        slowQueryListener()({ query: longQuery, params: longParams, duration: 120 });
+    it('names the statement, truncated, and never a value', () => {
+        slowQueryListener()({
+            query: `SELECT "id" FROM "Risk" WHERE "note" = 'Rent of Ivan''s flat' AND "title" = $1 ${'AND true '.repeat(200)}`,
+            params: '["Salary of the director","2026-12-26"]',
+            duration: 120,
+        });
 
         expect(loggerWarn).toHaveBeenCalledTimes(1);
-        const fields = loggerWarn.mock.calls[0][1] as {
-            query: string;
-            params: string;
-            durationMs: number;
-        };
+        const fields = loggerWarn.mock.calls[0][1] as Record<string, unknown>;
+        expect(fields).toEqual({ component: 'prisma', query: expect.any(String), paramsLength: 39, durationMs: 120 });
         expect(fields.query).toHaveLength(500);
-        expect(fields.params).toHaveLength(200);
-        expect(fields.durationMs).toBe(120);
+        expect(fields.query).toContain(`"note" = '?' AND "title" = $1`);
+        expect(JSON.stringify(loggerWarn.mock.calls)).not.toMatch(/Ivan|Rent|Salary|2026/);
     });
 });
 

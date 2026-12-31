@@ -12,7 +12,7 @@
 import { GRANTED_MODULE_MANIFESTS } from '@/lib/modules/registry';
 import { CRM_AGENT_TOOLS } from '@/lib/modules/crm/agent-tools';
 import { ERP_AGENT_TOOLS } from '@/lib/modules/erp/agent-tools';
-import { MODULE_READ_TOOLS, READ_TOOLS } from '@/lib/mcp/tools/registry';
+import { MODULE_PERSON_TOOLS, MODULE_READ_TOOLS, READ_TOOLS } from '@/lib/mcp/tools/registry';
 import { PROPOSE_TOOLS } from '@/lib/mcp/tools/propose-tools';
 import { GRANTED_MODULE_ROOTS, GRANTED_MODULES, type GrantedModuleId } from '@/lib/modules/gate';
 import {
@@ -73,11 +73,12 @@ describe('withHeldModules', () => {
         'erp.payroll_view',
         'erp.bank_view',
         'erp.treasury_view',
+        'erp.medical_view',
     ]);
 
     it('a workspace without ERP reads every ERP key false, an OWNER’s grant included', () => {
         const masked = withHeldModules(granted, []);
-        expect(masked.erp).toEqual({ payroll_view: false, bank_view: false, treasury_view: false });
+        expect(masked.erp).toEqual({ payroll_view: false, bank_view: false, treasury_view: false, medical_view: false });
         expect(withHeldModules(granted, ['CRM']).erp.payroll_view).toBe(false);
         expect(withHeldModules(granted, undefined).erp.payroll_view).toBe(false);
         expect(withHeldModules(granted, null).erp.payroll_view).toBe(false);
@@ -86,12 +87,12 @@ describe('withHeldModules', () => {
     it('a workspace holding every module keeps the grant exactly, and gets the same object back', () => {
         const kept = withHeldModules(granted, ['ERP', 'CRM']);
         expect(kept).toBe(granted);
-        expect(kept.erp).toEqual({ payroll_view: true, bank_view: true, treasury_view: true });
+        expect(kept.erp).toEqual({ payroll_view: true, bank_view: true, treasury_view: true, medical_view: true });
     });
 
     it('holding ERP alone keeps ERP\'s keys and switches CRM\'s off', () => {
         const kept = withHeldModules(granted, ['ERP']);
-        expect(kept.erp).toEqual({ payroll_view: true, bank_view: true, treasury_view: true });
+        expect(kept.erp).toEqual({ payroll_view: true, bank_view: true, treasury_view: true, medical_view: true });
         expect(Object.values(kept.crm).every((v) => v === false)).toBe(true);
         expect(Object.values(granted.crm).some((v) => v === true)).toBe(true);
     });
@@ -123,7 +124,7 @@ describe('withHeldModules', () => {
 
         it('keeps a person’s restricted reading key, never one the role did not grant', () => {
             const masked = withHeldModules(granted, ['ERP'], ['ERP']);
-            expect(masked.erp).toEqual({ payroll_view: true, bank_view: true, treasury_view: true });
+            expect(masked.erp).toEqual({ payroll_view: true, bank_view: true, treasury_view: true, medical_view: true });
             const owner = getPermissionsForRole('OWNER');
             expect(withHeldModules(owner, ['ERP'], ['ERP']).erp.payroll_view).toBe(false);
         });
@@ -180,11 +181,12 @@ describe('a module agent tool is gated by a key of its own module', () => {
     });
 
     it.each(GRANTED_MODULES)('every %s tool names a key of its own module', (id) => {
-        expect(MODULE_READ_TOOLS[id].filter((t) => !toolGatedByOwnModule(t, id)).map((t) => t.name)).toEqual([]);
+        const tools = [...MODULE_READ_TOOLS[id], ...(MODULE_PERSON_TOOLS[id] ?? [])];
+        expect(tools.filter((t) => !toolGatedByOwnModule(t, id)).map((t) => t.name)).toEqual([]);
     });
 
     it('no module tool takes the name of a built-in tool or another module’s', () => {
-        const names = [...READ_TOOLS, ...PROPOSE_TOOLS, ...GRANTED_MODULES.flatMap((id) => MODULE_READ_TOOLS[id])].map(
+        const names = [...READ_TOOLS, ...PROPOSE_TOOLS, ...GRANTED_MODULES.flatMap((id) => [...MODULE_READ_TOOLS[id], ...(MODULE_PERSON_TOOLS[id] ?? [])])].map(
             (t) => t.name,
         );
         expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);

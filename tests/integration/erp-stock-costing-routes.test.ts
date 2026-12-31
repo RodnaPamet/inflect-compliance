@@ -260,10 +260,10 @@ describe('who reaches a stock value route', () => {
     });
 
     /** Who reads the books here, and whether the refusal is of a key, which is on record, or of the person's whole role. */
-    // Of the keys only one of full access reaches an ERP address at all (api-key-path-scope), so the books' read scope opens none.
+    // The books' read scope opens the reads (api-key-path-scope), and no key opens a write.
     const CALLERS: [name: string, reads: number, recorded: boolean][] = [
         ['auditor', 200, true], ['aiAdmin', 200, true], ['stockReader', 403, true], ['warehouse', 403, true],
-        ['keyStock', 403, true], ['keyBooksRead', 403, true], ['keyAudit', 403, true], ['externalAuditor', 403, false], ['client', 403, false],
+        ['keyStock', 403, true], ['keyBooksRead', 200, true], ['keyAudit', 403, true], ['externalAuditor', 403, false], ['client', 403, false],
     ];
     it.each(CALLERS)('%s reads with %s and writes nothing', async (name, reads, recorded) => {
         const before = await counts();

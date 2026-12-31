@@ -20,7 +20,10 @@ import * as path from 'path';
 import {
     checkRagEvaluationRecord,
     probeCorpusFigures,
+    RAG_SOURCE_LABELS,
+    ragRecordFileName,
     ragRetrieverRevisionId,
+    ragSourceLabel,
     retrievalFloorFigures,
     RagEvaluationRecordSchema,
 } from '@/lib/ai/evals/rag-record';
@@ -44,9 +47,9 @@ import {
     PDF_SOURCE_KEY,
 } from '../../scripts/rag-eval/corpus';
 import type { CorpusManifest } from '../../scripts/rag-eval/corpus';
-import { slugOf } from '../../scripts/rag-eval/rerun';
-import type { KnowledgeSourceModel } from '@/app-layer/services/knowledge-sources';
-import { checkProbeFile, checkRecordFile, holdFloors, meterFacts, metricCell, type PrintedVerdict } from '../../scripts/rag-eval/check';
+import { SET_FILE, slugOf } from '../../scripts/rag-eval/rerun';
+import { KNOWLEDGE_SOURCE_MODELS, type KnowledgeSourceModel } from '@/app-layer/services/knowledge-sources';
+import { checkProbeFile, checkRecordFile, holdFloors, meterFacts, metricCell, NOT_ASKED, type PrintedVerdict } from '../../scripts/rag-eval/check';
 import { chunkParagraphs } from '@/lib/knowledge/paragraph-chunker';
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -82,6 +85,53 @@ describe('the Python harness writes records the TypeScript schema accepts', () =
         const reordered = Object.fromEntries(Object.entries(GOLDEN.retrieverRevision).reverse());
         expect(ragRetrieverRevisionId(reordered as typeof GOLDEN.retrieverRevision)).toBe(id);
     });
+
+    it('and by the questions, so a record over another set stands beside it', () => {
+        const id = ragRetrieverRevisionId(GOLDEN.retrieverRevision);
+        const file = ragRecordFileName(GOLDEN);
+        expect(file).toBe(`${id}-${GOLDEN.setHash.slice('sha256:'.length, 'sha256:'.length + 8)}.json`);
+        expect(checkRecordFile(GOLDEN, MINI_SET).recordFile).toBe(file);
+        const elsewhere = ragRecordFileName({ ...GOLDEN, setHash: `sha256:${'0'.repeat(64)}` });
+        expect(elsewhere).toBe(`${id}-00000000.json`);
+        // And never the name of a committed record it does not replace.
+        const committed = fs.readdirSync(path.join(ROOT, 'evals/rag/records')).filter((f) => f.endsWith('.json'));
+        expect(committed.length).toBeGreaterThan(0);
+        for (const f of committed) {
+            const record = JSON.parse(fs.readFileSync(path.join(ROOT, 'evals/rag/records', f), 'utf-8'));
+            expect([ragRecordFileName(record), `${ragRetrieverRevisionId(record.retrieverRevision)}.json`]).toContain(f);
+        }
+    });
+});
+
+describe('what a record calls each source, and what it is called', () => {
+    it('the judge stage holds the same table of labels', () => {
+        const py = fs.readFileSync(path.join(ROOT, 'evals/rag/inflect_rag/record.py'), 'utf-8');
+        const table = /^SOURCE_LABELS = (\{[^}]*\})$/m.exec(py);
+        expect(JSON.parse(table![1].replace(/,\s*\}$/, '}'))).toEqual(RAG_SOURCE_LABELS);
+        expect(py).toContain('"sourceModel": source_label(r.source_model)');
+    });
+
+    it('names every source the index holds: policy text is one kind however it was read, and the others are their own', () => {
+        expect(Object.fromEntries(KNOWLEDGE_SOURCE_MODELS.map((m) => [m, ragSourceLabel(m)]))).toEqual({
+            PolicyVersion: 'Policy',
+            FileRecord: 'Policy',
+            Control: 'Control',
+            QuestionnaireAnswerLibrary: 'QuestionnaireAnswerLibrary',
+            KnowledgeNote: 'KnowledgeNote',
+        });
+    });
+
+    it('refuses a source without a label rather than calling it a policy', () => {
+        expect(() => ragSourceLabel('AgentMemory')).toThrow(/no label for the index source AgentMemory/);
+        expect(() => ragSourceLabel('constructor')).toThrow(/no label/);
+    });
+
+    it('the file of a record names the revision and the set, so one over another set never replaces it', () => {
+        const file = ragRecordFileName(GOLDEN);
+        expect(file).toBe(`${ragRetrieverRevisionId(GOLDEN.retrieverRevision)}-${GOLDEN.setHash.slice(7, 15)}.json`);
+        expect(ragRecordFileName({ ...GOLDEN, setHash: `sha256:${'ab'.repeat(32)}` })).not.toBe(file);
+        expect(checkRecordFile(GOLDEN, MINI_SET).recordFile).toBe(file);
+    });
 });
 
 describe('the night is held to its floors (Ragas 2.3)', () => {
@@ -99,6 +149,14 @@ describe('the night is held to its floors (Ragas 2.3)', () => {
         expect(holdFloors(null, rec).reasons).toEqual(['retrieval stage: no verdict was written']);
         expect(holdFloors(probe, null).reasons).toEqual(['record: no verdict was written']);
         expect(holdFloors(null, null).held).toBe(false);
+    });
+
+    it('a run asked for no answers (Islestone 6.5d) is held to the retrieval floors, and a missing record is still a failure', () => {
+        expect(holdFloors(probe, NOT_ASKED)).toEqual({ held: true, reasons: [] });
+        expect(holdFloors(null, NOT_ASKED).reasons).toEqual(['retrieval stage: no verdict was written']);
+        const slow = { ...retrieval, p95LatencyMs: { value: 400, floor: 300, meets: false } };
+        expect(holdFloors({ ok: true, retrieval: slow }, NOT_ASKED).reasons).toEqual(['retrieval stage: p95 latency is 400.0 ms, the ceiling (D-L4-9) is 300 ms']);
+        expect(holdFloors(probe, null).held).toBe(false);
     });
 
     it('a retrieval miss, and a figure that was not measured, are each not held', () => {
@@ -195,13 +253,19 @@ describe('the retrieval floors are D-L4-9’s, and a null figure is never a pass
 
     it('the retrieval stage’s output is summarised from its probes alone', () => {
         const probe = fixture('mini-retrieval.json');
-        const v = checkProbeFile(probe);
+        const v = checkProbeFile(probe, MINI_SET);
         const f = retrievalFloorFigures(probe.cases);
         // One case's exact list differs in one of three chunks.
         expect(f.recallAt10VsExact).toBeCloseTo((2 / 3 + 1 + 1 + 1) / 4, 9);
         expect(f.p95LatencyMs).toBe(220);
         expect(v.markdown).toContain('D-L4-9');
         expect(v.revisionId).toBe(ragRetrieverRevisionId(probe.retrieverRevision));
+    });
+
+    it('the retrieval stage’s output is refused beside another set, or without one of the set’s questions', () => {
+        const probe = fixture('mini-retrieval.json');
+        expect(checkProbeFile({ ...probe, setHash: `sha256:${'0'.repeat(64)}` }, MINI_SET)).toMatchObject({ ok: false, refused: { reason: 'SET_HASH_MISMATCH' } });
+        expect(checkProbeFile({ ...probe, cases: probe.cases.slice(1) }, MINI_SET)).toMatchObject({ ok: false, refused: { reason: 'UNANSWERED_CASE' } });
     });
 });
 
@@ -235,6 +299,10 @@ describe('the retrieval stage', () => {
         const tenant = { id: 't', slug: 'rag-eval-probe', sources: [{ sourceModel: 'PolicyVersion' as const, sourceId: 'v1', sourceKey: 'access-management-policy', kind: 'seed-policy' as const, chunks: 3 }] };
         expect(toChunkRefs([{ sourceModel: 'PolicyVersion', sourceId: 'v1', chunkIndex: 2 }], tenant)).toEqual([
             { sourceModel: 'Policy', sourceKey: 'access-management-policy', chunkIndex: 2 },
+        ]);
+        const note = { sourceModel: 'KnowledgeNote' as const, sourceId: 'n1', sourceKey: 'note-restore-drill', kind: 'note' as const, chunks: 1 };
+        expect(toChunkRefs([{ sourceModel: 'KnowledgeNote', sourceId: 'n1', chunkIndex: 0 }], { ...tenant, sources: [note] })).toEqual([
+            { sourceModel: 'KnowledgeNote', sourceKey: 'note-restore-drill', chunkIndex: 0 },
         ]);
         expect(() => toChunkRefs([{ sourceModel: 'PolicyVersion', sourceId: 'another-tenants', chunkIndex: 0 }], tenant)).toThrow(/FOREIGN_SOURCE/);
     });
@@ -300,7 +368,7 @@ describe('the corpus stage', () => {
     });
 
     it('holds one of the set\'s own templates as the parsed PDF', () => {
-        const set = JSON.parse(fs.readFileSync(path.join(ROOT, 'evals/rag/sets/seed-policies.json'), 'utf-8'));
+        const set = JSON.parse(fs.readFileSync(path.join(ROOT, SET_FILE), 'utf-8'));
         expect([...passagesBySourceKey(set).keys()]).toContain(PDF_SOURCE_KEY);
     });
 

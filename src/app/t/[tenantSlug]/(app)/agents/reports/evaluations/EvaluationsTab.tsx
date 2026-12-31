@@ -203,6 +203,11 @@ export function EvaluationsTab({ view }: { view: RagHistoryView }) {
                         )}
                     </>
                 )}
+                {view.moduleRuns > 0 && (
+                    <p className="text-sm text-content-muted" data-testid="evaluations-module-runs">
+                        {t('reports.evaluations.moduleRuns', { count: view.moduleRuns })}
+                    </p>
+                )}
             </Card>
 
             {view.runs.length > 0 && (

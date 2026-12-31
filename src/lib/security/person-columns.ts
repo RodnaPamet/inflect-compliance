@@ -42,6 +42,9 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     TenantInvite: ['email'],
     OrgInvite: ['email'],
 
+    // ─── A test count: who counted, and who stood by for the client (Infleqt Audit 7b) ───
+    AuditInventoryCountPlace: ['countedByNames', 'attendedByNames'],
+
     // ─── Outbound mail: the recipient ───
     NotificationOutbox: ['toEmail', 'toEmailEncrypted'],
 
@@ -98,6 +101,25 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     // ERP's counterparties (P14.1): a sole trader's legal name is a person's name.
     ErpCustomer: ['legalName', 'legalNameKey'],
     ErpSupplier: ['legalName', 'legalNameKey'],
+    // P20.1 — the other party of a bank transaction as the bank names it, and
+    // its account (a person's as often as a company's), with the line as
+    // received. Listed voluntarily: none is named like a name.
+    ErpBankStatementLine: ['bankNarrative', 'payerText', 'payerIdentifier', 'payerIdentifierHash', 'payerIdentifierTail', 'paymentReference', 'originalLineText'],
+    ErpBankMovement: ['paymentReference'],
+    ErpBankAccount: ['bankIdentifier', 'bankIdentifierHash', 'bankIdentifierTail'],
+    // P22: why somebody is away is a fact about their health or family, and an
+    // identifier's hash equals the person's identifier to whoever holds the key.
+    ErpAbsence: ['absenceKind'],
+    ErpEmployeeStatutoryRecord: ['statutoryName', 'personalIdentifier', 'personalIdentifierHash', 'bankIban'],
+    // P23: who a salary instruction would pay, and into which account.
+    ErpSalaryInstruction: ['instructionPayee', 'instructionIban'],
+    // P21: a payee may be a person (a sole trader, an employee), and what is
+    // written about a payment or a drawer may name one.
+    ErpPayee: ['payeeLegalName', 'payeeAccountNumber', 'payeeAccountHash', 'payeeAccountTail'],
+    ErpPaymentObligation: ['obligationLabel'],
+    ErpPaymentInstruction: ['remittanceText'],
+    ErpCashVoucher: ['voucherMemo'],
+    ErpCashCount: ['countNote'],
     CrmPerson: ['fullName', 'nameKey', 'emailAddress', 'emailHash', 'phoneNumber', 'phoneHash'],
     CrmLead: [
         'companyName',
@@ -131,6 +153,8 @@ export const PERSON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     CrmMailMessage: ['senderAddress', 'senderHash', 'recipientAddresses'],
     // Islestone module A9b — a PM public form's requester, as they gave
     // themselves: the name, the address and the address's keyed hash.
+    // A39a: a person a source of an import names, encrypted.
+    ImportPersonMatch: ['displayNameEncrypted'],
     IntakeRequest: ['requesterDisplayName', 'requesterAddress', 'requesterAddressHash'],
     // A9c: a blocked sender and an inbound email's sender, each only the
     // address's keyed hash.
@@ -264,6 +288,8 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'Project.name': "A PM module project's name.",
     'WorkItemType.name': "A PM module work item type's name.",
     'Label.name': "A PM module label's name.",
+    'Firm.firmName': 'The name of a company that people of a workspace come from (Islestone module 8.4h); encrypted at rest.',
+    'Firm.nameHash': "A keyed hash of a firm's name, which keeps it unique (Islestone module 8.4h).",
     'CustomField.name': "A PM module project's custom field's name.",
     'CustomFieldOption.name': "A PM module custom field option's name.",
     'SavedView.name': "A PM module saved view's name, chosen by the person who saved it.",
@@ -272,27 +298,54 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
     'Milestone.name': "A PM module project milestone's name.",
     'PageVersion.name': "The name a person gave a saved version of a PM module page.",
     'WorkItemTemplate.name': "A PM module project item template's name.",
+    'PmAutomationRule.name': "A PM module automation rule's name (Islestone module A35a).",
     'WorkItemReviewStep.name': "A PM module work item's review step's name (A13a).",
+    'Checklist.name': "A PM module checklist's name (A33a).",
+    'ChecklistVersion.name': "The name a PM module checklist's version was saved under (A33a).",
+    'ChecklistRecord.name': "A PM module checklist record's optional name, such as the day it was run (A33b).",
+    'StatusReportDefinition.name': "What a PM module project calls one of its status reports (7.4b).",
+    'StatusReport.name': "The name a PM module status report was drafted under (7.4b).",
     'WorkItemTypeReviewStep.name': "A PM module work item type's default review step's name (A13b).",
     'IntakeForm.name': "A PM module project intake form's name.",
     'RecipientList.name': "A PM module recipient list's name; its people are member ids (A12g).",
+    'ChatConnection.workspaceNameEncrypted': "The name of a Slack workspace connected to the PM module (A38b).",
+    'ChatChannel.channelNameEncrypted': 'The name of a Slack channel automation rules post to (A38e).',
+    'Webhook.name': "A PM module webhook's name (A37c).",
+    'Webhook.eventNames': 'The names of the events a PM module webhook listens to (A37c).',
+    'WebhookDelivery.eventName': 'The name of the event a PM module webhook delivery carries (A37c).',
     'ProjectIntake.emailToken': "The random local part of a PM module project's intake address (A9c): a mailbox, not a person's. Redacted in the diff as a token.",
     'IntakeInboundEmail.emailId': "The mail provider's id of a received email (A9c).",
+    'InboundCommentEmail.emailId': "The mail provider's id of a received reply (A38a).",
     'Initiative.name': "A PM module initiative's name.",
     'ProjectTemplate.name': "A PM module project template's name.",
     'WorkingCalendar.name': "A PM module working calendar's name, chosen by a module Admin.",
     'WorkingCalendarHoliday.name': "A PM module working calendar holiday's name.",
     'SearchVector.configName': "The name of the text-search configuration a PM module work item's vector was computed with (A11a).",
     'PageSearchVector.configName': "The name of the text-search configuration a PM module page's vector was computed with (A11d).",
+    'AttachmentSearchVector.configName': "The name of the text-search configuration a PM module attachment name's vector was computed with (A32g).",
 
     // ─── Files ───
     'Evidence.fileName': 'An uploaded file name.',
     'StoredFile.fileName': 'An uploaded file name (Islestone module A31a); encrypted at rest.',
     'FileUpload.fileName': 'An uploaded file name (Islestone module A31a); encrypted at rest.',
     'FileRecord.originalName': 'An uploaded file name.',
+    'StoredUpload.originalName': 'An uploaded file name.',
+    'ArchiveImport.archiveName': 'An uploaded archive name.',
+    'AuditEvidenceRequestClientItem.deletedFileName': 'The name of an uploaded file deleted since.',
+    'AuditEvidenceRequestTemplate.deletedFileName': 'The name of an uploaded file deleted since.',
     'Nis2ExternalAssessmentFile.originalName': 'An uploaded file name (#6287).',
     'Nis2ExternalAssessmentArchive.originalName': 'An uploaded archive name (#6294).',
-    'ErpStockExportFile.fileName': 'The fixed name of one file of a stock evidence export, decided by the format and never typed (Inflect Business P26).',
+    'AuditDataset.sourceFileName': 'The name of the client file a dataset was imported from (Infleqt Audit 6a).',
+    'AuditDataset.sheetName': 'The name of the sheet a dataset was imported from (Infleqt Audit 6a).',
+    'AuditDatasetStockRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
+    'AuditDatasetMovementRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
+    'AuditDatasetSalesRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
+    'AuditDatasetCostRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
+    'AuditDatasetPriceRow.itemName': "A product's name in the client's file (Infleqt Audit 6a).",
+    'AuditDatasetItem.itemName': "A product's name in the client's file, one of those its lines give (Infleqt Audit 6d).",
+    'AuditInventoryCountLine.itemName': "A product's name, from the client's file or as somebody typed it in the store (Infleqt Audit 7b).",
+    'AuditInventoryResult.itemName': "A product's name, from the client's file (Infleqt Audit 7c).",
+    'ErpStockExportFile.exportFileName': 'The fixed name of one file of a stock evidence export, decided by the format and never typed (Inflect Business P26).',
 };
 
 /** The person columns of one model, as a set; empty for a model with none. */

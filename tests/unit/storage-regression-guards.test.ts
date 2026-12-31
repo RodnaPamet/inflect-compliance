@@ -5,8 +5,7 @@
  * 1. No direct fs usage in production upload/download paths
  * 2. All object keys include tenant prefix
  * 3. Production provider must not be local (when STORAGE_PROVIDER=s3)
- * 4. AV scan guard blocks infected files
- * 5. Legacy shim functions are not used in app-layer code
+ * 4. Legacy shim functions are not used in app-layer code
  */
 
 import { execSync } from 'child_process';
@@ -67,9 +66,7 @@ describe('Guard: No direct fs in production paths', () => {
 describe('Guard: Legacy shim functions not used in production code', () => {
     const LEGACY_FUNCTIONS = [
         'streamWriteFile',
-        'streamReadFile',
         'deleteStoredFile',
-        'getFile',
     ];
 
     for (const fn of LEGACY_FUNCTIONS) {
@@ -125,37 +122,5 @@ describe('Guard: Tenant-scoped object keys', () => {
         const key = buildTenantObjectKey('t1', 'evidence', '../../../etc/passwd');
         expect(key).not.toContain('..');
         expect(key).toMatch(/^tenants\/t1\/evidence\//);
-    });
-});
-
-// ═══════════════════════════════════════════════════════════════
-//  Guard 4: AV scan status enforcement
-// ═══════════════════════════════════════════════════════════════
-
-describe('Guard: AV scan status enforcement', () => {
-    type ScanMode = 'strict' | 'permissive' | 'disabled';
-
-    function canDownload(scanStatus: string, mode: ScanMode): boolean {
-        if (scanStatus === 'INFECTED') return false;
-        if (mode === 'strict' && scanStatus === 'PENDING') return false;
-        return true;
-    }
-
-    it('INFECTED files are always blocked', () => {
-        expect(canDownload('INFECTED', 'strict')).toBe(false);
-        expect(canDownload('INFECTED', 'permissive')).toBe(false);
-        expect(canDownload('INFECTED', 'disabled')).toBe(false);
-    });
-
-    it('PENDING files blocked in strict mode only', () => {
-        expect(canDownload('PENDING', 'strict')).toBe(false);
-        expect(canDownload('PENDING', 'permissive')).toBe(true);
-        expect(canDownload('PENDING', 'disabled')).toBe(true);
-    });
-
-    it('CLEAN files always allowed', () => {
-        expect(canDownload('CLEAN', 'strict')).toBe(true);
-        expect(canDownload('CLEAN', 'permissive')).toBe(true);
-        expect(canDownload('CLEAN', 'disabled')).toBe(true);
     });
 });

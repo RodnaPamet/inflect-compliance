@@ -42,12 +42,15 @@ let mockEditorFails = false;
 let mockReport: ((status: CanvasBindingStatus) => void) | null = null;
 jest.mock('@/components/pm/canvas/CanvasEditor', () => ({
     __esModule: true,
-    default: (props: { editable: boolean; variant: string; onStatus: (status: CanvasBindingStatus) => void }) => {
+    default: (props: { editable: boolean; variant: string; takesImages?: boolean; onStatus: (status: CanvasBindingStatus) => void }) => {
         if (mockEditorFails) throw new Error('no editor');
         mockReport = props.onStatus;
-        return <div data-testid="canvas-editor" data-editable={String(props.editable)} data-variant={props.variant} />;
+        return <div data-testid="canvas-editor" data-editable={String(props.editable)} data-variant={props.variant} data-images={String(props.takesImages === true)} />;
     },
 }));
+/** What the canvas's files answer; asked only with an id. */
+const mockFiles = jest.fn<unknown, [string | null]>();
+jest.mock('@/components/pm/pages/attachments/use-page-attachments', () => ({ usePageAttachments: (pageId: string | null) => ({ data: pageId === null ? undefined : mockFiles(pageId) }) }));
 jest.mock('@/components/pm/pages/editor/StoredPageText', () => ({ __esModule: true, default: ({ pageId }: { pageId: string }) => <div data-testid="stored" data-page={pageId} /> }));
 jest.mock('@/lib/tenant-context-provider', () => ({ ...jest.requireActual('@/lib/tenant-context-provider'), useTenantContext: () => ({ tenantSlug: 'acme', userId: 'u-ana' }) }));
 
@@ -85,14 +88,15 @@ beforeEach(() => {
     mockLive = live();
     mockEditorFails = false;
     mockReport = null;
+    mockFiles.mockReset().mockReturnValue({ viewer: { attach: true } });
     setSmall(false);
 });
 afterEach(() => {
     window.matchMedia = originalMatchMedia;
 });
 
-async function show() {
-    const view = render(<CanvasBody pageId="pg-8" />);
+async function show(files = false) {
+    const view = render(<CanvasBody pageId="pg-8" canvasKind="WHITEBOARD" files={files} />);
     await act(async () => undefined);
     return view;
 }
@@ -106,6 +110,24 @@ describe("a canvas's body", () => {
         expect(screen.getByRole('region', { name: copy.label })).toContainElement(editor);
         expect(screen.queryByRole('status')).toBeNull();
         expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it("takes images where the canvas's files say this person may attach, and asks for none otherwise (A32h)", async () => {
+        const taken = async (files: boolean) => {
+            const { unmount } = await show(files);
+            const images = (await screen.findByTestId('canvas-editor')).getAttribute('data-images');
+            unmount();
+            return images;
+        };
+        expect(await taken(false)).toBe('false');
+        expect(mockFiles).not.toHaveBeenCalled();
+        expect(await taken(true)).toBe('true');
+        mockFiles.mockReturnValue({ viewer: { attach: false } });
+        expect(await taken(true)).toBe('false');
+        mockFiles.mockClear();
+        mockLive = live({ access: 'read' });
+        expect(await taken(true)).toBe('false');
+        expect(mockFiles).not.toHaveBeenCalled();
     });
 
     it('is a read-only preview on a small screen, saying how to edit', async () => {
@@ -147,6 +169,14 @@ describe("a canvas's body", () => {
         expect(await screen.findByTestId('stored')).toHaveAttribute('data-page', 'pg-8');
         expect(screen.getByText(copy.status.unavailable)).toBeInTheDocument();
         expect(screen.queryByTestId('canvas-editor')).toBeNull();
+    });
+
+    it('is its last stored text, saying where the drawing is, while the workspace may only read the module', async () => {
+        mockLive = live({ status: 'moduleReadOnly', ready: false, access: 'read', doc: null, provider: null });
+        await show();
+        expect(await screen.findByTestId('stored')).toHaveAttribute('data-page', 'pg-8');
+        expect(screen.getByRole('status')).toHaveTextContent(copy.status.moduleReadOnly);
+        expect(screen.queryByText(copy.status.forbidden)).toBeNull();
     });
 
     it('shows no canvas once the server refuses the person', async () => {

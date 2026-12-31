@@ -1,8 +1,19 @@
-import { instrument, type FlueExecutionOperation } from '@flue/runtime';
+import { instrument, type FlueExecutionContext, type FlueExecutionOperation } from '@flue/runtime';
+import type { Tracer } from '@opentelemetry/api';
 
 import { gateDelegation, guardDelegateResult } from './delegation-gate';
-import { readRunBinding } from './run-binding';
+import { readRunBinding, type FlueRunBinding } from './run-binding';
 
+import {
+    modelOfSpecifier,
+    startAgentSpan,
+    startFlueSpan,
+    startModelCallSpan,
+    startToolCallSpan,
+    type FlueAttribute,
+    type FlueSpanFacts,
+    type GenAiSpan,
+} from '@/lib/agentic/gen-ai-spans';
 import { getTracer } from '@/lib/observability/tracing';
 
 /**
@@ -47,22 +58,6 @@ import { getTracer } from '@/lib/observability/tracing';
  * and it carries no content by construction.
  */
 
-/** Span name per operation kind, aligned with GenAI semantic conventions. */
-function spanNameFor(op: FlueExecutionOperation): string {
-    switch (op.type) {
-        case 'agent':
-            return 'invoke_agent';
-        case 'model':
-            return 'chat';
-        case 'tool':
-            return 'execute_tool';
-        case 'task':
-            return 'flue.task';
-        case 'coordinator':
-            return 'flue.coordinator';
-    }
-}
-
 /**
  * Attributes for one operation — IDENTIFIERS AND NAMES ONLY.
  *
@@ -72,7 +67,7 @@ function spanNameFor(op: FlueExecutionOperation): string {
  * this switch names what it forwards, so a new one is a deliberate decision
  * rather than an inherited leak.
  */
-function attributesFor(op: FlueExecutionOperation): Record<string, string> {
+function attributesFor(op: FlueExecutionOperation): Partial<Record<FlueAttribute, string>> {
     switch (op.type) {
         case 'agent':
             return {
@@ -96,26 +91,112 @@ function attributesFor(op: FlueExecutionOperation): Record<string, string> {
 }
 
 /**
- * The model operations this process has already asked about (#4196).
+ * The span of one operation. An agent's work, a model call and a tool call are
+ * the shared spans every engine opens (`gen-ai-spans.ts`), with Flue's own
+ * attributes beside the convention's.
+ *
+ * AN AGENT'S WORK IS NOT EVERY `agent` OPERATION. The runtime opens one for the
+ * submission it was handed and, inside it, one for the session that does the
+ * work, and only the second knows an operation of its own (`ctx.operationId`).
+ * Called an agent's work both times, every run would count twice, so the outer
+ * one is named for what it is.
+ */
+function openSpan(
+    operation: FlueExecutionOperation,
+    ctx: FlueExecutionContext,
+    binding: FlueRunBinding | undefined,
+    tracer: Tracer,
+): GenAiSpan {
+    const flue: FlueSpanFacts = { tracer, attributes: attributesFor(operation) };
+    // The run's id is the instance's. A sub-agent works for the run it is part of.
+    const runId = ctx.instanceId;
+    const worker = ctx.taskId === undefined ? undefined : binding?.workerModelSpecifier;
+    const model = modelOfSpecifier(worker ?? binding?.modelSpecifier);
+    switch (operation.type) {
+        case 'agent':
+            if (ctx.operationId === undefined) return startFlueSpan('flue.submission', flue);
+            return startAgentSpan(
+                // The agent's id is the run's agent's, so not a sub-agent's: it has none.
+                { runId, agentId: ctx.taskId === undefined ? binding?.agentId : null, provider: model.provider },
+                flue,
+            );
+        case 'model':
+            return startModelCallSpan({ runId, ...model }, flue);
+        case 'tool':
+            return startToolCallSpan({ runId, tool: operation.toolName }, flue);
+        case 'task':
+            return startFlueSpan('flue.task', flue);
+        case 'coordinator':
+            return startFlueSpan('flue.coordinator', flue);
+    }
+}
+
+/**
+ * The span of each model call this process has begun, by its operation (#4196).
  *
  * The runtime intercepts one model call several times, all with the SAME
  * operation object: once to open the provider stream, then once for every
  * chunk the stream yields and once for its result (`wrapProviderStream`). Only
- * the first is the call. Asking on every one of them read the kill switch
- * eight times per call, measured against the faux provider.
+ * the first is the call. So the first sight asks the run whether it may be made
+ * and opens its span, and every later one goes on inside that span: asking on
+ * each read the kill switch eight times per call, and a span for each made a
+ * long answer hundreds of `chat` spans, measured against the faux provider.
  *
  * Keyed on the object, not the turn id. A transient retry builds a fresh
  * operation for the same turn, and a retry is a new call to the provider, so
- * it is asked again. A `WeakSet`, so a finished call's operation is not held.
+ * it is asked again. A `WeakMap`, so a finished call's operation is not held.
  * `tests/flue/interceptor-asks-before-each-model-call.test.ts` pins one ask
- * per call, so a runtime that changed either half of this fails there.
+ * per call and `tests/flue/telemetry-spans.test.ts` one span, so a runtime that
+ * changed either half of this fails there.
  */
-const ASKED_MODEL_CALLS = new WeakSet<FlueExecutionOperation>();
+const MODEL_CALL_SPANS = new WeakMap<FlueExecutionOperation, GenAiSpan>();
 
-function isFirstSightOfModelCall(operation: FlueExecutionOperation): boolean {
-    if (operation.type !== 'model' || ASKED_MODEL_CALLS.has(operation)) return false;
-    ASKED_MODEL_CALLS.add(operation);
-    return true;
+/**
+ * The model calls begun under each agent operation that is still going on, by
+ * its id. A call whose stream is given back unread, because something between two
+ * pieces of the answer threw, is never asked for its result, so the operation
+ * around it closes what is open (`telemetry-closes-a-dropped-call.test.ts`). An
+ * abort and a shutdown are not that case: the runtime still reads the result.
+ */
+const CALLS_UNDER = new Map<string, Set<GenAiSpan>>();
+
+/** End, as stopped, the model calls an agent operation leaves open. Nothing for any other operation. */
+function closeCallsOf(operation: FlueExecutionOperation): void {
+    if (operation.type !== 'agent') return;
+    for (const call of CALLS_UNDER.get(operation.operationId) ?? []) call.stop();
+    CALLS_UNDER.delete(operation.operationId);
+}
+
+/** The settled reply of a model call: how it stopped and what it spent. Its text is never read. */
+interface SettledReply {
+    readonly stopReason: string;
+    readonly usage?: Partial<Record<'input' | 'output' | 'cacheRead' | 'cacheWrite', number>>;
+}
+
+function isSettledReply(value: unknown): value is SettledReply {
+    return typeof value === 'object' && value !== null && typeof (value as SettledReply).stopReason === 'string';
+}
+
+/**
+ * End the span of an operation that returned.
+ *
+ * A model call has not ended while what came back is the stream or one piece of
+ * it: only its settled reply ends it. pi-ai reports a failed call as a reply
+ * that says so and throws nothing; the reply carries the provider's message,
+ * which is not read, and no class, so none is named.
+ */
+function endSpan(operation: FlueExecutionOperation, span: GenAiSpan, result: unknown): void {
+    if (operation.type !== 'model') return span.end();
+    if (!isSettledReply(result)) return;
+    // `input` leaves out what was read from and written to a cache.
+    const spent = result.usage;
+    const tokens = spent && {
+        tokensIn: (spent.input ?? 0) + (spent.cacheRead ?? 0) + (spent.cacheWrite ?? 0),
+        tokensOut: spent.output,
+    };
+    if (result.stopReason === 'aborted') span.stop(tokens);
+    else if (result.stopReason === 'error') span.fail(undefined, tokens);
+    else span.end(tokens);
 }
 
 /**
@@ -147,73 +228,68 @@ export function installFlueTelemetry(): () => Promise<void> {
         // delegation is traced as an attempt that failed. A gate outside would
         // make the one operation an operator most wants to see invisible
         // precisely when it was declined.
-        interceptor: async (operation, ctx, next) =>
-            tracer.startActiveSpan(
-                spanNameFor(operation),
-                { attributes: attributesFor(operation) },
-                async (span) => {
-                    try {
-                        // THROWS to refuse, which fails the `task` tool call
-                        // with a message addressed to the model. Returns
-                        // immediately for everything that is not a delegation.
-                        const binding = ctx.instanceId
-                            ? readRunBinding(ctx.instanceId)
-                            : undefined;
-                        // THE KILL SWITCH AND THE CAPS, BEFORE EVERY MODEL CALL
-                        // (#4196). Inside the span, so a call refused here is
-                        // traced as an attempt that failed. THROWS to refuse,
-                        // and then `next()` never runs: nothing is sent.
-                        if (isFirstSightOfModelCall(operation)) await binding?.beforeModelCall?.();
-                        // THE SPAN'S LOWER BOUND, held in THIS frame (#3473
-                        // part 3). Two delegations in one turn are two
-                        // interceptor invocations, so each keeps its own —
-                        // which is why no map and no key are needed, and why
-                        // concurrent fan-out cannot mix them up.
-                        const fromSeq = gateDelegation(
-                            operation,
-                            ctx,
-                            binding?.currentLedgerSeq,
-                        );
-                        const result = await next();
-                        // AND THE ANSWER ON THE WAY BACK (#3473). The delegate's
-                        // reads ran the parent's wrapper and were scanned there;
-                        // its own composed answer crosses into the parent's
-                        // context as the `task` tool's result, which our wrapper
-                        // never sees because `task` is the runtime's tool.
-                        //
-                        // The binding is read HERE rather than passed, because
-                        // the interceptor is per-process and the guard is
-                        // per-run — `ctx.instanceId` is the run id.
-                        await guardDelegateResult(
-                            operation,
-                            ctx,
-                            result,
-                            binding?.guardDelegateOutput,
-                            // AND RECORD IT (#3473 part 3) — passed together so
-                            // the gate can record a REFUSED answer before the
-                            // guard's throw propagates. Two separate calls here
-                            // would record only the delegations that went well.
-                            binding?.onDelegationComplete,
-                            fromSeq,
-                        );
-                        return result;
-                    } catch (err) {
-                        // The TYPE and message of the failure, which is ours or
-                        // the runtime's — never the model's answer. `recordException`
-                        // is deliberately not used: it attaches a stack, and a
-                        // stack from a tool can quote the arguments it was called
-                        // with.
-                        span.setAttribute('error', true);
-                        span.setAttribute(
-                            'flue.error_kind',
-                            err instanceof Error ? err.name : 'unknown',
-                        );
-                        throw err;
-                    } finally {
-                        span.end();
-                    }
-                },
-            ),
+        interceptor: async (operation, ctx, next) => {
+            const binding = ctx.instanceId ? readRunBinding(ctx.instanceId) : undefined;
+            const begun = MODEL_CALL_SPANS.get(operation);
+            const span = begun ?? openSpan(operation, ctx, binding, tracer);
+            const isNewModelCall = operation.type === 'model' && begun === undefined;
+            if (isNewModelCall) {
+                MODEL_CALL_SPANS.set(operation, span);
+                if (ctx.operationId) CALLS_UNDER.get(ctx.operationId)?.add(span);
+            }
+            if (operation.type === 'agent') CALLS_UNDER.set(operation.operationId, new Set());
+            return span.within(async () => {
+                try {
+                    // THE KILL SWITCH AND THE CAPS, BEFORE EVERY MODEL CALL
+                    // (#4196). Inside the span, so a call refused here is
+                    // traced as an attempt that failed. THROWS to refuse,
+                    // and then `next()` never runs: nothing is sent.
+                    if (isNewModelCall) await binding?.beforeModelCall?.();
+                    // THROWS to refuse, which fails the `task` tool call
+                    // with a message addressed to the model. Returns
+                    // immediately for everything that is not a delegation.
+                    //
+                    // THE SPAN'S LOWER BOUND, held in THIS frame (#3473
+                    // part 3). Two delegations in one turn are two
+                    // interceptor invocations, so each keeps its own —
+                    // which is why no map and no key are needed, and why
+                    // concurrent fan-out cannot mix them up.
+                    const fromSeq = gateDelegation(operation, ctx, binding?.currentLedgerSeq);
+                    const result = await next();
+                    // AND THE ANSWER ON THE WAY BACK (#3473). The delegate's
+                    // reads ran the parent's wrapper and were scanned there;
+                    // its own composed answer crosses into the parent's
+                    // context as the `task` tool's result, which our wrapper
+                    // never sees because `task` is the runtime's tool.
+                    //
+                    // The binding is read HERE rather than passed, because
+                    // the interceptor is per-process and the guard is
+                    // per-run — `ctx.instanceId` is the run id.
+                    await guardDelegateResult(
+                        operation,
+                        ctx,
+                        result,
+                        binding?.guardDelegateOutput,
+                        // AND RECORD IT (#3473 part 3) — passed together so
+                        // the gate can record a REFUSED answer before the
+                        // guard's throw propagates. Two separate calls here
+                        // would record only the delegations that went well.
+                        binding?.onDelegationComplete,
+                        fromSeq,
+                    );
+                    closeCallsOf(operation);
+                    endSpan(operation, span, result);
+                    return result;
+                } catch (err) {
+                    closeCallsOf(operation);
+                    // The error's CLASS, never its message or its stack: a
+                    // stack from a tool can quote the arguments it was called
+                    // with.
+                    span.fail(err);
+                    throw err;
+                }
+            });
+        },
 
         dispose: () => {},
     });

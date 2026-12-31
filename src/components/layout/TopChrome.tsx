@@ -45,6 +45,7 @@ import Link from 'next/link';
 import { Popover } from '@/components/ui/popover';
 import { CircleQuestion, CircleUser, ShieldCheck, ShieldKeyhole, UserArrowRight } from '@inflect/ui/components/ui/icons/glyphs';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
+import { useMediaQuery } from '@/components/ui/hooks';
 import { useCurrentBreadcrumbs } from './breadcrumbs-store';
 // PR-2 — OrgIdentityPill retired in favour of OrgWorkspaceSwitcher
 // (interactive popover); the passive pill stays exported from
@@ -52,6 +53,7 @@ import { useCurrentBreadcrumbs } from './breadcrumbs-store';
 // but TopChrome no longer mounts it. Comment kept for grep-ability.
 import { TenantSwitcher } from './tenant-switcher';
 import { OrgWorkspaceSwitcher } from './org-workspace-switcher';
+import { WorkspaceSwitchList, type ActiveContext } from './tenant-switcher';
 import { UserMenu, USER_MENU_ROW_CLASS } from './user-menu';
 import { NotificationsBell } from './notifications-bell';
 import { EnvironmentBadge } from './environment-badge';
@@ -148,6 +150,9 @@ export function TopChrome({ variant, user, onMobileMenuClick, onLogout, actions,
     const tProfile = useTranslations('account.profile');
     const breadcrumbs = useCurrentBreadcrumbs();
     const params = useParams();
+    // Below `sm` both switch pills are hidden, so the account menu lists the
+    // organizations and workspaces there. `isMobile` is that same width.
+    const { isMobile } = useMediaQuery();
     // R14-PR4 — tenant variant mounts <TenantSwitcher> (popover).
     // PR-2 — org variant now mounts <OrgWorkspaceSwitcher> — same
     // popover-driven UX with the active context surfaced on the
@@ -168,6 +173,15 @@ export function TopChrome({ variant, user, onMobileMenuClick, onLogout, actions,
                 orgMemberships={user.orgMemberships ?? []}
             />
         );
+
+    const activeContext: ActiveContext | null =
+        variant === 'org'
+            ? typeof params?.orgSlug === 'string'
+                ? { kind: 'org', slug: params.orgSlug }
+                : null
+            : typeof params?.tenantSlug === 'string'
+              ? { kind: 'tenant', slug: params.tenantSlug }
+              : null;
 
     // The brand mark's destination is the current variant's root.
     // Tenant pages: dashboard is the canonical landing surface.
@@ -246,6 +260,22 @@ export function TopChrome({ variant, user, onMobileMenuClick, onLogout, actions,
                         // auth library.
                         items={({ close }) => (
                             <>
+                                {isMobile ? (
+                                    <>
+                                        <WorkspaceSwitchList
+                                            memberships={user.memberships ?? []}
+                                            orgMemberships={user.orgMemberships ?? []}
+                                            active={activeContext}
+                                            onNavigate={close}
+                                            testIds={{
+                                                org: 'user-menu-org',
+                                                workspace: 'user-menu-workspace',
+                                                manage: 'user-menu-manage-workspaces',
+                                            }}
+                                        />
+                                        <Popover.Separator />
+                                    </>
+                                ) : null}
                                 {/* The only way to change your name or photo.
                                     Tenant-less, like the security row, so it
                                     shows in both chromes. */}

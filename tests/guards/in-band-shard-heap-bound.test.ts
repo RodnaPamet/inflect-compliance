@@ -80,14 +80,14 @@ describe('the in-band shard carries an explicit heap ceiling', () => {
     });
 });
 
-describe("the in-band shard runs without V8's compilation cache (#4613)", () => {
-    /** The shard step's command lines, its comments dropped. */
-    const commandLines = (): string[] =>
-        (shardStep().run ?? '')
-            .split('\n')
-            .map((l) => l.trim())
-            .filter((l) => l.length > 0 && !l.startsWith('#'));
+/** The shard step's command lines, its comments dropped. */
+const commandLines = (): string[] =>
+    (shardStep().run ?? '')
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => l.length > 0 && !l.startsWith('#'));
 
+describe("the in-band shard runs without V8's compilation cache (#4613)", () => {
     it('node is started with --no-compilation-cache, on the line that runs jest', () => {
         // The cache held the heap of finished test files: shard 2/7 kept
         // 8.1-8.4 GB through a forced gc() with it, 1.0-1.1 GB without it.
@@ -102,6 +102,17 @@ describe("the in-band shard runs without V8's compilation cache (#4613)", () => 
         // Moving it beside the heap ceiling looks tidier and fails every shard
         // at startup: "--no-compilation-cache is not allowed in NODE_OPTIONS".
         expect(shardStep().env?.NODE_OPTIONS ?? '').not.toContain('compilation-cache');
+    });
+});
+
+describe('the in-band shard lets go of the hidden classes of finished test files', () => {
+    it('node is started with --retain-maps-for-n-gc=0, on the line that runs jest', () => {
+        // By default V8 keeps them for two more full collections, and each
+        // holds its test file's whole context: 676 MB stayed after one file of
+        // the ERP suite, 215 MB with the flag.
+        const jestLine = commandLines().find((l) => JEST_INVOCATION.test(l));
+        expect(jestLine).toMatch(/^node\s+(?:--[\w-]+(?:=\S+)?\s+)*--retain-maps-for-n-gc=0\s/);
+        expect(shardStep().env?.NODE_OPTIONS ?? '').not.toContain('retain-maps');
     });
 });
 

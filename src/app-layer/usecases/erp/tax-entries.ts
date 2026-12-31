@@ -351,7 +351,9 @@ export async function decideErpTaxSource(ctx: RequestContext, input: ErpTaxEntry
         const live = sameSource.find((e) => e.entryStatus !== 'HELD') ?? null;
         const frozen = new Set((await frozenPackagesInTx(db, ctx.tenantId, book.id)).map((p) => p.periodCode));
         const touchesFiled = frozen.has(periodCode) || (live !== null && frozen.has(live.periodCode));
-        const content = { ...draft, periodCode, bookId: book.id, rulesetVersion: ruleset.version };
+        // A new typed record gets its id before the hash: deciding it again the same way is then a repeat.
+        const sourceId = draft.sourceId ?? `m-${commandHash.slice(0, 24)}`;
+        const content = { ...draft, sourceId, periodCode, bookId: book.id, rulesetVersion: ruleset.version };
         const contentHash = contentHashOf(content);
         if (live && live.contentHash === contentHash) return { ...taxEntryView(live), invalidated: [] as string[], replayed: true };
 
@@ -368,7 +370,7 @@ export async function decideErpTaxSource(ctx: RequestContext, input: ErpTaxEntry
         const { relatesToDocumentId: _relates, ...stored } = draft;
         const created = await db.erpTaxEntry.create({
             data: {
-                tenantId: ctx.tenantId, bookId: book.id, sourceKind: stored.sourceKind, sourceId: stored.sourceId ?? `m-${commandHash.slice(0, 24)}`,
+                tenantId: ctx.tenantId, bookId: book.id, sourceKind: stored.sourceKind, sourceId,
                 sourceHash: stored.sourceHash, register: stored.register, documentCode: stored.documentCode, documentNumber: stored.documentNumber,
                 documentDay: dayAsDate(stored.documentDay), taxPointDay: dayAsDate(stored.taxPointDay), originPeriodCode: stored.originPeriodCode, periodCode,
                 currency: periodBounds(periodCode).currency, counterpartyJson: asJson(stored.counterparty), subject: stored.subject,

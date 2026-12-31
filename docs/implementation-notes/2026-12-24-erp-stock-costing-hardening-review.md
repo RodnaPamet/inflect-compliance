@@ -129,13 +129,13 @@ corrected.
 
 1. **No accountant has confirmed the rules.** The questions are in the review
    pack given with this phase.
-2. **No receiver has read a set.** Issue 6255 is the receiving side.
+2. **No receiver has read a set.** Infleqt Audit imports a client's stock lists (issue 6255) and has not been given one.
 3. **Production proof not done.** ERP is unreleased there.
 4. **Size**: see above. Reading a month's figures over a long history was not
    timed.
 5. **A value that is too large waits for ever.** No screen resolves it.
-6. **Keys with named scopes reach no ERP address**, in this phase and the
-   earlier ones. Only a key with every scope does, and it may only read.
+6. **An API key can read stock values and changes none.** It needs the books'
+   read scope, or every scope. Every write is a person's.
 7. **Stored objects can be left behind** after a crash between storing files
    and recording them.
 8. **Goods received without an order** cannot be settled from the page.

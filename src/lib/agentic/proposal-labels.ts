@@ -111,6 +111,54 @@ export const PROPOSAL_FIELD_NAMES = [
     'account',
     'deal',
     'due',
+    // An ERP bank match proposal (P20.2b): the book, the transaction's id, the
+    // open items it paid and the total. Nothing the bank said is a field.
+    'book',
+    'movementId',
+    'openItems',
+    'total',
+    'currency',
+    // A PM proposal (Islestone module 6.2b): a new work item, a change of one,
+    // who it is assigned to, or a comment on it. `title`, `description`,
+    // `type`, `status` and `dueDate` are above.
+    'workItem',
+    'project',
+    'priority',
+    'assignee',
+    'parent',
+    'labels',
+    'startDate',
+    'cycle',
+    'milestone',
+    'goal',
+    'estimate',
+    'waitingOn',
+    'customFields',
+    'comment',
+    // A PM plan (7.1a): `title`, `project`, `milestones`' dates and `items`, the
+    // days it was laid out on, and what the agent says beside it.
+    'finishDate',
+    'wishedStart',
+    'wishedFinish',
+    'milestones',
+    'items',
+    'estimateUnit',
+    'assumptions',
+    'openQuestions',
+    'reliedOn',
+    'warnings',
+    // A PM answer (7.8a): beside its `workItem`, the text and what it rests on.
+    'draft',
+    'sources',
+    // A PM schedule change (7.5b): beside its `project` and `milestones`, what was
+    // asked for, what moves, what cannot be met or stays, and the project's end.
+    'constraints',
+    'moves',
+    'unmet',
+    'stays',
+    'finish',
+    'asOf',
+    'restsOn',
     // A code run's file asked to become Evidence (code execution, Step 5):
     // beside `title` and `description`, the file, its run and its controls.
     'runId',
@@ -144,6 +192,26 @@ export function proposalKindLabelKey(
 /** The `agents` message key naming a payload field, or null for a field not on the list. */
 export function proposalFieldLabelKey(field: string): string | null {
     return FIELDS.has(field) ? `proposals.field.${field}` : null;
+}
+
+/**
+ * The priorities a PM proposal names, as stored. A reviewer reads the word the
+ * work item's own page shows. No other proposal has a `priority`.
+ */
+export const PROPOSAL_PRIORITIES = ['URGENT', 'HIGH', 'MEDIUM', 'LOW'] as const;
+const PRIORITIES: ReadonlySet<string | null> = new Set(PROPOSAL_PRIORITIES);
+
+/** The `agents` message key naming a field's stored code, or null for a value shown as stored. */
+export function proposalFieldValueKey(field: string, value: string | null): string | null {
+    return field === 'priority' && PRIORITIES.has(value) ? `proposals.priority.${value}` : null;
+}
+
+/** The fields that hold a calendar day, stored as `2027-01-20`. */
+const DAY_FIELDS: ReadonlySet<string> = new Set(['startDate', 'dueDate', 'finishDate', 'wishedStart', 'wishedFinish', 'asOf']);
+
+/** Whether a field's stored value is a calendar day, which a reviewer reads as every other date on the page. */
+export function isProposalDay(field: string, value: string | null): value is string {
+    return DAY_FIELDS.has(field) && value !== null && /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
 /**

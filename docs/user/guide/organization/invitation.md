@@ -22,7 +22,7 @@ Anyone with the link can open the page. Only the person it was sent to can accep
 
 | You are | The button |
 | --- | --- |
-| Not signed in | **{{ui:invite.signInToAccept}}** takes you to sign in. Signing in with the invited email accepts the invitation |
+| Not signed in | **{{ui:invite.signInToAccept}}** takes you to sign in. Signing in with the invited email accepts the invitation. With no account yet, you can create one there with a password; no new organization is made |
 | Signed in with the invited email | **{{ui:invite.acceptInvitation}}** |
 | Signed in with a different email | **{{ui:invite.switchAccount}}**, with a note naming the account you are signed in with |
 
@@ -40,7 +40,7 @@ If you are signed in with the wrong account, click **{{ui:invite.switchAccount}}
 | --- | --- | --- |
 | **{{ui:invite.notAvailableTitle}}** | The link has expired, been revoked or already been used | Ask for a new invitation |
 | **{{ui:invite.orgRefused.INVITE_EXPIRED}}** | The link is more than 7 days old | Ask for a new invitation |
-| **{{ui:invite.orgRefused.INVITE_REVOKED}}** | An Owner or Admin revoked it | Ask for a new invitation |
+| **{{ui:invite.orgRefused.INVITE_REVOKED}}** | An Owner or Admin revoked it, or the person who sent it no longer administers the organization | Ask for a new invitation |
 | **{{ui:invite.orgRefused.INVITE_ALREADY_REDEEMED}}** | Someone has already accepted it | If it was not you, ask for a new invitation |
 | **{{ui:invite.orgRefused.INVITE_EMAIL_MISMATCH}}** | You signed in with a different address, and that used the link up | Ask for a new invitation to the address you sign in with |
 | **{{ui:invite.orgRefused.INVITE_SSO_SESSION}}** | You signed in through one workspace's single sign-on. The invitation is still open | Sign out, sign in with your password, or with Google or Microsoft, and open the link again |

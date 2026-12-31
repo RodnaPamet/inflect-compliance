@@ -539,6 +539,7 @@ function PackReports({
                         <TruncationBanner
                             truncated={pack.asiCoverage.body.mappingEdgesTruncated === true}
                             cap={MAPPING_EDGE_CAP}
+                            lead="limit"
                             hint={t('reports.asiInheritedTruncated')}
                         />
                         <ul className="space-y-compact" data-testid="reports-asi-agents">

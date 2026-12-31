@@ -13,7 +13,6 @@
  * ancestor and keeps that order among siblings.
  */
 import { Plus } from 'lucide-react';
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useCallback, useMemo, useState } from 'react';
 
@@ -22,6 +21,7 @@ import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-wor
 import { Button } from '@/components/ui/button';
 import { FilterProvider, type FilterType } from '@/components/ui/filter';
 import { createColumns } from '@/components/ui/table';
+import { TableTitleCell } from '@/components/ui/table-title-cell';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { ROADMAP_PAGES } from '@/lib/pm/goals/paths';
 import type { GoalSummary, RoadmapAffordances, ViewGoal } from '@/lib/pm/goals/types';
@@ -127,9 +127,9 @@ function GoalsList({
                     header: t('col.title'),
                     cell: ({ row }) => (
                         <span className="flex items-center gap-tight" style={{ paddingLeft: `${row.original.depth * 1.25}rem` }}>
-                            <Link href={hrefOf(row.original.id)} className="text-content-emphasis hover:underline">
+                            <TableTitleCell href={hrefOf(row.original.id)}>
                                 {row.original.title}
-                            </Link>
+                            </TableTitleCell>
                             {row.original.archived && <span className="text-xs text-content-muted">{tRoadmap('archived')}</span>}
                             {row.original.late && <span className="text-xs font-medium text-content-error">{tRoadmap('late')}</span>}
                         </span>

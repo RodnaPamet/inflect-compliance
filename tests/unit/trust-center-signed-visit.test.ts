@@ -232,14 +232,14 @@ describe('gated documents keep their access-request token', () => {
         expect(afterMock).not.toHaveBeenCalled();
     });
 
-    it('a verified request with a good token still meets the scan gate, and counts as a visit', async () => {
+    it('a verified request with a good token still meets the infected-file gate, and counts as a visit', async () => {
         db.trustCenterAccessRequest.findUnique.mockResolvedValue({
             id: 'req-1', status: 'APPROVED', expiresAt: null, downloadedAt: null,
             document: { fileRecordId: 'file-1', trustCenter: { enabled: true, tenant: { organization: null } } },
         });
         db.fileRecord.findUnique.mockResolvedValue({
             id: 'file-1', tenantId: 't-1', sha256: 'a'.repeat(64), storageProvider: 's3', pathKey: 'k', originalName: 'soc2.pdf',
-            scanStatus: 'PENDING', status: 'STORED', deletedAt: null,
+            scanStatus: 'INFECTED', status: 'STORED', deletedAt: null,
         });
 
         expect((await signedDownload()).status).toBe(404);

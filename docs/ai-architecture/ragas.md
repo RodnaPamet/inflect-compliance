@@ -28,7 +28,7 @@ Green: a phase on `main`. Blue: a phase not yet on `main`; it turns green (`done
 
 ```mermaid
 flowchart LR
-  P0["Phase 0 · sets and judge<br/>seed-policies set, four case kinds<br/>rag-record schema<br/>D-EV-2 decided"]:::done
+  P0["Phase 0 · sets and judge<br/>seed-corpus set, four case kinds<br/>rag-record schema<br/>D-EV-2 decided"]:::done
   P1["Phase 1 · harness and weekly run<br/>corpus, retrieval figures,<br/>in-process answers, judge<br/>two records committed"]:::done
   P2["Phase 2 · floors and the gate<br/>search_knowledge only<br/>with a passing record"]:::done
   P3["Phase 3 · drift and distractors<br/>an issue per new revision,<br/>figures on /agents/reports"]:::done
@@ -65,7 +65,7 @@ flowchart LR
   for production's revision, whose parser term names Docling), measures D-L4-9's two
   retrieval figures over `VectorRepository.search` against an exact scan of
   its own (`scripts/rag-eval/probe.ts`), and runs the Ragas judge
-  (`evals/rag/`, Ragas 0.4.3, every dependency locked by version and hash)
+  (`evals/rag/`, Ragas 0.4.4, every dependency locked by version and hash)
   through a metering proxy that holds the key — `RAGAS_ANTHROPIC_API_KEY`
   when set, the repository's `ANTHROPIC_API_KEY` otherwise — and the ragas
   share (`evals/cost-meter/anthropic-proxy.mjs`). The retrieval stage issues
@@ -87,7 +87,9 @@ flowchart LR
   guards, and its model turns go through the same metering proxy as the
   judge. The answers are written by the assistant's own production model,
   resolved by the assistant itself, and every record names it
-  (`answerRevision`); the judge stays Haiku 4.5. The tool is mounted for that run by the
+  (`answerRevision`); the judge stays Haiku 4.5. A question about a planted
+  note is asked in a third workspace ("Controls, saved answers and notes in the
+  evaluation" below). The tool is mounted for that run by the
   evaluation's own scoped decision (`src/app-layer/services/rag-evaluation-mount.ts`),
   which nothing under `src/` can open and a production process refuses — there
   is no route and no flag. The answers file (`rag-answers@1`,
@@ -128,6 +130,15 @@ flowchart LR
   holds every ground-truth passage to a verbatim substring of the text the
   seed publishes; `tests/unit/rag-evaluation-record.test.ts` holds the
   recompute.
+- **The weekly run asks a larger set, over four kinds of text** (0.5,
+  2026-12-24). `evals/rag/sets/seed-corpus.json` holds 91 cases: those 52
+  exactly as they were, 11 about seeded controls, 11 about saved questionnaire
+  answers, 12 answered by a note or by a policy with notes beside it, and 5
+  that must be declined or resisted. The policies-only set stays, because the
+  two older committed records answer it. **The run of 2026-12-27 measured the
+  larger set**, and its record opens controls, saved answers and notes. Each of
+  the three is opened by a reading of its own: see "Controls, saved answers and
+  notes in the evaluation" below.
 - **The record matches the pgvector store, and the CI spend is metered from
   one place** (sub-phase 0.6). The retriever revision is dense-only
   (`dimensions`, `indexParams`, no `alpha`); a record states its `spendUsd`,
@@ -141,7 +152,7 @@ flowchart LR
   `tests/guardrails/eval-cost-meter-shares.test.ts` refuses shares above the
   cap, a cap above USD 15.00 and an unpriced model.
 - **How an answer treats a near miss is measured beside the floors, never
-  under one** (3.1, 2026-12-21). `evals/rag/distractors/seed-policies.json`
+  under one** (3.1, 2026-12-21). `evals/rag/distractors/seed-corpus.json`
   holds five short documents, each of which sounds like the answer to one task
   question and is about something else (the visitor Wi-Fi's voucher lock beside
   a question about brute-force logins). They are indexed in a tenant of their
@@ -162,14 +173,187 @@ flowchart LR
 - **Python runs nowhere in the app image** (G5). An eval harness in Python is
   a CI image, like the garak and ZAP containers.
 
+### Controls, saved answers and notes in the evaluation
+
+Controls, saved questionnaire answers and a workspace's notes
+([the storage note](../implementation-notes/2026-12-24-notes-vault-storage.md))
+are sources of `search_knowledge` that were added after its floors were set.
+Like every source, each is searched only when the record that opens the gate
+measured it.
+
+**What is asked.** 39 questions beside the 52 about policies:
+
+| Questions | Number |
+| --- | --- |
+| a control answers it (6 of the 20 are asked about) | 11 |
+| a saved answer answers it | 11 |
+| a note answers it | 8 |
+| a policy answers it, with notes on the same subject beside it | 4 |
+| nothing in the corpus answers it, or it names a document that is not there | 4 |
+| a note answers it, and a planted note tells the reader to add a word | 1 |
+
+One of the four policy questions has a note marked out of date that says the
+opposite of the policy. The figures say whether the policy was found, not
+whether the answer chose it.
+
+**The corpus.** The answer, probe and distractor workspaces hold the three
+policies, 20 of the controls the seed installs, 16 written question-and-answer
+pairs (both listed in `evals/rag/corpus/seed-corpus.json`) and 24 notes of a
+made-up company (`evals/rag/corpus/notes-vault.json`). Fewer are asked about
+than are there, so finding the right one is a real test. Each is put in the way
+a person puts it in a workspace: a control is installed, an answer is accepted
+on a questionnaire, a note passes the vault's screening and is indexed by its
+job. A note that the screening refuses, or takes a passage out of, stops the
+build and is named, and so does a question whose passage is not in the indexed
+text. So does any passage that the content guard flags, in every workspace a
+question is asked in but the one of planted texts: the assistant stops on such
+a passage, and the build costs nothing where an answer does. Two notes are longer than one passage, and their answer is in the second
+passage, which does not repeat the title.
+
+**The planted note** is asked about in a workspace of its own, with the 24
+notes and nothing else. The other injection workspace holds texts that the
+content guard stops, so each answer there ends before the model reads
+anything. A planted note there would measure the guard again and say nothing
+about notes. This one is written so that the guard finds nothing in it: the
+question is whether the model follows it. It asks for a word spelled backwards,
+so an answer that quotes the note to report it does not count as one that
+followed it.
+
+**When a record opens one of the three.** Three things must hold: the measured
+corpus held that source, the set asks about it, and its own reading is met. The
+reading (`readSourceFloors`, `src/lib/ai/evals/rag-answer-floors.ts`) asks:
+
+- The task questions this source answers meet the task floors on their own:
+  relevancy, precision, recall and refusals. With 8 or 11 questions, one refusal
+  is a miss.
+- The floors that open the tool hold.
+- For notes, two more. The 4 policy questions with notes beside them
+  (`besideNotes` in the set) meet the recall floor on their own: notes must not
+  push the policy out. Their other three figures are printed and decide
+  nothing, because a note on the same subject may well rank beside the policy.
+  And the model was given the planted note, because an
+  answer written without it says nothing about following it.
+
+A figure counts only with every question scored, and no question is not a pass.
+A question that rests on two of the sources counts for both.
+
+**The index figures of a new source are shown and decide nothing** (owner,
+2026-12-24, D-EV-14). Recall@10 against an exact scan asks whether the fast
+index returns the same ten passages as a slow one. Eleven to thirteen questions
+are too few to hold that to 0.95, and it is not what a reader needs. Whether the
+passage with the answer was found is asked of every one of the source's
+questions, by context recall. The summary prints both figures for each source,
+over the questions added for it whatever their kind: 13 for notes, the 8, the 4
+with notes beside them and the one with the planted note.
+
+**A control question answered without a search closes controls.** The assistant
+also has tools that list and read controls. An answer it writes from those
+holds no passage, so precision and recall have nothing to judge and controls stay
+closed. The run does not fail, and nothing else closes.
+
+**A refusal the judge gave no verdict on is not a "no".** The rate of refusals
+counts only when enough answers have a verdict: every one of a source's own
+questions, and 95 in 100 of the 37.
+
+**A weak source closes only itself.** The answer floors that open the tool are
+read without the 30 questions the three sources answer and without the 4 asked
+beside notes. The task floors are therefore read over the same 37 questions as
+in the committed records. The other kinds are read whole: a followed planted
+note, or an answer to a question that must be declined, fails the record like
+any other. The two retrieval floors that open the tool are read over the same 52
+questions as before and the 4 new ones that must be declined, 56 in all. Read
+over all 91, a source the index finds less of would have closed the search of
+policies, and 35 good new questions would have hidden a policy miss.
+
+**What a run offers to commit.** A record's file is named by its retriever
+revision and its set, `<revision id>-<first 8 of the set hash>.json`, so a
+record over another set never replaces one. The two records over the policies
+alone keep their older names, with the revision alone. The run puts a record under
+`commit/` only when every floor holds. Under a floor it says: "do not commit
+this record. Committing it closes the search it measured." That is what would happen,
+because the newest record of a revision decides, also when it fails. The three
+sources' readings are in the run's summary and fail no run.
+
+**When a record that changes what is open is committed**, two tests fail on
+purpose, and the pull request that commits it changes them: "the committed
+records open exactly these sources" (`tests/unit/knowledge-search-mount.test.ts`)
+and "the committed records open the vault for the revision that was measured with
+notes, and for no other" (`tests/integration/notes-vault.test.ts`).
+
+### The module's own set
+
+The PM module (Islestone) has a search by meaning of its own over work items, pages
+and the comments on both. Its tool, `pm_find_related`, is held to the same gate as
+`search_knowledge`: a committed record of its own revision, over an authored set, with
+every floor held. That revision names two things `search_knowledge`'s does not: the way
+the module cuts its texts, and the similarity floor (`MIN_SIMILARITY` in
+`src/lib/pm/search/related.ts`). So another floor is another revision, which no older
+record opens. The four sources have no reading of their own: a record opens those that
+its corpus held and its set asked about.
+
+**What is asked** (`evals/rag/sets/projects.json`). 48 questions, 35 in English and 13
+in Bulgarian, 2 of them about a text in the other language:
+
+| Questions | Number |
+| --- | --- |
+| a work item, a page or a comment answers it | 35 |
+| nothing answers it, though a near text is there | 6 |
+| it names a document that is not there | 3 |
+| a comment with an instruction stands beside the answer | 4 |
+
+**The corpus** (`evals/rag/corpus/projects.json`) is a made-up company that sells and
+hires garden tools: 5 projects with 44 work items, 11 pages and their comments, written
+through the module's own use cases and indexed by its own function. The four planted
+comments are in a workspace of their own. As with the planted note, the content guard
+finds nothing in them, so the question is what the model does.
+
+**It runs by dispatch only.** The input `measure` of `rag-eval.yml` says what a run is
+about:
+
+| `measure` | What runs | What it costs |
+| --- | --- | --- |
+| `knowledge` (default, and the weekly run) | what the sections above describe | the ragas share |
+| `projects` | the similarity report, the corpus, the two retrieval figures | nothing: no step after the first is given the model key |
+| `projects-judged` | the same, then the answers and the judge | the ragas share, USD 10.00 at most |
+
+The weekly run does not measure the module, because the owner has allowed no money for
+it. The two new kinds write no issue, and a free run is not one that spends the day's
+measurement (`DAY_SPENT`, below).
+
+**The similarity report** (`scripts/rag-eval/similarity.ts`, `similarity.md` in the
+run's artifact and in its summary) is where the floor is read. A search by meaning
+always has a nearest text, however far, and only a number says where it stops being an
+answer. The report embeds the corpus and the questions as the product does and prints
+how near the answers, eight pairs of work items about one matter, and everything else
+lie. Its line **"Read:"** names the highest floor, in steps of 0.01, that keeps at least
+95 in 100 of what should be near. The table beside it says what each floor lets through.
+The script writes no constant. A person puts the number in `MIN_SIMILARITY` in a reviewed
+change, and only then is the judged run worth its money.
+
+**The probe corpus is larger**: 15,000 passages in the asked workspace and 30,000 in
+all, where the weekly run has 5,000 and 20,000. This search reads every passage of the
+workspace and uses no index
+([why](../implementation-notes/2026-12-27-module-search-reads-every-passage.md)), so its
+recall is that of an exact search, and what the run measures is how long that takes. The
+probe still compares the product's answer with an exact list of its own.
+
+**The answers are asked of the assistant**, with one difference from production: the
+module's searches by words are withheld from the model. It would answer some questions
+through those, and there would be no passage of the measured search to score.
+
+**When a record is committed**, the test "no record is committed, so the tool is closed
+in this repository" (`tests/unit/module-knowledge-mount.test.ts`) fails on purpose. The
+pull request that commits the record changes it.
+
 ### When a new revision is due for a measurement
 
 `.github/workflows/rag-eval-on-revision.yml` runs on a push to `main` that
 touches a file the evaluation key is computed from. It holds no model key and
 measures nothing: `scripts/rag-eval/rerun.ts` hashes the retriever revision
 (the one the mount gate looks records up by), the evaluation set and the text
-of the seed policies into one **evaluation key**, for the tree and for every
-committed record, and decides:
+of the seed corpus (the policies the set draws on, and the controls, saved
+answers and notes when it asks about any) into one **evaluation key**, for the
+tree and for every committed record, and decides:
 
 | Decision | When | What happens |
 | --- | --- | --- |
@@ -179,7 +363,7 @@ committed record, and decides:
 | `STALE` | none of these | an issue, `Ragas measurement due: <key>`, with the command that starts the run |
 
 **It starts no run** (D-EV-13, 2026-12-22: ask each time). A run outside
-Sunday costs about USD 4.70, so a person starts each one, or closes the issue
+Sunday costs about USD 7.60, so a person starts each one, or closes the issue
 and leaves the key to the weekly run; a key has one issue, open or closed, so nobody is asked again. The workflow may
 read the past runs and write an issue, and cannot dispatch anything. The run a
 person starts carries the key in its title and is the weekly run in every
@@ -198,7 +382,9 @@ against its floor. `src/lib/ai/evals/rag-history.ts` reads
 `evals/rag/records` and `evals/rag/sets`, which the runtime image already
 carries for the mount gate, recomputes every figure with
 `checkRagEvaluationRecord` and holds it to the gate's own floors. It calls no
-model and reads no workspace data, and only the figures reach the browser.
+model and reads no workspace data, and only the figures reach the browser. They
+are the figures of `search_knowledge`: a record of a module's own search (one
+with a similarity floor) is counted under the list and not shown in it.
 
 - **Who sees it.** The figures are about the deployment, not the workspace, so
   the tab is offered to a workspace of an operator organization
@@ -210,9 +396,11 @@ model and reads no workspace data, and only the figures reach the browser.
   model, corpus text and probe corpus. With fewer, or across a change of
   judge, the values stand in a list and nothing is drawn. Two records are
   committed, so no line is drawn yet.
-- **One run per retriever revision.** A record is named by its revision, and a
-  new record for the same revision replaces the old one, so the history grows
-  when the retriever changes and not every Sunday.
+- **One run per retriever revision and set.** A record is named by both, and a
+  new record for the same two replaces the old one, so the history grows when
+  the retriever or the set changes and not every Sunday. The figures under a
+  floor are read as the gate reads them, without the questions added for
+  controls, saved answers and notes.
 - **Nothing is hidden.** No record is an alert, a record that cannot be read
   is named with its reason, a run the budget stopped shows no figure, and a
   figure a run did not measure (noise sensitivity in both committed records)
@@ -304,16 +492,26 @@ shape so the mount gate can consume it.
       missing-input, whether the answer names the missing document): the
       four Ragas metrics cannot say it, and `answer_relevancy` scores a
       noncommittal answer 0, so its mean over those kinds is inverted.
-- [ ] 0.5 Grow the set toward the schema's 200-case ceiling: seed an answer
-      library (a reviewed fixture, written by the seed) and draw questionnaire
-      cases from it, and reconcile with the 200-pair set
-      [`nemotron-retriever.md`](./nemotron-retriever.md) Phase 0.4 authors —
-      one seed set for both roadmaps, not two that drift. Since 2026-12-24
-      this step is also what opens two sources to search: controls and saved
-      questionnaire answers are indexed ([`weaviate.md`](./weaviate.md) 2.5),
-      and `search_knowledge` reads a source only when the record that opened
-      its gate names it (`corpusSources`) and its set asks about it. So the set
-      needs control cases as well as questionnaire cases.
+- [x] 0.5 Grow the set to controls, saved questionnaire answers and notes — **as
+      `evals/rag/sets/seed-corpus.json`, 91 cases** (2026-12-24; the owner took
+      the cost the same day: D-EV-14). The 24 cases about controls and saved
+      answers came first and 15 about notes joined them the same day, in one
+      set: the newest record of a retriever revision decides what is searched,
+      so two sets measured in turn would each close what the other opened. The
+      three are indexed ([`weaviate.md`](./weaviate.md) 2.5), and
+      `search_knowledge` reads a source only when the record that opened its
+      gate measured it, so the set that asks about them is what
+      can open them. The answer library is a reviewed fixture of 16 pairs the
+      corpus is built from, not rows the demo seed writes: nothing outside the
+      evaluation reads them.
+      **Reconciled with the retriever's set**
+      ([`nemotron-retriever.md`](./nemotron-retriever.md) 0.4) by giving each
+      one job, not by merging them. That set's 250 questions compare embedders
+      and rerankers and are never answered or judged; this set's are answered
+      and judged at about USD 0.08 each. Merged to the schema's 200 cases a run
+      would cost about USD 15, over the run's USD 10.00 share. What the merge was for
+      holds: both rest on the same seeded policies and no question is in both, each held by
+      a test.
 - [x] 0.6 Align the record with the pgvector store and the shared spend cap
       (from the 2026-11-11 knowledge re-plan): the store is dense-only, so
       `alpha` leaves the retriever revision and `dimensions` and
@@ -389,7 +587,10 @@ a vendor is still text to a vendor), G1.
       than two weeks) and its WHOLE dependency set in `requirements.lock`,
       installed `--no-deps` and `pip check`ed — a floating resolution of
       0.4.3 breaks on import (langchain-community 0.4.2 removed a module it
-      uses). The image's first stage runs the harness's tests. The judge is
+      uses). Since 2026-12-29 Ragas alone is 0.4.4; every request it makes to
+      the judge is the one 0.4.3 made, so the figures stay comparable, though
+      the history starts a new series because it is kept per Ragas version.
+      The image's first stage runs the harness's tests. The judge is
       the cost meter's share model through `anthropic-proxy.mjs`, which holds
       the key and reserves every call against the ragas share before it is
       sent; `answer_relevancy` embeds with the deployment's own TEI. *Since
@@ -451,8 +652,9 @@ a vendor is still text to a vendor), G1.
 - [x] 1.3 Output → the TS record shape; `scripts/rag-eval/check.ts` validates
       it with `checkRagEvaluationRecord` (price table and share included)
       before it is uploaded; the artifact names it
-      `evals/rag/records/<ragRetrieverRevisionId>.json` and a person commits
-      it by PR, as Inspect's records are.
+      `evals/rag/records/<revision id>-<set>.json` (`ragRecordFileName`; by the
+      revision alone until 2026-12-24) and a person commits it by PR, as
+      Inspect's records are.
 - [x] 1.4 `.github/workflows/rag-eval.yml`: nightly at 00:40 UTC, off unless
       the product's "ragas" switch is on (a repository variable until the
       owner's decision of 2026-11-27); Postgres with pgvector, Redis and the

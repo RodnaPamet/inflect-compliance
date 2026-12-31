@@ -922,7 +922,7 @@ describe('the challenge: the inbox delegate is taken off the mailbox', () => {
         expect(await reasonOf(assignCrmMailThread(delegate, taken.id, { expectedVersion: after.version, assigneeUserId: user.seller }))).toMatchObject({ status: 404 });
         expect(await reasonOf(queueCrmMailReply(delegate, taken.id, { body: 'x', commandId: command() }))).toMatchObject({ status: 404 });
         const found = await searchCrm(delegate, 'kim');
-        expect(Object.keys(found).sort()).toEqual(['accounts', 'leads', 'people', 'query', 'truncated']);
+        expect(Object.keys(found).sort()).toEqual(['accounts', 'deals', 'leads', 'people', 'query', 'truncated']);
 
         // The reply they wrote is refused when the worker asks again, and nothing is sent.
         const run = await runReplySend(ALONE, queued.reply.id);
@@ -1286,7 +1286,7 @@ describe('CRM held alone: the real routes', () => {
         expect((await listCrmMailThreads(await as(ALONE, 'manager'), { view: 'all' })).items.map((t) => t.id)).toContain(taken.id);
         expect((await call(controlsRoute.GET, 'GET', `/api/t/${ALONE}/controls`, { tenantSlug: ALONE }, { key: key[ALONE] })).status).toBe(404);
         const found = await searchCrm(await as(ALONE, 'manager'), 'fin');
-        expect(Object.keys(found).sort()).toEqual(['accounts', 'leads', 'people', 'query', 'truncated']);
+        expect(Object.keys(found).sort()).toEqual(['accounts', 'deals', 'leads', 'people', 'query', 'truncated']);
         expect(JSON.stringify(found)).not.toContain(taken.id);
     });
 });

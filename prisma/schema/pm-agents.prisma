@@ -1,0 +1,215 @@
+// Agents at work in the PM module (Islestone's Phase 6, ported from 6.2b on;
+// its ADR 0003). The agent, its keys, runs and proposals are Platform's; here
+// is only what the module keeps of them.
+
+/// What approving an agent's proposal made in the module (6.2b): one row per
+/// proposal, in the transaction that makes the work item or the comment, so an
+/// approval retried makes nothing twice. `commentId` is NULL where the item is
+/// what was made. A proposed change of an item needs no row: it is refused, or
+/// already done, by what the item reads. Goes with the item and the comment.
+model PmProposalResult {
+  id               String   @id @default(cuid())
+  tenantId         String
+  /// The platform's `AgentProposal`; no FK, since the queue keeps its own rows.
+  proposalId       String
+  workItemId       String
+  commentId        String?
+  /// The agent that made this by itself, with nobody deciding (6.3e): the
+  /// comment or the item then names it beside the person it worked for. NULL
+  /// where a person approved it, whose own act it is.
+  automaticAgentId String?
+  createdAt        DateTime @default(now())
+
+  tenant   Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItem WorkItem   @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  comment  PmComment? @relation(fields: [commentId, workItemId, tenantId], references: [id, workItemId, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, proposalId])
+  @@index([workItemId, tenantId])
+  @@index([commentId, workItemId, tenantId])
+  @@schema("pm")
+}
+
+/// What approving an agent's plan made (7.1a): one row for the proposal, written
+/// in the transaction that makes the plan's milestones, items and links, so an
+/// approval retried finds it and makes nothing twice. It outlives whatever of
+/// the plan is deleted since, and goes with the project.
+model PmPlanResult {
+  id             String   @id @default(cuid())
+  tenantId       String
+  /// The platform's `AgentProposal`; no FK, since the queue keeps its own rows.
+  proposalId     String
+  projectId      String
+  itemCount      Int
+  milestoneCount Int
+  linkCount      Int
+  createdAt      DateTime @default(now())
+
+  tenant  Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project Project              @relation(fields: [projectId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  records PmPlanResultRecord[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, proposalId])
+  @@index([projectId, tenantId])
+  @@schema("pm")
+}
+
+/// One work item or one milestone a plan made (7.1a), exactly one of the two
+/// (CHECK `PmPlanResultRecord_names_one`). A milestone the project had already
+/// is not the plan's, so it has no row. It goes with what it names.
+model PmPlanResultRecord {
+  id           String  @id @default(cuid())
+  tenantId     String
+  planResultId String
+  workItemId   String?
+  milestoneId  String?
+
+  tenant     Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  planResult PmPlanResult @relation(fields: [planResultId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  workItem   WorkItem?    @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  milestone  Milestone?   @relation(fields: [milestoneId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// An item, and a milestone, is made by one plan at most.
+  @@unique([workItemId, tenantId])
+  @@unique([milestoneId, tenantId])
+  @@index([tenantId])
+  @@index([planResultId, tenantId])
+  @@schema("pm")
+}
+
+/// Where an agent session stands (6.3a; Islestone's ADR 0003 section 5).
+/// PENDING: handed over, not picked up yet; ACTIVE: working; AWAITING_INPUT:
+/// it asked a person something; COMPLETE, ERROR and STALE: ended, and never
+/// changed again (the trigger `delegate_session_moves`).
+enum DelegateSessionStatus {
+  PENDING
+  ACTIVE
+  AWAITING_INPUT
+  COMPLETE
+  ERROR
+  STALE
+
+  @@schema("pm")
+}
+
+/// What started an agent session: a person who handed the item over, one who
+/// named the agent in a comment, or a rule (6.3d; a rule on a date is one too).
+/// SCHEDULE is written by nothing.
+enum DelegateInvocation {
+  DELEGATION
+  MENTION
+  SCHEDULE
+  AUTOMATION
+
+  @@schema("pm")
+}
+
+/// What an entry of an agent session is. A PROMPT is a person's: what they
+/// handed over, or their answer. The others are the agent's.
+enum DelegateEntryKind {
+  PROMPT
+  THOUGHT
+  ACTION
+  QUESTION
+  RESPONSE
+  ERROR
+
+  @@schema("pm")
+}
+
+/// One engagement of one agent on one work item: an "agent session" on screen.
+/// The live session IS the checkout: a partial unique index in SQL allows one
+/// per item in PENDING, ACTIVE or AWAITING_INPUT, so two agents never hold one
+/// item. Whatever changes the item ends it in the same statement (the trigger
+/// `work_item_ends_delegate_session`): a new assignee, another delegate or
+/// none, a closed or a deleted item. Goes with the item.
+model DelegateSession {
+  id              String                @id @default(cuid())
+  tenantId        String
+  workItemId      String
+  /// The Platform's `RegisteredAgent`; no FK, since the register is GRC's
+  /// (decision 831). Its rows are never deleted.
+  agentId         String
+  status          DelegateSessionStatus @default(PENDING)
+  invocation      DelegateInvocation
+  /// The person whose authority it works under: who handed the item over. An
+  /// actor stamp, no FK; read again when the agent picks it up.
+  startedByUserId String
+  createdAt       DateTime              @default(now())
+  pickedUpAt      DateTime?
+  /// The agent's last sign of life: every read and entry of its own.
+  lastSignAt      DateTime?
+  /// The number of the last entry; the next one takes the next.
+  lastSeq         Int                   @default(0)
+  endedAt         DateTime?
+  /// Why it ended, from a closed list per status (a CHECK in SQL).
+  endReason       String?
+  /// The person who ended it; NULL when the agent, the item or a job did.
+  endedByUserId   String?
+  /// 6.3b: since when it waits for an answer, by the first question nobody has
+  /// answered; set exactly while it is AWAITING_INPUT (the trigger
+  /// `delegate_session_waits_since`, and a CHECK).
+  waitsSince      DateTime?
+  /// 6.3c: whether the agent runs here, on the Platform's engine; set when the
+  /// session starts and never changed. The four columns below are such a
+  /// session's alone (CHECKs in SQL).
+  runsHere        Boolean               @default(false)
+  /// The run it asked the Platform for and still waits on, by the id the module
+  /// gave the request; no FK, the Platform's table. One at a time. Kept by a
+  /// session that ended before its run did, until the run was told to stop.
+  runRequestId    String?
+  /// The number of the last entry that run was given: a person's entry past it
+  /// starts the next one.
+  runGivenSeq     Int                   @default(0)
+  /// Why the run did not start, from a closed list (a CHECK): what ended the
+  /// session (`NOT_STARTED`), or BUSY, after which the job asks again.
+  startRefusal    String?
+  /// 6.3d: the automation rule that handed the item over, for AUTOMATION and
+  /// nothing else (CHECK); no FK, since a rule may go and the session stays.
+  startedByRuleId String?
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workItem WorkItem        @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  entries  DelegateEntry[]
+
+  @@unique([id, tenantId])
+  /// An item's sessions, newest first.
+  @@index([tenantId, workItemId, createdAt])
+  /// What an agent holds, and what the job walks. Both read live rows only, by
+  /// the partial indexes in SQL (`DelegateSession_live_item`, `DelegateSession_live_agent`);
+  /// so do the open questions, the oldest first (`DelegateSession_awaiting`, 6.3b),
+  /// and the ended sessions whose run is still to be stopped (`DelegateSession_run_to_stop`, 6.3c).
+  @@schema("pm")
+}
+
+/// One entry of an agent session, in order. Written once: a trigger refuses any
+/// change but a key rotation's, and any delete but its item's. Never in the
+/// audit trail, a notification or a log: it is an agent's text.
+model DelegateEntry {
+  id           String            @id @default(cuid())
+  tenantId     String
+  sessionId    String
+  seq          Int
+  kind         DelegateEntryKind
+  /// The person who wrote it: set for a PROMPT and for nothing else (CHECK).
+  authorUserId String?
+  /// ENCRYPTED (manifest) and sanitised to plain text, at most 8,000
+  /// characters. Untrusted: shown as text, never as HTML.
+  entryText    String
+  /// An ACTION that queued a proposal names it (the Platform's `AgentProposal`; no
+  /// FK). The server writes it with the proposal (H7), found by the partial index
+  /// `DelegateEntry_proposal` in SQL; entries from before that may name one twice.
+  proposalId   String?
+  /// 6.3d: the comment a PROMPT was written in, naming the agent; no FK, since a
+  /// comment may be deleted and what the agent was told stays. A comment asks one
+  /// agent, once (the partial unique index `DelegateEntry_comment_once` in SQL).
+  commentId    String?
+  createdAt    DateTime          @default(now())
+
+  tenant  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  session DelegateSession @relation(fields: [sessionId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, sessionId, seq])
+  @@schema("pm")
+}

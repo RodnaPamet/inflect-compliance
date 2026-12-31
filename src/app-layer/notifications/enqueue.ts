@@ -89,6 +89,8 @@ export interface EnqueueEmailInput {
         | ModuleEmailPayload;
     sendAfter?: Date;
     requestId?: string;
+    /** Where a reply to this email goes; omit for the deployment's sender (Islestone module A38a). */
+    replyTo?: string;
     /**
      * The modules whose records the email describes (Inflect Business P02.H),
      * e.g. a CRM task's assignment. The outbox processor sends it only while
@@ -164,7 +166,7 @@ export async function enqueueEmail(
     db: PrismaTx,
     input: EnqueueEmailInput,
 ): Promise<{ id: string; dedupeKey: string } | null> {
-    const { tenantId, type, toEmail, entityId, payload, sendAfter, requestId, sourceModules } = input;
+    const { tenantId, type, toEmail, entityId, payload, sendAfter, requestId, replyTo, sourceModules } = input;
 
     // Check tenant settings — skip if disabled
     const enabled = await isNotificationsEnabled(db, tenantId);
@@ -202,6 +204,7 @@ export async function enqueueEmail(
                 bodyHtml,
                 dedupeKey,
                 ...(sendAfter ? { sendAfter } : {}),
+                ...(replyTo ? { replyTo } : {}),
                 ...(sourceModules && sourceModules.length > 0 ? { sourceModules: [...new Set(sourceModules)] } : {}),
             },
         ],

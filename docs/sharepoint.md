@@ -54,10 +54,10 @@ From an evidence form, a person browses an approved library and imports up to
 description the form carries. Each file becomes an Evidence row through the
 ordinary upload path, plus a sync mapping that records its drive item and cTag.
 
-A file is downloaded up to the product's upload limit (`FILE_MAX_SIZE_BYTES`)
-and no further: past it the transfer stops and the file is refused
-`FILE_TOO_LARGE`, as an upload of it would be. A policy pull reads under the
-same limit.
+A file is held in memory whole, so it is downloaded up to `MAX_IN_MEMORY_BYTES`
+(100 MB, `src/lib/storage/in-memory-limit.ts`) and no further: past it the
+transfer stops and the file is refused `FILE_TOO_LARGE`, as is one over the
+deployment's own `FILE_MAX_SIZE_BYTES`. A policy pull reads under the same 100 MB.
 
 The `sharepoint-delta-sync-dispatch` job runs every four hours, one delta sync
 per enabled connection (`runSharePointDeltaSync`):
@@ -66,6 +66,13 @@ per enabled connection (`runSharePointDeltaSync`):
   previous row's control links; the old row keeps its own, because it remains
   the evidence for the period it covered. The mapping is claimed by a status
   transition, so two concurrent runs cannot both re-import it (#5193).
+- A changed file whose new version is **too large** marks its mapping FAILED: the
+  evidence keeps the version before it, the SharePoint health page lists it with
+  the reason, and the drive's token advances, because the same version would be
+  refused every time. The file's next change, or importing it again by hand,
+  tries it again.
+- A re-import that fails for any other reason holds its drive's token, so the
+  next run is offered the change again.
 - A **deleted** file marks its mapping STALE.
 - The delta token is stored per drive only when the walk succeeded. A walk that
   stops at its page limit (50 pages) hands back a resume cursor — the opaque
@@ -107,8 +114,9 @@ A FROZEN audit pack can be exported to a library
 `src/app-layer/usecases/audit-pack-sharepoint-export.ts`). The export is one
 ZIP holding a README, a `pack.json` manifest, `items.csv` and the evidence files
 under `evidence/`, including the generated exports the pack holds by storage
-key, within a 200 MB cap on the bundled files; the manifest is always
-included.
+key, within a 200 MB cap on the bundled files. One file over
+`MAX_IN_MEMORY_BYTES` (100 MB) is left out and counted as `tooLarge` in what the
+export skipped. The manifest is always included.
 
 ## Smoke verification (staging — real Graph)
 

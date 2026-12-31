@@ -4,18 +4,15 @@
 /**
  * Unit tests for `src/app-layer/usecases/evidence-maintenance.ts`.
  *
- * Roadmap Q1 — Evidence + files. Three background-job functions
+ * Roadmap Q1 — Evidence + files. Two background-job functions
  * that take a raw tenantId (not RequestContext) and use withTenantDb
- * for RLS-context binding. Mocks Prisma db, storage provider, and
+ * for RLS-context binding. Mocks Prisma db and
  * the audit-writer entry point.
  *
  * Covers:
  *   - reconcileUnlinkedEvidence — cutoff parameter, deletedAt
  *     exclusion, EVIDENCE_UNLINKED_WARNING audit emission, return
  *     shape with flagged count + items.
- *   - cleanupFailedOrPendingUploads — pending+failed cutoff,
- *     storage provider dispatch, best-effort delete error swallow,
- *     transition to FAILED status, cleaned counter.
  *   - detectBrokenEvidence — 3 break reasons (missing_file_record_id,
  *     file_record_not_found, file_record_deleted/failed),
  *     EVIDENCE_BROKEN_DETECTED emission, return shape.
@@ -23,22 +20,11 @@
 
 const mockDb = {
     evidence: { findMany: jest.fn() },
-    fileRecord: { findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
+    fileRecord: { findUnique: jest.fn() },
 } as any;
 
 jest.mock('@/lib/db-context', () => ({
     withTenantDb: jest.fn(async (_id: string, fn: (db: any) => any) => fn(mockDb)),
-}));
-
-const mockProvider: any = { delete: jest.fn() };
-jest.mock('@/lib/storage', () => ({
-    getProviderByName: jest.fn(() => mockProvider),
-}));
-
-let mockHeld = new Set<string>();
-jest.mock('@/app-layer/services/stored-file-release', () => ({
-    lockFiles: jest.fn(async () => []),
-    heldFileIds: jest.fn(async () => mockHeld),
 }));
 
 const mockAppendAuditEntry = jest.fn();
@@ -48,7 +34,6 @@ jest.mock('@/lib/audit/audit-writer', () => ({
 
 import {
     reconcileUnlinkedEvidence,
-    cleanupFailedOrPendingUploads,
     detectBrokenEvidence,
 } from '@/app-layer/usecases/evidence-maintenance';
 
@@ -110,69 +95,6 @@ describe('reconcileUnlinkedEvidence', () => {
         const delta = before - cutoff.getTime();
         expect(delta).toBeGreaterThan(5 * 60_000 - 5_000);
         expect(delta).toBeLessThan(5 * 60_000 + 5_000);
-    });
-});
-
-// ─── cleanupFailedOrPendingUploads ─────────────────────────────────
-
-describe('cleanupFailedOrPendingUploads', () => {
-    it('processes PENDING and FAILED records older than the cutoff', async () => {
-        (mockDb.fileRecord.findMany as jest.Mock).mockResolvedValue([]);
-        await cleanupFailedOrPendingUploads('tenant-1', 30);
-        const args = (mockDb.fileRecord.findMany as jest.Mock).mock.calls[0][0];
-        expect(args.where.status).toEqual({ in: ['PENDING', 'FAILED'] });
-    });
-
-    it('deletes from storage and marks each record as FAILED', async () => {
-        (mockDb.fileRecord.findMany as jest.Mock).mockResolvedValue([
-            { id: 'fr-1', pathKey: 'a/x.pdf', storageProvider: 'local' },
-            { id: 'fr-2', pathKey: 'b/y.pdf', storageProvider: 's3' },
-        ]);
-        mockProvider.delete.mockResolvedValue(undefined);
-
-        const res = await cleanupFailedOrPendingUploads('tenant-1');
-
-        expect(res.cleaned).toBe(2);
-        expect(mockProvider.delete).toHaveBeenCalledTimes(2);
-        expect(mockDb.fileRecord.update).toHaveBeenCalledTimes(2);
-        const updateArgs = (mockDb.fileRecord.update as jest.Mock).mock.calls[0][0];
-        expect(updateArgs.data.status).toBe('FAILED');
-    });
-
-    it('swallows provider.delete errors (best-effort cleanup) and still updates the DB', async () => {
-        (mockDb.fileRecord.findMany as jest.Mock).mockResolvedValue([
-            { id: 'fr-1', pathKey: 'a/x.pdf', storageProvider: 'local' },
-        ]);
-        mockProvider.delete.mockRejectedValue(new Error('ENOENT'));
-
-        const res = await cleanupFailedOrPendingUploads('tenant-1');
-
-        expect(res.cleaned).toBe(1);
-        expect(mockDb.fileRecord.update).toHaveBeenCalledTimes(1);
-    });
-
-    it('leaves a file another record still points at', async () => {
-        mockHeld = new Set(['fr-1']);
-        (mockDb.fileRecord.findMany as jest.Mock).mockResolvedValue([
-            { id: 'fr-1', pathKey: 'a/x.pdf', storageProvider: 'local' },
-            { id: 'fr-2', pathKey: 'b/y.pdf', storageProvider: 'local' },
-        ]);
-
-        const res = await cleanupFailedOrPendingUploads('tenant-1');
-
-        expect(res.cleaned).toBe(1);
-        expect(mockProvider.delete.mock.calls).toEqual([['b/y.pdf']]);
-        expect(mockDb.fileRecord.update).toHaveBeenCalledTimes(1);
-        mockHeld = new Set();
-    });
-
-    it('falls back to "local" storage provider when none recorded', async () => {
-        const { getProviderByName } = require('@/lib/storage');
-        (mockDb.fileRecord.findMany as jest.Mock).mockResolvedValue([
-            { id: 'fr-1', pathKey: 'x', storageProvider: null },
-        ]);
-        await cleanupFailedOrPendingUploads('tenant-1');
-        expect(getProviderByName).toHaveBeenCalledWith('local');
     });
 });
 

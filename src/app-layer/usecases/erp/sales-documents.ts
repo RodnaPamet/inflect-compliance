@@ -72,6 +72,7 @@ import {
     erpStaleVersion,
     isErpRecordId,
 } from './policy';
+import { lockErpBook } from './book-lock';
 
 /** The series a book's invoices and notes are numbered in. */
 export const ERP_SALES_SERIES_KIND = 'INVOICE';
@@ -106,10 +107,6 @@ export type ErpSalesDocumentView = ReturnType<typeof salesDocumentView>;
 
 function audit(event: string, details: Record<string, unknown>): AuditEventDetails {
     return { category: 'custom', event, ...details };
-}
-
-async function lockBook(db: PrismaTx, bookId: string): Promise<void> {
-    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-book:${bookId}`);
 }
 
 function issuancePaused(): never {
@@ -340,7 +337,7 @@ export async function issueErpSalesInvoice(ctx: RequestContext, input: ErpSalesI
             },
         });
         if (!binding) throw notFound('Routed source not found.');
-        await lockBook(db, binding.bookId);
+        await lockErpBook(db, binding.bookId);
         const replay = await byCommand(db, ctx, commandId, commandHash);
         if (replay) return { row: replay, replayed: true };
         const issued = await db.erpSalesDocument.findFirst({
@@ -447,7 +444,7 @@ export async function issueErpSalesNote(ctx: RequestContext, invoiceId: string, 
 
     const outcome = await runInTenantContext(ctx, async (db) => {
         const invoice = await readDocument(db, ctx, invoiceId);
-        await lockBook(db, invoice.bookId);
+        await lockErpBook(db, invoice.bookId);
         const replay = await byCommand(db, ctx, commandId, commandHash);
         if (replay) return { row: replay, replayed: true };
         if (!ERP_ISSUANCE_ACTIVE) issuancePaused();
@@ -507,7 +504,7 @@ export async function voidErpSalesDocument(
     if (!(ERP_VOID_CODES as readonly string[]).includes(input.voidCode)) throw badRequest('A void gives one of the listed reasons.', { reason: 'ERP_FIELD_INVALID', field: 'voidCode' });
     const outcome = await runInTenantContext(ctx, async (db) => {
         const d = await readDocument(db, ctx, documentId);
-        await lockBook(db, d.bookId);
+        await lockErpBook(db, d.bookId);
         const fresh = await readDocument(db, ctx, documentId);
         if (fresh.status === 'VOIDED' && fresh.voidCode === input.voidCode && fresh.version === input.expectedVersion + 1) {
             return { row: fresh, replayed: true };

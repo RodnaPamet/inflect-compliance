@@ -19,14 +19,16 @@
  * found: nothing says when a description was written, so the release after such a
  * rollback raises the revision. A rotation of the
  * workspace's key needs no rebuild: a vector holds stems, not ciphertext. Page
- * bodies and page comments are walked the same way (A11d).
+ * bodies and page comments are walked the same way (A11d), and the names of listed
+ * attachments (A32g).
  *
  * `requestSearchIndexRebuild` is a module Admin's on-demand forced rebuild of
  * their own workspace (`pm_admin.manage`), audited, run by the job as that
- * admin, re-resolved when it runs. Attachments' names wait for their area.
+ * admin, re-resolved when it runs.
  */
 import { logEvent } from '@/app-layer/events/audit';
 import { assertCanManageWorkConfig, mayManageWorkConfig } from '@/app-layer/policies/pm/work-config';
+import { AttachmentSearchVectorRepository } from '@/app-layer/repositories/pm/AttachmentSearchVectorRepository';
 import { PageContentRepository } from '@/app-layer/repositories/pm/PageContentRepository';
 import { PageSearchVectorRepository } from '@/app-layer/repositories/pm/PageSearchVectorRepository';
 import { REBUILD_PAGE_SIZE, SearchVectorRepository } from '@/app-layer/repositories/pm/SearchVectorRepository';
@@ -47,7 +49,9 @@ export interface SearchIndexRebuildResult {
     /** Page bodies and page comments (A11d). */
     pageBodies: number;
     pageComments: number;
-    /** Vectors of deleted comments removed. */
+    /** Listed attachments' names (A32g). */
+    fileNames: number;
+    /** Vectors of deleted comments and removed attachments, removed. */
     removed: number;
     /** False when a kind stopped at its write cap (the next run continues). */
     complete: boolean;
@@ -123,9 +127,22 @@ export async function rebuildSearchIndex(ctx: RequestContext, opts: { force?: bo
         return { written: rows.length, next: page.next };
     });
 
+    const fileNames = await walkKind(ctx, async (db, cursor) => {
+        const page = await AttachmentSearchVectorRepository.stalePage(db, ctx, cursor, { force });
+        const rows = await AttachmentSearchVectorRepository.names(db, ctx, page.ids);
+        for (const row of rows) {
+            // guardrail-allow: n+1 — one write per source of a bounded page (REBUILD_PAGE_SIZE).
+            await AttachmentSearchVectorRepository.replaceForAttachment(db, ctx, row.id, row.place, row.fileName, keep);
+        }
+        return { written: rows.length, next: page.next };
+    });
+
     const removed = await runInPmContext(
         ctx,
-        async (db) => (await SearchVectorRepository.removeDeletedCommentRows(db, ctx)) + (await PageSearchVectorRepository.removeDeletedCommentRows(db, ctx)),
+        async (db) =>
+            (await SearchVectorRepository.removeDeletedCommentRows(db, ctx)) +
+            (await PageSearchVectorRepository.removeDeletedCommentRows(db, ctx)) +
+            (await AttachmentSearchVectorRepository.removeDeletedRows(db, ctx)),
     );
 
     const result: SearchIndexRebuildResult = {
@@ -133,18 +150,19 @@ export async function rebuildSearchIndex(ctx: RequestContext, opts: { force?: bo
         comments: comments.written,
         pageBodies: pageBodies.written,
         pageComments: pageComments.written,
+        fileNames: fileNames.written,
         removed,
-        complete: descriptions.ended && comments.ended && pageBodies.ended && pageComments.ended,
+        complete: descriptions.ended && comments.ended && pageBodies.ended && pageComments.ended && fileNames.ended,
     };
 
-    if (result.descriptions + result.comments + result.pageBodies + result.pageComments + result.removed > 0 || force) {
+    if (result.descriptions + result.comments + result.pageBodies + result.pageComments + result.fileNames + result.removed > 0 || force) {
         // Counts only: never a word of the text.
         await runInPmContext(ctx, (db) =>
             logEvent(db, ctx, {
                 action: 'SEARCH_INDEX_REBUILT',
                 entityType: 'SearchVector',
                 entityId: ctx.tenantId,
-                details: `Rebuilt ${result.descriptions} description, ${result.comments} comment, ${result.pageBodies} page and ${result.pageComments} page comment search vector(s)`,
+                details: `Rebuilt ${result.descriptions} description, ${result.comments} comment, ${result.pageBodies} page, ${result.pageComments} page comment and ${result.fileNames} file name search vector(s)`,
                 detailsJson: { category: 'custom', event: 'search_index_rebuilt', revision: SEARCH_VECTOR_REVISION, force, ...result },
             }),
         );

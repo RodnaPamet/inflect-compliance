@@ -137,6 +137,17 @@ describe('a picture, not a place to work', () => {
         expect(editor.getCameraOptions().isLocked).toBe(true);
     });
 
+    it('one proposed step is drawn at its real size, not enlarged to fill the frame', async () => {
+        const map = canonicaliseProposedProcessMap(ProposedProcessMapSchema.parse({ name: 'One step', nodes: [{ nodeKey: 'a', label: 'Receive the request' }], edges: [] }));
+        // jsdom lays nothing out, so every element has no size to fit to.
+        const size = jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 900, 700));
+        const { editor } = await mount(buildProcessMapPreview(map, { n1: { x: 900, y: 700, w: 220, h: 88 } }));
+        size.mockRestore();
+        expect(editor.getZoomLevel()).toBe(1);
+        const [step] = editor.getCurrentPageShapes();
+        expect(editor.getViewportPageBounds().contains(editor.getShapePageBounds(step.id)!)).toBe(true);
+    });
+
     it('the editor does not take focus, so it never answers the page’s keyboard', async () => {
         const { editor } = await mount();
         expect(editor.getInstanceState().isFocused).toBe(false);

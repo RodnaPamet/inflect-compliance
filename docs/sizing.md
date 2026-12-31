@@ -23,12 +23,12 @@ The services in `deploy/docker-compose.prod.yml`:
 | Service | Image | Role | Limits set in the compose file |
 |---|---|---|---|
 | `caddy` | `caddy:2.11-alpine` | TLS and reverse proxy. Publishes the only host ports, 80 and 443. | 256 MB, 1.0 CPU |
-| `app` | `ghcr.io/rodnapamet/inflect-compliance:latest` | Next.js web server. Runs `prisma migrate deploy` when it starts. | 1 GB, 1.5 CPU (memory from measured peaks, C1b) |
-| `worker` | the same image | BullMQ worker and scheduler (`scripts/worker.ts`, `scripts/scheduler.ts`). | 1 GB, 1.0 CPU, half CPU weight (memory from measured peaks, C1b) |
+| `app` | `ghcr.io/rodnapamet/inflect-compliance:latest` | Next.js web server. Runs `prisma migrate deploy` when it starts. | 2 GB with a 1.25 GB V8 heap, 1.5 CPU (1 GB until 2026-12-27, too little for the app as it has grown) |
+| `worker` | the same image | BullMQ worker and scheduler (`scripts/worker.ts`, `scripts/scheduler.ts`). | 1 GB with a 576 MB V8 heap, 1.0 CPU, half CPU weight (768 MB from 2026-12-03 to 2026-12-26, too little for several file jobs at once) |
 | `pgbouncer` | `edoburu/pgbouncer:v1.26.2-p0`, by digest | Transaction-mode pool between `app`/`worker` and Postgres. | 128 MB, 1.0 CPU; `DEFAULT_POOL_SIZE` 25, `MAX_DB_CONNECTIONS` 50, `MAX_CLIENT_CONN` 200 |
 | `postgres` | `ghcr.io/rodnapamet/postgres-pgvector:16-alpine` (`postgres:16-alpine` plus pgvector) | The database. | 2 GB, 1.5 CPU; `max_connections` is not set |
 | `redis` | `redis:7-alpine` | BullMQ job queue, rate limits, cache. AOF persistence on. | 768 MB, 1.0 CPU; `--maxmemory 256mb`, `--maxmemory-policy noeviction` |
-| `clamav` | `clamav/clamav:1.4.7`, by digest | Virus scan of uploaded files. | 3 GB, 1.0 CPU, half CPU weight |
+| `clamav` | `clamav/clamav:1.4.7`, by digest | Malware check of the project module's files. | 3 GB, 1.0 CPU, half CPU weight |
 | `watchtower` | `containrrr/watchtower:latest` | Rolls `app` and `worker` onto a new image. | 128 MB, 0.25 CPU |
 
 Four more things share the machine:
@@ -144,9 +144,40 @@ per 60 seconds. No environment variable changes either.
 - If more than 50 jobs a minute arrive for long, the queue grows whatever the
   machine's size. Raising the limiter is a code change.
 - If jobs wait while host CPU is idle, raise `concurrency`, also in code.
+- At most 3 of the 5 places hold agent runs (`AGENT_RUN_PLACES`,
+  `src/app-layer/jobs/agent-run-places.ts`). A run beyond them waits its turn in
+  the queue. Raise the two together, and leave places for the other jobs.
 - If jobs wait and host CPU is busy, the machine is the constraint.
 
 The compose file defines one `worker` and has no replica setting.
+
+### An import of client data
+
+An audit firm's largest import (3,000,000 rows of CSV, or 200,000 of Excel) runs in
+the `worker`, one at a time for all firms and never from 00:00 to 05:30 UTC. Measured
+with the containers' own limits on a test machine, not on the VM
+([the note](implementation-notes/2026-12-28-audit-dataset-hardening.md)):
+
+| What it takes | For 3,000,000 rows |
+|---|---|
+| Time, from the start to its summaries | 7 to 9 minutes |
+| `worker` memory | At most 627 MB of its 1,024 alone, 904 beside other large jobs |
+| `app` memory, to show a workbook before it is imported | At most 68 MB more, one workbook at a time |
+| Disk for good | About 1 GB: 287 bytes a row and 59 for its summaries. The import asks for 1,500 a row, which leaves room for the nightly copy and the restore drill's |
+| The database's change log | About 2 GB |
+
+The rest of the product stayed inside its limits meanwhile, with 40 reads and 5 writes
+a second beside it. How long they waited depends on what else the machine does:
+
+| p95 while an import runs, on 4 CPUs | Reads (limit 500 ms) | Writes (limit 1,000 ms) |
+|---|---|---|
+| Nothing else running | At most 49 ms | At most 139 ms |
+| Other work too, a load of 2.5 to 9 | At most 201 ms | At most 835 ms, in the 20 seconds of the summaries |
+
+The VM has other containers on its 4 vCPUs, so expect the second line. A workspace holds at
+most 10,000,000 rows, so about 3.5 GB. The limits are in
+`src/lib/audit-datasets/limits.ts`; measure again with `scripts/dataset-memory/machine.sh`
+before raising one.
 
 ### Redis memory
 

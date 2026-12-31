@@ -33,7 +33,10 @@ import { logger } from '@/lib/observability/logger';
 import { prisma } from '@/lib/prisma';
 import { hashForLookup } from '@/lib/security/encryption';
 import { hashInviteToken, mintInviteToken } from '@/lib/auth/invite-token';
+import { assertRedeemerExists } from '@/lib/auth/invite-redeemer';
 import { appendOrgAuditEntry } from '@/lib/audit/org-audit-writer';
+import { isOrgAdminTier } from '@/lib/org-roles';
+import { lockOrgMembership } from './org-membership-lock';
 import { provisionOrgAdminToTenants, type ProvisionResult } from './org-provisioning';
 import type { InviteRefusal } from '@/lib/invite-refusals';
 import {
@@ -156,30 +159,37 @@ export async function createOrgInviteToken(
         }
     }
 
-    const invite = await prisma.orgInvite.upsert({
-        where: {
-            organizationId_email: {
+    const invite = await prisma.$transaction(async (tx) => {
+        // The invitation ends with its sender's administration
+        // (`revokeSentOrgInvitesInTx`): whoever is taking that away is waited
+        // for, or waits for this and finds the invitation.
+        const sender = await lockOrgMembership(tx, ctx.organizationId, ctx.userId);
+        if (!sender || !isOrgAdminTier(sender.role)) throw maySendNoInvites();
+        return tx.orgInvite.upsert({
+            where: {
+                organizationId_email: {
+                    organizationId: ctx.organizationId,
+                    email: normalizedEmail,
+                },
+            },
+            create: {
                 organizationId: ctx.organizationId,
                 email: normalizedEmail,
+                role: input.role,
+                tokenHash,
+                invitedById: ctx.userId,
+                expiresAt,
             },
-        },
-        create: {
-            organizationId: ctx.organizationId,
-            email: normalizedEmail,
-            role: input.role,
-            tokenHash,
-            invitedById: ctx.userId,
-            expiresAt,
-        },
-        update: {
-            role: input.role,
-            tokenHash,
-            invitedById: ctx.userId,
-            expiresAt,
-            acceptedAt: null,
-            revokedAt: null,
-        },
-        select: ORG_INVITE_SELECT,
+            update: {
+                role: input.role,
+                tokenHash,
+                invitedById: ctx.userId,
+                expiresAt,
+                acceptedAt: null,
+                revokedAt: null,
+            },
+            select: ORG_INVITE_SELECT,
+        });
     });
 
     // Best-effort audit. Mirrors emitOrgAudit in org-members.ts —
@@ -229,12 +239,9 @@ export async function createOrgInviteToken(
  * attempt to invite an ORG_ADMIN recorded nothing.
  */
 function assertCanManageOrgInvites(ctx: OrgContext): void {
-    if (!ctx.permissions.canManageMembers) {
-        throw forbidden(
-            'You do not have permission to manage invites for this organization',
-        );
-    }
+    if (!ctx.permissions.canManageMembers) throw maySendNoInvites();
 }
+const maySendNoInvites = () => forbidden('You do not have permission to manage invites for this organization');
 
 /**
  * Revoke a pending invite by setting `revokedAt`. The row stays in
@@ -286,6 +293,55 @@ export async function revokeOrgInvite(
             error: err instanceof Error ? err.message : String(err),
         });
     }
+}
+
+/**
+ * Revoke the pending invitation to an audit firm addressed to somebody who
+ * leaves it: a person invited and then added directly still holds the link,
+ * and it would make them a member again, with every client as a manager. In
+ * the removal's transaction; the caller audits it.
+ */
+export async function withdrawLeaverOrgInvitesInTx(
+    db: Pick<Prisma.TransactionClient, 'user' | 'orgInvite'>,
+    organizationId: string,
+    userId: string,
+): Promise<Array<{ id: string; role: OrgRole }>> {
+    const person = await db.user.findUnique({ where: { id: userId }, select: { email: true } });
+    if (!person?.email) return [];
+    return db.orgInvite.updateManyAndReturn({
+        where: {
+            organizationId,
+            email: person.email.toLowerCase().trim(),
+            acceptedAt: null,
+            revokedAt: null,
+        },
+        data: { revokedAt: new Date() },
+        select: { id: true, role: true },
+    });
+}
+
+const sentWhere = (organizationId: string, userId: string, now: Date) =>
+    ({ organizationId, invitedById: userId, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } }) satisfies Prisma.OrgInviteWhereInput;
+
+/** How many open invitations to the organization a person sent: what losing its administration ends. */
+export const countSentOrgInvites = (db: Pick<Prisma.TransactionClient, 'orgInvite'>, organizationId: string, userId: string): Promise<number> =>
+    db.orgInvite.count({ where: sentWhere(organizationId, userId, new Date()) });
+
+/**
+ * Revoke the open invitations a person SENT, when they leave the organization
+ * or its administration, in both products. An invitation to an administrator
+ * opens every workspace to whoever holds it, so one the leaver sent to an
+ * address of their own is the way back in. In the act's transaction, under the
+ * sender's locked membership; the caller audits each. One a colleague sent
+ * again is the colleague's.
+ */
+export async function revokeSentOrgInvitesInTx(
+    db: Pick<Prisma.TransactionClient, 'orgInvite'>,
+    organizationId: string,
+    userId: string,
+): Promise<Array<{ id: string; role: OrgRole }>> {
+    const now = new Date();
+    return db.orgInvite.updateManyAndReturn({ where: sentWhere(organizationId, userId, now), data: { revokedAt: now }, select: { id: true, role: true } });
 }
 
 // ─── listPendingOrgInvites ──────────────────────────────────────────
@@ -385,6 +441,7 @@ export async function redeemOrgInvite(input: {
     userEmail: string;
     requestId?: string;
 }): Promise<RedeemOrgInviteResult> {
+    await assertRedeemerExists(input.userId);
     const tokenHash = hashInviteToken(input.token);
 
     // Step 1 — atomic claim, standalone commit.

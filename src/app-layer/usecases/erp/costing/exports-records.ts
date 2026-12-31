@@ -8,6 +8,7 @@ import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, notFound } from '@/lib/errors/types';
+import { findObjectByKey } from '@/lib/storage';
 import { dateAsDay } from '@/lib/erp/books';
 import { STOCK_EXPORT_KINDS, type StockExportKind } from '@/lib/erp/costing/export/contract';
 import type { StoredTally } from '@/lib/erp/costing/export/controls';
@@ -38,7 +39,7 @@ export const exportSelect = {
     id: true, bookId: true, exportNumber: true, seriesId: true, revision: true, startsOn: true, endsOn: true, warehouseIds: true, auditRef: true, clientRef: true, requestRef: true,
     throughEntryNo: true, ledgerThroughNo: true, progressJson: true, manifestText: true, manifestSha256: true, changesJson: true, exportStatus: true, preparedByUserId: true,
     approvedByUserId: true, approvedAt: true, approvedAlone: true, closedByUserId: true, closedAt: true, closedCode: true, commandHash: true, version: true, createdAt: true,
-    files: { select: { fileKind: true, fileName: true, rowCount: true, controlsJson: true, contentSha256: true, byteLength: true, fileStorageKey: true } },
+    files: { select: { fileKind: true, exportFileName: true, rowCount: true, controlsJson: true, contentSha256: true, byteLength: true, fileStorageKey: true } },
 } as const satisfies Prisma.ErpStockExportSelect;
 export type ExportRow = Prisma.ErpStockExportGetPayload<{ select: typeof exportSelect }>;
 
@@ -50,6 +51,13 @@ export function scopeOf(ctx: RequestContext, row: Pick<ExportRow, 'bookId' | 'st
         tenantId: ctx.tenantId, bookId: row.bookId, startsOn: dateAsDay(row.startsOn), endsOn: dateAsDay(row.endsOn), throughEntryNo: row.throughEntryNo,
         timeZone: pins.timeZone, warehouses: pins.warehouses,
     };
+}
+
+/** A stored file's bytes, from whichever store holds it: the store may have changed since it was written. */
+export async function* storedBytes(ctx: RequestContext, key: string): AsyncGenerator<Uint8Array> {
+    const object = await findObjectByKey(key, { tenantId: ctx.tenantId });
+    if (!object) throw exportUnreadable();
+    yield* object.open();
 }
 
 export async function readExportRow(db: PrismaTx, ctx: RequestContext, exportId: string): Promise<ExportRow> {
@@ -87,7 +95,7 @@ export function exportView(row: ExportRow, ctx: RequestContext) {
         changes: changesJson as unknown as StockManifest['changes'],
         files: STOCK_EXPORT_KINDS.flatMap((kind) => {
             const f = byKind.get(kind);
-            return f ? [{ kind, name: f.fileName, rows: f.rowCount, controls: f.controlsJson as Record<string, number | string>, sha256: f.contentSha256, byteLength: f.byteLength }] : [];
+            return f ? [{ kind, name: f.exportFileName, rows: f.rowCount, controls: f.controlsJson as Record<string, number | string>, sha256: f.contentSha256, byteLength: f.byteLength }] : [];
         }),
         can: {
             build: manages && row.exportStatus === 'BUILDING',

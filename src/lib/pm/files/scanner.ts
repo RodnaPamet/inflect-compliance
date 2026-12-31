@@ -11,8 +11,8 @@
  *     alerts that it could not look inside (`Heuristics.Limits.Exceeded…`,
  *     `Heuristics.Encrypted.…`) or the stream passed clamd's size limit: such a
  *     file was not found to be malware, it could not be checked;
- *   - no scanner, a failure or Platform's `AV_SCAN_MODE=disabled` is no answer.
- *     A file is never called clean unless clamd said so.
+ *   - no scanner or a failure is no answer. A file is never called clean
+ *     unless clamd said so.
  */
 import { env } from '@/env';
 import { isClamavAvailable, scanBuffer, type ScanResult } from '@/lib/storage/av-scan';
@@ -42,8 +42,7 @@ export function verdictOf(result: ScanResult): ScanVerdict {
         return { kind, engine: result.engine, signature };
     }
     if (/INSTREAM size limit exceeded/i.test(result.rawOutput ?? '')) return { kind: 'UNCHECKABLE', engine: result.engine, signature: 'INSTREAM size limit exceeded' };
-    // `AV_SCAN_MODE=disabled` answers CLEAN without a scan: that is no answer here.
-    if (result.status === 'CLEAN' && result.engine !== 'disabled') return { kind: 'CLEAN', engine: result.engine };
+    if (result.status === 'CLEAN') return { kind: 'CLEAN', engine: result.engine };
     return { kind: 'ERROR', detail: result.rawOutput ?? 'no answer' };
 }
 

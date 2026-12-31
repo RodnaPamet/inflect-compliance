@@ -112,7 +112,10 @@ let idSeq = 0;
 
 function makeDb() {
   return {
+    // The start's lock, and what is at work: asked also where no number was set (H7).
+    $executeRawUnsafe: async () => 0,
     workflowRun: {
+      count: async () => 0,
       create: async ({ data, select }: any) => {
         const id = `run-${++idSeq}`;
         const row = {

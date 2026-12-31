@@ -112,6 +112,7 @@ const EVIDENCE_READ_EXCEPTIONS: Record<string, string> = {
     'external-audit-reads#listExternalAuditEvidence': 'an External auditor holds no key: its grant decides (`external-audit-scope.ts`)',
     'external-audit-reads#getExternalAuditEvidence': 'an External auditor holds no key: its grant decides (`external-audit-scope.ts`)',
     'external-audit-reads#downloadExternalAuditEvidenceFile': 'an External auditor holds no key: its grant decides (`external-audit-scope.ts`)',
+    'pm/checklist-evidence#listCheckResultEvidence': "Islestone's own files on a check result, under pm_checklists.view and the record's project",
     'test-hardening#exportTestEvidenceBundle': "a test run's own attachment ids and hashes, under the tests key",
     'vendor-audit#listEvidenceBundles': "bundles of a vendor's documents and assessments, under the vendors key",
     'vendor-audit#getEvidenceBundle': "bundles of a vendor's documents and assessments, under the vendors key",

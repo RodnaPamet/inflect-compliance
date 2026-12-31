@@ -148,6 +148,16 @@ export async function register() {
                 process.exit(1);
             }
 
+            // Slack opened in the PM module without its app's values
+            // (Islestone module A38b).
+            const { checkProductionPmSlack } = await import('@/lib/security/startup-pm-slack-check');
+            const pmSlack = checkProductionPmSlack(process.env);
+            if (!pmSlack.ok) {
+
+                console.error('[startup] FATAL: ' + pmSlack.reason);
+                process.exit(1);
+            }
+
             // The PM module's files opened without a store, a scanner or a
             // staging directory (Islestone module A31a).
             const { checkProductionPmFiles } = await import('@/lib/security/startup-pm-files-check');
@@ -155,6 +165,16 @@ export async function register() {
             if (!pmFiles.ok) {
 
                 console.error('[startup] FATAL: ' + pmFiles.reason);
+                process.exit(1);
+            }
+
+            // Imports opened without the staging directory (Islestone module
+            // A39a), or Jira without the module's files (A39d).
+            const { checkProductionPmImports } = await import('@/lib/security/startup-pm-imports-check');
+            const pmImports = checkProductionPmImports(process.env);
+            if (!pmImports.ok) {
+
+                console.error('[startup] FATAL: ' + pmImports.reason);
                 process.exit(1);
             }
 
@@ -217,6 +237,11 @@ export async function register() {
         // buffers, OTel exporters, and Sentry transport before the
         // process exits. Idempotent under HMR.
         installShutdownHandlers();
+
+        // Say which evaluation records are of another model than the one this
+        // deployment names, and what that closes. It refuses nothing.
+        const { sayRecordsOfAnotherModel } = await import('@/lib/agentic/flue/skills/records-of-another-model');
+        sayRecordsOfAnotherModel();
 
         // Verify Redis is not configured to EVICT keys — BullMQ job
         // state lives in Redis, so an eviction `maxmemory-policy`

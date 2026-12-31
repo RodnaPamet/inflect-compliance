@@ -35,6 +35,9 @@ import { cn } from '@inflect/ui/lib/cn';
 import { FormField } from '@/components/ui/form-field';
 import { Checkbox } from '@/components/ui/checkbox';
 import { admitsMcpEndpoint } from '@/lib/mcp/endpoint-scope';
+import { layerKeysOfScopes, layerOfKeyScope } from '@/lib/modules/role-layers';
+import { KeyProjectsField, type KeyProject } from './KeyProjectsField';
+import { LeftBehindAccess } from '@/components/members/LeftBehindAccess';
 
 // ─── Types ───
 
@@ -65,6 +68,11 @@ interface ApiKeyRecord {
     /** MCP calls only through an exchanged, audience-scoped token (#5004). */
     requiresTokenExchange?: boolean;
     agent: { id: string; name: string; status: string; autonomyLevel: number } | null;
+    /**
+     * What a module narrows the key to (Islestone module A37): PM's projects.
+     * No entry is no limit: the key sees every project its creator sees.
+     */
+    moduleLimits?: { PM?: { projects: KeyProject[]; hiddenProjectCount: number } };
 }
 
 /** An agent this credential could be bound to, for the create form's selector. */
@@ -101,7 +109,7 @@ interface CreatedKeyResponse extends ApiKeyRecord {
  * (Inflect Business). Elsewhere its keys are switched off anyway
  * (`withHeldModules`), so the checkbox would grant nothing.
  */
-const SCOPE_GROUPS: Record<string, { labelKey: string; scopes: string[]; module?: 'crm' | 'erp' }> = {
+const SCOPE_GROUPS: Record<string, { labelKey: string; scopes: string[]; module?: 'crm' | 'erp' | 'pm' }> = {
     controls:   { labelKey: 'scopeGroup.controls',   scopes: ['controls:read', 'controls:write'] },
     evidence:   { labelKey: 'scopeGroup.evidence',   scopes: ['evidence:read', 'evidence:write'] },
     policies:   { labelKey: 'scopeGroup.policies',   scopes: ['policies:read', 'policies:write', 'policies:admin'] },
@@ -138,6 +146,12 @@ const SCOPE_GROUPS: Record<string, { labelKey: string; scopes: string[]; module?
     // buyer's work, and keeping warehouses and policies. Approving is a
     // person's, so no scope carries it.
     erp_inventory: { labelKey: 'scopeGroup.erp_inventory', scopes: ['erp_inventory:read', 'erp_inventory:write', 'erp_inventory:admin'], module: 'erp' },
+    // Islestone (module A37). The module's own closed list: no wildcard carries
+    // one, `*` included, so ticking it is the only way to grant it. The key acts
+    // for the person making it, and only as far as their role in the module.
+    pm:            { labelKey: 'scopeGroup.pm',            scopes: ['pm:read'], module: 'pm' },
+    pm_work_items: { labelKey: 'scopeGroup.pm_work_items', scopes: ['pm_work_items:read', 'pm_work_items:write', 'pm_work_items:delete'], module: 'pm' },
+    pm_comments:   { labelKey: 'scopeGroup.pm_comments',   scopes: ['pm_comments:write'], module: 'pm' },
     // `audits:workpaper_view` (#3749): reading the auditor agent's workpapers,
     // which list exceptions about named people's access. No wildcard carries
     // it, so ticking it is the only way to grant it.
@@ -251,6 +265,22 @@ function BindingCell({ record, muted }: { record: ApiKeyRecord; muted?: boolean 
     );
 }
 
+/**
+ * The scopes that name a role-layered module: the server refuses one the person
+ * making the key does not hold in that module, so the picker leaves it out.
+ */
+function holdsModuleScope(appPermissions: object, scope: string): boolean {
+    const layer = layerOfKeyScope(scope);
+    if (!layer) return true;
+    const held = appPermissions as Record<string, Record<string, boolean> | undefined>;
+    return [...layerKeysOfScopes(layer, [scope])].every((key) => {
+        const [domain, action] = key.split('.');
+        return held[domain]?.[action] === true;
+    });
+}
+
+const namesPmScope = (scopes: readonly string[]): boolean => scopes.some((s) => layerOfKeyScope(s)?.module === 'PM');
+
 function isExpired(expiresAt: string | null): boolean {
     if (!expiresAt) return false;
     return new Date(expiresAt) < new Date();
@@ -266,16 +296,20 @@ function ScopePicker({
     onChange: (scopes: string[]) => void;
 }) {
     const t = useTranslations('admin');
-    const { modules } = useTenantContext();
+    const { modules, appPermissions } = useTenantContext();
     const isFullAccess = selected.includes('*');
     const offersPage = useOffersPage();
     // A module's group where the module is held, a GRC group where its page is
-    // reached (not in an EXPLICIT module workspace).
-    const offeredGroups = Object.entries(SCOPE_GROUPS).filter(([domain, group]) => {
-        if (group.module) return modules?.[group.module] === true;
-        const page = pageOfPermissionDomain(domain);
-        return page === null || offersPage(page);
-    });
+    // reached (not in an EXPLICIT module workspace), and in each only the
+    // scopes the person's own role in the module holds.
+    const offeredGroups = Object.entries(SCOPE_GROUPS)
+        .filter(([domain, group]) => {
+            if (group.module) return modules?.[group.module] === true;
+            const page = pageOfPermissionDomain(domain);
+            return page === null || offersPage(page);
+        })
+        .map(([key, group]) => [key, { ...group, scopes: group.scopes.filter((s) => holdsModuleScope(appPermissions, s)) }] as const)
+        .filter(([, group]) => group.scopes.length > 0);
 
     const toggleFullAccess = () => {
         if (isFullAccess) {
@@ -436,6 +470,9 @@ export default function ApiKeysPage() {
     const [createAgentId, setCreateAgentId] = useState('');
     const [createMaxAutonomy, setCreateMaxAutonomy] = useState('');
     const [createRequiresExchange, setCreateRequiresExchange] = useState(false);
+    // The projects a key with an Islestone scope is limited to; none is every
+    // project the person making it sees.
+    const [createProjectIds, setCreateProjectIds] = useState<string[]>([]);
     const [creating, setCreating] = useState(false);
     /**
      * The bindable agents, and whether we were allowed to ask.
@@ -532,6 +569,11 @@ export default function ApiKeysPage() {
                     // Sent only while the scopes can reach MCP, which is when
                     // the box is shown; the usecase refuses it otherwise.
                     requiresTokenExchange: admitsMcpEndpoint(createScopes) && createRequiresExchange,
+                    // Sent only with a scope of that module, which is when the
+                    // field is shown; the usecase refuses it otherwise.
+                    ...(namesPmScope(createScopes) && createProjectIds.length > 0
+                        ? { moduleLimits: { PM: { projectIds: createProjectIds } } }
+                        : {}),
                 }),
             });
 
@@ -550,6 +592,7 @@ export default function ApiKeysPage() {
             setCreateAgentId('');
             setCreateMaxAutonomy('');
             setCreateRequiresExchange(false);
+            setCreateProjectIds([]);
             setShowCreate(false);
             await fetchKeys();
         } catch (err) {
@@ -631,6 +674,16 @@ export default function ApiKeysPage() {
                                 ))}
                                 {scopes.length > 3 && (
                                     <StatusBadge variant="neutral" size="sm">+{scopes.length - 3}</StatusBadge>
+                                )}
+                                {row.original.moduleLimits?.PM && (
+                                    <span className="w-full text-content-subtle" data-testid="key-projects">
+                                        {row.original.moduleLimits.PM.projects.length > 0
+                                            ? t('apiKeys.projectsOnly', { projects: row.original.moduleLimits.PM.projects.map((p) => p.keyPrefix).join(', ') })
+                                            : t('apiKeys.projectsNone')}
+                                        {row.original.moduleLimits.PM.projects.length > 0 && row.original.moduleLimits.PM.hiddenProjectCount > 0
+                                            ? ` ${t('apiKeys.projectsHidden', { count: row.original.moduleLimits.PM.hiddenProjectCount })}`
+                                            : null}
+                                    </span>
                                 )}
                             </div>
                         );
@@ -723,7 +776,11 @@ export default function ApiKeysPage() {
                     header: t('apiKeys.colStatus'),
                     cell: ({ row }) =>
                         row.original.revokedAt ? (
-                            <StatusBadge variant="error" size="sm">{t('apiKeys.revoked')}</StatusBadge>
+                            <span className="text-content-subtle">
+                                <StatusBadge variant="error" size="sm">{t('apiKeys.revoked')}</StatusBadge>
+                                <br />
+                                {formatDateTime(row.original.revokedAt)}
+                            </span>
                         ) : (
                             <StatusBadge variant="warning" size="sm">{t('apiKeys.expired')}</StatusBadge>
                         ),
@@ -732,7 +789,13 @@ export default function ApiKeysPage() {
                     accessorKey: 'createdAt',
                     header: t('apiKeys.colCreated'),
                     cell: ({ row }) => (
-                        <span className="text-content-subtle">{formatDateTime(row.original.createdAt)}</span>
+                        <span className="text-content-subtle">
+                            {formatDateTime(row.original.createdAt)}
+                            <br />
+                            <span>
+                                {t('apiKeys.byCreator', { name: row.original.createdBy?.name || row.original.createdBy?.email || '—' })}
+                            </span>
+                        </span>
                     ),
                 },
             ]),
@@ -926,6 +989,10 @@ export default function ApiKeysPage() {
                         <ScopePicker selected={createScopes} onChange={setCreateScopes} />
                     </div>
 
+                    {namesPmScope(createScopes) && (
+                        <KeyProjectsField selected={createProjectIds} onChange={setCreateProjectIds} />
+                    )}
+
                     {admitsMcpEndpoint(createScopes) && (
                         <div>
                             <label className="flex items-center gap-tight text-sm text-content-default">
@@ -954,6 +1021,10 @@ export default function ApiKeysPage() {
                     </div>
                 </div>
             )}
+
+            {/* Under the new key and the form: a key is shown once, and must not
+                be pushed out of sight. */}
+            <LeftBehindAccess only="API_KEY" onRevoked={() => void fetchKeys()} />
 
             {/* Active Keys. R13-PR5 — the outer
                 `cardVariants({ density: 'none' })` wrapper was dropped
@@ -985,7 +1056,7 @@ export default function ApiKeysPage() {
 
             {/* Inactive/Revoked Keys */}
             {!loadError && inactiveKeys.length > 0 && (
-                <div className="opacity-60" id="inactive-keys-card">
+                <div id="inactive-keys-card">
                     <Heading level={3} className="mb-3">{t('apiKeys.revokedSection', { count: inactiveKeys.length })}</Heading>
                     <DataTable
                         data={inactiveKeys}

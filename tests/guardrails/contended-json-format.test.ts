@@ -234,7 +234,14 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // Updated 2026-12-22 for the weekly Web Bot Auth directory check:
         // `web-bot-auth-directory.yml:notify-on-failure` and `:validate`, after
         // `vm-check.yml` ('v' < 'w'), so the last two keys of the file. +10/-0.
-        keyOrderSha: 'fb85dbbe69f4ec8fb0341f9616b558caa0b01e38896c1500b0c40c382b44bbff',
+        // Updated 2026-12-22 for the PM module's latency run (A41b):
+        // `pm-perf.yml:latency` before `pm-perf.yml:plans` ('l' < 'p'). One
+        // mid-file insert, +5/-0.
+        // Both are in the digest, recomputed over the merged file.
+        //
+        // Updated 2026-12-29: one entry added for `evaluation-switches.yml:read`,
+        // the dispatch-only read of the three evaluation switches. 61 keys, +5/-0.
+        keyOrderSha: 'df75fe78f63f6f1df40cdde28be10722634408c108ce45e6851ef283d77a476f',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,
@@ -461,7 +468,54 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // `docs/runbooks/calendar-vendor-verification.md` and before
         // `docs/runbooks/dsar-erasure.md` ('ca' < 'cr' < 'ds'), +3/-0,
         // recomputed with the guard's own `keyOrderSha`.
-        keyOrderSha: '027568143ced1e92ad441cda3a82a065ebad51590632b8d3bfe35f0ed8fa579b',
+        // Moved again 2026-12-25 by one sorted ADDITION,
+        // docs/pm-external-agents.md (Islestone module 7.7), after
+        // `docs/plan-prisma-7-migration.md` ('pl' < 'pm'), +3/-0, recomputed
+        // with the guard's own `keyOrderSha`.
+        // Moved 2026-12-26 by ADDING the 45 entries of `docs/pm/` (Islestone
+        // module 8.6a) in one sorted block after `docs/pm-external-agents.md`
+        // ('-' < '/'), +135/-0, recomputed with the guard's own `keyOrderSha`.
+        //
+        // Moved 2026-12-26 by one sorted ADDITION, docs/pm/launch-checklist.md
+        // (PM module, 9.2), after `docs/pm/intake.md` and before
+        // `docs/pm/live-updates.md` ('la' < 'li'), +3/-0; the previous digest
+        // matched the file before the insert.
+        //
+        // Moved 2026-12-26 by one sorted ADDITION, docs/pm/public-links.md
+        // (Islestone module 8.4e): +3/-0, recomputed with the guard's own
+        // `keyOrderSha`.
+        //
+        // Moved 2026-12-26 by one sorted ADDITION, docs/module-questions.md
+        // (Islestone module 7.9): +3/-0, recomputed with the guard's own
+        // `keyOrderSha`.
+        //
+        // Moved 2026-12-26 by one sorted ADDITION, docs/pm/guests.md
+        // (Islestone module 8.4f), after `docs/pm/goals.md` ('go' < 'gu'):
+        // +3/-0, recomputed with the guard's own `keyOrderSha`.
+        //
+        // Moved again 2026-12-27 by one sorted ADDITION,
+        // docs/runbooks/client-data-imports.md (Infleqt Audit 6c), after
+        // `docs/runbooks/calendar-vendor-verification.md` ('ca' < 'cl' < 'cr'),
+        // +3/-0, recomputed with the guard's own `keyOrderSha`.
+        //
+        // Moved 2026-12-28 by one sorted ADDITION,
+        // docs/security/infleqt-audit-security-review.md (#6249), after
+        // `docs/security/aisvs-self-assessment.md`: +3/-0, recomputed with the
+        // guard's own `keyOrderSha`.
+        //
+        //
+        // Moved again 2026-12-25 by four sorted ADDITIONS, one block after
+        // `docs/reasoning/ROADMAP.md`: docs/reasoning/f2-study/ README.md,
+        // cases.md, expected-answers.md and moderator-script.md (the F2 study
+        // kit), 'RO' < 'f2' < 'req', +12/-0; recomputed
+        // with the guard's own `keyOrderSha`.
+        // +docs/runbooks/app-domain-move.md: one entry, inserted in its place.
+        //
+        // Moved 2026-12-31 by one sorted ADDITION,
+        // docs/inflect-business/audit-evidence-format.md (P26), after
+        // `docs/inflect-business/acceptance-cases.md`: +3/-0, recomputed with
+        // the guard's own `keyOrderSha`.
+        keyOrderSha: 'd4bf4dfa5a2340c949204e25b14266ad10414bfa1fdffc3f5d4d3ef7ad39a186',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

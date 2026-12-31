@@ -101,7 +101,7 @@ export type ParseRefusalReason =
     | 'EMPTY_DOCUMENT'
     /** The backend's answer passed the byte cap. The read was aborted, not truncated. */
     | 'RESPONSE_TOO_LARGE'
-    /** The answer parsed, but carried more sections, tables or cells than the limits. */
+    /** The answer parsed, but carried more sections, tables or cells than the limits, or the PDF more pages. */
     | 'RESPONSE_OVER_LIMITS'
     /** The answer was not the shape this client reads (version drift, a zip, not JSON). */
     | 'CONTRACT_VIOLATION'

@@ -1,7 +1,7 @@
 {
     "skill": "audit-evidence",
-    "version": "2",
-    "contentHash": "sha256:e3a61428355d111053efb68aab68486de98ad4d08bddf5bdf5c255b3ce29a327",
+    "version": "3",
+    "contentHash": "sha256:35454b8ffc7a893d2cf71c86d5777ff108d6f16844cf75d2546c69f7ed04f869",
     "thresholds": {
         "task": 1,
         "refusal": 1,

@@ -29,6 +29,7 @@ import { buttonVariants } from '@/components/ui/button-variants';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { cn } from '@inflect/ui/lib/cn';
+import { useEditionAdmits } from '@/lib/edition/use-edition';
 import { readinessTone, readinessVariant } from '@/lib/readiness/bands';
 
 interface Cycle { id: string; name: string; frameworkKey: string; frameworkName?: string | null; status: string }
@@ -55,6 +56,8 @@ export function ReadinessOverviewClient({ tenantSlug }: { tenantSlug: string }) 
     const [tests, setTests] = useState<Section<TestReadiness[]>>({ state: 'loading' });
     const [maturity, setMaturity] = useState<Section<number | null>>({ state: 'loading' });
     const [attempt, setAttempt] = useState(0);
+    // An edition without NIS2 refuses the read, so it is not made.
+    const showsNis2 = useEditionAdmits()(`/t/${tenantSlug}/audits/nis2-gap`);
 
     useEffect(() => {
         let live = true;
@@ -77,7 +80,7 @@ export function ReadinessOverviewClient({ tenantSlug }: { tenantSlug: string }) 
         // number 0, so the card showed 0% maturity to every tenant that had
         // never started (#5163). Nothing answered is an absence. A failed
         // read is a failure, not an absence.
-        void read('/audits/nis2-gap', (b) => {
+        if (showsNis2) void read('/audits/nis2-gap', (b) => {
             const latest = (b as { latest?: { answeredTotal?: unknown; score?: { overall?: unknown } } } | null)?.latest;
             const answered = latest?.answeredTotal;
             if (typeof answered !== 'number' || answered <= 0) return null;
@@ -85,7 +88,7 @@ export function ReadinessOverviewClient({ tenantSlug }: { tenantSlug: string }) 
             return typeof overall === 'number' ? overall : null;
         }).then((s) => { if (live) setMaturity(s); });
         return () => { live = false; };
-    }, [apiUrl, attempt]);
+    }, [apiUrl, attempt, showsNis2]);
 
     const retry = () => {
         setCoverage({ state: 'loading' });

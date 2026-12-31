@@ -387,8 +387,10 @@ export const MCP_TOOL_CORPUS: Readonly<Record<string, ToolCorpusEntry>> = {
         provenance: 'THIRD_PARTY_INGESTED',
         sources: ['ui.authenticated-form', 'upload.policy-document', 'agent.proposal'],
         basis:
-            'Passages of approved policy text, decrypted from the knowledge store: typed by a ' +
+            'Passages decrypted from the knowledge store. Approved policy text: typed by a ' +
             'policy author, imported from a document, or drafted by an agent and approved. ' +
+            'And text nobody approved: evidence files, and, once the search covers them, ' +
+            'controls, saved questionnaire answers and uploaded notes. ' +
             'Free text, so the payload takes its least-trusted part.',
     },
     get_discovered_agent: {

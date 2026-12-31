@@ -8,10 +8,12 @@
  *     (`assertCanEditEvidenceRequest`: a requester doing fieldwork, while the
  *     request is Draft, Open or Returned and its audit is not closed). Once it
  *     is Submitted or Accepted its templates stay as they are.
- *   - Every upload is checked as every upload is (type, size, the virus scan)
- *     and stored as a record of its own (`storeScannedUploadAlone`). A record
+ *   - Every upload is checked as every upload is (type, size)
+ *     and stored as a record of its own (`storeUploadAlone`). A record
  *     is shared only with the templates a copy-forward made from it
  *     (`copyTemplatesInTx`), so removing the last holder deletes the bytes.
+ *     A file too large for one request comes in pieces through a door of its
+ *     own (`REQUEST_TEMPLATE_UPLOADS`), held at every step to the same rules.
  *   - A download is recorded nowhere but the file-egress ledger the route
  *     writes (decision 123): no audit row, and nobody is shown who downloaded.
  *   - The client reads templates through its own scope
@@ -25,6 +27,7 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
+import { isAllowedMime } from '@/lib/storage';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import {
     evidenceRequestLabel,
@@ -36,7 +39,8 @@ import {
     assertCanEditEvidenceRequest,
     assertCanReadEvidenceRequests,
 } from '../policies/audit-evidence-request.policies';
-import { storeScannedUploadAlone } from '../services/scanned-upload';
+import { recordStoredFileAloneInTx, storeUploadAlone } from '../services/stored-upload';
+import { targetOf, type UploadDoor } from '../services/stored-upload-rules';
 import { claimUnheldFiles, releaseClaimedFiles } from '../services/stored-file-release';
 import { runWithWrittenFile } from '../services/written-file';
 import { fileSafetyOf, type FileSafety } from '../services/file-safety';
@@ -53,6 +57,8 @@ export const TEMPLATE_SELECT = {
     addedByUserId: true,
     createdAt: true,
     fileRecord: { select: { originalName: true, sizeBytes: true, scanStatus: true } },
+    deletedFileName: true,
+    fileDeletedAt: true,
 } satisfies Prisma.AuditEvidenceRequestTemplateSelect;
 
 export type TemplateRow = Prisma.AuditEvidenceRequestTemplateGetPayload<{ select: typeof TEMPLATE_SELECT }>;
@@ -61,14 +67,17 @@ export type TemplateRow = Prisma.AuditEvidenceRequestTemplateGetPayload<{ select
 export interface RequestTemplateView {
     id: string;
     fileName: string;
-    sizeBytes: number;
-    /** Whether its virus check lets it be opened. */
-    safety: FileSafety;
+    /** Null once the file was deleted. */
+    sizeBytes: number | null;
+    /** Whether it may be opened; null once the file was deleted. */
+    safety: FileSafety | null;
     addedBy: { id: string; name: string | null };
     createdAt: string;
+    /** When it was deleted under the period the firm keeps client files for. */
+    fileDeletedAt: string | null;
 }
 
-/** A template as a Client sees it: the file, and nothing of who added it. */
+/** A template as a Client sees it: the file, and nothing of who added it. One deleted under the period is not shown. */
 export interface ClientRequestTemplateView {
     id: string;
     fileName: string;
@@ -76,23 +85,28 @@ export interface ClientRequestTemplateView {
     safety: FileSafety;
 }
 
+/** The file's name, which a deleted file leaves on its row. */
+export const templateFileName = (row: Pick<TemplateRow, 'fileRecord' | 'deletedFileName'>): string =>
+    row.fileRecord?.originalName ?? row.deletedFileName ?? '';
+
 export function templateViewOf(row: TemplateRow, names: ReadonlyMap<string, string | null>): RequestTemplateView {
     return {
         id: row.id,
-        fileName: row.fileRecord.originalName,
-        sizeBytes: row.fileRecord.sizeBytes,
-        safety: fileSafetyOf(row.fileRecord.scanStatus),
+        fileName: templateFileName(row),
+        sizeBytes: row.fileRecord?.sizeBytes ?? null,
+        safety: row.fileRecord ? fileSafetyOf(row.fileRecord.scanStatus) : null,
         addedBy: { id: row.addedByUserId, name: names.get(row.addedByUserId) ?? null },
         createdAt: row.createdAt.toISOString(),
+        fileDeletedAt: row.fileDeletedAt?.toISOString() ?? null,
     };
 }
 
 export function clientTemplateViewOf(row: TemplateRow): ClientRequestTemplateView {
     return {
         id: row.id,
-        fileName: row.fileRecord.originalName,
-        sizeBytes: row.fileRecord.sizeBytes,
-        safety: fileSafetyOf(row.fileRecord.scanStatus),
+        fileName: templateFileName(row),
+        sizeBytes: row.fileRecord?.sizeBytes ?? 0,
+        safety: fileSafetyOf(row.fileRecord?.scanStatus),
     };
 }
 
@@ -226,9 +240,41 @@ export async function downloadRequestTemplate(ctx: RequestContext, requestId: st
 
 // ─── Adding ─────────────────────────────────────────────────────────
 
+/** What is asked before a file is taken, and again when it is recorded: the edit right and the room. */
+async function assertMayAttach(db: PrismaTx, ctx: RequestContext, requestId: string): Promise<RequestFactsRow> {
+    const row = await readEditableRequest(db, ctx, requestId);
+    await assertRoom(db, ctx, requestId);
+    return row;
+}
+
+/**
+ * Record a stored file as a template of the request, in the caller's
+ * transaction and under the request's lock: a request submitted while the file
+ * was on its way refuses, and two files at once cannot both take the last place.
+ */
+async function recordTemplateInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    requestId: string,
+    createRecord: () => Promise<{ fileRecordId: string }>,
+): Promise<TemplateRow> {
+    await db.$queryRaw`
+        SELECT "id" FROM "AuditEvidenceRequest"
+        WHERE "id" = ${requestId} AND "tenantId" = ${ctx.tenantId}
+        FOR UPDATE`;
+    const row = await assertMayAttach(db, ctx, requestId);
+    const { fileRecordId } = await createRecord();
+    const template = await db.auditEvidenceRequestTemplate.create({
+        data: { tenantId: ctx.tenantId, requestId, fileRecordId, addedByUserId: ctx.userId },
+        select: TEMPLATE_SELECT,
+    });
+    await logTemplate(db, ctx, row, 'EVIDENCE_REQUEST_TEMPLATE_ADDED', template.id);
+    return template;
+}
+
 /**
  * Attach one file. The edit right and the room are asked before the bytes are
- * scanned and stored, and again in the transaction that records the template,
+ * stored, and again in the transaction that records the template,
  * so a request that moved during the upload refuses and the bytes are dropped.
  */
 export async function addRequestTemplate(
@@ -238,28 +284,41 @@ export async function addRequestTemplate(
 ): Promise<RequestTemplateView> {
     assertCanReadEvidenceRequests(ctx);
     await assertInEdition(ctx);
-    await runInTenantContext(ctx, async (db) => {
-        await readEditableRequest(db, ctx, requestId);
-        await assertRoom(db, ctx, requestId);
-    });
-    const stored = await storeScannedUploadAlone(ctx, file);
+    await runInTenantContext(ctx, (db) => assertMayAttach(db, ctx, requestId));
+    const stored = await storeUploadAlone(ctx, file);
     return runWithWrittenFile(ctx, stored.write, async (db) => {
-        const row = await readEditableRequest(db, ctx, requestId);
-        await assertRoom(db, ctx, requestId);
-        const record = await stored.create(db);
-        const template = await db.auditEvidenceRequestTemplate.create({
-            data: {
-                tenantId: ctx.tenantId,
-                requestId,
-                fileRecordId: record.fileRecordId,
-                addedByUserId: ctx.userId,
-            },
-            select: TEMPLATE_SELECT,
-        });
-        await logTemplate(db, ctx, row, 'EVIDENCE_REQUEST_TEMPLATE_ADDED', template.id);
+        const template = await recordTemplateInTx(db, ctx, requestId, () => stored.create(db));
         return templateViewOf(template, await namesOf(db, [ctx.userId]));
     });
 }
+
+/** The template door's floor: somebody who sees requests, in an audit firm's workspace. */
+async function assertMayEnterTemplateDoor(ctx: RequestContext): Promise<void> {
+    assertCanReadEvidenceRequests(ctx);
+    await assertInEdition(ctx);
+}
+
+/** The firm's door for a template file sent in pieces: the ordinary upload's rules, and no other purpose. */
+export const REQUEST_TEMPLATE_UPLOADS = {
+    purposes: {
+        REQUEST_TEMPLATE_FILE: {
+            accepts: (file) => isAllowedMime(file.type),
+            authorize: async (ctx, subject) => {
+                // The finishing job comes through no door, so it is asked here too.
+                await assertMayEnterTemplateDoor(ctx);
+                await runInTenantContext(ctx, (db) => assertMayAttach(db, ctx, targetOf(subject)));
+            },
+            record: async (db, ctx, subject, stored) => {
+                const { id } = await recordTemplateInTx(db, ctx, targetOf(subject), () => recordStoredFileAloneInTx(db, ctx, stored));
+                return { recordId: id, kind: 'CREATED', bytesRedundant: false };
+            },
+            after: async () => {},
+        },
+    },
+    assertMayEnter: assertMayEnterTemplateDoor,
+    partPath: (ctx, uploadId, partNumber) =>
+        `/api/t/${ctx.tenantSlug}/audits/evidence-requests/template-uploads/${uploadId}/parts/${partNumber}`,
+} satisfies UploadDoor;
 
 // ─── Removing ───────────────────────────────────────────────────────
 
@@ -312,13 +371,13 @@ export async function copyTemplatesInTx(
     if (pairs.length === 0) return 0;
     const sources = pairs.map((p) => p.fromRequestId);
     const templates = await db.auditEvidenceRequestTemplate.findMany({
-        where: { tenantId: ctx.tenantId, requestId: { in: sources } },
+        where: { tenantId: ctx.tenantId, requestId: { in: sources }, fileRecordId: { not: null } },
         select: { requestId: true, fileRecordId: true },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: sources.length * REQUEST_TEMPLATE_CAP,
     });
     if (templates.length === 0) return 0;
-    const fileIds = [...new Set(templates.map((t) => t.fileRecordId))];
+    const fileIds = [...new Set(templates.map((t) => t.fileRecordId as string))];
     const live = await db.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "FileRecord"
         WHERE "id" IN (${Prisma.join(fileIds)}) AND "tenantId" = ${ctx.tenantId} AND "status" = 'STORED'
@@ -326,7 +385,7 @@ export async function copyTemplatesInTx(
     const stored = new Set(live.map((r) => r.id));
     const targetOf = new Map(pairs.map((p) => [p.fromRequestId, p.toRequestId]));
     const data = templates
-        .filter((t) => stored.has(t.fileRecordId) && targetOf.has(t.requestId))
+        .filter((t) => stored.has(t.fileRecordId as string) && targetOf.has(t.requestId))
         .map((t) => ({
             tenantId: ctx.tenantId,
             requestId: targetOf.get(t.requestId) as string,

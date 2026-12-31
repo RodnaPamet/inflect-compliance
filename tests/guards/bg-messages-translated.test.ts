@@ -92,6 +92,10 @@ const KEPT_IN_ENGLISH: Readonly<Record<string, string>> = {
         'The scheme a web link starts with, typed as it is in every language: the placeholder shows the start of an address, not words.',
     'modules.pm.workItems.customFields.urlPlaceholder':
         'The same scheme as modules.pm.workItems.detail.linkUrlPlaceholder, in a URL field\'s editor (A5c).',
+    'modules.pm.webhooks.urlPlaceholder':
+        'The same scheme as modules.pm.workItems.detail.linkUrlPlaceholder, in a webhook\'s address (A37d).',
+    'modules.pm.electrical.tables.strings.columns.vocMaxV':
+        "A quantity's symbol and its unit, `Voc,max (V)`, written so in the standards and in the Bulgarian checks beside it (A34e): a symbol, not words.",
     'org.audit.evalNightly.garak':
         'Product name: the NVIDIA LLM red-teaming tool spells itself in lowercase (owner decision 2026-11-27, the evaluation nightlies\' switches).',
 };

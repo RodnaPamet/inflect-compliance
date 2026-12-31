@@ -111,7 +111,8 @@ describe('the requester gate is three terms, asserted on the predicate', () => {
             id: RUN,
             tenantId: TENANT,
             startedByUserId: ASKER,
-            workflowKey: 'ad-hoc-question',
+            // A question run: the built-in workflow's, or a chosen agent's.
+            OR: [{ workflowKey: 'ad-hoc-question' }, { workflowKey: { startsWith: 'agent-profile:', endsWith: ':question' } }],
             // THE LOAD-BEARING TERM. Without it a rule owner reads every run
             // their rules started, because `startedByUserId` on an
             // automation-started run is the rule's owner, not an asker.

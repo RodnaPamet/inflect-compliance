@@ -28,11 +28,13 @@ describe("Mobile PR-4 — dashboard + charts", () => {
         expect(src).toMatch(/if \(belowMd\)/);
         expect(src).toMatch(/data-dashboard-stacked/);
         // The stack must NOT mount the drag/resize grid.
-        const stackBranch = src.slice(
-            src.indexOf("if (belowMd)"),
-            src.indexOf("return (\n        <ResponsiveGridLayout"),
-        );
+        const from = src.indexOf("if (belowMd)");
+        const to = src.indexOf("\n    }\n", from);
+        const stackBranch = src.slice(from, to);
+        expect(stackBranch).toMatch(/data-dashboard-stacked/);
         expect(stackBranch).not.toMatch(/ResponsiveGridLayout/);
+        // The grid is what follows it.
+        expect(src.slice(to)).toMatch(/<ResponsiveGridLayout/);
     });
 
     it("HeroMetric stacks vertically on mobile, row at md+", () => {

@@ -56,10 +56,12 @@ const mockState = {
     funnelCalls: [] as Array<{ name: string; args: unknown }>,
 };
 
+// No stop is in force. The switch has suites of its own: `assistant-loop-bounds`, `pm-delegate-stopped-mid-run`.
+jest.mock('@/app-layer/ai/assistant/agents-stopped', () => ({ assistantStopped: async () => false }));
 jest.mock('@/app-layer/ai/risk-assessment/feature-gate', () => ({ enforceFeatureGate: jest.fn() }));
 jest.mock('@/app-layer/ai/risk-assessment/rate-limiter', () => ({
     checkRateLimit: jest.fn(),
-    recordGeneration: jest.fn(),
+    takeGeneration: jest.fn(async () => async () => undefined),
 }));
 jest.mock('@/lib/audit', () =>
     strictMock('@/lib/audit', jest.requireActual('@/lib/audit'), {
@@ -86,6 +88,11 @@ jest.mock('@/lib/db-context', () => ({
 const logAiDecisionMock = jest.fn(async (..._args: unknown[]) => 'row-1');
 jest.mock('@/app-layer/ai/decision-log', () => ({
     logAiDecision: (...args: unknown[]) => logAiDecisionMock(...args),
+}));
+// The workspace's module policy is a read; this one has the compliance product.
+jest.mock('@/lib/server/module-policy-surface.server', () => ({
+    ...jest.requireActual('@/lib/server/module-policy-surface.server'),
+    readPolicyOf: async () => 'LEGACY',
 }));
 jest.mock('@/app-layer/usecases/dashboard', () => ({
     getDashboardData: jest.fn().mockResolvedValue({
@@ -174,15 +181,14 @@ const ANTHROPIC = 'https://api.anthropic.com/v1/messages';
 
 /** A context with a real permission set; an API key bound to an agent, or a session. */
 function ctxFor(caller: 'agent-key' | 'session'): Record<string, unknown> {
-    const permissions = getPermissionsForRole('ADMIN' as never);
     return {
         requestId: 'req-transfer',
         tenantId: 'tenant-1',
         tenantSlug: 'acme',
         userId: 'user-1',
         role: 'ADMIN',
-        permissions,
-        appPermissions: permissions,
+        permissions: { canRead: true, canWrite: true, canAdmin: true, canAudit: true, canExport: true },
+        appPermissions: getPermissionsForRole('ADMIN' as never),
         ...(caller === 'agent-key'
             ? { apiKeyId: 'key-1', apiKeyScopes: ['*'], agentId: 'agent-1' }
             : {}),
@@ -346,7 +352,8 @@ describe('who and what it does not touch', () => {
         expect(res.status).toBe(200);
         expect(body.message).toBe('You have one risk.');
         expect(obs.externalModelCalls).toBe(1);
-        expect(obs.offeredTools).toEqual(['list_risks']);
+        // The assistant's own two beside it read nothing: `answer-attachments.ts`.
+        expect(obs.offeredTools).toEqual(['list_risks', 'show_chart', 'offer_file']);
     });
 
     it('an agent-bound key whose external connection carries no business data is not refused', async () => {

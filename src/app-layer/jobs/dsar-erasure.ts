@@ -39,7 +39,9 @@ import {
     buildErasureRecordDetails,
 } from '@/lib/audit/erasure-record';
 import type { ErasureRecordRow } from '@/lib/audit/erasure-record';
+import { failureCode } from '@/lib/errors/failure-code';
 import { ConflictError } from '@/lib/errors/types';
+import { logger } from '@/lib/observability/logger';
 import { readErasureWorkspaces } from './dsar-erasure-workspaces';
 import {
     ErasureRequestRefusedError,
@@ -50,6 +52,8 @@ import {
 import type { ErasureRequestWriteDb } from './dsar-erasure-request';
 import { AgentMemoryRepository } from '../repositories/AgentMemoryRepository';
 import type { AgentMemoryErasureDb } from '../repositories/AgentMemoryRepository';
+import { restrictEmploymentRecordsOf } from '@/lib/modules/erp/erasure';
+import type { EmploymentErasureDb } from '@/lib/modules/erp/erasure';
 import { recordAgentMemoryPurge } from '@/lib/observability/integration-metrics';
 
 /** Hours that must elapse after VERIFIED before erasure may fire. */
@@ -112,6 +116,14 @@ export interface ErasureDb {
      * `AgentMemoryRepository.deleteNamingPerson`, the table's one write seam.
      */
     agentMemory: AgentMemoryErasureDb['agentMemory'];
+    /**
+     * ERP's employment records held for the subject's account (Inflect
+     * Business P22): RESTRICTED and unlinked, never deleted, because payroll
+     * records are kept by law. Written by `restrictEmploymentRecordsOf`.
+     */
+    erpEmployment: EmploymentErasureDb['erpEmployment'];
+    /** Those records' steps on the task engine, narrowed with them. */
+    task: EmploymentErasureDb['task'];
 }
 
 /**
@@ -174,6 +186,12 @@ export interface ErasureReceipt {
      * tenant in this transaction (agent memory, Step 8). A count only.
      */
     agentMemoriesDeleted: number;
+    /**
+     * ERP employments restricted and unlinked from the subject's account
+     * (Inflect Business P22). Kept, because the law keeps payroll records;
+     * readable afterwards only with `erp.payroll_view`. A count only.
+     */
+    employmentRecordsRestricted: number;
 }
 
 /**
@@ -331,7 +349,28 @@ export async function eraseUser(
     // one. Never failing the erasure, which has already happened: what is
     // left is an OPEN record the data-lifecycle job retries.
     await (options.afterCommit ?? deleteKeptManagedAgentsSessions)(erased.tenantIds);
+    // Files the subject was still sending, and archives still being unpacked for them. The delete left their rows without a
+    // sender, and those rows are all that names the bytes at the store. Only on
+    // the product's own client: an injected one is not where those rows are.
+    if (!options.db) await removeUnfinishedUploads();
     return erased.receipt;
+}
+
+/** Never throws, and neither step waits on the other: what the store does not let go of keeps its row, and the daily sweep tries again. */
+async function removeUnfinishedUploads(): Promise<void> {
+    const steps = {
+        uploads: async () => (await import('@/app-layer/services/stored-upload-sweep')).removeUploadsWithoutSender(),
+        archives: async () => (await import('@/app-layer/services/archive-import-sweep')).removeImportsWithoutStarter(),
+    };
+    for (const [what, step] of Object.entries(steps)) {
+        try {
+            await step();
+        } catch (err) {
+            logger.warn('The unfinished uploads of an erased person wait for the daily sweep', {
+                component: 'dsar-erasure', what, code: failureCode(err),
+            });
+        }
+    }
 }
 
 /**
@@ -609,6 +648,14 @@ async function eraseUserWithin(
         // The column has no foreign key, so the plan above never sees it.
         const agentMemoriesDeleted = await AgentMemoryRepository.deleteNamingPerson(tx, userId);
 
+        // ── EMPLOYMENT RECORDS (Inflect Business P22) ──────────────
+        //
+        // Restricted, not erased: the law keeps payroll records for fifty
+        // years. `accountUserId` has no foreign key, so the plan never sees
+        // it, and this write is what stops the kept record pointing at the
+        // erased account.
+        const employmentRecordsRestricted = await restrictEmploymentRecordsOf(tx, userId, request?.now ?? new Date());
+
         // ── PSEUDONYMIZE ───────────────────────────────────────────
         //
         // `where` carries the subject id and nothing else: the trigger grades
@@ -706,6 +753,7 @@ async function eraseUserWithin(
                 requestCompleted: register.requestCompleted ? request!.id : null,
                 registerRequestsCleared: register.requestsCleared,
                 agentMemoriesDeleted,
+                employmentRecordsRestricted,
             },
             // THE TENANTS WHERE THE SUBJECT HELD A MEMBERSHIP, for the
             // after-commit clean-up above: `readErasureWorkspaces`, read

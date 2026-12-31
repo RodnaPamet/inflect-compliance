@@ -291,7 +291,8 @@ describe('Mapping Architecture Integration', () => {
             expect(stored.urn).toBe('urn:inflect:mappingset:nis2-to-iso27001');
             expect(stored.source_framework_ref).toBe('NIS2-2022');
             expect(stored.target_framework_ref).toBe('ISO27001-2022');
-            expect(stored.version).toBe(2);
+            // 3: NIS2-AS, NIS2-CH and NIS2-CR read as the NIS2 library defines them.
+            expect(stored.version).toBe(3);
         });
 
         it('has substantial mapping coverage', () => {

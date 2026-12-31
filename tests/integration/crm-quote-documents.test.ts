@@ -18,11 +18,11 @@
  */
 import { randomUUID } from 'crypto';
 import { PrismaClient, Role } from '@prisma/client';
-// pdf-parse's index runs a self-test on import; the library entry does not.
-import pdfParse from 'pdf-parse/lib/pdf-parse.js';
+import { afterTheStoreChanged } from '../helpers/changed-store';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
+import { readPdf } from '../helpers/read-pdf';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import type { RequestContext } from '@/app-layer/types';
@@ -40,6 +40,8 @@ import {
     revokeCrmQuoteDocumentLink,
     sha256Hex,
 } from '@/app-layer/usecases/crm/quote-documents';
+import { previewMembersLeaving } from '@/app-layer/usecases/leaver-access-views';
+import { deactivateTenantMember } from '@/app-layer/usecases/tenant-admin';
 import { openCrmQuoteDocumentLink } from '@/app-layer/usecases/crm/quote-document-public';
 import { listCrmQuotePresentations, logCrmQuotePresentation } from '@/app-layer/usecases/crm/quote-presentations';
 
@@ -111,7 +113,7 @@ async function approvedQuote(ctx: RequestContext) {
 }
 
 async function textOf(bytes: Buffer): Promise<string> {
-    const parsed = await pdfParse(new Uint8Array(bytes) as unknown as Buffer, { max: 10 });
+    const parsed = await readPdf(bytes, { max: 10 });
     return parsed.text.replace(/[\s ]+/g, ' ');
 }
 
@@ -307,6 +309,8 @@ describe('the document', () => {
         const doc = await prisma.crmQuoteDocument.findUniqueOrThrow({ where: { id: file.documentId! }, select: { fileRecord: { select: { pathKey: true } } } });
         const { getStorageProvider } = await import('@/lib/storage');
         const { Readable } = await import('node:stream');
+        // Read from the store its record names, also once another one is configured.
+        await expect(afterTheStoreChanged(() => getCrmQuoteDocument(seller, q.revisionId, 'en'))).resolves.toMatchObject({ documentId: file.documentId });
         await getStorageProvider().write(doc.fileRecord.pathKey, Readable.from(Buffer.from('%PDF-1.3 tampered')), { mimeType: 'application/pdf' });
         await expect(getCrmQuoteDocument(seller, q.revisionId, 'en')).rejects.toMatchObject({ status: 409, details: { reason: 'CRM_QUOTE_DOCUMENT_ALTERED' } });
     });
@@ -400,6 +404,26 @@ describe('customer links', () => {
         await reviseCrmQuote(seller, q.quoteId, { expectedVersion: quote.quote.version, commandId: randomUUID(), lines: packages() });
         await expect(openCrmQuoteDocumentLink(live.token!)).rejects.toMatchObject({ status: 404 });
         await expect(link()).rejects.toMatchObject({ status: 409 });
+    });
+
+    it('ends with its maker’s membership for good, also asked by somebody who may not read CRM', async () => {
+        const seller = await ctxOf(T1, user.seller);
+        const manager = await ctxOf(T1, user.manager);
+        const q = await approvedQuote(seller);
+        const made = await createCrmQuoteDocumentLink(seller, q.revisionId, { locale: 'en', commandId: randomUUID() });
+        const colleagues = await createCrmQuoteDocumentLink(manager, q.revisionId, { locale: 'en', commandId: randomUUID() });
+        const { id: membershipId } = await prisma.tenantMembership.findFirstOrThrow({ where: { tenantId: T1, userId: user.seller } });
+        // An administrator whose own keys leave CRM out still ends it.
+        const blind = { ...manager, heldModules: [] };
+        expect((await previewMembersLeaving(blind, 'deactivate', [membershipId])).stops).toEqual([{ kind: 'QUOTE_LINK', count: expect.any(Number), items: [] }]);
+        await deactivateTenantMember(blind, { membershipId });
+        try {
+            expect(await prisma.crmQuoteDocumentLink.findUniqueOrThrow({ where: { id: made.link.id } })).toMatchObject({ revokedByUserId: user.manager, revokedAt: expect.any(Date) });
+        } finally {
+            await prisma.tenantMembership.update({ where: { id: membershipId }, data: { status: 'ACTIVE', deactivatedAt: null } });
+        }
+        await expect(openCrmQuoteDocumentLink(made.token!)).rejects.toMatchObject({ status: 404 });
+        expect((await openCrmQuoteDocumentLink(colleagues.token!)).bytes.length).toBeGreaterThan(0);
     });
 
     it('closes every link when the workspace stops holding CRM', async () => {

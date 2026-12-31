@@ -51,6 +51,7 @@ const db: any = {
     notification: { createMany: jest.fn(createManyImpl), findMany: jest.fn(findManyImpl) },
 };
 
+jest.mock('@/app-layer/usecases/leaver-access', () => jest.requireActual('../helpers/leaver-access-double').leavesNothing());
 jest.mock('@/lib/prisma', () => ({ __esModule: true, default: db, prisma: db }));
 // How far an act of this workspace reaches the person is its own rule, read
 // from several tables and proven against the database in
@@ -131,7 +132,7 @@ describe('a SCIM deprovision of an AI admin notifies every active Owner', () => 
         // Recipients are ACTIVE Owners of THIS workspace, bounded.
         expect(db.tenantMembership.findMany).toHaveBeenCalledWith(
             expect.objectContaining({
-                where: { tenantId: 'tenant-1', role: 'OWNER', status: 'ACTIVE' },
+                where: { tenantId: 'tenant-1', role: { in: ['OWNER'] }, status: 'ACTIVE' },
                 take: 50,
             }),
         );

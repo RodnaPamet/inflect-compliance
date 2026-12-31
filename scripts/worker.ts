@@ -40,6 +40,8 @@ import { Worker, Job, Queue, UnrecoverableError } from 'bullmq';
 import Redis from 'ioredis';
 
 import { beat } from '../src/app-layer/jobs/worker-heartbeat';
+import { putJobBack } from '../src/app-layer/jobs/put-back';
+import { announceWorkerStopping } from '../src/app-layer/jobs/worker-stopping';
 import { createProcessLogger } from '../src/lib/observability/process-logger';
 import { jobPayloadLogFields } from '../src/lib/observability/job-payload-log';
 import {
@@ -111,12 +113,29 @@ if (process.env.NODE_ENV === 'production') {
             process.exit(1);
         }
 
+        // The worker calls Slack for the PM module (Islestone module A38b):
+        // refuse the switch without the Slack app's values.
+        const { checkProductionPmSlack } = await import('../src/lib/security/startup-pm-slack-check');
+        const pmSlack = checkProductionPmSlack(process.env);
+        if (!pmSlack.ok) {
+            log.fatal('[startup] FATAL: ' + pmSlack.reason);
+            process.exit(1);
+        }
+
         // The worker checks the PM module's files (Islestone module A31a):
         // refuse the switch without a store, a scanner or a staging directory.
         const { checkProductionPmFiles } = await import('../src/lib/security/startup-pm-files-check');
         const pmFiles = checkProductionPmFiles(process.env);
         if (!pmFiles.ok) {
             log.fatal('[startup] FATAL: ' + pmFiles.reason);
+            process.exit(1);
+        }
+
+        // The worker reads the files imports wait on (Islestone module A39a).
+        const { checkProductionPmImports } = await import('../src/lib/security/startup-pm-imports-check');
+        const pmImports = checkProductionPmImports(process.env);
+        if (!pmImports.ok) {
+            log.fatal('[startup] FATAL: ' + pmImports.reason);
             process.exit(1);
         }
 
@@ -253,8 +272,10 @@ async function bootstrap(): Promise<void> {
     // Register the DAU/MAU observable gauges (business KPIs). The
     // callbacks read the cached snapshot the `dau-mau-aggregator` job
     // refreshes every 5 min — cheap at scrape time. Idempotent.
-    const { startActiveUserGauges } = await import('../src/lib/observability/business-metrics');
+    // The PM module's weekly numbers (Islestone module 9.1) are reported from here too.
+    const { startActiveUserGauges, startPmWeeklyGauges } = await import('../src/lib/observability/business-metrics');
     startActiveUserGauges();
+    startPmWeeklyGauges();
 
     connection = createWorkerConnection();
 
@@ -285,7 +306,7 @@ async function bootstrap(): Promise<void> {
 
     worker = new Worker(
         QUEUE_NAME,
-        async (job: Job) => {
+        async (job: Job, token?: string) => {
             const jobName = job.name as JobName;
 
             // Lazy-import the executor registry on first job
@@ -300,7 +321,7 @@ async function bootstrap(): Promise<void> {
             // time and run the job inside a span that is a child of the
             // originating HTTP-handler span. The carrier is stripped before
             // the payload reaches the executor (and before it is logged).
-            return runJobInTraceContext(
+            const outcome = await runJobInTraceContext(
                 readTraceCarrier(job.data),
                 `execute ${jobName}`,
                 {
@@ -331,6 +352,7 @@ async function bootstrap(): Promise<void> {
                     // without depending on bullmq from the executor side.
                     const result = await executorRegistry.execute(jobName, payload, {
                         updateProgress: (p) => job.updateProgress(p as object | number),
+                        neverRanBefore: job.attemptsStarted <= 1 && job.stalledCounter === 0,
                     });
                     const durationMs = Math.round(performance.now() - startTime);
 
@@ -364,14 +386,18 @@ async function bootstrap(): Promise<void> {
                         durationMs,
                         itemsScanned: result.itemsScanned,
                         itemsActioned: result.itemsActioned,
-                    }, 'job processed successfully');
+                    }, result.putBackMs === undefined ? 'job processed successfully' : 'job waits for its turn');
 
                     return result;
                 },
             );
+            // Outside the span: waiting for a turn is no error.
+            if (outcome.putBackMs !== undefined) await putJobBack(job, token, outcome.putBackMs, outcome.putBackWith);
+            return outcome;
         },
         {
             connection,
+            // Agent runs hold at most three of them (`agent-run-places.ts`).
             concurrency: 5,
             limiter: {
                 max: 50,
@@ -455,6 +481,10 @@ async function shutdown(signal: string) {
         await pauseInFlightRuns(SHUTDOWN_PAUSE_RUNS_MS).catch((err) => {
             log.warn({ err }, 'shutdown: pausing in-flight agentic runs threw');
         });
+        // Jobs that work for hours stop where they can go on from and go back to
+        // the queue. `close` waits for them, and BullMQ drops a job on its second
+        // kill.
+        announceWorkerStopping();
         await worker?.close();
         // Stop the queue-depth reads before the connection they use goes:
         // shutdownTelemetry() below flushes metrics once more, and that

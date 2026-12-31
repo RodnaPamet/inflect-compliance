@@ -177,6 +177,16 @@ export function erpItemFields(input: ErpItemInput): Omit<Prisma.ErpItemUnchecked
 
 // ─── Numbering ─────────────────────────────────────────────────────────────
 
+/**
+ * One writer at a time per workspace for what must be held by one record: a
+ * live registration number, a linked vendor, a SKU, a unit code. Taken before
+ * the read that decides, so the loser of a race is told who holds it. Every
+ * path takes it before a number lock.
+ */
+export async function lockErpMasterRecords(db: PrismaTx, tenantId: string): Promise<void> {
+    await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-master-records:${tenantId}`);
+}
+
 async function nextNumber(db: PrismaTx, tenantId: string, kind: 'customer' | 'supplier'): Promise<number> {
     await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-${kind}-number:${tenantId}`);
     if (kind === 'customer') {
@@ -314,21 +324,36 @@ async function readLinkableVendor(db: PrismaTx, ctx: RequestContext, vendorId: s
     return vendor;
 }
 
-/** Live Vendors whose name or legal name keys equal the supplier's: the duplicate check. */
-export async function matchingVendorIds(db: PrismaTx, ctx: RequestContext, legalName: string): Promise<string[]> {
-    const key = erpNameKey(legalName);
-    const candidates = await db.vendor.findMany({
-        where: {
-            tenantId: ctx.tenantId,
-            deletedAt: null,
-            OR: [{ name: { equals: legalName, mode: 'insensitive' } }, { legalName: { equals: legalName, mode: 'insensitive' } }],
-        },
+/** Vendors read for the duplicate check; a register past this is matched on its oldest. */
+const VENDOR_NAMES_READ_MAX = 10_000;
+
+/** Live Vendor ids by the key of their name and of their legal name. */
+export type ErpVendorNames = ReadonlyMap<string, readonly string[]>;
+
+/**
+ * The Vendor register by name key, for the duplicate check. The register holds
+ * no key column, and a database match on the typed name misses an accent or a
+ * doubled space, so the keys are compared here. An import reads it once.
+ */
+export async function readErpVendorNames(db: PrismaTx, ctx: RequestContext): Promise<ErpVendorNames> {
+    const vendors = await db.vendor.findMany({
+        where: { tenantId: ctx.tenantId, deletedAt: null },
         select: { id: true, name: true, legalName: true },
-        take: 10,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: VENDOR_NAMES_READ_MAX,
     });
-    return candidates
-        .filter((v) => erpNameKey(v.name) === key || (v.legalName ? erpNameKey(v.legalName) === key : false))
-        .map((v) => v.id);
+    const names = new Map<string, string[]>();
+    for (const vendor of vendors) {
+        for (const key of new Set([erpNameKey(vendor.name), erpNameKey(vendor.legalName)])) {
+            if (key) names.set(key, [...(names.get(key) ?? []), vendor.id]);
+        }
+    }
+    return names;
+}
+
+/** Live Vendors whose name or legal name keys equal the supplier's: the duplicate check. */
+export function matchingVendorIds(names: ErpVendorNames, legalName: string): readonly string[] {
+    return names.get(erpNameKey(legalName)) ?? [];
 }
 
 /** Normalised supplier fields; the vendor link is decided by the caller. */
@@ -338,14 +363,15 @@ export function erpSupplierFields(input: ErpSupplierInput) {
 
 /** Write a supplier inside the caller's transaction, enforcing the vendor rules. */
 export async function insertErpSupplierInTx(
-    db: PrismaTx, ctx: RequestContext, input: ErpSupplierInput, source: ErpRecordSource,
+    db: PrismaTx, ctx: RequestContext, input: ErpSupplierInput, source: ErpRecordSource, vendorNames?: ErpVendorNames,
 ): Promise<ErpSupplierView> {
     const fields = erpSupplierFields(input);
+    await lockErpMasterRecords(db, ctx.tenantId);
     let vendorId: string | null = null;
     if (input.vendorId) {
         vendorId = (await readLinkableVendor(db, ctx, input.vendorId)).id;
     } else if (!input.notTheVendor) {
-        const matches = await matchingVendorIds(db, ctx, fields.legalName);
+        const matches = matchingVendorIds(vendorNames ?? (await readErpVendorNames(db, ctx)), fields.legalName);
         if (matches.length > 0) {
             throw new ConflictError('A vendor of this name is in the Vendor register. Link the supplier to it, or confirm it is another party.', {
                 reason: 'ERP_SUPPLIER_VENDOR_MATCH',
@@ -377,6 +403,7 @@ export async function linkErpSupplierToVendor(ctx: RequestContext, supplierId: s
     await assertErp(ctx, 'records_manage', 'ErpSupplier', supplierId);
     if (!isErpRecordId(supplierId)) throw notFound('Supplier not found.');
     return runInTenantContext(ctx, async (db) => {
+        await lockErpMasterRecords(db, ctx.tenantId);
         const current = await db.erpSupplier.findFirst({ where: { tenantId: ctx.tenantId, id: supplierId }, select: supplierSelect });
         if (!current) throw notFound('Supplier not found.');
         if (current.vendorId === vendorId) return current;
@@ -490,6 +517,7 @@ export async function liveRegistrationHolder(db: PrismaTx, tenantId: string, f: 
 
 /** Write a registration inside the caller's transaction; 409 when another party holds it live. */
 export async function insertErpRegistrationInTx(db: PrismaTx, ctx: RequestContext, party: ErpPartyRef, f: ReturnType<typeof erpRegistrationFields>) {
+    await lockErpMasterRecords(db, ctx.tenantId);
     const holder = await liveRegistrationHolder(db, ctx.tenantId, f);
     if (holder) {
         const sameParty = 'customerId' in party ? holder.customerId === party.customerId : holder.supplierId === party.supplierId;
@@ -566,6 +594,7 @@ export async function createErpUnit(ctx: RequestContext, input: ErpUnitInput) {
         throw badRequest('A unit has 0 to 6 decimals.', { reason: 'ERP_FIELD_INVALID', field: 'quantityDecimals' });
     }
     return runInTenantContext(ctx, async (db) => {
+        await lockErpMasterRecords(db, ctx.tenantId);
         const existing = await db.erpUnit.findFirst({ where: { tenantId: ctx.tenantId, unitCode }, select: unitSelect });
         if (existing) throw new ConflictError('A unit with this code exists.', { reason: 'ERP_UNIT_CODE_TAKEN', unitId: existing.id });
         const unit = await db.erpUnit.create({
@@ -601,6 +630,7 @@ export async function createErpItem(ctx: RequestContext, input: ErpItemInput): P
     await assertErp(ctx, 'records_manage', 'ErpItem');
     const fields = erpItemFields(input);
     return runInTenantContext(ctx, async (db) => {
+        await lockErpMasterRecords(db, ctx.tenantId);
         const existing = await db.erpItem.findFirst({ where: { tenantId: ctx.tenantId, sku: fields.sku as string }, select: { id: true } });
         if (existing) throw new ConflictError('An item with this SKU exists.', { reason: 'ERP_ITEM_SKU_TAKEN', itemId: existing.id });
         const item = await insertErpItemInTx(db, ctx, fields, 'DIRECT');

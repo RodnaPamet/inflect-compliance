@@ -72,8 +72,10 @@ flowchart LR
   revision) and `KnowledgeChunkEmbedding` (the composite chunk reference
   `(chunkId, tenantId)` with `ON DELETE CASCADE`, the embedding model, the
   dimension count held to `vector_dims` by a CHECK, the content hash and an
-  untyped `vector`, never text). One partial HNSW expression index exists, for
-  `intfloat/multilingual-e5-small` at 384 dimensions (D-L4-3).
+  untyped `vector`, never text). Partial HNSW expression indexes exist for
+  `intfloat/multilingual-e5-small` at 384 dimensions (D-L4-3), over the rows
+  of no module, which this search reads. A granted module's rows have none
+  ([knowledge store](../knowledge-store.md#whose-a-chunk-is)).
   `src/app-layer/repositories/VectorRepository.ts` is the only way in, held by
   ESLint `local/vector-store-single-seam` (no other file under `src/` loads a
   backend, names `KnowledgeChunkEmbedding` in a literal or touches the
@@ -162,13 +164,12 @@ flowchart LR
   (read 2026-11-11).
 - **The query path exists, and its mount gate keeps it closed.**
   `VectorRepository.search` takes a `strategy` (`auto`, the default; `index`;
-  `exact`): a tenant holding at most `EXACT_SCAN_MAX_ROWS` (2,000) vectors of
-  the revision is searched EXACTLY, by an expression the HNSW index does not
-  match; above that the shared index serves, with `hnsw.iterative_scan =
-  relaxed_order`, `hnsw.max_scan_tuples` bounded at 20,000 and `ef_search` at
-  least 40, all set per transaction (`HNSW_SEARCH`); and an indexed search that
-  came back short of `k` is repeated exactly for a tenant of at most
-  `EXACT_FALLBACK_MAX_ROWS` (50,000). `tests/integration/vector-filtered-search-recall.test.ts`
+  `exact`): a tenant holding at most `EXACT_SCAN_MAX_ROWS` (50,000; 2,000 until
+  2026-12-28, #6883) vectors of the revision is searched EXACTLY, by an
+  expression the HNSW index does not match; above that the shared index serves,
+  with `hnsw.iterative_scan = relaxed_order`, `hnsw.max_scan_tuples` bounded at
+  20,000 and `ef_search` at least 40, all set per transaction (`HNSW_SEARCH`).
+  `tests/integration/vector-filtered-search-recall.test.ts`
   shows a 24-vector tenant beside a 2,400-vector one starving without the
   iterative scan and getting `k` with it. The read usecase `searchKnowledge`
   (`usecases/knowledge-search.ts`) embeds the question as a `query`, searches
@@ -533,7 +534,7 @@ whole index can be rebuilt from `KnowledgeChunk` rows.
       classification table's "Business (derivative)" row and the section
       under it.
 - [x] 2.5 First sources, in this order: `PolicyVersion.contentText` (approved
-      versions only), evidence file text (post-ClamAV, via the parser seam),
+      versions only), evidence file text (via the parser seam),
       control descriptions, the questionnaire answer library. *2026-11-16:*
       `PolicyVersion` is indexed (`services/knowledge-sources.ts`; HTML
       flattened to text, Markdown kept). *2026-12-04:* evidence files, through
@@ -543,10 +544,15 @@ whole index can be rebuilt from `KnowledgeChunk` rows.
       the workspace's own, live and applicable) and the answer library (the
       newest answer to each question, with its question). Both are indexed when
       they are written and re-offered by `scripts/knowledge-backfill.ts`, and
-      NEITHER IS SEARCHED YET: `search_knowledge` reads only the sources the
-      record that opened its gate measured (`measuredSources`), and the
-      committed record's set asks about policies alone. Growing the set to ask
-      about both is [`ragas.md`](./ragas.md) 0.5.
+      were searched only once a record had measured them: `search_knowledge` reads
+      only the sources the record that opened its gate measured
+      (`measuredSources`), and the set grew to ask about both in
+      [`ragas.md`](./ragas.md) 0.5. *2026-12-24:* the notes of the
+      workspace's vault (`KnowledgeNote`), a fifth source, indexed by their own
+      `notes-index` job with the same `paragraph@1`, so the retriever revision
+      did not move ([knowledge-store.md](../knowledge-store.md), "Vault notes").
+      *2026-12-27:* the weekly run measured all three, and its record opens
+      them.
 
 **Decisions.**
 
@@ -618,7 +624,9 @@ all. The same record measures the floors that decide whether Phase 4 ever runs.
       `relaxed_order` with `max_scan_tuples` 20,000 above it; an exact
       fallback when the index returns fewer than `k` for a tenant of at most
       50,000 vectors. The threshold is a tuning value, not a decision, and 3.6's
-      figures are what will move it. `tests/integration/vector-filtered-search-recall.test.ts`
+      figures are what will move it. *2026-12-28 (#6883):* 50,000, because the
+      index loses texts that resemble no others in it; the fallback, whose
+      ceiling that was, is gone. `tests/integration/vector-filtered-search-recall.test.ts`
       is the small-tenant case: it first shows the index starving a 24-vector
       tenant beside a 2,400-vector one with iterative scans off, then `k`
       results on the default path, through the index with them on, and for

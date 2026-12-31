@@ -164,6 +164,14 @@ describe('answered', () => {
         expect(screen.getByText('1234')).toBeInTheDocument();
     });
 
+    it('shows the words of an answer without the marks of Markdown', async () => {
+        wireFetch(settled({ answer: '**Three** controls have no evidence:\n\n* `AC-1`\n* `AC-2`' }));
+        render(<AskClient tenantSlug="acme" maxChars={MAX} />);
+        await ask();
+        await waitFor(() => expect(document.querySelector('#agent-answer')).not.toBeNull());
+        expect(document.querySelector('#agent-answer')?.textContent).toBe('Three controls have no evidence:\n\n- AC-1\n- AC-2');
+    });
+
     it('HTML in an answer is NOT interpreted', async () => {
         const hostile = '<img src=x onerror="alert(1)">Three controls <b>failed</b>.';
         wireFetch(settled({ answer: hostile }));
@@ -276,6 +284,16 @@ describe('refused', () => {
         await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
         expect(screen.getByText('The monthly agent budget is spent.')).toBeInTheDocument();
         expect(screen.queryByText(/BUDGET_EXHAUSTED/)).toBeNull();
+    });
+
+    it.each([
+        'This workspace already has as many agent runs at work as it may have at once (2). Try again when one has ended, or ask an administrator to set a higher number on the Agents page.',
+        'Агентите в това работно пространство са използвали 60001 от своите 260000 токена за този месец и не остава достатъчно за ново изпълнение.',
+    ])('shows a full workspace or a used-up budget whole, as the server worded it: %s', async (message) => {
+        wireFetch(null, { postStatus: 403, postBody: { error: { code: 'FORBIDDEN', message } } });
+        render(<AskClient tenantSlug="acme" maxChars={MAX} />);
+        await ask();
+        expect(await screen.findByText(message)).toBeInTheDocument();
     });
 
     it('cannot render a non-string reason, whatever shape the body arrives in', async () => {

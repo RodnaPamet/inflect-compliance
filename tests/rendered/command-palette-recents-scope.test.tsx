@@ -27,13 +27,14 @@ import { setPaletteScope, getPaletteScope } from '@/lib/palette/palette-scope';
 import { legacyRecentsStorageKey, recentsStorageKey } from '@/lib/palette/recents';
 import { TenantProvider, type TenantContextValue } from '@/lib/tenant-context-provider';
 import { getPermissionsForRole } from '@/lib/permissions';
+import { CONFINED_ROLES } from '@/lib/roles';
 
 import { makeRequestContext } from '../helpers/make-context';
 
 const ITEMS = [
     { type: 'control', id: 'c1', title: 'Access control policy', href: '/t/acme/controls/c1', iconKey: 'shield-check', lastVisitedAt: 3 },
     { type: 'control', id: 'crm1', title: 'Demo Retail Group', href: '/t/acme/crm/accounts?account=crm-acc-03', iconKey: 'shield-check', lastVisitedAt: 2 },
-    { type: 'control', id: 'erp1', title: 'Trial balance', href: '/t/acme/erp/accounting', iconKey: 'shield-check', lastVisitedAt: 1 },
+    { type: 'control', id: 'erp1', title: 'Trial balance', href: '/t/acme/erp/ledger', iconKey: 'shield-check', lastVisitedAt: 1 },
 ];
 
 function seed(key: string) {
@@ -119,13 +120,32 @@ describe('the scope bridge', () => {
         };
     }
 
+    function press(membershipRole: TenantContextValue['membershipRole']) {
+        render(
+            <TenantProvider value={{ ...tenant({}), membershipRole }}>
+                <PaletteScopeBridge />
+            </TenantProvider>,
+        );
+        openPalette();
+    }
+
+    it.each(CONFINED_ROLES)('does not open for %s, who has no page of the workspace (issue 6845)', (role) => {
+        press(role);
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('opens for everybody else', () => {
+        press('READER');
+        expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
     it('publishes the workspace, person and held modules, and withdraws them on unmount', () => {
         const { unmount } = render(
             <TenantProvider value={tenant({ erp: true })}>
                 <PaletteScopeBridge />
             </TenantProvider>,
         );
-        expect(getPaletteScope()).toEqual({ tenantSlug: 'acme', userId: 'user-1', heldModules: ['ERP'] });
+        expect(getPaletteScope()).toEqual({ tenantSlug: 'acme', userId: 'user-1', heldModules: ['ERP'], searchedModules: ['ERP'] });
         unmount();
         expect(getPaletteScope()).toBeNull();
     });

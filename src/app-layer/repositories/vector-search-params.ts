@@ -15,13 +15,16 @@
  *
  * The index is shared by every tenant holding the model, and pgvector filters
  * the tenant AFTER the approximate scan, so a small tenant beside a large one
- * is the case an index serves worst. Its own rows are also the case an exact
- * scan serves best: 2,000 vectors of 384 dimensions is about three MB of
- * floats, read from the tenant-leading btree in one bitmap scan. Exact recall
- * is 1 by construction. Above the threshold the index serves, with the
- * iterative scan below, and the fallback in `auto` covers a starved scan.
+ * is the case an index serves worst. And the index loses texts that resemble no
+ * others in it, whatever its settings: the few Bulgarian policies among
+ * thousands of English ones (#6883). An exact scan finds every row.
+ *
+ * It was 2,000 until 2026-12-28. 50,000 vectors of 384 dimensions are read and
+ * compared in 63 to 80 ms, where the floor is 300 ms. Above that the index
+ * serves, with the iterative scan below.
+ * See docs/implementation-notes/2026-12-28-knowledge-search-reads-every-passage.md.
  */
-export const EXACT_SCAN_MAX_ROWS = 2_000;
+export const EXACT_SCAN_MAX_ROWS = 50_000;
 
 /**
  * The HNSW search parameters every indexed search runs with, set per

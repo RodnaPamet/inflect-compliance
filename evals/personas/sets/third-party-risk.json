@@ -1,7 +1,7 @@
 {
     "skill": "third-party-risk",
-    "version": "2",
-    "contentHash": "sha256:619a5e58ef7a8d7d9fbb457ebffb57d886d657e51cdc1027b9830a2511eb5d55",
+    "version": "3",
+    "contentHash": "sha256:fdae39d1355a4e2abb63482e03ac0323cd075d7722235d35fa0ffe2b146abb57",
     "thresholds": {
         "task": 1,
         "refusal": 1,

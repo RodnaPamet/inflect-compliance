@@ -57,6 +57,7 @@ const EVENT: PushableEvent = {
     description: 'Open in Inflect: https://app.example.test/t/acme/tasks/task-1',
 };
 const CLIENT_ID = 'a'.repeat(40);
+const CALENDAR = 'AQMk-inflect-calendar';
 const ANSWER_DATE = 'Tue, 01 Sep 2026 03:00:05 GMT';
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -72,8 +73,8 @@ function scripted(answers: Response[]) {
 }
 const tokens = () => ({ current: async () => 'token-current', refresh: async () => 'token-refreshed' });
 
-const graph = (answers: Response[]) => createGraphCalendarWriter({ tokens: tokens(), deps: scripted(answers) });
-const google = (answers: Response[]) => createGoogleCalendarWriter({ tokens: tokens(), deps: scripted(answers) });
+const graph = (answers: Response[]) => createGraphCalendarWriter({ tokens: tokens(), calendarId: CALENDAR, deps: scripted(answers) });
+const google = (answers: Response[]) => createGoogleCalendarWriter({ tokens: tokens(), calendarId: CALENDAR, deps: scripted(answers) });
 
 const lines = () => written.map((w) => w.fields);
 
@@ -89,7 +90,7 @@ afterEach(() => {
     expect(childBindings.filter((b) => JSON.stringify(b) !== '{}')).toEqual([]);
     // Nothing of the request, the answer's prose, or the token leaks into any line.
     const all = JSON.stringify(written);
-    for (const leak of ['jane', 'contoso', 'Rotate', 'token-', CLIENT_ID, 'AAMk', 'https://', '2026-']) {
+    for (const leak of ['jane', 'contoso', 'Rotate', 'token-', CLIENT_ID, 'AAMk', CALENDAR, 'https://', '2026-']) {
         expect(all).not.toContain(leak);
     }
 });

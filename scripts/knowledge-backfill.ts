@@ -4,8 +4,9 @@
  * contract). This file resolves the tenants and prints the result.
  *
  * Without `--confirm` it only plans: it reads ids and writes nothing. With it,
- * it enqueues the `knowledge-index` job the write paths enqueue; files run in
- * the nightly parser window, every other source at once.
+ * it enqueues the `knowledge-index` job the write paths enqueue, and one
+ * `notes-index` job for a workspace's vault notes; files run in the nightly
+ * parser window, every other source at once.
  *
  * It prints ids of tenants (slugs), counts, and for the files the index does
  * not hold how their last run ended (codes, `knowledge-index-last-runs.ts`):
@@ -68,6 +69,7 @@ const perSource = <T>(of: (source: keyof Counts) => T): Record<keyof Counts, T> 
     policyVersions: of('policyVersions'),
     controls: of('controls'),
     questionnaireAnswers: of('questionnaireAnswers'),
+    notes: of('notes'),
     files: of('files'),
 });
 const add = (a: Counts, b: Counts): Counts => perSource((s) => a[s] + b[s]);
@@ -82,6 +84,7 @@ function reportOf(r: KnowledgeBackfillResult, unindexedFiles: UnindexedFiles[]) 
             policyVersions: r.plan.policyVersionIds.length,
             controls: r.plan.controlIds.length,
             questionnaireAnswers: r.plan.answerIds.length,
+            notes: r.plan.unindexedNotes,
             files: r.plan.fileRecordIds.length,
         },
         unindexedFiles,

@@ -15,6 +15,7 @@
  *   SET_MISMATCH      the record answered a different set from the committed one
  *   (record refusals) UNANSWERED_CASE, UNKNOWN_ANSWER, DUPLICATE_ANSWER,
  *                     BELOW_THRESHOLD — recomputed from the raw answers
+ *   OTHER_MODEL       the record passes, for a model that is not the one asked
  *
  * ── WHY SET_MISMATCH EXISTS ─────────────────────────────────────────────────
  *
@@ -25,15 +26,19 @@
  * set must equal the committed set, compared as canonical JSON, and adding a
  * case to a set is a refusal until somebody re-records.
  *
- * ── WHAT IS NOT CHECKED, AND WHY ────────────────────────────────────────────
+ * ── WHICH MODEL A RECORD COUNTS FOR ─────────────────────────────────────────
  *
- * The record names a model revision, and the gate does not require it to be
- * the model a given run will use. A run's model is chosen per tenant by
- * residency (`model-selection.ts`), and a record per model would refuse every
- * skill to every tenant on a model nobody recorded. The record answers "has a
- * real model shown this text does its job"; the run's own pin answers what this
- * run was taught. Tying the two together is a decision for later, not a gap
- * this module hides — `docs/agent-skill-standard.md` says so.
+ * A record names the model revision that passed. Whoever knows which model will
+ * read the text hands it in (`forModel`), and a record of another model is then
+ * `OTHER_MODEL`: the resolver does so for every document of a module, whose
+ * questions and tools stand open on nothing but their record.
+ *
+ * For the product's own skills and a tenant's nothing is handed in. Their runs
+ * choose a model per tenant by residency and per profile by tier
+ * (`model-selection.ts`, `tool-runner/client.ts`), those runs exist today, and
+ * a refusal would stop them by a changed setting. The start of the application
+ * names the product's skills whose record is of another model instead
+ * (`records-of-another-model.ts`); `docs/agent-skill-standard.md` says so.
  *
  * PURE except for reading the two files beside the skill.
  */
@@ -46,10 +51,14 @@ import { skillDirectory, SkillLoadError, type LoadedSkill } from './index';
 import {
     checkEvaluationRecord,
     checkEvaluationSet,
+    isRevisionOf,
     readEvaluationSet,
     skillContentHash,
     type EvaluationRefusal,
 } from './evaluation-record';
+import type { MountedSkillPin } from './skill-pins';
+
+export * from './skill-pins';
 
 /** The file `npm run skills:evaluate` writes beside a skill. */
 export const EVALUATION_RECORD_FILE = 'evaluation-record.json';
@@ -58,62 +67,12 @@ export type MountRefusal =
     | 'NOT_EVALUATED'
     | 'NO_RECORD'
     | 'SET_MISMATCH'
+    | 'OTHER_MODEL'
     | EvaluationRefusal
     // A tenant-authored skill's own refusals (#3680, `tenant-skill.ts`).
     | 'NOT_APPROVED'
     | 'SELF_APPROVED'
     | 'PIN_MISMATCH';
-
-/** What a run records about each repository skill it mounted: enough to say what it was taught. */
-export interface RepositorySkillPin {
-    readonly name: string;
-    readonly version: string;
-    /** `sha256:` over the instructions exactly as the run received them. */
-    readonly contentHash: string;
-}
-
-/**
- * What a run records about each TENANT-AUTHORED skill it mounted (#3680): the
- * same three facts, plus `origin: 'tenant'` and the version row's id, so the pin
- * says which tenant version taught the run and can never be read as a
- * repository skill. A repository pin carries neither key, which keeps every pin
- * written before tenant skills existed byte-identical to what a run resuming
- * today would compute.
- */
-export interface TenantSkillPin extends RepositorySkillPin {
-    readonly origin: 'tenant';
-    readonly versionId: string;
-}
-
-export type MountedSkillPin = RepositorySkillPin | TenantSkillPin;
-
-export function isTenantSkillPin(p: MountedSkillPin): p is TenantSkillPin {
-    return (p as Partial<TenantSkillPin>).origin === 'tenant';
-}
-
-/**
- * A pin as the row stores it. A type alias rather than an interface, so Prisma
- * accepts it as a JSON value without a cast.
- */
-export type StoredSkillPin =
-    | { readonly name: string; readonly version: string; readonly contentHash: string }
-    | {
-        readonly name: string;
-        readonly version: string;
-        readonly contentHash: string;
-        readonly origin: 'tenant';
-        readonly versionId: string;
-    };
-
-/**
- * A pin exactly as `WorkflowRun.mountedSkills` stores it, and as the drift check
- * compares it: the three repository keys, and the two tenant keys only on a
- * tenant pin. Never an extra key a caller's object happened to carry.
- */
-export function pinForRow(p: MountedSkillPin): StoredSkillPin {
-    const base = { name: p.name, version: p.version, contentHash: p.contentHash };
-    return isTenantSkillPin(p) ? { ...base, origin: 'tenant' as const, versionId: p.versionId } : base;
-}
 
 export type MountVerdict =
     | { ok: true; pin: MountedSkillPin }
@@ -140,9 +99,10 @@ export function readEvaluationRecord(skill: LoadedSkill, dir: string = skillDire
 
 /**
  * May a run mount this skill? `dir` is the skill's directory — a test seam;
- * production reads the shipped corpus.
+ * production reads the shipped corpus. With `forModel`, only a record of that
+ * model counts (see the header).
  */
-export function checkSkillMountable(skill: LoadedSkill, dir: string = skillDirectory(skill.name)): MountVerdict {
+export function checkSkillMountable(skill: LoadedSkill, dir: string = skillDirectory(skill.name), forModel?: string): MountVerdict {
     let rawSet: unknown | null;
     let rawRecord: unknown | null;
     try {
@@ -166,6 +126,10 @@ export function checkSkillMountable(skill: LoadedSkill, dir: string = skillDirec
     }
     const record = checkEvaluationRecord(rawRecord, skill);
     if (!record.ok) return record;
+    const { revision } = record.record.model;
+    if (forModel !== undefined && !isRevisionOf(revision, forModel)) {
+        return { ok: false, reason: 'OTHER_MODEL', detail: `its record is of ${revision}, and it would be read by ${forModel}; record it with that model` };
+    }
     return {
         ok: true,
         pin: {
@@ -176,30 +140,4 @@ export function checkSkillMountable(skill: LoadedSkill, dir: string = skillDirec
             contentHash: skillContentHash(skill.instructions),
         },
     };
-}
-
-/**
- * A `WorkflowRun.mountedSkills` value, read back. Null when the row predates the
- * pin. A value the database holds but that is not a list of pins reads as null
- * too: a surface must not present a malformed pin as a record of what a run was
- * taught.
- */
-export function parseMountedSkillPins(value: unknown): MountedSkillPin[] | null {
-    if (!Array.isArray(value)) return null;
-    const pins: MountedSkillPin[] = [];
-    for (const v of value) {
-        if (!v || typeof v !== 'object') return null;
-        const { name, version, contentHash, origin, versionId } = v as Record<string, unknown>;
-        if (typeof name !== 'string' || typeof version !== 'string' || typeof contentHash !== 'string') return null;
-        if (origin === undefined && versionId === undefined) {
-            pins.push({ name, version, contentHash });
-            continue;
-        }
-        // A tenant pin carries both keys, and no other origin exists. A value
-        // claiming an origin this code does not know is malformed, not a
-        // repository pin with an extra key.
-        if (origin !== 'tenant' || typeof versionId !== 'string') return null;
-        pins.push({ name, version, contentHash, origin, versionId });
-    }
-    return pins;
 }

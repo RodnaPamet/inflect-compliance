@@ -292,6 +292,12 @@ describe('private records', () => {
         });
         expect((await listCrmAccounts(seller1, { q: 'quiet' })).items.map((a) => a.id)).toEqual([mine.id]);
         expect((await listCrmAccounts(seller2, { q: 'quiet' })).items).toEqual([]);
+        // Asked for by its id it is just as absent, beside one that everybody sees (#6958).
+        const shared = await createCrmAccount(seller2, { name: 'Loud Ventures Ltd' });
+        const byId = async (who: RequestContext) => (await listCrmAccounts(who, { ids: [mine.id, shared.id] })).items.map((a) => a.id).sort();
+        expect(await byId(seller1)).toEqual([mine.id, shared.id].sort());
+        expect(await byId(seller2)).toEqual([shared.id]);
+        expect((await listCrmAccounts(seller1, { ids: [mine.id], status: 'INACTIVE' })).items).toEqual([]);
         await expect(getCrmAccount(seller2, mine.id)).rejects.toThrow(/not found/i);
         await expect(
             updateCrmAccount(seller2, mine.id, { version: mine.version, name: 'Taken over' }),

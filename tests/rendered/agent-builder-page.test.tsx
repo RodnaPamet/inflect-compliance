@@ -14,6 +14,11 @@
  *   5. A Test run shows the run's status and its error.
  *   6. AI features links the builder only while the builder has something to
  *      offer.
+ *   7. "Handed a work item" (Islestone module 6.3c2) is offered with that
+ *      module's tools, says when the tool that reads the item is not ticked, and
+ *      is kept by a new version of an agent that names it.
+ *   8. The skills a template names are ticked, sent with the build, shown to the
+ *      person who approves and kept by a new version (Islestone module 7.1b).
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
@@ -115,7 +120,7 @@ import {
 
 const EN = jest.requireActual('../../messages/en.json') as {
     admin: { agentBuilder: Record<string, unknown> };
-    agents: { behaviour: { testRun: { reason: Record<string, string> } }; runs: { status: Record<string, string> } };
+    agents: { behaviour: { field: Record<string, string>; trigger: Record<string, string>; editor: Record<string, string>; testRun: { reason: Record<string, string> } }; runs: { status: Record<string, string> } };
 };
 const B = EN.admin.agentBuilder as {
     form: Record<string, string>;
@@ -168,9 +173,10 @@ function version(over: Partial<BuilderVersionWire> = {}): BuilderVersionWire {
         skillRefs: [],
         modelTier: 'balanced',
         effort: 'medium',
-        maxTurns: 10,
+        maxTurns: 12,
         compactionThresholdTokens: null,
         deferredToolNames: [],
+        memory: { mode: 'OFF', retentionDays: null, categories: [] },
         outputKind: 'ANSWER_ONLY',
         allowedTriggers: ['ASK', 'TEST_RUN'],
         author: { label: 'Avery', isViewer: false },
@@ -271,6 +277,26 @@ describe('the builder list', () => {
         expect(document.getElementById('agent-builder-sheet')).toBeTruthy();
     });
 
+    it('ticks the skill a template names, says what skills are, and sends it', async () => {
+        const skill = { origin: 'repository' as const, name: 'crm-review-well' };
+        render(<AgentBuilderClient initial={builder({ skills: [skill], templates: [{ ...TEMPLATE, skillNames: [skill.name] }] })} />);
+        fireEvent.click(document.getElementById('agent-builder-use-CRM-pipelineReview')!);
+        const box = screen.getByRole('checkbox', { name: skill.name });
+        expect(box.getAttribute('aria-checked')).toBe('true');
+        expect(screen.getByRole('region', { name: B.form.skills })).toBeTruthy();
+        expect(screen.getByText(B.form.skillsHint)).toBeTruthy();
+        await act(async () => {
+            fireEvent.click(document.getElementById('agent-builder-save')!);
+        });
+        expect(sent[0]!.body).toMatchObject({ behaviour: { skillRefs: [skill] } });
+    });
+
+    it('has no word about skills where there is none', () => {
+        render(<AgentBuilderClient initial={builder()} />);
+        fireEvent.click(document.getElementById('agent-builder-describe')!);
+        expect(screen.queryByText(B.form.skills)).toBeNull();
+    });
+
     it('names what the save would refuse beside the field, and sends nothing', async () => {
         render(<AgentBuilderClient initial={builder()} />);
         fireEvent.click(document.getElementById('agent-builder-describe')!);
@@ -281,6 +307,31 @@ describe('the builder list', () => {
         expect(screen.getByText(B.formError.NAME_LENGTH)).toBeTruthy();
         expect(screen.getByText(B.formError.INSTRUCTIONS_REQUIRED)).toBeTruthy();
         expect(document.getElementById('agent-builder-tools-error')!.textContent).toBe(B.formError.TOOLS_REQUIRED);
+    });
+
+    it('offers the start by a work item with the tools of the module that has them, and says which tool it needs', async () => {
+        const { trigger, editor } = EN.agents.behaviour;
+        const first = render(<AgentBuilderClient initial={builder()} />);
+        fireEvent.click(document.getElementById('agent-builder-describe')!);
+        expect(document.getElementById('agent-builder-trigger-ASK')).toBeTruthy();
+        expect(document.getElementById('agent-builder-trigger-DELEGATION')).toBeNull();
+        first.unmount();
+
+        const pm = [...TOOLS, { name: 'pm_get_work_item', module: 'PM' as const, capability: 'read' as const }];
+        answers.push({ ok: true, status: 201, body: { agentId: 'agent-9' } });
+        render(<AgentBuilderClient initial={builder({ tools: pm })} />);
+        fireEvent.click(document.getElementById('agent-builder-use-CRM-pipelineReview')!);
+        const box = screen.getByRole('checkbox', { name: trigger.DELEGATION });
+        expect(document.getElementById(box.getAttribute('aria-describedby')!)!.textContent).toBe(editor.delegationHint);
+        expect(document.getElementById('agent-builder-delegation-lacks-tool')).toBeNull();
+        fireEvent.click(box);
+        expect(document.getElementById('agent-builder-delegation-lacks-tool')!.textContent).toBe(editor.delegationLacksTool.replace('{tool}', 'pm_get_work_item'));
+        fireEvent.click(document.getElementById('agent-builder-tool-pm_get_work_item')!);
+        expect(document.getElementById('agent-builder-delegation-lacks-tool')).toBeNull();
+        await act(async () => {
+            fireEvent.click(document.getElementById('agent-builder-save')!);
+        });
+        expect(sent[0].body).toMatchObject({ behaviour: { toolNames: ['crm_list_deals', 'pm_get_work_item'], allowedTriggers: ['ASK', 'TEST_RUN', 'DELEGATION'] } });
     });
 
     it('shows the server sentence when the build is refused', async () => {
@@ -313,7 +364,7 @@ describe('the agent sheet', () => {
         mockSwrStore.set(builderAgentPath('agent-1'), detail);
         mockSwrStore.set(riskPath('agent-1'), RISK);
         const onChanged = jest.fn();
-        render(<BuilderAgentSheet agentId="agent-1" tools={TOOLS} onClose={jest.fn()} onChanged={onChanged} />);
+        render(<BuilderAgentSheet agentId="agent-1" tools={TOOLS} skills={[]} onClose={jest.fn()} onChanged={onChanged} />);
         return onChanged;
     }
 
@@ -354,6 +405,40 @@ describe('the agent sheet', () => {
             body: { status: 'ACTIVE' },
         });
         expect(document.getElementById('agent-builder-sheet-notice')!.textContent).toBe(B.sheet.switchedOn.replace('{name}', 'Weekly pipeline'));
+    });
+
+    it('opens a new version without the tools that are offered no more, and says which', async () => {
+        openSheet({ agent: agent(), profile: profile([version({ toolNames: ['crm_gone', TOOLS[0]!.name] })]) });
+        await act(async () => {
+            fireEvent.click(document.getElementById('agent-builder-revise')!);
+        });
+        expect(document.getElementById('agent-builder-tools-left-out')!.textContent).toBe(B.form.toolsLeftOut.replace('{tools}', 'crm_gone'));
+        expect(document.getElementById(`agent-builder-tool-${TOOLS[0]!.name}`)!.getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('says what else a new version is without, in the words of the agent’s own page (#6823)', async () => {
+        openSheet({ agent: agent(), profile: profile([version({ flow: { nodes: [], edges: [] } as unknown as BuilderVersionWire['flow'], modelTier: 'deep', allowedTriggers: ['ASK', 'MESSAGE'] })]) });
+        await act(async () => {
+            fireEvent.click(document.getElementById('agent-builder-revise')!);
+        });
+        const { field, trigger } = EN.agents.behaviour;
+        expect(document.getElementById('agent-builder-settings-left-out')!.textContent).toBe(B.form.settingsLeftOut.replace('{settings}', [B.form.drawnFlow, field.modelTier, trigger.MESSAGE].join(', ')));
+        expect(document.getElementById('agent-builder-tools-left-out')).toBeNull();
+    });
+
+    it('shows whoever approves which skills a version is taught with, and a new version keeps them', async () => {
+        const skill = { origin: 'repository' as const, name: 'crm-review-well' };
+        const taught = version({ skillRefs: [skill, { origin: 'repository', name: 'crm-gone' }], status: 'SUBMITTED', canDecide: true } as Partial<BuilderVersionWire>);
+        openSheet({ agent: agent(), profile: profile([taught], { options: { tools: TOOLS.map((t) => t.name), skills: [skill] } } as Partial<BuilderProfileWire>) });
+        expect(document.getElementById('agent-builder-approve-1')).toBeTruthy();
+        const term = screen.getByText(B.sheet.skillsLabel);
+        expect(term.parentElement!.textContent).toContain('crm-review-well');
+        expect(term.parentElement!.textContent).toContain('crm-gone');
+        await act(async () => {
+            fireEvent.click(document.getElementById('agent-builder-revise')!);
+        });
+        expect(screen.getByRole('checkbox', { name: skill.name }).getAttribute('aria-checked')).toBe('true');
+        expect(document.getElementById('agent-builder-skills-left-out')!.textContent).toBe(B.form.skillsLeftOut.replace('{skills}', 'crm-gone'));
     });
 
     it('starts a Test run and shows its status and error', async () => {

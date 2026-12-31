@@ -53,20 +53,31 @@ export function readLiveOrderInTx(db: PrismaTx, tenantId: string, revisionId: st
 }
 
 /**
- * Why the order path keeps the revision from finance now, or null: a draft
- * order waits for its confirmation; with no live order, a workspace that
- * requires orders refuses, and a cancelled order is not bypassed by a direct
- * offer.
+ * Why the order path keeps a revision from finance now, or null, from rows
+ * already read: a draft order waits for its confirmation; with no live order,
+ * a workspace that requires orders refuses, and a cancelled order is not
+ * bypassed by a direct offer. The one place the rule is written: the offer
+ * reads one revision for it, the evidence chain a list of them.
  */
+export function orderExclusionOf(
+    policy: CrmOrderPolicy,
+    live: { status: CrmSalesOrderStatus } | null,
+    hasCancelled: boolean,
+): CrmOrderExclusion | null {
+    if (live) return live.status === 'DRAFT' ? 'ORDER_NOT_CONFIRMED' : null;
+    if (policy === 'ORDER_REQUIRED') return 'ORDER_REQUIRED';
+    return hasCancelled ? 'ORDER_CANCELLED' : null;
+}
+
+/** `orderExclusionOf` for one revision, read now. */
 export async function orderExclusionInTx(db: PrismaTx, tenantId: string, revisionId: string): Promise<CrmOrderExclusion | null> {
     const live = await readLiveOrderInTx(db, tenantId, revisionId);
-    if (live) return live.status === 'DRAFT' ? 'ORDER_NOT_CONFIRMED' : null;
-    if ((await readOrderPolicyInTx(db, tenantId)) === 'ORDER_REQUIRED') return 'ORDER_REQUIRED';
+    if (live) return orderExclusionOf('DIRECT', live, false);
     const cancelled = await db.crmSalesOrder.findFirst({
         where: { tenantId, revisionId, status: 'CANCELLED' },
         select: { id: true },
     });
-    return cancelled ? 'ORDER_CANCELLED' : null;
+    return orderExclusionOf(await readOrderPolicyInTx(db, tenantId), null, cancelled !== null);
 }
 
 /**

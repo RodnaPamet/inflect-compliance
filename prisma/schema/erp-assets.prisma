@@ -193,7 +193,6 @@ model FixedAssetEvent {
   effectiveOn       DateTime  @db.Date
   contentJson       Json
   evidenceReference String
-  evidenceFileId    String?
   /// PROPOSED, APPROVED, REJECTED or WITHDRAWN.
   eventStatus       String    @default("PROPOSED")
   journalId         String?

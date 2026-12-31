@@ -110,9 +110,10 @@
       }
     ],
     [
-      "@semantic-release/npm",
+      "@semantic-release/exec",
       {
-        "npmPublish": false
+        "_comment": "Writes the new version into package.json and package-lock.json, which @semantic-release/git commits below. @semantic-release/npm did exactly this and nothing else here (npmPublish was false), and it brought the whole npm CLI into the tree with its dependencies packed inside, where no override can patch them. So the step runs the npm that comes with Node, and packages/semantic-release-npm-unused stands in for the plugin. See its README.",
+        "prepareCmd": "npm version ${nextRelease.version} --no-git-tag-version --allow-same-version"
       }
     ],
     [

@@ -35,20 +35,19 @@ import {
     type MappingReportCut,
 } from '@/lib/mapping-report-bounds';
 import { assertCanViewFrameworks } from '../../policies/framework.policies';
-import type { MappingStrengthValue } from '../../domain/requirement-mapping.types';
+import { composeMappingStrengths, type MappingStrengthValue } from '../../domain/requirement-mapping.types';
+import { frameworkFamilyId } from '../../domain/framework-representation';
+import { mappingReportCodes } from '../../domain/mapping-report-alignment';
 import {
-    canonicalRequirementCode,
-    frameworkFamilyId,
-    requirementCodeSpellings,
-} from '../../domain/framework-representation';
-import {
+    CONFIDENCE_RANK,
     enrichWithTenantImplementations,
+    strengthToConfidence,
     type CoverageConfidence,
     type GapStatus,
     type TenantControlImplementation,
     type TraceabilityFinding,
 } from '../../services/cross-framework-traceability';
-import { resolveFamilyRequirementAliases } from '../../services/framework-representation-aliases';
+import { resolveMappingReportSources } from '../../services/mapping-report-sources';
 import {
     dedupeControls,
     loadControlsByRequirement,
@@ -106,6 +105,8 @@ export interface FrameworkComparisonEntry {
         readonly code: string;
         readonly strength: MappingStrengthValue;
         readonly isDirect: boolean;
+        /** Mapping hops from it (1 = direct). */
+        readonly depth: number;
     } | null;
     /** The tenant's own controls on the compared requirement, in either representation. */
     readonly controls: readonly CoveringControl[];
@@ -163,26 +164,28 @@ async function controlsOnTargets(
     const familyOfKey = (key: string) =>
         frameworkFamilyId({ key, sourceUrn: byKey.get(key)?.sourceUrn ?? null });
 
-    // (family, canonical code) → the targets meaning that obligation.
-    const obligation = (family: string, code: string) => `${family}\u0000${canonicalRequirementCode(family, code)}`;
-    const targetsByObligation = new Map<string, string[]>();
+    // (family, code as any of its rows spells it) → the targets it answers for.
+    const rowKey = (family: string, code: string) => `${family}\u0000${code}`;
+    const targetsByRowKey = new Map<string, string[]>();
     const families = new Set<string>();
-    const spellings = new Set<string>();
+    const codes = new Set<string>();
     for (const target of targets) {
         const family = familyOfKey(target.frameworkKey);
         families.add(family);
-        for (const spelling of requirementCodeSpellings(family, target.code)) spellings.add(spelling);
-        const key = obligation(family, target.code);
-        const bucket = targetsByObligation.get(key);
-        if (bucket) bucket.push(target.id);
-        else targetsByObligation.set(key, [target.id]);
+        for (const code of mappingReportCodes(family, target.code)) {
+            codes.add(code);
+            const key = rowKey(family, code);
+            const bucket = targetsByRowKey.get(key);
+            if (bucket) bucket.push(target.id);
+            else targetsByRowKey.set(key, [target.id]);
+        }
     }
 
     const familyFrameworkIds = catalogue
         .filter((f) => families.has(frameworkFamilyId(f)))
         .map((f) => f.id);
     const rows = familyFrameworkIds.length === 0 ? [] : await db.frameworkRequirement.findMany({
-        where: { frameworkId: { in: familyFrameworkIds }, code: { in: [...spellings] }, deprecatedAt: null },
+        where: { frameworkId: { in: familyFrameworkIds }, code: { in: [...codes] }, deprecatedAt: null },
         select: { id: true, code: true, frameworkId: true },
         take: ALIAS_ROW_CAP,
     });
@@ -193,7 +196,7 @@ async function controlsOnTargets(
     for (const row of rows) {
         const fw = byId.get(row.frameworkId);
         if (!fw) continue;
-        const meant = targetsByObligation.get(obligation(frameworkFamilyId(fw), row.code));
+        const meant = targetsByRowKey.get(rowKey(frameworkFamilyId(fw), row.code));
         if (!meant) continue;
         const bucket = targetsByRow.get(row.id) ?? new Set<string>();
         for (const id of meant) bucket.add(id);
@@ -219,6 +222,16 @@ const strongestFirst = (a: TraceabilityFinding, b: TraceabilityFinding) =>
     a.depth - b.depth ||
     a.target.frameworkKey.localeCompare(b.target.frameworkKey) ||
     a.target.requirementCode.localeCompare(b.target.requirementCode);
+
+/**
+ * A finding of the walk from a library row, read for a requirement that is
+ * only one part of that row: the part-of step is composed into the strength.
+ */
+function forPartOfSource(finding: TraceabilityFinding): TraceabilityFinding {
+    const mappingStrength = composeMappingStrengths('SUBSET', finding.mappingStrength);
+    const confidence = strengthToConfidence(mappingStrength);
+    return { ...finding, mappingStrength, confidence, confidenceRank: CONFIDENCE_RANK[confidence] };
+}
 
 /**
  * Where one of this framework's requirements leads in every OTHER framework.
@@ -247,14 +260,15 @@ export async function traceRequirement(
         });
         if (!requirement) throw notFound('Requirement not found');
 
-        const aliases = await resolveFamilyRequirementAliases(db, fw, [requirement]);
+        const sources = await resolveMappingReportSources(db, fw, [requirement]);
         // At most a handful of rows (one per representation), walked in turn.
         const reports = [];
-        for (const sourceRequirementId of aliases.lookupIds) {
-            reports.push(await getRequirementTraceability(
+        for (const [sourceRequirementId, [stands]] of sources) {
+            const report = await getRequirementTraceability(
                 { sourceRequirementId, maxDepth: MAPPING_WALK_MAX_DEPTH },
                 db,
-            ));
+            );
+            reports.push(stands.part ? { ...report, findings: report.findings.map(forPartOfSource) } : report);
         }
         return { fw, requirement, reports };
     });
@@ -294,6 +308,10 @@ export async function traceRequirement(
         frameworkCounts.set(f.target.frameworkKey, entry);
     }
 
+    const truncatedBy: MappingReportCut[] = [
+        ...(findingsTruncated ? (['FINDINGS'] as const) : []),
+        ...(global.reports.some((r) => r.edgesTruncated === true) ? (['MAPPING_EDGES'] as const) : []),
+    ];
     return {
         framework: { key: global.fw.key, name: global.fw.name },
         requirement: { code: global.requirement.code, title: global.requirement.title },
@@ -313,8 +331,8 @@ export async function traceRequirement(
         ),
         maxDepth: MAPPING_WALK_MAX_DEPTH,
         depthLimited: global.reports.some((r) => r.depthLimited === true),
-        truncated: findingsTruncated,
-        truncatedBy: findingsTruncated ? ['FINDINGS'] : [],
+        truncated: truncatedBy.length > 0,
+        truncatedBy,
     };
 }
 
@@ -322,7 +340,8 @@ export async function traceRequirement(
 
 /**
  * What `againstKey` adds to this framework: each of its requirements, and
- * whether a mapping from this framework's requirements reaches it.
+ * whether a mapping from this framework's requirements reaches it — from
+ * either representation of them, reported under this framework's own codes.
  *
  * Refuses a framework compared with itself, or with its own other
  * representation (400): both sides would be one obligation set.
@@ -359,13 +378,16 @@ export async function compareFrameworks(
     });
 
     const { fw, against, totalAgainst, result } = global;
-    const requirementsTruncated = totalAgainst > COMPARISON_REQUIREMENT_CAP;
+    const truncatedBy: MappingReportCut[] = [
+        ...(totalAgainst > COMPARISON_REQUIREMENT_CAP ? (['REQUIREMENTS'] as const) : []),
+        ...(result?.edgesTruncated === true ? (['MAPPING_EDGES'] as const) : []),
+    ];
     const base = {
         framework: { key: fw.key, name: fw.name },
         against: { key: against.key, name: against.name },
         maxDepth: MAPPING_WALK_MAX_DEPTH,
-        truncated: requirementsTruncated,
-        truncatedBy: requirementsTruncated ? (['REQUIREMENTS'] as const) : ([] as const),
+        truncated: truncatedBy.length > 0,
+        truncatedBy,
     };
 
     // `performGapAnalysis` answers null when either side has no requirements:
@@ -420,7 +442,12 @@ export async function compareFrameworks(
             title: e.targetRequirement.requirementTitle,
             status: e.status,
             bestSource: e.bestSource
-                ? { code: e.bestSource.requirementCode, strength: e.bestSource.strength, isDirect: e.bestSource.isDirect }
+                ? {
+                      code: e.bestSource.requirementCode,
+                      strength: e.bestSource.strength,
+                      isDirect: e.bestSource.isDirect,
+                      depth: e.bestSource.depth,
+                  }
                 : null,
             controls: e.implementingControls.map((c) => ({
                 id: c.controlId,

@@ -11,7 +11,7 @@ import { canvasDiffRows, computeCanvasDiff, hasCanvasChanges } from '@/lib/pm/ca
 import { projectCanvasDoc } from '@/lib/pm/canvas/projection';
 import { applyCanvasRestore, canvasContentRecords, canvasVersionRecords, stableJson } from '@/lib/pm/canvas/restore';
 import { CANVAS_META_MAP, CANVAS_META_REVISION, CANVAS_RECORDS_MAP, CANVAS_SCHEMA_REVISION, type CanvasRecord } from '@/lib/pm/canvas/schema';
-import { ALL_RECORDS, ARROW, BINDING_END, BINDING_START, DOCUMENT, GEO, NOTE, PAGE, richText, TEXT, WORK_ITEM } from '../../../fixtures/pm-canvas/records';
+import { ALL_RECORDS, ARROW, BINDING_END, BINDING_START, CONDUCTOR, DOCUMENT, ELECTRICAL_RECORDS, GEO, NOTE, PAGE, PV_STRING, richText, TERMINAL_START, TEXT, WORK_ITEM } from '../../../fixtures/pm-canvas/records';
 
 function docWith(records: ReadonlyArray<Record<string, unknown>>, revision: number | null = CANVAS_SCHEMA_REVISION): Y.Doc {
     const doc = new Y.Doc();
@@ -31,6 +31,11 @@ describe('canvasVersionRecords', () => {
         expect([...got!.keys()].sort()).toEqual(ALL_RECORDS.map((r) => r.id).sort());
     });
 
+    it("reads an electrical design's version as its own kind (A34d)", () => {
+        const version = { yjsState: base64(docWith([...ELECTRICAL_RECORDS, NOTE])), contentJson: '{}' };
+        expect([...canvasVersionRecords(version, 'electricalDesign')!.keys()].sort()).toEqual(ELECTRICAL_RECORDS.map((r) => r.id).sort());
+    });
+
     it('carries a revision-1 state to the current revision before projecting it', () => {
         const got = canvasVersionRecords({ yjsState: base64(docWith([DOCUMENT, PAGE, NOTE], 1)), contentJson: '{}' });
         expect(got?.has(NOTE.id)).toBe(true);
@@ -46,6 +51,8 @@ describe('canvasVersionRecords', () => {
     it('falls back to the stored projection when the version holds no state, and refuses one that does not parse', () => {
         const contentJson = JSON.stringify(projectCanvasDoc(docWith([DOCUMENT, PAGE, TEXT])).content);
         expect([...canvasVersionRecords({ yjsState: null, contentJson })!.keys()].sort()).toEqual([DOCUMENT.id, PAGE.id, TEXT.id].sort());
+        // An electrical design whole: one record refused would refuse them all (#6913, a layout that names a library entry).
+        expect(canvasContentRecords(JSON.stringify({ records: ELECTRICAL_RECORDS }))?.size).toBe(ELECTRICAL_RECORDS.length);
         expect(canvasContentRecords('not json')).toBeNull();
         expect(canvasContentRecords(JSON.stringify({ records: [{ id: 'shape:x', typeName: 'shape', type: 'image' }] }))).toBeNull();
         expect(canvasContentRecords(JSON.stringify({ revision: 2 }))).toBeNull();
@@ -121,5 +128,11 @@ describe('canvasDiffRows', () => {
             { id: NOTE.id, cls: 'moved', kind: 'note', text: 'A sticky', workItemId: null },
             { id: GEO.id, cls: 'modified', kind: 'geo', text: 'Renamed', workItemId: null },
         ]);
+    });
+
+    it("names an electrical design's symbols and conductors by what the drawing calls them, and a conductor's end as one (A34d)", () => {
+        const after = records([DOCUMENT, PAGE, PV_STRING, CONDUCTOR, TERMINAL_START]);
+        const rows = canvasDiffRows(computeCanvasDiff(records([DOCUMENT, PAGE]), after), records([DOCUMENT, PAGE]), after);
+        expect(rows.map(({ kind, text }) => [kind, text])).toEqual([['conductorEnd', ''], ['islestone-electrical', expect.stringContaining('PV1')], ['islestone-conductor', 'W1']]);
     });
 });

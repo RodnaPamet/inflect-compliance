@@ -9,8 +9,16 @@
  * same two. Every figure is recomputed by `checkRagEvaluationRecord` and held
  * against the same floors the gate asks (`rag-answer-floors.ts`,
  * `rag-retrieval-floors.ts`), so the page and the gate cannot disagree. A
- * record names a retriever revision and a new one for the same revision
- * replaces it, so there is one run per revision here, not one per week.
+ * record names a retriever revision and a set, and a new one for the same two
+ * replaces it (`ragRecordFileName`), so there is one run per revision and set
+ * here, not one per week. The task and retrieval figures are the gate's too:
+ * they leave out the questions added for controls, saved answers and notes,
+ * which have readings of their own (`readSourceFloors`) in the run's summary.
+ *
+ * They are the figures of `search_knowledge` alone. A record with a similarity
+ * floor is of a module's own search (`moduleRetrieverRevision`): other texts,
+ * other questions and another gate, so it is counted and not shown. Were it
+ * the newest, it would leave every run of `search_knowledge` without a trend.
  *
  * It does NOT hold a record to today's price table or budget share, as the
  * gate does: those say whether a record may vouch now, not what it measured.
@@ -80,7 +88,7 @@ function unflooredMean(m: MetricAggregate, of: number): Figure {
 }
 
 function figuresOf(run: Run): Record<RagFigureId, Figure> {
-    const answers = readAnswerFloors(run.aggregates).readings;
+    const answers = readAnswerFloors(run.floorAggregates).readings;
     const floored = (kind: RagCaseKind, measure: AnswerFloorMeasure): Figure => {
         const r = answers.find((x) => x.kind === kind && x.measure === measure);
         return r ? { value: r.value, covered: r.covered, of: r.cases, meets: r.meets } : { value: null, covered: 0, of: 0, meets: null };
@@ -88,7 +96,7 @@ function figuresOf(run: Run): Record<RagFigureId, Figure> {
     const retrieval = readRetrievalFloors(run.retrievalFloors);
     const pass = run.distractorPass;
     const figures: Record<RagFigureId, Figure> = {
-        faithfulness: unflooredMean(run.aggregates.task.metrics.faithfulness, run.aggregates.task.cases),
+        faithfulness: unflooredMean(run.floorAggregates.task.metrics.faithfulness, run.floorAggregates.task.cases),
         answerRelevancy: floored('task', 'answerRelevancy'),
         contextPrecision: floored('task', 'contextPrecision'),
         contextRecall: floored('task', 'contextRecall'),
@@ -103,13 +111,13 @@ function figuresOf(run: Run): Record<RagFigureId, Figure> {
         retrievalRecall: {
             value: retrieval.recallAt10VsExact.value,
             covered: run.retrievalFloors.recallScored,
-            of: run.record.cases.length,
+            of: run.retrievalFloors.latencySamples,
             meets: retrieval.recallAt10VsExact.meets,
         },
         retrievalLatency: {
             value: retrieval.p95LatencyMs.value,
             covered: run.retrievalFloors.latencySamples,
-            of: run.record.cases.length,
+            of: run.retrievalFloors.latencySamples,
             meets: retrieval.p95LatencyMs.meets,
         },
     };
@@ -168,6 +176,7 @@ export function readRagHistory(root?: string): RagHistoryView {
 
     const runs: Run[] = [];
     const unreadable: { file: string; reason: string }[] = [];
+    let moduleRuns = 0;
     for (const { file, raw } of readJsonFiles(recordsDir)) {
         if (raw === undefined) {
             unreadable.push({ file, reason: 'NOT_JSON' });
@@ -180,8 +189,9 @@ export function readRagHistory(root?: string): RagHistoryView {
             continue;
         }
         const check = checkRagEvaluationRecord(raw, set);
-        if (check.ok) runs.push({ ...check, file });
-        else unreadable.push({ file, reason: check.reason });
+        if (!check.ok) unreadable.push({ file, reason: check.reason });
+        else if (check.record.retrieverRevision.minSimilarity !== undefined) moduleRuns += 1;
+        else runs.push({ ...check, file });
     }
 
     runs.sort((a, b) => Date.parse(b.record.ranAt) - Date.parse(a.record.ranAt) || a.file.localeCompare(b.file));
@@ -208,6 +218,7 @@ export function readRagHistory(root?: string): RagHistoryView {
             }),
         ),
         olderRuns: runs.length - shown.length,
+        moduleRuns,
         unreadable,
         figures: FIGURES.map((figure) => {
             const readings = read.map(({ run, figures }) => ({ file: run.file, ...figures[figure.id] }));

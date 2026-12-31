@@ -179,6 +179,10 @@ export default async function AgentDetailPage({
                 canManageRegistry: registry.canManage,
                 canEditPolicyCard: ctx.appPermissions.admin.agent_policy_card,
                 canGrantTools: ctx.appPermissions.admin.agent_tool_exposure,
+                // The Owner alone, by the key and the built-in role alike, as
+                // `letAgentToolWriteAutomatically` asserts it; the route sits
+                // behind the edge's admin gate.
+                canWaiveApproval: ctx.appPermissions.admin.owner_management === true && ctx.role === 'OWNER' && edgeAdmits,
                 // The engage and lift routes sit under `/api/t/:slug/admin/`,
                 // so the edge's role gate applies as it does to the history
                 // read below (#5153).
@@ -187,6 +191,9 @@ export default async function AgentDetailPage({
                 // `assertAgentGovernanceAdmin` as the floor, which
                 // `closeAgentCircuitBreaker` asserts.
                 canCloseBreaker: registry.canAdminister,
+                // The agent's own monthly token budget, by whoever sets the
+                // workspace's: `setAgentMonthlyTokenBudget` asserts the same floor.
+                canSetBudget: registry.canAdminister,
                 // The kill-switch history on the breaker tab reads the kill
                 // switch's own list route: its key, behind the same edge. It
                 // used to borrow `canCloseBreaker`, a different route's gate.

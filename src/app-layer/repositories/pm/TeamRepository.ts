@@ -15,6 +15,7 @@ import { itemNotices } from './work-item-notices';
 /** A team's workflow is small; a page this size holds any real one. */
 export const TEAM_STATES_TAKE = 100;
 export const TEAM_LIST_TAKE = 200;
+const TEAM_NAMES_TAKE = 5_000;
 
 const teamSelect = { id: true, name: true, estimateUnit: true, createdAt: true, updatedAt: true } satisfies Prisma.TeamSelect;
 
@@ -48,6 +49,12 @@ export class TeamRepository {
             select: { id: true },
         });
         return row !== null;
+    }
+
+    /** The teams' names that begin with `start`. */
+    static async namesFrom(db: PrismaTx, ctx: RequestContext, start: string): Promise<string[]> {
+        const rows = await db.team.findMany({ where: { tenantId: ctx.tenantId, name: { startsWith: start } }, take: TEAM_NAMES_TAKE, select: { name: true } });
+        return rows.map((r) => r.name);
     }
 
     static async create(db: PrismaTx, ctx: RequestContext, name: string) {

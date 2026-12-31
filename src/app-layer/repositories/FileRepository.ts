@@ -3,71 +3,6 @@ import { badRequest } from '@/lib/errors/types';
 import { env } from '@/env';
 import { RequestContext } from '../types';
 
-/**
- * Backoff floor. A row that has just failed once is not interesting again for
- * a quarter of an hour: none of the reasons a rescan fails (missing object,
- * digest mismatch, unparseable payload, scanner down) resolve faster than an
- * operator can act.
- */
-export const SCAN_ATTEMPT_BACKOFF_BASE_MS = 15 * 60_000;
-
-/**
- * Backoff ceiling. Capped rather than unbounded because the failure modes DO
- * get fixed — storage is restored, clamd is upgraded — and a row must return
- * to the queue on its own once that happens, without an operator knowing to
- * go looking for it.
- */
-export const SCAN_ATTEMPT_BACKOFF_MAX_MS = 24 * 60 * 60_000;
-
-/**
- * Delay before the `n`th attempt is eligible again. Doubles per attempt from
- * the floor to the ceiling: 15m, 30m, 1h, 2h, 4h, 8h, 16h, then 24h forever.
- */
-export function scanAttemptBackoffMs(attempts: number): number {
-    // A non-finite count would propagate through the shift into
-    // `new Date(now + NaN)` — an Invalid Date, which Prisma writes as NULL,
-    // which reads back as "due now" and reinstates the starvation this whole
-    // change exists to remove. Failing closed to one attempt is the safe read.
-    const n = Number.isFinite(attempts) ? Math.max(1, Math.floor(attempts)) : 1;
-    // Exponent is clamped before the shift: 2 ** 1024 is Infinity, and
-    // `Math.min(Infinity, cap)` would still be the cap, but `new Date(now +
-    // Infinity)` on the way there is an Invalid Date if anyone reorders this.
-    const doublings = Math.min(n - 1, 32);
-    return Math.min(SCAN_ATTEMPT_BACKOFF_BASE_MS * 2 ** doublings, SCAN_ATTEMPT_BACKOFF_MAX_MS);
-}
-
-/**
- * The columns an attempt record is allowed to write — nothing that a
- * downloader, a gate, or an auditor reads as a scan result.
- */
-export const SCAN_ATTEMPT_COLUMNS = [
-    'scanAttempts',
-    'lastScanAttemptAt',
-    'nextScanAttemptAt',
-] as const;
-
-/**
- * Columns that assert a VERDICT. An attempt record that touched one of these
- * would be publishing a scan result it does not have — the exact failure the
- * rescan job is built to avoid — so it is refused here rather than trusted to
- * a code reviewer noticing a merged object literal.
- */
-export const SCAN_VERDICT_COLUMNS = ['scanStatus', 'scanDetails', 'scannedAt', 'status'] as const;
-
-export function assertAttemptColumnsOnly(data: Record<string, unknown>): void {
-    for (const column of Object.keys(data)) {
-        if ((SCAN_VERDICT_COLUMNS as readonly string[]).includes(column)) {
-            throw badRequest(
-                `recordScanAttempt refuses to write the verdict column "${column}": ` +
-                    'an attempt record must never assert a scan result',
-            );
-        }
-        if (!(SCAN_ATTEMPT_COLUMNS as readonly string[]).includes(column)) {
-            throw badRequest(`recordScanAttempt refuses to write the unknown column "${column}"`);
-        }
-    }
-}
-
 export class FileRepository {
     static async createPending(
         db: PrismaTx,
@@ -100,35 +35,10 @@ export class FileRepository {
         });
     }
 
-    /**
-     * @param scan verdict from `scanUploadOrRefuse`, when the caller scanned
-     *   the bytes before writing them. Omitted leaves `scanStatus` alone.
-     *
-     * Note there is no `scanStatus: 'PENDING'` in the data block any more.
-     * `createPending` already relies on the schema default, so the stamp was
-     * redundant — and it ran AFTER the upload path could have learned a
-     * verdict, so it silently reset every scan result back to PENDING. Do not
-     * restore it "for symmetry".
-     */
-    static async markStored(
-        db: PrismaTx,
-        _ctx: RequestContext,
-        id: string,
-        scan?: { scanStatus: 'CLEAN' | 'SKIPPED'; scanDetails?: string; scannedAt?: Date },
-    ) {
+    static async markStored(db: PrismaTx, _ctx: RequestContext, id: string) {
         return db.fileRecord.update({
             where: { id },
-            data: {
-                status: 'STORED',
-                storedAt: new Date(),
-                ...(scan
-                    ? {
-                          scanStatus: scan.scanStatus,
-                          scanDetails: scan.scanDetails ?? null,
-                          scannedAt: scan.scannedAt ?? new Date(),
-                      }
-                    : {}),
-            },
+            data: { status: 'STORED', storedAt: new Date() },
         });
     }
 
@@ -174,14 +84,11 @@ export class FileRepository {
      *
      *   STORED    the canonical copy. A later identical upload reuses this row
      *             instead of storing the same bytes twice.
-     *   INFECTED  quarantined. The AV webhook moves `scanStatus` to INFECTED
-     *             and `status` to FAILED in one atomic write, so a quarantined
-     *             row no longer reads STORED — and a STORED-only lookup
-     *             therefore dropped it straight out of the dedup index. The
-     *             identical bytes could then be re-uploaded as a brand-new
-     *             PENDING row, with the verdict already in the table and no
-     *             longer attached to anything. A condemned hash stays
-     *             condemned; this query is where that is decided.
+     *   INFECTED  quarantined, while uploads were still checked for viruses.
+     *             Such a row has `status: 'FAILED'`, so a STORED-only lookup
+     *             would miss it and the identical bytes could be uploaded
+     *             again. A condemned hash stays condemned; this query is where
+     *             that is decided.
      *
      * Infected is matched FIRST, deliberately. The same bytes may have been
      * stored before the signature that catches them shipped, in which case both
@@ -237,7 +144,7 @@ export class FileRepository {
         });
     }
 
-    // ─── AV Scan Lifecycle ───
+    // ─── Virus-check verdict ───
 
     /**
      * Record a scan verdict.
@@ -245,20 +152,14 @@ export class FileRepository {
      * INFECTED IS TERMINAL ON THIS PATH. This used to be an unconditional
      * `update`, which made the repository a general-purpose setter that could
      * walk a row from INFECTED back to CLEAN. The download gates trust
-     * `scanStatus` alone, so that transition is a served-malware bug — and it
-     * needed no attacker, only a rescan job posting a later verdict.
+     * `scanStatus` alone, so that transition is a served-malware bug.
      *
-     * The write is now a conditional `updateMany` claim, the same shape
-     * `av-webhook/route.ts` already uses and for the same reason: a
-     * read-then-write would let two racing scan results both pass a prior
-     * read of the current verdict. The predicate makes the database settle it
-     * in one statement.
+     * The write is a conditional `updateMany` claim: a read-then-write would
+     * let two racing writers both pass a prior read of the current verdict.
      *
      * @returns the updated row, or `null` when the claim was refused — the
-     *   row is already INFECTED, or no longer exists. Refusal is a value
-     *   rather than a throw so a batch rescan can count and log reversal
-     *   attempts instead of aborting the batch. It is NOT silence: a caller
-     *   must never read `null` as success.
+     *   row is already INFECTED, or no longer exists. A caller must never read
+     *   `null` as success.
      *
      * Clearing a false-positive quarantine is deliberately not reachable from
      * here. See {@link clearInfectedVerdict}.
@@ -325,8 +226,7 @@ export class FileRepository {
      *      the FileRecord later sees a bare CLEAN with no history.
      *
      * The transition is exact and atomic. The predicate names the source
-     * state and the data block moves both columns together, mirroring the
-     * webhook's fold-both-writes-into-one-statement rule: there is no window
+     * state and the data block moves both columns together: there is no window
      * in which the row is readable as CLEAN-but-still-quarantined. A DELETED
      * row is excluded from the predicate so clearing a verdict can never
      * resurrect a deleted file.
@@ -389,9 +289,9 @@ export class FileRepository {
      *
      * WHY A DEDICATED METHOD rather than a `scanStatus` option on
      * {@link listByTenant}: that one is unbounded and selects whole rows.
-     * A single bad signature update condemns every matching upload in a
-     * library at once, so this is precisely the query that must never be
-     * allowed to return "all of them" — hence the mandatory `take` and the
+     * One bad signature update could condemn every matching upload in a
+     * library at once, so this query must never be allowed to return "all of
+     * them" — hence the mandatory `take` and the
      * explicit `select`, which keeps `pathKey` (a storage locator) out of a
      * response whose whole purpose is to be read by a human.
      *
@@ -471,91 +371,6 @@ export class FileRepository {
             orderBy: [{ scannedAt: 'desc' }, { id: 'desc' }],
             take: opts.take,
         });
-    }
-
-    /**
-     * Rows the AV sweep should look at next.
-     *
-     * The predicate carries `scanStatus: 'PENDING'` because that is still the
-     * honest record of "no verdict yet" — but PENDING alone is not a work
-     * queue. A row can be permanently unable to reach a verdict (its object is
-     * gone from storage, its bytes no longer match `sha256`, clamd cannot
-     * parse it) and correctly stay PENDING forever. Selected oldest-first with
-     * a `take`, those rows sit at the head of the page on every run and the
-     * backlog behind them never drains.
-     *
-     * Two things keep that from happening, and both read the ATTEMPT columns,
-     * never the verdict ones:
-     *
-     *  - `nextScanAttemptAt` gates a row out until its backoff expires. NULL
-     *    means never attempted, which is due now — so rows written before
-     *    this shipped are picked up immediately.
-     *  - the ordering puts fewest-attempts first, so a row that has failed
-     *    nine times can never be ahead of one that has never been tried, even
-     *    when both are due.
-     */
-    static async findPendingScan(db: PrismaTx, tenantId?: string, now: Date = new Date()) {
-        const where: Record<string, unknown> = {
-            scanStatus: 'PENDING',
-            status: 'STORED',
-            OR: [{ nextScanAttemptAt: null }, { nextScanAttemptAt: { lte: now } }],
-        };
-        if (tenantId) where.tenantId = tenantId;
-        return db.fileRecord.findMany({
-            where,
-            orderBy: [{ scanAttempts: 'asc' }, { createdAt: 'asc' }],
-            take: 100,
-        });
-    }
-
-    /**
-     * Record that a scan was ATTEMPTED and failed to produce a verdict, and
-     * push the row's next eligibility out by the backoff for its new attempt
-     * count.
-     *
-     * This is deliberately a separate statement from the verdict write, and
-     * touches a disjoint set of columns. Sharing either would defeat the
-     * point: a verdict is terminal and must never be fabricated by a
-     * bookkeeping write, and an attempt count is frequent and says nothing at
-     * all about whether the file is safe.
-     *
-     * `assertAttemptColumnsOnly` guards that split. Today it cannot fire —
-     * the data it checks is a literal built three lines below — and saying
-     * otherwise would be claiming a defence that never runs. What it is for
-     * is the NEXT edit: the moment anyone threads a caller-supplied object
-     * into this write, a merged `scanStatus` becomes a fabricated verdict
-     * rather than a bookkeeping bump. It is exported and directly tested so
-     * the rule is enforced somewhere a test can see, instead of resting on a
-     * reviewer noticing.
-     *
-     * `scanStatus: 'PENDING'` in the predicate means a row that won a verdict
-     * from another writer while we were scanning it cannot have its attempt
-     * counter bumped afterwards — the same conditional-claim shape the
-     * verdict write uses.
-     *
-     * @returns the row's new attempt count, or `null` if it was no longer
-     *   PENDING (nothing was written).
-     */
-    static async recordScanAttempt(
-        db: PrismaTx,
-        id: string,
-        opts: { tenantId: string; attempts: number; now?: Date },
-    ): Promise<number | null> {
-        const now = opts.now ?? new Date();
-        const current = Number.isFinite(opts.attempts) ? Math.max(0, Math.floor(opts.attempts)) : 0;
-        const attempts = current + 1;
-        const data = {
-            scanAttempts: attempts,
-            lastScanAttemptAt: now,
-            nextScanAttemptAt: new Date(now.getTime() + scanAttemptBackoffMs(attempts)),
-        };
-        assertAttemptColumnsOnly(data);
-
-        const written = await db.fileRecord.updateMany({
-            where: { id, tenantId: opts.tenantId, scanStatus: 'PENDING' },
-            data,
-        });
-        return written.count === 0 ? null : attempts;
     }
 
     static async getByPathKey(db: PrismaTx, pathKey: string) {

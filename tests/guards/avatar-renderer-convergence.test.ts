@@ -116,7 +116,7 @@ describe('Avatar upload flow (avatar roadmap P3)', () => {
         expect(src).toMatch(/AVATAR_MAX_BYTES/);
         // It persists through the storage abstraction, never a raw fs
         // write, and points User.image at the serve URL.
-        expect(src).toMatch(/getStorageProvider\(\)/);
+        expect(src).toMatch(/replaceObjectByKey\(avatarStorageKey\(userId\)/);
         expect(src).toMatch(/prisma\.user\.update/);
     });
 
@@ -186,7 +186,8 @@ describe('Avatar in the chrome (avatar roadmap P4)', () => {
             /<InitialsAvatar[\s\S]*?imageUrl=\{displayImage\}/,
         );
         // The per-component `<span>{getInitials(...)}</span>` is gone.
-        expect(src).not.toMatch(/getInitials\(effectiveName\)/);
+        // (The button's name says the initials, which is no second rendering.)
+        expect(src).not.toMatch(/>\s*\{getInitials\(/);
     });
 
     it('TopChrome carries `image` on its user prop and threads it to UserMenu', () => {

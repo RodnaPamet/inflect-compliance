@@ -8,10 +8,11 @@ import { z } from 'zod';
 
 import { DUE_FILTERS } from '@/app-layer/domain/pm/work-item-due';
 import { badRequest } from '@/lib/errors/types';
+import { DELEGATE_LIMITS } from '@/lib/pm/delegate/types';
 import { COMMENT_UPLOADS_MAX } from '@/lib/pm/files/attachments';
 import { CUSTOM_FIELD_FILTER_PREFIX, fieldIdOfFilterKey } from '@/lib/pm/work-items/custom-fields';
 import { ESTIMATE_LIMITS, ESTIMATE_UNITS } from '@/lib/pm/work-items/estimate';
-import { isListOrder } from '@/lib/pm/work-items/list-sorts';
+import { isListOrder, QUESTION_ORDER } from '@/lib/pm/work-items/list-sorts';
 import { RESCHEDULE_MAX } from '@/lib/pm/work-items/reschedule';
 import { CustomFieldValuesInputSchema } from './custom-field.schemas';
 import { DateOnly } from './date-only.schemas';
@@ -64,8 +65,9 @@ export const CreateWorkItemSchema = z
         milestoneId: Id.nullish(),
         /** A live, unarchived goal (A16b); naming one also asks `pm_goals.view`. */
         goalId: Id.nullish(),
-        /** The active member the item waits on (A10a); refused into a closed state. */
+        /** The active member the item waits on (A10a), or a firm in their place (8.4h); refused into a closed state. */
         waitingOnUserId: Id.nullish(),
+        waitingOnFirmId: Id.nullish(),
         /**
          * The estimate (A19a) in the column of the project's team's unit: the
          * other column is 400 `ESTIMATE_UNIT`, any value on a team that does
@@ -97,8 +99,12 @@ export const UpdateWorkItemSchema = z
 
 export const SetWorkItemStateSchema = z.object({ stateId: Id }).strict();
 export const AssignWorkItemSchema = z.object({ assigneeId: Id.nullable() }).strict();
+/** Hand the item to an agent, with what is asked of it (6.3a). */
+export const DelegateWorkItemSchema = z.object({ agentId: Id, text: z.string().max(DELEGATE_LIMITS.entryText).nullish() }).strict();
+/** A person's word to the agent at work on the item. */
+export const PromptDelegateSchema = z.object({ text: z.string().min(1).max(DELEGATE_LIMITS.entryText) }).strict();
 /** The person an open item waits on, or nobody (A10a). */
-export const SetWorkItemWaitingOnSchema = z.object({ userId: Id.nullable() }).strict();
+export const SetWorkItemWaitingOnSchema = z.union([z.object({ userId: Id.nullable() }).strict(), z.object({ firmId: Id }).strict()]);
 /** Mark a comment of the item as its answer (A10c). `stateId` chooses the Done state an open item moves to. */
 export const MarkWorkItemAnswerSchema = z.object({ commentId: Id, stateId: Id.nullish() }).strict();
 
@@ -122,10 +128,14 @@ export const WorkItemQuerySchema = z
         goalId: z.string().max(2000).optional(),
         /** Initiative ids, comma-joined (A16b): items of their projects. Asks `pm_goals.view`. */
         initiativeId: z.string().max(2000).optional(),
-        /** User ids the item waits on, `none` (nobody) and `me` (the caller, A12a), comma-joined (A10a). */
+        /** Whom the item waits on, comma-joined (A10a): user ids, `firm:<id>` (8.4h), `none` (nobody) and `me` (the caller, A12a). */
         waitingOnId: z.string().max(2000).optional(),
         /** User ids and `me` (the caller), comma-joined (A13d): items whose open review step still asks them. */
         reviewerId: z.string().max(2000).optional(),
+        /** Ids of the agents items are handed to, `any` (some agent) and `none` (no agent), comma-joined (6.3b). */
+        delegate: z.string().max(2000).optional(),
+        /** Only `me`: items whose agent waits for an answer from the caller, the item's assignee or whoever handed it over (6.3b). */
+        agentAsks: z.enum(['me']).optional(),
         createdById: z.string().max(2000).optional(),
         /** Only `me`: the caller's watched items, resolved from the request context. */
         watching: z.enum(['me']).optional(),
@@ -134,11 +144,11 @@ export const WorkItemQuerySchema = z
         /** Item ids (comma-joined, at most 100): which of these the list holds. */
         ids: z.string().max(7000).optional(),
         includeArchived: z.enum(['true', 'false', '1', '0']).optional(),
-        /** A named sort or `cf:<fieldId>` (A5b; checked again by the usecase). */
+        /** A named sort or `cf:<fieldId>` (A5b), or `asked` with `agentAsks` (6.3b); checked again by the usecase. */
         order: z
             .string()
             .max(70)
-            .refine((o) => isListOrder(o), 'Unknown order.')
+            .refine((o) => isListOrder(o) || o === QUESTION_ORDER, 'Unknown order.')
             .optional(),
         dir: z.enum(['asc', 'desc']).optional(),
         limit: z.coerce.number().int().min(1).max(100).optional(),
@@ -195,9 +205,12 @@ export const MoveWorkItemSchema = z
         position: PositionSchema.optional(),
         parentId: Id.nullable().optional(),
         projectId: Id.optional(),
+        /** With `projectId`: the mover was told that the move changes who sees the item (409 `MOVE_CHANGES_WHO_SEES`), and wants it (8.4d). */
+        confirmWhoSees: z.boolean().optional(),
         stateId: Id.optional(),
     })
     .strict()
+    .refine((b) => b.confirmWhoSees === undefined || b.projectId !== undefined, 'confirmWhoSees goes with projectId.')
     .refine((b) => {
         const modes = (b.projectId !== undefined ? 1 : 0) + (b.parentId !== undefined ? 1 : 0) + (b.stateId !== undefined ? 1 : 0);
         return modes === 1 || (modes === 0 && b.position !== undefined);

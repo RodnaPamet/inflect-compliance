@@ -21,22 +21,7 @@ import * as React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Role } from '@prisma/client';
 
-jest.mock('sonner', () => ({
-    Toaster: () => null,
-    toast: Object.assign((m: string) => m, {
-        custom: jest.fn(), dismiss: jest.fn(), success: jest.fn(),
-        error: jest.fn(), warning: jest.fn(), info: jest.fn(),
-        message: jest.fn(), loading: jest.fn(),
-    }),
-}));
-
-// The undo window is the hook's own business (it has its own tests); here we
-// capture what the page hands it and run the commit or the undo ourselves.
-const undoCalls: Array<{ action: () => Promise<unknown>; undoAction?: () => unknown; onError?: (e: unknown) => void; message: string }> = [];
-jest.mock('@/components/ui/hooks/use-toast-with-undo', () => ({
-    useToastWithUndo: () => (input: (typeof undoCalls)[number]) => { undoCalls.push(input); return 'undo-1'; },
-    cancelPendingUndoToast: jest.fn(),
-}));
+jest.mock('sonner', () => jest.requireActual('../helpers/undo-toasts').sonnerDouble);
 
 // Memoised per namespace, with `.has` — see tests/rendered/audit-pack-freeze.test.tsx.
 jest.mock('next-intl', () => {
@@ -105,6 +90,7 @@ import SharedPackPage from '@/app/audit/shared/[token]/SharedPackClient';
 import { __setConfettiForTest } from '@inflect/ui/components/ui/hooks/use-celebration';
 import { TenantProvider } from '@/lib/tenant-context-provider';
 import { getPermissionsForRole } from '@/lib/permissions';
+import { closeUndoWindows, pressUndo } from '../helpers/undo-toasts';
 
 // ─── Harness ────────────────────────────────────────────────────────────
 
@@ -153,7 +139,6 @@ const byId = (id: string) => document.getElementById(id);
 beforeEach(() => {
     __setConfettiForTest(() => Promise.resolve(null));
     routes = [];
-    undoCalls.length = 0;
     fetchMock.mockClear();
     (toast.error as jest.Mock).mockClear();
     (toast.success as jest.Mock).mockClear();
@@ -440,14 +425,14 @@ describe('Audit pack detail', () => {
         expect(requested(/action=remove-item/)).toHaveLength(0);
 
         // Undo: the row is back and nothing was sent.
-        await act(async () => { await undoCalls[0].undoAction?.(); });
+        await pressUndo();
         await screen.findByText('CC6.1');
         expect(requested(/action=remove-item/)).toHaveLength(0);
 
         // Remove again and let the window close.
         await act(async () => { fireEvent.click(byId('remove-pack-item-it-1')!); });
         serverPack = { ...draft(), items: draft().items.slice(1), _count: { items: 1 } };
-        await act(async () => { await undoCalls[1].action(); });
+        await closeUndoWindows();
         const sent = requested(/action=remove-item/);
         expect(sent).toHaveLength(1);
         expect(JSON.parse(String(sent[0][1]!.body))).toEqual({ itemId: 'it-1' });

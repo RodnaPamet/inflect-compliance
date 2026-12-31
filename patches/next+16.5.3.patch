@@ -1,0 +1,112 @@
+diff --git a/node_modules/next/dist/build/compiler.js b/node_modules/next/dist/build/compiler.js
+index b1550ca..0680662 100644
+--- a/node_modules/next/dist/build/compiler.js
++++ b/node_modules/next/dist/build/compiler.js
+@@ -69,10 +69,11 @@ function runCompiler(config, { runWebpackSpan, inputFileSystem }) {
+                     }
+                     return reject(err);
+                 } else if (!stats) throw new Error('No Stats from webpack');
++                // Patched: not `stats` itself, which is the whole compilation. Nothing reads it, and handed
++                // back, the server's stays in memory while the client is compiled.
+                 const result = webpackCloseSpan.traceChild('webpack-generate-error-stats').traceFn(()=>generateStats({
+                         errors: [],
+-                        warnings: [],
+-                        stats
++                        warnings: []
+                     }, stats));
+                 return resolve([
+                     result,
+diff --git a/node_modules/next/dist/build/webpack/plugins/minify-webpack-plugin/src/index.js b/node_modules/next/dist/build/webpack/plugins/minify-webpack-plugin/src/index.js
+index fec8339..9dcdf2b 100644
+--- a/node_modules/next/dist/build/webpack/plugins/minify-webpack-plugin/src/index.js
++++ b/node_modules/next/dist/build/webpack/plugins/minify-webpack-plugin/src/index.js
+@@ -111,13 +111,16 @@ class MinifyPlugin {
+                     }
+                 };
+             };
+-            // The limit in the SWC minifier will be handled by Node.js
+-            const limit = (0, _plimit.default)(Infinity);
++            // Node.js runs only as many minifiers at a time as its thread pool has
++            // threads. A few more wait with their code read out; the rest stay unread,
++            // and what is minified lets its unminified code go.
++            const limit = (0, _plimit.default)(16);
+             const scheduledTasks = [];
+             for (const asset of assetsForMinify){
+                 scheduledTasks.push(limit(async ()=>{
+                     const { name, inputSource, eTag } = asset;
+                     let { output } = asset;
++                    asset.inputSource = asset.eTag = asset.output = undefined;
+                     const minifySpan = MinifierSpan.traceChild('minify-js');
+                     minifySpan.setAttribute('name', name);
+                     minifySpan.setAttribute('cache', typeof output === 'undefined' ? 'MISS' : 'HIT');
+diff --git a/node_modules/next/dist/build/webpack/plugins/next-trace-entrypoints-plugin.js b/node_modules/next/dist/build/webpack/plugins/next-trace-entrypoints-plugin.js
+index 6ba5cb7..2ce6267 100644
+--- a/node_modules/next/dist/build/webpack/plugins/next-trace-entrypoints-plugin.js
++++ b/node_modules/next/dist/build/webpack/plugins/next-trace-entrypoints-plugin.js
+@@ -361,12 +361,29 @@ class TraceEntryPointsPlugin {
+                     reasons = result.reasons;
+                 });
+                 await finishModulesSpan.traceChild('collect-traced-files').traceAsyncFn(()=>{
++                    // Nearly every entry traces the same files: one path and one note
++                    // for each file, not a pair for every entry it belongs to.
++                    const paths = new Map();
++                    const pathOf = (dep)=>{
++                        let file = paths.get(dep);
++                        if (file === undefined) {
++                            file = _path.default.join(this.tracingRoot, dep);
++                            paths.set(dep, file);
++                        }
++                        return file;
++                    };
++                    const BUNDLED = {
++                        bundled: true
++                    };
++                    const NOT_BUNDLED = {
++                        bundled: false
++                    };
+                     const parentFilesMap = getFilesMapFromReasons(fileList, reasons, (file)=>{
+                         var _reasons_get;
+                         // if a file was imported and a loader handled it
+                         // we don't include it in the trace e.g.
+                         // static image imports, CSS imports
+-                        file = _path.default.join(this.tracingRoot, file);
++                        file = pathOf(file);
+                         const depMod = depModMap.get(file);
+                         const isAsset = (_reasons_get = reasons.get(_path.default.relative(this.tracingRoot, file))) == null ? void 0 : _reasons_get.type.includes('asset');
+                         return !isAsset && Array.isArray(depMod == null ? void 0 : depMod.loaders) && depMod.loaders.length > 0;
+@@ -383,9 +400,7 @@ class TraceEntryPointsPlugin {
+                             bundled: true
+                         });
+                         for (const [dep, info] of ((_parentFilesMap_get = parentFilesMap.get(normalizedEntry)) == null ? void 0 : _parentFilesMap_get.entries()) || []){
+-                            finalDeps.set(_path.default.join(this.tracingRoot, dep), {
+-                                bundled: info.ignored
+-                            });
++                            finalDeps.set(pathOf(dep), info.ignored ? BUNDLED : NOT_BUNDLED);
+                         }
+                         if (curExtraEntries) {
+                             for (const extraEntry of curExtraEntries.keys()){
+@@ -395,9 +410,7 @@ class TraceEntryPointsPlugin {
+                                     bundled: false
+                                 });
+                                 for (const [dep, info] of ((_parentFilesMap_get1 = parentFilesMap.get(normalizedExtraEntry)) == null ? void 0 : _parentFilesMap_get1.entries()) || []){
+-                                    finalDeps.set(_path.default.join(this.tracingRoot, dep), {
+-                                        bundled: info.ignored
+-                                    });
++                                    finalDeps.set(pathOf(dep), info.ignored ? BUNDLED : NOT_BUNDLED);
+                                 }
+                             }
+                         }
+diff --git a/node_modules/next/dist/build/webpack/plugins/profiling-plugin.js b/node_modules/next/dist/build/webpack/plugins/profiling-plugin.js
+index 0733c1c..3e298c3 100644
+--- a/node_modules/next/dist/build/webpack/plugins/profiling-plugin.js
++++ b/node_modules/next/dist/build/webpack/plugins/profiling-plugin.js
+@@ -55,7 +55,8 @@ class ProfilingPlugin {
+     apply(compiler) {
+         this.traceTopLevelHooks(compiler);
+         this.traceCompilationHooks(compiler);
+-        this.compiler = compiler;
++        // Patched: not kept. Nothing reads it, and the plugins of the server's configuration outlive its
++        // compilation, which hangs on the compiler: 5 GB beside the client's.
+     }
+     traceHookPair(spanName, startHook, stopHook, { parentSpan, attrs, onStart, onStop } = {}) {
+         let span;

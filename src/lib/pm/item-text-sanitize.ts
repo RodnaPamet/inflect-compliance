@@ -51,7 +51,7 @@ export interface RichTextRefusal {
 }
 
 export type RichTextResult =
-    | { ok: true; document: ItemTextDocument; plainText: string; mentionIds: string[] }
+    | { ok: true; document: ItemTextDocument; plainText: string; mentionIds: string[]; agentIds: string[] }
     | { ok: false; refusal: RichTextRefusal };
 
 class RichTextInvalid extends Error {
@@ -79,8 +79,16 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 interface WalkState {
     nodes: number;
     mentions: Set<string>;
+    agents: Set<string>;
+    mayName: AgentAllowance;
     maxNodes: number;
 }
+
+/** Which agents a text may name (6.3d). A chip of any other is left out of the text, which is kept. */
+export type AgentAllowance = (agentId: string) => boolean;
+
+/** Every text but the comment that asks an agent. */
+export const NO_AGENTS: AgentAllowance = () => false;
 
 /**
  * The caps a document is checked against. A request's document takes the
@@ -185,6 +193,11 @@ function richTextAttrs(type: ItemTextNodeName, raw: unknown, path: string, state
             if (state.mentions.size > ITEM_TEXT_MAX_MENTIONS) throw new RichTextInvalid(path, `at most ${ITEM_TEXT_MAX_MENTIONS} people may be mentioned`);
             return { id: attrs.id };
         }
+        case 'agentMention': {
+            if (!isRefId(attrs.id)) throw new RichTextInvalid(`${path}.id`, 'a mention names an agent by id');
+            if (state.mayName(attrs.id)) state.agents.add(attrs.id);
+            return { id: attrs.id };
+        }
         default:
             return undefined;
     }
@@ -213,6 +226,7 @@ function richTextNode(raw: unknown, path: string, depth: number, state: WalkStat
     if (raw.text !== undefined) throw new RichTextInvalid(`${path}.text`, 'only a text node holds text');
     const attrs = richTextAttrs(type, raw.attrs, `${path}.attrs`, state);
     const content = richTextContent(type, raw.content, path, depth, state);
+    if (type === 'agentMention' && !state.agents.has(attrs?.id as string)) return null; // checked, and not this text's to hold
     const out: ItemTextNode = { type };
     if (attrs) out.attrs = attrs;
     if (content.length > 0) out.content = content;
@@ -282,14 +296,16 @@ function richTextContent(type: ItemTextNodeName | 'doc', raw: unknown, path: str
  * server's projection does: a request is a form write a person can correct.
  * Every text node goes through `sanitizePlainText` (a node left empty is
  * dropped), every link through the page schemes (`isAllowedPageUri`) and
- * `sanitizeUrlText`; a mention names a person by id (an agent mention, a
- * prefixed id, is refused until 6.3). It caps depth, nodes, people mentioned
+ * `sanitizeUrlText`; a mention names a person by id. An `agentMention` is kept
+ * only for an agent the caller admits (`agents`): a comment names the one it
+ * asks, and no other text names any, so elsewhere the node is dropped as an
+ * empty text is (6.3d). It caps depth, nodes, people mentioned
  * and the serialised size. The projection (`plainText`) is computed from the
  * sanitised document, never taken from the client, and the document is
  * stored canonically: marks in the schema's order, attributes only where
  * they differ from their defaults, render-time link attributes dropped.
  */
-export function sanitizeItemTextDocument(raw: unknown, limits: RichTextLimits = DEFAULT_ITEM_TEXT_LIMITS): RichTextResult {
+export function sanitizeItemTextDocument(raw: unknown, limits: RichTextLimits = DEFAULT_ITEM_TEXT_LIMITS, agents: AgentAllowance = NO_AGENTS): RichTextResult {
     try {
         let size: number;
         try {
@@ -301,10 +317,10 @@ export function sanitizeItemTextDocument(raw: unknown, limits: RichTextLimits = 
         if (!isPlainObject(raw)) throw new RichTextInvalid('', 'a document must be an object');
         for (const key of Object.keys(raw)) if (key !== 'type' && key !== 'content') throw new RichTextInvalid('', `unknown key ${key}`);
         if (raw.type !== 'doc') throw new RichTextInvalid('type', "a document's type is doc");
-        const state: WalkState = { nodes: 0, mentions: new Set(), maxNodes: limits.maxNodes };
+        const state: WalkState = { nodes: 0, mentions: new Set(), agents: new Set(), mayName: agents, maxNodes: limits.maxNodes };
         const content = richTextContent('doc', raw.content, '', 0, state);
         const document: ItemTextDocument = { type: 'doc', content };
-        return { ok: true, document, plainText: itemTextPlainText(document), mentionIds: [...state.mentions] };
+        return { ok: true, document, plainText: itemTextPlainText(document), mentionIds: [...state.mentions], agentIds: [...state.agents] };
     } catch (err) {
         if (err instanceof RichTextInvalid) return { ok: false, refusal: { path: err.path || '(document)', problem: err.problem } };
         throw err;

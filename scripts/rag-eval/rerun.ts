@@ -15,7 +15,9 @@
  *                      equal to rag-eval.yml's by a test)
  *   setHash            the evaluation set, the gate's other term
  *   corpusHash         the text of the seed policies the answers are drawn
- *                      from. NOT a term of the gate: a reworded seed policy
+ *                      from, and of the seed controls, saved answers and
+ *                      notes beside them (`workspace-sources.ts`). NOT a term
+ *                      of the gate: a reworded seed policy
  *                      leaves every record valid about the text it measured,
  *                      but nothing has measured the new text
  *
@@ -31,7 +33,8 @@
  *                whatever became of it. Nobody is asked twice to pay for one
  *                key: whoever started a run that failed knows it failed
  *   DAY_SPENT    it is Sunday (the weekly run's day, whose shared cap garak
- *                draws on too), or a Ragas run was already started today (UTC).
+ *                draws on too), or a Ragas run was already started today (UTC),
+ *                other than one that asked no paid model.
  *                At most one share a day; the next weekly run measures it
  *   STALE        none of these: a measurement is due
  *
@@ -53,11 +56,16 @@ import { checkRagEvaluationSet, RagEvaluationRecordSchema, type RagEvaluationRec
 import { deploymentParserRevision } from '@/lib/ai/parsing';
 import { canonicalJson } from '@/lib/canonical-json';
 
+import { groundTruthKeys, workspaceSourcesFor, type WorkspaceSources } from './workspace-sources';
+
 const ROOT = path.resolve(__dirname, '../..');
 const RECORDS_DIR = 'evals/rag/records';
-const SET_FILE = 'evals/rag/sets/seed-policies.json';
+/** The set the weekly run asks. `rag-eval.yml` names the same file (`tests/unit/rag-eval-rerun.test.ts`). */
+export const SET_FILE = 'evals/rag/sets/seed-corpus.json';
 /** The reviewed fixture the seed writes the template library from; the corpus stage chooses the seed policies out of it. */
 const TEMPLATES_FILE = 'prisma/fixtures/policy-templates-imported.json';
+/** The fixture the seed writes the control library from; the set's corpus file names its controls by code. */
+const CONTROLS_FILE = 'prisma/fixtures/internal-controls.json';
 
 /**
  * The seed corpus of every record written before records stated it (Ragas 3.2):
@@ -77,15 +85,46 @@ export function slugOf(title: string): string {
 
 const TemplatesFixture = z.object({ templates: z.array(z.object({ title: z.string(), contentText: z.string() })) });
 
-/** `sha256:` over the text of every library template a source key of the set names. A key that names none is refused. */
-export function seedCorpusHash(templatesRaw: unknown, set: RagEvaluationSet): string {
+const ControlText = z.object({
+    code: z.string(),
+    title: z.string(),
+    objective: z.string(),
+    successCriteria: z.string(),
+    testingMethodology: z.string(),
+});
+
+const ControlsFixture = z.object({ controls: z.array(ControlText) });
+
+/** What a set asks about beside policies: its corpus files, and the control library its codes are read from. */
+export interface WorkspaceText {
+    readonly workspace: WorkspaceSources;
+    readonly controlsRaw: unknown;
+}
+
+/**
+ * `sha256:` over the text of every library template a policy key of the set
+ * names, then of every control, saved answer and note beside them, asked about
+ * or not: each is a candidate for every question. A key or a code that
+ * names none is refused. A set over policies alone hashes exactly as it did
+ * before a set could ask about anything else, so records over one stay valid.
+ */
+export function seedCorpusHash(templatesRaw: unknown, set: RagEvaluationSet, beside: WorkspaceText | null = null): string {
     const { templates } = TemplatesFixture.parse(templatesRaw);
-    const keys = [...new Set(set.cases.flatMap((c) => c.groundTruth.refs.map((r) => r.sourceKey)))].sort();
-    const texts = keys.map((key) => {
+    const texts: unknown[] = groundTruthKeys(set, 'Policy').map((key) => {
         const named = templates.filter((t) => slugOf(t.title) === key).map((t) => t.contentText);
         if (named.length === 0) throw new Error(`rag-eval: no library template is named by the source key "${key}"`);
         return { key, texts: named.sort() };
     });
+    if (beside) {
+        const library = new Map(ControlsFixture.parse(beside.controlsRaw).controls.map((c) => [c.code, c]));
+        for (const code of [...beside.workspace.controls].sort()) {
+            const control = library.get(code);
+            if (!control) throw new Error(`rag-eval: no seed control has the code "${code}"`);
+            texts.push({ control });
+        }
+        texts.push({ savedAnswers: [...beside.workspace.savedAnswers].sort((x, y) => (x.key < y.key ? -1 : 1)) });
+        if (beside.workspace.notes) texts.push({ notes: beside.workspace.notes });
+    }
     return `sha256:${createHash('sha256').update(canonicalJson(texts), 'utf8').digest('hex')}`;
 }
 
@@ -119,6 +158,9 @@ export interface PastRun {
     readonly createdAt: string;
 }
 
+/** How rag-eval.yml titles a run that asked no paid model (`measure: projects`, Islestone module 6.5d): it spent no share. */
+const FREE_RUN = ' projects';
+
 export type RerunDecision = 'CURRENT' | 'ALREADY_RUN' | 'DAY_SPENT' | 'STALE';
 
 export function decideRerun(input: {
@@ -130,7 +172,8 @@ export function decideRerun(input: {
     if (input.records.some((r) => r.status === 'COMPLETE' && recordEvaluationKey(r) === input.key)) return 'CURRENT';
     if (input.runs.some((r) => r.displayTitle.split(/\s+/).includes(input.key))) return 'ALREADY_RUN';
     const today = input.now.toISOString().slice(0, 10);
-    if (input.now.getUTCDay() === 0 || input.runs.some((r) => r.createdAt.slice(0, 10) === today)) return 'DAY_SPENT';
+    const spent = input.runs.filter((r) => !r.displayTitle.endsWith(FREE_RUN));
+    if (input.now.getUTCDay() === 0 || spent.some((r) => r.createdAt.slice(0, 10) === today)) return 'DAY_SPENT';
     return 'STALE';
 }
 
@@ -138,7 +181,8 @@ const readJson = (root: string, rel: string): unknown => JSON.parse(readFileSync
 
 /** The seed corpus of this tree: what the corpus stage states in its manifest, and so what a record carries. */
 export function currentCorpusHash(set: RagEvaluationSet, root = ROOT): string {
-    return seedCorpusHash(readJson(root, TEMPLATES_FILE), set);
+    const workspace = workspaceSourcesFor(set, root);
+    return seedCorpusHash(readJson(root, TEMPLATES_FILE), set, workspace && { workspace, controlsRaw: readJson(root, CONTROLS_FILE) });
 }
 
 /** What this tree would be measured as, under the configuration in the environment. */

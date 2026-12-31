@@ -5,7 +5,26 @@ import type { Role, OrgRole } from '@prisma/client';
 import type { PermissionSet, OrgPermissionSet } from '@/lib/permissions';
 import type { ActorType } from '@/lib/audit/types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
+import type { ModuleKeyLimit } from '@/lib/modules/api-key-limit-types';
 import type { ModuleRoles } from '@/lib/modules/role-layers';
+import type { PmGuestLevel } from '@/lib/modules/pm/contract/guest-routes';
+
+/** What an execution of a PM automation rule carries (`RequestContext.pmAutomation`). */
+export interface PmAutomationMark {
+    readonly ruleId: string;
+    readonly executionId: string;
+    readonly rootExecutionId: string;
+    readonly depth: number;
+}
+
+/** What a change the person did not type in the app carries (`RequestContext.pmVia`): the channel, and the rows it came through, ids only. */
+export type PmViaMark =
+    /** An agent's proposal, applied as the person who approved it (Islestone module 6.2b), with the agent session that names it, where one does (H7). */
+    | { readonly via: 'agent-proposal'; readonly agentProposalId: string; readonly delegateSessionId?: string }
+    /** An agent's proposal, applied at once as the person it works for, with nobody deciding (6.3e), always out of a session. */
+    | { readonly via: 'agent-automatic'; readonly agentProposalId: string; readonly agentId: string; readonly delegateSessionId: string }
+    | { readonly via: 'email'; readonly emailCommentAddressId: string; readonly inboundCommentEmailId: string }
+    | { readonly via: 'slack'; readonly chatConnectionId: string; readonly chatIdentityId: string };
 
 export interface RequestContext {
     /** Unique request identifier for log correlation */
@@ -99,6 +118,23 @@ export interface RequestContext {
     agentInvokeDepth?: number;
 
     /**
+     * Set only on the context an execution of a PM automation rule acts with
+     * (Islestone module A35b; its owner decisions 617 and 621): the rule, the
+     * execution, the first execution of its cascade and its own depth. Every
+     * audit entry written with it says a rule did it (`logEvent`), and every
+     * event it records carries the cascade, so rules answering each other's
+     * writes stop. It grants nothing. Absent for every context no rule started.
+     */
+    pmAutomation?: PmAutomationMark;
+
+    /**
+     * Set only on the context of a member whose comment arrived from outside
+     * the app (Islestone module A38a): every audit entry written with it says
+     * the channel (`logEvent`). It grants nothing.
+     */
+    pmVia?: PmViaMark;
+
+    /**
      * `TenantApiKey.maxAutonomyLevel` — the highest rung on the 0-6 agent
      * ladder this CREDENTIAL may drive its agent to.
      *
@@ -133,6 +169,29 @@ export interface RequestContext {
      * grants nothing; it only ever narrows.
      */
     a2aInbound?: A2aInboundOrigin;
+
+    /**
+     * Set on the context of every segment of every RUN of the engine, by
+     * `executeFrom` alone (Islestone module 8.4c), from the run's own columns: the
+     * module that asked for the run and the group of its records the run is about
+     * (`WorkflowRun.sourceModule` and `moduleScopeId`), or two nulls for a run nobody
+     * in a module asked for. A module that can close a group of its records to some
+     * people reads it: whoever the run works for, it reads what is open to everybody
+     * and, of what is closed, the one group it is about (PM's `visibleProjects`), so
+     * that what it says of closed records is said where those people read it. It
+     * grants nothing; it only ever narrows.
+     */
+    agentRun?: { readonly sourceModule: GrantedModuleId | null; readonly moduleScopeId: string | null };
+
+    /**
+     * Set on the context of a listed request of a project's guest
+     * (`Role.PROJECT_GUEST`; module map, 8.4f): the level that request asks of a
+     * project. `getTenantCtx` sets it, from the module's list of what a guest may
+     * open, together with the keys of that level, and the module's visibility then
+     * answers with the projects where the guest has at least that level. A guest's
+     * context without it sees no project.
+     */
+    projectGuest?: { readonly needs: PmGuestLevel };
 
     /**
      * Set on the context a READ-ONLY run's tools execute on (#5365): a run whose
@@ -235,11 +294,20 @@ export interface RequestContext {
      * today PM): what `withModuleRoles` laid the module's keys from, read fresh
      * when the context is built and never from a session claim (D16). A held
      * module the person has no role in maps to `null`. ABSENCE IS NO ROLE: a
-     * context without it (an API key, a job holding no layered module) holds
-     * none, and the module's keys in `appPermissions` say the same. Module code
-     * asks keys; a role is read only through `moduleRoleOf`.
+     * context without it (an API key with no scope of the module, a job holding
+     * no layered module) holds none, and the module's keys in `appPermissions`
+     * say the same. Module code asks keys; a role is read only through
+     * `moduleRoleOf`. An API key with a scope of the module carries its
+     * CREATOR's role (Islestone module A37), beside `apiKeyModuleLimits`.
      */
     moduleRoles?: ModuleRoles;
+    /**
+     * An API key's own limit in each layered module it reaches (Islestone
+     * module A37: PM's projects), read when the key is verified and set on no
+     * other context. ABSENCE IS NOT PERMISSION: a key's context without an entry
+     * for a module sees nothing in it. It only ever narrows.
+     */
+    apiKeyModuleLimits?: Partial<Record<GrantedModuleId, ModuleKeyLimit>>;
 }
 
 /** What `getClientCtx` loads for a Client: its level, and nothing else. */

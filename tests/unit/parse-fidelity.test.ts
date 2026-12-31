@@ -158,6 +158,12 @@ describe('the workflow', () => {
         expect(holds[0].env?.DOC_PARSER_BASE_URL).toBe('http://127.0.0.1:5001');
         expect(steps.filter((s) => (s.run ?? '').includes('--offline'))).toHaveLength(1);
     });
+
+    it('parses a PDF of several page ranges against the service, which no document of the set is', () => {
+        const ranges = steps.filter((s) => (s.run ?? '').includes('scripts/parse-fidelity/page-ranges.ts'));
+        expect(ranges).toHaveLength(1);
+        expect(ranges[0].env?.DOC_PARSER_BASE_URL).toBe('http://127.0.0.1:5001');
+    });
 });
 
 describe('the service definition the workflow starts (service.ts)', () => {

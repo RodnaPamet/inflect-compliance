@@ -46,7 +46,7 @@ closed with live stock figures.
 
 | File | Role |
 | --- | --- |
-| `prisma/schema/erp-costing.prisma`, `prisma/migrations/20261227100000_erp_stock_costing/` | Seventeen tables with their policies, CHECKs and triggers |
+| `prisma/schema/erp-costing.prisma`, `prisma/migrations/20270405100000_erp_stock_costing/` | Seventeen tables with their policies, CHECKs and triggers |
 | `src/lib/erp/costing/{engine,run,bills,reconciliation,contract}.ts` | Pure rules: average, oldest first, returns, undoing, bills, late costs |
 | `src/lib/erp/costing-brake.ts` | The two brakes |
 | `src/app-layer/usecases/erp/costing/` | Set-up, the run, adjustments, batches, reads, reconciliation |

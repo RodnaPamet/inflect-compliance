@@ -167,6 +167,12 @@ export interface AgentGateVerdict {
      */
     riskTier: AgentRiskTier | null;
     /**
+     * That agent's own monthly token budget, `null` for none or for no agent.
+     * No term of this gate: the start of a run reads it from here because this
+     * is the read of the agent's row it already makes.
+     */
+    monthlyTokenBudget: number | null;
+    /**
      * Set only when the caller was refused — i.e. only when `enforcing`.
      *
      * DO NOT make this unconditional. `assertRegisteredAgent` throws on
@@ -220,7 +226,7 @@ function gateAgentScope(tenantId: string) {
     return { tenantId, deletedAt: null } as const;
 }
 
-const GATE_AGENT_SELECT = { id: true, status: true, autonomyLevel: true, riskTier: true } as const;
+const GATE_AGENT_SELECT = { id: true, status: true, autonomyLevel: true, riskTier: true, monthlyTokenBudget: true } as const;
 
 /** What the gate reads from a bound credential's register row. */
 interface GateAgentRow {
@@ -228,6 +234,7 @@ interface GateAgentRow {
     status: AgentStatus;
     autonomyLevel: number;
     riskTier: AgentRiskTier | null;
+    monthlyTokenBudget: number | null;
 }
 
 /**
@@ -249,6 +256,7 @@ function verdictForBinding(
             standing: 'no_binding',
             autonomyLevel: null,
             riskTier: null,
+            monthlyTokenBudget: null,
             reason: enforcing ? 'no_agent_binding' : null,
         };
     }
@@ -266,6 +274,7 @@ function verdictForBinding(
             standing: 'unresolvable',
             autonomyLevel: null,
             riskTier: null,
+            monthlyTokenBudget: null,
             reason: enforcing ? 'agent_not_found' : null,
         };
     }
@@ -280,6 +289,7 @@ function verdictForBinding(
         standing,
         autonomyLevel: agent.autonomyLevel,
         riskTier: agent.riskTier,
+        monthlyTokenBudget: agent.monthlyTokenBudget,
         reason: standing === 'vouched' ? null : enforcing ? denialFor(standing) : null,
     };
 }

@@ -140,6 +140,19 @@ describe('assertTenantKey', () => {
         expect(() => assertTenantKey('tenants/other-tenant/../tenant-abc/file', 'tenant-abc')).toThrow('Tenant isolation violation');
     });
 
+    it.each([
+        'tenants/tenant-abc/../tenant-xyz/evidence/2026/03/file.pdf',
+        'tenants/tenant-abc/evidence/../../tenant-xyz/file.pdf',
+        'statutory/tenant-abc/../../tenants/tenant-xyz/file.pdf',
+        'tenants/tenant-abc/..',
+    ])('refuses a key that starts in the workspace and leaves it: %s', (key) => {
+        expect(() => assertTenantKey(key, 'tenant-abc')).toThrow('Tenant isolation violation');
+    });
+
+    it('accepts two dots inside a name', () => {
+        expect(() => assertTenantKey('tenants/tenant-abc/evidence/2026/03/report..final.pdf', 'tenant-abc')).not.toThrow();
+    });
+
     it('throws for keys without tenant prefix', () => {
         expect(() => assertTenantKey('some/random/path.txt', 'tenant-abc')).toThrow('Tenant isolation violation');
     });

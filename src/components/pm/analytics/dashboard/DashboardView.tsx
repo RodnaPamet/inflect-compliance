@@ -97,6 +97,7 @@ export function DashboardView({ dashboard, affordances, today, timeZone, startEd
     const pendingRef = useRef(0);
     // Removals waiting in the undo toast: the grid's compaction meanwhile is placed, and sent with the removal's own write.
     const removalsRef = useRef(0);
+    const unsentRef = useRef(false);
     const chainRef = useRef<Promise<unknown>>(Promise.resolve());
     const [picking, setPicking] = useState<{ editing: DashboardWidgetData | null } | null>(null);
     const [dialog, setDialog] = useState<'new' | 'rename' | null>(null);
@@ -138,8 +139,8 @@ export function DashboardView({ dashboard, affordances, today, timeZone, startEd
     const save = useCallback(
         (next: readonly DashboardWidgetData[]): Promise<string | null> => {
             if (!dashboardId) return Promise.resolve(null);
-            pendingRef.current += 1;
-            const run = chainRef.current.then(async () => {
+            unsentRef.current = false;
+            const send = async () => {
                 try {
                     const answer = await writes.setWidgets(dashboardId, versionRef.current, next);
                     savesRef.current += 1;
@@ -152,7 +153,11 @@ export function DashboardView({ dashboard, affordances, today, timeZone, startEd
                 } finally {
                     pendingRef.current -= 1;
                 }
-            });
+            };
+            // With nothing before it, sent at once: a removal that is sent as the page is left has no later turn (#6731).
+            const first = pendingRef.current === 0;
+            pendingRef.current += 1;
+            const run = first ? send() : chainRef.current.then(send);
             chainRef.current = run;
             return run;
         },
@@ -168,7 +173,11 @@ export function DashboardView({ dashboard, affordances, today, timeZone, startEd
                 return c ? { ...w, position: c.position, size: c.size } : w;
             });
             place(next);
-            if (removalsRef.current > 0) return;
+            // Sent with the removal that is waiting, or when that is undone.
+            if (removalsRef.current > 0) {
+                unsentRef.current = true;
+                return;
+            }
             void save(next).then((refusal) => refusal && toast.error(refusal));
         },
         [editMode, place, save, toast],
@@ -218,7 +227,8 @@ export function DashboardView({ dashboard, affordances, today, timeZone, startEd
                     next.splice(Math.min(index, next.length), 0, widget);
                     place(next);
                     // A layout write since the removal already dropped it on the server: put it back there too.
-                    if (savesRef.current !== savesAtRemoval) void save(next).then((refusal) => refusal && toast.error(refusal));
+                    // And what was placed while it waited has not been sent by anybody.
+                    if (savesRef.current !== savesAtRemoval || (unsentRef.current && removalsRef.current === 0)) void save(next).then((refusal) => refusal && toast.error(refusal));
                 },
             });
         },

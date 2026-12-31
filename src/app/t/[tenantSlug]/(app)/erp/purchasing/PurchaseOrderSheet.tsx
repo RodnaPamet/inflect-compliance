@@ -196,6 +196,7 @@ function OrderFacts({ order, memberName }: { order: OrderWire; memberName: Membe
         ['warehouse', order.warehouse?.warehouseLabel ?? '—'],
         ['expectedDay', formatDate(order.expectedDay)],
         ['written', t('order.byAt', { who: memberName(order.createdByUserId), when: formatDateTime(order.createdAt) })],
+        ['revised', order.revisedByUserId && memberName(order.revisedByUserId)],
         ['submitted', order.submittedAt && t('order.byAt', { who: memberName(order.submittedByUserId), when: formatDateTime(order.submittedAt) })],
         ['decidedBy', order.status === 'SUBMITTED' ? (order.approverUserId ? memberName(order.approverUserId) : t('order.anyApprover')) : null],
         ['approved', order.approvedAt && t('order.byAt', { who: memberName(order.approvedByUserId), when: formatDateTime(order.approvedAt) })],

@@ -36,6 +36,8 @@
  *                             re-opens the escalation it exists to close.
  *                             (`resolveMemberContextWithReason` is the same
  *                             resolution with the refusal named.)
+ *   resolveClientContext      the same for an audit firm's Client, whose
+ *                             authority is its level (`ctx.client`)
  *   resolveInitiatorContext   the same, for a job that does what one member
  *                             ASKED for (an evidence import, a SharePoint
  *                             sync; a queued workflow run reads its
@@ -60,6 +62,8 @@ import {
     withModuleRoles,
     type PermissionSet,
 } from '@/lib/permissions';
+import { isClientLevel } from '@/lib/client/scope-rules';
+import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import prisma from '@/lib/prisma';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { readHeldModules, readHeldModulesById } from '@/lib/server/module-grants.server';
@@ -404,6 +408,33 @@ export async function resolveMemberContext(input: {
 }): Promise<RequestContext | null> {
     const resolved = await resolveMemberContextWithReason(input);
     return resolved.ok ? resolved.ctx : null;
+}
+
+/**
+ * `resolveMemberContext` for work a CLIENT began (Infleqt Audit): the context
+ * `getClientCtx` gives their request, for a job that finishes what they sent.
+ * `null` once they are no active Client of an audit firm's workspace, or their
+ * level cannot be read. Every other job's context leaves `ctx.client` out, so a
+ * Client's scope answers it with nothing.
+ */
+export async function resolveClientContext(input: {
+    tenantId: string;
+    userId: string;
+    job: string;
+    discriminator?: string;
+}): Promise<RequestContext | null> {
+    const ctx = await resolveMemberContext(input);
+    if (ctx?.role !== 'CLIENT') return null;
+    const [membership, edition] = await Promise.all([
+        prisma.tenantMembership.findUnique({
+            where: { tenantId_userId: { tenantId: input.tenantId, userId: input.userId } },
+            select: { clientLevel: true },
+        }),
+        readTenantEdition({ tenantId: input.tenantId }),
+    ]);
+    const level = membership?.clientLevel;
+    if (edition !== 'AUDIT' || !isClientLevel(level)) return null;
+    return { ...ctx, membershipRole: ctx.role, client: { level } };
 }
 
 /**

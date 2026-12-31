@@ -46,16 +46,16 @@ stays isolated, and what each module may assume about the others.
   APIs, rail, permission keys, jobs, search providers), GRC and Audit as tagged
   in place by the ownership map, and the platform services once.
   `tests/unit/module-registry.test.ts` holds each manifest equal to disk.
-- **ERP's synthetic slice sits behind the gate (P01.3).** `erp` (overview,
-  `erp/accounting`, a balanced trial balance), with an access probe and a read
-  API. Every row is an invented fixture in
-  `src/app-layer/usecases/erp/preview-fixtures.ts`. CRM had the same slice
-  until P03.2b replaced it with its real records. Each usecase
-  asks the module's data gate itself (`assertTenantHoldsModule`), so a caller
-  that reached it another way still gets `MODULE_NOT_GRANTED`. The ownership
-  map gives both roots to their modules and keeps them reserved: every route
-  under one is the module's, and every legacy profile is refused every method
-  of it.
+- **ERP's home reads the books, behind the gate.** `erp` shows what is posted
+  in the company's own books, per currency, through
+  `src/app-layer/usecases/erp/overview.ts`, which totals the general ledger's
+  trial balance. The synthetic slice P01.3 started with (`erp/accounting`, its
+  read API and its invented trial balance) is gone, as CRM's went in P03.2b.
+  Each usecase asks the module's data gate itself (`assertTenantHoldsModule`),
+  so a caller that reached it another way still gets `MODULE_NOT_GRANTED`. The
+  ownership map gives both roots to their modules and keeps them reserved:
+  every route under one is the module's, and every legacy profile is refused
+  every method of it.
 - **The switcher and the rails (P01.2).** The sidebar draws a module switcher
   only for a workspace that holds CRM or ERP, so every other sidebar is
   unchanged. It lists the workspace's own product (GRC or Audit, by edition)
@@ -86,8 +86,8 @@ stays isolated, and what each module may assume about the others.
   laid down (`withHeldModules`, applied by `resolveTenantContext` and an API
   key's context). So `requirePermission`, every usecase check and every page
   read a module key as false there, an OWNER's payroll grant included. Each
-  module's agent tools (`src/lib/modules/<root>/agent-tools.ts`, empty until a
-  module ships one) are joined to the tool registry only for a request holding
+  module's agent tools (`src/lib/modules/<root>/agent-tools.ts`, ERP's still
+  empty) are joined to the tool registry only for a request holding
   the module (`moduleReadToolsFor`), and each must name a key of its own
   module.
 - **A module's background work follows the module (P02.3).** A job named for
@@ -567,6 +567,18 @@ agent builder with admin configuration, not the compliance agent register.
   for the first module tool (P11): the build-wide tool lists that describe a
   Managed Agents agent and the harness register (`agent-profile-provision.ts`,
   `tool-definitions.ts`, `harness-tools.ts`) list built-in tools only.
+- **Proposing** (P11.3c3; a change of a record since the PM module's 6.2b). A
+  module declares its proposal actions in
+  `src/lib/modules/<root>/agent-proposals.ts` (`ModuleProposalAction`), and the
+  one queue stores, shows and approves them. `prepare` reads what an item names
+  as the agent may see it, asking only keys that read, because an agent's key
+  holds no other; the person the agent acts for is asked `permissionKey` by the
+  tool, and the approver by the queue. `reviewFields` gives a line's `before`
+  where a record changes, and the review shows both sides. `check` refuses,
+  before the approval is recorded, what `apply` would refuse after it: a record
+  gone or changed since leaves the proposal waiting to be rejected. A module
+  whose readers are fewer than the module's holders names a key in
+  `MODULE_PROPOSALS_KEY`, and nobody without it reads its proposals.
 
 ### D14. Module, organization, workspace
 
@@ -603,10 +615,9 @@ workspace.
 - Audit log entries about a module's records stay readable after the module is
   switched off (owner decision, 2026-12-22): the trail is evidence, and the
   entries stay complete.
-- PM, Islestone's module, is not granted beside CRM or ERP, either way round
-  (`MODULE_COMBINATION_NOT_OFFERED`; owner decision 836 in
-  [islestone-module.md](islestone-module.md)). U16 covers GRC, CRM and ERP and
-  says nothing about PM.
+- PM, Islestone's module, is granted beside CRM, ERP or both, as they are
+  beside each other (owner decision 862 in
+  [islestone-module.md](islestone-module.md)).
 
 ### D15. Restricted keys: payroll, bank, treasury
 
@@ -614,8 +625,9 @@ Owner decision U20, 2026-12-13: an OWNER or ADMIN does not see payroll, bank
 or treasury data by default; a person needs the matching key, granted
 explicitly, with an audit row.
 
-- **No role holds them.** `erp.payroll_view`, `erp.bank_view` and
-  `erp.treasury_view` (`RESTRICTED_PERMISSION_KEYS` in
+- **No role holds them.** `erp.payroll_view`, `erp.bank_view`,
+  `erp.treasury_view` and `erp.medical_view` (medical details of an absence,
+  P22) (`RESTRICTED_PERMISSION_KEYS` in
   `src/lib/permissions.ts`) are false for every built-in role, OWNER and ADMIN
   stated explicitly. A custom role cannot carry them: saving one that sets a
   restricted key is refused, and the parser never reads one from a stored
@@ -828,7 +840,8 @@ shared table it reaches, in the same pull request.
 ## Module combinations (U16)
 
 The owner decided U16 on 2026-12-22: an organization may hold any mix of GRC,
-CRM and ERP, and an audit firm's organization is refused CRM and ERP. The
+CRM and ERP, and an audit firm's organization is refused CRM and ERP. PM,
+Islestone's module, joined the mix on 2026-12-29 (owner decision 862). The
 conditions below still decide when each combination is switched on:
 
 | Combination | Position | Condition |
@@ -839,6 +852,7 @@ conditions below still decide when each combination is switched on:
 | ERP alone | Allowed once P27 passes | Explicit mode, CRM off |
 | CRM + ERP (Business) | Allowed only after the D8 contract tests pass (P10, P13) | Explicit mode |
 | CRM, ERP or both, with GRC | Allowed by U16 | The conditions of the CRM and ERP rows above |
+| PM alone, or with any of the above | Allowed by decisions 836 and 862 | `tests/integration/pm-beside-business-modules.test.ts` passes |
 | Anything + Audit in one workspace | Not offered | Audit independence: an audit firm's workspace never holds the client's books |
 
 ## Rollback
@@ -852,7 +866,7 @@ behaviour; the baseline test is what proves it.
 
 | Phase | Builds | Gate |
 |---|---|---|
-| P01 | Done: `src/lib/modules` manifests and the deny-by-default module gate (D3, P01.1); the switcher, rails, scoped recents and cached-render guard (D4, P01.2); synthetic `crm/accounts` and `erp/accounting` slices (P01.3); the organization console's module switcher and module pages (D4, P01.4) | Met in CI: every row under `crm` and `erp` reads `REFUSE` for every legacy profile, and no other row moved. Production proof (a direct URL and an API key against each new root) is P01.H's |
+| P01 | Done: `src/lib/modules` manifests and the deny-by-default module gate (D3, P01.1); the switcher, rails, scoped recents and cached-render guard (D4, P01.2); synthetic `crm/accounts` and `erp/accounting` slices (P01.3; since replaced by real records); the organization console's module switcher and module pages (D4, P01.4) | Met in CI: every row under `crm` and `erp` reads `REFUSE` for every legacy profile, and no other row moved. Production proof (a direct URL and an API key against each new root) is P01.H's |
 | P02 | Policy mode and grant rows given to an organization, with per-workspace opt-out and an audited grant command (D2, D14); payroll, bank and treasury keys off for OWNER and ADMIN until granted (U20, D15); task visibility by source module (D11, P02.2a), by link with the first link type; module sections in the admin console (D12); module agent tools on the shared engine (D13; offered only where the module is held, P02.2b); background jobs and job contexts that follow the module (D16, P02.3) and a transactional outbox for module events (D16, P02.3b) | The two `it.todo` cases in the baseline test pass; legacy rows unchanged; a GRC-only reader sees no CRM task through any task surface |
 | P05 | CRM follow-ups on the shared task engine (D11): account and deal link types, the daily view and reminders | One task list across CRM and GRC for a reader who holds both, and no CRM task for one who holds only GRC |
 | P10, P13 | The CRM → ERP intent contract (D8); the CRM-only release | Contract tests for both directions with each grant revoked |

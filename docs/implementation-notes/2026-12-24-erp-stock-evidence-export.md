@@ -54,7 +54,7 @@ closing a month does not wait for one.
 
 ## Limits
 
-- No receiver has read a set. Issue 6255 is the receiving side.
+- No receiver has read a set. Infleqt Audit imports a client's stock lists (issue 6255) and has not been given one.
 - A file is held in memory by the S3 storage provider while it is sent, and one
   file holds up to 2 GB.
 - After a crash between storing the files and recording them, stored objects can

@@ -16,6 +16,7 @@ import { FileSpreadsheet, Loader2 } from 'lucide-react';
 import { OverflowAction } from '@/components/layout/PageActions';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
+import { saveBlob } from '@/lib/save-blob';
 
 /** The refusal reason a failed export carries, if any. Exported for tests. */
 export function exportRefusalReason(body: unknown): string | null {
@@ -72,14 +73,7 @@ export function ExportExcelButton({
                 return;
             }
             const blob = await res.blob();
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = fileNameOf(res.headers.get('Content-Disposition'), 'evidence-requests.xlsx');
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
+            saveBlob(blob, fileNameOf(res.headers.get('Content-Disposition'), 'evidence-requests.xlsx'));
         } catch {
             toast.error(t('failed'));
         } finally {

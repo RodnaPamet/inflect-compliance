@@ -16,10 +16,18 @@
  * when it starts and, at the end, deletes only rows it did not stamp that
  * were last written BEFORE it started — so an upsert or another rebuild
  * landing between its batches is never erased by it.
+ *
+ * Whose a row is (Islestone module 6.5a) the pgvector backend reads off the
+ * row's chunk. There are no chunks here, so a test says it instead (`ownerOf`);
+ * without one every row is of no module. What no backend in memory can stand in
+ * for is the row policy: this one shows a module's rows to any context that
+ * asks for them.
  */
 
 import type { RequestContext } from '@/app-layer/types';
+import type { GrantedModuleId } from '@/lib/modules/gate';
 import {
+    admitsNoRow,
     compareKeys,
     cosineSimilarity,
     keyOf,
@@ -27,7 +35,9 @@ import {
     type RebuildOutcome,
     type StoredVectorKey,
     type UpsertOutcome,
+    type VectorKey,
     type VectorMatch,
+    type VectorModuleRows,
     type VectorRecord,
     type VectorSearchQuery,
     type VectorStoreBackend,
@@ -44,9 +54,26 @@ interface Row {
     generation: number;
     /** When the row was last written or confirmed, on the store's write sequence. */
     writeSeq: number;
+    module: GrantedModuleId | null;
+    moduleScopeId: string | null;
 }
 
-export function createInProcessVectorStore(): VectorStoreBackend {
+/** What the row's chunk says of it: the module it belongs to and the module's scope. */
+export interface ChunkOwner {
+    readonly module: GrantedModuleId | null;
+    readonly moduleScopeId: string | null;
+}
+
+const OF_NO_MODULE: ChunkOwner = { module: null, moduleScopeId: null };
+
+function admits(rows: VectorModuleRows | undefined, row: Row): boolean {
+    if (!rows) return row.module === null;
+    return row.module === rows.module && (row.moduleScopeId === null ? rows.unscoped : rows.scopes.includes(row.moduleScopeId));
+}
+
+export function createInProcessVectorStore(
+    ownerOf: (ctx: RequestContext, key: VectorKey) => ChunkOwner = () => OF_NO_MODULE,
+): VectorStoreBackend {
     const tenants = new Map<string, Map<string, Row>>();
     let generationCounter = 0;
     let writeSeq = 0;
@@ -60,10 +87,11 @@ export function createInProcessVectorStore(): VectorStoreBackend {
         return rows;
     }
 
-    function assertRevisionDimensions(rows: Map<string, Row>, record: VectorRecord): void {
+    function assertRevisionDimensions(rows: Map<string, Row>, record: VectorRecord, module: GrantedModuleId | null): void {
         for (const row of rows.values()) {
             if (
                 row.embeddingRevision === record.embeddingRevision &&
+                row.module === module &&
                 row.embedding.length !== record.embedding.length
             ) {
                 throw new VectorStoreError(
@@ -75,18 +103,22 @@ export function createInProcessVectorStore(): VectorStoreBackend {
     }
 
     function write(
+        ctx: RequestContext,
         rows: Map<string, Row>,
         records: readonly VectorRecord[],
         generation: number | null,
         outcome: UpsertOutcome,
     ): void {
-        for (const record of records) assertRevisionDimensions(rows, record);
+        for (const record of records) assertRevisionDimensions(rows, record, ownerOf(ctx, record).module);
         for (const record of records) {
             const key = keyOf(record);
+            const { module, moduleScopeId } = ownerOf(ctx, record);
             const existing = rows.get(key);
             if (existing && existing.contentHash === record.contentHash) {
                 if (generation !== null) existing.generation = generation;
                 existing.writeSeq = ++writeSeq;
+                existing.module = module;
+                existing.moduleScopeId = moduleScopeId;
                 outcome.unchanged++;
                 continue;
             }
@@ -99,6 +131,8 @@ export function createInProcessVectorStore(): VectorStoreBackend {
                 embedding: [...record.embedding],
                 generation: generation ?? existing?.generation ?? 0,
                 writeSeq: ++writeSeq,
+                module,
+                moduleScopeId,
             });
             if (existing) outcome.updated++;
             else outcome.inserted++;
@@ -110,17 +144,18 @@ export function createInProcessVectorStore(): VectorStoreBackend {
 
         async upsert(ctx, records) {
             const outcome: UpsertOutcome = { inserted: 0, updated: 0, unchanged: 0 };
-            write(rowsOf(ctx), records, null, outcome);
+            write(ctx, rowsOf(ctx), records, null, outcome);
             return outcome;
         },
 
         async search(ctx, query: VectorSearchQuery): Promise<VectorMatch[]> {
             const rows = tenants.get(ctx.tenantId);
-            if (!rows) return [];
+            if (!rows || admitsNoRow(query.moduleRows)) return [];
             const models = query.sourceModels ? new Set(query.sourceModels) : null;
             const hits: VectorMatch[] = [];
             for (const row of rows.values()) {
                 if (row.embeddingRevision !== query.embeddingRevision) continue;
+                if (!admits(query.moduleRows, row)) continue;
                 if (models && !models.has(row.sourceModel)) continue;
                 if (row.embedding.length !== query.embedding.length) {
                     throw new VectorStoreError(
@@ -199,19 +234,20 @@ export function createInProcessVectorStore(): VectorStoreBackend {
             return deleted;
         },
 
-        async rebuildRevision(ctx, embeddingRevision, batches): Promise<RebuildOutcome & { seen: number }> {
+        async rebuildRevision(ctx, embeddingRevision, batches, module): Promise<RebuildOutcome & { seen: number }> {
             const generation = ++generationCounter;
             const startSeq = writeSeq;
             const rows = rowsOf(ctx);
             const outcome: RebuildOutcome = { inserted: 0, updated: 0, unchanged: 0, deleted: 0 };
             let seen = 0;
             for await (const batch of batches) {
-                write(rows, batch, generation, outcome);
+                write(ctx, rows, batch, generation, outcome);
                 seen += batch.length;
             }
             for (const [key, row] of rows) {
                 if (
                     row.embeddingRevision === embeddingRevision &&
+                    row.module === module &&
                     row.generation !== generation &&
                     row.writeSeq <= startSeq
                 ) {

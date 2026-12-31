@@ -35,6 +35,13 @@ describe('resolveBackDestination', () => {
         });
     });
 
+    it('names the canonical parent by its own name when the reader came from it', () => {
+        expect(resolveBackDestination(input({ pathname: `${T}/admin/pm/import/i1`, referrer: `${T}/admin/pm/import` }))).toEqual({
+            href: `${T}/admin/pm/import`,
+            label: 'key:parentLabels.pmImports',
+        });
+    });
+
     it('falls back to the canonical parent when there is no referrer', () => {
         expect(resolveBackDestination(input({ referrer: null }))).toEqual({
             href: `${T}/assets`,
@@ -79,6 +86,24 @@ describe('resolveBackDestination', () => {
                 input({ noFallback: true, pathname: `${T}/controls/c1`, referrer: `${T}/controls/c1/tests/p1` }),
             ),
         ).toBeNull();
+    });
+
+    it('renders no link to a parent this workspace is not offered, and still goes back to where it came from', () => {
+        const offers = (href: string) => href !== `${T}/assets`;
+        expect(resolveBackDestination(input({ offers }))).toBeNull();
+        expect(resolveBackDestination(input({ offers, referrer: `${T}/risks` }))?.href).toBe(`${T}/risks`);
+        expect(resolveBackDestination(input({ offers: () => true }))?.href).toBe(`${T}/assets`);
+    });
+
+    it("where the parent is not offered, takes the nearest place of the page's own trail that is, then the nearest parent above", () => {
+        const trail = [{ href: `${T}/frameworks`, label: 'Frameworks' }, { href: `${T}/risks/r1`, label: 'Risk 1' }, { href: `${T}/vendors/v1`, label: 'Vendor 1' }];
+        const offers = (href: string) => ![`${T}/assets`, `${T}/vendors/v1`].includes(href);
+        expect(resolveBackDestination(input({ offers, trail }))).toEqual({ href: `${T}/risks/r1`, label: 'Risk 1' });
+        // An offered parent stays the way up, whatever the trail says.
+        expect(resolveBackDestination(input({ trail }))?.href).toBe(`${T}/assets`);
+        const report = { pathname: `${T}/pm/projects/BRG/status/reports`, referrer: null };
+        expect(resolveBackDestination(input({ ...report, offers: (href) => href !== `${T}/pm/projects/BRG/status` }))?.href).toBe(`${T}/pm/projects/BRG`);
+        expect(resolveBackDestination(input({ ...report, offers: () => false }))).toBeNull();
     });
 
     it('renders no link for a page with no canonical parent and no referrer', () => {

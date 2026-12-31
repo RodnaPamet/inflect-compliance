@@ -9,7 +9,7 @@ const mockRemoval = { removalPage: jest.fn(), deleteRemovals: jest.fn(), uploadI
 jest.mock('@/app-layer/repositories/pm/FileRepository', () => ({ FILE_REMOVAL_PAGE: 2, FILE_SWEEP_PAGE: 500, FileRepository: mockRemoval }));
 jest.mock('@/lib/db-context', () => ({ ...jest.requireActual('@/lib/db-context'), runInGlobalContext: (run: (db: unknown) => unknown) => run({}) }));
 const mockDelete = jest.fn();
-jest.mock('@/lib/pm/files/storage', () => ({ configuredFileStore: () => 'LOCAL', providerOf: () => ({ delete: mockDelete }) }));
+jest.mock('@/lib/pm/files/storage', () => ({ configuredFileStore: () => 'LOCAL', deleteFileObject: (_store: string, objectKey: string) => mockDelete(objectKey) }));
 
 import { pmTenantPurgeHook } from '@/app-layer/usecases/pm/file-tenant-purge';
 import { runTenantPurgeHooks, TENANT_PURGE_DRAINED, TENANT_PURGE_HOOKS, type TenantPurgeHook } from '@/app-layer/usecases/tenant-purge-hooks';

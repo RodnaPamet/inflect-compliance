@@ -235,6 +235,13 @@ describe('an executor that computes a refusal must report one', () => {
             // store as an error that is not retried; the other two refuse
             // nothing: an object the store would not delete is counted failed
             // and kept for the next pass, and a failure throws.
+            // 101 since `pm-api-idempotency-purge` (Islestone module A37b),
+            // which refuses nothing: a row deleted first is not counted, and
+            // a failure throws.
+            // 103 since `pm-webhook-delivery` and `pm-webhook-upkeep` (Islestone
+            // module A37c). An attempt that was not sent counts as skipped and
+            // says why; one that failed is the delivery's own row, tried again
+            // on its schedule. The upkeep refuses nothing.
             // 97 since `pm-search-index-rebuild` (Islestone module A11a), two
             // results: its one refusal (the admin who asked left or lost the
             // key) is an error that is not retried, and the run refuses nothing.
@@ -242,13 +249,100 @@ describe('an executor that computes a refusal must report one', () => {
             // what became of the image and passes: a file gone or not an image
             // has no copies to make, one that cannot be read is still
             // downloaded, and a store that does not answer throws.
-            // 103 since `erp-crm-request-answer` and `crm-invoice-issued` (ERP
+            // 104 since `pm-automation-event-dispatch`,
+            // `pm-automation-rule-chain-dispatch`, `pm-automation-sweep` and
+            // `pm-automation-purge` (Islestone module A35b). The first carries an
+            // event given up as an error that is not retried. The second says it
+            // passed: an action its usecase refused is the rule's own FAILED
+            // execution, counted failed here. The sweep and the purge refuse
+            // nothing: an event the queue would not take is counted failed and
+            // kept for the next sweep; a failure throws.
+            // 109 since `pm-automation-execution-run` (Islestone module A35d),
+            // which carries how the execution ended and says it passed, as a rule
+            // that follows another does: a refused action is the execution's own
+            // FAILED row, counted failed here.
+            // 109 since `pm-webhook-purge` (Islestone module A37d), which refuses
+            // nothing: a row deleted first is not counted, and a failure throws.
+            // 109 since `pm-file-recheck` (Islestone module A32b), whose refusal (the
+            // person who asked left), missing scanner, unanswered scan and changed
+            // bytes are an error that is not retried; a file left held passes.
+            // 113 since the five of the imports (Islestone module A39a). A chunk, a
+            // dry run and an undo that stopped are the import's own FAILED row,
+            // with its code and a bell, and count as skipped here with the
+            // outcome; the watchdog and the purge refuse nothing.
+            // 117 since `pm-import-source-expiry` (Islestone module A39d), which
+            // refuses nothing: a source used since is not due, and a failure throws.
+            // 117 since `pm-checklist-record-pdf` (Islestone module A32f), which
+            // says PASSED in words when there is nothing to draw: the record has
+            // its PDF, or is gone. A store that does not answer throws.
+            // 119 since `pm-automation-date-sweep` (Islestone module A36a), which
+            // names its outcome though its details hold no refusal: a rule that
+            // could not be fired is an error, so the job is tried again.
+            // 120 since `notes-index`, which carries its outcome as `status` and
+            // reports ERROR for a run that could not cover the notes.
+            // 122 since `erp-crm-request-answer` and `crm-invoice-issued` (ERP
             // answers a CRM invoice request), which refuse nothing: an answer
             // already applied, one for no entry of the workspace and one a
             // person must settle are named in `outcome`.
-            callSites: 103,
-            carryingASignal: 19,
-            withoutASignal: 84,
+            // 121 since the three of comment by email (Islestone module A38a): a
+            // reply that was refused is its own DROPPED or FAILED row with its
+            // code, a bell to its sender, and counts as skipped here with the
+            // outcome; the sweep and the purge refuse nothing.
+            // 123 since Slack's two (A38b): an event about a connection already
+            // stopped changes nothing and says so, a teardown while Slack is
+            // closed waits, and a Slack that fails or refuses the deployment's
+            // own app throws.
+            // 119 since `pm-chat-preview` (A38c), which is tried once: a preview Slack
+            // refused, or one its poster may not see, counts as skipped here with
+            // the outcome, and a token Slack no longer honours stops the connection.
+            // 120 since `pm-chat-channel-post` (A38e): a post Slack refused, or one with
+            // nothing left to say, counts as skipped here with the outcome; one put
+            // off is a job of its own, and a channel that takes no more posts rings
+            // whoever manages integrations.
+            // 118 since `pm-electrical-pack-pdf` (Islestone module A34j). Somebody who
+            // may no longer ask, and a missing store, are errors that are not
+            // retried; a canvas with no pack to draw any more is PASSED in words.
+            // 128 since `pm-checklist-record-send` (Islestone module A33e), which carries
+            // one: a record the quarter hour's run could not send is an error, tried
+            // again; one whose people were told already is PASSED in words.
+            // 132 since `pm-delegate-session-sweep` (Islestone module 6.3a): a session
+            // that is not due to end is no refusal, and counts as skipped here.
+            // 134 since `pm-knowledge-index` and `pm-knowledge-upkeep` (Islestone module
+            // 6.5b2). The first carries one: an index that is open with no store or no
+            // embedding service, and a service that failed three times in a row, are
+            // errors that are not retried, since the next quarter hour tries again; a
+            // closed index, a workspace that lost the module and one that waits its turn
+            // are PASSED in words. The second refuses nothing.
+            // 133 on 2026-12-26: the virus rescan went with the virus check.
+            // 135 since `pm-status-report-draft` and `pm-status-report-send` (Islestone
+            // module 7.4c). The second carries its outcome as `status`: a report that could
+            // not be sent is an error, tried again; one sent already, and a closed switch,
+            // are PASSED in words. The first carries counts: a draft that could not be
+            // started is an error too, and a report whose writer may no longer write it is
+            // held, which its card says, and counts as skipped.
+            // 136 since `stored-upload-finish`, which carries the upload's outcome
+            // as `status` and reports ERROR on a FAILED one.
+            // 137 since `pm-workspace-export` (Islestone module 8.3a), which carries its
+            // outcome as `status`: an export given up after several runs is an error that is
+            // not retried, since it is over; one whose asker may not export any more, a
+            // closed switch and one that goes on in another run are PASSED in words.
+            // 138 since `module-weekly-numbers` (Islestone module 9.1), which refuses nothing:
+            // a workspace that could not be read is counted as skipped, and a run that could
+            // read none throws and is tried again.
+            // 139 since `pm-access-cleanup` (Islestone module 8.4d), which refuses nothing: a
+            // project whose clean-up failed counts as skipped, the run then throws, and its
+            // mark stands for the next one.
+            // 141 since `audit-dataset-import` and `audit-dataset-sweep` (Infleqt Audit
+            // 6b). The first carries one: an import that FAILED is an error no
+            // retry changes, a client's file that was REFUSED is the job done, and
+            // one that waits its turn is put back. The second refuses nothing.
+            // One fewer on 2026-12-26: `evidence-import` and `nis2-external-unpack` report
+            // through one call, which says ERROR on a FAILED import.
+            // 141 since `audit-dataset-summarise` (Infleqt Audit 6d), which carries one:
+            // a summary that FAILED is an error, and the sweep asks for it again.
+            callSites: 141,
+            carryingASignal: 33,
+            withoutASignal: 108,
         });
     });
 

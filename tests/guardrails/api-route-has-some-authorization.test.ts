@@ -259,6 +259,10 @@ const EXEMPT_HANDLERS: readonly ExemptEntry[] = [
     { handler: 'api/auth/forgot-password/route.ts#POST', klass: 'PRE_TENANT_AUTH' },
     { handler: 'api/auth/logout/route.ts#POST', klass: 'PRE_TENANT_AUTH',
       note: 'Clears a cookie. Reads nothing, so there is nothing to authorise.' },
+    { handler: 'api/auth/passkey-phone/open/route.ts#POST', klass: 'PRE_TENANT_AUTH',
+      note: 'The phone\'s side of a passkey by QR code: a hashed-at-rest, five-minute 256-bit secret from the code is the credential.' },
+    { handler: 'api/auth/passkey-phone/answer/route.ts#POST', klass: 'PRE_TENANT_AUTH',
+      note: 'The same secret, for one answer. It grants nothing: the number it returns counts only in the signed-in session that asked.' },
     { handler: 'api/auth/register/route.ts#POST', klass: 'PRE_TENANT_AUTH' },
     { handler: 'api/auth/reset-password/route.ts#POST', klass: 'PRE_TENANT_AUTH',
       note: 'Consumes a single-use, hashed-at-rest reset token; the token is the credential.' },
@@ -305,6 +309,8 @@ const EXEMPT_HANDLERS: readonly ExemptEntry[] = [
       note: 'Someone outside the workspace sending a request through a PM intake form published for anyone with the link (Islestone module A9b). The caller is by construction an outsider with no account; the workspace, project and form version come from the form, found by its unguessable publicId, never from the body (strict schemas). Off in production until PM_INTAKE_PUBLIC_FORMS is on. The gate (admitPublicIntakeRequest) limits per IP and form, refuses a cross-site post and anything but JSON, and caps the body; the usecase then asks a signed form token spent once, a proof-of-work and the daily caps. A form that is not open, and a workspace that does not hold PM, are one 404.' },
     { handler: 'api/pm-intake/confirm/route.ts#POST', klass: 'PUBLIC_UNAUTHENTICATED',
       note: 'A PM public form\'s requester confirming the address they asked updates at (A9b). The emailed token (256 random bits, stored only as its SHA-256, good for seven days) is the credential, checked in the usecase; it can only mark that address confirmed on that one form. Every refusal is one 404. Limited per IP; cross-site and non-JSON posts are refused.' },
+    { handler: 'api/pm-share/[token]/pictures/[ref]/route.ts#GET', klass: 'PUBLIC_UNAUTHENTICATED',
+      note: 'One picture of a PM page shown to anyone with a link (Islestone module 8.4e). The caller is by construction an outsider with no account; the link\'s token (256 random bits, stored only as its SHA-256) is the credential, checked in the usecase at every request: the deployment and the workspace must have public links on, the workspace must hold PM, the link must not have ended, and its page must be live and in no private or archived project. It serves only the preview copy of a picture that stands in that page\'s text now, never a file by its id. Every refusal is one 404. Off in production until PM_PUBLIC_LINKS is on. Rate-limited by IP at the edge under a fixed scope.' },
     { handler: 'api/a2a/[tenantSlug]/agent-card.json/route.ts#GET', klass: 'PUBLIC_UNAUTHENTICATED',
       note: 'The tenant\'s published A2A agent card (#3742, threat-model R19). A peer fetches it to PIN it, before it holds any credential, so there is none to check. It names only what an operator would otherwise hand the peer out of band — the per-tenant endpoint, the identity, the receipt format and the public signing keys — never an agent, a workflow or the tenant\'s name; own-card.ts fixes the member set and a unit test asserts it over the whole document. Every reason there is no card answers one 404, so the route is no oracle for which slugs exist, and it is rate-limited by IP because withApiErrorHandling throttles only mutations.' },
 
@@ -336,6 +342,14 @@ const EXEMPT_HANDLERS: readonly ExemptEntry[] = [
       note: 'Start adding a passkey of MY OWN, the twin of the authenticator enrolment.' },
     { handler: 'api/t/[tenantSlug]/security/mfa/enroll/passkey/verify/route.ts#POST', klass: 'SESSION_SELF_SERVICE',
       note: 'Add a passkey of MY OWN, the twin of the authenticator enrolment.' },
+    { handler: 'api/t/[tenantSlug]/security/mfa/enroll/passkey/phone/start/route.ts#POST', klass: 'SESSION_SELF_SERVICE',
+      note: 'Show a QR code to add a passkey of MY OWN on my phone.' },
+    { handler: 'api/t/[tenantSlug]/security/mfa/enroll/passkey/phone/verify/route.ts#POST', klass: 'SESSION_SELF_SERVICE',
+      note: 'Add the passkey MY phone made, for the number it shows.' },
+    { handler: 'api/t/[tenantSlug]/security/mfa/challenge/passkey/phone/start/route.ts#POST', klass: 'SESSION_SELF_SERVICE',
+      note: 'Show a QR code to answer MY challenge with a passkey on my phone.' },
+    { handler: 'api/t/[tenantSlug]/security/mfa/challenge/passkey/phone/verify/route.ts#POST', klass: 'SESSION_SELF_SERVICE',
+      note: 'Complete MY MFA challenge for the number my phone shows.' },
     { handler: 'api/t/[tenantSlug]/security/mfa/enroll/route.ts#GET', klass: 'SESSION_SELF_SERVICE',
       note: 'Read MY MFA enrolment state. The sibling DELETE reaches a usecase assert on its own.' },
     { handler: 'api/t/[tenantSlug]/security/mfa/enroll/start/route.ts#POST', klass: 'SESSION_SELF_SERVICE',
@@ -514,8 +528,6 @@ const EXEMPT_HANDLERS: readonly ExemptEntry[] = [
     // ── SIGNED_WEBHOOK ───────────────────────────────────────────────
     { handler: 'api/stripe/webhook/route.ts#POST', klass: 'SIGNED_WEBHOOK',
       note: 'Stripe signature over the RAW body — the route must not JSON-parse first.' },
-    { handler: 'api/storage/av-webhook/route.ts#POST', klass: 'SIGNED_WEBHOOK',
-      note: 'HMAC-SHA256 in X-AV-Signature, timing-safe compared.' },
     { handler: 'api/pm-email/resend/route.ts#POST', klass: 'SIGNED_WEBHOOK',
       // The check is one hop away, in the gate the route awaits first:
       // `admitResendWebhook` (src/lib/pm/intake/email/http.ts) verifies the
@@ -524,6 +536,13 @@ const EXEMPT_HANDLERS: readonly ExemptEntry[] = [
       // gate to that order.
       mechanism: /await\s+admitResendWebhook\s*\(/,
       note: 'Resend\'s inbound email webhook for the PM module\'s intake addresses (Islestone module A9c). Svix signature (HMAC-SHA256 over id, timestamp and raw body, constant-time, five minutes either side) checked before the body is parsed. The workspace comes from the recipient address\'s unguessable token, never from a claim in the body; a workspace that does not hold PM stores nothing. Closed in production until PM_INTAKE_EMAIL=1.' },
+    { handler: 'api/pm-chat/slack/events/route.ts#POST', klass: 'SIGNED_WEBHOOK',
+      // One hop away, in the gate the route awaits first: `acceptSlackRequest`
+      // (src/lib/pm/chat/http.ts) verifies Slack's HMAC over the raw, capped
+      // body before it parses it; tests/guards/pm-chat-egress-and-receiver.test.ts
+      // holds the route and the gate to that order.
+      mechanism: /await\s+acceptSlackRequest\s*\(/,
+      note: 'Slack\'s event deliveries to the PM module (Islestone module A38b). HMAC-SHA256 over version, timestamp and raw body, constant-time, five minutes either side, checked before the body is parsed. The workspace is the one that connected the Slack team; one that does not hold PM gets nothing, and the answer is the same. Closed everywhere until PM_SLACK=1.' },
     { handler: 'api/webhooks/sharepoint/route.ts#POST', klass: 'SIGNED_WEBHOOK',
       note: 'Microsoft Graph notification; clientState (<tenantId>:<policyId>) is compared against the stored subscription.' },
     { handler: 'api/security/csp-report/route.ts#GET', klass: 'PROTOCOL_CREDENTIAL',

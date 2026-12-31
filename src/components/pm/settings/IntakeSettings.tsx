@@ -14,7 +14,6 @@
  * after an inline confirmation, and turned off at any time. Blocked senders are
  * listed below the projects (`IntakeBlockedSenders`).
  */
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState, useSyncExternalStore } from 'react';
 
@@ -26,7 +25,9 @@ import { Combobox } from '@/components/ui/combobox';
 import { CopyButton } from '@/components/ui/copy-button';
 import { useToast } from '@/components/ui/hooks';
 import { Switch } from '@/components/ui/switch';
-import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
+import { TextLink } from '@/components/ui/text-link';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
+import { usePersonOptions } from '@/components/pm/work-items/data/use-work-config';
 import { useAllUsableRecipientLists } from '@/components/pm/recipient-lists/use-recipient-lists';
 import { intakeFormPath, projectIntakePath, publicIntakeFormPath } from '@/lib/pm/intake/paths';
 import type { IntakeAffordances, IntakeFormData, ProjectIntakeSettings } from '@/lib/pm/intake/types';
@@ -59,13 +60,13 @@ function ProjectIntakeCard({
     const toast = useToast();
     const tenantHref = useTenantHref();
     const { send } = useIntakeApi();
-    const { members } = useMembers(project.enabled);
+    // Every choice here is a save of the whole list, so whoever is on it is in it, marked, until taken off.
+    const people = usePersonOptions(project.projectId, project.notifyUserIds, project.enabled);
     // A public form's link is this page's own origin; there is none while rendering on the server.
     const origin = useSyncExternalStore(noSubscribe, () => window.location.origin, () => '');
     const [editing, setEditing] = useState<IntakeFormData | 'new' | null>(null);
     const [confirmRotate, setConfirmRotate] = useState(false);
-    const memberOptions = members.map((m) => ({ value: m.id, label: memberLabel(m) ?? m.id }));
-    const notify = memberOptions.filter((o) => project.notifyUserIds.includes(o.value));
+    const notify = people.options.filter((o) => project.notifyUserIds.includes(o.value));
 
     const listOptions = [
         { value: '', label: t('recipientListNone') },
@@ -103,13 +104,15 @@ function ProjectIntakeCard({
         <section aria-labelledby={`pm-intake-project-${project.projectId}`} className="space-y-default rounded-md border border-border-subtle p-default" data-testid="pm-intake-project">
             <div className="flex flex-wrap items-center justify-between gap-tight">
                 <Heading level={2} id={`pm-intake-project-${project.projectId}`}>
-                    {project.projectName} ({project.keyPrefix})
+                    <ProjectName isPrivate={project.isPrivate}>
+                        {project.projectName} ({project.keyPrefix})
+                    </ProjectName>
                 </Heading>
                 <div className="flex items-center gap-tight">
                     {project.enabled && (
-                        <Link className="text-sm underline" href={tenantHref(projectIntakePath(project.keyPrefix))}>
+                        <TextLink href={tenantHref(projectIntakePath(project.keyPrefix))} tone="underline" className="text-sm">
                             {t('openIntake', { count: project.pendingCount })}
-                        </Link>
+                        </TextLink>
                     )}
                     <Switch
                         id={`pm-intake-enabled-${project.projectId}`}
@@ -133,7 +136,7 @@ function ProjectIntakeCard({
                             multiple
                             selected={notify}
                             setSelected={(opts) => canManage && void save({ enabled: true, notifyUserIds: opts.map((o) => o.value) })}
-                            options={memberOptions}
+                            options={people.isLoading ? undefined : people.options}
                             disabled={!canManage}
                             caret
                             placeholder={t('notifyNone')}
@@ -206,9 +209,9 @@ function ProjectIntakeCard({
                                 <li key={f.id} className="flex flex-wrap items-center justify-between gap-tight py-tight">
                                     <span className="text-sm">
                                         {f.published && !f.archived && f.access === 'MEMBERS' ? (
-                                            <Link className="text-content-emphasis underline" href={tenantHref(intakeFormPath(f.id))}>
+                                            <TextLink href={tenantHref(intakeFormPath(f.id))} tone="underline" className="text-content-emphasis">
                                                 {f.name}
-                                            </Link>
+                                            </TextLink>
                                         ) : (
                                             <span className="text-content-emphasis">{f.name}</span>
                                         )}{' '}
@@ -223,6 +226,7 @@ function ProjectIntakeCard({
                                                     value={`${origin}${publicIntakeFormPath(f.publicId)}`}
                                                     label={t('copyLinkNamed', { name: f.name })}
                                                     successMessage={t('linkCopied')}
+                                                    className="pointer-coarse:size-11"
                                                 />
                                             )}
                                             {!f.archived && (

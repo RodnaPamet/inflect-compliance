@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
-import { refreshSessionCookie } from '@/lib/auth/refresh-session-cookie';
+import { refreshSessionClaims } from '@/lib/auth/refresh-session-claims';
 
 /**
  * "I was just given access" — rewrite the session cookie, then go to the picker.
@@ -18,17 +18,17 @@ import { refreshSessionCookie } from '@/lib/auth/refresh-session-cookie';
  * person here. Until this, the only way out was to sign out and back in, with
  * nothing on the page saying so.
  *
- * NextAuth's own session route is the one path that does re-sign the cookie,
- * which is what `refreshSessionCookie` calls — the same thing the MFA page does
- * after a correct code, and for the same reason.
+ * NextAuth's session UPDATE is the one call that re-reads the memberships at
+ * once: a plain session read answers from the token for its first five minutes,
+ * so with it this button did nothing for somebody who had just signed in.
  *
  * It navigates to the picker rather than back to the workspace that was
  * refused: this page is deliberately never told which slug was asked for (a
  * slug in a link is text anybody can choose, and the page must not echo it), so
  * the picker — which reads the database — is the honest destination.
  *
- * It navigates even when the refresh FAILS. `refreshSessionCookie` resolves
- * `false` rather than throwing, and the gate decides from whatever cookie is
+ * It navigates even when the refresh FAILS. `refreshSessionClaims` never
+ * throws, and the gate decides from whatever cookie is
  * actually there; a person stuck on this page is better served by a reload that
  * re-evaluates than by an error they cannot act on.
  */
@@ -54,7 +54,7 @@ export function RefreshAccessButton() {
             disabled={busy}
             onClick={async () => {
                 setBusy(true);
-                await refreshSessionCookie();
+                await refreshSessionClaims();
                 // `refresh()` before `push()`: the picker is a server
                 // component, and a cached RSC payload would be rendered from
                 // the session as it was BEFORE the cookie was rewritten —

@@ -12,8 +12,8 @@
  *     create path, what it takes from the source as it is then, nothing twice
  *     on a re-run, only the latest missed occurrence after an outage;
  *   - holds: the owner gone or without the key, the source deleted, the
- *     project archived, the end reached; each written as the system user,
- *     naming the owner; resuming makes the caller the owner;
+ *     project or the item's type archived, the end reached; each written as
+ *     the system user, naming the owner; resuming makes the caller the owner;
  *   - stopping keeps the items;
  *   - the purge of a deleted workspace, whose item and repeat reference each
  *     other, takes them and everything the item names.
@@ -26,6 +26,7 @@ import { randomUUID } from 'crypto';
 
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
+import { markFromOutside } from '../helpers/pm-from-outside-backfill';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { DB_AVAILABLE } from './db-helper';
 import { runInTenantContext } from '@/lib/db-context';
@@ -36,9 +37,9 @@ import { buildTenantSystemJobContext } from '@/app-layer/context-system';
 import { addDays, dayKey } from '@/app-layer/domain/pm/cycle';
 import { createTeam } from '@/app-layer/usecases/pm/team';
 import { createProject, setProjectArchived } from '@/app-layer/usecases/pm/project';
-import { listWorkItemTypes } from '@/app-layer/usecases/pm/work-item-type';
+import { createWorkItemType, listWorkItemTypes, updateWorkItemType } from '@/app-layer/usecases/pm/work-item-type';
 import { createLabel } from '@/app-layer/usecases/pm/label';
-import { createWorkItem, deleteWorkItem, getWorkItem, listSubItems, listWorkItems } from '@/app-layer/usecases/pm/work-item';
+import { createWorkItem, deleteWorkItem, getWorkItem, listSubItems, listWorkItems, updateWorkItem } from '@/app-layer/usecases/pm/work-item';
 import { createCycle, cycleToday } from '@/app-layer/usecases/pm/cycle';
 import { createMilestone } from '@/app-layer/usecases/pm/milestone';
 import { getWorkItemSeries, removeWorkItemRecurrence, setWorkItemRecurrence } from '@/app-layer/usecases/pm/recurrence';
@@ -272,6 +273,36 @@ describeFn('the PM repeats', () => {
             await removeWorkItemRecurrence(member, src.id);
         });
 
+        it('a copy of an item from outside is from outside too, with the sub-items it brings (6.3e2)', async () => {
+            const member = as('member', 'MEMBER');
+            const src = await item(`Asked by mail ${SUITE}`, 1);
+            await createWorkItem(member, { projectId, typeId, title: 'Look into it', parentId: src.id });
+            const rule = await setWorkItemRecurrence(member, src.id, { ...RULE });
+            const lastCopy = async () => {
+                const last = (await copiesOf(rule.id)).at(-1)!;
+                return { OR: [{ id: last.id }, { parentId: last.id }] };
+            };
+            const outside = async () => prisma.workItem.findMany({ where: await lastCopy(), orderBy: { number: 'asc' }, select: { title: true, fromOutside: true } });
+            expect(await run(2)).toMatchObject({ created: 1 });
+            expect(await outside()).toEqual([{ title: src.title, fromOutside: false }, { title: 'Look into it', fromOutside: false }]);
+            await prisma.workItem.update({ where: { id: src.id }, data: { fromOutside: true } });
+            expect(await run(3)).toMatchObject({ created: 1 });
+            const asked = [{ title: src.title, fromOutside: true }, { title: 'Look into it', fromOutside: true }];
+            expect(await outside()).toEqual(asked);
+            // What was copied before the mark is given it by the migration.
+            await prisma.workItem.updateMany({ where: await lastCopy(), data: { fromOutside: false } });
+            await markFromOutside(prisma);
+            expect(await outside()).toEqual(asked);
+            // A sub-item can be from outside beneath one that is not.
+            await prisma.workItem.update({ where: { id: src.id }, data: { fromOutside: false } });
+            await createWorkItem(member, { projectId, typeId, title: 'And answer', parentId: src.id });
+            await prisma.workItem.updateMany({ where: { parentId: src.id, title: 'Look into it' }, data: { fromOutside: true } });
+            expect(await run(4)).toMatchObject({ created: 1 });
+            const mixed = [{ title: src.title, fromOutside: false }, { title: 'Look into it', fromOutside: true }, { title: 'And answer', fromOutside: false }];
+            expect(await outside()).toEqual(mixed);
+            await removeWorkItemRecurrence(member, src.id);
+        });
+
         it('stops at the end it was given, ending the rule', async () => {
             const member = as('member', 'MEMBER');
             const src = await item(`Twice ${SUITE}`, 1);
@@ -333,6 +364,41 @@ describeFn('the PM repeats', () => {
                 [shelved.id]: 'PROJECT_ARCHIVED',
             });
             await setProjectArchived(as('owner', 'OWNER'), archivedProject, false);
+        });
+
+        it('an archived type holds the rule once instead of failing every night; restoring it, or another type, and a resume make copies again (#6903)', async () => {
+            const owner = as('owner', 'OWNER');
+            const member = as('member', 'MEMBER');
+            const round = (await createWorkItemType(owner, { name: `Round ${SUITE}` })).id;
+            const back = await item(`Back ${SUITE}`, 1, { typeId: round });
+            const changed = await item(`Changed ${SUITE}`, 1, { typeId: round });
+            const rules = [await setWorkItemRecurrence(member, back.id, { ...RULE }), await setWorkItemRecurrence(as('other', 'MEMBER'), changed.id, { ...RULE })];
+            const reasons = async () => (await Promise.all([back, changed].map((i) => getWorkItemSeries(member, i.id)))).map((s) => s.rule!.heldReason);
+            await updateWorkItemType(owner, round, { archived: true });
+
+            // The first night holds both, says so as the system user, and leaves their dates.
+            expect(await run(2)).toMatchObject({ created: 0, held: 2, failed: 0 });
+            expect(await reasons()).toEqual(['SOURCE_TYPE_ARCHIVED', 'SOURCE_TYPE_ARCHIVED']);
+            const entry = await prisma.auditLog.findFirstOrThrow({ where: { tenantId: A, entityId: rules[1]!.id, action: 'RECURRENCE_HELD' } });
+            expect(entry.userId).not.toBe(users.other);
+            expect(entry.metadataJson).toMatchObject({ reason: 'SOURCE_TYPE_ARCHIVED', ownerUserId: users.other });
+            // The next night has nothing to try, so nothing fails.
+            expect(await run(3)).toMatchObject({ rules: 0, created: 0, held: 0, failed: 0 });
+
+            // Resumed while the type is still archived, it is held again.
+            await setWorkItemRecurrence(member, back.id, { ...RULE });
+            expect(await run(3)).toMatchObject({ created: 0, held: 1, failed: 0 });
+            // Another type for one item, the type back for the other, and a resume each.
+            await updateWorkItem(member, changed.id, { typeId });
+            await setWorkItemRecurrence(member, changed.id, { ...RULE });
+            await updateWorkItemType(owner, round, { archived: false });
+            await setWorkItemRecurrence(member, back.id, { ...RULE });
+            expect(await reasons()).toEqual([null, null]);
+            expect(await run(3)).toMatchObject({ created: 2, held: 0, failed: 0 });
+            for (const [n, rule] of rules.entries()) {
+                expect((await copiesOf(rule.id)).map((c) => dayKey(c.occurrenceOn!))).toEqual([k(3)]);
+                await removeWorkItemRecurrence(member, [back, changed][n]!.id);
+            }
         });
     });
 

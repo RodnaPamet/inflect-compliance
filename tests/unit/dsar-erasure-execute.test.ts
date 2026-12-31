@@ -96,6 +96,8 @@ function makeFakeDb(
         soleOwnerTenants?: number;
         /** Agent memories naming the subject (agent memory, Step 8). */
         memoriesNamingSubject?: number;
+        /** Employments held for the subject's account and not yet restricted (P22). */
+        employmentsOfSubject?: number;
     } = {},
 ): FakeDb {
     const {
@@ -171,6 +173,27 @@ function makeFakeDb(
                 const count = args.where.subjectUserId === SUBJECT ? (options.memoriesNamingSubject ?? 0) : 0;
                 stagedMemories = count;
                 return { count };
+            },
+        },
+        // Inflect Business P22: the subject's employment records are kept,
+        // restricted and unlinked from the account.
+        erpEmployment: {
+            async findMany(args: { where: { accountUserId: string } }) {
+                calls.push(`erpEmployment:findMany:${JSON.stringify(args)}`);
+                const held = args.where.accountUserId === SUBJECT ? (options.employmentsOfSubject ?? 0) : 0;
+                return Array.from({ length: held }, (_, i) => ({ id: `employment-${i + 1}`, tenantId: 'tenant-A' }));
+            },
+            async updateMany(args: { where: { accountUserId: string; restrictedAt?: unknown }; data: Record<string, unknown> }) {
+                calls.push(`erpEmployment:updateMany:${JSON.stringify(args)}`);
+                const mine = args.where.accountUserId === SUBJECT && args.where.restrictedAt === null;
+                return { count: mine ? (options.employmentsOfSubject ?? 0) : 0 };
+            },
+        },
+        // Their steps on the shared task engine are read as the record is.
+        task: {
+            async updateMany(args: unknown) {
+                calls.push(`task:updateMany:${JSON.stringify(args)}`);
+                return { count: 0 };
             },
         },
         // The DSAR register (#5940): the subject's requests are cleared, and
@@ -317,6 +340,11 @@ describe('eraseUser — the cascade', () => {
             'dataSubjectRequest:updateMany',
             // Agent memory, Step 8 — the memories naming the subject.
             'agentMemory:deleteMany',
+            // Inflect Business P22: the employment records, restricted, then
+            // unlinked where an earlier act had restricted them.
+            'erpEmployment:findMany',
+            'erpEmployment:updateMany',
+            'erpEmployment:updateMany',
             'auditLog:findMany',
             'auditLog:updateMany',
             ...RAW_APPEND,
@@ -399,6 +427,8 @@ describe('eraseUser — the cascade', () => {
             registerRequestsCleared: 0,
             // Agent memory, Step 8: none named the subject in this fixture.
             agentMemoriesDeleted: 0,
+            // Inflect Business P22: no employment held for the subject here.
+            employmentRecordsRestricted: 0,
         });
         expect(receipt.erasureRecordIds).toHaveLength(2);
         expect(fake.committed).toEqual({ auditRowsNulled: 7, userDeleted: true, requestCompleted: false });
@@ -753,5 +783,26 @@ describe('eraseUser — agent memories naming the subject (agent memory, Step 8,
         await expect(eraseUser(SUBJECT, { db: fake.db })).rejects.toThrow();
         expect(fake.calls.some((c) => c.startsWith('agentMemory:deleteMany:'))).toBe(true);
         expect(fake.memories.deleted).toBe(0);
+    });
+});
+
+describe('eraseUser: employment records kept by law (Inflect Business P22, U21)', () => {
+    it('restricts and unlinks them in the transaction, and deletes none', async () => {
+        const fake = makeFakeDb({ employmentsOfSubject: 2 });
+        const receipt = await eraseUser(SUBJECT, { db: fake.db });
+
+        expect(receipt.employmentRecordsRestricted).toBe(2);
+        const calls = fake.calls.filter((c) => c.startsWith('erpEmployment:'));
+        expect(calls.map((c) => c.split(':')[1])).toEqual(['findMany', 'updateMany', 'updateMany']);
+        const [restrict, unlink] = calls.slice(1).map((c) => JSON.parse(c.slice('erpEmployment:updateMany:'.length)));
+        expect(restrict.where).toEqual({ accountUserId: SUBJECT, restrictedAt: null });
+        expect(restrict.data).toMatchObject({ restrictionBasis: 'DSAR_ERASURE', accountUserId: null, version: { increment: 1 } });
+        expect(unlink.where).toEqual({ accountUserId: SUBJECT, restrictedAt: { not: null } });
+        expect(unlink.data).toEqual({ accountUserId: null, version: { increment: 1 } });
+        // Their open steps are read only by whoever may still open the record.
+        const [steps, ...more] = fake.calls.filter((c) => c.startsWith('task:'));
+        expect(more).toEqual([]);
+        expect(steps).toContain('employment-2');
+        expect(steps).toContain('ERP_HR_RESTRICTED');
     });
 });

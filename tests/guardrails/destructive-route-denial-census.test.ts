@@ -181,6 +181,46 @@ const UNGATED_DESTRUCTIVE_ROUTES: readonly UngatedRoute[] = [
             'refuse. See #2190.',
     },
     {
+        route: 't/[tenantSlug]/assistant/chats/[chatId]/route.ts',
+        disposition: 'exempt',
+        reason:
+            "A person deletes their OWN saved chats with the assistant, and nobody else's exist for them: the row policy hides every other " +
+            'person\'s, so another id is a delete of nothing. No permission key says "your own", and somebody who lost the assistant must ' +
+            'still be able to delete theirs. A key and an agent are refused (assertActingAsPerson).',
+    },
+    {
+        route: 't/[tenantSlug]/assistant/chats/route.ts',
+        disposition: 'exempt',
+        reason:
+            "A person deletes their OWN saved chats with the assistant, and nobody else's exist for them: the row policy hides every other " +
+            'person\'s, so another id is a delete of nothing. No permission key says "your own", and somebody who lost the assistant must ' +
+            'still be able to delete theirs. A key and an agent are refused (assertActingAsPerson).',
+    },
+    {
+        route: 't/[tenantSlug]/assistant/memories/[memoryId]/route.ts',
+        disposition: 'exempt',
+        reason:
+            "A person deletes what the assistant remembers about THEM, and nobody else's exists for them: the row policy hides every other " +
+            'person\'s, so another id is a delete of nothing. No permission key says "your own", and somebody who lost the assistant must ' +
+            'still be able to delete theirs. A key and an agent are refused (assertActingAsPerson).',
+    },
+    {
+        route: 't/[tenantSlug]/assistant/memories/route.ts',
+        disposition: 'exempt',
+        reason:
+            "A person deletes what the assistant remembers about THEM, and nobody else's exists for them: the row policy hides every other " +
+            'person\'s, so another id is a delete of nothing. No permission key says "your own", and somebody who lost the assistant must ' +
+            'still be able to delete theirs. A key and an agent are refused (assertActingAsPerson).',
+    },
+    {
+        route: 't/[tenantSlug]/assistant/profile/route.ts',
+        disposition: 'exempt',
+        reason:
+            'A person deletes all the assistant has of THEM: instructions, memories and chats. It takes no id, and every delete behind it names ' +
+            'the signed-in person. No permission key says "your own", and somebody who lost the assistant must still be able to delete ' +
+            'theirs. A key and an agent are refused (assertActingAsPerson).',
+    },
+    {
         route: 't/[tenantSlug]/client/requests/[requestId]/items/[itemId]/route.ts',
         disposition: 'exempt',
         reason:
@@ -191,6 +231,14 @@ const UNGATED_DESTRUCTIVE_ROUTES: readonly UngatedRoute[] = [
             'for every refusal about WHO: a request not shared with the caller, not ' +
             'asked of them, or an item somebody else added. Exempt from the GATE, ' +
             'not from the audit.',
+    },
+    {
+        route: 't/[tenantSlug]/client/uploads/[uploadId]/route.ts',
+        disposition: 'exempt',
+        reason:
+            "Stops the CLIENT's own unfinished upload to an evidence request; anybody else's, and one of another " +
+            'door, is a 404. It destroys no record: an upload that became one can no longer be stopped. The role ' +
+            'holds no permission key, and the route builds getClientCtx.',
     },
     {
         route: 't/[tenantSlug]/security/mfa/enroll/passkeys/[passkeyId]/route.ts',
@@ -213,6 +261,14 @@ const UNGATED_DESTRUCTIVE_ROUTES: readonly UngatedRoute[] = [
             'route is exempt from the GATE, not from the audit. Removing another ' +
             'user\'s second factor is the one action on this surface a reviewer ' +
             'most needs a refused attempt for.',
+    },
+    {
+        route: 't/[tenantSlug]/uploads/[uploadId]/route.ts',
+        disposition: 'exempt',
+        reason:
+            "Stops the CALLER's own unfinished upload and removes the pieces that arrived; anybody else's is a " +
+            '404. It destroys no record: an upload that became one can no longer be stopped. A person who has ' +
+            'lost the permission to upload may still stop, so there is no permission to refuse.',
     },
 ];
 

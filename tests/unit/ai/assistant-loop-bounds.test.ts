@@ -174,11 +174,86 @@ describe('each bound halts the loop AND reports halting', () => {
             'halted-wall-clock',
             'halted-output-limit',
             'halted-provider-unavailable',
+            'halted-agents-stopped',
         ] as const;
         for (const o of outcomes) {
             expect(haltNotice(o, DEFAULT_LOOP_BOUNDS)).toBeTruthy();
         }
         expect(haltNotice('answered', DEFAULT_LOOP_BOUNDS)).toBeNull();
+    });
+});
+
+describe('the stop switch: nothing begins after it is pulled', () => {
+    /** Pulled at the n-th time the loop asks (1 is before the first model call). */
+    function pulledAt(n: number) {
+        let asked = 0;
+        return async () => ++asked >= n;
+    }
+
+    function run(stopped: () => Promise<boolean>, turns: ProviderTurn[]) {
+        const provider = scriptedProvider(turns);
+        const complete = jest.spyOn(provider, 'complete');
+        const ran: string[] = [];
+        const list = ['first', 'second'].map((name) =>
+            tool(name, async () => {
+                ran.push(name);
+                return 'rows';
+            }),
+        );
+        return runAssistantLoop({
+            provider,
+            specifier: 'spec',
+            system: 'sys',
+            question: 'q',
+            tools: list,
+            bounds: { ...BOUNDS, iterations: 999, toolCalls: 999 },
+            now: () => 0,
+            stopped,
+        }).then((result) => ({ result, complete, ran }));
+    }
+
+    const both: ProviderTurn = {
+        text: null,
+        toolCalls: [
+            { id: 'a', name: 'first', args: {} },
+            { id: 'b', name: 'second', args: {} },
+        ],
+        stopReason: 'tool_use',
+    };
+
+    it('pulled before the first call: the model is not asked at all', async () => {
+        const { result, complete, ran } = await run(pulledAt(1), [both]);
+        expect(result).toMatchObject({ outcome: 'halted-agents-stopped', iterations: 0, calls: [] });
+        expect(result.text).toMatch(/AI agents are stopped in this workspace at the moment/);
+        expect(complete).not.toHaveBeenCalled();
+        expect(ran).toEqual([]);
+    });
+
+    it('pulled while the model thinks: what it then asks for is not done', async () => {
+        const { result, complete, ran } = await run(pulledAt(2), [both]);
+        expect(result.outcome).toBe('halted-agents-stopped');
+        expect(complete).toHaveBeenCalledTimes(1);
+        expect(ran).toEqual([]);
+    });
+
+    it('pulled between two calls of one reply: the second is not done, and the model is not asked again', async () => {
+        const { result, complete, ran } = await run(pulledAt(3), [both]);
+        expect(result.outcome).toBe('halted-agents-stopped');
+        expect(complete).toHaveBeenCalledTimes(1);
+        expect(ran).toEqual(['first']);
+    });
+
+    it('not pulled: the same script goes on, so the three above are the switch', async () => {
+        const { result, ran } = await run(async () => false, [both, answer('Done.')]);
+        expect(result).toMatchObject({ outcome: 'answered', text: 'Done.' });
+        expect(ran).toEqual(['first', 'second']);
+    });
+
+    it('a switch that cannot be read ends the turn; it is never read as "not stopped"', async () => {
+        const unreadable = async (): Promise<boolean> => {
+            throw new Error('the switch could not be read');
+        };
+        await expect(run(unreadable, [both])).rejects.toThrow('the switch could not be read');
     });
 });
 

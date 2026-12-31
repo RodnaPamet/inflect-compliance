@@ -52,7 +52,8 @@ function LoginForm() {
     // Arriving from "Sign in to accept" on an invitation (#4689): registering
     // makes an account only, and the sign-in that follows redeems the
     // invitation, so no workspace is created and none is asked for.
-    const forInvite = callbackUrl === '/invite/result';
+    // A workspace's comes back to its result page; an organization's says so.
+    const forInvite = callbackUrl === '/invite/result' || searchParams?.get('invite') === 'organization';
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [name, setName] = useState('');

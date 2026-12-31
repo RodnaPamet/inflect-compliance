@@ -23,9 +23,10 @@ import {
 import { generateDek, wrapDek } from '@/lib/security/tenant-keys';
 import { decryptField, decryptWithKey, encryptField, encryptWithKey, hashForLookup } from '@/lib/security/encryption';
 import {
-    readCalendarToken,
+    calendarRequestRun,
+    persistCalendarTokenForPush,
+    readStoredCalendarToken,
     saveCalendarConnection,
-    updateCalendarToken,
 } from '@/app-layer/usecases/user-calendar-connection';
 import { runKeyRotation } from '@/app-layer/jobs/key-rotation';
 import { runTenantDekRotation } from '@/app-layer/jobs/tenant-dek-rotation';
@@ -35,6 +36,8 @@ const d = DB_AVAILABLE ? describe : describe.skip;
 d('UserCalendarConnection.tokenEncrypted — tenant key, rotation coverage', () => {
     // Throwaway fixture values written to a temporary tenant; never real tokens.
     const TOKEN = { accessToken: 'fixture-access', refreshToken: 'fixture-refresh', expiresAt: 2_000_000_000 }; // pragma: allowlist secret
+    /** What a connect stores beside the provider, the token and its scopes. */
+    const OWN = { externalCalendarId: 'inflect-cal', feed: 'deadlines' as const };
     const ROTATED = { ...TOKEN, accessToken: 'fixture-access-2', expiresAt: 2_000_003_600 }; // pragma: allowlist secret
     const prisma = prismaTestClient();
     const tenantIds: string[] = [];
@@ -46,7 +49,7 @@ d('UserCalendarConnection.tokenEncrypted — tenant key, rotation coverage', () 
         const user = await prisma.user.create({ data: { email, emailHash: hashForLookup(email), name: label } });
         tenantIds.push(tenant.id);
         const ctx = makeRequestContext('EDITOR', { tenantId: tenant.id, userId: user.id, tenantSlug: slug });
-        return { tenant, user, ctx };
+        return { tenant, user, ctx, run: calendarRequestRun(ctx) };
     }
 
     async function stored(tenantId: string, userId: string): Promise<string> {
@@ -71,8 +74,8 @@ d('UserCalendarConnection.tokenEncrypted — tenant key, rotation coverage', () 
     });
 
     it('a saved token is a v2 ciphertext under the tenant DEK, and reads back', async () => {
-        const { tenant, user, ctx } = await fixture('save');
-        await saveCalendarConnection(ctx, { provider: 'google-calendar', token: TOKEN, scopesGranted: ['x'] });
+        const { tenant, user, ctx, run } = await fixture('save');
+        await saveCalendarConnection(ctx, { provider: 'google-calendar', token: TOKEN, scopesGranted: ['x'], ...OWN });
 
         const raw = await stored(tenant.id, user.id);
         expect(raw.startsWith('v2:')).toBe(true);
@@ -80,12 +83,12 @@ d('UserCalendarConnection.tokenEncrypted — tenant key, rotation coverage', () 
         const dek = await getTenantDek(tenant.id);
         expect(JSON.parse(decryptWithKey(dek, raw))).toEqual(TOKEN);
 
-        expect((await readCalendarToken(ctx, 'google-calendar'))?.token).toEqual(TOKEN);
+        expect(await readStoredCalendarToken(run, { tenantId: tenant.id, userId: user.id, provider: 'google-calendar' })).toEqual(TOKEN);
     }, 30_000);
 
     it('a pre-move v1 row still reads, and its next write moves it onto the tenant key', async () => {
-        const { tenant, user, ctx } = await fixture('legacy');
-        await saveCalendarConnection(ctx, { provider: 'outlook-calendar', token: TOKEN, scopesGranted: [] });
+        const { tenant, user, ctx, run } = await fixture('legacy');
+        await saveCalendarConnection(ctx, { provider: 'outlook-calendar', token: TOKEN, scopesGranted: [], ...OWN });
         // What the usecase wrote before #5937: the global key.
         await prisma.$executeRawUnsafe(
             `UPDATE "UserCalendarConnection" SET "tokenEncrypted" = $1 WHERE "tenantId" = $2`,
@@ -94,9 +97,9 @@ d('UserCalendarConnection.tokenEncrypted — tenant key, rotation coverage', () 
         );
         expect((await stored(tenant.id, user.id)).startsWith('v1:')).toBe(true);
 
-        expect((await readCalendarToken(ctx, 'outlook-calendar'))?.token).toEqual(TOKEN);
+        expect(await readStoredCalendarToken(run, { tenantId: tenant.id, userId: user.id, provider: 'outlook-calendar' })).toEqual(TOKEN);
 
-        await updateCalendarToken(ctx, 'outlook-calendar', ROTATED);
+        await persistCalendarTokenForPush(run, { tenantId: tenant.id, userId: user.id, provider: 'outlook-calendar' }, ROTATED);
         const raw = await stored(tenant.id, user.id);
         expect(raw.startsWith('v2:')).toBe(true);
         expect(JSON.parse(decryptWithKey(await getTenantDek(tenant.id), raw))).toEqual(ROTATED);
@@ -104,7 +107,7 @@ d('UserCalendarConnection.tokenEncrypted — tenant key, rotation coverage', () 
 
     it('the master-KEK sweep re-encrypts a v1 token', async () => {
         const { tenant, user, ctx } = await fixture('kek');
-        await saveCalendarConnection(ctx, { provider: 'google-calendar', token: TOKEN, scopesGranted: [] });
+        await saveCalendarConnection(ctx, { provider: 'google-calendar', token: TOKEN, scopesGranted: [], ...OWN });
         const v1 = encryptField(JSON.stringify(TOKEN));
         await prisma.$executeRawUnsafe(
             `UPDATE "UserCalendarConnection" SET "tokenEncrypted" = $1 WHERE "tenantId" = $2`,

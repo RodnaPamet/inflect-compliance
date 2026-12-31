@@ -10,6 +10,7 @@ import { TableTitleCell } from '@/components/ui/table-title-cell';
 import { TextLink } from '@/components/ui/text-link';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { usePublishDisplayedOrder } from '@/lib/hooks/use-entity-list-ids';
+import { rowsTakenOff } from '@/lib/hooks/pending-removals';
 import { CACHE_KEYS } from '@/lib/swr-keys';
 import { DataTable, createColumns, useColumnsDropdown, sortRowsByDisplay, type SortAccessors } from '@/components/ui/table';
 import { ListPageShell } from '@/components/layout/ListPageShell';
@@ -330,21 +331,15 @@ function TestsRollupContent() {
         if (!action || ids.length === 0) return;
 
         // Bulk-delete is destructive — route it through the Epic 67 undo toast:
-        // optimistically drop the rows, defer the real DELETE 5s, and let Undo
+        // leave the rows out of the list, defer the real DELETE 5s, and let Undo
         // cancel it before it ever hits the server. (A committed delete is still
         // recoverable via the bulk/restore endpoint.)
         if (action === 'delete') {
-            const idSet = new Set(ids);
             setSelected(new Set());
-            void mutate(
-                (cur) =>
-                    // guardrail-ignore: optimistic-delete cache update (drop the just-deleted rows during the Epic 67 undo window) — NOT display refiltering; mutate() restores on Undo/failure.
-                    cur ? cur.filter((p) => !idSet.has(p.id)) : cur,
-                { revalidate: false },
-            );
             triggerUndoToast({
                 message: t('list.bulkDeletedToast', { count: ids.length }),
                 undoMessage: t('list.bulkDeleteUndo'),
+                removedFrom: [rowsTakenOff(apiUrl(CACHE_KEYS.tests.plans()), ids)],
                 action: async () => {
                     const res = await fetch(apiUrl('/tests/plans/bulk/delete'), {
                         method: 'POST',
@@ -352,12 +347,9 @@ function TestsRollupContent() {
                         body: JSON.stringify({ planIds: ids }),
                     });
                     if (!res.ok) throw new Error(await refusalMessage(res, t('list.bulkFailed')));
-                    await mutate();
                 },
-                undoAction: () => { void mutate(); },
                 onError: (err) => {
                     toast.error(err instanceof Error && err.message ? err.message : t('list.bulkFailed'));
-                    void mutate();
                 },
             });
             return;
@@ -796,7 +788,7 @@ function TestsRollupContent() {
                         ) : null,
                 },
             ])),
-        [t, tenantHref, orderColumns, FREQ_LABELS, PLAN_STATUS_LABELS, RESULT_LABELS, canRunTests, hydratedNow, handleQuickRun, planName],
+        [t, tenantHref, orderColumns, FREQ_LABELS, PLAN_STATUS_LABELS, RESULT_LABELS, lastResultLabel, canRunTests, hydratedNow, handleQuickRun, planName],
     );
 
     // R3-P1 — columns for the Automated checks view.

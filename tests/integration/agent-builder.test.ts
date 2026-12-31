@@ -314,6 +314,11 @@ describe('the agent builder in a CRM-only workspace', () => {
             orderBy: { toolName: 'asc' },
         });
         expect(grants.map((g) => g.toolName)).toEqual(['crm_list_deals', 'crm_propose_task']);
+        // Its runs are offered the tool: a version that only answers would withhold it.
+        const versions = await prisma.agentProfileVersion.findMany({ where: { tenantId: T1, profile: { agentId: built.agentId } }, select: { outputKind: true } });
+        expect(versions).toEqual([{ outputKind: 'ANSWER_AND_PROPOSALS' }]);
+        const reads = await prisma.agentProfileVersion.findFirstOrThrow({ where: { tenantId: T1, profile: { agentId: state.agentId } }, select: { outputKind: true } });
+        expect(reads.outputKind).toBe('ANSWER_ONLY');
         const view = await getBuilderAgent(owner, built.agentId);
         expect(view.agent.id).toBe(built.agentId);
     });

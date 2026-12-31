@@ -5,14 +5,17 @@
  * is `<token>+r<replyToken>@<domain>`. Tokens use an unambiguous lower-case
  * alphabet (no 0/o, 1/l/i) so an address read aloud or retyped still works,
  * and carry no workspace slug or project key, so an address cannot be guessed
- * from a URL. The address a member replies to a comment at (Islestone's 5.4d)
- * joins with comment by email (A38). Pure.
+ * from a URL. A member's reply address for one work item's comments (A38a;
+ * Islestone's 5.4d) is `c.<token>@<domain>`: read by the same parser, and never
+ * as an intake address, since `.` is not in the alphabet. Pure.
  */
 import { randomInt } from 'node:crypto';
 
 export const TOKEN_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 export const ADDRESS_TOKEN_LENGTH = 12;
 export const REPLY_TOKEN_LENGTH = 16;
+/** A comment address's token: about 99 bits, derived from its row and never stored (`src/lib/pm/comment-email/token.ts`). */
+export const COMMENT_TOKEN_LENGTH = 20;
 
 function mint(length: number): string {
     let out = '';
@@ -25,6 +28,7 @@ export const mintReplyToken = () => mint(REPLY_TOKEN_LENGTH);
 
 const TOKEN = `[${TOKEN_ALPHABET}]`;
 const LOCAL = new RegExp(`^(${TOKEN}{${ADDRESS_TOKEN_LENGTH}})(?:\\+r(${TOKEN}{${REPLY_TOKEN_LENGTH}}))?$`);
+const COMMENT_LOCAL = new RegExp(`^c\\.(${TOKEN}{${COMMENT_TOKEN_LENGTH}})$`);
 
 export interface IntakeAddress {
     token: string;
@@ -55,16 +59,42 @@ export function hasAsciiLookalike(value: string): boolean {
     return false;
 }
 
-/** The intake address `address` names on `domain`, or null. ASCII case-insensitive; anything not printable ASCII is no intake address. */
-export function parseIntakeAddress(address: string, domain: string): IntakeAddress | null {
+/** A recipient on the inbound domain: a project's or a request's intake address, or a member's comment address (A38a). */
+export type InboundAddress = ({ kind: 'intake' } & IntakeAddress) | { kind: 'comment'; token: string };
+
+/**
+ * What `address` names on `domain`, or null. ASCII case-insensitive; anything
+ * not printable ASCII is no address, so a look-alike character never folds into
+ * a token (H2f). The two forms are disjoint.
+ */
+export function parseInboundAddress(address: string, domain: string): InboundAddress | null {
     const trimmed = address.trim();
     if (!/^[\x21-\x7e]+$/.test(trimmed)) return null;
     const lower = asciiLower(trimmed);
     const at = lower.lastIndexOf('@');
     if (at < 1) return null;
     if (lower.slice(at + 1) !== asciiLower(domain)) return null;
-    const m = LOCAL.exec(lower.slice(0, at));
-    return m ? { token: m[1]!, replyToken: m[2] ?? null } : null;
+    const local = lower.slice(0, at);
+    const comment = COMMENT_LOCAL.exec(local);
+    if (comment) return { kind: 'comment', token: comment[1]! };
+    const m = LOCAL.exec(local);
+    return m ? { kind: 'intake', token: m[1]!, replyToken: m[2] ?? null } : null;
+}
+
+/** The intake address `address` names on `domain`, or null (a comment address is none). */
+export function parseIntakeAddress(address: string, domain: string): IntakeAddress | null {
+    const parsed = parseInboundAddress(address, domain);
+    return parsed?.kind === 'intake' ? { token: parsed.token, replyToken: parsed.replyToken } : null;
+}
+
+/** The token of the comment address `address` names on `domain`, or null. */
+export function parseCommentAddress(address: string, domain: string): string | null {
+    const parsed = parseInboundAddress(address, domain);
+    return parsed?.kind === 'comment' ? parsed.token : null;
+}
+
+export function commentAddress(token: string, domain: string): string {
+    return `c.${token}@${domain}`;
 }
 
 export function intakeAddress(token: string, domain: string): string {

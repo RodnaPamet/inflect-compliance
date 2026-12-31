@@ -32,11 +32,10 @@
 import { randomUUID } from 'crypto';
 import { NextRequest } from 'next/server';
 import { PrismaClient, Role } from '@prisma/client';
-// pdf-parse's index runs a self-test on import; the library entry does not.
-import pdfParse from 'pdf-parse/lib/pdf-parse.js';
 import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
+import { readPdf } from '../helpers/read-pdf';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import { generateApiKey } from '@/lib/auth/api-key-auth';
@@ -236,7 +235,7 @@ async function accepted(ctx: RequestContext, lines = packages(ctx.tenantId)): Pr
 }
 
 async function textOf(bytes: Buffer): Promise<string> {
-    const parsed = await pdfParse(new Uint8Array(bytes) as unknown as Buffer, { max: 10 });
+    const parsed = await readPdf(bytes, { max: 10 });
     return parsed.text.replace(/[\s ]+/g, ' ');
 }
 

@@ -60,6 +60,13 @@ model Task {
   /// and only its module writes it. No foreign key, on purpose: removing a
   /// person must never widen the task to the whole workspace.
   visibleToUserId           String?
+  /// When set, only this GROUP reads the task (Inflect Business P22): a code
+  /// from `TASK_AUDIENCES` (src/lib/modules/task-audiences.ts), such as the
+  /// people who manage employment for a step on an employment. The RESTRICTIVE
+  /// row policy `task_audience` hides it from everybody else against the
+  /// audiences `runInTenantContext` binds (`app.task_audiences`). A CHECK
+  /// holds the list and each code's module.
+  visibleToAudience         String?
   /// Raised by one on every change, by the trigger `task_versions_bump`,
   /// never by a caller (Inflect Business P05.1b). A module's task commands
   /// name the version they read and change the task only if it still has it.

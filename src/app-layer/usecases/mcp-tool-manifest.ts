@@ -33,7 +33,7 @@ import { z } from 'zod';
 
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { badRequest, notFound } from '@/lib/errors/types';
-import { allToolDefinitions, toolDefinitionByName } from '@/lib/mcp/tool-definitions';
+import { toolDefinitionsFor } from '@/lib/mcp/tool-definitions';
 import {
     hashToolManifest,
     verifyToolManifest,
@@ -99,21 +99,24 @@ export interface ToolManifestState {
 }
 
 /**
- * Every tool this build defines, with its pin state — the list an operator acts
- * on. Driven from the LIVE registries and not from the pin table, so a tool that
- * has never been called still appears: a table-driven list would show only tools
- * somebody had already exercised, which is the wrong half.
+ * Every tool this build can offer this workspace, those of the modules it holds
+ * included, with its pin state — the list an operator acts on. Driven from the
+ * LIVE registries and not from the pin table, so a tool that has never been
+ * called still appears: a table-driven list would show only tools somebody had
+ * already exercised, which is the wrong half.
  */
 export async function listToolManifests(ctx: RequestContext): Promise<ToolManifestState[]> {
     assertCanRead(ctx);
 
-    const defs = allToolDefinitions();
+    const defs = toolDefinitionsFor(ctx.heldModules);
     const pins = await runInTenantContext(ctx, (db) =>
         db.mcpToolManifestPin.findMany({
-            where: { tenantId: ctx.tenantId },
-            // Bounded by this build's catalogue, which is a dozen rows. `take`
-            // is stated anyway so the query shape does not rely on that.
-            take: 200,
+            // By name, because the table also holds the pins of external tools,
+            // which a workspace adds without a bound of ours: read together
+            // under one `take`, enough of them would push a built-in tool's pin
+            // out and show it as never approved.
+            where: { tenantId: ctx.tenantId, toolName: { in: defs.map((d) => d.name) } },
+            take: defs.length,
             select: {
                 toolName: true,
                 descriptionHash: true,
@@ -216,11 +219,12 @@ export async function approveToolManifest(
     }
     const { toolName, expectedManifestHash } = parsed.data;
 
-    const def = toolDefinitionByName(toolName);
+    const def = toolDefinitionsFor(ctx.heldModules).find((d) => d.name === toolName);
     if (!def) {
-        // A tool this build does not define. NOT an approvable thing: pinning a
-        // name with no definition behind it would create a row that clears a
-        // refusal for whatever later claims that name.
+        // A tool this build does not define, or one of a module this workspace
+        // does not hold. NOT an approvable thing: pinning a name with no
+        // definition behind it would create a row that clears a refusal for
+        // whatever later claims that name.
         throw notFound(`No MCP tool named "${toolName}" exists in this build`);
     }
 

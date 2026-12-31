@@ -19,12 +19,14 @@
  * The store also keeps the notes the page's versions are planned from (A27a):
  * `lockForStore` locks the row first and reads what the previous store left.
  */
-import { Prisma, type PageKind } from '@prisma/client';
+import { Prisma, type CanvasKind, type PageKind } from '@prisma/client';
 
-import { projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
+import { ofTheWorkspace, projectRowVisibilityWhere, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { SEARCH_ROW_CAP } from '@/lib/pm/search/query';
+
+import { markKnowledge, pageTexts } from './knowledge-marks';
 
 type Ctx = Pick<RequestContext, 'tenantId'>;
 
@@ -71,6 +73,12 @@ export class PageContentRepository {
             select: { yjsState: true, stateBytes: true, page: { select: { kind: true } } },
         });
         return row && { yjsState: row.yjsState, stateBytes: row.stateBytes, kind: row.page.kind };
+    }
+
+    /** A canvas's own kind (A34d); null on a text page, and on one that is gone. It never changes, so a store may read it before it takes the row's lock. */
+    static async canvasKindOf(db: PrismaTx, ctx: Ctx, pageId: string): Promise<CanvasKind | null> {
+        const row = await db.page.findFirst({ where: { id: pageId, tenantId: ctx.tenantId }, select: { canvasKind: true } });
+        return row?.canvasKind ?? null;
     }
 
     /**
@@ -123,6 +131,8 @@ export class PageContentRepository {
             },
         });
         if (changed.count === 0) return false;
+        // Its text is the projection: a store that keeps the old one changed nothing to find.
+        if (write.projections) markKnowledge(db, ctx, { sources: pageTexts([pageId]) });
         if (!write.touchPage) return true;
         await db.page.updateMany({ where: { id: pageId, tenantId: ctx.tenantId }, data: { contentUpdatedAt: write.at } });
         return true;
@@ -145,6 +155,15 @@ export class PageContentRepository {
              LIMIT ${size}`);
         const ids = rows.map((r) => r.pageId);
         return { ids, next: ids.length === size ? ids[ids.length - 1]! : null };
+    }
+
+    /** How many bytes each page's projections take as stored, read without the text (the export's pages, 8.3a). */
+    static async storedBytes(db: PrismaTx, ctx: Ctx, pageIds: readonly string[]): Promise<Map<string, number>> {
+        if (pageIds.length === 0) return new Map();
+        const rows = await db.$queryRaw<{ id: string; bytes: number }[]>`
+            SELECT "pageId" AS "id", (COALESCE(octet_length("contentJson"), 0) + COALESCE(octet_length("plainText"), 0))::int AS "bytes"
+              FROM "pm"."PageContent" WHERE "tenantId" = ${ctx.tenantId} AND "pageId" = ANY(${[...pageIds]})`;
+        return new Map(rows.map((r) => [r.id, r.bytes]));
     }
 
     /**
@@ -173,7 +192,7 @@ export class PageContentRepository {
             where: {
                 tenantId: ctx.tenantId,
                 pageId: { in: [...pageIds] },
-                page: { deletedAt: null, OR: [{ projectId: null }, { project: projectRowVisibilityWhere(v) }] },
+                page: { deletedAt: null, OR: [...ofTheWorkspace(v), { project: projectRowVisibilityWhere(v) }] },
             },
             take: SEARCH_ROW_CAP,
             select: { pageId: true, plainText: true },

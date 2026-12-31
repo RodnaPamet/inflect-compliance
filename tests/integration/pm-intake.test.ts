@@ -29,6 +29,8 @@ import { randomUUID } from 'crypto';
 import { prismaTestClient } from '../helpers/db';
 import { duringUncommitted } from '../helpers/during-uncommitted';
 import { makeRequestContext } from '../helpers/make-context';
+import { markFromOutside } from '../helpers/pm-from-outside-backfill';
+import { dueOf, withKnowledgeOpen } from '../helpers/pm-knowledge-open';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { DB_AVAILABLE } from './db-helper';
 import { runInTenantContext } from '@/lib/db-context';
@@ -349,6 +351,14 @@ describeFn('the PM intake', () => {
             expect(await reason(listIntakeForms(viewer()))).toBe('PM_INTAKE_VIEW_REQUIRED');
         });
 
+        it('a name is taken only by the same name: a percent sign, an underscore and a backslash stand for themselves', async () => {
+            for (const name of ['Order 1000', 'Site axb', 'Lift C:x']) await createIntakeForm(owner(), { projectId: otherProjectId, name, definition: DEFINITION(null) });
+            for (const name of ['Order 100%', 'Site a_b', 'Lift C:\\x', 'Lift \\']) {
+                expect((await createIntakeForm(owner(), { projectId: otherProjectId, name, definition: DEFINITION(null) })).name).toBe(name);
+                expect(await reason(createIntakeForm(owner(), { projectId: otherProjectId, name: name.toUpperCase(), definition: DEFINITION(null) }))).toBe('FORM_NAME_TAKEN');
+            }
+        });
+
         it('edits are versioned; publishing and archiving are audited by their own actions; the open forms follow', async () => {
             expect(await reason(updateIntakeForm(owner(), formId, { name: 'Renamed' }))).toMatch(/428/);
             expect(await reason(updateIntakeForm(owner(), formId, { name: 'Renamed' }, 99))).toBe('VERSION_CONFLICT');
@@ -382,13 +392,35 @@ describeFn('the PM intake', () => {
             expect(JSON.stringify(entry)).not.toContain('Checkout');
         });
 
+        it('f5: counts the new requests of each project, or of one, through an index of those alone', async () => {
+            const [index] = await prisma.$queryRaw<Array<{ def: string }>>`SELECT indexdef::text AS def FROM pg_indexes WHERE schemaname = 'pm' AND indexname = 'IntakeRequest_waiting'`;
+            expect(index!.def).toMatch(/\("tenantId", "projectId"\) WHERE \(status = 'PENDING'::pm\."IntakeRequestStatus"\)$/);
+            const waiting = await prisma.intakeRequest.count({ where: { tenantId: A, projectId, status: 'PENDING' } });
+            expect(waiting).toBeGreaterThan(0);
+            expect(await countPendingIntake(member(), { projectId })).toEqual({ total: waiting, byProject: { [projectId]: waiting } });
+            expect(await countPendingIntake(member(), { projectId: otherProjectId })).toEqual({ total: 0, byProject: {} });
+            // Another workspace's project, and a person who reads no requests.
+            expect(await countPendingIntake(as('ownerB', 'OWNER', B), { projectId })).toEqual({ total: 0, byProject: {} });
+            expect(await countPendingIntake(viewer(), { projectId })).toEqual({ total: 0, byProject: {} });
+            // A decided one is no longer counted; a deleted project's are not either.
+            const one = await send('Counted once');
+            expect((await countPendingIntake(member(), { projectId })).total).toBe(waiting + 1);
+            await prisma.project.update({ where: { id: projectId }, data: { deletedAt: new Date() } });
+            expect(await countPendingIntake(member())).toEqual({ total: 0, byProject: {} });
+            await prisma.project.update({ where: { id: projectId }, data: { deletedAt: null } });
+            await declineIntakeRequest(member(), one.id, { reason: 'NOT_PLANNED' }, one.version);
+            expect((await countPendingIntake(member(), { projectId })).total).toBe(waiting);
+        });
+
         it('accept: the item through the create path, an answer filling its field and another the description, the requester watching, once', async () => {
             const r = await send('Accept me', { f1: 'Checkout', f2: 'High' });
             expect(await reason(acceptIntakeRequest(member(), r.id, { typeId }))).toMatch(/428/);
             expect(await reason(acceptIntakeRequest(member(), r.id, { typeId }, 99))).toBe('VERSION_CONFLICT');
-            const accepted = await acceptIntakeRequest(owner(), r.id, { typeId }, r.version);
+            const accepted = await withKnowledgeOpen(() => acceptIntakeRequest(owner(), r.id, { typeId }, r.version));
             expect(accepted).toMatchObject({ status: 'ACCEPTED', decidedByUserId: users.owner });
             expect(accepted.workItemKey).toMatch(/^INT-\d+$/);
+            // The item is due in the knowledge index; the request itself is no source (6.5b2).
+            expect(await dueOf(prisma, accepted.workItemId!)).toEqual([accepted.workItemId]);
             const item = await getWorkItem(owner(), accepted.workItemId!);
             expect(item.title).toBe('Accept me');
             expect(item.customFields?.[areaFieldId]).toBe('Checkout');
@@ -396,6 +428,15 @@ describeFn('the PM intake', () => {
             expect(text).toContain('It broke');
             expect(text).toContain('Urgency: High');
             expect((await listWatchers(owner(), item.id)).map((w: { userId: string }) => w.userId)).toContain(users.member);
+            // For good, though the request is deleted after 90 days (6.3e2).
+            const mark = () => prisma.workItem.findMany({ where: { id: { in: [item.id, ours.id] } }, orderBy: { number: 'asc' }, select: { title: true, fromOutside: true } });
+            const ours = await createWorkItem(owner(), { projectId: item.projectId, typeId, title: 'Our own' });
+            const marks = [{ title: 'Accept me', fromOutside: true }, { title: 'Our own', fromOutside: false }];
+            expect(await mark()).toEqual(marks);
+            // One that was there before the mark is given it by the migration.
+            await prisma.workItem.update({ where: { id: item.id }, data: { fromOutside: false } });
+            await markFromOutside(prisma);
+            expect(await mark()).toEqual(marks);
             expect(await reason(acceptIntakeRequest(owner(), r.id, { typeId }, accepted.version))).toBe('ALREADY_DECIDED');
             expect(await reason(reopenIntakeRequest(owner(), r.id, accepted.version))).toBe('NOT_REOPENABLE');
         });

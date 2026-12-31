@@ -27,6 +27,7 @@ jest.mock('@/lib/tenant-context-provider', () => {
         useTenantApiUrl: () => apiUrl,
         useTenantHref: () => href,
         usePermissions: () => permissions,
+        useTenantContext: () => ({ modules: {} }),
     };
 });
 

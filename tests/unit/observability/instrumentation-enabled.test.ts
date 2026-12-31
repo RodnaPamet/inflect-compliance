@@ -30,6 +30,7 @@ const meterProviders: ProviderSpy[] = [];
 const traceExporterArgs: Array<{ url?: string }> = [];
 const metricExporterArgs: Array<{ url?: string }> = [];
 const spanProcessorArgs: unknown[] = [];
+const tracesExported: unknown[] = [];
 const metricReaderArgs: Array<{ exporter?: unknown; exportIntervalMillis?: number }> = [];
 const resourceArgs: Array<Record<string, unknown>> = [];
 
@@ -146,9 +147,11 @@ jest.mock('@opentelemetry/sdk-trace', () => ({
 
 jest.mock('@opentelemetry/exporter-trace-otlp-http', () => ({
     OTLPTraceExporter: class OTLPTraceExporter {
-        readonly signal = 'traces';
         constructor(cfg: { url?: string }) {
             traceExporterArgs.push(cfg);
+        }
+        export(spans: unknown): void {
+            tracesExported.push(spans);
         }
     },
 }));
@@ -183,6 +186,8 @@ jest.mock('@/lib/observability/logger', () => ({
     pinoInstance: { info: (a: unknown, b: string) => pinoInfo(a, b) },
     logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
+
+import type { SpanExporter } from '@opentelemetry/sdk-trace';
 
 import {
     initTelemetry,
@@ -226,6 +231,7 @@ beforeEach(() => {
     traceExporterArgs.length = 0;
     metricExporterArgs.length = 0;
     spanProcessorArgs.length = 0;
+    tracesExported.length = 0;
     metricReaderArgs.length = 0;
     resourceArgs.length = 0;
     semConv.ATTR_SERVICE_NAME = 'service.name';
@@ -424,11 +430,12 @@ describe('initTelemetry — enabled bootstrap', () => {
         // exporter ships every metric to /v1/traces, and a `toBeDefined()`
         // here cannot see it.
         expect((metricReaderArgs[0].exporter as { signal?: string }).signal).toBe('metrics');
-        // 3.0.0 passes an options bag, so the exporter is one level in.
-        expect(
-            (spanProcessorArgs[0] as { exporter?: { signal?: string } }).exporter?.signal,
-        ).toBe('traces');
+        // 3.0.0 passes an options bag, so the exporter is one level in. What it is
+        // given goes on to the TRACE exporter, without an error's message
+        // (`exported-span-errors.test.ts`).
         expect(spanProcessorArgs).toHaveLength(1);
+        (spanProcessorArgs[0] as { exporter: SpanExporter }).exporter.export([], () => undefined);
+        expect(tracesExported).toEqual([[]]);
     });
 
     it('logs the bootstrap line with the resolved service name and endpoint', async () => {

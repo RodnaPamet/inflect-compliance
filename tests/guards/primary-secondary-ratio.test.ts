@@ -40,7 +40,6 @@
  */
 import * as fs from "fs";
 import * as path from "path";
-import * as ts from "typescript";
 
 const ROOT = path.resolve(__dirname, "../..");
 const SCAN_DIR = "src/app";
@@ -92,11 +91,7 @@ function walk(dir: string): string[] {
  * every `<Button` the walker sees is the shared one and this default
  * applies to all of them (verified by grep when #2379 landed).
  */
-import {
-    possibleVariants,
-    tallyFile,
-    type Tally,
-} from "../helpers/button-variant-census";
+import { tallyFile, type Tally } from "../helpers/button-variant-census";
 
 // Counts come from parsing every scanned file as TSX and walking its
 // `<Button>` JSX open tags (an open tag can span several lines when props
@@ -756,24 +751,19 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // 2026-12-22 (243 -> 244): ERP's correction approval (P16.H). "Turn on" is the
 // page's one act; the confirmation it opens is the shared dialog's own button.
 //
-// 2026-12-22 (244 -> 245): CRM's lost invoice recovery (P13 follow-up). One
-// primary is earned: "Record invoice" in the recovery dialog, its one commit
-// and last action. The notice's trigger that opens it is secondary, and the
-// dialog's cancel is ghost.
-//
-// 2026-12-22 — Inflect Business P25.3d2 ERP sales order screens: 245 -> 248.
+// 2026-12-22 — Inflect Business P25.3d2 ERP sales order screens: 244 -> 247.
 // Three surfaces, one primary each: "Sales order" on the list's header,
 // "Outlet" on the outlets page's, and the confirm button of `ActDialog`, the
 // one frame all eight of an order's dialogs and the outlet form share.
 //
-// 2026-12-22 — Inflect Business P25.2c ERP stock and warehouse screens: 248 ->
-// 252. Four primaries are earned: the confirm of the one dialog shell every
+// 2026-12-22 — Inflect Business P25.2c ERP stock and warehouse screens: 247 ->
+// 251. Four primaries are earned: the confirm of the one dialog shell every
 // stock act uses, "Correction" and "Warehouse" (the header create of two
 // views, never on screen together), and the clerk's one submit on the
 // warehouse page. Every trigger in a sheet, and that page's start over, are
 // secondary or ghost.
 //
-// 2026-12-22 — Inflect Business P25.3d1 purchasing screens: 252 -> 268.
+// 2026-12-22 — Inflect Business P25.3d1 purchasing screens: 251 -> 267.
 // Sixteen primaries are earned, one per surface. Five are a list's one create
 // or ask: "Order", "Bill", "Rule", "Terms" and "Check stock". Eleven are a
 // dialog's one commit: save an order, submit it, approve it, move goods (one
@@ -783,46 +773,137 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // save the tolerances. Every act in a sheet's row is secondary; each opens its
 // dialog.
 //
-// 2026-12-22 — Inflect Business P25.3e: 268 -> 267. The sales order dialogs
+// 2026-12-22 — Inflect Business P25.3e: 267 -> 266. The sales order dialogs
 // use the ERP stock screens' dialog shell, so their own shell and its primary
 // are gone; closing an order and the confirmation rule add none.
 //
 // 2026-12-22 — Inflect Business P25.3f, a bill and its supplier's open order:
-// 267 -> 269. Two primaries are earned, each a dialog's one commit: say that a
+// 266 -> 268. Two primaries are earned, each a dialog's one commit: say that a
 // bill is not for goods on an order, and confirm somebody else's statement.
 // The waiting list's own acts are secondary; each opens its dialog.
 //
-// 2026-12-22 (269 -> 272): Inflect Business P17 VAT and VIES screens. Three
+// 2026-12-22 — Inflect Business P22 employment records: 268 -> 278. Ten are
+// earned. The commits: the shared employment dialog's submit (HrDialog, which
+// every contract, statutory and register act uses), and the record-absence,
+// record-shift, plan-shifts, reopen-month and request-leave dialogs, one each.
+// The one act of a page: "Employment" on the register, "Leave" on the team
+// page, "Record start" on an employment ready to start, and "Approve month" on
+// a month with nothing in its way. The attendance tabs' "Work shift" and "Absence"
+// triggers, every row act and every step are secondary or ghost.
+// 2026-12-22 (254 -> 257): Inflect Business P17 VAT and VIES screens. Three
 // primaries are earned: the confirm button of the one frame every tax dialog
 // shares, "Record" on the documents view and "Return" on the returns view.
 // Every step on a return's page is secondary and opens its dialog.
+//
 // 2026-12-22 — Inflect Business P18 asset, close and statement screens:
-// 272 -> 285. Thirteen primaries are earned, never two on one view: the
+// 257 -> 270. Thirteen primaries are earned, never two on one view: the
 // confirm button of the one dialog frame each of the three areas has; the
 // create of each list ("Asset", "Class" and "Depreciation" in the register,
 // "Close" and "Reopening" on the close page, "Statements", "Profile" and
 // "Prior year" on the statements page); "Entry" on a close's entries; and the
 // one next step of a statement set's page. Approve and reject are secondary
 // and open their dialog.
-// 2026-12-22 (285 -> 288): Inflect Business P19 SAF-T page. Three primaries are
+//
+// 2026-12-25 (270 -> 271): CRM's lost invoice recovery (P13 follow-up). One
+// primary is earned: "Record invoice" in the recovery dialog, its one commit
+// and last action. The notice's trigger that opens it is secondary, and the
+// dialog's cancel is ghost.
+//
+// 2026-12-22 — Inflect Business P23 payroll: 271 -> 273. Two are earned: "Pay
+// run" on the list of pay runs, its one create, and the one next step of a pay
+// run (hand over, then approve, then enter in the ledger; never two at once).
+// Every dialog commits through the shared employment dialog counted above, and
+// the setup panels' and the person page's triggers are secondary.
+//
+// 2026-12-22 — Inflect Business P20.3c ERP bank overview and account:
+// 273 -> 280. Seven primaries are earned: "Bank account" on the overview, the
+// page's one create; "Statement" and "Bank feed", each the one create of its
+// own tab; and the commit of each of the four dialogs (connect an account,
+// check then import a file, save a reading profile, connect a feed).
+// 2026-12-22 — Inflect Business P20.3d ERP bank transactions and matches:
+// 280 -> 283. Three primaries are earned: "Propose match" on the first
+// suggestion a person can act on (every later one is secondary), "Propose
+// match" in the match-by-hand dialog, and the step dialog's confirm, its one
+// commit. The match sheet's "Approve", "Reject", "Unmatch" and the two
+// unmatch decisions are secondary; each opens its dialog.
+// 2026-12-22 (283 -> 286): Inflect Business P19 SAF-T page. Three primaries are
 // earned, one per view and never two together: the confirm button of the one
 // dialog frame its forms share, entering or changing the company's details,
 // and applying the suggested codes. Everything else on the page is secondary.
-// 2026-12-22 (288 -> 290): Inflect Business P19 corporate tax page. Two primaries
+// 2026-12-22 (286 -> 288): Inflect Business P19 corporate tax page. Two primaries
 // are earned and never on one surface: the header's one next step of the year,
 // and the confirm button of the one dialog frame its forms share.
-// 2026-12-22 (290 -> 293): Inflect Business P19 filings page and packet page. Three
+// 2026-12-22 (288 -> 291): Inflect Business P19 filings page and packet page. Three
 // primaries are earned and never on one surface: stating whether a filing is
 // owed (the Decisions view), the one next step of a period's packet panel, and
 // the one next step in the packet page's header. Every other step is secondary.
 //
-// 2026-12-23 — Inflect Business P26, stock value and stock check: 293 -> 299.
+// 2026-12-25 (291 -> 315): P25's twenty-four primaries, listed above, joined with
+// P17 to P20, P23 and CRM's lost invoice recovery.
+//
+// 2026-12-22 — Inflect Business P21.4 ERP payments and cash: 315 -> 334.
+// Nineteen primaries are earned. Seven are the one create of their page:
+// "Payment batch", "Amount", "Payee" and "Limit" under Payments, and "Cash box",
+// "Voucher" and "Count" under Cash. Twelve are the one commit of a dialog: a
+// batch, an amount, a payee, a limit, a cash box, a voucher and a count; the
+// step dialog of a batch (red when the step cancels it), the one a payee, an
+// amount and a limit share, and a cash box's; a voucher's decision and a
+// count's review. Every step a sheet offers is secondary and opens its dialog;
+// a batch page's next step is the shared ActionCluster's, not counted here.
+// 2026-12-23 — Inflect Business P24 payroll and benefit filings: 334 -> 340.
+// Six are earned, never two on one view: the one create of each list
+// ("Declaration", "Document" and "Authority"), putting an authority in force
+// (the affirmative end of its sheet), the one next step in a
+// declaration's header, and preparing the certificate a document asks for.
+// Every dialog commits through the shared employment dialog counted above.
+// 2026-12-27 — Infleqt Audit 6b client data: 316 -> 317. One primary is earned:
+// "Check and import", the import form's one submit. The list's "Import data"
+// and a refused import's "Change and try again" are links, each the one act of
+// its page; everything else is secondary or ghost.
+// 2026-12-28 — Infleqt Audit 7a inventory register: 341 -> 342. One primary is
+// earned: "Save" in the window that records the balance in the accounts, its one
+// commit. The page's own button that opens it is secondary, and so is every
+// other act of the page.
+// 2026-12-28 — My assistant: 342 -> 343. One primary is earned: "Save
+// instructions", the page's one commit. Removing them is secondary.
+// 2026-12-28 — Infleqt Audit 7b test counts: 343 -> 346. Three are earned, never
+// two on one view: "Draw the sample", the one submit of the form that begins a
+// count; "Save" on the one card a number is being typed into (secondary while
+// nothing is); and "Set aside" in the window that commits it. "Count", the act of
+// the count's own page, is a link; everything else is secondary or ghost.
+// 2026-12-28 — My assistant, Memory: 346 -> 348. Two earned, each the one commit
+// of its dialog: "Save memory", and "Check" then "Save" of a list. The page's own
+// buttons that open them are secondary.
+// 2026-12-29 — a passkey on the phone, by QR code: 348 -> 349. One is earned:
+// "Add the passkey" or "Use the passkey", the only button of the page the phone
+// opens. The button that shows the code and the number's "Confirm" are secondary.
+// 2026-12-29 — Infleqt Audit 7b-2 results of a count: 349 -> 352. Three are earned,
+// never two on one view: "Save the decision" on the line that is open; and, once
+// nothing is left to count, "Save the conclusion" or, for the person who may review
+// it, "Review". While lines wait, both are secondary to "Count".
+// 2026-12-30 — Infleqt Audit 7c valuation: 352 -> 357. Five on three pages, never two on
+// one view, and each the same act as on a test count: "Compare" on the form; "Save the
+// decision" on the item that is open; "Save the conclusion" or, for the person who may
+// review it, "Review"; and the last button of the window that sets a valuation aside,
+// which `modal-action-order` asks for. "Valuation" and "Set aside" on the pages are
+// secondary or links.
+// 2026-12-30 — Infleqt Audit 7d ageing: 357 -> 362. The same five as the valuation's,
+// for the same acts: "Make the ageing" on the form, "Save the decision" on the open
+// item, "Save the conclusion" or "Review", and the last button of the set-aside window.
+// 2026-12-30 — Infleqt Audit 7e count on another day: 362 -> 367. The same five again:
+// "Compare" on the form, "Save the decision" on the open line, "Save the conclusion" or
+// "Review", and the last button of the set-aside window.
+// 2026-12-31 — Infleqt Audit 7e cut-off test: 367 -> 372. The same five once more:
+// "Make the test" on the form, "Save" on the document that is open, "Save the
+// conclusion" or "Review", and the last button of the set-aside window. "Add a
+// document" and "Look for it" are secondary.
+// 2026-12-31 — Inflect Business P26, stock value and stock check: 372 -> 378.
 // Six primaries are earned, one per surface. Stock value: the changes list's
 // one create, the one commit of the page's shared form dialog, and the
 // approval in the sheet of a change and in the sheet of a policy. Stock check:
 // "Export", the one create of the exports view, and the commit of the one
 // dialog shell its acts use. "Value stock" and the setup's adds are secondary.
-const MAX_PRIMARY_COUNT = 299;
+const MAX_PRIMARY_COUNT = 378;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

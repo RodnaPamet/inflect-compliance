@@ -190,7 +190,10 @@ describe('the app and worker are given only variables the code declares', () => 
 
     /** The keys of a Compose `environment`, in either of its two shapes. */
     const keysOf = (env: ComposeService['environment']): string[] =>
-        Array.isArray(env) ? env.map((e) => e.split('=')[0]) : Object.keys(env ?? {});
+        Array.isArray(env)
+            ? env.map((e) => e.split('=')[0])
+            : // js-yaml leaves a merge key as it is written; compose merges it.
+              Object.entries(env ?? {}).flatMap(([k, v]) => (k === '<<' ? Object.keys(v as unknown as object) : [k]));
 
     it('reads the declarations from runtimeEnv (denominator, not findings)', () => {
         expect(declared.size).toBeGreaterThan(50);

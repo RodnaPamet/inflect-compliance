@@ -3,6 +3,7 @@
  * Islestone's `src/lib/pages/comments.ts`, sub-phase 4.1d, same licensor; its
  * owner decisions 355 and 356).
  */
+import type { AttachmentData } from '../files/attachments';
 import type { ItemTextDocument } from '../item-text';
 
 /**
@@ -39,6 +40,8 @@ export interface PageCommentData {
     resolvedByUserId: string | null;
     editedAt: string | null;
     createdAt: string;
+    /** Its files (A32a). */
+    attachments: AttachmentData[];
     /** What the caller may do to this comment, asked on the server. */
     affordances: { edit: boolean; deleteBasis: PageCommentDeleteBasis | null };
 }

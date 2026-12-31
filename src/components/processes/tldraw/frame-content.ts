@@ -18,8 +18,11 @@
  */
 import { Box, type Editor } from 'tldraw';
 
-/** Frame the visible shapes. Returns false when there is nothing to frame. */
-export function frameVisibleContent(editor: Editor): boolean {
+/**
+ * Frame the visible shapes. Returns false when there is nothing to frame.
+ * `force` moves a locked camera, which an embedded preview has.
+ */
+export function frameVisibleContent(editor: Editor, { force = false }: { force?: boolean } = {}): boolean {
     const ids = [...editor.getCurrentPageShapeIds()].filter((id) => !editor.isShapeHidden(id));
     if (ids.length === 0) return false;
     const boxes = ids
@@ -27,6 +30,6 @@ export function frameVisibleContent(editor: Editor): boolean {
         .filter((b): b is Box => b !== undefined);
     if (boxes.length === 0) return false;
     const bounds = Box.Common(boxes);
-    editor.zoomToBounds(bounds, { targetZoom: 1 });
+    editor.zoomToBounds(bounds, { targetZoom: 1, force });
     return true;
 }

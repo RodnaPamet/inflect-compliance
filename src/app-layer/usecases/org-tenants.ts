@@ -31,6 +31,7 @@
  * get fresh ADMIN rows.
  */
 
+import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
 import { isOrgAdminTier } from '@/lib/org-roles';
 import { financialYearEndOf } from '@/lib/financial-year-end';
 import { financialYearEndColumnsForNewWorkspace } from './financial-year-end';
@@ -59,6 +60,7 @@ import { readModuleAccess } from '@/lib/server/module-grants.server';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { ModulePolicyMode } from '@/lib/modules/policy';
 import { clearStandingInTx, clearedCodes } from './membership-standing';
+import { stopLeaverAccessInTx } from './leaver-access';
 
 export interface CreateTenantUnderOrgInput {
     name: string;
@@ -190,7 +192,10 @@ export async function createTenantUnderOrg(
 
             await applyNewWorkspaceModulesInTx(tx, { tenantId: tenant.id, plan: modulePlan });
             plan = modulePlan;
-        });
+            // The stated budget, not Prisma's: its 2 seconds to start a
+            // transaction are too few for the first connection of a cold
+            // process on a busy machine.
+        }, TENANT_TX_OPTIONS);
     } catch (err) {
         // Translate the Prisma unique-violation on Tenant.slug into a
         // friendlier 409. Other Prisma errors bubble as-is for the API
@@ -411,6 +416,9 @@ export async function deleteTenantUnderOrg(
         // what each person held. No auditor agent is reported: the workspace
         // its finding would be read in is gone.
         const ended = await clearStandingInTx(tx, { tenantId: tenant.id });
+        // And whatever anybody made that opens the workspace: none of it works
+        // in a removed one, and none of it comes back with a restored one.
+        const accessStopped = await stopLeaverAccessInTx(tx, ctx, { tenantIds: [tenant.id] });
 
     /*
         THIRD: invalidate every affected session (#3166).
@@ -557,6 +565,9 @@ export async function deleteTenantUnderOrg(
                 revokedScimTokens: revokedScimTokens.count,
                 ...(ended.length > 0
                     ? { standingCleared: ended.map((held) => ({ userId: held.userId, ...clearedCodes(held) })) }
+                    : {}),
+                ...(accessStopped.length > 0
+                    ? { accessStopped: accessStopped.map(({ userId, stopped }) => ({ userId, stopped })) }
                     : {}),
             },
             requestId: ctx.requestId,

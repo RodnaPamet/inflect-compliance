@@ -146,6 +146,11 @@ export class ProcessNodeShapeUtil extends ShapeUtil<ProcessNodeShape> {
     static override type = PROCESS_NODE_SHAPE_TYPE;
     static override props = processNodeShapeProps;
 
+    /** What a screen reader hears when the step is selected: its own words. */
+    override getAriaDescriptor({ props }: ProcessNodeShape): string {
+        return [props.label, props.subtitle].filter(Boolean).join(', ');
+    }
+
     override getDefaultProps(): ProcessNodeShape['props'] {
         return {
             w: PROCESS_NODE_DEFAULT_W,

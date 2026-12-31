@@ -14,8 +14,8 @@ import * as React from 'react';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), refresh: jest.fn(), prefetch: jest.fn() };
-let mockPathname = '/t/acme/erp/accounting';
-let mockSearch = 'accountClass=6';
+let mockPathname = '/t/acme/erp/ledger';
+let mockSearch = 'currency=EUR';
 jest.mock('next/navigation', () => ({
     usePathname: () => mockPathname,
     useSearchParams: () => new URLSearchParams(mockSearch),
@@ -67,13 +67,13 @@ function answer(status: number) {
 }
 
 function seedRememberedState() {
-    window.sessionStorage.setItem(moduleLocationKey('acme', 'user-1', 'ERP'), '/t/acme/erp/accounting?accountClass=6');
+    window.sessionStorage.setItem(moduleLocationKey('acme', 'user-1', 'ERP'), '/t/acme/erp/ledger?currency=EUR');
     window.localStorage.setItem(
         recentsStorageKey('acme', 'user-1'),
         JSON.stringify({
             version: 1,
             items: [
-                { type: 'control', id: 'erp', title: 'Trial balance', href: '/t/acme/erp/accounting', iconKey: 'shield-check', lastVisitedAt: 2 },
+                { type: 'control', id: 'erp', title: 'Trial balance', href: '/t/acme/erp/ledger', iconKey: 'shield-check', lastVisitedAt: 2 },
                 { type: 'control', id: 'c1', title: 'Access control', href: '/t/acme/controls/c1', iconKey: 'shield-check', lastVisitedAt: 1 },
             ],
         }),
@@ -87,8 +87,8 @@ beforeEach(() => {
     resetShownModuleRenders();
     fetchMock.mockReset();
     Object.values(mockRouter).forEach((f) => f.mockReset());
-    mockPathname = '/t/acme/erp/accounting';
-    mockSearch = 'accountClass=6';
+    mockPathname = '/t/acme/erp/ledger';
+    mockSearch = 'currency=EUR';
     window.sessionStorage.clear();
     window.localStorage.clear();
 });
@@ -100,7 +100,7 @@ describe('the render the server just made', () => {
         expect(screen.getByTestId('trial-balance')).toBeTruthy();
         expect(fetchMock).not.toHaveBeenCalled();
         await waitFor(() =>
-            expect(window.sessionStorage.getItem(moduleLocationKey('acme', 'user-1', 'ERP'))).toBe('/t/acme/erp/accounting?accountClass=6'),
+            expect(window.sessionStorage.getItem(moduleLocationKey('acme', 'user-1', 'ERP'))).toBe('/t/acme/erp/ledger?currency=EUR'),
         );
     });
 });
@@ -127,7 +127,7 @@ describe('a copy restored from the client router cache', () => {
         await waitFor(() => expect(screen.getByTestId('module-frame-refused')).toBeTruthy());
         expect(screen.queryByTestId('trial-balance')).toBeNull();
         expect(mockRouter.refresh).toHaveBeenCalled();
-        expect(mockRouter.replace).toHaveBeenCalledWith('/t/acme/dashboard');
+        expect(mockRouter.replace).toHaveBeenCalledWith('/t/acme/dashboard?notice=module-closed');
         expect(window.sessionStorage.getItem(moduleLocationKey('acme', 'user-1', 'ERP'))).toBeNull();
         const recents = window.localStorage.getItem(recentsStorageKey('acme', 'user-1')) ?? '';
         expect(recents).not.toContain('/erp/');
@@ -166,7 +166,7 @@ describe('a page restored from the back-forward cache', () => {
         });
         expect(screen.queryByTestId('trial-balance')).toBeNull();
         await waitFor(() => expect(screen.getByTestId('module-frame-refused')).toBeTruthy());
-        expect(mockRouter.replace).toHaveBeenCalledWith('/t/acme/dashboard');
+        expect(mockRouter.replace).toHaveBeenCalledWith('/t/acme/dashboard?notice=module-closed');
     });
 
     it('an ordinary pageshow (not from the cache) asks nothing', () => {

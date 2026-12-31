@@ -589,7 +589,8 @@ describe('boundaries', () => {
         expect(await reasonOf(runErpDueReminders(owner3, bookId, { asOfDay: '2026-05-02' }))).toMatch(/MODULE_NOT_GRANTED|MODULE_NOT_HELD/);
         // Its one job answers a CRM invoice request; none of them issues or sends.
         expect(ERP_MANIFEST.jobs).toEqual(['erp-crm-request-answer']);
-        expect(ERP_MANIFEST.search).toEqual([]);
+        // The palette's search reads items, orders, accounts and assets alone (tests/unit/erp/search-reads.test.ts).
+        expect(ERP_MANIFEST.search).toEqual(['erp.search.quick']);
         expect(ERP_MANIFEST.apis.filter((a) => /export|download|csv/i.test(a))).toEqual([
             'erp/books/[bookId]/assets/export',
             // The versioned stock files for an auditor (P26.3).

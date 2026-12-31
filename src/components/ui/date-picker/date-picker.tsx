@@ -253,6 +253,7 @@ export function DatePicker({
                         disabled={disabled}
                         className={className}
                         hasError={Boolean(hasError ?? invalid)}
+                        // The trigger is a combobox (`trigger.tsx`): a plain button does not support it.
                         aria-required={props.required || props['aria-required']}
                         aria-invalid={props['aria-invalid']}
                         aria-label={props['aria-label']}

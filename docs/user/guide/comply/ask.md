@@ -8,7 +8,34 @@ On the {{ui:agents.ask.title}} page you type a question in plain words, and an A
 
 ## Where to find it
 
-The page is not in the sidebar. Open it from the [agent runs](../manage/agent-runs.md) page, where the ad-hoc question links to it, or go to `/t/<workspace>/agents/ask` in your browser. For a quick question while you work, the floating assistant on every page is the everyday way to ask.
+The page is not in the sidebar. Open it from the [agent runs](../manage/agent-runs.md) page, where the ad-hoc question links to it, or go to `/t/<workspace>/agents/ask` in your browser. For a question while you work, use the assistant's window, which opens on every page:
+
+- **On a computer**, click the round button at the bottom right.
+- **On a phone**, tap **{{ui:assistant.topBarLabel}}** in the bar at the top. On a very narrow screen only its icon is shown.
+
+Above the text box, **{{ui:assistant.agent.label}}** lists who can answer: the assistant, and the workspace's agents that take questions. Choose one, type your question, and the answer appears in the same window. You can close the window while an agent works; the answer is there when you open it again. The list is not shown when the workspace has no such agent.
+
+To tell the assistant how to answer you every time, or see what it remembers about you, open [{{ui:assistant.mine.title}}](../account/my-assistant.md) from the link at the top of its window.
+
+### {{ui:modules.names.CRM}} and {{ui:modules.names.ERP}} in the assistant's window
+
+If your workspace has these modules, the assistant answers about part of them too. Open the page your question is about first, because it takes "this" from there.
+
+- **{{ui:modules.names.CRM}}**: deals and the sales figures, for example "Which deals are expected to close this month?" or "How much do customers still owe us?". It also finds your customers, contacts and orders: "How many customers do we have?", "What is Maria's telephone number?" or "Which orders are delivered in part?". You see only what you can open in {{ui:modules.names.CRM}} yourself. Amounts stay in their own currency. The names of customers and contacts under an answer open them.
+  - **Telephone numbers and e-mail addresses** appear on a card under the answer. Your browser reads them from Inflect; they are never sent to the AI.
+- **{{ui:modules.names.ERP}}**: bank transactions that still need a match, and what each may have paid. It is there only for people an Owner gave access to the bank. Ask from the bank pages, because the assistant needs to know which book you mean. What it suggests is not a match until people decide it.
+
+It cannot read leads, notes, mail, stock, the ledger or payroll. Ask about one of these and it says so.
+
+### Charts and files in the assistant's window
+
+Ask the assistant for a chart or a file in your own words, for example "Show our risks by status as a chart" or "Give me the overdue tasks in Excel".
+
+- **A chart** appears under the answer. Inflect counts it from the records the assistant has just read; the AI only chooses what to show. The line under it says how many records were counted.
+- **A file** appears with two buttons, **{{ui:assistant.attachment.excel}}** and **{{ui:assistant.attachment.csv}}**. It holds at most 1,000 rows.
+- If you see **{{ui:assistant.attachment.partial}}**, the assistant read only part of a long list. Ask for something narrower, or use the export on the list's own page.
+
+Charts and files are gone when you reload the page, so download what you need. Where your workspace has saved chats, they stay with the chat on [{{ui:assistant.mine.title}}](../account/my-assistant.md). Only the assistant makes them, not an agent you choose from the list.
 
 ## Who can use it
 
@@ -20,7 +47,9 @@ The page is not in the sidebar. Open it from the [agent runs](../manage/agent-ru
 
 The page and its answers need read access to the workspace's controls, which every built-in role has. If your workspace uses custom roles, the page follows your custom role's own permission to read controls; without it, the page reads **{{ui:agents.ask.accessTitle}}**.
 
-Questions are answered by the one agent the workspace has chosen for this page. Until one is chosen, every question is refused with a message that says so.
+On this page, questions are answered by the one agent the workspace has chosen for it. Until one is chosen, every question is refused with a message that says so.
+
+In the assistant's window you choose the agent yourself. It lists every active agent whose approved behaviour allows **{{ui:agents.behaviour.trigger.ASK}}**. That is a setting on the agent's page in the [agent register](../manage/agents.md), and a second person approves it. It also lists the agent chosen for this page.
 
 The agent reads as you. It can reach only records you could open yourself, and it can only read: it cannot change, create or propose anything.
 
@@ -56,7 +85,7 @@ Type your question and click **{{ui:agents.ask.ask}}**. The button reads **{{ui:
 
 The page waits about two minutes. If the agent has not finished by then, or the page loses its connection while it waits, it stops waiting, says so, and offers **{{ui:agents.ask.checkAgain}}**, which looks at the same question's run again. It keeps that offer until you ask another question or leave the page.
 
-You can ask up to 20 questions an hour. Each question starts fresh: the agent does not remember your earlier questions, and the page keeps no history of them. Leaving the page drops the answer on screen.
+You can ask up to 20 questions an hour. Each question starts fresh: the agent does not see your earlier questions, and the page keeps no history of them. Leaving the page drops the answer on screen.
 
 ## What happens next
 

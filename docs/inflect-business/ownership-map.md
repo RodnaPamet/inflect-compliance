@@ -76,9 +76,13 @@ owner of its schema file unless `modelOverrides` names it.
    execute, resume, reap, expire and provision runs are Platform, and a module
    plugs its agent tools in from `src/lib/modules/<m>/agent-tools.ts`;
    `tests/guardrails/module-agent-engine.test.ts` holds it. The full agent
-   register (`agents`, `admin/agents`) and the assistant stay GRC: module users
-   get the lightweight builder (P11), and where its routes and tables sit is
-   P11's to decide.
+   register (`agents`, `admin/agents`) stays GRC: module users get the
+   lightweight builder (P11), and where its routes and tables sit is P11's to
+   decide. The assistant is Platform since Islestone module 6.4d: one function
+   says who has it and what it is about for them, and a workspace without GRC
+   gets it for a held module that declares itself to it, about that module alone. Two pages under the register's root are the engine's own,
+   Platform by `routeOverrides`: the review queue (`agents/proposals`) and the
+   runs (`agents/runs`), which every module's agents use.
 3. **Audit owns what exists only for audit firms and their clients**: the
    Client namespace (`client`), the Client people API
    (`admin/client-people`), the `CLIENT` role, the Client's request items
@@ -113,14 +117,17 @@ owner of its schema file unless `modelOverrides` names it.
    workspace in the address. Each route's usecase asks the module gate of
    the workspace the form or the link names; the page reads only the link's
    workspace language and shows what the booking link route answers. PM has
-   four roots outside its own in the same way: a public intake form's submit
+   six roots outside its own in the same way: a public intake form's submit
    and its requester's address confirmation (`flat:pm-intake`, Islestone module
    A9b), where the form or the emailed token names the workspace, the pages
    they are sent from (`public:pm-forms`, A9b2), and the inbound email
    provider's signed webhook (`flat:pm-email`, A9c), where the recipient's
-   address names the workspace, and where Google and Microsoft return after a
-   member connects their calendar (`flat:pm-calendar`, A18a), where a sealed
-   cookie names the workspace and the session the member. No
+   address names the workspace, and Slack's two returns, where a sealed cookie
+   names the workspace and the session the member, beside its signed
+   deliveries (`flat:pm-chat`, A38b),
+   where the Slack team names the workspace, and a project's dates or a page shown
+   to anyone with a link, with its pictures (`public:pm-share` and `flat:pm-share`,
+   8.4e), where the link's token names the workspace. No
    role or side door belongs to either module yet.
 
 The test enforces rules 3 to 5 against the code. A root the audit edition
@@ -256,9 +263,10 @@ P01.3 put real routes under both roots. The root page rows (`page:crm`,
 `page:erp`) are now the real pages' rows, a probe is computed only for a
 template no route holds, and the six new rows (`page:crm/accounts`,
 `page:erp/accounting`, `api:crm/access`, `api:crm/accounts`, `api:erp/access`,
-`api:erp/accounting`) read `REFUSE REFUSE REFUSE`. The baseline test holds the
-invariant for every module phase after it: every row under a reserved root,
-real or probe, refuses every legacy profile.
+`api:erp/accounting`) read `REFUSE REFUSE REFUSE`. The two `erp/accounting`
+rows left the archive when that sample page and its API were removed. The
+baseline test holds the invariant for every module phase after it: every row
+under a reserved root, real or probe, refuses every legacy profile.
 
 P03.1b added the one CRM route outside a reserved root, the public intake
 endpoint (`flat:crm-intake/[publicId]`, GET and POST). A flat route builds no
@@ -280,9 +288,14 @@ the form's (`public:pm-forms/[publicId]`) and the confirmation's
 anything, and read `REFUSE`. A9c added the inbound email
 webhook (`flat:pm-email/resend`, POST): its usecase asks the module gate of the
 recipient address's workspace, and what it refuses is stored nowhere, though
-the provider is answered the same 200. A18a added the calendar connection's
-return (`flat:pm-calendar/callback`, GET): a signed-in route whose usecase asks
-the module gate of the workspace the sealed state names.
+the provider is answered the same 200. A38b added Slack's:
+two returns (`flat:pm-chat/slack/callback` and `…/identity-callback`, GET),
+signed-in routes whose usecase asks the module gate of the workspace the sealed
+state names, and its signed deliveries (`…/events`, POST), whose
+usecase asks the module gate of the workspace that connected the Slack team,
+and which are answered the same 200 whatever they name. A38c added what a person
+does in Slack (`…/interactions`, `…/commands` and `…/options`, POST), signed the
+same way, whose usecase then acts as the member who linked that Slack user.
 
 ### Changing a row
 

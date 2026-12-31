@@ -20,6 +20,7 @@ import {
     type PurchaseLineFacts,
     type PurchaseLineProgress,
 } from '@/lib/erp/purchasing';
+import { wrotePurchaseOrder } from '@/lib/erp/purchase-author';
 
 const piece = { id: 'u-pc', unitCode: 'pc', quantityDecimals: 0, active: true };
 const box = { id: 'u-box', unitCode: 'box', quantityDecimals: 1, active: true };
@@ -198,5 +199,20 @@ describe('sending back to the supplier', () => {
         expect(planSupplierReturn([line()], [])).toEqual({ refusal: { code: 'NOTHING_RETURNED' } });
         expect(planSupplierReturn([line()], [{ lineId: 'x', quantity: '1' }])).toEqual({ refusal: { code: 'LINE_UNKNOWN', lineId: 'x' } });
         expect(planSupplierReturn([line()], [{ lineId: 'l1', quantity: '-1' }])).toEqual({ refusal: { code: 'QUANTITY_INVALID', lineId: 'l1' } });
+    });
+});
+
+describe('whose an order is', () => {
+    const order = { createdByUserId: 'author', revision: 1, revisedByUserId: null };
+
+    it('is its author’s, and whoever wrote its current revision’s too', () => {
+        expect(wrotePurchaseOrder('author', order)).toBe(true);
+        expect(wrotePurchaseOrder('editor', order)).toBe(false);
+        const edited = { ...order, revision: 2, revisedByUserId: 'editor' };
+        expect(['author', 'editor', 'other'].map((u) => wrotePurchaseOrder(u, edited))).toEqual([true, true, false]);
+    });
+
+    it('is anybody’s while an edited order does not say who edited it', () => {
+        expect(wrotePurchaseOrder('other', { ...order, revision: 2 })).toBe(true);
     });
 });

@@ -68,6 +68,8 @@ Click **{{ui:org.members.changeRole}}** on their row, choose the new role and cl
 
 Click **{{ui:org.common.remove}}** on their row and confirm. They leave the organization, and the Admin access their organization role gave them in each workspace is removed.
 
+Before you confirm, the dialog shows the API keys, shared links and open invitations they made in the workspaces they lose, with the workspace of each. It gives their names only for workspaces you run yourself. Those stop for good, even if the person comes back. So do the open invitations to the organization they sent. It also names what goes on, such as a directory sync (SCIM) token, for you to replace. The dialog for a role change says the same when the new role takes away their Admin access.
+
 ### Revoke an invitation
 
 Click **{{ui:org.members.revoke}}** on the invitation, then **{{ui:org.members.revokeInviteConfirm}}** to confirm. Its link stops working at once; you can invite them again afterwards.
@@ -83,6 +85,7 @@ Every addition, removal, role change and invitation is recorded in the organizat
 | A red message in a dialog | The change was refused, for example because the person is already a member | Read the reason, and try again |
 | **{{ui:org.members.refused.LAST_ORG_OWNER}}** | The change would leave the organization without an Owner | Make another member an Owner first |
 | **{{ui:org.members.refused.LAST_ORG_ADMIN}}** | The change would leave the organization without an Owner or Admin | Make another member an Admin first |
+| **{{ui:org.members.refused.ORG_MEMBER_CHANGED_MEANWHILE}}** | Somebody else changed this member's role while you had the page open | Reload the page and make the change again |
 | **{{ui:org.forbidden.title}}** | You are a Reader | Ask an Owner or Admin |
 | **{{ui:org.members.ownerNeedsOwner}}**, or **{{ui:org.members.refused.OWNER_MEMBERSHIP_NEEDS_OWNER}}** | You are an Admin and the row is an Owner's | Ask an Owner |
 

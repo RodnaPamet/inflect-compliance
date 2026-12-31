@@ -72,9 +72,9 @@ const defaultOptions = {
     // heap cap at 8192/10240/12288 (a 4 GB range, no effect), MALLOC_ARENA_MAX,
     // the .next/cache (flat 326-337 MB and uncorrelated), and route count
     // (766 = 766). Run-to-run noise on this job is ~1.4 GB, so changing several
-    // things at once would make the result unattributable. `cpus` /
-    // `memoryBasedWorkersCount` are the next candidates and are deliberately
-    // NOT set yet.
+    // things at once would make the result unattributable. `cpus`
+    // came later, on its own (2026-12-25, below); `memoryBasedWorkersCount` is
+    // the next candidate and is deliberately NOT set yet.
     //
     // THE TRADE: prerendered pages lose source maps, so a stack trace from the
     // prerender phase is less legible. `productionBrowserSourceMaps` is already
@@ -87,6 +87,12 @@ const defaultOptions = {
     enablePrerenderSourceMaps: false,
 
     experimental: {
+        // How much of a request body reaches a route behind the middleware.
+        // Unset it is 10 MB, and the rest is cut off without an error, so every
+        // file between 10 MB and the 25 MB the pages promise failed to upload.
+        // `PROXY_BODY_BYTES` in src/lib/upload-size.ts, which this file cannot
+        // import; tests/unit/upload-size.test.ts holds the two together.
+        proxyClientMaxBodySize: 27 * 1024 * 1024,
 
         // Client Router Cache stale times (Next 15+). The hot app routes are
         // `force-dynamic` (per-tenant auth + URL filters), so their default
@@ -171,6 +177,10 @@ const defaultOptions = {
         // Re-derive rather than trust: set NEXT_TEST_MODE=1 and sample
         // MemAvailable + the build tree's RSS through a build.
         webpackMemoryOptimizations: true,
+        // One worker collects page data, not one per core. Those workers start beside
+        // the compiler's plateau and are the build's peak: 12,213 of the 12,288 MB CI
+        // allows on 2026-12-25.
+        cpus: 1,
         // Build workers were OFF, and not by anyone's decision.
         //
         // next/dist/build/index.js:850:
@@ -498,6 +508,15 @@ module.exports = {
             split.maxInitialRequests = 40;
             split.cacheGroups = { ...split.cacheGroups, ...layoutGroups };
         }
+        // NO FILE NAME THAT READS AS A CARD NUMBER. The hash in the name of a script
+        // or a style sheet is 16 hexadecimal digits by default, and in a build of
+        // 2,800 files one or two of them hold twelve or more decimal digits in a row
+        // that pass the check of a payment card's number (`46015-502962154287c168.js`).
+        // Every page names its scripts, so whatever looks for card numbers in what is
+        // sent out reports them: our own nightly security scan as a High (#6879), and
+        // a customer's filter. The shortest card number has twelve digits; eleven
+        // characters (44 bits) still tell the files of any two builds apart.
+        if (!options.dev && !options.isServer && out.output) out.output.hashDigestLength = 11;
         return out;
     },
 };

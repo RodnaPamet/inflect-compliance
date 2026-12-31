@@ -52,6 +52,13 @@ test.describe('Authentication Flow', () => {
         await expect(page.locator('#credentials-form input[type="password"]')).toBeVisible();
     });
 
+    test('the sign-in page is sent its own texts, not all of the product\'s', async ({ request }) => {
+        const page = await request.get('/login');
+        expect(page.ok()).toBe(true);
+        // About 70 KB. It was 2.2 MB while the root layout sent every page the whole catalogue.
+        expect((await page.body()).byteLength).toBeLessThan(400_000);
+    });
+
     test('credentials login → redirect to dashboard', async ({ page }) => {
         await doLogin(page);
         await expect(page).toHaveURL(/dashboard/);

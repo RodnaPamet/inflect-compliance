@@ -25,6 +25,7 @@ import {
 import { apiErrorMessage } from '@/lib/api-error';
 import { runStatusLabelKey } from '@/lib/agentic/run-labels';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
+import { useOffersCompliance } from '@/lib/modules/use-offered-pages';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 
 import { WorkflowStartModal } from './WorkflowStartModal';
@@ -188,6 +189,7 @@ export function AgentRunsClient({
     const t = useTranslations('agents');
     const apiUrl = useTenantApiUrl();
     const tenantHref = useTenantHref();
+    const offersCompliance = useOffersCompliance();
     const router = useRouter();
     const [refreshing, startRefresh] = useTransition();
     const [busy, setBusy] = useState<string | null>(null);
@@ -418,7 +420,7 @@ export function AgentRunsClient({
             {runs.length === 0 ? (
                 <EmptyState
                     title={t('runs.emptyTitle')}
-                    description={t('runs.emptyDesc')}
+                    description={offersCompliance ? t('runs.emptyDesc') : t('runs.emptyDescModules')}
                 />
             ) : (
                 <ul className="space-y-default">

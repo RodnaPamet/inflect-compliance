@@ -10,6 +10,9 @@
 import type { WorkflowStateCategory, WorkItemPriority } from '@prisma/client';
 
 import type { ReviewOutcomeValue, ReviewRoundStatusValue, ReviewStepModeValue, ReviewSummary } from '@/app-layer/domain/pm/review-steps';
+import type { DraftedAnswer } from '@/lib/pm/answer/types';
+import type { AskedAgent, DelegateGlance, WritingAgent } from '@/lib/pm/delegate/types';
+import type { FirmChoice } from '@/lib/pm/firms/firm';
 import type { AttachmentData } from '@/lib/pm/files/attachments';
 import type { ViewGoal, ViewInitiative } from '@/lib/pm/goals/types';
 import type { ItemTextDocument } from '@/lib/pm/item-text';
@@ -22,6 +25,9 @@ export type { ReviewOutcomeValue, ReviewRoundStatusValue, ReviewStepModeValue, R
 
 /** The categories in their life-cycle order (ADR 0002 §3 of Islestone). */
 export const WORKFLOW_STATE_CATEGORIES: readonly WorkflowStateCategory[] = ['BACKLOG', 'UNSTARTED', 'STARTED', 'DONE', 'CANCELLED'];
+
+/** The most pressing first, as the views list them. */
+export const PRIORITY_ORDER: readonly WorkItemPriority[] = ['URGENT', 'HIGH', 'MEDIUM', 'LOW', 'NONE'];
 
 /** One work item as the list, the board and the sub-items table read it. */
 export interface WorkItemRow {
@@ -46,6 +52,8 @@ export interface WorkItemRow {
     goalId?: string | null;
     /** The member an open item waits on (A10a), or nobody; absent on a row built before A10a. */
     waitingOnUserId?: string | null;
+    /** The firm it waits on in a person's place (8.4h), with its name; absent on a row built before 8.4h. */
+    waitingOnFirm?: { id: string; name: string } | null;
     /** The comment marked as the item's answer (A10c), or none; absent on a row built before A10c. */
     answerCommentId?: string | null;
     /** The repeat this item is an occurrence of (A7d), or none; absent on a row built before A7d. */
@@ -63,6 +71,8 @@ export interface WorkItemRow {
     estimateMinutes?: number | null;
     /** Where the item's review stands (A13d, `reviewSummaryOf`): the list's column and the card's mark; absent on a row built before A13d. */
     review?: ReviewSummary | null;
+    /** The agent the item is handed to and where its live session stands (6.3b), or none; absent where the read carries none (a write's refusal, the sub-items). */
+    delegate?: DelegateGlance | null;
     sortKey: string;
     startDate: string | null;
     dueDate: string | null;
@@ -96,8 +106,10 @@ export interface WorkItemDetailData extends WorkItemRow {
     parent: { id: string; key: string; title: string } | null;
     labels: Array<{ id: string; name: string; color: string | null }>;
     counts: { subItems: number; comments: number; watchers: number };
+    /** An import made the item or brought history onto it (#6904), so its imported changes are asked for; absent on an item read before #6904. */
+    imported?: boolean;
     /** The marked answer's comment (A10c), pinned on the detail; absent on an item read before A10c. */
-    answer?: { id: string; authorUserId: string; body: ItemTextDocument | null; mentions?: string[]; editedAt: string | null; createdAt: string } | null;
+    answer?: { id: string; authorUserId: string; body: ItemTextDocument | null; mentions?: string[]; askedAgent?: AskedAgent | null; byAgent?: WritingAgent | null; drafted?: DraftedAnswer | null; editedAt: string | null; createdAt: string } | null;
 }
 
 /** `GET /pm/work-items/by-key/<key>`: the item sits under `item`, beside the key it has now. */
@@ -116,6 +128,12 @@ export interface ViewProject {
     archived: boolean;
     /** The project's deadline, `YYYY-MM-DD` (A14b). */
     dueDate?: string | null;
+    /** It was made as the workspace's sample (8.2); absent on every other project. */
+    sample?: true;
+    /** Only its people and the Owners see it (8.4d); absent on a project everybody sees. */
+    isPrivate?: true;
+    /** What a guest may do in it, by their level there (8.4g); absent for everybody else, whose keys are the same in every project. */
+    offers?: WorkItemAffordances;
 }
 
 export interface ViewState {
@@ -176,16 +194,28 @@ export interface WorkItemViewConfig {
     /** Live, unarchived goals and initiatives (A16c): the Goal picker and the two filters; absent or empty without `pm_goals.view`. */
     goals?: ViewGoal[];
     initiatives?: ViewInitiative[];
+    /** The workspace's firms by name, the retired ones last (8.4h): offered in "Waiting on", its filter and its lanes. Absent for a guest, who is told of none but those they meet. */
+    firms?: FirmChoice[];
     /** Every type's built-in field rules, and the page's project's custom-field rules (A10b, `field-sets.ts`). */
     fieldSetEntries: FieldSetEntry[];
 }
 
-/** A member a picker offers (`GET /pm/members`). */
+/**
+ * Why somebody is named and chosen for nothing new (8.1d): they have no seat in the
+ * module, or their membership is deactivated. `NOT_SAID` is a guest's answer: which of
+ * the two it is concerns the workspace alone.
+ */
+export type MemberAway = 'NO_SEAT' | 'DEACTIVATED' | 'NOT_SAID';
+
+/** A member a picker offers, or, where `away` is set, one who is only named (`GET /pm/members`). */
 export interface Member {
     id: string;
     name: string | null;
     email: string;
     image: string | null;
+    /** The name of the firm they are from (8.4h); absent for whoever is from none. */
+    firm?: string;
+    away?: MemberAway;
 }
 
 /** What the page offers, asked on the server (`workItemAffordances`); never a role in a component. */
@@ -203,6 +233,8 @@ export interface WorkItemAffordances {
     time?: { view: boolean; track: boolean };
     /** The deployment opened attachments (`PM_FILES`, A31c). Absent: no view asks for a file or shows where one would be. */
     files?: boolean;
+    /** The deployment opened search by meaning (`PM_KNOWLEDGE`, 6.5c). Absent: no view asks what is related to an item. */
+    related?: boolean;
 }
 
 /** A cycle's status, derived from its dates and the rollover (A6a). */
@@ -348,7 +380,7 @@ export interface SavedViewData {
     name: string;
     visibility: 'PERSONAL' | 'SHARED';
     projectId: string | null;
-    project: { keyPrefix: string; name: string } | null;
+    project: { keyPrefix: string; name: string; isPrivate?: boolean } | null;
     layout: 'LIST' | 'BOARD' | 'TIMELINE' | 'CALENDAR';
     config: PmSavedViewConfig;
     createdByUserId: string;
@@ -366,6 +398,12 @@ export interface CommentRow {
     body: ItemTextDocument | null;
     /** Whom it mentions (A12d): only they are shown as people. */
     mentions?: string[];
+    /** The agent it asked (6.3d): only it is shown as one. */
+    askedAgent?: AskedAgent | null;
+    /** The agent that wrote it by itself, as its author (6.3e). */
+    byAgent?: WritingAgent | null;
+    /** Set on an answer an agent drafted and its author approved (7.8a). */
+    drafted?: DraftedAnswer | null;
     /** Its files (A31b); empty while files are closed. */
     attachments?: AttachmentData[];
     editedAt: string | null;
@@ -413,10 +451,25 @@ export interface LinkRow {
     createdAt: string;
 }
 
-/** One entry of an item's Activity: a recorded change, or a comment. */
-export type ActivityEntry =
+/** The rule behind an Activity entry (A35e): `linkable` for a reader of rules, `name` null once the rule is gone. */
+export interface ActivityAutomation {
+    ruleId: string;
+    name: string | null;
+    linkable: boolean;
+}
+
+/** The firms by name between which a change moved an item's wait (8.4h); `toPerson`: it waits on somebody instead. */
+export interface ActivityFirmWait {
+    from: string | null;
+    to: string | null;
+    toPerson: boolean;
+}
+
+/** One entry of an item's Activity: a recorded change, or a comment. `automation`: a rule wrote it; `byAgent`: an agent did, by itself, as the entry's actor (6.3e); `firmWait`: it began or ended a wait on a firm. */
+export type ActivityEntry = { automation?: ActivityAutomation; byAgent?: WritingAgent; firmWait?: ActivityFirmWait } & (
     | { kind: 'change'; id: string; createdAt: string; actorUserId: string | null; action: string; detailsJson: unknown }
-    | { kind: 'comment'; id: string; createdAt: string; actorUserId: string; comment: { id: string; body: ItemTextDocument | null; editedAt: string | null } };
+    | { kind: 'comment'; id: string; createdAt: string; actorUserId: string; comment: { id: string; body: ItemTextDocument | null; askedAgent?: AskedAgent | null; editedAt: string | null } }
+);
 
 export interface ActivityPage {
     items: ActivityEntry[];
@@ -426,7 +479,7 @@ export interface ActivityPage {
 /** How often a repeat comes round (A7d). */
 export type RecurrenceFrequencyName = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
 /** Why a repeat is on hold (A7d). */
-export type RecurrenceHoldName = 'OWNER_NOT_ACTIVE' | 'OWNER_NOT_PERMITTED' | 'SOURCE_DELETED' | 'PROJECT_ARCHIVED' | 'ENDED' | 'HELD_BY_MEMBER' | 'FIELD_SET_UNMET';
+export type RecurrenceHoldName = 'OWNER_NOT_ACTIVE' | 'OWNER_NOT_PERMITTED' | 'SOURCE_DELETED' | 'PROJECT_ARCHIVED' | 'ENDED' | 'HELD_BY_MEMBER' | 'FIELD_SET_UNMET' | 'SOURCE_TYPE_ARCHIVED';
 
 /** A repeat as `GET /pm/work-items/:id/recurrence` returns it (A7d). */
 export interface RecurrenceData {
@@ -444,6 +497,8 @@ export interface RecurrenceData {
     ownerUserId: string;
     heldAt: string | null;
     heldReason: RecurrenceHoldName | null;
+    /** It makes no copy for now: whoever set it has no seat (8.1d). It goes on by itself once they have one. */
+    ownerWithoutSeat?: true;
 }
 
 /** An item's place in a series: the repeat set on it, and the series it is an occurrence of (A7d). */

@@ -156,6 +156,12 @@ const CAPABILITY_PARENTS: ReadonlyMap<string, readonly string[]> = new Map([
     ['/pm-forms', ['confirm'] as readonly string[]],
     ['/pm-forms/confirm', [] as readonly string[]],
     ['/api/pm-intake/forms', [] as readonly string[]],
+    // Islestone module 8.4e: a public link's page and its pictures' addresses. A picture's
+    // own word opens nothing without the token before it; it is masked so that a page's
+    // pictures are one label and not one each. The route's own spelling stays as it is.
+    ['/pm-share', [] as readonly string[]],
+    ['/api/pm-share', [] as readonly string[]],
+    ['/api/pm-share/[token]/pictures', ['[ref]'] as readonly string[]],
 ]);
 
 /**

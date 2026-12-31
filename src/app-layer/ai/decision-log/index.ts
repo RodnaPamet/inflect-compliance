@@ -115,11 +115,12 @@ export interface LogAiDecisionInput {
     /**
      * Stamp the row terminal AT INSERT, for a decision no human will review.
      *
-     * Three callers: the external-write ladder's `AUTOMATIC` arm (#2861),
+     * Four callers: the external-write ladder's `AUTOMATIC` arm (#2861),
      * which dispatches with nobody in the loop; an assistant answer, which
-     * goes straight to the person who asked; and an external tool call a run
+     * goes straight to the person who asked; an external tool call a run
      * made, which has left the platform before the row is written (both
-     * #4896). Omit it and the row lands `PENDING`, which is the right default
+     * #4896); and a module's answer that was dropped, which nobody is shown
+     * (`usecases/module-answers.ts`). Omit it and the row lands `PENDING`, which is the right default
      * for every other feature — those decisions DO reach a reviewer.
      *
      * Leaving such a row PENDING instead was the first design and it is wrong
@@ -233,10 +234,10 @@ export async function recordDecisionOutcome(
  * was never going to be reviewed, and leaving its rows PENDING built a
  * backlog no person is ever asked to clear, which the evidence pack counted
  * as "still pending review". The owner decided on 2026-11-01 that such rows
- * are stamped "no human review" when the run settles. This function and its
- * batch twin below are that stamp, and the only writers of `AUTONOMOUS` after
- * insert: neither takes an outcome, so no caller can pass a human verdict
- * through them.
+ * are stamped "no human review" when the run settles. This function, its batch
+ * twin below and `recordProposalDecisionUnreviewed` are that stamp, and the only
+ * writers of `AUTONOMOUS` after insert: none takes an outcome, so no caller can
+ * pass a human verdict through them.
  *
  * Keyed by the run id, which every run-written row carries as `sessionRef`.
  * One-way like the others: only PENDING rows move, and the DB trigger refuses
@@ -273,6 +274,25 @@ export async function recordRunsDecisionsUnreviewed(
             humanOutcome: 'PENDING',
             OR: runs.map((r) => ({ tenantId: r.tenantId, sessionRef: r.runId })),
         },
+        data: { humanOutcome: 'AUTONOMOUS' },
+    });
+    return res.count;
+}
+
+/**
+ * The same for ONE proposal that an agent made into a record with nobody
+ * deciding (Islestone module 6.3e). Its row was written PENDING, when it was a
+ * proposal like any other; it is stamped once the record is there, and never
+ * for a proposal that waits after all, since the stamp cannot be taken back.
+ * Returns the number of rows stamped (0 or 1).
+ */
+export async function recordProposalDecisionUnreviewed(
+    db: PrismaTx,
+    ctx: RequestContext,
+    proposalId: string,
+): Promise<number> {
+    const res = await db.aiDecisionLog.updateMany({
+        where: { tenantId: ctx.tenantId, agentProposalId: proposalId, humanOutcome: 'PENDING' },
         data: { humanOutcome: 'AUTONOMOUS' },
     });
     return res.count;

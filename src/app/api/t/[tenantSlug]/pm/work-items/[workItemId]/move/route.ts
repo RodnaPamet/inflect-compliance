@@ -19,7 +19,7 @@ export const POST = withApiErrorHandling(
     requirePermission<{ tenantSlug: string; workItemId: string }>('pm_work_items.edit', async (req: NextRequest, { params }, ctx) => {
         const input = await parseJsonBody(req, MoveWorkItemSchema);
         if (input.projectId !== undefined) {
-            return jsonResponse(await moveWorkItemToProject(ctx, params.workItemId, { projectId: input.projectId, position: input.position }));
+            return jsonResponse(await moveWorkItemToProject(ctx, params.workItemId, { projectId: input.projectId, position: input.position, confirmWhoSees: input.confirmWhoSees }));
         }
         if (input.stateId !== undefined) {
             return jsonResponse(await moveWorkItemOnBoard(ctx, params.workItemId, { stateId: input.stateId, position: input.position }, expectedVersionFrom(req)));

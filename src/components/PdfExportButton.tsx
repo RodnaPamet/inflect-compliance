@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useToast } from '@/components/ui/hooks';
 import { apiErrorMessage } from '@/lib/api-error';
+import { saveBlob } from '@/lib/save-blob';
 
 export type PdfReportType = 'AUDIT_READINESS' | 'RISK_REGISTER' | 'GAP_ANALYSIS';
 
@@ -83,14 +84,7 @@ export function PdfExportButton({
                 const fileNameMatch = disposition?.match(/filename="?([^"]+)"?/);
                 const fileName = fileNameMatch?.[1] || `${reportType}_${new Date().toISOString().slice(0, 10)}.pdf`;
 
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = fileName;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                URL.revokeObjectURL(url);
+                saveBlob(blob, fileName);
             }
         } catch {
             // A network failure, or a response that was not the PDF it claimed.

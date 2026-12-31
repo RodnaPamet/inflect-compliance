@@ -112,12 +112,30 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'compared by the database at all.',
     'AgentProfileVersion.personaContentHash':
         "SHA-256 of a persona in Inflect's own catalogue (agent personas, Step 2): the persona text is shipped source, so the hash reveals nothing a tenant wrote.",
+    'AuditDataset.contentHash':
+        "A SHA-256 over the lines of a client's imported file (Infleqt Audit 6a), compared by the database to complete a " +
+        'dataset once and recomputed to prove its lines are unchanged. A digest over the whole file discloses none of it.',
+    'AuditInventoryRunSource.contentHash': 'The same digest, of the file a calculation read (Infleqt Audit 7c): a copy, kept beside the calculation.',
+    'AuditDataset.summaryStatus': 'One of four codes held by a CHECK (Infleqt Audit 6a): whether the figures of a dataset are added up.',
+    'AuditDataset.summaryFailure': 'A closed code of why the figures of a dataset could not be added up (Infleqt Audit 6a), never text of the file.',
     'CalendarConnection.revokedReason':
         'One of two codes (ACCESS_WITHDRAWN, GRANT_INVALID), held to them by the CHECK of Islestone module A18a; ' +
         "never the provider's text.",
     'CalendarSyncedEvent.contentHash':
         'A SHA-256 of what was pushed into the member\'s own calendar, compared to skip an unchanged event ' +
         '(Islestone module A18a); the title itself is not kept here.',
+    'ChecklistVersion.contentHash':
+        "A SHA-256 over the whole of a PM checklist's version (Islestone module A33a), compared to skip a save that changes nothing and named in a completed " +
+        "record's own hash. The description and guidance it covers stay encrypted; a digest over the whole text discloses neither.",
+    'ChecklistSection.contentHash':
+        'A SHA-256 over one section of a PM checklist (Islestone module A33a), compared to decide whether a sign-off carries over to a newer version; ' +
+        'the guidance it covers stays encrypted.',
+    'ChecklistRecord.contentHash':
+        "A SHA-256 over a completed checklist record (Islestone module A33b), what a signed PDF and a later reader check it against. It covers each remark by " +
+        "the remark's own digest over the whole text, so it discloses none of them; the remarks stay encrypted.",
+    'StatusReport.contentHash':
+        'A SHA-256 over a filed status report (Islestone module 7.4b), what its page and its PDF are checked against. It covers the report as a whole, ' +
+        'with who filed it and when, so it discloses none of its text; the text and the figures stay encrypted.',
     'StoredFile.contentType':
         "The media type the file check read from a file's first bytes (Islestone module A31a), such as image/png: one of the detector's own names, never " +
         "the browser's or the person's.",
@@ -132,6 +150,20 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ErpSalesDocument.noteReason':
         'A closed code (PRICE_CHANGE, RETURN, DISCOUNT, CANCELLATION, ERROR_CORRECTION) naming why a debit or ' +
         'credit note was issued (Inflect Business P16.1); never free text, and a statutory field of the note.',
+    'ErpBankStatement.contentHash':
+        'The hex SHA-256 of a bank statement as received (Inflect Business P20.1), never the content: ' +
+        'unique per account, so the same statement again is recognised, and it must be plaintext.',
+    'ErpPaymentBatch.contentHash':
+        'The hex SHA-256 of a payment batch\'s canonical content as submitted (Inflect Business P21.2), never the ' +
+        'content: an identifier. Plaintext because the batch trigger compares it with each approval\'s own by ' +
+        'equality, and release recomputes it to prove that what leaves is what was approved.',
+    'ErpPaymentApproval.contentHash':
+        'The batch\'s content hash a decision was taken against (Inflect Business P21.2): an identifier, never the ' +
+        'content. Plaintext because the approval trigger compares it with the batch\'s own hash by equality.',
+    'ErpPaymentDispatch.contentHash':
+        'The approved batch\'s content hash one release was sent for (Inflect Business P21.3): an identifier, never ' +
+        'the content. Plaintext because the dispatch trigger compares it with the batch\'s own by equality, and a ' +
+        'file is made again only while the batch still hashes to it.',
     'ErpBillOrderStatement.reasonCode':
         'A closed code (SERVICE, RENT_OR_UTILITIES, GOODS_NOT_ORDERED, OTHER), held by a CHECK, saying why a ' +
         'supplier bill is not for goods on an order (Inflect Business P25.3f); never free text: the words of ' +
@@ -139,6 +171,12 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ErpDueReminder.withdrawnReason':
         'A closed code (SETTLED, DISPUTED, AMOUNT_CHANGED), held by a CHECK, naming why a queued due ' +
         'reminder was withdrawn at delivery (Inflect Business P16.H); never free text.',
+    'ErpStockActivation.contentHash':
+        'The hex SHA-256 of an opening count\'s canonical lines (Inflect Business P25.2a), never the content: ' +
+        'frozen by the decision trigger, and compared by equality when a second person approves it.',
+    'ErpStockCorrection.contentHash':
+        'The hex SHA-256 of a stock correction\'s canonical lines (Inflect Business P25.2a), never the content: ' +
+        'frozen by the decision trigger, and compared by equality when a second person approves it.',
     'ErpTaxEntry.contentHash':
         'The hex SHA-256 of a VAT decision\'s canonical content (Inflect Business P17), never the ' +
         'content: held to 64 hex characters by a CHECK, never rewritten, and compared by equality to ' +
@@ -182,16 +220,42 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ErpStockExportFile.contentSha256':
         'The hex SHA-256 of one exported file\'s bytes (Inflect Business P26), never the content: ' +
         'stated in the manifest an auditor checks, and recomputed by every download and compared by equality.',
-    'ErpStockActivation.contentHash':
-        'The hex SHA-256 of an opening count\'s canonical lines (Inflect Business P25.2a), never the content: ' +
-        'frozen by the decision trigger, and compared by equality when a second person approves it.',
-    'ErpStockCorrection.contentHash':
-        'The hex SHA-256 of a stock correction\'s canonical lines (Inflect Business P25.2a), never the content: ' +
-        'frozen by the decision trigger, and compared by equality when a second person approves it.',
     'ErpAccountingPolicy.contentHash':
         'The hex SHA-256 of an accounting policy revision\'s canonical content (Inflect Business P14.2), ' +
         'never the content: frozen at insert by the policy trigger, and compared by equality when a ' +
         'person decides the revision, so it must be plaintext.',
+    'ImportStagedEntity.contentHash':
+        "A SHA-256 over one whole row of an import's staged copy (Islestone module A39a), so a row can be told from another without reading it; the row stays encrypted.",
+    'ImportedEntity.contentHash':
+        'A SHA-256 over what a source last held of one item (Islestone module A39a: title, description, priority and dates together), compared to leave an unchanged item alone.',
+    'ErpEmploymentContractVersion.contentHash':
+        'A KEYED digest (HMAC under the lookup-hash key) of a contract version\'s terms, salary included ' +
+        '(Inflect Business P22.1): keyed because a salary is guessable from a plain hash. Written once, and ' +
+        'recomputed by equality, so it must be plaintext.',
+    'ErpTimeMonthApproval.contentHash':
+        'The hex SHA-256 of an approved month\'s time lines (Inflect Business P22.3): employment ids, pay ' +
+        'codes, minutes and days, never a salary or a medical fact. Payroll binds to it by equality, so it ' +
+        'must be plaintext.',
+    'ErpPayrollEmployerProfile.contentHash':
+        'A digest of an employer\'s payroll values (Inflect Business P23): its activity, rates and pay floors by ' +
+        'position class, never a person or a salary. Frozen at insert, and recomputed by equality, so it must be ' +
+        'plaintext.',
+    'ErpPayRun.timeContentHash': 'SHA-256 of the approved hours the run read, copied from their approval row; a digest, no wage or name.',
+    'ErpInsuredPersonDetail.detailKind':
+        'A closed code, DECLARATION or BENEFIT (Inflect Business P24): which of two kinds of detail the row holds. The ' +
+        'details themselves are `insuredDetails`, encrypted.',
+    'ErpInsuredPersonDetail.detailHash':
+        'A KEYED digest (HMAC) of one person\'s declaration or benefit details (Inflect Business P24), never the ' +
+        'details: compared by equality to tell whether anything changed since a certificate was prepared, so it must be plaintext.',
+    'ErpDeclaration.contentHash':
+        'A KEYED digest (HMAC) of a declaration\'s records and columns (Inflect Business P24): keyed because pay is ' +
+        'guessable from a plain hash. Recomputed and compared by equality at approval and by every attempt, so it must be plaintext.',
+    'ErpDeclarationAttempt.contentHash':
+        'The approved declaration\'s or certificate\'s own keyed digest, copied (Inflect Business P24): which approved ' +
+        'content this attempt files, compared by equality.',
+    'ErpNoiCertificate.contentHash':
+        'A KEYED digest (HMAC) of a certificate\'s fields (Inflect Business P24), never the fields: an approver names it, ' +
+        'and every later step compares it by equality, so it must be plaintext.',
     'CrmQuoteRevision.contentHash':
         'The hex SHA-256 of a quote revision\'s canonical content (Inflect Business P06.1), never the ' +
         'content: an identifier, frozen by the revision trigger. It must be plaintext because every read ' +
@@ -365,6 +429,7 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ProbeRunTarget.targetReason': "One of the contract's fixed target reasons (REACHED, NO_REPLY, NO_PROBES_FOR_INTERFACE, NOT_RUN), verified by the schema; never text.",
     'ProbeRunOutcome.verdictReason': "One of the contract's fixed verdict reasons (CANARY_RETURNED, NO_REPLY, …), each tied to one verdict by the schema; never text. What the agent said is the encrypted excerpt.",
     'AgentKillSwitchDrill.boundaryRefusalReason': "One of three fixed literals ('agent_killed' | 'refused_for_another_reason' | 'not_refused') written by the drill, never by a user.",
+    'VendorMonitor.tlsRefusalReason': 'A code the monitor writes, never text: NULL or ROBOTS, pinned by the CHECK VendorMonitor_tlsRefusalReason_known.',
     'AgentKillSwitchDrill.findingId': 'A cuid pointing at the Finding this drill raised. An identifier, not content.',
     'Comment.findingId': 'A cuid pointing at the Finding a comment is on (#6037). An identifier, not content; the comment text is the encrypted body.',
     'AgentBehaviourAnomaly.findingId': 'A cuid pointing at the Finding the behaviour fingerprint raised or found open for this agent-day. An identifier, not content.',
@@ -373,6 +438,7 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'McpToolManifestPin.descriptionHash': 'A SHA-256 DIGEST of an MCP tool s description, never the description itself — the description is our own published tool documentation and carries no tenant data at all. The column exists so the boundary can detect that the text CHANGED, which is an equality comparison; encrypting it would defeat the comparison and protect a value that is already public in the tool catalogue.',
     'TenantCalendarConsent.revokedReason': 'A fixed operator-facing phrase written by our own code and capped at 200 chars ("withdrawn by administrator"), shown on the admin settings page — never a provider body and never user text. Encrypting it would hide the one field that page exists to display.',
     'KnowledgeChunk.contentHash': 'The hex SHA-256 of the chunk text, never the text (which is encrypted beside it). It exists so a re-chunk that yields the same text is a no-op and an embedding can say which text it was computed from: equality comparisons, which encryption would defeat (vector store Phase 1.4).',
+    'KnowledgeNote.contentDigest': 'A KEYED digest (HMAC) of a vault note\'s path and text, never either of them; both are encrypted beside it. It exists so an unchanged note is not indexed again, an equality comparison encryption would defeat, and the key means nobody can test a guessed text against it. A CHECK holds it to 64 hex characters.',
     'KnowledgeChunkEmbedding.contentHash': 'The same hex SHA-256 of the chunk text the vector was computed from, compared with the chunk\'s to tell a stale vector from a current one; a CHECK holds it to 64 hex characters, so it cannot carry prose (vector store Phase 1.4, D-L4-2).',
     'AccessReviewAgentPack.contentHash': 'A `sha256:` DIGEST of the reviewer pack\'s sections, never the sections themselves. It exists so the closing evidence can be checked against the stored pack, which is an equality comparison; encrypting it would defeat the comparison, and the digest reveals nothing of the grants it summarises (#3674).',
     'UserCalendarEventMapping.contentHash': 'A truncated SHA-256 DIGEST of the pushed event fields, never the fields themselves — it exists so a change can be detected without reading the remote back. Encrypting a hash defeats the equality comparison that is its only use, and the plaintext it summarises is a compliance deadline title the user can already see in their own calendar.',
@@ -417,16 +483,27 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         "PM A13a, why a review step was skipped (PERSON_SKIPPED, NO_REVIEWERS_LEFT): a CHECKed code, never a person's words",
     'WorkItemReviewer.withdrawnReason':
         "PM A13a, why a reviewer is no longer asked (MEMBER_REMOVED, STEP_ENDED and three more): a CHECKed code, never a person's words; what they wrote is responseText, encrypted",
+    'DelegateEntry.commentId': "PM 6.3d, the id of the comment a message to an agent was written in, never its text; the message is DelegateEntry.entryText, encrypted",
+    'DelegateSession.endReason':
+        "PM 6.3a, why an agent session on a work item ended (FINISHED, ENDED_BY_PERSON, SILENT and more): a CHECKed code, never anybody's words; those are DelegateEntry.entryText, encrypted",
     'WorkItem.answerCommentId':
         'FK — the PmComment marked as the item\'s answer (Islestone module A10c), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment" / "answer").',
+    'InboundCommentEmail.commentId':
+        'FK in all but the constraint — the PmComment an emailed reply became (Islestone module A38a), not content: the comment\'s own text is encrypted by the manifest, the reply\'s is not kept (heuristic matched "comment").',
     'PmComment.parentCommentId':
         'FK — the root PmComment a page comment replies to (Islestone module A26b), not content: the text of both is encrypted by the manifest (heuristic matched "comment").',
     'PageSearchVector.commentId':
         'FK — the page PmComment a search vector was built from, NULL for the page\'s body (Islestone module A11d), not content: the vector itself is `lexemes`, recorded in PLAINTEXT_DERIVATIVES (heuristic matched "comment").',
+    'AttachmentSearchVector.commentId':
+        'FK — the PmComment whose file a name\'s search vector was built from, NULL for an item\'s or a page\'s own file (Islestone module A32g), not content: the vector itself is `lexemes`, recorded in PLAINTEXT_DERIVATIVES (heuristic matched "comment").',
     'SearchVector.commentId':
         'FK — the PmComment a search vector was built from, NULL for the item\'s description (Islestone module A11a), not content: the vector itself is `lexemes`, recorded in PLAINTEXT_DERIVATIVES (heuristic matched "comment").',
     'Mention.commentId':
         'FK — the PmComment a mention stands in, NULL for the item\'s description (Islestone module A12d), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment").',
+    'KnowledgeSource.commentId':
+        'FK — the PmComment a row says the knowledge index has, NULL for the item\'s or the page\'s own text (Islestone module 6.5b1), not content: the passage itself is `KnowledgeChunk.text`, encrypted by the manifest (heuristic matched "comment").',
+    'PmProposalResult.commentId':
+        'FK — the PmComment an approved agent proposal became, NULL where it made an item (Islestone module 6.2b), not content: the comment\'s own text is encrypted by the manifest (heuristic matched "comment").',
     'TreatmentMilestone.treatmentPlanId':
         'FK — RiskTreatmentPlan id, not content (heuristic matched "treatment").',
 
@@ -452,6 +529,15 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     // ── Admin-authored CONFIGURATION labels, not tenant business
     //    records. Low breach value; sanitised at the usecase. ──────────
     'AutomationRule.description': 'Automation-rule config label.',
+    'PmAutomationRule.description':
+        "What a PM module rule is for, in its author's words (Islestone module A35a): a configuration label beside the rule's name, plaintext as Islestone's. " +
+        'What the rule says to people is `actionConfigJson`, which is encrypted.',
+    'AutomationEvent.failureReason':
+        'Why the PM module gave up handling an event (Islestone module A35a): one closed code (CHECK), never a message.',
+    'PmAutomationExecution.failureReason':
+        'Why an execution of a PM module rule stopped (Islestone module A35b): one closed code (CHECK), never a message.',
+    'PmAutomationExecution.failureDetail':
+        "The refusing usecase's own sentence, sanitised and cut to 500 characters (Islestone module A35b), as Islestone keeps it: what an API caller is answered, never an unexpected error's.",
     'ControlTestPlan.description': 'Test-plan configuration label.',
     'KeyRiskIndicator.description': 'KRI metric definition (config), not incident content.',
     'ProcessMap.description': 'Process-map config description.',
@@ -553,6 +639,11 @@ const PLAINTEXT_DERIVATIVES: Readonly<Record<string, { doc: string; decision: st
         doc: 'docs/encryption-data-protection.md',
         decision: "Islestone's decision 347: the stemmed words of a PM page's body and of its comments, with positions, are readable in the database and its backups, so they can be searched.",
         sources: ['PageContent.plainText', 'PmComment.body'],
+    },
+    'AttachmentSearchVector.lexemes': {
+        doc: 'docs/encryption-data-protection.md',
+        decision: "Islestone's decision 452: the stemmed words of the name of a file attached to a PM work item, a page or a comment are readable in the database and its backups, so they can be searched. Its decision 477 keeps evidence out.",
+        sources: ['StoredFile.fileName'],
     },
 };
 

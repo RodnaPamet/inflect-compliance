@@ -24,7 +24,7 @@
  * without extension) is `crm` or starts with `crm-`, and ERP's likewise. So:
  *
  *   src/app/t/[tenantSlug]/(app)/crm/accounts/page.tsx   CRM
- *   src/app/api/t/[tenantSlug]/erp/accounting/route.ts   ERP
+ *   src/app/api/t/[tenantSlug]/erp/books/route.ts   ERP
  *   src/app-layer/usecases/crm/leads.ts                  CRM
  *   src/lib/modules/erp/manifest.ts                      ERP
  *   src/app/t/[tenantSlug]/(app)/reports/crm-pipeline/   CRM (a route under a shared root)
@@ -98,6 +98,11 @@ const SOURCE_EXTENSIONS = /\.(?:d\.ts|tsx|ts|jsx|js|mjs|cjs|json|prisma)$/;
  */
 const SEAMS = [
     {
+        importer: 'src/app-layer/jobs/dsar-erasure',
+        target: 'src/lib/modules/{m}/erasure',
+        reason: "P22: a data subject's erasure restricts the records a module must keep by law, inside the erasure's own transaction, through the module's declared step. The dependency points from the erasure to the module, never back.",
+    },
+    {
         importer: 'src/lib/modules/registry',
         target: 'src/lib/modules/{m}/manifest',
         reason: 'P01.1: the registry imports one manifest per module; navigation, the gate and the switcher read modules only through it.',
@@ -118,6 +123,11 @@ const SEAMS = [
         reason: "P8: Platform's member removal runs each module's declared hook in its own transaction, so a key from a module table to the membership does not refuse the delete. The dependency points from the removal to the module, never back.",
     },
     {
+        importer: 'src/app-layer/usecases/leaver-access-hooks',
+        target: 'src/lib/modules/{m}/leaver-access',
+        reason: "Owner decision 2026-12-29: keys and links end with the membership of whoever made them. Platform's one function asks each module's declared hook which of its own do, and to stop them, by ids alone and in its own transaction. The dependency points from Platform to the module, never back.",
+    },
+    {
         importer: 'src/app-layer/usecases/tenant-purge-hooks',
         target: 'src/lib/modules/{m}/tenant-purge',
         reason: "Islestone module A31a: Platform's tenant purge runs each module's declared hook, so bytes a module's rows name in the object store go with the rows. The dependency points from the purge to the module, never back.",
@@ -128,6 +138,11 @@ const SEAMS = [
         reason: "Islestone module A25: Platform tells each module's declared hook that a member's access or a person's sessions changed, after the commit, so a connection the module holds open is re-checked at once and not at its next minute. Ids only; the dependency points from Platform to the module, never back.",
     },
     {
+        importer: 'src/lib/modules/api-key-limits',
+        target: 'src/lib/modules/{m}/api-key-limits',
+        reason: "Islestone module A37: an API key is Platform's; a module may narrow one further on records only it knows (PM's projects). Platform's key create, verification and list ask each module's declared hook. The dependency points from Platform to the module, never back.",
+    },
+    {
         importer: 'src/lib/modules/event-contracts',
         target: 'src/lib/modules/{m}/events',
         reason: "Microservice enabler E1 (D16): the one event contract registry imports each module's published event contracts, read by the outbox writer, its dispatcher and the AsyncAPI document. Data only, kept out of the manifests the browser reads; the dependency points from the platform to the module, never back.",
@@ -135,7 +150,7 @@ const SEAMS = [
     {
         importer: 'src/lib/modules/email-templates',
         target: 'src/lib/modules/{m}/emails',
-        reason: "Islestone module A9: Platform's email builder asks the one module email registry for a module's type (its prefix, `PM_`), which imports that module's declared templates. A Platform or GRC file never names a module's type; the dependency points from the platform to the module, never back.",
+        reason: "Islestone module A9: Platform's email builder asks the one module email registry for a module's type (its prefix, `PM_`), which imports that module's declared templates, and its last word on an email as it leaves (A33e). A Platform or GRC file never names a module's type; the dependency points from the platform to the module, never back.",
     },
     {
         importer: 'src/lib/modules/notification-sentences',
@@ -156,6 +171,71 @@ const SEAMS = [
         importer: 'src/lib/modules/agent-proposals',
         target: 'src/lib/modules/{m}/agent-proposals',
         reason: "P11.3c3 (U25): the one proposal queue reaches a module's records only through the module's declared proposal actions. The registry imports each module's actions; the propose tools offer one only while the workspace holds the module, and approving one runs the module's own usecase as the approver. The dependency points from the platform's queue to the module, never back.",
+    },
+    {
+        importer: 'src/lib/modules/agent-runs',
+        target: 'src/lib/modules/{m}/agent-runs',
+        reason: "Islestone 6.3c (U25): a run a module asked for ends in the platform's engine, and the job that notices it hands the result to the module's declared handler. The registry imports each module's handler; the dependency points from the platform to the module, never back.",
+    },
+    {
+        importer: 'src/lib/modules/assistant',
+        target: 'src/lib/modules/{m}/assistant',
+        reason: "Islestone 6.4a (U25): the one in-product assistant is told by each module's declaration what its subject is, which record a page of it shows and how its tools are named to a person. Data and pure functions; the registry imports each module's declaration, and the dependency points from the platform to the module, never back.",
+    },
+    {
+        importer: 'src/components/assistant/module-records',
+        target: 'src/components/{m}/assistant/AnswerRecords',
+        reason: "Islestone 6.4b (U25): below an answer the one assistant shows the records it names, and only the module knows how one is drawn and read. The registry loads each module's component as a chunk of its own, by `import()`, when there is a record to draw; it is handed ids, keys and addresses. The dependency points from the platform to the module, never back.",
+    },
+    {
+        importer: 'src/components/assistant/module-records',
+        target: 'src/components/{m}/assistant/AnswerSuggestions',
+        reason: "Islestone 6.4c (U25): what the one assistant proposed about a module's records is read and decided below the answer, by the person who asked. Only the module knows which of its items it is about and who may decide; the registry loads its component as a chunk of its own, by `import()`, and hands it ids. The dependency points from the platform to the module, never back.",
+    },
+    {
+        importer: 'src/components/assistant/module-records',
+        target: 'src/components/{m}/assistant/AnswerList',
+        reason: "Islestone 7.3 (U25): a list a person asked the one assistant for is told below the answer in the module's own words: what it is filtered by, what was left out, and the way to open and to save it. Only the module can read its list's address; the registry loads its component as a chunk of its own, by `import()`, and hands it the address. The dependency points from the platform to the module, never back.",
+    },
+    {
+        importer: 'src/components/agentic/module-proposal-previews',
+        target: 'src/components/{m}/proposals/ProposalPreview',
+        reason: "Islestone 7.1a (U25): a proposal that a flat list of fields reads poorly, such as a plan of sixty items, is drawn by its module inside the platform's one review panel, above the platform's own Approve. The registry loads each module's component as a chunk of its own, by `import()`, and hands it the payload the action's schema read. The dependency points from the platform to the module, never back.",
+    },
+    {
+        importer: 'src/lib/modules/knowledge-sources',
+        target: 'src/lib/modules/{m}/knowledge-sources',
+        reason: "Islestone 6.5b1: the platform's knowledge store files a module's passages beside GRC's, and learns from the module's declaration what a record says now and whether this caller may see it. The registry imports each module's declaration; the dependency points from the platform to the module, never back.",
+    },
+    {
+        importer: 'src/lib/modules/knowledge-tools',
+        target: 'src/lib/modules/{m}/knowledge-tool',
+        reason: "Islestone 6.5d: the platform's mount gate offers a module's search by meaning as a tool only while an evaluation record vouches for it, and learns from the module's declaration what the tool is called, whom it is for and with what similarity it searches. Data only, no use case: the gate is asked on every run. The dependency points from the platform to the module, never back.",
+    },
+    {
+        importer: 'src/lib/modules/skill-checks',
+        target: 'src/lib/modules/{m}/skill-checks',
+        reason: "Islestone 7.1b: where a skill's evaluation answer is something a module's own code can read, such as a proposed plan, the evaluation record's check runs that code instead of only looking for phrases. The registry imports each module's checks, pure functions; the dependency points from the platform to the module, never back.",
+    },
+    {
+        importer: 'src/lib/modules/questions',
+        target: 'src/lib/modules/{m}/questions',
+        reason: "Islestone 7.9: a module asks a model a question only through the Platform's one door, which asks nothing that is not on this registry's list. The registry imports each module's declared questions; the dependency points from the platform to the module, never back.",
+    },
+    {
+        importer: 'src/lib/modules/record-scopes',
+        target: 'src/lib/modules/{m}/record-scopes',
+        reason: "Islestone 8.4c: what an agent proposed about a module's record, and the run a module asked for, are read on the Platform's own pages. Whether a reader may see the record is the module's to say (PM: a project can be private), so those readers ask its declared hook, by ids alone, and never its tables. The dependency points from the platform to the module, never back.",
+    },
+    {
+        importer: 'src/lib/modules/guest-invites',
+        target: 'src/lib/modules/{m}/guest-invites',
+        reason: "Islestone 8.4g: a guest's invitation is Platform's, and what it opens is the module's: a project, at a level, offered by somebody who may still let people in. Platform's redemption asks the module's declared hook in its own transaction. The dependency points from the redemption to the module, never back.",
+    },
+    {
+        importer: 'src/lib/modules/calendar-feeds',
+        target: 'src/lib/modules/{m}/calendar-feeds',
+        reason: "Owner decisions 825 and 856: a person's calendar connection is Platform's, one for the whole product, and what a module puts into the calendar is the module's feed on it. Coming back from the provider, and ending the connection, Platform asks the module's declared hook. The dependency points from the connection to the module's feed, never back.",
     },
     {
         importer: 'src/lib/modules/exports',
@@ -183,6 +263,8 @@ const PLATFORM_APP_LAYER = [
     { path: 'src/app-layer/policies/common', reason: 'assertCanRead / assertCanWrite / assertCanAdmin, the shared policy floor.' },
     { path: 'src/app-layer/policies/person-only.policies', reason: "Platform's refusal of an API key or an agent where only the signed-in person may act (`NOT_A_PERSON`); a module's inbox is a person's, as Platform's bell is." },
     { path: 'src/app-layer/usecases/member-removal-hooks', reason: "The member-removal hook's interface a module implements (P8). Its registry imports the module's declared hook through a SEAM." },
+    { path: 'src/app-layer/usecases/leaver-access-types', reason: "What ends with its maker's membership: the hook's interface a module implements, types only. Platform's registry imports the module's declared hook through a SEAM." },
+    { path: 'src/app-layer/usecases/active-maker', reason: "The question a module asks before it writes a key or a link that ends with its maker's membership: are they an active member, held for the transaction." },
     { path: 'src/app-layer/usecases/tenant-purge-hooks', reason: "The tenant-purge hook's interface a module implements (A31a). Its registry imports the module's declared hook through a SEAM." },
     { path: 'src/app-layer/events/audit', reason: 'logEvent, the one writer of the hash-chained audit trail.' },
     { path: 'src/app-layer/events/webhook-headers', reason: 'The canonical outbound webhook headers (Epic E.2).' },
@@ -190,6 +272,8 @@ const PLATFORM_APP_LAYER = [
     { path: 'src/app-layer/notifications/', reason: 'Notifications and the outbox, owned by Platform.' },
     { path: 'src/app-layer/jobs/types', reason: 'Job payload and executor types.' },
     { path: 'src/app-layer/jobs/queue', reason: 'Enqueueing a BullMQ job.' },
+    { path: 'src/app-layer/usecases/module-answers', reason: 'The one door through which any module asks a model a declared question (Islestone 7.9, owner decision 852). Consent, limits, guards, the call and the log are behind it; a module gets checked claims or a refusal.' },
+    { path: 'src/app-layer/services/written-file', reason: 'The transaction that records an upload, dropping the stored bytes when it refuses them.' },
     { path: 'src/app-layer/utils/', reason: 'Shared app-layer utilities.' },
     // The task engine is Platform (owner decision 2026-12-13): CRM's and ERP's
     // work items are Tasks, attached through TaskLink. A module calls these;
@@ -219,10 +303,42 @@ const FOREIGN_APP_LAYER = {
         },
     ],
     ERP: [],
-    // Islestone module A18a: the module's calendar sync runs on Platform's
-    // calendar plumbing, never on a second OAuth client, egress guard or
-    // Microsoft consent of its own.
+    // Islestone module A18: the module's calendar sync is a feed on Platform's
+    // one calendar connection (owner decisions 825 and 856), never a second
+    // OAuth client, token, egress guard or Microsoft consent.
     PM: [
+        {
+            path: 'src/app-layer/usecases/module-agents',
+            reason: "6.3a: a work item's delegate is the Platform's agent, kept by id. This answers its name, its owner and whether it may work now, never its risk, its card or its credentials.",
+        },
+        {
+            path: 'src/app-layer/usecases/module-agent-proposals',
+            reason: "6.3e: what an agent proposed about a work item is shown and decided on the item's page, and what the assistant proposed is shown and decided where the person asked (6.4c). This answers how each proposal stands and what it would change, and hands a person's decision to the one queue, which asks what it always asks.",
+        },
+        {
+            path: 'src/app-layer/usecases/module-agent-runs',
+            reason: "6.3c: a work item handed to an agent that runs here starts that agent's run, through the engine's own admission (grants, budget, caps, guard). The module keeps the request's id and touches no table of the engine.",
+        },
+        {
+            path: 'src/app-layer/usecases/module-ai-use',
+            reason: "8.1c: the page of the AI the module used, and the news that a month's amount is nearly used up. This answers how many tokens the module's runs and questions took, by month and by the group they were started for, and how that stands against what the plan includes; numbers alone, of rows the Platform keeps anyway.",
+        },
+        {
+            path: 'src/app-layer/usecases/module-guests',
+            reason: "8.4g: a guest of a project is invited by Platform's invitation and leaves by Platform's removal of a member. This hands the module the writer of that one kind of invitation, its withdrawal, the end of a guest's membership with their last project, and how many guests there are; no other invitation and no other member.",
+        },
+        {
+            path: 'src/app-layer/usecases/module-knowledge',
+            reason: "6.5b2: the module's own jobs and purges index, move and delete its passages in the Platform's knowledge store. The module names a source and an id; how a text is cut, embedded and kept is the Platform's, and the module touches no table of the store.",
+        },
+        {
+            path: 'src/app-layer/usecases/module-knowledge-search',
+            reason: "6.5c: the module's search by meaning over those passages. The module says which of its projects the caller sees; the Platform embeds the query, searches, and shows only what the module's own declaration cites for the caller now.",
+        },
+        {
+            path: 'src/app-layer/ai/guard/egress-scanner',
+            reason: "6.3a: what an agent writes on a work item is read by everybody who sees the item, so a secret in it is refused with the egress scanner's own rules (pure pattern scan, no model call), as CRM's rule templates are.",
+        },
         {
             path: 'src/app-layer/integrations/http-resilience',
             reason: "A18a: the typed failures (a refused token, a throttle) Platform's calendar transport throws, which the module's run tells apart.",
@@ -230,10 +346,6 @@ const FOREIGN_APP_LAYER = {
         {
             path: 'src/app-layer/integrations/bounded-fetch',
             reason: "A18b: the one deadline of every outbound integration call, given to `safeFetch` when the read-back follows Graph's page links.",
-        },
-        {
-            path: 'src/app-layer/integrations/providers/calendar/token',
-            reason: "A18a: Platform's calendar OAuth client (PKCE, the code exchange, the refresh, the reused sign-in app). The module passes its own narrower Google scope.",
         },
         {
             path: 'src/app-layer/integrations/providers/calendar/calendar-http',
@@ -244,12 +356,8 @@ const FOREIGN_APP_LAYER = {
             reason: "A18a: Google's quota refusals read as a throttle, one reading for both syncs.",
         },
         {
-            path: 'src/app-layer/usecases/calendar-connectability',
-            reason: 'A18a: whether a provider may be connected (its app configured, Microsoft consented), one answer for both syncs.',
-        },
-        {
-            path: 'src/app-layer/usecases/tenant-calendar-consent',
-            reason: "A18a: the organisation's Microsoft consent and its directory, given once in Admin, Integrations.",
+            path: 'src/app-layer/usecases/module-calendar',
+            reason: "A18, owner decisions 825 and 856: a person's calendar connection is Platform's and one for the whole product. This hands the module what a feed on it needs: the sign-in, whether a provider may be connected, the connection opened for the module's own events, and the feed put on or taken off. The token is refreshed and kept by the Platform.",
         },
     ],
 };

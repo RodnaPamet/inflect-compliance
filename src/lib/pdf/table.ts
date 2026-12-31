@@ -15,6 +15,8 @@ const DEFAULTS: Required<TableRenderOptions> = {
     fontSize: 8,
     rowPadding: 6,
     startY: 0,
+    wrapHeader: false,
+    columnLines: false,
 };
 
 /**
@@ -40,10 +42,11 @@ export function renderTable(
 
     // ─── Pre-measure all row heights (O(n) — avoids re-measuring) ───
 
+    const maxHeight = maxRowHeight(o, headerHeightOf(doc, columns, o));
     const rowData: { texts: string[]; height: number }[] = [];
     for (let i = 0; i < rows.length; i++) {
         const texts = columns.map(col => String(rows[i][col.key] ?? '—'));
-        const height = measureRowHeight(doc, columns, texts, o);
+        const height = measureRowHeight(doc, columns, texts, o, maxHeight);
         rowData.push({ texts, height });
     }
 
@@ -71,6 +74,13 @@ export function renderTable(
         // Row bottom border
         doc.moveTo(x0, y + height).lineTo(x0 + CONTENT_WIDTH, y + height)
             .strokeColor(BRAND.medGray).lineWidth(0.3).stroke();
+        if (o.columnLines) {
+            let x = x0;
+            for (const { width } of [{ width: 0 }, ...columns]) {
+                x += width;
+                doc.moveTo(x, y).lineTo(x, y + height).stroke();
+            }
+        }
 
         y += height;
         doc.y = y;
@@ -80,7 +90,7 @@ export function renderTable(
 
     if (totals) {
         const totalTexts = columns.map(col => totals.values[col.key] ?? '');
-        const totalHeight = measureRowHeight(doc, columns, totalTexts, o) + 2;
+        const totalHeight = measureRowHeight(doc, columns, totalTexts, o, maxHeight) + 2;
 
         if (y + totalHeight > SAFE_BOTTOM_Y) {
             doc.addPage();
@@ -129,6 +139,16 @@ export function renderTable(
 
 // ─── Helpers ───
 
+/** One line's height, or the tallest wrapped heading's. */
+function headerHeightOf(doc: PDFKit.PDFDocument, columns: TableColumn[], o: Required<TableRenderOptions>): number {
+    const oneLine = o.fontSize + o.rowPadding * 2 + 4;
+    if (!o.wrapHeader) return oneLine;
+    doc.fontSize(o.fontSize).font(FONT.bold);
+    const tallest = Math.max(...columns.map(col => doc.heightOfString(col.header, { width: col.width - o.rowPadding * 2 })));
+    doc.font(FONT.regular);
+    return Math.max(oneLine, tallest + o.rowPadding * 2 + 1);
+}
+
 function drawHeaderRow(
     doc: PDFKit.PDFDocument,
     columns: TableColumn[],
@@ -136,7 +156,7 @@ function drawHeaderRow(
     y: number,
     o: Required<TableRenderOptions>,
 ): number {
-    const headerHeight = o.fontSize + o.rowPadding * 2 + 4;
+    const headerHeight = headerHeightOf(doc, columns, o);
 
     // Header background
     doc.rect(x0, y, CONTENT_WIDTH, headerHeight).fill(o.headerBg);
@@ -148,7 +168,7 @@ function drawHeaderRow(
             .text(col.header, cellX + o.rowPadding, y + o.rowPadding + 1, {
                 width: col.width - o.rowPadding * 2,
                 align: col.align || 'left',
-                lineBreak: false,
+                lineBreak: o.wrapHeader,
             });
         cellX += col.width;
     }
@@ -193,6 +213,7 @@ function measureRowHeight(
     columns: TableColumn[],
     cellTexts: string[],
     o: Required<TableRenderOptions>,
+    maxHeight: number,
 ): number {
     let maxH = o.fontSize + o.rowPadding * 2;
 
@@ -203,7 +224,7 @@ function measureRowHeight(
         if (h > maxH) maxH = h;
     }
 
-    return Math.min(maxH, maxRowHeight(o));
+    return Math.min(maxH, maxHeight);
 }
 
 /**
@@ -213,8 +234,7 @@ function measureRowHeight(
  * (A fixed 120pt cap clipped nothing — the text was drawn in full anyway and
  * overprinted the rows below it.)
  */
-function maxRowHeight(o: Required<TableRenderOptions>): number {
-    const headerHeight = o.fontSize + o.rowPadding * 2 + 4;
+function maxRowHeight(o: Required<TableRenderOptions>, headerHeight: number): number {
     return SAFE_BOTTOM_Y - (MARGINS.top + 20) - headerHeight;
 }
 

@@ -274,9 +274,9 @@ describe('editing and sending', () => {
         fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Legal' } });
         fireEvent.click(within(dialog).getByRole('button', { name: 'Save step' }));
         expect(await within(dialog).findByRole('alert')).toHaveTextContent('Name at least one reviewer or recipient list.');
-        fireEvent.click(within(dialog).getByRole('combobox', { name: 'All must sign off' }));
+        fireEvent.click(within(dialog).getByRole('combobox', { name: 'Who must sign off' }));
         fireEvent.click(await screen.findByRole('option', { name: 'Any one signs off' }));
-        fireEvent.click(within(dialog).getByRole('combobox', { name: 'No member named' }));
+        fireEvent.click(within(dialog).getByRole('combobox', { name: 'Reviewers' }));
         fireEvent.click(await screen.findByRole('option', { name: 'Cy Reviewer' }));
         fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
         expect(await axe(baseElement, { rules: { region: { enabled: false } } })).toHaveNoViolations();
@@ -311,7 +311,9 @@ describe('editing and sending', () => {
         expect(await screen.findByText('Recipient lists: Old board (archived)')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Edit the review step Peer review' }));
         const dialog = await screen.findByRole('dialog', { name: 'Edit review step' });
-        fireEvent.click(await within(dialog).findByRole('combobox', { name: 'Old board (archived)' }));
+        const lists = within(dialog).getByRole('combobox', { name: 'Recipient lists' });
+        await waitFor(() => expect(lists).toHaveTextContent('Old board (archived)'));
+        fireEvent.click(lists);
         fireEvent.click(await screen.findByRole('option', { name: 'Old board (archived)' }));
         fireEvent.click(screen.getByRole('option', { name: 'Legal team (workspace)' }));
         fireEvent.click(screen.getByRole('option', { name: 'Service desk' }));
@@ -322,6 +324,33 @@ describe('editing and sending', () => {
         expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({
             steps: [{ name: 'Peer review', mode: 'ALL', dueInWorkingDays: 3, memberIds: ['u-bob'], recipientListIds: ['rl-legal', 'rl-desk'] }],
         });
+    });
+
+    it('names a reviewer who has no seat, says so, and drops them from a step only when somebody takes them out (8.1d)', async () => {
+        const planned = review([round('r-1', 1, 'PLANNED', [step('st-1', 'Peer review', { reviewers: [reviewer('u-bob'), reviewer('u-cy')] })])], { editSteps: true, send: true });
+        const { calls } = routes(planned, { 'GET /pm/members': { body: PEOPLE.map((p) => (p.id === 'u-cy' ? { ...p, away: 'NO_SEAT' } : p)) }, [`PUT ${BASE}/steps`]: { body: planned } });
+        render();
+        expect(await screen.findByText('Cy Reviewer')).toBeInTheDocument();
+        expect(screen.getAllByText('No seat')).toHaveLength(1);
+        const dialogOf = async () => {
+            fireEvent.click(await screen.findByRole('button', { name: 'Edit the review step Peer review' }));
+            return screen.findByRole('dialog', { name: 'Edit review step' });
+        };
+        const saves = async (dialog: HTMLElement, memberIds: string[]) => {
+            const before = calls.filter((c) => c.method === 'PUT').length;
+            fireEvent.click(within(dialog).getByRole('button', { name: 'Save step' }));
+            await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(before + 1));
+            expect(calls.filter((c) => c.method === 'PUT').at(-1)!.body).toMatchObject({ steps: [{ memberIds }] });
+            await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit review step' })).toBeNull());
+        };
+        let dialog = await dialogOf();
+        await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'Reviewers' })).toHaveTextContent('Cy Reviewer (no seat)'));
+        await saves(dialog, ['u-bob', 'u-cy']);
+        dialog = await dialogOf();
+        fireEvent.click(within(dialog).getByRole('combobox', { name: 'Reviewers' }));
+        fireEvent.click(await screen.findByRole('option', { name: 'Cy Reviewer (no seat)' }));
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+        await saves(dialog, ['u-bob']);
     });
 
     it('says through which list each person was asked; a list gone since is "a recipient list"', async () => {
@@ -342,8 +371,8 @@ describe('editing and sending', () => {
         );
         const { calls } = routes(planned, { [`PUT ${BASE}/steps`]: { body: planned } });
         render();
-        expect(await screen.findByRole('button', { name: 'Move Peer review up' })).toBeDisabled();
-        fireEvent.click(screen.getByRole('button', { name: 'Move Peer review down' }));
+        expect(await screen.findByRole('button', { name: 'Move up: Peer review' })).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Move down: Peer review' }));
         await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
         expect((calls.find((c) => c.method === 'PUT')!.body as { steps: Array<{ name: string }> }).steps.map((s) => s.name)).toEqual(['Legal', 'Peer review']);
     });
@@ -363,6 +392,19 @@ describe('editing and sending', () => {
         expect(calls.some((c) => c.method === 'PUT')).toBe(false);
     });
 
+    it('changes no other step, and sends nothing, while a removed step can still be taken back', async () => {
+        const steps = [step('st-1', 'Peer review', { reviewers: [reviewer('u-bob')] }), step('st-2', 'Legal', { position: 2, reviewers: [reviewer('u-cy')] })];
+        const planned = review([round('r-1', 1, 'PLANNED', steps)], { editSteps: true, send: true });
+        routes(planned, { [`PUT ${BASE}/steps`]: { body: planned } });
+        render();
+        fireEvent.click(await screen.findByRole('button', { name: 'Remove the review step Peer review' }));
+        await waitFor(() => expect(screen.queryByRole('heading', { name: 'Peer review' })).toBeNull());
+        for (const name of ['Remove the review step Legal', 'Send for review', 'Add review step']) expect(screen.getByRole('button', { name })).toBeDisabled();
+        fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Remove the review step Legal' })).toBeEnabled());
+        expect(screen.getByRole('button', { name: 'Send for review' })).toBeEnabled();
+    });
+
     it('removes a pending reviewer from the open step through the undo toast, with standing from the server', async () => {
         const answer = review([round('r-1', 1, 'OPEN', [openStep([reviewer('u-bob'), reviewer('u-cy')])])], { skip: true, withdraw: true, editSteps: true });
         const { calls } = routes(answer);
@@ -375,7 +417,7 @@ describe('editing and sending', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
         expect(await within(peer).findByText('Cy Reviewer')).toBeInTheDocument();
         // The round's own buttons, from the server's answer.
-        expect(screen.getByRole('button', { name: 'Skip the review step Peer review' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Skip step: Peer review' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Withdraw the round' })).toBeInTheDocument();
         expect(screen.getByRole('combobox', { name: 'Add a reviewer to Peer review' })).toBeInTheDocument();
     });
@@ -385,7 +427,7 @@ describe('editing and sending', () => {
         const { calls } = routes(answer, { [`POST ${BASE}/steps/st-peer/skip`]: { body: answer } });
         render();
         expect(await screen.findByRole('status')).toHaveTextContent('Nobody is left to ask at this step.');
-        fireEvent.click(screen.getByRole('button', { name: 'Close the review step Peer review' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Close step: Peer review' }));
         await waitFor(() => expect(calls.some((c) => c.path === `${BASE}/steps/st-peer/skip`)).toBe(true));
         expect(calls.find((c) => c.path === `${BASE}/steps/st-peer/skip`)!.ifMatch).toBe('"3"');
     });

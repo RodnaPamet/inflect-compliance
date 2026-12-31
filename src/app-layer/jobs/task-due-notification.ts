@@ -2,7 +2,7 @@
  * Task-due notification job (the steady-state cron).
  *
  * Once a day at 08:00 in the configured local zone (`NOTIFICATIONS_TZ`,
- * default Europe/London), scan every active task whose `dueAt` lands
+ * default Europe/Sofia), scan every active task whose `dueAt` lands
  * on one of three reminder windows — one week out, one day out, or
  * the due day itself — and write an in-app `Notification` (type
  * `TASK_DUE`) to the task's assignee so the deadline surfaces in the

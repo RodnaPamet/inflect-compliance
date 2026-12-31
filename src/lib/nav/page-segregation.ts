@@ -156,13 +156,16 @@ export const MAIN_PAGES: readonly string[] = [
     '/crm/tasks',
     '/dashboard',
     '/erp',
-    '/erp/accounting',
     // P18: fixed assets, the month close and the annual statements.
     '/erp/assets',
     '/erp/close',
     '/erp/financial-statements',
     // P19: the tax filing calendar, its decisions and its submissions.
     '/erp/filings',
+    // P20.3c: the bank of a book, a rail destination.
+    '/erp/bank',
+    // P25.2c: stock and the clerk's warehouse page, rail destinations.
+    '/erp/inventory',
     // P15.3b: the general ledger and its journals, rail destinations.
     '/erp/journals',
     '/erp/ledger',
@@ -170,13 +173,23 @@ export const MAIN_PAGES: readonly string[] = [
     '/erp/stock-reconciliation',
     '/erp/stock-value',
     '/erp/tax',
-    // P25.2c: stock and the clerk's warehouse page, rail destinations.
-    '/erp/inventory',
     // P25.3d2: the direct sales orders, a rail destination.
     '/erp/sales-orders',
     '/erp/warehouse',
     // P25.3d1: purchasing has a rail row of its own.
     '/erp/purchasing',
+    // P22: the employment register, attendance, and leave. P23: payroll, and
+    // each person's own payslips.
+    '/erp/hr',
+    '/erp/hr/attendance',
+    // P24: sick notes and benefit applications.
+    '/erp/hr/benefits',
+    '/erp/hr/payroll',
+    '/erp/hr/payroll/own',
+    '/erp/hr/team',
+    // P21: the payment batches and the cash forecast of a book, rail destinations.
+    '/erp/payments',
+    '/erp/cash',
     '/evidence',
     '/findings',
     '/framework-updates',
@@ -186,6 +199,8 @@ export const MAIN_PAGES: readonly string[] = [
     // and projects (A3), saved views (A5c4), cycles (A6c), forms (A8c), intake (A8d), the Inbox (A12f), the goals (A16d) and the workload (A21c), rail destinations as above.
     '/pm',
     '/pm/analytics',
+    '/pm/automations',
+    '/pm/checklists',
     '/pm/cycles',
     '/pm/forms',
     '/pm/inbox',
@@ -251,6 +266,7 @@ export const SUBPAGES: readonly string[] = [
     // P11.3c2b: the agent builder, reached from AI features (U25).
     '/admin/agent-builder',
     '/admin/modules',
+    '/admin/notes-vault',
     '/admin/integrations',
     '/admin/integrations/sharepoint-health',
     '/admin/integrations/[connectionId]',
@@ -293,11 +309,23 @@ export const SUBPAGES: readonly string[] = [
     '/admin/pm/intake',
     '/admin/pm/recipient-lists',
     '/admin/pm/calendar-sync',
+    '/admin/pm/chat',
     '/admin/pm/time-tracking',
     '/admin/pm/working-calendars',
     '/admin/pm/working-calendars/[teamId]',
     '/admin/pm/workload',
     '/admin/pm/files',
+    '/admin/pm/ai-use',
+    '/admin/pm/firms',
+    '/admin/pm/guests',
+    '/admin/pm/public-links',
+    '/admin/pm/webhooks',
+    '/admin/pm/webhooks/[webhookId]',
+    '/admin/pm/import',
+    '/admin/pm/import/[importId]',
+    '/admin/pm/export',
+    '/admin/pm/electrical-design',
+    '/admin/pm/electrical-equipment',
     // P16.H: ERP's section of the admin console (behind the module gate).
     '/admin/erp',
     '/admin/members',
@@ -385,6 +413,26 @@ export const SUBPAGES: readonly string[] = [
     '/audits/requests/import', // #6039 — import evidence requests from a CSV
     '/audits/requests/new', // Infleqt Audit 4Uc — a new evidence request, on its own page
     '/audits/requests/[requestId]/edit', // Infleqt Audit 4Uc — editing one, on the same page
+    '/audits/datasets', // Infleqt Audit 6b — client data imported for an audit
+    '/audits/datasets/new', // 6b — importing one of the client's files
+    '/audits/datasets/[datasetId]', // 6b — one import
+    '/audits/inventory', // Infleqt Audit 7a — the items of a client's stock list
+    '/audits/inventory/counts', // Infleqt Audit 7b — the auditor's own test counts
+    '/audits/inventory/counts/new', // 7b — beginning one
+    '/audits/inventory/counts/[countId]', // 7b — one test count
+    '/audits/inventory/counts/[countId]/enter', // 7b — counting, on a phone or from paper
+    '/audits/inventory/valuation', // Infleqt Audit 7c — cost against what the goods can be sold for
+    '/audits/inventory/valuation/new', // 7c — making one
+    '/audits/inventory/valuation/[runId]', // 7c — one valuation
+    '/audits/inventory/ageing', // Infleqt Audit 7d — slow-moving and obsolete stock
+    '/audits/inventory/ageing/new', // 7d — making one
+    '/audits/inventory/ageing/[runId]', // 7d — one ageing
+    '/audits/inventory/comparison', // Infleqt Audit 7e — counts on another day
+    '/audits/inventory/comparison/new', // 7e — making one
+    '/audits/inventory/comparison/[runId]', // 7e — one comparison
+    '/audits/inventory/cut-off', // 7e — the cut-off tests
+    '/audits/inventory/cut-off/new', // 7e — making one
+    '/audits/inventory/cut-off/[testId]', // 7e — one cut-off test
 
     // Auth (in-app)
     '/auth/mfa',
@@ -404,18 +452,12 @@ export const SUBPAGES: readonly string[] = [
     '/crm/imports/[importId]',
     '/crm/leads/[leadId]',
     '/crm/people/[personId]',
+    // P20.3c: a bank account opens from the bank overview, never from the rail.
+    '/erp/bank/accounts/[bankAccountId]',
     // P15.3b: a journal opens from the journal list or a line's trace, an
     // account's ledger from the trial balance; neither from the rail.
     '/erp/journals/[journalId]',
     '/erp/ledger/accounts/[accountId]',
-    '/erp/tax/packages/[packageId]',
-    '/erp/assets/[assetId]',
-    '/erp/close/[runId]',
-    '/erp/financial-statements/[setId]',
-    '/erp/filings/packets/[packetId]',
-    '/erp/filings/saft',
-    // P19: the year's corporate tax opens from the filing register's own tabs.
-    '/erp/filings/corporate-tax',
     // P25.3d2: the month's deliveries and the outlets open from the orders list.
     '/erp/sales-orders/deliveries',
     '/erp/sales-orders/outlets',
@@ -424,6 +466,26 @@ export const SUBPAGES: readonly string[] = [
     '/erp/purchasing/reorder',
     '/erp/purchasing/reorder/rules',
     '/erp/purchasing/supplier-terms',
+    // P20.3: the bank's transactions and matches open from the bank overview.
+    '/erp/bank/transactions',
+    '/erp/bank/matches',
+    '/erp/tax/packages/[packageId]',
+    '/erp/assets/[assetId]',
+    '/erp/close/[runId]',
+    '/erp/financial-statements/[setId]',
+    '/erp/filings/packets/[packetId]',
+    '/erp/filings/saft',
+    // P19: the year's corporate tax opens from the filing register's own tabs.
+    '/erp/filings/corporate-tax',
+    // P21: a batch opens from the payment list, the payees, amounts and limits
+    // beside it; the boxes, vouchers and counts open from the cash forecast.
+    '/erp/payments/[batchId]',
+    '/erp/payments/amounts',
+    '/erp/payments/limits',
+    '/erp/payments/payees',
+    '/erp/cash/boxes',
+    '/erp/cash/counts',
+    '/erp/cash/vouchers',
     // P06.3c: a quote opens from its deal, never from the rail.
     '/crm/quotes/[quoteId]',
     // Islestone module A3: a PM project's work items open from the module's
@@ -438,6 +500,9 @@ export const SUBPAGES: readonly string[] = [
     // Islestone module A12e: a person's own notification preferences, from the
     // digest's email and the Inbox (A12f).
     '/pm/inbox/notification-preferences',
+    // Islestone module A38d: a person's linked accounts, from those preferences and
+    // from Slack.
+    '/pm/inbox/linked-accounts',
     // Islestone module A20c: tabs of the Time entry.
     '/pm/time/timesheets',
     '/pm/time/totals',
@@ -449,6 +514,24 @@ export const SUBPAGES: readonly string[] = [
     '/pm/projects/[projectKey]/milestones/[milestoneId]',
     // Islestone module A12g2: a PM project's recipient lists open from its page.
     '/pm/projects/[projectKey]/recipient-lists',
+    // Islestone module 8.4d: who can see it.
+    '/pm/projects/[projectKey]/people',
+    // Islestone module 7.4a: and its status.
+    '/pm/projects/[projectKey]/status',
+    // Islestone module 7.4b: its status reports open from its status, one report from their list.
+    '/pm/projects/[projectKey]/status/reports',
+    '/pm/projects/[projectKey]/status/reports/[reportId]',
+    // Islestone module A33c: a checklist opens from the Checklists page or a
+    // project's, a record from their Records tab; a project's from its page.
+    '/pm/automations/analytics',
+    '/pm/automations/executions',
+    '/pm/checklists/[checklistId]',
+    '/pm/checklists/new',
+    '/pm/checklists/records',
+    '/pm/checklists/records/[recordId]',
+    '/pm/projects/[projectKey]/checklists',
+    '/pm/projects/[projectKey]/checklists/new',
+    '/pm/projects/[projectKey]/checklists/records',
     // Islestone module A24: a PM project's pages open from its page, a page from
     // either tree, and a page's versions (A27b) and print view
     // (A27c) from the page.
@@ -464,6 +547,17 @@ export const SUBPAGES: readonly string[] = [
     '/pm/roadmap/initiatives/[initiativeId]',
     // A PM work item's page, from a list's sheet or another item.
     '/pm/work-items/[workItemKey]',
+    // P22.1: one employment, opened from the register.
+    '/erp/hr/[employmentId]',
+    // P23: one pay run, opened from payroll.
+    '/erp/hr/payroll/[runId]',
+    // P24: declarations 1 and 6 open from payroll; one benefit document and
+    // the mandates of its signers open from the documents.
+    '/erp/hr/declarations',
+    '/erp/hr/declarations/[declarationId]',
+    '/erp/hr/declarations/month',
+    '/erp/hr/benefits/[documentId]',
+    '/erp/hr/benefits/mandates',
     // P06.3d: the finance queue opens from the CRM home, for finance reviewers.
     '/crm/finance',
     // P07.2b: finance's accounting links open from the finance queue.
@@ -533,6 +627,8 @@ export const SUBPAGES: readonly string[] = [
     '/risks/scenarios',
 
     // Security (self-service)
+    // One person's own page, opened from the assistant's window.
+    '/my-assistant',
     '/security/mfa',
 
     // Security posture — reached from Risks (vulnerabilities) / the
@@ -558,6 +654,47 @@ export const SUBPAGES: readonly string[] = [
     '/vendors/new',
 ] as const;
 
+interface RoutePattern {
+    pattern: string;
+    segments: readonly string[];
+}
+
+const isDynamicSegment = (seg: string): boolean =>
+    seg.startsWith('[') && seg.endsWith(']');
+
+const segmentsOf = (path: string): string[] => path.split('/').filter(Boolean);
+
+let patternsByLength: ReadonlyMap<number, readonly RoutePattern[]> | undefined;
+
+/**
+ * Every pattern, by its number of segments, built once. A path only matches a
+ * pattern of its own length. Within one length, the pattern with FEWER
+ * `[param]` segments comes first, so a literal route (`/agents/parameter-sets`)
+ * wins over a dynamic sibling that also matches it (`/agents/[agentId]`).
+ * Declaration order used to decide, and resolved `/agents/parameter-sets` to
+ * the agent detail page, so its Back link skipped External tools (#5316).
+ *
+ * Built once because it sorts every route the product has: done on each call,
+ * it made one guard take three and a half minutes of the Ratchets job.
+ */
+function routePatterns(): ReadonlyMap<number, readonly RoutePattern[]> {
+    if (patternsByLength) return patternsByLength;
+    const byLength = new Map<number, RoutePattern[]>();
+    for (const pattern of [...MAIN_PAGES, ...SUBPAGES]) {
+        const segments = segmentsOf(pattern);
+        const group = byLength.get(segments.length);
+        if (group) group.push({ pattern, segments });
+        else byLength.set(segments.length, [{ pattern, segments }]);
+    }
+    const dynamicSegments = (p: RoutePattern): number =>
+        p.segments.filter(isDynamicSegment).length;
+    for (const group of byLength.values()) {
+        group.sort((a, b) => dynamicSegments(a) - dynamicSegments(b));
+    }
+    patternsByLength = byLength;
+    return byLength;
+}
+
 /**
  * Normalise a runtime pathname (with the tenant prefix and concrete dynamic
  * segment values) to the canonical form used in `MAIN_PAGES` / `SUBPAGES`.
@@ -572,35 +709,12 @@ export function normalizePathname(pathname: string): string | null {
     const stripped = pathname.replace(/^\/t\/[^/]+/, '');
     if (!stripped.startsWith('/')) return null;
 
-    // Longest first; among patterns of one length, the one with FEWER
-    // `[param]` segments first, so a literal route (`/agents/parameter-sets`)
-    // wins over a dynamic sibling that also matches it (`/agents/[agentId]`).
-    // Declaration order used to decide, and resolved `/agents/parameter-sets`
-    // to the agent detail page, so its Back link skipped External tools (#5316).
-    const dynamicSegments = (p: string): number =>
-        p.split('/').filter((seg) => seg.startsWith('[') && seg.endsWith(']')).length;
-    const sorted = [...MAIN_PAGES, ...SUBPAGES].sort(
-        (a, b) =>
-            b.split('/').length - a.split('/').length ||
-            dynamicSegments(a) - dynamicSegments(b),
+    const segments = segmentsOf(stripped);
+    const candidates = routePatterns().get(segments.length) ?? [];
+    const match = candidates.find((candidate) =>
+        candidate.segments.every((seg, i) => isDynamicSegment(seg) || seg === segments[i]),
     );
-
-    for (const pattern of sorted) {
-        if (matchesPattern(stripped, pattern)) return pattern;
-    }
-    return null;
-}
-
-function matchesPattern(pathname: string, pattern: string): boolean {
-    const pathSegs = pathname.split('/').filter(Boolean);
-    const patternSegs = pattern.split('/').filter(Boolean);
-    if (pathSegs.length !== patternSegs.length) return false;
-    for (let i = 0; i < patternSegs.length; i++) {
-        const p = patternSegs[i];
-        if (p.startsWith('[') && p.endsWith(']')) continue;
-        if (p !== pathSegs[i]) return false;
-    }
-    return true;
+    return match?.pattern ?? null;
 }
 
 /**

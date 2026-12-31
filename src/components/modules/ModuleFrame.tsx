@@ -32,6 +32,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useTenantContext } from '@/lib/tenant-context-provider';
+import { moduleClosedHome } from '@/lib/modules/closed-home';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { GRANTED_MODULE_MANIFESTS } from '@/lib/modules/registry';
 import { forgetModule, rememberModuleLocation } from './module-storage';
@@ -68,7 +69,7 @@ export function ModuleFrame({ module, renderId, children }: ModuleFrameProps) {
         setState('refused');
         forgetModule(tenantSlug, userId, module);
         router.refresh();
-        router.replace(`/t/${tenantSlug}/dashboard`);
+        router.replace(moduleClosedHome(tenantSlug));
     }, [tenantSlug, userId, module, router]);
 
     /**

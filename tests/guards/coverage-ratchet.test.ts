@@ -63,7 +63,10 @@ const RATCHET_FLOOR: Record<string, Metrics> = {
     // milestone cannot silently slip while the new one settles. Both are
     // upward moves. See
     // docs/implementation-notes/2026-08-11-coverage-scope-restored.md.
-    global: { branches: 65, functions: 64, lines: 78, statements: 77 },
+    // Branch-85 wave (2026-12-22): every scope's branch floor in
+    // jest.thresholds.json went to 85 (policies stays 86). Branches here
+    // hardened to the pre-wave enforced level, as before.
+    global: { branches: 79, functions: 64, lines: 78, statements: 77 },
     // `usecases/` — quality roadmap + stage-3a/3b/3c/3d waves.
     // Post-Roadmap-3 floor was 42 (branches); measured branch
     // coverage had climbed to ~58 without the floor following.
@@ -162,16 +165,20 @@ const RATCHET_FLOOR: Record<string, Metrics> = {
     // scim-users / risk-appetite / risk-scenario; gate actual for
     // usecases/ rose to branches 79.97 / fn 82.49 / lines 89.65 /
     // stmts 88.47. Hard floor bumped to the pre-batch enforced level.
-    './src/app-layer/usecases/': { branches: 72, functions: 76, lines: 85, statements: 83 },
+    // Branch-85 wave: branches hardened to the pre-wave enforced 79.
+    './src/app-layer/usecases/': { branches: 79, functions: 76, lines: 85, statements: 83 },
     // `policies/` — quality roadmap P3. Authorization decisions —
     // a wrong branch is a security hole. Measured ≈82 branches /
     // 91 funcs / 91 lines; seeded a few points below.
-    './src/app-layer/policies/': { branches: 78, functions: 88, lines: 88, statements: 85 },
+    // Branch-85 wave: branches hardened to the enforced 86.
+    './src/app-layer/policies/': { branches: 86, functions: 88, lines: 88, statements: 85 },
     // `events/` — quality roadmap P3. The hash-chained audit
     // trail — integrity-critical. Measured ≈75 branches / 63 funcs
     // / 80 lines.
-    './src/app-layer/events/': { branches: 72, functions: 60, lines: 78, statements: 75 },
-    './src/lib/': { branches: 66, functions: 61, lines: 71, statements: 69 },
+    // Branch-85 wave: branches hardened to the pre-wave enforced 75.
+    './src/app-layer/events/': { branches: 75, functions: 60, lines: 78, statements: 75 },
+    // Branch-85 wave: branches hardened to the pre-wave enforced 78.
+    './src/lib/': { branches: 78, functions: 61, lines: 71, statements: 69 },
 };
 
 const METRICS: Array<keyof Metrics> = ['branches', 'functions', 'lines', 'statements'];

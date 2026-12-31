@@ -54,6 +54,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { getRedis } from '@/lib/redis';
 import { logger } from '@/lib/observability/logger';
 import { heldModulesSetting, modulesReadableBy } from '@/lib/modules/gate';
+import { taskAudiencesOf, taskAudiencesSetting } from '@/lib/modules/task-audiences';
 import type { AggregationEntity } from '@/lib/cache/aggregation-registry';
 
 const CACHE_PREFIX = 'inflect:cache:v1';
@@ -77,12 +78,17 @@ export type CacheableEntity = 'control' | 'risk' | 'evidence' | 'task';
  * can be one person's alone (`Task.visibleToUserId`). So a cached task read
  * names the modules the request may read and, where it may read any, the
  * person: two people in one workspace never share an entry that could hold a
- * module's task. With no module readable every reader sees the same rows and
+ * module's task. The audiences the request belongs to are named too (P22,
+ * `Task.visibleToAudience`): an API key carries its creator's user id and
+ * belongs to none, so it must not be served that person's own entry. With no
+ * module readable every reader sees the same rows and
  * the scope is `-`, so the legacy product keeps its shared entries.
  */
 export function taskRowScopeKey(ctx: RequestContext): string {
     const readable = heldModulesSetting(modulesReadableBy(ctx.heldModules, ctx.appPermissions));
-    return readable ? `${readable}:u${ctx.userId ?? 'anon'}` : SHARED_ROW_SCOPE;
+    if (!readable) return SHARED_ROW_SCOPE;
+    const audiences = taskAudiencesSetting(taskAudiencesOf(ctx));
+    return `${readable}:u${ctx.userId ?? 'anon'}${audiences ? `:${audiences}` : ''}`;
 }
 
 /**

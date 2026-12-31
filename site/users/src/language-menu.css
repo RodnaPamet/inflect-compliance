@@ -1,0 +1,4 @@
+/* Starlight sizes the language menu for "English"; "Български" was cut short. */
+starlight-lang-select select {
+    width: 9.5em;
+}

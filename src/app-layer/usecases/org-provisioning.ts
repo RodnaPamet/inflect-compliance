@@ -289,17 +289,17 @@ export async function deprovisionOrgAdmin(
     return prisma.$transaction((tx) => doDeprovision(tx, orgId, userId));
 }
 
+/** The rows the fan-in takes; read by what is shown before it (`leaver-access-views.ts`). */
+export const fanOutWhere = (orgId: string, userId: string) =>
+    ({ userId, provisionedByOrgId: orgId, role: Role.ADMIN }) satisfies Prisma.TenantMembershipWhereInput;
+
 async function doDeprovision(
     db: DbClient,
     orgId: string,
     userId: string,
 ): Promise<DeprovisionResult> {
     const targets = await db.tenantMembership.findMany({
-        where: {
-            userId,
-            provisionedByOrgId: orgId,
-            role: Role.ADMIN,
-        },
+        where: fanOutWhere(orgId, userId),
         select: { tenantId: true },
     });
 
@@ -308,11 +308,7 @@ async function doDeprovision(
     }
 
     const result = await db.tenantMembership.deleteMany({
-        where: {
-            userId,
-            provisionedByOrgId: orgId,
-            role: Role.ADMIN,
-        },
+        where: fanOutWhere(orgId, userId),
     });
 
     return {

@@ -14,6 +14,7 @@
  *
  * The document and page records are not compared. Pure and client-safe.
  */
+import { TERMINAL_BINDING_TYPE } from '../electrical/spec';
 import { stableJson } from './restore';
 import { shapeText, WORK_ITEM_SHAPE_TYPE, type CanvasBindingRecord, type CanvasRecord, type CanvasShapeRecord } from './schema';
 
@@ -121,8 +122,8 @@ export function hasCanvasChanges(diff: CanvasDiff): boolean {
 export interface CanvasDiffRow {
     id: string;
     cls: Exclude<DiffClass, 'unchanged'>;
-    /** The shape's type, or a connector's end. */
-    kind: CanvasShapeRecord['type'] | 'end';
+    /** The shape's type, a connector's end, or a conductor's (A34d). */
+    kind: CanvasShapeRecord['type'] | 'end' | 'conductorEnd';
     /** Its words on one line, at most 120 characters; empty for an item's shape, which has none of its own. */
     text: string;
     workItemId: string | null;
@@ -137,7 +138,7 @@ export function canvasDiffRows(diff: CanvasDiff, base: Iterable<CanvasRecord>, n
     const rows = [...diff.shapes, ...diff.bindings].flatMap(([id, cls]): CanvasDiffRow[] => {
         const record = byId.get(id);
         if (cls === 'unchanged' || !record) return [];
-        if (record.typeName !== 'shape') return [{ id, cls, kind: 'end', text: '', workItemId: null }];
+        if (record.typeName !== 'shape') return [{ id, cls, kind: (record as CanvasBindingRecord).type === TERMINAL_BINDING_TYPE ? 'conductorEnd' : 'end', text: '', workItemId: null }];
         const shape = record as CanvasShapeRecord;
         return [
             {

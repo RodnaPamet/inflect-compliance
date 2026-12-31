@@ -89,7 +89,7 @@ beforeEach(() => {
 /** The dock: pinned to the bottom, phone-only. */
 function expectDock(): HTMLElement {
     const dock = screen.getByTestId('template-install-dock');
-    for (const c of ['sticky', 'bottom-0', 'md:hidden']) expect(dock.className).toContain(c);
+    for (const c of ['sticky', 'bottom-[var(--uploads-panel-height,0px)]', 'md:hidden']) expect(dock.className).toContain(c);
     return dock;
 }
 

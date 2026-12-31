@@ -17,7 +17,9 @@
  *     the reviewer like the instructions, and its Test run is disabled;
  *   • a version's sub-agents (Step 2e), which the hash also covers, are shown
  *     and diffed in full, and the editor's sub-agent pickers offer only the
- *     version's own tools and skills.
+ *     version's own tools and skills;
+ *   • "Handed a work item" (Islestone module 6.3c2) is offered where the
+ *     workspace holds that module and to a version that names it already.
  */
 import * as React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -65,7 +67,9 @@ const swr = jest.fn();
 jest.mock('@/lib/hooks/use-tenant-swr', () => ({
     useTenantSWR: (key: string | null) => swr(key),
 }));
+let mockModules: { processCanvas: boolean; pm?: boolean } = { processCanvas: false };
 jest.mock('@/lib/tenant-context-provider', () => ({
+    useModules: () => mockModules,
     useTenantHref: () => (path: string) => `/t/acme${path}`,
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
 }));
@@ -167,6 +171,7 @@ const SUBMITTED = (over: Partial<ProfileVersionView> = {}) =>
 
 const fetchMock = jest.fn();
 beforeEach(() => {
+    mockModules = { processCanvas: false };
     swr.mockReset();
     fetchMock.mockReset();
     toastError.mockReset();
@@ -1076,5 +1081,67 @@ describe('Memory (agent memory, Step 2)', () => {
         expect(JSON.parse(fetchMock.mock.calls[0][1].body).memory).toEqual({ mode: 'RECALL', retentionDays: null, categories: ['FACT'] });
         expect(within(editor).getByTestId('behaviour-editor-memory-error').textContent).toBe(message);
         expect(screen.queryByTestId('behaviour-editor-error')).toBeNull();
+    });
+});
+
+describe('Handed a work item (Islestone module 6.3c2)', () => {
+    const TOOL = 'pm_get_work_item';
+    const choice = (editor: HTMLElement) => within(editor).queryByRole('checkbox', { name: copy('trigger.DELEGATION') });
+    const open = async (data: ProfileView) => {
+        renderTab(data);
+        fireEvent.click(screen.getByTestId('behaviour-write'));
+        return screen.findByTestId('behaviour-editor');
+    };
+
+    it('is not offered where the workspace does not hold the module', async () => {
+        const editor = await open(view([version()]));
+        expect(within(editor).getByRole('checkbox', { name: copy('trigger.MESSAGE') })).toBeTruthy();
+        expect(choice(editor)).toBeNull();
+        expect(within(editor).queryByText(copy('editor.delegationHint'))).toBeNull();
+    });
+
+    it('is offered with what it means where it does; without the tool that reads the item the form says so, and still saves', async () => {
+        mockModules = { processCanvas: false, pm: true };
+        const editor = await open(view([version()]));
+        const box = choice(editor)!;
+        expect(box.getAttribute('aria-describedby')).toBe('behaviour-trigger-DELEGATION-hint');
+        expect(document.getElementById('behaviour-trigger-DELEGATION-hint')?.textContent).toBe(copy('editor.delegationHint'));
+        expect(screen.queryByTestId('behaviour-editor-delegation-lacks-tool')).toBeNull();
+        fireEvent.click(box);
+        expect(screen.getByTestId('behaviour-editor-delegation-lacks-tool').textContent).toBe(copy('editor.delegationLacksTool', { tool: TOOL }));
+        fetchMock.mockResolvedValue(ok({ version: 2 }));
+        await act(async () => {
+            fireEvent.click(within(editor).getByTestId('behaviour-editor-save'));
+        });
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body).allowedTriggers).toEqual(['TEST_RUN', 'DELEGATION']);
+    });
+
+    it('says nothing of the tool to a version that names it, a drawn flow\'s included', async () => {
+        mockModules = { processCanvas: false, pm: true };
+        const tools = { tools: ['list_risks', TOOL], skills: [] };
+        const editor = await open(view([version({ toolNames: [TOOL], allowedTriggers: ['DELEGATION'] })], { options: tools }));
+        expect(choice(editor)?.getAttribute('aria-checked')).toBe('true');
+        expect(screen.queryByTestId('behaviour-editor-delegation-lacks-tool')).toBeNull();
+        cleanup();
+        await open(view([version({ flow: FLOW_V1, toolNames: ['list_risks', TOOL], allowedTriggers: ['DELEGATION'] })], { options: tools }));
+        expect(screen.queryByTestId('behaviour-editor-delegation-lacks-tool')).toBeNull();
+    });
+
+    it('stays with a version that names it after the module is switched off, and stays offered once unticked', async () => {
+        const editor = await open(view([version({ allowedTriggers: ['DELEGATION', 'TEST_RUN'] })]));
+        expect(choice(editor)?.getAttribute('aria-checked')).toBe('true');
+        fireEvent.click(choice(editor)!);
+        expect(choice(editor)?.getAttribute('aria-checked')).toBe('false');
+        fireEvent.click(choice(editor)!);
+        fetchMock.mockResolvedValue(ok({ version: 2 }));
+        await act(async () => {
+            fireEvent.click(within(editor).getByTestId('behaviour-editor-save'));
+        });
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body).allowedTriggers).toEqual(['TEST_RUN', 'DELEGATION']);
+    });
+
+    it('is named on the version shown for approval', () => {
+        renderTab(view([version({ allowedTriggers: ['ASK', 'DELEGATION'] })]));
+        expect(screen.getAllByText(`${copy('trigger.ASK')}, ${copy('trigger.DELEGATION')}`).length).toBeGreaterThan(0);
     });
 });

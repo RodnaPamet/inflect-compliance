@@ -72,6 +72,20 @@ jobs:
       REDIS_URL: redis://localhost:6379
       RATE_LIMIT_ENABLED: "0"
       DATA_ENCRYPTION_KEY: ci-test-data-encryption-key-32-chars-or-more-deterministic-x
+      # The PM module's pages are measured in the seed's `acme-projects`: its
+      # release flag names that workspace (for the seed and the app), and the
+      # three pages behind a switch of their own, a public form, a public link
+      # and an import, are open.
+      MODULE_PREVIEW_PM_TENANTS: acme-projects
+      # The workspaces scripts/mobile-audit/business-seed.ts makes, whose CRM and
+      # ERP pages the audit measures (scripts/mobile-audit/business.ts).
+      MODULE_PREVIEW_CRM_TENANTS: acme-sales
+      MODULE_PREVIEW_ERP_TENANTS: acme-books,acme-people
+      PM_INTAKE_PUBLIC_FORMS: "1"
+      PM_PUBLIC_LINKS: "1"
+      PM_IMPORTS: "1"
+      # The app refuses to start with imports open and nowhere to put a file.
+      PM_FILE_UPLOAD_STAGING_PATH: /tmp/pm-uploads
       # The E2E build: distDir `.next-test`, the onboarding tour and the
       # sidebar's background polling off (next.config.js, ci.yml e2e-bundle).
       NEXT_TEST_MODE: "1"
@@ -131,6 +145,7 @@ jobs:
         run: |
           ./node_modules/.bin/prisma migrate deploy
           npx tsx prisma/seed.ts
+          npx tsx --tsconfig scripts/mobile-audit/tsconfig.seed.json scripts/mobile-audit/business-seed.ts
 
       - name: Build the E2E bundle
         env:

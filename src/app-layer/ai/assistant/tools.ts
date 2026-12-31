@@ -40,10 +40,16 @@
 import { flueToolsFor } from '@/lib/agentic/flue/tools-adapter';
 import { loadableReadTools } from '@/lib/mcp/tools/registry';
 import { PROPOSE_TOOLS, loadableProposeTools } from '@/lib/mcp/tools/propose-tools';
-import { isModuleProposeTool } from '@/lib/mcp/tool-catalogue';
+import { isModuleProposeTool, moduleOfMcpTool } from '@/lib/mcp/tool-catalogue';
 import type { McpInvocation } from '@/lib/mcp/authorize';
 import type { ExternalConnectionFacts } from '@/lib/mcp/tools/types';
+import { isPersonContext } from '@/app-layer/request-context-kind';
+import { canSee } from '@/lib/mcp/tool-visibility';
+import { pathTokensInResult } from './guidance';
+import { moduleReadLog } from './module-reads';
+import type { ModuleReads } from './records';
 import type { LoopTool } from './tool-loop';
+import { turnResults, type TurnResult } from './tool-result-data';
 
 /**
  * What one propose CALL did, recovered as data (#3882).
@@ -108,6 +114,8 @@ export interface AssistantToolSet {
      * for more than once.
      */
     reviewRequired(): boolean;
+    /** The keys of the records it flagged, for the person who asked (#6809). Empty where none can be named. */
+    flaggedRecords(): readonly string[];
     readonly omitted: ReadonlyArray<{ name: string; reason: string }>;
     /**
      * The connection facts of every EXTERNAL tool in the offer, as
@@ -128,6 +136,17 @@ export interface AssistantToolSet {
      * a snapshot taken at construction would always be empty.
      */
     proposals(): readonly ProposalOutcome[];
+    /**
+     * The paths that stood in this turn's tool results, as `guidance.ts` reads
+     * them (Islestone module 6.4a): an answer that repeats one quotes the
+     * workspace's own data. Only a result the guard let through is read, since a
+     * flagged one never reaches the model.
+     */
+    quotedPaths(): ReadonlySet<string>;
+    /** What the held modules' read tools returned this turn, by the same rule: what an answer may link (6.4b). */
+    moduleReads(): readonly ModuleReads[];
+    /** What this turn's read tools returned, as data: what a chart or a file may be made of (`answer-attachments.ts`). */
+    results(): readonly TurnResult[];
 }
 
 /**
@@ -159,8 +178,9 @@ export function titlesOf(args: unknown): string[] {
     if (!Array.isArray(items)) return [];
     return items
         // `title ?? name` (#5053): a process map and a control are named, not
-        // titled, and read "Untitled" in the outcome sentence otherwise.
-        .map((i) => (i as { title?: unknown })?.title ?? (i as { name?: unknown })?.name)
+        // titled, and read "Untitled" in the outcome sentence otherwise. What
+        // is proposed about a PM work item is known by that item's key (6.2b).
+        .map((i) => (i as { title?: unknown })?.title ?? (i as { name?: unknown })?.name ?? (i as { workItem?: unknown })?.workItem)
         .filter((t): t is string => typeof t === 'string');
 }
 
@@ -201,24 +221,56 @@ export function parseProposalOutcome(
 /** Read + propose tools this invocation may actually call, in the loop's shape. */
 export function assistantTools(
     inv: McpInvocation,
-    opts: { readOnly?: boolean } = {},
+    opts: {
+        readOnly?: boolean;
+        /**
+         * Offer the tools of these modules and nothing else (Islestone module
+         * 6.4d), for a person who has the assistant through them alone. By the
+         * tool's owner and not by its keys: an inflect Reader holds the keys of
+         * most compliance tools, `list_tasks` asks for one every role has, and
+         * a tool that asks for none is offered to everybody.
+         */
+        onlyModules?: readonly string[];
+    } = {},
 ): AssistantToolSet {
     const set = flueToolsFor(inv, undefined, undefined, { readOnly: opts.readOnly });
 
     // One lookup table from the SAME functions the adapter filtered through, so
     // a tool offered without a schema is impossible rather than merely unlikely.
     const schemas = new Map<string, unknown>();
-    for (const t of loadableReadTools(inv)) schemas.set(t.name, t.inputSchema);
+    const readTools = new Map(loadableReadTools(inv).map((t) => [t.name, t]));
+    for (const t of readTools.values()) schemas.set(t.name, t.inputSchema);
     for (const t of loadableProposeTools(inv)) schemas.set(t.name, t.inputSchema);
 
     // Which of the offered names are PROPOSE tools, taken from the same
     // function the adapter filtered through rather than from a name pattern:
     // `propose_*` is a convention, and a convention is not a list.
-    const proposeNames = new Set(loadableProposeTools(inv).map((t) => t.name));
+    const proposeTools = loadableProposeTools(inv);
+    const proposeNames = new Set(proposeTools.map((t) => t.name));
+    // A PERSON is offered only the proposing tools whose key they hold
+    // (Islestone module 6.4a). `loadableProposeTools` leaves the key out on
+    // purpose, because an agent refused for its principal is a signal worth a
+    // row in the trail. A person who asks a question is none: the model would
+    // be told it can propose, try, and write an `AUTHZ_DENIED` entry under the
+    // name of somebody who did nothing. The funnel still asks at the call.
+    const withheld = new Set(
+        isPersonContext(inv.ctx) ? proposeTools.filter((t) => !canSee(inv, t.authorize.keys)).map((t) => t.name) : [],
+    );
+    const { onlyModules } = opts;
+    if (onlyModules !== undefined) {
+        for (const { name } of set.tools) {
+            const owner = moduleOfMcpTool(name);
+            if (owner === null || !onlyModules.includes(owner)) withheld.add(name);
+        }
+    }
     const outcomes: ProposalOutcome[] = [];
+    const quoted = new Set<string>();
+    const reads = moduleReadLog();
+    const results = turnResults();
 
     const out: LoopTool[] = [];
     for (const def of set.tools) {
+        if (withheld.has(def.name)) continue;
         const inputSchema = schemas.get(def.name);
         // A tool the adapter offered but the registry cannot describe would
         // reach the provider with no schema, and the model would guess at its
@@ -226,6 +278,7 @@ export function assistantTools(
         // refused call that looks like a model error.
         if (inputSchema === undefined) continue;
         const isPropose = proposeNames.has(def.name);
+        const readTool = readTools.get(def.name);
         out.push({
             name: def.name,
             description: def.description,
@@ -241,6 +294,9 @@ export function assistantTools(
                 // what the model reads — the model still gets the funnel's own
                 // honest sentence, which stays the second line of defence.
                 if (isPropose) outcomes.push(parseProposalOutcome(def.name, raw, titlesOf(args)));
+                for (const path of pathTokensInResult(raw)) quoted.add(path);
+                reads.note(def.name, args, raw);
+                if (readTool !== undefined) results.note(readTool, args, raw);
                 return raw;
             },
         });
@@ -248,8 +304,15 @@ export function assistantTools(
     return {
         tools: out,
         reviewRequired: () => set.review.required,
-        omitted: set.omitted,
+        flaggedRecords: () => [...new Set(set.review.flags.flatMap((flag) => flag.records ?? []))],
+        omitted: [
+            ...set.omitted,
+            ...set.tools.filter((t) => withheld.has(t.name)).map((t) => ({ name: t.name, reason: 'SCOPE' as const })),
+        ],
         externalConnections: set.externalConnections,
         proposals: () => outcomes,
+        quotedPaths: () => quoted,
+        moduleReads: reads.reads,
+        results: results.all,
     };
 }

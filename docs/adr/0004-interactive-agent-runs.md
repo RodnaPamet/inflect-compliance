@@ -127,6 +127,20 @@ wrong by default:
   `actorType` stays `USER` and the agent is the `agentId` beside it. Neither
   field substitutes for the other.
 
+## Amended 2026-12-27: the asker may also choose
+
+The owner asked for the assistant to have a list of agents to switch to, which is
+candidate (b) above. The objection to (b) was that the asker would pick their own card,
+ceiling and grants with nobody having decided it. So the list holds only agents that
+somebody decided may be asked: an ACTIVE agent whose version in force allows the `ASK`
+trigger, which a second person approved, and the designated agent. The designation stays
+for the Ask page, and an unset one is still a refusal there.
+
+The rest of this decision is unchanged. The run is the asker's own context with the
+agent bound, and it is read-only whatever the version may propose
+(`agent-profile:…:question`). The kill switch and the breaker are asked for the chosen
+agent as for the designated one (`src/app-layer/usecases/askable-agents.ts`).
+
 ## What this ADR does not settle
 
 - **Step 2 is not built.** The usecase that starts a Flue run for a session, the

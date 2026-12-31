@@ -91,7 +91,7 @@ jest.mock('@/lib/api-client', () => ({
 }));
 
 // The body is A25's: `pm-page-body.test.tsx`.
-jest.mock('@/components/pm/pages/editor/PageBodySlot', () => ({ PageBodySlot: ({ pageId, kind }: { pageId: string; kind: string }) => <div data-testid="body" data-page={pageId} data-kind={kind} /> }));
+jest.mock('@/components/pm/pages/editor/PageBodySlot', () => ({ PageBodySlot: ({ pageId, kind, canvasKind }: { pageId: string; kind: string; canvasKind: string | null }) => <div data-testid="body" data-page={pageId} data-kind={kind} data-canvas-kind={canvasKind} /> }));
 
 import { PageTreeView } from '@/components/pm/pages/PageTreeView';
 import { PageView } from '@/components/pm/pages/PageView';
@@ -104,6 +104,7 @@ const node = (id: string, title: string, childCount = 0, parentId: string | null
     projectId: null,
     parentId,
     kind: 'TEXT',
+    canvasKind: null,
     title,
     version: 1,
     createdByUserId: 'u-ada',
@@ -251,10 +252,27 @@ describe('a PM page tree', () => {
         show(<PageTreeView scope={WORKSPACE} initialChildren={TOP} affordances={ALL} trees={TREES} />);
         fireEvent.click(screen.getByRole('button', { name: 'Canvas' }));
         const dialog = await screen.findByRole('dialog', { name: 'New canvas' });
+        expect(within(dialog).queryByRole('radio')).toBeNull();
         fireEvent.change(within(dialog).getByLabelText(/Title/), { target: { value: 'Board' } });
         fireEvent.click(within(dialog).getByRole('button', { name: 'Create canvas' }));
         await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/t/acme/pm/pages/pg-8'));
         expect(sent()[0]).toMatchObject({ url: PAGES, method: 'POST', body: { projectId: null, parentId: null, kind: 'CANVAS', title: 'Board' } });
+    });
+
+    it.each([
+        ['Electrical design', '/t/acme/pm/pages/pg-8'],
+        ['Solar single-line diagram', '/t/acme/pm/pages/pg-8?starter=solar-sld'],
+    ])('asks a new canvas its kind where electrical design is on: %s', async (kind, opened) => {
+        mockReads[TOP_READ] = TOP;
+        fetchMock.mockResolvedValue(answer({ ...node('pg-8', 'Roof'), kind: 'CANVAS' }, 201));
+        show(<PageTreeView scope={WORKSPACE} initialChildren={TOP} affordances={ALL} trees={TREES} electricalDesign />);
+        fireEvent.click(screen.getByRole('button', { name: 'Canvas' }));
+        const dialog = await screen.findByRole('dialog', { name: 'New canvas' });
+        expect(await within(dialog).findByRole('radio', { name: 'Whiteboard' })).toBeChecked();
+        fireEvent.click(within(dialog).getByRole('radio', { name: kind }));
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Create canvas' }));
+        await waitFor(() => expect(mockPush).toHaveBeenCalledWith(opened));
+        expect(sent()[0]).toMatchObject({ body: { kind: 'CANVAS', canvasKind: 'ELECTRICAL_DESIGN' } });
     });
 
     it('reads the Deleted list when it is opened and restores a page from it', async () => {
@@ -292,13 +310,32 @@ describe('a PM page', () => {
     });
 
     it("a canvas has the canvas's body, its versions, and its text to download or print", async () => {
-        const canvas: PageDetail = { ...DETAIL, page: { ...DETAIL.page, kind: 'CANVAS' } };
+        const canvas: PageDetail = { ...DETAIL, page: { ...DETAIL.page, kind: 'CANVAS', canvasKind: 'ELECTRICAL_DESIGN' } };
         mockReads[ONE] = canvas;
         show(<PageView initialDetail={canvas} trees={TREES} />);
         expect(screen.getByTestId('body')).toHaveAttribute('data-kind', 'CANVAS');
+        expect(screen.getByTestId('body')).toHaveAttribute('data-canvas-kind', 'ELECTRICAL_DESIGN');
         expect(screen.getByRole('link', { name: 'Versions' })).toHaveAttribute('href', '/t/acme/pm/pages/pg-3/versions');
         expect(screen.getByRole('link', { name: 'Download Markdown' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Print (opens in a new tab)' })).toBeInTheDocument();
+    });
+
+    it("puts what a phone's header has no room for in its menu, and deleting is not there", async () => {
+        mockReads[ONE] = DETAIL;
+        const opened = jest.spyOn(window, 'open').mockReturnValue(null);
+        show(<PageView initialDetail={DETAIL} trees={TREES} />);
+        const menuOf = async () => {
+            fireEvent.click(await screen.findByTestId('page-actions-more'));
+            return screen.getByTestId('page-actions-menu');
+        };
+        const menu = await menuOf();
+        expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Rename', 'Move…', 'Versions', 'Download Markdown', 'Print']);
+        expect(within(menu).getByRole('menuitem', { name: 'Versions' })).toHaveAttribute('href', '/t/acme/pm/pages/pg-3/versions');
+        fireEvent.click(within(menu).getByText('Print'));
+        expect(opened).toHaveBeenCalledWith('/t/acme/pm/pages/pg-3/print', '_blank', 'noopener');
+        fireEvent.click(within(await menuOf()).getByText('Rename'));
+        expect(await screen.findByLabelText(/Title/)).toHaveValue('Goals');
+        opened.mockRestore();
     });
 
     it('stays on the page when a subpage is created under it', async () => {
@@ -343,5 +380,23 @@ describe('a PM page', () => {
         await waitFor(() => expect(sent()).toHaveLength(1));
         expect(sent()[0]).toMatchObject({ url: `${ONE}/move`, method: 'POST', body: { projectId: 'p-1', parentId: null } });
         expect(await within(dialog).findByText('A page can hold ten levels')).toBeInTheDocument();
+    });
+
+    it('asks in the dialog where the move changes who sees the page, and sends it again once that is said (8.4d)', async () => {
+        mockReads[ONE] = DETAIL;
+        const sight = { reason: 'MOVE_CHANGES_WHO_SEES', losing: { count: 2, names: ['Ana', 'Boris'] }, gaining: 0, held: { PAGE_WATCHER: 1 } };
+        fetchMock.mockResolvedValueOnce(answer({ error: { code: 'CONFLICT', message: 'This move changes who can see it. Confirm it to go on.', details: sight } }, 409));
+        fetchMock.mockResolvedValue(answer(node('pg-3', 'Goals')));
+        show(<PageView initialDetail={DETAIL} trees={TREES} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Move…' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Move Goals' });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Move page' }));
+        expect(await within(dialog).findByText('2 people will no longer see it: Ana, Boris')).toBeInTheDocument();
+        expect(within(dialog).getByText('Pages they watch: 1')).toBeInTheDocument();
+        expect(sent()).toHaveLength(1);
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Move anyway' }));
+        await waitFor(() => expect(sent()).toHaveLength(2));
+        expect(sent()[1]).toMatchObject({ url: `${ONE}/move`, body: { projectId: 'p-1', parentId: null, confirmWhoSees: true } });
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
 });

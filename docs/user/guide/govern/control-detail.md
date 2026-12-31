@@ -80,7 +80,7 @@ Under **{{ui:controls.detailPage.eyebrowContributors}}**, pick a member and clic
 
 ### Attach evidence
 
-On **{{ui:controls.detailPage.tabEvidence}}**, upload a file or give a link with a title. The evidence is added to the workspace's evidence library and linked to this control. If your workspace uses custom roles, uploading a file also needs permission to upload evidence, and adding a link needs permission to edit evidence; the form offers only the half your role can use. Unlinking takes it off the control and leaves it in the library, with a few seconds to undo.
+On **{{ui:controls.detailPage.tabEvidence}}**, upload a file or give a link with a title. A file may be of any size; a large one is sent [in the background](../comply/evidence.md#send-a-large-file). The evidence is added to the workspace's evidence library and linked to this control. If your workspace uses custom roles, uploading a file also needs permission to upload evidence, and adding a link needs permission to edit evidence; the form offers only the half your role can use. Unlinking takes it off the control and leaves it in the library, with a few seconds to undo.
 
 ### Map requirements, risks and assets
 

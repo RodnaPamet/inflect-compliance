@@ -127,8 +127,8 @@ list (`deploy/vm-apply/vm.sh`: `apply.sh`'s preflight / apply, the
 Caddy-only and host-config-only modes, the OrangeHRM lab's vhost and
 container retirement, the proving server's recreation and removal, a rollback to
 the newest compose backup that differs from the live file, and continuous
-backup's preflight / on / off, which is OFF until the owner runs it, see
-`docs/disaster-recovery.md`), the owner
+backup's preflight / on / off, which is ON since 2026-12-28, its restore not
+tried so far, see `docs/disaster-recovery.md`), the owner
 approves the run in `production`, and the job uses the same identity.
 The in-file `main`-only `if` and the action list bind only an
 unmodified branch: a dispatch runs the files of the ref it names, so
@@ -155,7 +155,8 @@ env -u CLOUDSDK_AUTH_ACCESS_TOKEN gcloud compute ssh inflect-compliance \
 
 The VM hosts a Docker Compose stack at `/opt/inflect/`
 (`docker-compose.prod.yml`). Watchtower auto-updates only the
-`app` + `worker` *images*, never Compose structure. Docker
+*images* of the containers that carry its label (`app`, `worker`,
+`a2a-grpc`, `collab`), never Compose structure. Docker
 commands on the VM need `sudo`. `/opt/inflect/.env.prod` and the
 Redis `--requirepass` value are real secrets — never echo them,
 and never `cat` the live compose file (it carries inline
@@ -258,10 +259,13 @@ prisma/schema/         → Multi-file Prisma schema (GAP-09):
                             agentic.prisma      — Agent-proposal queue + workflow engine
                             analytics.prisma    — Denormalised dashboard snapshots
                             legacy-access.prisma— Legacy-app snapshots/accounts, identity aliases, resolutions + match verdicts
-                            knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings
+                            knowledge.prisma    — Knowledge-store chunks (encrypted text) + pgvector embeddings; the notes vault (KnowledgeVault, KnowledgeNote)
                             evals.prisma        — EvalNightlySwitch: platform-level on/off state of the LLM evaluation nightlies
                             comments.prisma     — Comment: discussion on controls, evidence, findings and audit checklist items (#6037)
-                            modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3 but never beside CRM or ERP, decision 836), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written only by setMembershipModuleRole, P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
+                            audit-inventory.prisma — AuditInventoryLedgerBalance and the stock lists it covers, AuditInventoryCount with its places, lines and entries, AuditInventoryRun with its sources and results (valuation, 7c; ageing, 7d; a count on another day, 7e), AuditInventoryCutoffTest with its checks (7e), and what the auditor decides, concludes and attaches (AuditInventoryDecision, SignOff, Evidence): the auditor's inventory work, added and never changed (Infleqt Audit 7a to 7e)
+                            audit-datasets.prisma — AuditDataset, its five kinds of line, its refused lines, the saved mappings and its three summaries: client data imported for an audit (Infleqt Audit 6a, 6d)
+                            assistant.prisma    — AssistantProfile, AssistantChat, AssistantChatTurn, AssistantMemory: what one person tells the in-product assistant, what it remembers of them and their saved chats with it, theirs alone (row policy on `app.user_id`; deleted by trigger when the membership ends)
+                            modules.prisma      — OrganizationModuleGrant + TenantModuleOptOut: CRM/ERP/PM granted to an organization (PM, Islestone, granted since P3, beside CRM and ERP too since decision 862), switched off per workspace (Inflect Business P02.1); TenantModuleRole: a member's role within a role-layered module (owner decision 802, PM's OWNER to GUEST; read by every resolver, written only by setMembershipModuleRole, P5); the organization's one-way module policy mode (LEGACY / EXPLICIT, P02.1b) is a column on Organization in auth.prisma
                             compliance.prisma   — now an empty stub (do NOT add models here)
                             schema.prisma       — transitional sediment file (currently empty)
                           See prisma/schema/README.md and
@@ -439,11 +443,12 @@ existing tenants get one via `scripts/generate-tenant-deks.ts`.
 Ciphertexts carry `v1:` (global KEK, legacy) or `v2:` (per-tenant
 DEK) envelope — the middleware dispatches per-value on read.
 A wrapped DEK has two forms and `unwrapDek` reads both: `v1:`, and `dk1:`
-under a derivation of its own (`wrapKeyMaterial`). Which one is WRITTEN is
-the constant `DEK_WRAPPED_UNDER_OWN_KEY` in
-`src/lib/security/dek-wrap-activation.ts`, `false` until every container
-reads the new form; turning it on is a one-line change of its own, and the
-next master-key rotation then re-wraps every existing DEK.
+under a derivation of its own (`wrapKeyMaterial`). `dk1:` is the one WRITTEN,
+for a new tenant and a rotated DEK, while `DEK_WRAPPED_UNDER_OWN_KEY` in
+`src/lib/security/dek-wrap-activation.ts` is `true`; an existing DEK keeps its
+`v1:` wrap until the next master-key rotation re-wraps it. Setting the
+constant to `false` rolls the writer back; never deploy a build from before
+that file, because its `unwrapDek` refuses `dk1:`.
 
 **GAP-03 — production fail-fast.** The master KEK is REQUIRED in
 production. Three independent checks each refuse to start a prod
@@ -550,14 +555,15 @@ Postgres + Redis and runs an OWASP **ZAP Baseline** (passive) scan,
 publishing SARIF to the Security tab (one analysis per role,
 `category: zap-baseline-<role>`) + an HTML artifact + an auto-issue.
 The scan is **authenticated and multi-role** — a matrix logs in as each
-seeded role (owner / editor / reader / auditor) through the real
+seeded role (owner / editor / reader / auditor / client, and the PM module's
+owner and reader) through the real
 NextAuth credentials flow and scans that role's reachable surface. Note
 that is per-role PASSIVE surface coverage, NOT broken-access-control
 detection; BAC is enforced and tested at the app layer.
 
 The weekly **active** scan has also shipped, as
-`.github/workflows/dast-full.yml` (Sundays 05:00 UTC, OWNER session,
-SARIF `category: zap-full`).
+`.github/workflows/dast-full.yml` (Sundays 05:00 UTC, OWNER and PM owner
+sessions, SARIF `category: zap-full` and `zap-full-pm-owner`).
 
 The nightly baseline is **BLOCKING** since 2026-08-29 (`fail_action:
 true`, `continue-on-error` removed) — the 2026-07-24 sunset had lapsed
@@ -746,6 +752,34 @@ links, and future SDK consumers reading the row verbatim. The
 allowlist (tags, attributes, link schemes) is in
 `src/lib/security/sanitize.ts`; do not widen it without a security
 review.
+
+**A stored file is read from the store its record names**
+(`getProviderByName(record.storageProvider)`), never `getStorageProvider()`,
+which is for new writes. An object of which only the key is kept goes through
+`findObjectByKey` / `deleteObjectByKey` with its owner
+(`tests/guards/stored-objects-read-from-their-own-store.test.ts`, no allowlist).
+Whatever must hold a whole file in memory asks its size first and refuses or
+skips by name one over `MAX_IN_MEMORY_BYTES` (100 MB), never the product's
+upload limit; everything else streams (`servedFileResponse`). The S3 client
+sends `Content-MD5` and no SDK checksum (`WHEN_REQUIRED`): the SDK's default
+signs an empty body's checksum into presigned uploads.
+
+**A stored file's size is `Float`** (`FileRecord.sizeBytes`,
+`Evidence.fileSize`), never `Int` (it stops at 2 GiB) or `BigInt`
+(`JSON.stringify` throws in the audit writer); a CHECK keeps it whole and not
+negative. Show one with `formatBytes(bytes, locale)`. In a migration use
+`SET lock_timeout` … `RESET`: `prisma migrate deploy` runs each statement in
+its own transaction, so `SET LOCAL` has no effect.
+
+**Uploads are not checked for viruses** (owner decision 188, 2026-12-26). A
+file is blocked only when its stored `scanStatus` is `INFECTED`
+(`isDownloadAllowed`); a new file stays `PENDING`, which means nobody checked
+and is never shown. Every function that records a file through
+`FileRepository.createPending` refuses a hash found infected before
+(`refuseIfHashKnownInfected`), except the evidence-import ZIP, which nobody can
+open and whose entries each ask
+(`tests/guards/upload-paths-refuse-known-infected-files.test.ts`). The project
+module alone scans its files, with `CLAMAV_HOST`.
 
 **See `docs/epic-c-security.md`** for the unified operator
 runbook (env vars, verification commands, rollback procedures,
@@ -1020,7 +1054,7 @@ for an ACTIVE member of another workspace of the same organization. Anybody
 else gets an invitation (`usecases/scim-invited-users.ts`): the `TenantInvite`,
 marked `scimProvisionedAt`, is the SCIM resource, its id stays the person's
 after they join, and it says `active: false` until they accept. Not an INVITED
-membership: `resolveTenantContext` refuses only DEACTIVATED and REMOVED. The
+membership: only an ACTIVE one opens a workspace (`resolveTenantContext`). The
 answer is built from the request and the invitation, never from the account,
 and signing in does not redeem it (the link does).
 
@@ -1209,7 +1243,7 @@ new tenant-membership creation path).
   auditor, and never moved into a firm role (members page, campaign MODIFY:
   409 `CLIENT_MEMBERSHIP_STAYS_CLIENT`). It reaches only `/t/:slug/client/**`,
   GET `/api/t/:slug/client/**`, the writes in `CLIENT_WRITE_TEMPLATES`
-  (3b; exact method and template, never cross-site; ten since 4Um) and MFA, held three times: the edge
+  (3b; exact method and template, never cross-site) and MFA, held three times: the edge
   (`checkClientAccess` / `clientRefusalSlug`, `src/lib/auth/client-paths.ts`),
   `getTenantCtx` / `getLegacyCtx` (`CLIENT_SCOPE`), and the `(app)` layout
   (`appFrameRefusalHome` sends each confined role to its own home). The
@@ -1271,7 +1305,7 @@ new tenant-membership creation path).
   encrypted, CHECK `…_kind_shape`, frozen by trigger), held on the request ALONE
   until an acceptance promotes each into the register (`promoteClientItemsInTx`
   in the ACCEPT transaction: an Evidence row, the request link, the item
-  stamped). An upload is `storeScannedUploadAlone` (scanned, never deduplicated,
+  stamped). An upload is `storeUploadAlone` (never deduplicated,
   so a removal deletes nobody else's bytes); only its adder removes it, Open or
   Returned, not once promoted (`clientItemRemovalRefusal`). RECALL is the
   Client's own step, not the status machine's (`CLIENT_RECALL`): a requestee or
@@ -1299,6 +1333,172 @@ new tenant-membership creation path).
   together (`createEvidenceRequestsInTx`) under `REQUEST_BULK_TX`; what is due
   in an audit is due only while it is live (`LIVE_AUDIT_STATUSES` in
   `lib/audit-lifecycle.ts`).
+  **An audit dataset is complete or it does not exist** (6a, decisions 191-194;
+  `docs/implementation-notes/2026-12-26-audit-datasets.md`): every reader asks for
+  `COMPLETE`. `AuditDatasetRepository` is the only file that touches its tables, the
+  summaries' apart. Its
+  rows go in as array literals it builds itself, 2,500 to a transaction with the
+  cursor, never by a delegate or as JavaScript arrays, and no CHECK judges a value,
+  because the error would print the row. The batch size is part of the hash
+  version. A source gives exactly its kind's cells, and text as `canonicalText`
+  (trimmed, NFC, any blanks one space, without the marks Unicode lists as showing
+  nothing; joiners stay in a name and are refused elsewhere, and a Cyrillic `А` is not
+  a Latin `A`), or the same data would have two hashes and one item two codes; both
+  passes ask it of every line. A line's value is `kinds.ts`'s: the amount, or quantity × price rounded
+  per line to 6 decimals; a figure is whole only when its filled-line count equals
+  its line count. No log line, error or audit row names a cell, a header or an
+  error's own message. Saved mappings are in `EXCLUDED_MODELS`, because the trail
+  would record the client's headers. Audit edition only, and a person's only, also
+  to read (`tests/guards/audit-dataset-single-write-seam.test.ts`).
+  **A client's file is imported by a job that trusts nothing of its start** (6b;
+  `docs/implementation-notes/2026-12-27-audit-dataset-import.md`): only a file a
+  client sent on an ACCEPTED request, by a person doing fieldwork who holds
+  `evidence.download` (`mayImportDatasets`), and person, edition, audit, request
+  and the file's SHA-256 are asked again when it runs. A dataset names the client's
+  item, never the `FileRecord`, so the firm's retention period can still delete the
+  file. How a file is read is its declaration (`lib/audit-datasets/reading.ts`),
+  applied by the pure `read-line.ts` alone, which the page's sample uses too. A
+  column that was not mapped is absent (`presentColumns`), which is never a zero.
+  One import runs at a time in the whole deployment (`audit-dataset-turn.ts`):
+  waiting sets `nextTryAt` and counts nothing; `restarts` counts a lease that
+  lapsed or a run that threw, and a stored batch sets it back to 0. A refusal of
+  the whole file lists no rows, because the check stopped before its end.
+  **A large file is loaded at a pace and never by night** (6c, decisions 192, 195
+  and 196; `docs/implementation-notes/2026-12-27-audit-dataset-large-imports.md`): a
+  batch of 2,500 starts at least 250 ms after the one before it, an import or a
+  summary never works from 00:00 to 05:30 UTC (`pausedUntil`), and both stop at a
+  place they can go on from when the worker is told to stop. Resuming replays the
+  file and compares the hash chain; it never trusts a position. The row limits are
+  `limits.ts`'s alone and stand on a memory measurement of the built worker: measure
+  again before raising one. Room in the workspace and on the disk is asked before the
+  first line and on every resume (`noRoomFor`). A store silent for a minute ends the
+  run, which is tried again. Whoever does fieldwork cancels; the
+  lease stays with the stopping run, so nothing starts beside it.
+  Its pages (`/audits/datasets`) refuse through one loader, `datasets/load.ts`, and
+  offer what the server's `can` says. The form's rules are the pure
+  `lib/audit-datasets/import-draft.ts`.
+  A guess is never an answer: the currency, VAT and signs follow the headers and
+  the sample until the person says otherwise (`said`), the decimal sign is asked
+  of each column that leaves it open (never taken from another), and a totals row
+  or days Excel may have swapped refuse the file until somebody says otherwise.
+  The seal asks once more whether the request is accepted and the person may
+  import, holding the request's row (`noLongerAllowed`).
+  **A dataset is added up once, or not at all** (6d, decision 197;
+  `docs/implementation-notes/2026-12-27-audit-dataset-summaries.md`): by item, by
+  item and month, by group and month, written only by `AuditDatasetSummaryRepository`
+  in the imports' own turn. A summary's transaction turns index scans, nested loops
+  and parallel workers off, its sums must equal the dataset's, and it becomes READY by
+  an update that asks for `COMPLETE`, or rolls back. Opening balances and internal
+  transfers are never in, out, or a last movement. What each figure is per kind is
+  `summaries.ts`, and how one may be read `summary-reading.ts`: a figure is whole only
+  when its count equals the lines, "as at" a month end is read by month, and what has
+  no answer is refused by name (a month past the data, a later file with its own
+  opening balances), never answered with the last figure there is. Above
+  1,500,000 item-months it is `PARTIAL`, without that table. A partner or a manager
+  may remove a COMPLETED audit's lines by hand once there are summaries; the dataset
+  stays `COMPLETE`, so whoever reads lines also asks `linesRemovedAt IS NULL`.
+  **The inventory work reads the client's data and never writes it** (7a, #6255;
+  `docs/implementation-notes/2026-12-28-audit-inventory-register.md`):
+  `AuditInventoryReadRepository` is SELECT only and every statement asks for
+  COMPLETE and READY. What an audit's data is enough for is the pure
+  `lib/audit-datasets/column-uses.ts`, asked by the page and by each procedure,
+  which refuses with the same code; whether a list has values is asked of its
+  items, never of its total, and a column blank on every row is missing
+  (`filledColumns`). A list agrees with the accounts to the cent (`agreementOf`),
+  never while rows of it have no value. Codes are searched and ordered in byte order
+  (`COLLATE "C"`), by two partial indexes; measure at a million items before
+  changing a statement of the register. The auditor's own records are only added
+  (`audit_inventory_added_only`), a correction is another record, and one is
+  matched to a list by its content hash. In the side menu the longest address
+  that fits is marked (`lib/nav/active-href.ts`), because the page is under
+  `/audits`.
+  **A test count** (7b, #6256;
+  `docs/implementation-notes/2026-12-28-audit-inventory-count-day.md`) is drawn by
+  one SQL statement held to a plain walk over the lines
+  (`tests/helpers/inventory-draw-reference.ts`), and keeps all that is needed to draw
+  it again. A draw never holds the audit while it reads; it takes the row at the end
+  and asks everything again. Counting holds it shared (`lockStatusShared`). Whatever
+  a person counting reads is BLIND: `…/counts/[countId]/sheet`, every answer and every
+  refusal of `audit-inventory-counting.ts`, and the PDF have no figure of the book, no
+  number of another person, and do not say whether something found is in the list;
+  `audit-inventory-count.test.ts` holds their exact keys. What a line's entries say is
+  `standingOf` (`lib/audit-inventory/count.ts`), which the SQL of `progressOf`
+  repeats. `readDatasetUses` names the counts not set aside, and a new kind of work
+  on a dataset names itself there.
+  The desk's own rules: every estimate reads what CAN be drawn (`drawableOf`), never the
+  list's total, and two lists are one when their content or their file and sheet are the
+  same (`ofOneList`), which is when a second draw needs a reason.
+  A number is kept on the phone before it is sent (`lib/audit-inventory/waiting-numbers.ts`
+  over the neutral `lib/hooks/unsent-work.ts`), and so is what has no Save yet
+  (`typing-numbers.ts`, never sent), per workspace, person and count, and what is
+  stored holds only their declared fields: never a name, code, place,
+  note, spot or figure of the book (`tests/rendered/stock-count-waiting-numbers.test.tsx`).
+  It goes again with the same key; a refused one holds back its own line and is
+  discarded only by the person. A number is measured against what the person KNEW when
+  they began to type (`knew` in `CountEnterClient`), and a saved one passes on what it
+  knew plus itself, never the total of the server's answer, so a colleague's part saved
+  meanwhile is asked about and never added to in silence. A part of their OWN they did
+  not know of (`areMine`: a lost answer) is corrected, not added. The entry is on the page,
+  never in a window (#6915).
+  **What a count found** (7b-2; `docs/implementation-notes/2026-12-29-audit-inventory-count-results.md`)
+  is worked out on every read by `lib/audit-inventory/results.ts` and stored nowhere, in
+  whole millionths with one sign: minus is a shortage, or books that are too high. The
+  register and an item ask the same rules (`judgeStoredLines`). `AuditInventoryJudgementRepository`
+  is the one writer of `AuditInventoryDecision`, `…SignOff` and `…Evidence`; the first two
+  are only added to, and evidence is marked as taken off once, never deleted. A decision
+  names the difference it speaks of and stands while that is still the difference and
+  somebody counted it; a conclusion carries `standsOn`, the digest of every record under
+  it, the figures it was given on (`figures`) and `rulesVersion`: a change of the rules
+  raises `RESULTS_VERSION` and makes no conclusion old. A review is by another person
+  with `audits.manage`. The page sends what is on the screen and never what it read again
+  in silence, with the last decision or sign-off it showed (`after`), so nobody writes over
+  a colleague unseen. The sentences are `results-words.ts`'s, for the page and the Excel
+  file; each names what the sample is about, and whatever makes a shortage go without a
+  decision (checked another way, another number before) is said beside the figures. Nothing is said of the whole while a line it needs has no answer or no
+  comparison, a line that could not be counted is a whole error until it is checked another
+  way, and too low is never set against too high. The program concludes nothing, and help
+  texts do not call the methods confirmed (decision 201).
+  **A valuation** (7c, #6257; `docs/implementation-notes/2026-12-29-audit-inventory-valuation.md`)
+  is one SQL statement over every item (`AuditInventoryValuationSql.ts`), held to a plain
+  walk in fractions (`tests/helpers/inventory-valuation-reference.ts`), and its rows are
+  never changed: measure at a million items before changing it. `AuditInventoryRunRepository`
+  is the one writer of a run; 7d and 7e hand it their own statement. Never set one item off
+  against another. What cannot be tested has one reason and its value, and nothing tested
+  never reads as nothing found. The words are "carried above what it can be sold for",
+  never that something must be written down, and that materials for production need another
+  test is always said. The form never fills in a cost of selling, a discount, a VAT rate or
+  whether a cost includes VAT. Every listed figure can be worked out again by hand from what
+  the file says (`valuation-steps.ts`), so a new step of the calculation is a new step there.
+  A decision and a conclusion are the test count's, in the same tables.
+  **An ageing** (7d, #6258; `docs/implementation-notes/2026-12-30-audit-inventory-ageing.md`)
+  is one SQL statement too (`AuditInventoryAgeingSql.ts`), held to a plain walk
+  (`tests/helpers/inventory-ageing-reference.ts`) over the one statement of its rules,
+  `judgeAgeing` (`lib/audit-inventory/ageing.ts`). Both dates are always shown side by side;
+  "at least" is never read as an age; an item step 1 calls moving is not counted back; a
+  ticked movement type is in no date and no quantity; years of stock need 90 days covered.
+  The thresholds are the auditor's, never a standard's, and a decision speaks of the item's
+  value (owner decision, 2026-12-30): how much of it needs no writing down. The routes are
+  the valuation's, and dispatch by `procedureOfRun`; a valuation's reader never reads an
+  ageing as its own (`readRun`'s procedure).
+  **A count on another day** (7e part 1, #6259; `docs/implementation-notes/2026-12-30-audit-inventory-comparison.md`)
+  is pure rules (`compareCount`, `lib/audit-inventory/count-comparison.ts`) over sums the SQL
+  reads (`AuditInventoryComparisonSql.ts`). Each line from its own day and edge of the day;
+  parts on two days, units that differ and transfers that do not net out are not compared,
+  never guessed. Nothing is left out unless the auditor ticks it; a file holding the
+  opening stock as receipts is refused. The whole is said only of the count's own list, and
+  not while a drawn line is not compared. Its `standsOn` holds the count's own mark, so
+  anything recorded in the count after it makes it out of date.
+  **A cut-off test** (7e part 2, #6259; `docs/implementation-notes/2026-12-31-audit-inventory-cutoff.md`)
+  fixes what is in its window when it is made, so its figures stand after the client's
+  rows are removed. A check is added, never changed: the server reads the document's lines
+  and value from the file, the auditor gives only the day the goods moved (or "not
+  produced"), and the last check of a document counts. The correction is worked out on
+  every read (`lib/audit-inventory/cutoff.ts`), net and gross per currency, an error of no
+  known value counted apart, never as a zero. `AuditInventoryCutoffRepository` is the one
+  writer of its two tables; its sign-offs are the judgement repository's, source `CUTOFF`.
+  Every sign-out goes through `useSignOut` or
+  `SignOutForm`, which ask while anything waits; the lint rule
+  `local/sign-out-single-seam` holds that.
   **What only an audit firm has** (4UH, decision 168): My Day, notes, template
   files, tags, primary people, release dates, the per-request bell, the
   restrictions and the Excel export. Each usecase asks `assertInEdition` in its
@@ -1355,13 +1555,13 @@ new tenant-membership creation path).
   `processOutbox` and the invitation email), so never build an audit link in
   a template and never move a host that is not `APP_URL`'s.
   **Its proofs** (3H, #6241; decisions 77-80): a client request read carries
-  `uploadLimits` (`services/file-safety.ts`, the deployment's own
-  `FILE_MAX_SIZE_BYTES` / `FILE_ALLOWED_MIME`), shown before a file is chosen;
+  `uploadLimits` (`services/file-safety.ts`: the kinds in `FILE_ALLOWED_MIME`,
+  and no size, decision 189), shown before a file is chosen;
   a refusal (`FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED`, `FILE_INFECTED`) is
   worded in place by `uploadRefusalOf` (`components/client/upload-limits.ts`).
   Every file item on both sides carries `safety` (`fileSafetyOf`, the download
-  gate's own rule): AVAILABLE, WAITING_FOR_CHECK (an unreachable scanner keeps
-  the upload, decision 79) or FLAGGED, and only AVAILABLE renders a link.
+  gate's own rule): AVAILABLE, or FLAGGED for a file found infected before, and only
+  AVAILABLE renders a link.
   `tests/integration/client-exchange-hardening.test.ts` proves decision 55 and
   the hidden draft and firm-only fields; `tests/e2e/client-exchange.spec.ts`
   runs the whole exchange with two auditors and two client users, in a client
@@ -1394,6 +1594,19 @@ new tenant-membership creation path).
   `ctx.client` matches nothing. An ACTIVE Client is an eligible requestee in
   `readEligibility` without `evidence.upload` (and, since 3d, the only one in
   an audit-edition workspace).
+  **How long its files are kept** (decision 24): `TenantSecuritySettings.clientFileRetentionYears`
+  (1 to 15 years from the upload, NULL keeps them), one writer
+  `usecases/client-file-retention.ts`: an OWNER or ADMIN in person, audit
+  edition only, naming the period read and the past-due counts shown. It dates
+  accepted uploads through the evidence retention flow, never over
+  `Evidence.retentionSetBy = 'PERSON'`, and counts from the upload of the file
+  the record holds now (`replacedFileRetentionInTx`);
+  `purgeClientFilesPastPeriod` (nightly) deletes the other uploads and the
+  firm's template files, only once the request or its audit is over, leaving
+  name and date on the row. The client is never given a date. A job that
+  deletes by a date or a period asks again in the transaction that deletes:
+  the period through `heldPeriodInTx` (after a request's own lock), and
+  a lapsed evidence row under its lock.
 - **A read that turns members into recipients names the role.** A person
   re-invited as an External auditor or a Client can still be named on older
   records, and opens none of them, so the read carries
@@ -1402,6 +1615,22 @@ new tenant-membership creation path).
   request: a Client hears of one it is asked for (`mayHearOfEvidenceRequest`).
   `tests/guards/workspace-notice-recipients-name-a-role.test.ts` holds it, with
   no exemption list.
+- **`PROJECT_GUEST` holds nothing, reaches a list of the Islestone module's
+  routes, and has no writer yet** (module map, 8.4f; `docs/pm/guests.md`). A
+  person of another company in one or more projects, built as `CLIENT` above
+  (rung 0, `noPermissions()`, `BUILT_IN_SCOPE_ROLES`, `CONFINED_ROLES`,
+  `NEVER_GROUP_MAPPED_ROLES`, moved into another role by nobody: 409
+  `PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST`), but with no namespace of their own.
+  What they may open is `src/lib/modules/pm/contract/guest-routes.ts`, read by
+  the edge (`checkProjectGuestAccess`), by `getTenantCtx`, which gives a listed
+  request the keys of its level and nothing else (`PROJECT_GUEST_SCOPE`
+  otherwise), and by the `(app)` layout; `getLegacyCtx` refuses the role. A
+  route or page of the module on neither its list nor the closed one fails
+  `tests/guards/pm-guest-routes.test.ts`. In the module they are GUEST, always
+  and alone (`resolvePmRole`, two triggers), with a level in each project
+  (`ProjectMember.guestLevel`: READ, COMMENT, CONTRIBUTE).
+  `tests/unit/project-guest-role-writers.test.ts` holds that nothing gives the
+  role before 8.4g.
 - Custom roles: `TenantCustomRole` model with `permissionsJson` overrides, referenced via `TenantMembership.customRoleId`
 - **A role-layered module's keys come from the person's role WITHIN the module**
   (owner decision 802; the Islestone module map, section 5; today only PM). The
@@ -1410,7 +1639,8 @@ new tenant-membership creation path).
   role's set; `withModuleRoles` lays them from the member's `TenantModuleRole`
   row, else the default from the inflect role (decision 817: OWNER → OWNER,
   ADMIN → ADMIN, EDITOR → MEMBER, READER and AUDITOR → VIEWER, AI_ADMIN and the
-  confined roles none). inflect's OWNER is always the module's OWNER, a confined
+  confined roles none, but a `PROJECT_GUEST` is PM's GUEST). inflect's OWNER is
+  always the module's OWNER, a confined
   membership holds none (two triggers refuse its row), and a workspace that does
   not hold the module holds none of its keys. There is ONE path from a
   membership to its keys, `permissionsForMembership`, which every resolver calls
@@ -1423,8 +1653,8 @@ new tenant-membership creation path).
   The row has ONE writer, `setMembershipModuleRole` (`usecases/module-roles.ts`,
   PUT `admin/members/:membershipId/module-roles`, a literal
   `requirePermission('admin.members')`, decision 818): a person; a workspace
-  that holds the module; a role in the layer's `assignableRoles` (no GUEST until
-  8.4); never the workspace's OWNER, a confined or an inactive membership; the
+  that holds the module; a role in the layer's `assignableRoles` (never GUEST,
+  which only a `PROJECT_GUEST` is); never the workspace's OWNER, a confined or an inactive membership; the
   module's owner role made or changed only with `admin.owner_management`;
   conditional on the row's version (409 `MODULE_ROLE_CHANGED_MEANWHILE`);
   audited `MEMBER_MODULE_ROLE_CHANGED` by id
@@ -1472,6 +1702,37 @@ new tenant-membership creation path).
   one-writer file holds a clear-only function that only that module calls. Take
   `lockAuditorIndependence` first, before the owner lock.
   `tests/guards/ended-membership-clears-its-standing.test.ts` lists every such act.
+- **What a leaver made that would go on without them stops with the membership**
+  (owner decisions, 2026-12-29; `usecases/leaver-access.ts`): their API keys,
+  shared audit pack links, open invitations, peer invitations, quote links,
+  public PM links and import connections, on every path, in the transaction that
+  ends the membership, once, after all of its membership writes. It is decided by
+  "no ACTIVE membership of the workspace is left", never by "a row was deleted":
+  a promotion in an organization deletes and remakes one. Nothing brings them
+  back. SCIM and device tokens, supplier links and the agents' own keys
+  (`STAYING_KINDS`) go on, with a warning. Rules that are easy to undo:
+  - `leaverAccessSources()` holds, per kind, the one where clause that counts, reads
+    and stops it, and the dialogs' preview words its answer
+    (`usecases/leaver-access-views.ts`): never compute what stops anywhere else.
+    It stops BY MAKER, one statement a kind, never by a list of ids: a person may
+    have made more than a statement takes parameters, and an invitation a colleague
+    sent again meanwhile is the colleague's.
+  - Pending invitations to the ORGANIZATION stop with their sender's
+    administration of it, removed or demoted (`revokeSentOrgInvitesInTx`), in both
+    editions: redeeming one would bring them back under a second address.
+  - Whoever makes one of these holds their own ACTIVE membership first
+    (`lockActiveMaker`, `usecases/active-maker.ts`); a new way to make one asks too.
+  - NO check at use on ordinary keys: it would stop at once the keys of people who
+    left before the rule, which an administrator stops one at a time from the list
+    on the Members and API keys pages. For the same reason a directory that repeats
+    itself about somebody already deactivated stops nothing.
+  - A module declares its own (`src/lib/modules/<m>/leaver-access.ts`, a SEAM), and
+    its records are counted, never named. Any other name goes only to a reader who
+    may open the record (`mayNameIn`).
+  - A directory (SCIM) asks nobody first, so Owners and Admins get a bell with how
+    many stopped.
+  - One audit row per person and workspace, `MEMBER_KEYS_AND_LINKS_STOPPED`, with
+    ids; a removed workspace's are in its `TENANT_REMOVED` row (`accessStopped`).
 - **Organization roles are `OrgRole`: `ORG_OWNER`, `ORG_ADMIN`, `ORG_READER`**
   (`OrgPermissionSet` from `getOrgPermissions`). `ORG_OWNER` (#4576) lands in two
   deploys, as `AI_ADMIN` did. Deploy 1 added the value and taught every reader:
@@ -1749,7 +2010,8 @@ next-auth's public handler in its Pages Router form (`NextAuth(req, res,
 options)`, which reaches `AuthHandler` with no await first) with `NEXTAUTH_URL`
 reading as `signInOrigin`'s choice while it computes its origin: the request's
 host when it is EXACTLY one
-of `AUDIT_EDITION_HOSTS`, the configured origin for any other host. Google and
+of `AUDIT_EDITION_HOSTS` or `APP_HOSTS` (the product's own two addresses during
+and after its move to `app.infleqt.io`, `docs/runbooks/app-domain-move.md`), the configured origin for any other host. Google and
 Microsoft are sent back to that host, and the four SSO routes build their
 callbacks from `signInBaseUrl`. Every await happens before the swap and the
 variable is restored as the call returns, because `AuthHandler` reads it in its
@@ -1920,10 +2182,33 @@ Remember writes a fact, never an order to the agent (Step 10, D-MEM-11):
 because the red team (`tests/helpers/agent-memory-red-team-corpus.ts`) found
 planted orders the injection guard reads as clean. Do not lift it as redundant
 with the guard: a memory is the one place a planted line outlives its run.
+A person holding `agent_memory.view`, never a key, may download one agent's
+memories in use (D-MEM-13, `exportAgentMemories`, audited
+`AGENT_MEMORIES_EXPORTED` with a count); no expiry or erasure reaches that copy.
 A person holding `agent_memory.manage` may give one agent starting facts
 (D-MEM-12, `addStartingFacts`): the same checks as a learned fact
 (`screenMemoryFacts`), previewed and run again at confirm. A run never replaces
 one (`findCurrentByIds` leaves out `addedByUserId`).
+The notes vault (`usecases/notes-vault.ts`; one per workspace, a person holding
+`admin.manage`) stores only the notes an administrator chose. `startNotesImport`
+is refused while `searchableSources` does not hold `KnowledgeNote`: that is its
+brake, so never open it by another switch; deleting always works. An import
+removes nothing until `finishNotesImport`, which refuses while notes are missing,
+when none was accepted, or when more than half would go without the exact number.
+A cancel, and a new import that replaces an unfinished one, delete what that one
+created (`discardRunningImport`): kept, those notes count as held before and hide that
+loss. The index job leaves out what an open import created. The guards also read
+the passages the chunker cuts, which join what a line of dashes kept apart.
+Every write takes the vault's lock and re-reads `currentImportId`. A batch names
+`sentBefore` because a refused note leaves no row: without it a batch sent twice
+counts twice, the import looks complete, and the finish deletes the missing notes.
+The scan's verdict decides in every guard mode (`services/note-screening.ts`): an
+injection flag costs the flagged passages, counted in `passagesLeftOut` and stored
+nowhere, and what is left is scanned again as a whole; a secret, or an order in
+the path or across passages, refuses the note. A guard that does not answer fails
+the batch (503): a note refused for it would be deleted at the finish.
+No folder, path or text goes in an audit row, a log line or an error. An erasure
+does not search notes; each workspace does, by hand (runbook step 9).
 Adding a new model ⇒ classify it in the doc's inventory table (the
 `tests/guardrails/retention-policy-coverage.test.ts` ratchet fails CI until you do).
 
@@ -4858,6 +5143,13 @@ edit from being undone:
     named one, so a version allowing only `TEST_RUN` ran from an automation
     rule and from the generic route. A new start path names its trigger; do not
     default one.
+  - **A question to a chosen agent is its own key,
+    `agent-profile:<id>@v<n>:question`** (`usecases/askable-agents.ts`), admitted
+    with the ASK trigger alone and read-only whatever the output kind. The
+    assistant's window offers only ACTIVE agents whose version in force allows ASK,
+    and the designated Ask agent: a second person approved that they may be asked,
+    which is why ADR 0004 now lets the asker choose. An agent's answer never goes to
+    the assistant as history (it has no seal).
   - **An automation rule follows the version in force** (langflow 5.3, owner
     decision 2026-12-11). An `INVOKE_AGENT` rule stores the version-free
     `agent-profile:<profileId>` (`src/lib/agentic/profile-rule-target.ts`);
@@ -4931,9 +5223,11 @@ one careless edit from being undone:
     refused before anything external is read, and no refusal constructs a
     client. A client is built per call and never cached.
   - **What the SDK would read from the environment is pinned in code**: the
-    host, `logLevel: 'warn'` with our own logger, tracing at `metadata_only`
-    with no propagation, no webhook key. `ANTHROPIC_CUSTOM_HEADERS` cannot be
-    pinned, so while it is set the client is refused (`SDK_AMBIENT_HEADERS_SET`).
+    host, `logLevel: 'warn'` with our own logger, the SDK's own spans off (the
+    engines open theirs through `agentic/gen-ai-spans.ts`; a session's client
+    keeps them at `metadata_only`) with no propagation, no webhook key.
+    `ANTHROPIC_CUSTOM_HEADERS` cannot be pinned, so while it is set the client is
+    refused (`SDK_AMBIENT_HEADERS_SET`).
   - **A run's client sends Messages calls only.** Its `messagesOnly` middleware
     refuses, before `fetch`, another API path, a `thread`, a `container`,
     `mcp_servers` and any tool whose `type` is not `custom`. Widening it stores
@@ -5676,15 +5970,18 @@ that are each one careless edit from being undone:
   the reconnect read). No new session lifecycle value is written: the
   reconciliation's abandoned rule counts a session's lifecycles.
 
-**Hosting in Inflect's own Anthropic organisation is built and switched off by
-ONE source constant** (Step 6b, #4172, shape MA-C1;
-`src/lib/agentic/managed-agents/hosted-activation.ts`).
-`HOSTED_MANAGED_AGENTS_ACTIVE` is a plain `false` in a module that imports
-nothing; setting it true is Step 6c, the sub-processor activation (Anthropic
-(g)), after the notice window closes on 2026-12-24. Never an env variable, a
-template or a tenant setting, and nothing in `src/` writes it
-(`tests/guards/hosted-managed-agents-activation.test.ts`). Tests reach `true`
-only through a `jest.mock` getter on that leaf module.
+**Hosting in Inflect's own Anthropic organisation is switched on and off by
+ONE source constant** (Step 6b, #4172, built it; Step 6c switched it on; shape
+MA-C1; `src/lib/agentic/managed-agents/hosted-activation.ts`).
+`HOSTED_MANAGED_AGENTS_ACTIVE` is a plain `true` in a module that imports
+nothing: the sub-processor activation of Anthropic (g), set on 2026-12-26 in a
+commit of its own after the 6a notice (#5842, issued 2026-11-24) closed its
+window on 2026-12-24 with no sustained objection. Setting it back to `false`, in
+a commit of its own, is the rollback. Never an env variable, a template or a
+tenant setting, and nothing in `src/` writes it
+(`tests/guards/hosted-managed-agents-activation.test.ts`, which pins the
+value, so the rollback moves that expectation with it). Tests reach the other
+branch only through a `jest.mock` getter on that leaf module.
 
 **Inflect's workspace key has one reader, and it asks the constant first.**
 `inflectHostedWorkspace` (`managed-agents/workspace.ts`) returns
@@ -5742,9 +6039,11 @@ kept sessions). While the constant is false a hosted record cannot be opened:
 it stays `OPEN` (`HOSTED_NOT_ACTIVE`) and ends `ABANDONED` after 30 days.
 
 **Hosted runs sit behind the plan entitlement `hostedManagedAgents`**
-(`GatedFeature` in `src/lib/billing/entitlements.ts`), and NO plan includes it,
-ENTERPRISE and self-hosted included: which plans do is an owner decision, a
-one-line diff in `PLAN_FEATURES`. A hosted run's usage is recorded per tenant
+(`GatedFeature` in `src/lib/billing/entitlements.ts`), which ENTERPRISE
+includes and FREE, TRIAL and PRO do not (owner decision, 2026-12-26, its own
+commit in `PLAN_FEATURES`). A self-hosted workspace resolves to ENTERPRISE, so
+on a deployment without `STRIPE_SECRET_KEY` the bars left are the Owner's
+opt-in in person and the deployment's hosted workspace pair. A hosted run's usage is recorded per tenant
 through `WorkflowRun.hostedManagedAgents` with the run's `costTokens` and its
 span-derived `MODEL_CALL` steps.
 
@@ -5909,8 +6208,13 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `Task.visibleToUserId` (only a module task may, CHECK), and the RESTRICTIVE
   `task_visible_to` hides it, and its children, from everybody else, the
   OWNER included, against `app.user_id`, which both contexts bind; a
-  transaction naming no person sees none. A cached task read keys on the
-  person whenever a module is readable (`taskRowScopeKey`), and so does
+  transaction naming no person sees none. A module task for a GROUP names an
+  audience from a closed list in `Task.visibleToAudience` (P22;
+  `src/lib/modules/task-audiences.ts` and a CHECK hold the same list), and the
+  RESTRICTIVE `task_audience` hides it, and its children, from everybody whose
+  `app.task_audiences` does not name it; an API key and an agent belong to
+  none. A cached task read keys on the person and their audiences whenever a
+  module is readable (`taskRowScopeKey`), and so does
   every cached payload carrying task rows or counts: the task, control and
   risk lists, an aggregate depending on `task` (`rowScope`; its `scopeKey`
   stays the bare tenant id, which names the counters writes bump) and every
@@ -5948,6 +6252,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   tab offers one only where it does; a grant row left after a module goes
   still resolves nothing, because the registry offers the tool only for a
   held module.
+  Customers, contacts and orders are five more, a signed-in person's assistant's
+  alone (`MCP_MODULE_PERSON_TOOL_NAMES`), over narrow reads of their own
+  (`usecases/crm/assistant-reads.ts`). A contact's e-mail address and telephone
+  number never enter a tool result (owner decision, 2026-12-30): the model is
+  told whether one is on record, and the card under the answer reads them in the
+  browser. Never return either from a tool.
   A module PROPOSES through the one proposal queue (P11.3c3), never a queue
   of its own: kind `MODULE`, with the row naming `sourceModule` and
   `moduleAction` (CHECK-paired, frozen by trigger). A module declares its
@@ -5963,6 +6273,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   proposal is hidden, unreadable and unapprovable where the workspace stops
   holding it; approval refuses edits, re-parses the stored payload, and asks
   the approver for the record's own key (`MODULE_PROPOSAL_APPROVER_NEEDS_KEY`).
+  Rows about a record the module has closed to the reader (PM: a private
+  project) are left out too, runs of agents as well as proposals: a new reader
+  of either asks `usecases/module-record-visibility.ts` (Islestone 8.4c).
   `MODULE_PROPOSALS_IMPLEMENTED` in `proposal-kind-rollout.ts` is the brake,
   released since deploy 2 (P11.3c3b, its own commit): set back to false it
   refuses proposing and approving and withdraws the tools, from runs and from
@@ -6113,8 +6426,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   case, any script, accents folded), an address or number only WHOLE by its
   keyed hash (never partial, and no contact detail or hash is returned), a
   company number only exactly, per workspace. Each type reads one past its
-  cap and says `truncated`. It is not in the legacy global search: feeding
-  it there needs a seam in the module-boundary rule.
+  cap and says `truncated`. Deals are found by their own title. The command
+  palette asks it as a module's search provider (`crm.search.quick`,
+  `src/lib/search/module-search.ts`, #6957), and only for a person holding
+  `crm.view` (`MODULE_SEARCH_PERMISSION`): a refused request writes an
+  `AUTHZ_DENIED` row for every search they type. A module that joins the
+  palette names its keys there (any one is enough).
 - **CRM's screens** (P03.2b, `src/app/t/[tenantSlug]/(app)/crm/`). The
   P01.3 synthetic accounts are gone: the home, the lead inbox, the customer
   list, the lead page, the account profile (People, Timeline, Deals,
@@ -6461,8 +6778,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   ERP's answer (`usecases/crm/invoice-issued.ts`, job `crm-invoice-issued`)
   marks an intent nobody took LINKED with issuer `ERP`, once per ERP document
   (command id `erp-issued/<documentId>`, asked under the row lock); one handed
-  off or linked goes IN_REVIEW (`ISSUED_BY_ERP`), other figures HOLD it, and a
-  void is a VOIDED fact. It never overwrites a reference or replays an answer
+  off or linked goes IN_REVIEW (`ISSUED_BY_ERP`) whatever its figures, other
+  figures HOLD a queued one, and a void is a VOIDED fact. It never overwrites a reference or replays an answer
   missed while CRM was not held.
   The screens (P06.3c) are `crm/quotes/[quoteId]`, reached from the deal
   sheet's quote list (a quote opens from its deal, never from the rail):
@@ -6763,16 +7080,34 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   entries HANDED_OFF, ISSUING, LINKED or IN_REVIEW: `HANDED_OFF_NO_LINK` (14
   days from the HANDED_OFF event), `LINKED_NO_RECORD` (7 days from the
   effective reference's `recordedAt`, no live observation or fact),
-  `ATTEMPT_UNRESOLVED` (at once) and `IN_REVIEW_OPEN`; an empty population is
-  NOT_ASSESSED (counted, never read row by row), a read past its cap
-  INCOMPLETE listing nobody, nothing written. Every read is the work
+  `ISSUING_NO_INVOICE` (14 days since the latest attempt settled with no
+  invoice, refused, unsent or reconciled as not issued, and none open: the
+  issuer is fixed, so nothing else can reach that entry), `ATTEMPT_UNRESOLVED`
+  (at once) and `IN_REVIEW_OPEN`; and over `ACCEPTED_NOT_OFFERED`: every
+  accepted current revision at a TEAM account, on a deal not lost, with no
+  intent 14 days after its acceptance was RECORDED (`statusChangedAt`),
+  WHATEVER stops it. The queue's own exclusion (`exclusionOf`,
+  `orderExclusionOf`) only chooses the next step and never hides the row; left
+  out is only what somebody ended (a lost deal, a revision whose only order was
+  cancelled) or finance may not see. Both populations empty is NOT_ASSESSED
+  (counted, never read row by row; accepted quotes may still wait in the queue,
+  so the sheet never says none does, and names what it does not list), a read past its cap INCOMPLETE listing
+  nobody and logged, nothing written. Every read is the work
   OUTSTANDING, never history: a linked reference is read only with no record
   at all or with a correction or retraction (exact, by the two shape CHECKs);
   do not widen a read to all LINKED entries. The second gate,
   `REVISION_NOT_RECONCILED`, judges only entries still in flight (HANDED_OFF,
   ISSUING, IN_REVIEW) by the queue's own `reconcileWith`, at most
-  `EVIDENCE_RECONCILE_MAX` (200, one past it INCOMPLETE), their revisions and
-  stored documents read in batched statements; it is "read now", never aged.
+  `EVIDENCE_RECONCILE_MAX` (200, oldest first; one past it PARTIAL, never
+  INCOMPLETE: that read feeds this code alone, so every other gap stays listed
+  beside the warning, and a PARTIAL answer never reads "no gaps"; the accepted
+  quotes' cap, `CRM_EVIDENCE_OFFERS_MAX`, is the same kind of cut), their
+  revisions and stored documents read in batched statements; it carries the
+  time of the reading, never an age. Each row names the customer, the issuer,
+  the last thing confirmed and ONE next step from a closed list
+  (`CRM_EVIDENCE_NEXT_STEPS`). The sheet prints when its answer was read,
+  says when a refresh failed, and is dropped from the cache by any change to an
+  entry (`entryChanged` in `FinanceQueueClient`).
   Never re-price LINKED entries here: that is the history read; their
   reconciliation stays on each entry's sheet.
 - **CRM's mailbox and calendar connections** (P08.1a, `crm-channels.prisma`
@@ -7574,8 +7909,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   Keys are `erp_inventory.*`: `view`, `warehouse` (moves stock), `purchasing`,
   `sales` (writes, confirms, cancels and closes sales orders: OWNER, ADMIN and
   EDITOR, a person, in no API-key scope), `manage` and `approve` (OWNER and
-  ADMIN). A purchase order is approved by somebody who neither wrote nor
-  submitted it. A SALES ORDER is confirmed by whoever writes it, unless the
+  ADMIN). A purchase order is approved by somebody who neither wrote,
+  last edited (`revisedByUserId`, stamped on every edit by the guard trigger from
+  `app.user_id`, so an older build cannot leave it stale) nor submitted it. A SALES ORDER is confirmed by whoever writes it, unless the
   workspace asks a second person (`ErpPurchasingPolicy.salesOrderSecondPerson`,
   off by default, set by a person holding `manage` on the sales orders page):
   then by an `approve` holder who wrote neither the order nor its last edit.
@@ -7590,6 +7926,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `seesPurchasePrices` / `seesSalesPrices` (`usecases/erp/policy.ts`): somebody
   who only handles goods gets `null` and `pricesShown: false`, never zero, in
   every read and command answer. A new answer that carries a price asks them.
+- **ERP's records in the command palette** (#6957, `usecases/erp/search.ts`,
+  `erp/search/quick`). Items and orders for `erp_inventory.view`, ledger accounts
+  and assets for `erp_accounting.view`; a holder of one gets its groups alone.
+  Employees, pay, the bank and payments are never searched, no figure is ever in
+  the answer, and a customer's or supplier's name finds their orders, because
+  neither has a page. Prisma sends a text to LIKE as it is: escape it (`literal`).
 - **Commercial rights are an organization's, per offer, and grant nothing**
   (P12.1a, `prisma/schema/modules.prisma` `OrganizationModuleSubscription` /
   `ModuleBillingEvent`, `src/lib/billing/module-plans.ts`,
@@ -7667,7 +8009,11 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   person)`), a module whose seats are finite moves from `full` to `unseated`
   unless they hold a CLAIMED seat ranked (claimedAt, then id, counting only
   seats whose holder still keeps one, `seatHolderMembership`) within the
-  count, so a lowered count takes the module from the latest seats first and
+  count: the SECURITY DEFINER `organization_module_seated_people` says who,
+  asked in that file alone (`seatedAmong`). A module that offers, asks or
+  tells people by itself leaves out those without one, in its own transaction
+  (`peopleWithoutSeatInTx`; Islestone's `PmMemberRepository` does). So a
+  lowered count takes the module from the latest seats first and
   gives it back when raised, with no sweep. A person is named by a session,
   an API key (its creator's seat), a member's or initiator's job, a rule's
   actor, the navigation and the module layouts; a workspace-only question (a
@@ -7841,6 +8187,123 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   new-lead form for a `crm.leads_manage` holder and the parameter is cleared
   when it closes. ERP has no opening balances to offer until its ledger
   phase.
+- **ERP's bank reconciliation** (P20, `erp-bank.prisma`, `src/lib/erp/bank-*.ts`,
+  `usecases/erp/bank-*.ts`). Reading any of it takes `erp.bank_view`, held by a
+  person and never by an API key; writing takes the books' own key beside it.
+  A STATEMENT comes from a file through a mapping or from a read-only feed
+  under a recorded consent, and its lines are never changed.
+  `ErpBankMovement` is one real transaction, and `bank-identity.ts` is the one
+  place that decides whether a line is a new one: only ONE origin (a mapping, a
+  feed connection) tells two transactions apart; between origins, equal
+  amounts within three days wait for a person and count nowhere until
+  decided. Never let an order of arrival, or a bank id from another origin,
+  settle it. A feed page, its cursor and its checkpoint commit together,
+  conditional on the cursor and consent as they were read; a balance that does
+  not follow is a GAP a person rolls back or accepts. A suggestion or a
+  proposal posts nothing. Approval is a second person's (never the
+  proposer's, `ERP_BANK_SELF_APPROVAL`) unless the workspace's
+  `ErpBankApprovalSetting` says one person may do both (owner decision,
+  2026-12-22: off by default, switched either way by an approver in person at
+  `admin/erp/bank-match-approval`, naming the version read, audited). What one
+  person decided says so for good (`decidedAlone`, `unmatchedAlone`, the
+  reversal journal's `approvedAlone`), and triggers refuse those marks while
+  the setting is off, and on any journal that is not a bank match's reversal.
+  Never let another posting borrow it. Approval posts through
+  `postErpSourceEvent` with its allocations in the same transaction; undoing
+  is requested and approved the same way, by a linked reversal. An approval,
+  an undo and a returned payment take the book's lock first, or cash leaves
+  the books twice. The reconciliation is computed on every read, names each
+  outstanding item, and is never RECONCILED while a line waits. The brakes are
+  `src/lib/erp/bank-brake.ts` (feeds; suggestions and agent proposals, never a
+  person matching by hand). FEEDS SHIP OFF (`ERP_BANK_FEEDS_ACTIVE = false`,
+  owner decision, 2026-12-22: statement files only), and the screens show no
+  feed until one exists. The only feed
+  provider is synthetic: a real one is a new sub-processor with its notice
+  window, added at the feed's resolver, and nothing here starts a payment
+  (U12). A match says nothing about a fiscal receipt or a filing.
+- **ERP's employment records** (P22, `prisma/schema/erp-hr.prisma`,
+  `usecases/erp/hr/`, `src/lib/erp/hr/`, routes and pages under `erp/hr`). A
+  person is the HR directory's `Employee`, which ERP reads and NEVER writes,
+  nor any directory table: a termination opens shared-engine steps and starts
+  no leaver action. Every usecase asks `assertErpHr`
+  (`policy.ts`), a PERSON, never a key, agent or job. Nobody changes their OWN
+  employment record (owner decision 2026-12-22): `own.ts` decides whose it is
+  by the linked account or the directory's work address, every write asks it,
+  and `can` offers nothing; asking for one's own leave stays. Steps are tasks
+  of the audience `ERP_HR` (whoever holds `erp_hr.manage`), or
+  `ERP_HR_RESTRICTED` for a restricted employment. Pay, the ЕГН, a register
+  record's contents and any restricted employment take `erp.payroll_view`; a
+  sickness's kind and document take `erp.medical_view` (both held per person,
+  U20). A manager (`team_view`) sees only the dates their CURRENT reports are
+  away, never the kind. No refusal, audit row, task title, cursor or count may
+  say more: audit rows carry ids, step titles an employment number, and a
+  cursor a place in the list. Reads of pay, of a statutory record and of
+  restricted absence details are audited (`ERP_PAY_READ`,
+  `ERP_STATUTORY_RECORD_READ`). Contract versions are written once; an
+  AMENDMENT or CORRECTION adds one, and `lib/erp/hr/contracts.ts` alone
+  decides which is in force on a day. Each HIRE, AMENDMENT and TERMINATION is
+  an `ErpEmploymentEvent` with its НАП deadline; a filing is an
+  `ErpEmploymentSubmission` kept as filed, and nothing is sent (U17): a person
+  files at the portal under a live mandate and records the result. An
+  employment is ACTIVE only with an accepted hire record and the employee's
+  copy (usecase and trigger). Correcting terms the register already accepted
+  sets the event's `correctBy`, the day a correcting record is owed
+  (`syncCorrectionOwedInTx`); an amendment is withdrawn only once the contract
+  says again what it said before. A planned shift is confirmed as worked by
+  recording a WORKED one naming it (`plannedShiftId`, once per plan), and
+  the person who confirmed it never approves it. Shifts, absences and the insert-only
+  `ErpLeaveEntry` ledger feed `ErpTimeMonthApproval`: a month is approved only
+  after its last day, by somebody shown every line, against the content hash
+  they read, and reopened only by a recorded act whose next revision pays the
+  difference. Take `lockTimeMonthsInTx` before `lockEmploymentInTx`, both
+  FIRST in the transaction. Every update bumps `version` by exactly one
+  (triggers). Kept 50 years (U21): a DSAR erasure RESTRICTS
+  (`src/lib/modules/erp/erasure.ts`), one way, and drops the account link; the
+  tenant purge keeps the ten tables. Their write-once triggers admit a re-wrap
+  under a new master key as well as to the workspace's. The brakes are
+  `src/lib/erp/hr/brakes.ts`.
+- **ERP's issuer routing** (P14.3, `usecases/erp/routing.ts`, trigger
+  `erp_routed_source_guard`). A source revision is bound once to the issuer in
+  force on its day, and a settled binding is final with ONE exception: a held
+  EXTERNAL_HANDOFF source a reviewer CONFIRMED takes its document's reference
+  afterwards, once, naming the version read, and stays REVIEWED
+  (`takesReferenceAfterReview`; a voided or native one never). It counts as
+  issued outside for the second-approver rule either way.
+  Issuing or voiding the invoice of a `CRM_INVOICE_REQUEST` appends ERP's own
+  event in the same transaction, whose job (`erp-crm-request-answer`) hands CRM
+  a copy in CRM's contract `crm-invoice-issued/1`; ERP never asks whether CRM
+  is held.
+- **ERP's payroll** (P23, `prisma/schema/erp-payroll.prisma`,
+  `usecases/erp/hr/payroll/`, `src/lib/erp/payroll/`, routes and pages under
+  `erp/hr/payroll`). Preparing takes `erp_hr.payroll_prepare`, approving
+  `erp_hr.payroll_approve`, and every act `erp.payroll_view` beside it
+  (`gate.ts`): a PERSON, never a key, agent or job. Rules are code, dated by
+  the month the work was done in (`rulesets.ts`); a month outside them has no
+  payroll, a changed rule is a new hash and needs a new review, and no
+  accountant has reviewed any of them (U10). The engine is pure: integer
+  cents, each line rounded once (the state insurance funds once TOGETHER for
+  each side, `roundedTogether`, as the declaration states them), and anything
+  it cannot work out safely is ISOLATED by a code, never guessed. A change to what it computes raises the
+  engine version, and `verifyErpPayRun` then answers `ENGINE_CHANGED` for older
+  runs. A run freezes its inputs and its posting map when prepared; approval
+  (never the preparer or submitter) rebuilds every input, compares every hash
+  and refuses with codes only. Inputs, payslips, obligations and approved runs
+  are written once: a mistake is corrected by a DELTA run, never by an edit,
+  and a PAY_RUN journal is never reversed by hand. Salary instructions are
+  CUMULATIVE per person and month (approved net less what already stands);
+  the preparer and submitter withdraw none, whoever withdrew one does not
+  write its replacement, and `notPayable` ones are never paid. P21 reads them
+  through `readSalaryInstructionsForPayment` and nothing here pays, files or
+  sends. No amount, account or name goes into an audit row, a refusal, a
+  journal memo or a plain column; hashes over pay are KEYED; totals of a run
+  that paid fewer than three people are withheld from shared reports. The start
+  of a sickness on a payslip takes `erp.medical_view`. Locks:
+  `lockTimeMonthsInTx`, then `lockPayrollInTx`, then rows, the ledger's last.
+  Owner decisions 2026-12-22: people left out do not stop a run (the approver
+  confirms the names); a run of one or two people posts after a warning; an
+  approver may be on the payroll, and it is shown. Kept 50 years (U21). The
+  brakes are `src/lib/erp/payroll/brakes.ts`; reading and verifying approved
+  payslips never stops.
 - **ERP's fixed assets, month close and annual statements (P18)**
   (`src/app-layer/usecases/erp/{assets,close,statements}`, pure rules in
   `src/lib/erp/{assets,close,statements}`). Every write is a person's, takes the
@@ -7860,8 +8323,25 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
     on. A line that moved is STALE until a person signs again, even when the
     figures move back. A source is a reading in `close/sources/`; it agrees
     only with no blocker and every difference zero, and a source with no ERP
-    subledger (bank, payroll, stock) needs balances one person stated and
-    another approved once its accounts hold anything; it is never assumed.
+    subledger (stock, a bank account without statements) needs
+    balances one person stated and another approved once its accounts hold
+    anything; it is never assumed. A bank account with statements is read from
+    them (`close/sources/bank.ts`): stating its balance is refused
+    (`ERP_CLOSE_IMPORT_RECONCILED`), every transaction must be in the books by
+    the month's last day, and a close names ledger accounts, never the bank's,
+    whose view key it does not ask. A month the bank moved money in closes only
+    through its run (`erp_period_holds_bank_items`, a function and trigger of
+    their own: never fold them into `erp_period_needs_close_run`).
+  - A month with any pay run in ERP that was not discarded is read from its
+    runs (`sources/payroll.ts`), by accrual date, and takes no stated balance
+    (409 `ERP_CLOSE_PAYROLL_IN_ERP`); a month with none keeps it, and waits
+    with `PAYROLL_MISSING` while somebody was employed. Totals per liability
+    only. One run of too few people (`paysTooFew`) withholds the whole month's
+    amounts, because the rest could be subtracted: a signature, a freeze, a
+    refusal and an audit row keep "matches" or "differs" for everybody, and
+    only `revealPayrollReadingInTx` shows amounts, on screen, to a holder of
+    `erp.payroll_view`, on record. An approved run without a posted journal
+    holds its accrual month and every later one.
   - A refusal commits what it found: the lock stales lines, a depreciation
     batch is DISCARDED, a statement set INVALIDATED, and the 409 is thrown
     AFTER the transaction. Never throw inside it.
@@ -7927,6 +8407,61 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
     rule changes its hash, and so asks for a new review.
   - A correction is a new revision on a basis worked out again at every step.
     A WRITTEN_NOTICE packet gets no attempt. The purge keeps every table.
+- **ERP's payments and cash** (P21, `erp-treasury.prisma`, `src/lib/erp/{payments,payment-file,payment-brake,cash-forecast}.ts`,
+  `usecases/erp/{payment,cash}-*.ts`). Everything here takes `erp.treasury_view`,
+  held by a person and never by an API key; salary names, accounts and single
+  amounts also take `erp.payroll_view` (null when withheld, and never in an
+  audit row). A payee, a spending limit, an amount to pay, a cash voucher and a
+  batch are each decided by somebody who did not make them; whoever created,
+  edited or submitted a batch neither approves nor releases it, while its
+  APPROVER may release it (owner decision, 2026-12-22). A drawer count that
+  matches the books needs nobody else, and one that is off needs a third person
+  (owner decision, 2026-12-22). An approval covers the batch's content hash and
+  carries a keyed seal; release reads the rows again and recomputes both,
+  with each approver's standing, the limits and each payee's account against its
+  keyed hash. Any edit is a new revision and voids the approvals. A batch is
+  dispatched ONCE, recorded before anything is sent; an unanswered line is
+  UNKNOWN, held by a person, keeps its reservation and is never sent again. Only
+  a REJECTED or RETURNED line is paid again, by a new line in a new batch with
+  new approvals, and the released bank file stops downloading then
+  (`ERP_PAYMENT_FILE_OUT_OF_DATE`). An older notice never overrides a newer one,
+  whoever recorded it, unless the line is UNKNOWN. A line is SETTLED only by an
+  approved bank match (P20), in that match's transaction; a provider's "settled"
+  is an acceptance. Filing and paying are apart: an accepted declaration creates,
+  approves and releases nothing (`guide/NAP.md`). A cash box's ledger account
+  takes only vouchers, counts, bank matches, openings and reviewed reversals
+  (`ERP_CASH_BOX_ACCOUNT`, and a trigger), so do not let another posting reach
+  it. The forecast is computed on every read and keeps balances, promised
+  payments and expected ones apart. Every batch is a TEST one (CHECK), the only
+  provider is synthetic, and `ERP_LIVE_PAYMENTS_ACTIVE` is false: a real bank or
+  provider is a new sub-processor with its notice window (U12).
+  `ERP_PAYMENT_RELEASE_ACTIVE` stops new releases and nothing else.
+- **ERP's payroll declarations and benefits** (P24, `prisma/schema/erp-declarations.prisma`,
+  `usecases/erp/hr/{declarations,benefits}/`, `src/lib/erp/{declarations,benefits}/`).
+  НАП's declarations 1 and 6 and НОИ's annexes 9 and 10. Every act takes
+  payroll's keys and `erp.payroll_view` (НОИ: `erp.medical_view`), a PERSON,
+  and two people always: P17's to P19's one-person settings do not reach here.
+  Nothing is sent. `ERP_DECLARATION_DISPATCH_ACTIVE` is false, no adapter names
+  an address (U17), and no official file is written: the layouts are not
+  pinned, so only a control sheet exists. Never write an exporter from memory.
+  A receipt is a number, never an acceptance; acceptance comes from the kept
+  protocol. An UNKNOWN attempt is never repeated; a person records what the
+  portal shows. The planner (`plan.ts`) files only what the authority has not
+  ACCEPTED: an accepted record or column keeps its first reference for good, a
+  refused person is filed again alone, a decrease replaces the newest column in
+  full. One cent between the records, declaration 6 and payroll's liabilities
+  is a blocker. Stored content is re-hashed (keyed) before each approval,
+  hand-off and answer. НОИ is its own channel: only the live mandate's signer
+  reads a certificate, and nobody files or decides their own. A filing outcome
+  never creates, approves or releases a payment, and a payment never settles a
+  filing. A declared liability, and each payable salary instruction, becomes
+  ONE `ErpPaymentObligation` by its source key (`ERP_DECLARATION_PAYMENTS_ACTIVE`
+  stops new ones); `withdrawErpSalaryInstruction` refuses once one exists. An
+  amount covering fewer than three people whose pay moved is payroll's, hidden
+  without the key. An open `ErpDeclarationDispute` holds the month's filings
+  and its releases. Locks: `lockTimeMonthsInTx`, `lockPayrollInTx`, then
+  `lockErpBook`. The purge keeps every table (50 years, U21). The rules are not
+  read by an accountant (U10).
 - **ERP's stock costing and Audit export (P26)** (`erp-costing.prisma`,
   `src/app-layer/usecases/erp/costing/`, pure rules in `src/lib/erp/costing/`;
   notes `docs/implementation-notes/2026-12-24-erp-stock-*.md`). A person starts
@@ -7957,17 +8492,6 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   - Values take `erp_accounting.view`, never a warehouse key.
     `ERP_STOCK_COSTING_ACTIVE` and `ERP_STOCK_EXPORT_ACTIVE`
     (`costing-brake.ts`) stop new work; released sets stay readable.
-- **ERP's issuer routing** (P14.3, `usecases/erp/routing.ts`, trigger
-  `erp_routed_source_guard`). A source revision is bound once to the issuer in
-  force on its day, and a settled binding is final with ONE exception: a held
-  EXTERNAL_HANDOFF source a reviewer CONFIRMED takes its document's reference
-  afterwards, once, naming the version read, and stays REVIEWED
-  (`takesReferenceAfterReview`; a voided or native one never). It counts as
-  issued outside for the second-approver rule either way.
-  Issuing or voiding the invoice of a `CRM_INVOICE_REQUEST` appends ERP's own
-  event in the same transaction, whose job (`erp-crm-request-answer`) hands CRM
-  a copy in CRM's contract `crm-invoice-issued/1`; ERP never asks whether CRM
-  is held.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
@@ -8068,8 +8592,10 @@ See `docs/implementation-notes/2026-12-13-module-boundary-checks.md` and
   not `npx jest`. With V8's compilation cache on, a shard kept the vm context
   of almost every finished test file — shard 2/7 ended each run near 8.5 GB of
   live heap, and shard 7/7 intermittently climbed to its exit 134 the same way.
-  NODE_OPTIONS refuses the flag, so it stays on the command line;
-  `tests/guards/in-band-shard-heap-bound.test.ts` holds both. See
+  `--retain-maps-for-n-gc=0` beside it does the same for the hidden classes of
+  finished files, which held half a gigabyte each. NODE_OPTIONS refuses both
+  flags, so they stay on the command line;
+  `tests/guards/in-band-shard-heap-bound.test.ts` holds them and the ceiling. See
   `docs/implementation-notes/2026-10-30-shard-heap-runaway.md`.
 - Coverage floors live in `jest.thresholds.json` (five keys: `global` +
   `usecases/` / `policies/` / `events/` / `lib/`), with the reasoning in
@@ -8139,6 +8665,15 @@ trips D1 — hoist it to one `findMany({ where: { id: { in: [...] } } })`
 plus an in-memory map, or (for an intentional bounded-loop
 idempotency check) add `// guardrail-allow: n+1` or a
 `KNOWN_N_PLUS_ONE` entry with a reason.
+
+**A `take:` whose cut nobody reports is a wrong answer.** The bounded
+read is one rule: ask for one past the cap; order by something that
+says which rows a cut drops, ending in a unique column; when it cuts,
+name the read and its limit, and never show, count or conclude from
+the result as if it were whole (a loss, "none" and "not reached" are
+conclusions); and check the order in the SQL Prisma sends, not in the
+source. `usecases/framework/inherited-coverage.ts` (`truncated`,
+`truncatedBy`) is the worked example.
 
 All exempt/baseline maps carry a written reason per entry and a
 "no stale entries" test — when a real index lands or an N+1 is
@@ -8451,7 +8986,12 @@ stands for that PR only — not as a precedent.
   `tests/guards/task-completion-target-producers.test.ts` lists them.
 - **Audit trail**: Call `logEvent()` from `src/app-layer/events/audit.ts` after mutating state. Entries are hash-chained — never write directly to the `AuditLog` table.
 - **Error classes**: Use typed errors from `src/lib/errors/` rather than throwing raw `Error`.
-- **i18n**: UI strings go through `next-intl`. Message files are in `messages/`. Server components use `getTranslations()`, client components use `useTranslations()`.
+- **i18n**: UI strings go through `next-intl`. Message files are in `messages/`. Server components use `getTranslations()`, client components use `useTranslations()`. A page outside `/t` and `/org` is sent only the namespaces in `PUBLIC_PAGE_MESSAGE_PATHS` (`src/lib/i18n/page-catalogue.ts`), so a new one read there is added to that list (`tests/unit/public-page-catalogue.test.ts`).
+- **A table somebody uploaded is read through `src/lib/tabular`** (`openTabular`),
+  never held whole. A refusal is about the file and is thrown; an issue is about
+  one row and is listed; neither carries what a cell said. An amount or a day is
+  read with `decimalCell` / `dayCell`, which refuse what could be read two ways.
+  A damaged UTF-8 file is refused with its line, never read in another code page.
 - **Path alias**: `@/` maps to `src/`. Always use this alias — never relative paths crossing layer boundaries.
 - **Three DB connection vars**: `DATABASE_URL` points to PgBouncer (transaction-mode, used at runtime). `DIRECT_DATABASE_URL` points directly to Postgres (used for Prisma migrations). `DATABASE_READ_URL` is the optional read-replica string — when set, replica-tolerant reads route through `prismaRead` / `runInTenantReadContext`; unset means single-DB mode and `prismaRead === prisma`. See `docs/database-routing.md`.
 - **Every page renders on a 360 px phone.** Split at `md:`; header actions

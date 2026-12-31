@@ -518,7 +518,7 @@ export function isEncryptedValue(value: string | null | undefined): boolean {
 
 /** Base64 of the shortest payload there is: an empty text, so IV and tag alone. */
 const MIN_PAYLOAD_CHARS = Math.ceil((IV_LENGTH + AUTH_TAG_LENGTH) / 3) * 4;
-const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+const NOT_BASE64 = /[^A-Za-z0-9+/]/;
 
 /**
  * Whether a stored value has the shape of a field envelope: a version prefix,
@@ -526,11 +526,19 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
  * writes. A value that fails this was never sealed by anything, so it is text
  * that happens to start with the prefix. One that passes and does not decrypt
  * is damaged, or sealed under a key we do not hold.
+ *
+ * It looks for a character that does not belong, and never matches the payload
+ * as a whole: once a process has made enough code, V8 no longer optimises its
+ * regular expressions, and a repetition then keeps a way back for every
+ * character. A payload of 4 MB ran out of room ("Maximum call stack size
+ * exceeded"), and the row it is in could no longer be read.
  */
 export function isSealedEnvelope(value: string | null | undefined): value is string {
     if (typeof value !== 'string' || getCiphertextVersion(value) === null) return false;
     const payload = value.slice(VERSION_PREFIX.length);
-    return payload.length >= MIN_PAYLOAD_CHARS && payload.length % 4 === 0 && BASE64.test(payload);
+    if (payload.length < MIN_PAYLOAD_CHARS || payload.length % 4 !== 0) return false;
+    const padding = payload.endsWith('==') ? 2 : payload.endsWith('=') ? 1 : 0;
+    return !NOT_BASE64.test(payload.slice(0, payload.length - padding));
 }
 
 /**

@@ -374,4 +374,13 @@ describe('Environment Variable Validation', () => {
             expect(result.error).toContain('WEB_BOT_AUTH_SIGNING_KEY is a published test seed');
         });
     });
+
+    // Islestone module 9.1. What may stand there is `tests/unit/security/feedback-form-address.test.ts`'s.
+    it('should take the address of "Send feedback", or none, and refuse one that carries something', () => {
+        expect(runEnvScript({ PM_FEEDBACK_FORM_URL: '' }).success).toBe(true);
+        expect(runEnvScript({ PM_FEEDBACK_FORM_URL: 'https://feedback.example.com/pm-forms/abc123' }).success).toBe(true);
+        const refused = runEnvScript({ PM_FEEDBACK_FORM_URL: 'https://feedback.example.com/pm-forms/abc123?from=acme' });
+        expect(refused.success).toBe(false);
+        expect(refused.error).toContain('PM_FEEDBACK_FORM_URL');
+    });
 });

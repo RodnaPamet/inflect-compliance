@@ -28,6 +28,8 @@ import { runInPmContext } from '@/lib/pm/db-context';
 import { dateChangePhrase, watchPhrase } from '@/lib/modules/pm/notification-sentences';
 import { isClosedCategory, type FieldValues } from '@/lib/pm/work-items/field-sets';
 
+import { auditWordsByProject } from './audit-words';
+import { recordWorkItemEvent } from './automation-events';
 import { ringAssigned, ringDue, ringWatchers } from './bells';
 import { syncCalendars } from './calendar-sync-enqueue';
 import { checkWrite, loadFieldSets } from './field-set';
@@ -100,15 +102,18 @@ export async function bulkDeleteWorkItems(ctx: RequestContext, workItemIds: read
         await endOpenRoundsOnClose(db, ctx, rows, 'ITEM_DELETED');
         const count = await WorkItemRepository.softDelete(db, ctx, lockedSubset(locked, rows), deletionId, new Date());
         syncCalendars(db, ctx, { workItemIds: rows });
+        const wordsOf = await auditWordsByProject(db, ctx, items.map((i) => i.projectId));
         for (const item of items) {
+            const say = wordsOf(item.projectId);
             await logEvent(db, ctx, {
                 action: 'WORK_ITEM_DELETED',
                 entityType: 'WorkItem',
                 entityId: item.id,
-                details: `Deleted work item ${keyOf(item)}: ${item.title}`,
+                details: `Deleted work item ${keyOf(item)}: ${say(item.title)}`,
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'deleted' },
                 metadata: { key: keyOf(item), typeId: item.typeId, deletionId, bulk: true },
             });
+            recordWorkItemEvent(db, ctx, 'WORK_ITEM_DELETED', item, { deletionId }, `${item.id}:deleted:${deletionId}`);
         }
         return { ...bulkResults(ids, roots), deletionId, deletedRows: count };
     });
@@ -127,7 +132,7 @@ export async function bulkAssignWorkItems(ctx: RequestContext, input: { workItem
         const changed = items.filter((i) => i.assigneeId !== input.assigneeId);
         await assertBulkFieldWrite(db, ctx, changed, { assigneeId: input.assigneeId });
         // The items' rows first, then the person's membership (a removal's order).
-        if (input.assigneeId) await assertActiveMember(db, ctx, input.assigneeId);
+        if (input.assigneeId) await assertActiveMember(db, ctx, [...new Set(changed.map((i) => i.projectId))], input.assigneeId);
         await WorkItemRepository.bulkUpdate(db, ctx, v, lockedSubset(locked, changed.map((i) => i.id)), { assigneeId: input.assigneeId });
         for (const item of changed) {
             await logEvent(db, ctx, {
@@ -138,6 +143,7 @@ export async function bulkAssignWorkItems(ctx: RequestContext, input: { workItem
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['assigneeId'] },
                 metadata: { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId, bulk: true },
             });
+            recordWorkItemEvent(db, ctx, 'WORK_ITEM_ASSIGNED', item, { fromAssigneeId: item.assigneeId, toAssigneeId: input.assigneeId });
             ringAssigned(db, ctx, item.id, input.assigneeId);
             syncCalendars(db, ctx, { userIds: [item.assigneeId, input.assigneeId] });
             ringWatchers(db, ctx, item.id, 'assigned', watchPhrase(input.assigneeId ? 'assigneeChanged' : 'assigneeCleared'));
@@ -221,6 +227,7 @@ export async function bulkSetWorkItemDueDate(ctx: RequestContext, input: { workI
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['dueDate'] },
                 metadata: { changedFields: ['dueDate'], bulk: true },
             });
+            recordWorkItemEvent(db, ctx, 'WORK_ITEM_UPDATED', item, { changed: ['dueDate'] });
             if (dateOnly(item.dueDate) === input.dueDate) continue;
             ringWatchers(db, ctx, item.id, 'updated', dateChangePhrase({ dueDate: input.dueDate })!);
             ringDue(db, ctx, item.id, dueDate);

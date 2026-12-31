@@ -2,7 +2,8 @@
 /**
  * A person's own zone and quiet hours for task reminders (Inflect Business
  * P05.3). Shown on the notifications page where the person reads a module's
- * tasks: the server says whether it matters here. Europe/Sofia until they
+ * tasks, and in an audit firm, whose My day counts "today" in this zone; there
+ * no reminder comes, so only the zone is offered. The server says which. Europe/Sofia until they
  * choose another; no quiet hours until they set some. Each change is saved
  * as it is made, and the person's waiting reminders are re-timed with it.
  */
@@ -24,6 +25,7 @@ interface QuietHours {
 
 interface View {
     available: boolean;
+    remindersApply: boolean;
     timeZone: string;
     defaultTimeZone: string;
     quietHours: QuietHours | null;
@@ -37,7 +39,7 @@ const STEP_MINUTES = 30;
 function isView(b: unknown): b is View {
     if (!b || typeof b !== 'object') return false;
     const v = b as View;
-    return typeof v.available === 'boolean' && typeof v.timeZone === 'string' && typeof v.defaultTimeZone === 'string';
+    return typeof v.available === 'boolean' && typeof v.remindersApply === 'boolean' && typeof v.timeZone === 'string' && typeof v.defaultTimeZone === 'string';
 }
 
 export function minuteLabel(minute: number): string {
@@ -99,15 +101,16 @@ export function TaskReminderSettings({ url }: { url: string }) {
     }
 
     const quiet = view.quietHours;
+    const reminders = view.remindersApply;
     const timeOf = (minute: number) => TIME_OPTIONS.find((o) => o.value === String(minute)) ?? { value: String(minute), label: minuteLabel(minute) };
 
     return (
         <section className={cn(cardVariants({ density: 'compact' }), 'space-y-default')} aria-labelledby="task-reminders-title">
             <div className="space-y-tight">
-                <Heading level={3} id="task-reminders-title">{t('title')}</Heading>
-                <p className="text-xs text-content-muted">{t('hint')}</p>
+                <Heading level={3} id="task-reminders-title">{t(reminders ? 'title' : 'myDayTitle')}</Heading>
+                <p className="text-xs text-content-muted">{t(reminders ? 'hint' : 'myDayHint')}</p>
             </div>
-            <FormField label={t('timeZone')} description={t('timeZoneHint', { zone: view.defaultTimeZone })}>
+            <FormField label={t('timeZone')} description={t(reminders ? 'timeZoneHint' : 'myDayZoneHint', { zone: view.defaultTimeZone })}>
                 <Combobox
                     id="task-reminders-time-zone"
                     selected={zones.find((o) => o.value === view.timeZone) ?? null}
@@ -120,7 +123,7 @@ export function TaskReminderSettings({ url }: { url: string }) {
                     buttonProps={{ className: 'w-full sm:w-80', disabled: busy }}
                 />
             </FormField>
-            <div className="space-y-tight">
+            {reminders && <div className="space-y-tight">
                 <div className="flex flex-wrap items-center gap-compact">
                     <Switch
                         id="task-reminders-quiet"
@@ -170,7 +173,7 @@ export function TaskReminderSettings({ url }: { url: string }) {
                         </FormField>
                     </div>
                 )}
-            </div>
+            </div>}
             {failed && (
                 <InlineNotice variant="error" icon={null}>
                     {t('saveFailed')}

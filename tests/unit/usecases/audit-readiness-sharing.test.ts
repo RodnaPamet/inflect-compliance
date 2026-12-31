@@ -20,6 +20,7 @@ const auditCalls: any[] = [];
 
 const appendCalls: any[] = [];
 
+jest.mock('@/app-layer/usecases/active-maker', () => jest.requireActual('../../helpers/leaver-access-double').anActiveMaker());
 jest.mock('@/app-layer/policies/audit-readiness.policies', () => ({
     assertCanSharePack: jest.fn(() => policyCalls.push('share')),
     assertCanViewPack: jest.fn(() => policyCalls.push('view')),

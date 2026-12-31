@@ -21,8 +21,8 @@
 import type { WorkflowStateCategory } from '@prisma/client';
 
 import { computeSchedule } from '@/app-layer/domain/pm/schedule/engine';
-import { toEpochDay, type IsoWeekday } from '@/app-layer/domain/pm/schedule/calendar';
-import type { ScheduleInput, ScheduleItem, ScheduleItemStatus, ScheduleResult } from '@/app-layer/domain/pm/schedule/types';
+import { compileCalendar, fromEpochDay, toEpochDay, workingDaysInclusive, type CompiledCalendar, type IsoWeekday } from '@/app-layer/domain/pm/schedule/calendar';
+import type { ItemSchedule, ScheduleInput, ScheduleItem, ScheduleItemStatus, ScheduleResult } from '@/app-layer/domain/pm/schedule/types';
 
 /** At most this many items in one timeline; above it the read refuses with the count (decision 196). */
 export const TIMELINE_ITEM_LIMIT = 5_000;
@@ -193,6 +193,27 @@ export function computeTimelineSchedule(data: TimelineData): ScheduleResult {
     return computeSchedule(scheduleInputOf(data));
 }
 
+/** The day the scope is done by the engine's word: the last day of its last item that has dates; `null` when none has. What the timeline's summary line says, and "Why late" (7.5a). `milestoneId`: of that milestone's items alone. */
+export function scopeFinishOf(data: TimelineData, items: readonly ItemSchedule[], milestoneId?: string): string | null {
+    const leftOut = new Set(data.rows.filter((r) => r.context || (milestoneId !== undefined && r.milestoneId !== milestoneId)).map((r) => r.id));
+    let finish: number | null = null;
+    for (const i of items) if (!leftOut.has(i.id) && !i.unscheduled && (finish === null || i.earliestFinish > finish)) finish = i.earliestFinish;
+    return finish === null ? null : fromEpochDay(finish);
+}
+
+/** The workspace's working calendar as the answer carries it: what no team's own calendar is asked for, a project's date among them. */
+export function workspaceCalendarOf(data: TimelineData): CompiledCalendar | null {
+    const cal = data.calendars.find((c) => c.teamId === null) ?? data.calendars[0];
+    return cal ? compileCalendar({ id: cal.id, workingWeekdays: cal.workingWeekdays, holidays: cal.holidays.map((h) => toEpochDay(h)) }) : null;
+}
+
+/** By how many of the workspace's working days a day passes a date; 0 when it does not. */
+export function workingDaysPast(data: TimelineData, date: string, day: string | null): number {
+    if (day === null || day <= date) return 0;
+    const cal = workspaceCalendarOf(data);
+    return cal ? workingDaysInclusive(cal, toEpochDay(date) + 1, toEpochDay(day)) : 0;
+}
+
 /** The read's own fields, without an engine result a caller may have put beside them. */
 export function timelineDataOf(t: TimelineData): TimelineData {
     return {
@@ -311,10 +332,4 @@ export function withRowDates(current: TimelineData, changes: readonly TimelineDa
 /** A relation taken out of a cached timeline (its removal behind the undo toast, A15). */
 export function withoutEdge(current: TimelineData, edgeId: string): TimelineData {
     return { ...timelineDataOf(current), edges: current.edges.filter((e) => e.id !== edgeId) };
-}
-
-/** A relation put back into a cached timeline (an undone removal). */
-export function withEdge(current: TimelineData, edge: TimelineEdge): TimelineData {
-    if (current.edges.some((e) => e.id === edge.id)) return current;
-    return { ...timelineDataOf(current), edges: [...current.edges, edge] };
 }

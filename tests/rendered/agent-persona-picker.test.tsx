@@ -47,6 +47,7 @@ jest.mock('@inflect/ui/components/ui/hooks/use-media-query', () => ({
 const swr = jest.fn();
 jest.mock('@/lib/hooks/use-tenant-swr', () => ({ useTenantSWR: (key: string | null) => swr(key) }));
 jest.mock('@/lib/tenant-context-provider', () => ({
+    useModules: () => ({ processCanvas: false }),
     useTenantHref: () => (path: string) => `/t/acme${path}`,
     useTenantApiUrl: () => (path: string) => `/api/t/acme${path}`,
 }));

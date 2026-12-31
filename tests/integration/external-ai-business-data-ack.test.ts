@@ -13,6 +13,8 @@
  *     unwritten.
  *   - THE GATE reads what was stored: unacknowledged refuses an EXTERNAL run
  *     over a business-system connection, acknowledged permits it.
+ *   - THE READ the AI features page shows: the same people, whose confirmation
+ *     it is, and no name once that person has left.
  *   - TWO TENANTS: one workspace's acknowledgement never reaches another's.
  *
  * The route is driven through its REAL handler. Only `getTenantCtx` is mocked —
@@ -32,8 +34,11 @@ import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { hashForLookup } from '@/lib/security/encryption';
-import { PUT } from '@/app/api/t/[tenantSlug]/admin/security-settings/external-ai-acknowledgement/route';
-import { setExternalAiBusinessDataAcknowledgement } from '@/app-layer/usecases/tenant-security-settings';
+import { GET, PUT } from '@/app/api/t/[tenantSlug]/admin/security-settings/external-ai-acknowledgement/route';
+import {
+    getExternalAiBusinessDataAcknowledgement,
+    setExternalAiBusinessDataAcknowledgement,
+} from '@/app-layer/usecases/tenant-security-settings';
 import {
     acknowledgementFrom,
     externalResidencyRefusal,
@@ -262,6 +267,55 @@ describe('the gate reads what was stored', () => {
         // term rather than a one-way latch.
         await setExternalAiBusinessDataAcknowledgement(ctxAs('owner'), { acknowledged: false });
         expect((await gate())?.reason).toBe('EXTERNAL_AI_BUSINESS_DATA_UNACKNOWLEDGED');
+    });
+});
+
+describe('reading it back', () => {
+    const getReq = () =>
+        new NextRequest(`http://localhost/api/t/${A}/admin/security-settings/external-ai-acknowledgement`);
+    const NOTHING = { acknowledged: false, acknowledgedAt: null, acknowledgedBy: null };
+
+    it.each(['owner', 'admin'] as const)('%s reads who confirmed it and when', async (who) => {
+        await setExternalAiBusinessDataAcknowledgement(ctxAs('owner'), { acknowledged: true });
+        getTenantCtxMock.mockResolvedValue(ctxAs(who));
+
+        const res = await GET(getReq(), routeArgs());
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({
+            acknowledged: true,
+            acknowledgedAt: (await stored())?.externalAiBusinessDataAckAt?.toISOString(),
+            acknowledgedBy: `owner-${SUITE}@${A}.test`,
+        });
+
+        await setExternalAiBusinessDataAcknowledgement(ctxAs('owner'), { acknowledged: false });
+        expect(await (await GET(getReq(), routeArgs())).json()).toEqual(NOTHING);
+    });
+
+    it.each(['editor', 'reader', 'auditor', 'aiAdmin'] as const)('%s is refused', async (who) => {
+        getTenantCtxMock.mockResolvedValue(ctxAs(who));
+        expect((await GET(getReq(), routeArgs())).status).toBe(403);
+        await expect(getExternalAiBusinessDataAcknowledgement(ctxAs(who))).rejects.toMatchObject({ status: 403 });
+    });
+
+    it('stays in force, without a name, once the person has left', async () => {
+        const leaver = await person(A, 'leaver', 'ADMIN');
+        await setExternalAiBusinessDataAcknowledgement(
+            makeRequestContext('ADMIN', { tenantId: A, tenantSlug: A, userId: leaver }),
+            { acknowledged: true },
+        );
+        await prisma.tenantMembership.deleteMany({ where: { tenantId: A, userId: leaver } });
+
+        const read = await getExternalAiBusinessDataAcknowledgement(ctxAs('admin'));
+        expect(read).toMatchObject({ acknowledged: true, acknowledgedBy: null });
+        expect(read.acknowledgedAt).toBeInstanceOf(Date);
+    });
+
+    it("another workspace's confirmation is not shown", async () => {
+        await setExternalAiBusinessDataAcknowledgement(ctxAs('owner'), { acknowledged: true });
+        const read = await getExternalAiBusinessDataAcknowledgement(
+            makeRequestContext('OWNER', { tenantId: B, tenantSlug: B, userId: bOwner }),
+        );
+        expect(read).toEqual(NOTHING);
     });
 });
 

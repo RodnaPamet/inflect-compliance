@@ -21,6 +21,7 @@ import { createHash, randomUUID } from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { Readable } from 'stream';
 import { NextRequest } from 'next/server';
 import sharp from 'sharp';
 
@@ -237,7 +238,7 @@ describeFn("the PM module's attachments", () => {
             const pending = await uploaded(PDF, 'чака.pdf', { item: at });
             const list = async (key: string) => listWorkItemAttachments(ctx(key), at);
             expect((await list('vic')).attachments).toEqual([
-                { id: await attachmentOf(pending), fileName: 'чака.pdf', byteCount: PDF.length, state: 'checking', preview: null, thumbnail: false, imageWidth: null, imageHeight: null, createdAt: expect.any(String), createdBy: { id: users.meg, name: 'meg' }, removable: false },
+                { id: await attachmentOf(pending), fileName: 'чака.pdf', byteCount: PDF.length, state: 'checking', preview: null, thumbnail: false, imageWidth: null, imageHeight: null, createdAt: expect.any(String), createdBy: { id: users.meg, name: 'meg' }, removable: false, allowed: false, allowable: false, recheckable: false },
             ]);
             await check(pending);
             await attached(PDF, 'лош.pdf', { item: at }, FOUND);
@@ -391,6 +392,40 @@ describeFn("the PM module's attachments", () => {
             expect(await audits('FILE_DOWNLOADED', id)).toEqual([]);
         });
 
+        it('of an image whose record moves to the bucket while they are made is made again there', async () => {
+            const { LocalStorageProvider } = await import('@/lib/storage/local-provider');
+            const { S3StorageProvider } = await import('@/lib/storage/s3-provider');
+            const bytes = await photo(600, 300);
+            const upload = await uploaded(bytes, 'moving.jpg');
+            await check(upload);
+            const id = await storedFileOf(upload);
+            const real = LocalStorageProvider.prototype.write;
+            const onDisk: string[] = [];
+            const local = jest.spyOn(LocalStorageProvider.prototype, 'write').mockImplementation(async function (this: InstanceType<typeof LocalStorageProvider>, key, body, opts) {
+                onDisk.push(key);
+                const done = await real.call(this, key, body, opts);
+                await prisma.$executeRaw`UPDATE pm."StoredFile" SET "provider" = 'S3' WHERE "id" = ${id} AND "provider" = 'LOCAL'`;
+                return done;
+            });
+            const inBucket: string[] = [];
+            const spies = [
+                local,
+                jest.spyOn(S3StorageProvider.prototype, 'readStream').mockImplementation(() => Readable.from([bytes])),
+                jest.spyOn(S3StorageProvider.prototype, 'write').mockImplementation(async (key) => { inBucket.push(key); return { sha256: '', sizeBytes: 0 }; }),
+            ];
+            process.env.S3_BUCKET = 'test-bucket';
+            try {
+                expect(await makeFileThumbnail(await system(), id)).toBe('MADE');
+                const file = await prisma.storedFile.findUniqueOrThrow({ where: { id } });
+                expect([file.provider, inBucket]).toEqual(['S3', [file.thumbnailKey, file.previewKey]]);
+                // The disk keeps no copy its record does not name.
+                expect([onDisk.length, ...onDisk.map((key) => fs.existsSync(path.join(process.env.FILE_STORAGE_ROOT!, key)))]).toEqual([2, false, false]);
+            } finally {
+                for (const spy of spies) spy.mockRestore();
+                delete process.env.S3_BUCKET;
+            }
+        });
+
         it('of a PDF is the PDF itself; any other type has none, and an image that cannot be read keeps its download', async () => {
             const pdf = await attached(PDF, 'plan.pdf');
             const shown = await get('vic', pdf, '?as=preview');
@@ -436,6 +471,8 @@ describeFn("the PM module's attachments", () => {
             const added = await Promise.all(files.map((f) => audits('ATTACHMENT_ADDED', f.id)));
             expect(added.map((e) => e.length)).toEqual([1, 1]);
             expect((await listWorkItemAttachments(ctx('meg'), at)).attachments.map((a) => a.fileName)).toEqual(['items.pdf']);
+            // Each is found by its name as it is attached (A32g): the item's own and the two sent with a comment.
+            expect(await prisma.attachmentSearchVector.count({ where: { workItemId: at } })).toBe(3);
         });
 
         it('are removed by the author alone, not from the marked answer, and go with the comment', async () => {

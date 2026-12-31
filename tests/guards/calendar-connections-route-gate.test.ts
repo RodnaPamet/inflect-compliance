@@ -29,11 +29,17 @@ const ROUTE = 'src/app/api/t/[tenantSlug]/calendar/connections/route.ts';
 const src = codeOf(fs.readFileSync(path.join(ROOT, ROUTE), 'utf8'));
 const codeOnly = codeOf(src);
 
-describe('both verbs are gated', () => {
-    it.each(['GET', 'DELETE'])('%s is wrapped in requireAnyPermission', (verb) => {
+/** What one verb exports, up to the next. */
+const verbs = new Map(codeOnly.split(/^export const /m).slice(1).map((decl) => [decl.slice(0, decl.indexOf(' ')), decl]));
+
+describe('every verb is gated', () => {
+    it('the route has these and no others', () => {
+        expect([...verbs.keys()]).toEqual(['GET', 'POST', 'DELETE']);
+    });
+
+    it.each(['GET', 'POST', 'DELETE'])('%s is wrapped in requireAnyPermission', (verb) => {
         // Comments stripped — a docblock promising a gate must not satisfy this.
-        const decl = codeOnly.slice(codeOnly.indexOf(`export const ${verb}`));
-        expect(decl.slice(0, 300)).toMatch(/requireAnyPermission[\s\S]{0,80}CALENDAR_BASELINE_PERMISSIONS/);
+        expect(verbs.get(verb)?.slice(0, 300)).toMatch(/requireAnyPermission[\s\S]{0,80}CALENDAR_BASELINE_PERMISSIONS/);
     });
 
     it('uses the DERIVED baseline, not a hand-written key list', () => {
@@ -61,6 +67,7 @@ describe('both verbs are gated', () => {
         // Each verb by name: one bare `withApiErrorHandling(` was satisfied by
         // either of the two, so either could lose its wrapper (#4659).
         expect(codeOnly).toMatch(/export const GET = withApiErrorHandling\(/);
+        expect(codeOnly).toMatch(/export const POST = withApiErrorHandling\(/);
         expect(codeOnly).toMatch(/export const DELETE = withApiErrorHandling\(/);
     });
 });
@@ -78,11 +85,11 @@ describe('the route cannot act on another user', () => {
         // user at all.
         expect(codeOnly).toMatch(/listCalendarConnections\(ctx\)/);
         expect(codeOnly).toMatch(/disconnectCalendar\(ctx, provider\)/);
+        expect(codeOnly).toMatch(/changeCalendarConnection\(ctx, provider, change\)/);
     });
 
-    it('validates the provider rather than forwarding whatever arrived', () => {
-        expect(codeOnly).toMatch(/isCalendarProviderId\(provider\)/);
-        expect(codeOnly).toMatch(/throw badRequest/);
+    it.each(['POST', 'DELETE'])('%s validates the provider rather than forwarding whatever arrived', (verb) => {
+        expect(verbs.get(verb)).toMatch(/if \(!isCalendarProviderId\(provider\)\) \{\s*throw badRequest/);
     });
 });
 

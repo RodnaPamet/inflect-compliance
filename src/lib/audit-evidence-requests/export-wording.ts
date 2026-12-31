@@ -52,6 +52,7 @@ export interface RequestExportWording {
         addedAt: string;
         itemDescription: string;
         accepted: string;
+        fileDeletedAt: string;
     };
     kinds: { evidence: string; clientFile: string; clientLink: string; template: string };
     status: Record<'DRAFT' | 'OPEN' | 'SUBMITTED' | 'RETURNED' | 'ACCEPTED' | 'CANCELLED', string>;
@@ -99,6 +100,7 @@ const EN: RequestExportWording = {
         addedAt: 'Added',
         itemDescription: 'Description',
         accepted: 'Accepted into the evidence register',
+        fileDeletedAt: 'File deleted',
     },
     kinds: { evidence: 'Linked evidence', clientFile: 'Client file', clientLink: 'Client web link', template: 'Template file' },
     status: {
@@ -153,6 +155,7 @@ const BG: RequestExportWording = {
         addedAt: 'Добавено',
         itemDescription: 'Описание',
         accepted: 'Прието в регистъра на доказателствата',
+        fileDeletedAt: 'Файлът е изтрит',
     },
     kinds: { evidence: 'Свързано доказателство', clientFile: 'Файл от клиента', clientLink: 'Уеб връзка от клиента', template: 'Файл шаблон' },
     status: {

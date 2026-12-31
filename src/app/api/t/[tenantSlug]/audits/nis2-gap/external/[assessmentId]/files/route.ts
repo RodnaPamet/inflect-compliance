@@ -8,16 +8,14 @@ import { addNis2ExternalAssessmentFiles } from '@/app-layer/usecases/nis2-extern
 import { requirePermission } from '@/lib/security/permission-middleware';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { jsonResponse } from '@/lib/api-response';
-import { badRequest } from '@/lib/errors/types';
+import { readUploadForm } from '@/lib/http/read-upload-form';
 import { NIS2_EXTERNAL_UPLOAD_LIMIT } from '@/lib/security/rate-limit-middleware';
 
 export const POST = withApiErrorHandling(
     requirePermission<{ tenantSlug: string; assessmentId: string }>(
         'admin.manage',
         async (req: NextRequest, { params }, ctx) => {
-            const form = await req.formData().catch(() => {
-                throw badRequest('Expected a multipart upload', { reason: 'NOT_MULTIPART' });
-            });
+            const form = await readUploadForm(req);
             const files = form.getAll('file').filter((f): f is File => f instanceof File);
             return jsonResponse(await addNis2ExternalAssessmentFiles(ctx, params.assessmentId, files));
         },

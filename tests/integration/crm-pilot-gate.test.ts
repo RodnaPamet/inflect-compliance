@@ -83,7 +83,6 @@ async function ctxOf(tenantId: string, userId: string): Promise<RequestContext> 
     });
 }
 
-const customer = (name: string) => `${name}@client-${SUITE}.example.test`;
 const command = () => `cmd-${randomUUID()}`;
 const fixture = { productId: '', accountId: '', dealId: '' };
 

@@ -295,6 +295,52 @@ describeFn("the PM module's files, end to end against a local store and scanner"
             expect(fs.existsSync(stagedUploadPath(id))).toBe(false);
         });
 
+        it('answers the method it was sent with, never one a header names: no staged byte is read back, nothing is dropped', async () => {
+            const before = await usage();
+            const bytes = Buffer.concat([PDF, Buffer.alloc(KB, 's')]);
+            const id = (await create('meg', 2 * KB + PDF.length)).headers.get('location')!.split('/').pop()!;
+            expect((await chunk('meg', id, 0, bytes)).status).toBe(204);
+            const reserved = (await usage()).reserved;
+
+            for (const [method, named] of [['HEAD', 'DELETE'], ['PATCH', 'DELETE'], ['HEAD', 'GET'], ['PATCH', 'GET']] as const) {
+                const answer = await call('meg', method, id, { 'x-http-method-override': named });
+                expect([method, named, answer.status, (await answer.text()).includes('sss')]).toEqual([method, named, 400, false]);
+            }
+            const refused = await create('meg', KB, 'plan.pdf', { 'x-http-method-override': 'GET' });
+            expect(refused.status).toBe(400);
+
+            // The upload is as it was, and the refused start reserved nothing.
+            expect((await usage()).reserved).toBe(reserved);
+            const probe = await call('meg', 'HEAD', id);
+            expect([probe.status, probe.headers.get('upload-offset')]).toEqual([200, String(bytes.length)]);
+            expect((await call('meg', 'DELETE', id)).status).toBe(204);
+            expect(await usage()).toEqual(before);
+        });
+
+        it('ends for whoever loses the project while it goes up: nothing more is taken, nothing attached, and stopping it returns the bytes (8.4b)', async () => {
+            const closed = (await createProject(ctx('owner'), { teamId: (await prisma.project.findUniqueOrThrow({ where: { id: ids['a:project']! } })).teamId!, name: 'Tender', keyPrefix: 'FILT' })).id;
+            const inIt = { tenantId: A, projectId: closed, userId: users.meg! };
+            await prisma.projectMember.create({ data: { ...inIt, addedById: users.owner! } });
+            await prisma.project.update({ where: { id: closed }, data: { isPrivate: true } });
+            const make = async (title: string) => (await createWorkItem(ctx('meg'), { projectId: closed, typeId: ids['a:type']!, title } as never)).id;
+            const [half, whole] = [await make('Half'), await make('Whole')];
+            const begin = async (workItemId: string) => (await startUpload(ctx('meg'), { parent: 'WORK_ITEM', workItemId, fileName: 'offer.pdf', byteCount: BigInt(PDF.length) })).id;
+            const begun = await call('meg', 'POST', null, { 'upload-length': String(PDF.length), 'upload-metadata': `filename ${b64('offer.pdf')},parent ${b64('WORK_ITEM')},workItemId ${b64(half)}` });
+            const uploading = begun.headers.get('location')!.split('/').pop()!;
+            expect((await chunk('meg', uploading, 0, PDF.subarray(0, 10))).status).toBe(204);
+            const sent = await begin(whole);
+            const before = await usage();
+
+            await prisma.projectMember.deleteMany({ where: inIt });
+            expect((await chunk('meg', uploading, 10, PDF.subarray(10))).status).toBe(404);
+            expect((await call('meg', 'HEAD', uploading)).status).toBe(404);
+            // The last byte arrived a moment before; what is asked as it is attached refuses it.
+            expect(await reasonOf(finishUpload(ctx('meg'), sent))).toBe('404 Upload not found');
+            expect(await prisma.attachment.count({ where: { workItemId: { in: [half, whole] } } })).toBe(0);
+            for (const id of [uploading, sent]) expect((await call('meg', 'DELETE', id)).status).toBe(204);
+            expect((await usage()).reserved).toBe(before.reserved - 2 * PDF.length);
+        });
+
         it('refuses another site, a viewer, an empty file and headers that say nothing', async () => {
             const bodies = async (r: Response) => ({ status: r.status, body: await r.json() }) as { status: number; body: { error?: { code?: string; details?: { reason?: string } } } };
             const cross = await bodies(await create('meg', KB, 'a.pdf', { 'sec-fetch-site': 'cross-site' }));
@@ -485,6 +531,48 @@ describeFn("the PM module's files, end to end against a local store and scanner"
             expect(await check(forgotten)).toBe('CLEAN');
         });
 
+        it('deletes what a stopped process left on the staging volume a day ago, and nothing else there (#6906)', async () => {
+            const staging = path.dirname(stagedUploadPath('a'.repeat(25)));
+            const outside = path.join(ROOT, 'outside');
+            fs.mkdirSync(outside);
+            const now = Date.now();
+            const at = (hours: number) => new Date(now - hours * 3_600_000);
+            const write = (file: string, hours: number) => {
+                fs.mkdirSync(path.dirname(file), { recursive: true });
+                fs.writeFileSync(file, 'left');
+                fs.utimesSync(file, at(hours), at(hours));
+                return file;
+            };
+            const old = [`pdf-${randomUUID()}`, `import-${randomUUID()}.part`].map((name) => write(path.join(staging, name), 25));
+            const kept = [
+                // Still being written, or waiting for its transaction.
+                write(path.join(staging, `pdf-${randomUUID()}`), 23),
+                write(path.join(staging, `import-${randomUUID()}.part`), 23),
+                // Not a name the module gives a temporary file.
+                write(path.join(staging, 'pdf-invoice'), 900),
+                write(path.join(staging, `pdf-${randomUUID()}.json`), 900),
+                write(path.join(staging, `import-${randomUUID()}`), 900),
+                write(path.join(staging, 'b'.repeat(25)), 900),
+                // Not directly in the folder, and not in it at all.
+                write(path.join(staging, 'imports', `import-${randomUUID()}.part`), 900),
+                write(path.join(outside, `pdf-${randomUUID()}`), 900),
+            ];
+            const target = kept.at(-1)!;
+            const link = path.join(staging, `pdf-${randomUUID()}`);
+            fs.symlinkSync(target, link);
+            fs.lutimesSync(link, at(900), at(900));
+            const folder = path.join(staging, `import-${randomUUID()}.part`);
+            write(path.join(folder, 'inside'), 900);
+            fs.utimesSync(folder, at(900), at(900));
+
+            // Whoever's sweep comes first: the files name no workspace.
+            expect((await sweepWorkspaceFiles(await system(B), new Date(now))).leftovers).toBe(2);
+            expect(old.filter((f) => fs.existsSync(f))).toEqual([]);
+            expect([...kept, link, path.join(folder, 'inside')].filter((f) => !fs.existsSync(f))).toEqual([]);
+            expect((await sweepWorkspaceFiles(await system(), new Date(now))).leftovers).toBe(0);
+            for (const f of [...kept, link, folder]) fs.rmSync(f, { recursive: true });
+        });
+
         it('a removed attachment and a held file go after thirty days, then their files, then their objects', async () => {
             const id = await finished(PDF, 'removed.pdf');
             await check(id);
@@ -564,7 +652,7 @@ describeFn("the PM module's files, end to end against a local store and scanner"
             const set = (sql: string) => refused(() => prisma.$executeRawUnsafe(`UPDATE "pm"."StoredFile" SET ${sql} WHERE "id" = $1`, file.id));
             expect(await set(`"sha256" = repeat('0', 64)`)).toContain('written once');
             expect(await set(`"byteCount" = 1`)).toContain('never change');
-            expect(await set(`"check" = 'QUARANTINED'`)).toContain('finished check never changes');
+            expect(await set(`"check" = 'QUARANTINED'`)).toContain('a finished check changes only by a re-check');
             expect(await set(`"storageKey" = 'tenants/${B}/pm-files/2026/12/${file.id}'`)).toContain('key is written once');
             expect(await set(`"fileName" = 'plain.pdf'`)).toContain('StoredFile_file_name_ciphertext');
         });

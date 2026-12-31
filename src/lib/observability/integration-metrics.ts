@@ -48,6 +48,7 @@ let _anthropicWorkspaceValidation: Counter | null = null;
 let _microsoftAgent365Validation: Counter | null = null;
 let _agent365TelemetryExport: Counter | null = null;
 let _agent365MessageReply: Counter | null = null;
+let _moduleAgentRunResult: Counter | null = null;
 let _thirdPartyAppScan: Counter | null = null;
 let _agentRuleScan: Counter | null = null;
 let _probeRun: Counter | null = null;
@@ -473,6 +474,24 @@ export function recordAgent365MessageReply(attrs: { outcome: string; kind: strin
         });
     }
     _agent365MessageReply.add(1, { outcome: attrs.outcome, kind: attrs.kind, reason: attrs.reason });
+}
+
+/**
+ * One result of an agent's run handed to the module that asked for it
+ * (Islestone module 6.3c), by what became of the handing over (`DELIVERED`,
+ * `RETRYING`, `MODULE_GONE`, `GAVE_UP`), the module, and how the run ended
+ * (`ANSWERED`, `WITHHELD`, `NO_ANSWER`, `STOPPED`, `FAILED`, or `NONE` when that
+ * was never worked out). `GAVE_UP` is the one to alert on: the module never
+ * heard, and its record still waits. No tenant, agent, run or record label.
+ */
+export function recordModuleAgentRunResult(attrs: { delivery: string; module: string; outcome: string }): void {
+    if (!_moduleAgentRunResult) {
+        _moduleAgentRunResult = getMeter().createCounter('module.agent_run.result.outcome', {
+            description: 'Results of module-started agent runs by what became of the handing over',
+            unit: '1',
+        });
+    }
+    _moduleAgentRunResult.add(1, { delivery: attrs.delivery, module: attrs.module, outcome: attrs.outcome });
 }
 
 /**
@@ -1054,7 +1073,7 @@ export function recordDeviceReport(): void {
  * visibility). `feature` is a low-cardinality label; token counts feed a
  * histogram when the provider reports usage.
  */
-export function recordAiGeneration(attrs: { feature: 'questionnaire' | 'assistant'; tokens?: number }): void {
+export function recordAiGeneration(attrs: { feature: 'questionnaire' | 'assistant' | 'module-answer'; tokens?: number }): void {
     if (!_aiGeneration) _aiGeneration = getMeter().createCounter('ai.generation.count', { description: 'AI generations by feature', unit: '1' });
     _aiGeneration.add(1, { feature: attrs.feature });
     if (typeof attrs.tokens === 'number' && attrs.tokens > 0) {
@@ -2480,7 +2499,7 @@ export function recordNis2ExternalUnpack(attrs: {
         unit: '1',
     });
     _nis2ExternalUnpackDuration ??= meter.createHistogram('nis2_external.unpack.duration', {
-        description: 'Time to unpack one external NIS2 assessment archive',
+        description: 'Time from queueing one external NIS2 assessment archive to its end, waits included',
         unit: 'ms',
     });
     const labels = { outcome: attrs.outcome.toLowerCase(), reason: attrs.reason ?? 'none' };
@@ -2711,4 +2730,32 @@ export function recordInboundSignature(attrs: {
         unit: '1',
     });
     _inboundSignature.add(1, { surface: attrs.surface, outcome: attrs.outcome, reason: attrs.reason });
+}
+
+let _datasetImportDuration: Histogram | null = null;
+let _datasetImportRows: Counter | null = null;
+let _datasetWorkFailed: Counter | null = null;
+
+/**
+ * One import of a client's data that ended (Infleqt Audit 6c): how, how long
+ * after it began, waits included, and how many lines it stored. Its count is
+ * the histogram's own. No workspace and no file.
+ */
+export function recordDatasetImport(attrs: { outcome: 'COMPLETE' | 'REFUSED' | 'FAILED' | 'CANCELLED'; kind: string; durationMs: number; rows: number }): void {
+    const labels = { outcome: attrs.outcome.toLowerCase(), kind: attrs.kind.toLowerCase() };
+    _datasetImportDuration ??= getMeter().createHistogram('audit_dataset.import.duration', { description: 'Client data imports that ended, by outcome and kind', unit: 'ms' });
+    _datasetImportDuration.record(attrs.durationMs, labels);
+    _datasetImportRows ??= getMeter().createCounter('audit_dataset.import.rows', { description: 'Lines of client data stored by imports that ended, by outcome and kind', unit: '1' });
+    _datasetImportRows.add(attrs.rows, labels);
+}
+
+/**
+ * Why an import of client data, or its summaries, did not end well, by code.
+ *
+ * ALERT ON `NO_DISK_ROOM` and `STOPPED_REPEATEDLY` (`AuditDatasetWorkBlocked`):
+ * no auditor can put either right. What to do is `docs/runbooks/client-data-imports.md`.
+ */
+export function recordDatasetWorkFailed(attrs: { work: 'import' | 'summary'; code: string }): void {
+    _datasetWorkFailed ??= getMeter().createCounter('audit_dataset.failed', { description: 'Imports of client data and their summaries that were refused or failed, by code', unit: '1' });
+    _datasetWorkFailed.add(1, { work: attrs.work, code: attrs.code });
 }

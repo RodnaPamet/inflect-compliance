@@ -84,7 +84,7 @@ export function PaginationControls({
     <div
       className={cn(
         "border-border-subtle bg-bg-default text-content-default",
-        "sticky bottom-0 z-10 mx-auto -mt-px flex w-full max-w-full",
+        "sticky bottom-0 z-10 max-md:bottom-[var(--uploads-panel-height,0px)] mx-auto -mt-px flex w-full max-w-full",
         // PR-7 — `before:` pseudo-element renders a 24-px gradient
         // fade ABOVE the sticky footer so the last visible row never
         // butts directly against the footer's top edge during a

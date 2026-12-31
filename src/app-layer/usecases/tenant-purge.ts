@@ -153,6 +153,48 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpJournalLine',
     'ErpSourceEvent',
     'ErpOpenItem',
+    // P22 (U21): employment, attendance and leave are payroll records, kept
+    // fifty years. Their only foreign keys are to the Tenant tombstone, the
+    // retained book and НАП authority, and each other; people are plain ids.
+    'ErpAbsence',
+    'ErpEmployeeStatutoryRecord',
+    'ErpEmployment',
+    'ErpEmploymentContractVersion',
+    'ErpEmploymentEvent',
+    'ErpEmploymentSubmission',
+    'ErpLeaveEntry',
+    'ErpShift',
+    'ErpTimeMonthApproval',
+    'ErpTimeMonthLine',
+    // P23 (U21): the payroll itself, its rules, its results and what it owes.
+    // Foreign keys only to the Tenant tombstone, the retained book, employment
+    // and journal, and each other; people and accounts are plain ids.
+    'ErpPayComponent',
+    'ErpPayRun',
+    'ErpPayTerms',
+    'ErpPayrollEmployerProfile',
+    'ErpPayrollObligation',
+    'ErpPayrollPostingMap',
+    'ErpPayrollRuleReview',
+    'ErpPayslip',
+    'ErpSalaryInstruction',
+    // P24 (U21): what was declared to НАП and НОИ from that payroll, on what
+    // evidence, and what came back. Foreign keys only to the Tenant tombstone,
+    // the retained book, employment and absence, and each other; people,
+    // authorities and payments are plain ids.
+    'ErpDeclaration',
+    'ErpDeclarationAttempt',
+    'ErpDeclarationAttemptEvent',
+    'ErpDeclarationColumn',
+    'ErpDeclarationDispute',
+    'ErpDeclarationEmployerDetail',
+    'ErpDeclarationLiability',
+    'ErpDeclarationProtocol',
+    'ErpDeclarationRecord',
+    'ErpInsuredPersonDetail',
+    'ErpNoiCertificate',
+    'ErpNoiMandate',
+    'ErpSickDocument',
     // P14.2b: the НАП filing register and the authorities a filing was
     // handed off under are the record of what was filed, when and by whose
     // mandate. An obligation cascades only from its retained book; an
@@ -177,6 +219,53 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     // open items it reads; a due reminder is operational and purged.
     'ErpAllocation',
     'ErpOpenItemDispute',
+    // P25.1b: a purchase order is the authority behind a receipt and its bill.
+    'ErpPurchaseOrder',
+    'ErpPurchaseOrderLine',
+    // P25.2a: the stock journal, what it leaves to be valued and the counts
+    // and corrections a second person approved are kept with the books. Their
+    // only keys are to each other and to the tombstone: places, items, lots
+    // and serials are plain ids with their codes beside them, so the master
+    // records, the balances and the reservations are purged.
+    'ErpCostEvent',
+    'ErpStockActivation',
+    'ErpStockCorrection',
+    'ErpStockMovement',
+    'ErpStockMovementLine',
+    // P25.3b: why a bill was let into the books, or held; ids are plain.
+    'ErpBillMatch',
+    'ErpBillMatchLine',
+    // P25.3f: who said a bill was not for an order, and who confirmed it.
+    'ErpBillOrderStatement',
+    // P25.2b: transfers, what each sent, and the units that went missing on
+    // the way. Their only keys are to each other and to the tombstone.
+    'ErpStockException',
+    'ErpStockTransfer',
+    'ErpStockTransferLine',
+    // P25.3a: a sales order, what was sent for it and what became of each
+    // delivery are kept with the books; the outlet they name is a plain id
+    // with its reference and shop number beside it, so it is purged.
+    'ErpDeliveryOutcome',
+    'ErpSalesOrder',
+    'ErpSalesOrderLine',
+    // P20.1: a bank statement is a primary accounting document. The account,
+    // the statements, their lines and the transactions they carry cascade only
+    // from the tenant and from each other; how a file is read
+    // (`ErpBankStatementProfile`) is configuration and purged. A feed's consent
+    // and checkpoints (P20.1b) are how a statement was obtained: the consent's
+    // reference, its days and what each read verified. The token is cleared
+    // when the consent is revoked.
+    'ErpBankAccount',
+    'ErpBankStatement',
+    'ErpBankStatementLine',
+    'ErpBankMovement',
+    'ErpBankFeedConnection',
+    'ErpBankFeedCheckpoint',
+    // P20.2: what a bank transaction was said to have paid, by whom, who
+    // decided it and the journal it made, with both of its sides.
+    'ErpBankMatch',
+    'ErpBankMatchMovement',
+    'ErpBankMatchTarget',
     // P17: a VAT or VIES package, its files and НАП's answers are the record
     // of what was filed; the decisions, reviews and sign-offs are its support.
     'ErpTaxRulesetReview',
@@ -225,19 +314,19 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpFilingPacketPart',
     'ErpFilingAttempt',
     'ErpFilingAttemptEvent',
-    // P25.1b: a purchase order is the authority behind a receipt and its bill.
-    'ErpPurchaseOrder',
-    'ErpPurchaseOrderLine',
-    // P25.2a: the stock journal, what it leaves to be valued and the counts
-    // and corrections a second person approved are kept with the books. Their
-    // only keys are to each other and to the tombstone: places, items, lots
-    // and serials are plain ids with their codes beside them, so the master
-    // records, the balances and the reservations are purged.
-    'ErpCostEvent',
-    'ErpStockActivation',
-    'ErpStockCorrection',
-    'ErpStockMovement',
-    'ErpStockMovementLine',
+    // The payment and cash records (P21): who was paid, who approved it, what
+    // left, what the bank said, and what a drawer held.
+    'ErpPayee',
+    'ErpPaymentLimit',
+    'ErpPaymentObligation',
+    'ErpPaymentBatch',
+    'ErpPaymentInstruction',
+    'ErpPaymentApproval',
+    'ErpPaymentDispatch',
+    'ErpPaymentNotice',
+    'ErpCashBox',
+    'ErpCashVoucher',
+    'ErpCashCount',
     // P26: what the stock was worth, who said so, and what an auditor was given
     // of it. Their only keys are to each other and to the tombstone. The working
     // parts of an export's files are purged.
@@ -257,22 +346,6 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpValueBatch',
     'ErpStockExport',
     'ErpStockExportFile',
-    // P25.3b: why a bill was let into the books, or held; ids are plain.
-    'ErpBillMatch',
-    'ErpBillMatchLine',
-    // P25.3f: who said a bill was not for an order, and who confirmed it.
-    'ErpBillOrderStatement',
-    // P25.2b: transfers, what each sent, and the units that went missing on
-    // the way. Their only keys are to each other and to the tombstone.
-    'ErpStockException',
-    'ErpStockTransfer',
-    'ErpStockTransferLine',
-    // P25.3a: a sales order, what was sent for it and what became of each
-    // delivery are kept with the books; the outlet they name is a plain id
-    // with its reference and shop number beside it, so it is purged.
-    'ErpDeliveryOutcome',
-    'ErpSalesOrder',
-    'ErpSalesOrderLine',
     'ExternalWriteJournal',
     'IdentityWriteJournal',
     'Incident',

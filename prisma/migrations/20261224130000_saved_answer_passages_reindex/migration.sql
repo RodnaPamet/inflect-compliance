@@ -1,0 +1,23 @@
+-- Saved questionnaire answers are indexed as the question and the answer with
+-- no labels before them. The passages indexed before began a line with the word
+-- "Answer" and a colon, which the content guard reads as an order to the model
+-- (rule inj.answer_steering.option_directive): the assistant would stop on any
+-- question whose search returned one. The text is encrypted, so it cannot be
+-- rewritten here.
+--
+-- This removes those passages. Their vectors go with them (ON DELETE CASCADE).
+-- Nothing else is touched: the saved answers themselves are in
+-- "QuestionnaireAnswerLibrary", and the passages are made from them.
+--
+-- After the deploy, run the `knowledge-backfill` action of the "VM apply"
+-- workflow: it queues every saved answer that has no passage
+-- (docs/knowledge-store.md). Until then no saved answer is indexed. No search
+-- reads this source yet, because no committed evaluation record has measured it.
+--
+-- A worker of the previous build still running during the deploy writes the old
+-- text for an answer accepted in those minutes, and the backfill passes over it.
+--
+-- Rollback: redeploy the previous image and run the same backfill. The previous
+-- build writes the old text again.
+
+DELETE FROM "KnowledgeChunk" WHERE "sourceModel" = 'QuestionnaireAnswerLibrary';

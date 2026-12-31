@@ -151,7 +151,7 @@ function drawAsks(){
   if(!box.firstChild)for(const q of data.rubric.questions){
     const d=el('div',undefined,'ask');d.append(el('b',q.ask),el('small','Yes: '+q.yes),el('small','No: '+q.no));
     const o=el('div',undefined,'opts');o.setAttribute('role','group');o.setAttribute('aria-label',q.ask);
-    for(const [v,label] of OPTS){const b=el('button',label);b.id=q.key+'-'+v;b.onclick=()=>answer(q.key,v);o.append(b)}
+    for(const [v,label] of OPTS){const b=el('button',label);b.id=q.key+'-'+v;b.onclick=()=>answer(q.key,v);o.append(b);}
     d.append(o);box.append(d);
   }
   for(const q of data.rubric.questions)for(const [v] of OPTS)$(q.key+'-'+v).setAttribute('aria-pressed',String(l[q.key]===v));

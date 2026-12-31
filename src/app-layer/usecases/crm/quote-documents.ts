@@ -29,11 +29,13 @@ import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
-import { buildTenantObjectKey, getStorageProvider } from '@/lib/storage';
+import { buildTenantObjectKey, getProviderByName, getStorageProvider, type StorageProviderType } from '@/lib/storage';
 import { getBlockedReason, isDownloadAllowed } from '@/lib/storage/av-scan';
 import { CRM_QUOTE_PRESENTATION_ACTIVE } from '@/lib/crm/quote-brake';
 import { renderQuoteDocument } from '@/lib/crm/quote-document/render';
 import { QUOTE_DOCUMENT_LOCALES, type QuoteDocumentLocale } from '@/lib/crm/quote-document/format';
+import { lockActiveMaker } from '@/app-layer/usecases/active-maker';
+
 import { assertCrm, assertMayWorkDeal, holdsCrmKey, isRecordId } from './policy';
 import { CRM_COMMAND_KEY, readVisibleDeal } from './deals';
 import { readRevision, viewOf, type RevisionWithQuote } from './quote-decisions';
@@ -139,13 +141,13 @@ export async function revisionWasApproved(db: PrismaTx, tenantId: string, revisi
  */
 export async function loadStoredDocumentBytes(doc: StoredDocument): Promise<Buffer> {
     if (!isDownloadAllowed(doc.fileRecord.scanStatus)) {
-        throw forbidden(getBlockedReason(doc.fileRecord.scanStatus));
+        throw forbidden(getBlockedReason());
     }
     if (doc.fileRecord.sha256 !== doc.sha256) {
         throw new ConflictError('The stored quote document does not check out.', { reason: 'CRM_QUOTE_DOCUMENT_ALTERED' });
     }
-    const storage = getStorageProvider();
-    const bytes = await readStoredBytes(storage.readStream(doc.fileRecord.pathKey));
+    const provider = getProviderByName(doc.fileRecord.storageProvider as StorageProviderType);
+    const bytes = await readStoredBytes(provider.readStream(doc.fileRecord.pathKey));
     if (bytes.length !== doc.sizeBytes || sha256Hex(bytes) !== doc.sha256) {
         throw new ConflictError('The stored quote document does not check out.', { reason: 'CRM_QUOTE_DOCUMENT_ALTERED' });
     }
@@ -492,6 +494,8 @@ export async function createCrmQuoteDocumentLink(
             || (now.effectiveStatus !== 'ACCEPTED' && current.revisionNumber !== current.quote.latestRevision)) {
             throw new ConflictError('The revision moved while the link was being made.', { reason: 'CRM_QUOTE_STATE', status: now.effectiveStatus });
         }
+        // The link ends with its maker's membership.
+        await lockActiveMaker(db, ctx);
         const link = await db.crmQuoteDocumentLink.create({
             data: {
                 tenantId: ctx.tenantId,

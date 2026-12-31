@@ -304,6 +304,13 @@ describe('My time', () => {
         return { [`GET /pm/time-entries?week=${week.weekStart}`]: { body: week }, [`GET /pm/timesheets/week?week=${week.weekStart}`]: { body: status } };
     };
 
+    it('offers nothing to add in an empty week that can only be read', async () => {
+        installFetch(weekRoute({ ...weekOf([]), viewer: { edit: false } }));
+        renderPm(view);
+        expect(await screen.findByTestId('pm-my-time-empty')).toHaveTextContent(/^No time this week\.$/);
+        expect(screen.queryByRole('button', { name: 'Add time' })).toBeNull();
+    });
+
     it('is a labelled grid of items and days with totals, with no axe violations', async () => {
         installFetch(
             weekRoute(

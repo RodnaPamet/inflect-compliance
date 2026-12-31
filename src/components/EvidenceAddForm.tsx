@@ -17,7 +17,7 @@
  * file goes to `/evidence/uploads`, which asks `evidence.upload`, while a
  * link goes to the parent entity's own route and asks that entity's key.
  */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Plus } from '@inflect/ui/components/ui/icons/glyphs';
 import { ProgressBar } from '@/components/ui/progress-bar';
@@ -84,10 +84,6 @@ export interface EvidenceAddFormProps {
     saving: boolean;
 }
 
-// This copy had lost the `< 1024` branch the other two kept, so a 500-byte
-// file rendered "0.5 KB". Now the shared one.
-const formatSize = formatBytes;
-
 export function EvidenceAddForm({
     ids,
     canWrite,
@@ -110,6 +106,7 @@ export function EvidenceAddForm({
     uploading,
     saving,
 }: EvidenceAddFormProps) {
+    const locale = useLocale();
     const t = useTranslations('panels.evidenceForm');
     // The server is the authority on what a link needs; this only keeps the
     // button from offering a submit the create path would refuse.
@@ -156,7 +153,7 @@ export function EvidenceAddForm({
                                 />
                             </FormField>
                             {mayUpload && (
-                                <FormField label={t('uploadFile')}>
+                                <FormField label={t('uploadFile')} description={t('fileHint')}>
                                     {/* Still a raw <input type="file">: the Input
                                         primitive styles a text-shaped control, and the
                                         `file:*` utilities below target the browser's own
@@ -175,7 +172,7 @@ export function EvidenceAddForm({
                             )}
                             {file && (
                                 <p className="mt-1 text-xs text-content-muted">
-                                    {file.name} ({formatSize(file.size)})
+                                    {file.name} ({formatBytes(file.size, locale)})
                                 </p>
                             )}
                         </div>

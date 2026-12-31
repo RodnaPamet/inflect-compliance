@@ -9,6 +9,8 @@
  *   3. It sends the entry's version, the book's invoice id and one command id
  *      per choice: a lost answer is sent again under the SAME id, another
  *      choice is another command, and a stale entry is read again.
+ *   4. A chosen invoice that is gone when the list is read again leaves none
+ *      chosen: the one invoice left is never recorded in its place.
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
@@ -232,6 +234,32 @@ it('reads the list again when the entry changed, and another choice is another c
     pick('i2');
     await confirm();
     expect(sent[1].body.commandId).not.toBe(sent[0].body.commandId);
+});
+
+it('a chosen invoice a colleague records meanwhile is not replaced by the one left', async () => {
+    const other = invoice({ externalId: '4712', invoiceNumber: '1000000002', attemptReference: `inflect:${'b'.repeat(24)}`, candidates: [candidate('i1')] });
+    show({ invoices: [invoice(), other] });
+    answers = [{ status: 409, body: { error: { message: 'Already recorded', details: { reason: 'CRM_INVOICE_RECOVERY_TAG_RECORDED' } } } }];
+    render(<LostInvoices onRecorded={onRecorded} />);
+    openDialog();
+    const invoices = () => screen.getByTestId('crm-finance-recovery-invoice') as HTMLSelectElement;
+    fireEvent.change(invoices(), { target: { value: invoices().options[1].value } });
+    pick('i1');
+    // The refusal makes the page read the list again, and only the other invoice is left.
+    show({ invoices: [other] });
+    await confirm();
+    expect(sent[0].body).toMatchObject({ intentId: 'i1', externalReference: '4711' });
+    expect(invoices().value).toBe('__none');
+    expect(screen.getByRole('button', { name: 'Record invoice' })).toBeDisabled();
+    await confirm();
+    expect(sent).toHaveLength(1);
+    expect(onRecorded).not.toHaveBeenCalled();
+
+    // The one left is recorded once the person chooses it and its entry.
+    fireEvent.change(invoices(), { target: { value: invoices().options[1].value } });
+    pick('i1');
+    await confirm();
+    expect(sent[1].body).toMatchObject({ intentId: 'i1', externalReference: '4712' });
 });
 
 it('says when a book could not be read in full, and offers no recording without an entry', () => {

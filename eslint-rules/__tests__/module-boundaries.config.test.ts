@@ -34,7 +34,7 @@ const CASES: readonly Case[] = [
         flagged: true,
     },
     {
-        filePath: 'src/app/api/t/[tenantSlug]/erp/accounting/route.ts',
+        filePath: 'src/app/api/t/[tenantSlug]/erp/books/route.ts',
         text: `import { listLeads } from '@/app-layer/usecases/crm/leads';\nexport const GET = listLeads;\n`,
         flagged: true,
     },

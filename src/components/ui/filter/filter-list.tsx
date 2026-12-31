@@ -1,5 +1,5 @@
 import { cn } from "@inflect/ui/lib/cn";
-import { pluralize, truncate } from "@/lib/text-utils";
+import { truncate } from "@/lib/text-utils";
 import { Command } from "cmdk";
 import { X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -10,6 +10,7 @@ import { AnimatedSizeContainer } from "../animated-size-container";
 import { useKeyboardShortcut } from "../hooks";
 import { Check } from "../icons";
 import { Popover } from "../popover";
+import { FILTER_PILL_FRAME } from "./filter-chip";
 import { FilterRangePanel } from "./filter-range-panel";
 import {
   ActiveFilterInput,
@@ -124,7 +125,9 @@ export function FilterList({
                       String(value)
                     );
                   })()
-                : `${values.length} ${filter.labelPlural ?? pluralize(filter.label, values.length)}`;
+                : filter.labelPlural
+                  ? `${values.length} ${filter.labelPlural}`
+                  : t("severalValues", { count: values.length });
 
               const OptionDisplay = ({ className }: { className?: string }) => {
                 let iconDisplay;
@@ -461,7 +464,7 @@ function OperatorFilterPill({
       // `min-w-0 max-w-full`: the pill fits the row it is in, and its VALUE
       // segment is the part that gives way (an ellipsis), never the remove
       // button. `pointer-coarse:min-h-11`: every segment is a 44px target.
-      className="flex min-w-0 max-w-full items-stretch divide-x divide-border-default rounded-lg border border-border-default bg-bg-default text-sm text-content-emphasis pointer-coarse:min-h-11"
+      className={cn(FILTER_PILL_FRAME, "pointer-coarse:min-h-11")}
     >
       <div className="flex shrink-0 items-center gap-2.5 px-3 py-2">
         <span className="shrink-0 text-content-muted">

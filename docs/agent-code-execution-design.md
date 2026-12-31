@@ -235,7 +235,7 @@ None. D-CX-5 and D-CX-7 were owed before Step 6 and are in the table above.
   controls. Approval needs `evidence.upload` and the run read, refuses edits,
   re-reads the artefact and refuses one gone or changed
   (`EVIDENCE_FILE_CHANGED`) before the claim, then uploads it through
-  `uploadEvidenceFile` (scan, the deployment's type and size allowlist) as the
+  `uploadEvidenceFile` (the deployment's type and size allowlist) as the
   approver. The compose rule decides whether the asker may approve (D-CX-9).
 - **The Tool Runner binds it and closes it**: every Tool Runner segment builds
   the binding (transport from `codeSandboxTransportFromEnv()`, which is the

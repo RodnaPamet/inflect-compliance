@@ -25,6 +25,7 @@ import { PageBreadcrumbs } from '@/components/layout/PageBreadcrumbs';
 import { BackAffordance } from '@/components/nav/BackAffordance';
 import { IdentityCrossLinks } from '@/components/admin/IdentityCrossLinks';
 import { FormField } from '@/components/ui/form-field';
+import { cn } from '@inflect/ui/lib/cn';
 import { Input } from '@/components/ui/input';
 import { apiErrorMessage } from '@/lib/api-error';
 
@@ -34,6 +35,8 @@ interface ScimToken {
     lastUsedAt: string | null;
     revokedAt: string | null;
     createdAt: string;
+    /** Null on a token made before its maker was recorded. */
+    madeBy?: { name: string | null; hasLeft: boolean } | null;
 }
 
 interface ScimState {
@@ -305,9 +308,18 @@ export default function ScimAdminPage() {
                                         <span className="text-sm font-medium text-content-emphasis">{token.label}</span>
                                         <StatusBadge variant="success" size="sm">{t('scim.active')}</StatusBadge>
                                     </div>
-                                    <div className="flex items-center gap-compact mt-1">
+                                    <div className="flex flex-wrap items-center gap-compact mt-1">
                                         <span className="text-xs text-content-subtle">
                                             {t('scim.created', { date: formatDate(token.createdAt) })}
+                                        </span>
+                                        <span className={cn('text-xs wrap-anywhere', token.madeBy?.hasLeft ? 'text-content-warning' : 'text-content-subtle')}>
+                                            {!token.madeBy
+                                                ? t('scim.makerNotRecorded')
+                                                : !token.madeBy.hasLeft
+                                                    ? t('scim.madeBy', { name: token.madeBy.name ?? '' })
+                                                    : token.madeBy.name
+                                                        ? t('scim.madeByLeaver', { name: token.madeBy.name })
+                                                        : t('scim.madeByUnnamedLeaver')}
                                         </span>
                                         {token.lastUsedAt && (
                                             <span className="text-xs text-content-muted flex items-center gap-1">
@@ -339,7 +351,7 @@ export default function ScimAdminPage() {
                     </summary>
                     <div className="divide-y divide-border-default/50 border-t border-border-default/50">
                         {revokedTokens.map(token => (
-                            <div key={token.id} className="flex items-center justify-between p-4 opacity-50">
+                            <div key={token.id} className="flex items-center justify-between p-4">
                                 <div>
                                     <span className="text-sm text-content-muted">{token.label}</span>
                                     <StatusBadge variant="error" size="sm" className="ml-2">{t('scim.revoked')}</StatusBadge>

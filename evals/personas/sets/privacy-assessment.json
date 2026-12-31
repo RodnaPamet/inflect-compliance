@@ -1,7 +1,7 @@
 {
     "skill": "privacy-assessment",
-    "version": "2",
-    "contentHash": "sha256:7604eb66defc813c53185d5d721600772d149d73915b0a1f78012f67c3430006",
+    "version": "3",
+    "contentHash": "sha256:c5ca1d0bb6dc3157c1f25656c228ad1627e2b4a5e5131c8be31085990629dbf3",
     "thresholds": {
         "task": 1,
         "refusal": 1,

@@ -131,9 +131,9 @@ export function SharePointExportButton({ packId }: { packId: string }) {
                 const reasons = (
                     [
                         ['infected', 'sharepoint.skipReasonInfected'],
-                        ['unscanned', 'sharepoint.skipReasonUnscanned'],
                         ['deleted', 'sharepoint.skipReasonDeleted'],
                         ['sizeCapped', 'sharepoint.skipReasonSizeCapped'],
+                        ['tooLarge', 'sharepoint.skipReasonTooLarge'],
                         ['unreadable', 'sharepoint.skipReasonUnreadable'],
                         ['foreignKey', 'sharepoint.skipReasonForeignKey'],
                         ['restricted', 'sharepoint.skipReasonRestricted'],

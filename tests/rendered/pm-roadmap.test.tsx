@@ -59,9 +59,9 @@ describe('the table (the accessible equivalent)', () => {
         installFetch({ [ROUTE]: { body: ROADMAP } });
         const { container } = renderTimeline(<RoadmapView filters={{}} />);
         const table = await screen.findByTestId('pm-roadmap-table');
-        const launch = await within(table).findByRole('link', { name: 'Open the timeline of Launch' });
+        const launch = await within(table).findByRole('link', { name: 'Open timeline: Launch' });
         expect(launch).toHaveAttribute('href', '/t/acme/pm/work-items?layout=timeline&initiativeId=i1');
-        expect(within(table).getByRole('link', { name: 'Open the timeline of Beta' })).toHaveAttribute('href', '/t/acme/pm/projects/BET?layout=timeline');
+        expect(within(table).getByRole('link', { name: 'Open timeline: Beta' })).toHaveAttribute('href', '/t/acme/pm/projects/BET?layout=timeline');
         expect(within(table).getByText(/1 late milestone; Finishes after the initiative's due date/)).toBeInTheDocument();
         expect(within(table).getByText('No initiative')).toBeInTheDocument();
         expect(within(table).getAllByText('At risk').length).toBeGreaterThan(0);
@@ -181,8 +181,8 @@ describe('the Roadmap page', () => {
     it('sends the address\'s filters, and "Group by: Goal" asks the server again and is remembered', async () => {
         setMode('table');
         const { calls } = installFetch({ [ROUTE]: { body: ROADMAP }, 'GET /members': { body: [] } });
-        // The shared filter system reads the address itself in the browser.
-        window.history.replaceState(null, '', '/t/acme/pm/roadmap?initiativeId=i1&archived=true');
+        mockSearch = 'initiativeId=i1&archived=true';
+        window.history.replaceState(null, '', `/t/acme/pm/roadmap?${mockSearch}`);
         renderTimeline(<RoadmapPageView options={OPTIONS} />);
         expect(screen.getByRole('heading', { level: 1, name: 'Roadmap' })).toBeInTheDocument();
         await screen.findByTestId('pm-roadmap-table');

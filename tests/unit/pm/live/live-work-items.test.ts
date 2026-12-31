@@ -217,6 +217,41 @@ describe('other notices', () => {
         expect(mutate).toHaveBeenCalledWith('/api/t/acme/pm/work-items/a');
     });
 
+    it("an agent's step reads the row, its open detail and session, and moves it between the lists it filters (6.3b)", async () => {
+        const at = (status: 'ACTIVE' | 'AWAITING_INPUT') => row('a', { version: 2, delegate: { agentId: 'ag-1', name: 'Nightly', status } });
+        const everywhere = mountList({}, [at('ACTIVE')]);
+        const nobodys = mountList({ delegate: 'none' }, [row('a', { version: 2, delegate: null })]);
+        const asks = mountList({ agentAsks: 'me', order: 'asked' }, []);
+        const other = mountList({ delegate: 'ag-2' }, []);
+        rowsHeld.set('a', at('AWAITING_INPUT'));
+        listAnswer = () => ({ items: [at('AWAITING_INPUT')], pageInfo: { hasNextPage: false } });
+        cacheData.set('/api/t/acme/pm/work-items/a', { ...at('ACTIVE') });
+        hear({ kind: 'workItemPart', id: 'a', projectId: 'p1', part: 'delegate' });
+        await jest.advanceTimersByTimeAsync(PART_DEBOUNCE_MS);
+        expect(everywhere.pages[0]!.items[0]!.delegate).toEqual({ agentId: 'ag-1', name: 'Nightly', status: 'AWAITING_INPUT' });
+        expect(ids(nobodys.pages)).toEqual([]);
+        expect(ids(other.pages)).toEqual([]);
+        // The server says whom it asks; its place among the questions is the server's too.
+        expect(get.mock.calls.map(([u]) => String(u)).filter((u) => u.includes('agentAsks=me'))).toHaveLength(1);
+        expect(asks.revalidate).toHaveBeenCalledTimes(1);
+        const read = mutate.mock.calls.map(([k]) => k);
+        for (const section of ['', '/delegate', '/activity']) expect(read).toContain(`/api/t/acme/pm/work-items/a${section}`);
+    });
+
+    it("reads the filter's agents again only for one it does not offer yet (6.3b)", async () => {
+        const inUse = '/api/t/acme/pm/delegates/in-use';
+        mountList({}, [row('a', { version: 2 })]);
+        cacheData.set(inUse, { items: [{ id: 'ag-1', name: 'Nightly' }] });
+        const step = async (agentId: string) => {
+            rowsHeld.set('a', row('a', { version: 2, delegate: { agentId, name: agentId, status: 'PENDING' } }));
+            hear({ kind: 'workItemPart', id: 'a', projectId: 'p1', part: 'delegate' });
+            await jest.advanceTimersByTimeAsync(PART_DEBOUNCE_MS);
+            return mutate.mock.calls.filter(([k]) => k === inUse).length;
+        };
+        expect(await step('ag-1')).toBe(0);
+        expect(await step('ag-2')).toBe(1);
+    });
+
     it('an order change reads the row even at the same version', async () => {
         const list = mountList({}, [row('a', { sortKey: 'a', version: 2 }), row('b', { sortKey: 'b' })]);
         rowsHeld.set('a', row('a', { sortKey: 'c', version: 2 }));

@@ -28,6 +28,7 @@
  */
 import { strictMock } from '../helpers/strict-mock';
 
+jest.mock('@/app-layer/usecases/active-maker', () => jest.requireActual('../helpers/leaver-access-double').anActiveMaker());
 // Infleqt Audit 1c: this suite's workspaces are Inflect Compliance ones, and
 // its mocked client has no organization to read the edition from. The
 // edition's role rule is proven against the database in
@@ -82,6 +83,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import {
     BUILT_IN_SCOPE_REFUSAL,
     BUILT_IN_SCOPE_ROLES,
+    CONFINED_ROLES,
     OWNER_TIER_CLEAR_REFUSAL,
     TENANT_ROLES,
     clearingCustomRoleIsOwnerTier,
@@ -164,9 +166,9 @@ beforeEach(() => {
 // ─── THE RULE ──────────────────────────────────────────────────────
 
 describe('the rule — which roles carry no custom role, and whose clear is OWNER-tier', () => {
-    it('OWNER, AI_ADMIN, EXTERNAL_AUDITOR (#6041) and CLIENT (#6231) carry none; every other role may', () => {
-        expect([...BUILT_IN_SCOPE_ROLES].sort()).toEqual(['AI_ADMIN', 'CLIENT', 'EXTERNAL_AUDITOR', 'OWNER']);
-        expect(TENANT_ROLES.filter((r) => !mayCarryCustomRole(r)).sort()).toEqual(['AI_ADMIN', 'CLIENT', 'EXTERNAL_AUDITOR', 'OWNER']);
+    it('OWNER, AI_ADMIN, EXTERNAL_AUDITOR (#6041), CLIENT (#6231) and PROJECT_GUEST (module map, 8.4f) carry none; every other role may', () => {
+        expect([...BUILT_IN_SCOPE_ROLES].sort()).toEqual(['AI_ADMIN', 'CLIENT', 'EXTERNAL_AUDITOR', 'OWNER', 'PROJECT_GUEST']);
+        expect(TENANT_ROLES.filter((r) => !mayCarryCustomRole(r)).sort()).toEqual(['AI_ADMIN', 'CLIENT', 'EXTERNAL_AUDITOR', 'OWNER', 'PROJECT_GUEST']);
         for (const r of ['ADMIN', 'EDITOR', 'AUDITOR', 'READER']) expect(mayCarryCustomRole(r)).toBe(true);
     });
 
@@ -310,7 +312,7 @@ describe('promoting a member who carries a custom role to OWNER — refused unti
             );
             await transferTenantOwnership(input);
             expect(updateMany.mock.calls.map((c: any[]) => c[0])).toEqual([
-                { where: { id: 'm-new', tenantId: 'tenant-1', status: 'ACTIVE' }, data: { role: 'OWNER' } },
+                { where: { id: 'm-new', tenantId: 'tenant-1', status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } }, data: { role: 'OWNER' } },
                 { where: { id: 'm-old', tenantId: 'tenant-1', role: 'OWNER', status: 'ACTIVE' }, data: { role: 'ADMIN' } },
             ]);
         });
@@ -416,6 +418,7 @@ describe('invites redeemed as OWNER onto a membership carrying a custom role', (
     });
 
     function claimed(role: string) {
+        prismaMock.user.findUnique.mockResolvedValue({ id: 'u-1' });
         prismaMock.tenantInvite.updateMany.mockResolvedValue({ count: 1 });
         prismaMock.tenantInvite.findUnique.mockResolvedValue({
             id: 'inv-1',

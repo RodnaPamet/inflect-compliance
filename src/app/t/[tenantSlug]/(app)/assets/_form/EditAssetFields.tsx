@@ -50,7 +50,7 @@ export function EditAssetFields({
     ];
     const tOpt = (k: string) => t(k as Parameters<typeof t>[0]);
     const TYPE_OPTIONS = useMemo(
-        () => TYPES.map((v) => ({ value: v, label: tOpt(`assetTypes.${v}`) })),
+        () => TYPES.map((v) => ({ value: v, label: t(`assetTypes.${v}` as Parameters<typeof t>[0]) })),
         [t],
     );
     const classificationOptions = buildAssetClassificationOptions(tOpt);
@@ -195,16 +195,14 @@ export function EditAssetFields({
                     placeholder={t('form.retentionPlaceholder')}
                 />
             </FormField>
-            <div>
-                <label className="input-label">{t('form.retentionUntil')}</label>
+            <FormField label={t('form.retentionUntil')} description={t('form.retentionUntilNote')}>
                 <DatePicker
                     clearable
                     placeholder={t('form.retentionUntilPlaceholder')}
                     value={form.fields.retentionUntil ? parseYMD(form.fields.retentionUntil) : null}
                     onChange={(d) => form.setField('retentionUntil', toYMD(d) ?? '')}
                 />
-                <p className="mt-1 text-xs text-content-subtle">{t('form.retentionUntilNote')}</p>
-            </div>
+            </FormField>
             <FormField label={t('form.dependencies')} description={t('form.dependenciesNote')}>
                 <Input
                     id="asset-edit-dependencies"

@@ -51,6 +51,18 @@ describe('writeXlsx', () => {
         expect(sheet1).toContain('ySplit="1"');
     });
 
+    it('shows every digit of a whole number, and leaves a fraction to the general format', async () => {
+        const bytes = await writeXlsx([
+            { name: 'S', columns: [{ header: 'H' }], rows: [[5_497_558_138_880], [0], [1.5], ['12']] },
+        ]);
+        const { read } = await open(bytes);
+        const sheet = await read('xl/worksheets/sheet1.xml');
+        const formats = [...(await read('xl/styles.xml')).split('<cellXfs')[1].matchAll(/<xf numFmtId="(\d+)"/g)].map((m) => m[1]);
+        const formatOf = (ref: string) => formats[Number(new RegExp(`<c r="${ref}"(?: s="(\\d+)")?`).exec(sheet)![1] ?? 0)];
+        // 1 is the built-in format "0"; 0 is general, which turns 12 digits into an exponent.
+        expect(['A2', 'A3', 'A4', 'A5'].map(formatOf)).toEqual(['1', '1', '0', '0']);
+    });
+
     it('never writes a formula: a value starting with = stays text', async () => {
         const bytes = await writeXlsx([
             { name: 'S', columns: [{ header: 'H' }], rows: [['=HYPERLINK("http://x","y")'], ['+1'], ['@SUM(A1)']] },

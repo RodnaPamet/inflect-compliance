@@ -18,17 +18,38 @@
 //                             is the only module that issues SQL against
 //                             this table (ESLint local/vector-store-single-seam).
 //
-//  Each embedding model gets ONE partial HNSW expression index,
+//  Each embedding model gets partial HNSW expression indexes,
 //  `USING hnsw (("embedding"::vector(<dims>)) vector_cosine_ops) WHERE
-//  "embeddingModel" = '<model>'`, which Prisma cannot declare — it is in
-//  the migration and signed off in prisma/fresh-db-schema-drift.expected.sql
-//  (group 2). Today: intfloat/multilingual-e5-small, 384 dimensions (D-L4-3).
+//  "embeddingModel" = '<model>' AND "sourceModule" IS NULL`, and one more for
+//  IS NOT NULL. Prisma can neither declare them nor see them, so they are in
+//  the migrations only and `prisma migrate diff` says nothing of them. Today:
+//  intfloat/multilingual-e5-small, 384 dimensions (D-L4-3). No index holds
+//  both kinds of row (20270225110000 dropped the first one, which did), so a
+//  search that names neither kind reads every vector of the workspace.
 //
 //  The reference to the source is POLYMORPHIC (`sourceModel`, `sourceId`),
 //  so no foreign key removes a chunk with its source: the index pipeline
 //  (Phase 2) deletes a source's chunks, and the tenant purge removes both
 //  tables with everything else tenant-scoped. An embedding is removed with
 //  its chunk by `ON DELETE CASCADE`.
+//
+//  A row of a granted module (CRM, ERP or PM) names the module in
+//  `sourceModule` and the module's own scope in `moduleScopeId` (migration
+//  20270224110000_knowledge_module_rows); it has nothing to do with the
+//  certification scopes the product once had. NULL is a row of no module: every
+//  row written before that migration, and every source of GRC's. The
+//  RESTRICTIVE policy `module_visibility` hides a module's rows from a
+//  transaction that does not hold the module, and the two kinds of row are held
+//  in two HNSW indexes, so a search of one never reads past the other.
+//
+//  Two more tables hold a workspace's NOTES VAULT (migration
+//  20261224120000_knowledge_notes_vault), one source of chunks:
+//
+//    KnowledgeVault  the one vault a workspace may keep: the folders its
+//                    administrator chose, and where the import stands
+//    KnowledgeNote   one accepted note of it: its path and cleaned text
+//
+//  src/app-layer/repositories/NotesVaultRepository.ts is their only writer.
 // ─────────────────────────────────────────────────────────────────
 
 /// One chunk of one source row's text, cut by a named chunker revision.
@@ -37,7 +58,7 @@
 /// SHA-256 of the plaintext chunk, so a re-chunk that yields the same text is
 /// a no-op and an embedding can say which text it was computed from.
 model KnowledgeChunk {
-  id              String   @id @default(cuid())
+  id              String         @id @default(cuid())
   tenantId        String
   /// The Prisma model the chunk was cut from, e.g. `PolicyVersion`.
   sourceModel     String
@@ -59,9 +80,14 @@ model KnowledgeChunk {
   /// document text. NULL before the first heading and for `paragraph@1`.
   sectionPath     String?
   /// `text` or `table` (a CHECK holds it): a table chunk is one table as Markdown.
-  kind            String   @default("text")
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  kind            String         @default("text")
+  /// The granted module whose source this is; NULL = no module's.
+  sourceModule    GrantedModule?
+  /// The module's own scope (for PM, a project's id): opaque here. Only with a
+  /// module (a CHECK holds it); NULL for a source the module files under none.
+  moduleScopeId   String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
 
   tenant     Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   embeddings KnowledgeChunkEmbedding[]
@@ -96,6 +122,11 @@ model KnowledgeChunkEmbedding {
   /// Drawn from the table's sequence on every write; a rebuild deletes only
   /// rows written before it began (see pgvector-store.ts).
   writeSeq          BigInt                @default(autoincrement())
+  /// The chunk's `sourceModule`, copied on every write: a partial index and a
+  /// filter inside the vector scan can only read this table's own columns.
+  sourceModule      GrantedModule?
+  /// The chunk's `moduleScopeId`, copied on every write.
+  moduleScopeId     String?
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
 
@@ -104,5 +135,74 @@ model KnowledgeChunkEmbedding {
 
   @@unique([tenantId, chunkId, embeddingModel])
   @@index([tenantId, embeddingModel])
+  @@index([tenantId, embeddingModel, sourceModule, moduleScopeId])
+  @@schema("public")
+}
+
+/// A workspace's notes vault, at most one: which folders its administrator
+/// chose, and where the current import stands. Nothing outside those folders is
+/// stored. `currentImportId` is set when an import starts and cleared when it
+/// finishes, so a batch of an older import is told apart by its id.
+model KnowledgeVault {
+  id               String    @id @default(cuid())
+  tenantId         String    @unique
+  /// Canonical JSON array of the chosen folder paths; `""` is the vault's
+  /// root. ENCRYPTED (Epic B): a folder is often named after a person.
+  vaultFolders     String
+  /// The import that is running; NULL when none is.
+  currentImportId  String?
+  /// How many notes the browser said the import would send.
+  expectedNotes    Int       @default(0)
+  /// Notes the checks refused in the current import, or the last one.
+  refusedNotes     Int       @default(0)
+  /// Notes received so far, accepted and refused, in the current import.
+  receivedNotes    Int       @default(0)
+  importStartedAt  DateTime?
+  /// When an import last COMPLETED.
+  importFinishedAt DateTime?
+  /// Who started the import. A plain id with no foreign key, so it never
+  /// blocks an erasure.
+  importedByUserId String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  notes  KnowledgeNote[]
+
+  @@unique([id, tenantId])
+  @@schema("public")
+}
+
+/// One accepted note of the vault. A refused note has no row. The digests are
+/// keyed (`keyedChangeDigest`), so neither one can be matched against a guessed
+/// path or text.
+model KnowledgeNote {
+  id              String   @id @default(cuid())
+  tenantId        String
+  vaultId         String
+  /// Folder and file name. ENCRYPTED (Epic B): both can name a person.
+  vaultNotePath   String
+  /// The note's cleaned text. ENCRYPTED (Epic B).
+  vaultNoteText   String
+  /// Keyed digest of the normalised path: how a later import finds the note.
+  pathDigest      String
+  /// Keyed digest of path and text together, so a rename is indexed again.
+  contentDigest   String
+  /// The `contentDigest` the search index covers; NULL = not indexed. A CHECK
+  /// holds it equal to `contentDigest`, so a changed text clears it.
+  indexedDigest   String?
+  /// UTF-8 bytes of the cleaned text.
+  noteBytes       Int
+  /// Passages the injection guard flagged. Their text is stored nowhere.
+  passagesLeftOut Int      @default(0)
+  /// The import that last named this note.
+  importId        String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  vault  KnowledgeVault @relation(fields: [vaultId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([tenantId, vaultId, pathDigest])
   @@schema("public")
 }

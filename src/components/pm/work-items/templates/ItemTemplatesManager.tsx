@@ -228,6 +228,7 @@ export function ItemTemplatesManager({
                                 {writing || draft.description ? (
                                     <ItemTextBox
                                         key={formKey}
+                                        projectId={projectId}
                                         id="pm-tpl-description"
                                         initial={draft.description}
                                         onChange={(description) => setDraft((d) => ({ ...d, description, descriptionChanged: true }))}
@@ -250,7 +251,7 @@ export function ItemTemplatesManager({
                             )}
                             {offered('assignee') && (
                                 <FormField label={tManager('assignee')}>
-                                    <AssigneePicker id="pm-tpl-assignee" value={draft.assigneeId} onChange={(v) => set('assigneeId', v)} />
+                                    <AssigneePicker id="pm-tpl-assignee" projectId={projectId} value={draft.assigneeId} onChange={(v) => set('assigneeId', v)} />
                                 </FormField>
                             )}
                             {offered('labels') && (

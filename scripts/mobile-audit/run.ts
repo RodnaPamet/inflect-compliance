@@ -62,6 +62,8 @@ import { compareReports, renderComparison, renderSummary, type AuditReport, type
 import {
     connectDb,
     dataNames,
+    pmDataNames,
+    businessDataNames,
     libraryTexts,
     questionOptions,
     resolveContext,
@@ -71,6 +73,7 @@ import {
 } from './resolve';
 import { apiFor, AUDIT_EXTERNAL_AUDITOR, FIXTURES, setUpAuditFixtures, type FixtureSessions, type SetupOutcome } from './fixtures';
 import { enumerateRoutes, routeSlug, type RouteAudience } from './routes';
+import { BUSINESS_OWNER_USER, PM_OWNER_USER } from './users';
 import { OPEN_STATES, StateUnavailable, type OpenState } from './states';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
@@ -154,6 +157,10 @@ async function openContexts(
     externalAuditor = false,
     /** Sign the `client` audience in; only once a Client route resolved. */
     client = false,
+    /** Sign the `pm` audience in; only once a page of the PM module resolved. */
+    pm = false,
+    /** Sign the `business` audience in; only once a CRM, ERP or client-data page resolved. */
+    business = false,
 ): Promise<ConfigContexts> {
     const contexts = new Map<RouteAudience, BrowserContext>();
     const make = async () => {
@@ -201,6 +208,24 @@ async function openContexts(
             await clientCtx.close();
         }
     }
+    const moduleOwners = [
+        ...(pm ? [{ audience: 'pm', user: PM_OWNER_USER } as const] : []),
+        ...(business ? [{ audience: 'business', user: BUSINESS_OWNER_USER } as const] : []),
+    ];
+    for (const { audience, user } of moduleOwners) {
+        // As above: a failed sign-in leaves the module's pages uncaptured with the reason.
+        const ownerCtx = await make();
+        const page = await ownerCtx.newPage();
+        try {
+            await signInAnywhere(page, user);
+            contexts.set(audience, ownerCtx);
+        } catch (e) {
+            console.warn(`[mobile-audit] ${config.id}: the ${audience} workspaces' owner could not sign in: ${(e instanceof Error ? e.message : String(e)).split('\n')[0]}`);
+            await ownerCtx.close();
+        } finally {
+            await page.close().catch(() => {});
+        }
+    }
     return { contexts };
 }
 
@@ -233,6 +258,10 @@ async function capture(
     leakInputs: {
         catalog: LeakCatalog;
         names: ReadonlySet<string>;
+        /** `names`, and what the PM workspace named in its own words. Only for the module's pages. */
+        pmNames: ReadonlySet<string>;
+        /** The same for the CRM, ERP and client-data workspaces, on their pages. */
+        businessNames: ReadonlySet<string>;
         library: ReadonlySet<string>;
         questions: QuestionOptions;
         workspace: WorkspaceTextMatcher;
@@ -263,6 +292,15 @@ async function capture(
     if (status !== null && status >= 500) {
         return { kind: job.kind, id: job.id, config: config.id, reason: `HTTP ${status}` };
     }
+    // A workspace that lost the module redirects its pages to the Platform's
+    // own, and a record it does not hold is a 404: a page measured then is not
+    // the module's. An address under the page's own is still the page: Analytics
+    // opens the dashboard this browser had open last.
+    const wanted = new URL(job.url, opts.baseUrl).pathname;
+    const shown = new URL(page.url()).pathname;
+    if ((job.audience === 'pm' || job.audience === 'business') && (status === 404 || (shown !== wanted && !shown.startsWith(`${wanted}/`)))) {
+        return { kind: job.kind, id: job.id, config: config.id, reason: status === 404 ? 'HTTP 404' : `redirected to ${shown}` };
+    }
     // A page that navigates while it is measured (a client redirect, a
     // refresh) loses its document under the measurement. Measure once more on
     // the settled page; if it still fails, the page is NOT CAPTURED with the
@@ -285,7 +323,7 @@ async function capture(
             ? findEnglishLeaks(
                   m,
                   leakInputs.catalog,
-                  pageDataNames(m.texts, leakInputs.names, leakInputs.questions),
+                  pageDataNames(m.texts, job.audience === 'pm' ? leakInputs.pmNames : job.audience === 'business' ? leakInputs.businessNames : leakInputs.names, leakInputs.questions),
                   leakInputs.library,
                   leakInputs.workspaceByRoute.get(job.id) ?? leakInputs.workspace,
               )
@@ -325,6 +363,8 @@ async function main(): Promise<void> {
     const routes = opts.routeFilter ? allRoutes.filter((r) => opts.routeFilter!(r.pattern)) : allRoutes;
     let resolved: ResolvedRoute[];
     let names = new Set<string>();
+    let pmNames = new Set<string>();
+    let businessNames = new Set<string>();
     let library = new Set<string>();
     let questions: QuestionOptions = new Map();
     let workspace: WorkspaceTextMatcher = NO_WORKSPACE_TEXT;
@@ -333,6 +373,8 @@ async function main(): Promise<void> {
     let setup: SetupOutcome | undefined;
     let externalAuditor = false;
     let client = false;
+    let pm = false;
+    let business = false;
     const browser = await chromium.launch(opts.chromium ? { executablePath: opts.chromium } : {});
     try {
         const seeded = await resolveContext(db);
@@ -363,7 +405,13 @@ async function main(): Promise<void> {
         externalAuditor = resolved.some((r) => !('uncaptured' in r) && r.route.audience === 'external-auditor');
         // The Client signs in only when one of their routes resolved.
         client = resolved.some((r) => !('uncaptured' in r) && r.route.audience === 'client');
+        // The owner of the CRM, ERP and client-data workspaces likewise.
+        business = resolved.some((r) => !('uncaptured' in r) && r.route.audience === 'business');
+        // And the PM workspace's owner only when one of the module's pages did.
+        pm = resolved.some((r) => !('uncaptured' in r) && r.route.audience === 'pm');
         names = await dataNames(db);
+        pmNames = new Set([...names, ...(await pmDataNames(db, ctx.pmTenantId))]);
+        businessNames = new Set([...names, ...(await businessDataNames(db, ctx.businessTenantIds))]);
         library = await libraryTexts(db);
         questions = await questionOptions(db);
         const workspaceOwnLocale = await workspaceLocale(db);
@@ -393,6 +441,14 @@ async function main(): Promise<void> {
                 mergeWorkspaceText(
                     workspace,
                     await loadRouteCatalogueMatcher(REPO_ROOT, workspaceOwnLocale, PUBLIC_INTAKE_MESSAGE_PATHS),
+                ),
+            ],
+            // And a roadmap or a page shown to anyone with its link (Islestone module 8.4e).
+            [
+                '/pm-share/[token]',
+                mergeWorkspaceText(
+                    workspace,
+                    await loadRouteCatalogueMatcher(REPO_ROOT, workspaceOwnLocale, ['modules.pm.publicLinks.view']),
                 ),
             ],
         ]);
@@ -434,7 +490,7 @@ async function main(): Promise<void> {
     const captured: CapturedPage[] = [];
     try {
         for (const config of opts.configs) {
-            const { contexts } = await openContexts(browser, config, opts, externalAuditor, client);
+            const { contexts } = await openContexts(browser, config, opts, externalAuditor, client, pm, business);
             const queue = [...jobs];
             let done = 0;
             const worker = async () => {
@@ -447,7 +503,7 @@ async function main(): Promise<void> {
                     }
                     const page = await audienceContext.newPage();
                     try {
-                        const result = await capture(job, page, config, { catalog, names, library, questions, workspace, workspaceByRoute }, opts);
+                        const result = await capture(job, page, config, { catalog, names, pmNames, businessNames, library, questions, workspace, workspaceByRoute }, opts);
                         if ('reason' in result) uncaptured.push(result);
                         else captured.push(result);
                     } finally {

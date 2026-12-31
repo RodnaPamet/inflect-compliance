@@ -10,7 +10,7 @@
  */
 import userEvent from '@testing-library/user-event';
 import * as React from 'react';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
 import { SWRConfig } from 'swr';
 
@@ -218,6 +218,27 @@ describe('settings → Intake', () => {
         await waitFor(() => expect(mockSend).toHaveBeenCalledWith('PUT', '/api/t/acme/pm/projects/p-1/intake', { enabled: true, recipientListId: 'l-own' }, {}));
     });
 
+    it('keeps whoever is on the notify list and may not be chosen any more, marked, when somebody is added (8.1d)', async () => {
+        readsFor();
+        mockReads['/pm/intake/projects'] = PROJECTS.map((p) => (p.projectId === 'p-1' ? { ...p, notifyUserIds: ['u-ana', 'u-late', 'u-gone'] } : p));
+        const offeredHere = [{ id: 'u-ana', name: 'Ana', email: 'ana@example.com' }, { id: 'u-bob', name: 'Bob', email: 'bob@example.com' }];
+        mockReads['/pm/members?projectId=p-1'] = offeredHere;
+        mockReads['/pm/members'] = [
+            ...offeredHere,
+            { id: 'u-late', name: 'Late', email: 'late@example.com', away: 'NO_SEAT' },
+            { id: 'u-gone', name: 'Gone', email: '', away: 'DEACTIVATED' },
+        ];
+        mockSend.mockResolvedValue({});
+        renderPage(<IntakeSettings affordances={MANAGE} />);
+        const islands = await screen.findByRole('region', { name: 'Islands (ISL)' });
+        await userEvent.click(await within(islands).findByRole('combobox', { name: 'Notify list of Islands' }));
+        const offered = (await screen.findAllByRole('option')).map((o) => o.textContent);
+        expect(offered).toEqual(expect.arrayContaining(['Late (no seat)', 'Gone (deactivated)']));
+        await userEvent.click(screen.getByRole('option', { name: 'Bob' }));
+        await waitFor(() => expect(mockSend).toHaveBeenCalled());
+        expect([...(mockSend.mock.calls[0] as [string, string, { notifyUserIds: string[] }])[2].notifyUserIds].sort()).toEqual(['u-ana', 'u-bob', 'u-gone', 'u-late']);
+    });
+
     it('publishes, unpublishes and archives a form on its version', async () => {
         readsFor();
         mockSend.mockResolvedValue({});
@@ -382,13 +403,13 @@ describe('settings → Intake', () => {
         await user.click(await screen.findByRole('button', { name: 'Copy the email address of Islands' }));
         expect(writeText).toHaveBeenCalledWith('abcdefghjkmn@in.example.com');
 
-        await user.click(screen.getByRole('button', { name: 'Generate a new email address for Islands' }));
+        await user.click(screen.getByRole('button', { name: 'Generate a new address: Islands' }));
         const confirm = screen.getByRole('group', { name: 'Confirm a new address' });
         expect(within(confirm).getByText(/stops working at once/)).toBeInTheDocument();
         expect(await axe(container)).toHaveNoViolations();
         await user.click(within(confirm).getByRole('button', { name: 'Keep it' }));
         expect(mockSend).not.toHaveBeenCalled();
-        await user.click(screen.getByRole('button', { name: 'Generate a new email address for Islands' }));
+        await user.click(screen.getByRole('button', { name: 'Generate a new address: Islands' }));
         await user.click(screen.getByRole('button', { name: 'Replace the address' }));
         await waitFor(() => expect(mockSend).toHaveBeenCalledWith('POST', '/api/t/acme/pm/projects/p-1/intake/email-address', undefined, {}));
         expect(mockToasts).toContainEqual({ kind: 'success', message: 'Islands has a new email address.' });
@@ -448,6 +469,23 @@ describe('settings → Intake', () => {
             expect(mockSend).not.toHaveBeenCalled();
             await closeUndoWindow();
             await waitFor(() => expect(mockSend).toHaveBeenCalledWith('DELETE', '/api/t/acme/pm/intake/blocked-senders/b-1', undefined));
+        });
+
+        it('keeps a block that is made again while its removal can still be undone', async () => {
+            readsFor();
+            mockReads['/pm/intake/blocked-senders'] = [EVERYWHERE];
+            // The server has the row and answers with it.
+            mockSend.mockResolvedValue(EVERYWHERE);
+            jest.useFakeTimers();
+            const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+            renderPage(<IntakeSettings affordances={MANAGE} inboundEmail />);
+            const blocked = await section();
+            await user.click(await within(blocked).findByRole('button', { name: 'Unblock: The whole workspace' }));
+            fireEvent.change(within(blocked).getByLabelText(/^Email address/), { target: { value: 'spam@example.com' } });
+            await user.click(within(blocked).getByRole('button', { name: 'Block' }));
+            expect(await within(blocked).findByRole('button', { name: 'Unblock: The whole workspace' })).toBeInTheDocument();
+            await closeUndoWindow();
+            expect(mockSend.mock.calls.map((c) => c[0])).toEqual(['POST']);
         });
     });
 

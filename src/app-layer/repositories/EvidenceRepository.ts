@@ -227,7 +227,8 @@ const evidenceListSelect = {
     evidenceControlLinks: {
         select: { control: { select: { id: true, name: true, annexId: true, code: true } } },
     },
-    fileRecord: { select: { id: true, mimeType: true, scanStatus: true } },
+    // The size says whether the gallery may load the picture by itself.
+    fileRecord: { select: { id: true, mimeType: true, scanStatus: true, sizeBytes: true } },
     // #6038 — evidence given in answer to an evidence request downloads on
     // the same terms as evidence linked to a control; the row needs the count.
     _count: { select: { evidenceRequestLinks: true } },
@@ -443,8 +444,8 @@ export class EvidenceRepository {
                             sizeBytes: true,
                             sha256: true,
                             retentionUntil: true,
-                            // R5-P2 #1 — the UI must know the AV verdict so it can
-                            // refuse download/preview of an INFECTED/PENDING file
+                            // R5-P2 #1 — the UI must know the verdict so it can
+                            // refuse download/preview of an INFECTED file
                             // before the server has to (and never auto-<img> it).
                             scanStatus: true,
                             scannedAt: true,

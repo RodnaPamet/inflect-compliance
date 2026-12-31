@@ -6,34 +6,30 @@
  * One list for both sides: the firm's request page (who attached it, and
  * Remove for whoever may edit the request) and the Client's (the file only).
  *
- * A file the virus check has not cleared is named, not linked, with a label
+ * A file found infected is named, not linked, with a label
  * saying why, as the client's own uploads are (Infleqt Audit 3H).
  */
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { FileDown } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { TextLink } from '@/components/ui/text-link';
-import { formatDateTime } from '@inflect/ui/lib/format-date';
+import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
+import { formatBytes } from '@/lib/format-bytes';
 
 import type { FileSafetyState } from './RequestItemList';
 
 export interface RequestTemplate {
     id: string;
     fileName: string;
-    sizeBytes: number;
-    safety: FileSafetyState;
+    sizeBytes: number | null;
+    safety: FileSafetyState | null;
     /** The firm's side only: who attached it. */
     addedBy?: { id: string; name: string | null };
     createdAt?: string;
-}
-
-/** A size in the largest unit that reads naturally. */
-export function templateSizeLabel(bytes: number): string {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    /** The firm's side only: when the file was deleted under its retention period. */
+    fileDeletedAt?: string | null;
 }
 
 export function RequestTemplateList({
@@ -48,6 +44,7 @@ export function RequestTemplateList({
     onRemove?: (template: RequestTemplate) => void;
     idPrefix: string;
 }) {
+    const locale = useLocale();
     const t = useTranslations('requestTemplates');
     const tItems = useTranslations('requestItems');
     if (templates.length === 0) {
@@ -87,9 +84,9 @@ export function RequestTemplateList({
                                     </span>
                                 )}
                             </span>
-                            {template.safety === 'WAITING_FOR_CHECK' && (
-                                <StatusBadge variant="warning" size="sm">
-                                    {tItems('waitingForCheck')}
+                            {template.fileDeletedAt && (
+                                <StatusBadge variant="neutral" size="sm">
+                                    {tItems('deleted')}
                                 </StatusBadge>
                             )}
                             {template.safety === 'FLAGGED' && (
@@ -98,10 +95,14 @@ export function RequestTemplateList({
                                 </StatusBadge>
                             )}
                         </div>
-                        {template.safety === 'WAITING_FOR_CHECK' && (
-                            <p className="text-xs text-content-muted">{tItems('waitingForCheckHint')}</p>
+                        {template.fileDeletedAt && (
+                            <p className="text-xs text-content-muted">
+                                {tItems('deletedOn', { date: formatDate(template.fileDeletedAt) })}
+                            </p>
                         )}
-                        <p className="text-xs text-content-muted">{templateSizeLabel(template.sizeBytes)}</p>
+                        {template.sizeBytes !== null && (
+                            <p className="text-xs text-content-muted">{formatBytes(template.sizeBytes, locale)}</p>
+                        )}
                         {template.addedBy && template.createdAt && (
                             <p className="text-xs text-content-subtle">
                                 {t('addedBy', {

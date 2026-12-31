@@ -20,7 +20,7 @@ import { badRequest, notFound } from '@/lib/errors/types';
 import { runInTenantContext } from '@/lib/db-context';
 import { bumpEntityCacheVersion } from '@/lib/cache/list-cache';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
-import { isAllowedMime, isAllowedSize, FILE_MAX_SIZE_BYTES } from '@/lib/storage';
+import { isAllowedMime } from '@/lib/storage';
 
 // ─── Evidence Links ───
 
@@ -194,7 +194,7 @@ async function linkEvidenceRecord(ctx: RequestContext, controlId: string, data: 
  * record's own storage key, never anything from the request.
  *
  * The file is refused in the states the upload path refuses it in, with the
- * same errors: a type it would not accept, a size over the cap, and bytes
+ * same errors: a type it would not accept, an empty file, and bytes
  * the scanner condemned — this record, or any record with the same hash. It
  * must also be STORED, the only state in which the upload path reuses an
  * existing `FileRecord`.
@@ -223,14 +223,12 @@ async function linkFileRecord(ctx: RequestContext, controlId: string, data: { fi
         if (!isAllowedMime(file.mimeType)) {
             throw badRequest('FILE_TYPE_NOT_ALLOWED', `MIME type "${file.mimeType}" is not allowed`);
         }
-        if (!isAllowedSize(file.sizeBytes)) {
-            throw badRequest('FILE_TOO_LARGE', `File exceeds maximum size of ${FILE_MAX_SIZE_BYTES} bytes`);
-        }
+        if (file.sizeBytes <= 0) throw badRequest('The file is empty.', { reason: 'EMPTY_FILE' });
         // A hash that was ever quarantined stays poisoned — the upload path's
         // rule, through the same lookup (it returns an INFECTED row first).
         const infected = file.scanStatus === 'INFECTED'
             || (await FileRepository.findBySha256(db, ctx.tenantId, file.sha256))?.scanStatus === 'INFECTED';
-        if (infected) throw badRequest('FILE_INFECTED', 'This file was rejected by the malware scanner.');
+        if (infected) throw badRequest('FILE_INFECTED', 'This file was found to contain malware before, so it is not accepted.');
         if (file.status !== 'STORED') {
             throw badRequest('FILE_NOT_STORED', 'This file is not stored, so it cannot be evidence.');
         }

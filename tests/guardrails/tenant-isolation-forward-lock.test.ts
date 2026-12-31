@@ -58,6 +58,52 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpAllocation: 'tests/integration/erp-open-items.test.ts',
     ErpOpenItemDispute: 'tests/integration/erp-open-items.test.ts',
     ErpDueReminder: 'tests/integration/erp-open-items.test.ts',
+    // Inflect Business P25.1a: ERP's stock master data and purchasing set-up.
+    // Through B's own context with RLS live, B reads none of A's rows in any of
+    // the eight tables, cannot write one naming A and cannot change one of A's;
+    // the usecases answer A's warehouse, bin and item as a 404 to B.
+    ErpWarehouse: 'tests/integration/erp-inventory-master.test.ts',
+    ErpBin: 'tests/integration/erp-inventory-master.test.ts',
+    ErpStockAuthority: 'tests/integration/erp-inventory-master.test.ts',
+    ErpItemStockRule: 'tests/integration/erp-inventory-master.test.ts',
+    ErpItemUnitConversion: 'tests/integration/erp-inventory-master.test.ts',
+    ErpItemBarcode: 'tests/integration/erp-inventory-master.test.ts',
+    ErpSupplierItemTerm: 'tests/integration/erp-inventory-master.test.ts',
+    ErpPurchasingPolicy: 'tests/integration/erp-inventory-master.test.ts',
+    ErpPurchaseOrder: 'tests/integration/erp-purchase-orders.test.ts',
+    ErpPurchaseOrderLine: 'tests/integration/erp-purchase-orders.test.ts',
+    ErpStockMovement: 'tests/integration/erp-stock-database-guards.test.ts',
+    ErpStockMovementLine: 'tests/integration/erp-stock-database-guards.test.ts',
+    ErpStockBalance: 'tests/integration/erp-stock-database-guards.test.ts',
+    ErpStockReservation: 'tests/integration/erp-stock-database-guards.test.ts',
+    ErpStockLot: 'tests/integration/erp-stock-database-guards.test.ts',
+    ErpStockSerial: 'tests/integration/erp-stock-database-guards.test.ts',
+    ErpStockActivation: 'tests/integration/erp-stock-database-guards.test.ts',
+    ErpStockCorrection: 'tests/integration/erp-stock-database-guards.test.ts',
+    ErpCostEvent: 'tests/integration/erp-stock-database-guards.test.ts',
+    ErpBillMatch: 'tests/integration/erp-bill-match.test.ts',
+    ErpBillMatchLine: 'tests/integration/erp-bill-match.test.ts',
+    ErpBillOrderStatement: 'tests/integration/erp-bill-needs-match.test.ts',
+    ErpStockTransfer: 'tests/integration/erp-stock-transfer-guards.test.ts',
+    ErpStockTransferLine: 'tests/integration/erp-stock-transfer-guards.test.ts',
+    ErpStockException: 'tests/integration/erp-stock-transfer-guards.test.ts',
+    ErpReorderRule: 'tests/integration/erp-reorder.test.ts',
+    ErpReorderProposal: 'tests/integration/erp-reorder.test.ts',
+    ErpOutlet: 'tests/integration/erp-sales-orders.test.ts',
+    ErpSalesOrder: 'tests/integration/erp-sales-orders.test.ts',
+    ErpSalesOrderLine: 'tests/integration/erp-sales-orders.test.ts',
+    ErpDeliveryOutcome: 'tests/integration/erp-sales-orders.test.ts',
+    ErpBankAccount: 'tests/integration/erp-bank-statements.test.ts',
+    ErpBankStatementProfile: 'tests/integration/erp-bank-statements.test.ts',
+    ErpBankStatement: 'tests/integration/erp-bank-statements.test.ts',
+    ErpBankStatementLine: 'tests/integration/erp-bank-statements.test.ts',
+    ErpBankMovement: 'tests/integration/erp-bank-statements.test.ts',
+    ErpBankFeedConnection: 'tests/integration/erp-bank-feeds.test.ts',
+    ErpBankFeedCheckpoint: 'tests/integration/erp-bank-feeds.test.ts',
+    ErpBankMatch: 'tests/integration/erp-bank-matches.test.ts',
+    ErpBankMatchMovement: 'tests/integration/erp-bank-matches.test.ts',
+    ErpBankMatchTarget: 'tests/integration/erp-bank-matches.test.ts',
+    ErpBankApprovalSetting: 'tests/integration/erp-bank-one-person.test.ts',
     ErpTaxRulesetReview: 'tests/integration/erp-tax-packages.test.ts',
     ErpTaxApproverSetting: 'tests/integration/erp-tax-approver.test.ts',
     ErpTaxCoefficient: 'tests/integration/erp-tax-packages.test.ts',
@@ -67,6 +113,17 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpTaxPackageFile: 'tests/integration/erp-tax-packages.test.ts',
     ErpTaxPackageEvent: 'tests/integration/erp-tax-packages.test.ts',
     ErpTaxBridgeSignoff: 'tests/integration/erp-tax-packages.test.ts',
+    // Inflect Business P22 — employment records and attendance.
+    ErpEmployment: 'tests/integration/erp-hr-records.test.ts',
+    ErpEmployeeStatutoryRecord: 'tests/integration/erp-hr-records.test.ts',
+    ErpEmploymentContractVersion: 'tests/integration/erp-hr-records.test.ts',
+    ErpEmploymentEvent: 'tests/integration/erp-hr-records.test.ts',
+    ErpEmploymentSubmission: 'tests/integration/erp-hr-records.test.ts',
+    ErpShift: 'tests/integration/erp-hr-time.test.ts',
+    ErpAbsence: 'tests/integration/erp-hr-time.test.ts',
+    ErpLeaveEntry: 'tests/integration/erp-hr-time.test.ts',
+    ErpTimeMonthApproval: 'tests/integration/erp-hr-time.test.ts',
+    ErpTimeMonthLine: 'tests/integration/erp-hr-time.test.ts',
     // Inflect Business P18: all twenty tables of the close, one row each in A.
     // Through B's own context with RLS live B sees none of them, changes none and
     // writes none naming A; without the module A itself sees none.
@@ -103,32 +160,40 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpFilingPacketPart: 'tests/integration/erp-filing-tables-isolation.test.ts',
     ErpFilingAttempt: 'tests/integration/erp-filing-tables-isolation.test.ts',
     ErpFilingAttemptEvent: 'tests/integration/erp-filing-tables-isolation.test.ts',
-    // Inflect Business P25.1a: ERP's stock master data and purchasing set-up.
-    // Through B's own context with RLS live, B reads none of A's rows in any of
-    // the eight tables, cannot write one naming A and cannot change one of A's;
-    // the usecases answer A's warehouse, bin and item as a 404 to B.
-    ErpWarehouse: 'tests/integration/erp-inventory-master.test.ts',
-    ErpBin: 'tests/integration/erp-inventory-master.test.ts',
-    ErpStockAuthority: 'tests/integration/erp-inventory-master.test.ts',
-    ErpItemStockRule: 'tests/integration/erp-inventory-master.test.ts',
-    ErpItemUnitConversion: 'tests/integration/erp-inventory-master.test.ts',
-    ErpItemBarcode: 'tests/integration/erp-inventory-master.test.ts',
-    ErpSupplierItemTerm: 'tests/integration/erp-inventory-master.test.ts',
-    ErpPurchasingPolicy: 'tests/integration/erp-inventory-master.test.ts',
-    ErpPurchaseOrder: 'tests/integration/erp-purchase-orders.test.ts',
-    ErpPurchaseOrderLine: 'tests/integration/erp-purchase-orders.test.ts',
-    ErpStockMovement: 'tests/integration/erp-stock-database-guards.test.ts',
-    ErpStockMovementLine: 'tests/integration/erp-stock-database-guards.test.ts',
-    ErpStockBalance: 'tests/integration/erp-stock-database-guards.test.ts',
-    ErpStockReservation: 'tests/integration/erp-stock-database-guards.test.ts',
-    ErpStockLot: 'tests/integration/erp-stock-database-guards.test.ts',
-    ErpStockSerial: 'tests/integration/erp-stock-database-guards.test.ts',
-    ErpStockActivation: 'tests/integration/erp-stock-database-guards.test.ts',
-    ErpStockCorrection: 'tests/integration/erp-stock-database-guards.test.ts',
-    ErpCostEvent: 'tests/integration/erp-stock-database-guards.test.ts',
-    ErpBillMatch: 'tests/integration/erp-bill-match.test.ts',
-    ErpBillMatchLine: 'tests/integration/erp-bill-match.test.ts',
-    ErpBillOrderStatement: 'tests/integration/erp-bill-needs-match.test.ts',
+    // Inflect Business P23 — payroll.
+    ErpPayrollRuleReview: 'tests/integration/erp-payroll-schema.test.ts',
+    ErpPayrollEmployerProfile: 'tests/integration/erp-payroll-schema.test.ts',
+    ErpPayrollPostingMap: 'tests/integration/erp-payroll-schema.test.ts',
+    ErpPayTerms: 'tests/integration/erp-payroll-schema.test.ts',
+    ErpPayComponent: 'tests/integration/erp-payroll-schema.test.ts',
+    ErpPayRun: 'tests/integration/erp-payroll-schema.test.ts',
+    ErpPayslip: 'tests/integration/erp-payroll-schema.test.ts',
+    ErpPayrollObligation: 'tests/integration/erp-payroll-schema.test.ts',
+    ErpSalaryInstruction: 'tests/integration/erp-payroll-schema.test.ts',
+    ErpPayee: 'tests/integration/erp-payment-payees.test.ts',
+    ErpPaymentLimit: 'tests/integration/erp-payment-limits.test.ts',
+    ErpPaymentObligation: 'tests/integration/erp-payment-obligations.test.ts',
+    ErpPaymentBatch: 'tests/integration/erp-payment-batches.test.ts',
+    ErpPaymentInstruction: 'tests/integration/erp-payment-batches.test.ts',
+    ErpPaymentApproval: 'tests/integration/erp-payment-approvals.test.ts',
+    ErpPaymentDispatch: 'tests/integration/erp-payment-dispatch.test.ts',
+    ErpPaymentNotice: 'tests/integration/erp-payment-dispatch.test.ts',
+    ErpCashBox: 'tests/integration/erp-cash-desk.test.ts',
+    ErpCashVoucher: 'tests/integration/erp-cash-desk.test.ts',
+    ErpCashCount: 'tests/integration/erp-cash-desk.test.ts',
+    ErpInsuredPersonDetail: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpDeclarationEmployerDetail: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpDeclaration: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpDeclarationRecord: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpDeclarationColumn: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpDeclarationLiability: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpDeclarationDispute: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpDeclarationAttempt: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpDeclarationAttemptEvent: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpDeclarationProtocol: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpSickDocument: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpNoiMandate: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpNoiCertificate: 'tests/integration/erp-declaration-tables-isolation.test.ts',
     ErpCostClass: 'tests/integration/erp-costing-tables-isolation.test.ts',
     ErpItemCostClass: 'tests/integration/erp-costing-tables-isolation.test.ts',
     ErpWarehouseBook: 'tests/integration/erp-costing-tables-isolation.test.ts',
@@ -146,15 +211,6 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpStockExport: 'tests/integration/erp-costing-tables-isolation.test.ts',
     ErpStockExportFile: 'tests/integration/erp-costing-tables-isolation.test.ts',
     ErpStockExportPart: 'tests/integration/erp-costing-tables-isolation.test.ts',
-    ErpStockTransfer: 'tests/integration/erp-stock-transfer-guards.test.ts',
-    ErpStockTransferLine: 'tests/integration/erp-stock-transfer-guards.test.ts',
-    ErpStockException: 'tests/integration/erp-stock-transfer-guards.test.ts',
-    ErpReorderRule: 'tests/integration/erp-reorder.test.ts',
-    ErpReorderProposal: 'tests/integration/erp-reorder.test.ts',
-    ErpOutlet: 'tests/integration/erp-sales-orders.test.ts',
-    ErpSalesOrder: 'tests/integration/erp-sales-orders.test.ts',
-    ErpSalesOrderLine: 'tests/integration/erp-sales-orders.test.ts',
-    ErpDeliveryOutcome: 'tests/integration/erp-sales-orders.test.ts',
     // Vector store Phase 1.7 — both tables, one file, against the real tables
     // with pgvector loaded and RLS live: B's nearest-neighbour query, key
     // listing, chunk read, write and delete never reach A's rows, the
@@ -162,6 +218,11 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // superuser, and purging A leaves no row of either.
     KnowledgeChunk: 'tests/integration/vector-tenant-isolation.test.ts',
     KnowledgeChunkEmbedding: 'tests/integration/vector-tenant-isolation.test.ts',
+    // The notes vault: B reads, counts, changes and deletes nothing of A's
+    // vault or notes, deleting B's vault leaves A's chunks, and the composite
+    // FK refuses a B note in A's vault even for a superuser.
+    KnowledgeVault: 'tests/integration/notes-vault-repository.test.ts',
+    KnowledgeNote: 'tests/integration/notes-vault-repository.test.ts',
     // #4568 — the lease's isolation case opens a lease in each of two tenants
     // and asserts a sweep in one reaches only its own. RLS enforces it in the
     // database too (`FORCE ROW LEVEL SECURITY` + `tenant_isolation`), which is
@@ -196,6 +257,32 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     AuditEvidenceRequestTag: 'tests/integration/evidence-request-tags.test.ts',
     AuditEvidenceRequestBell: 'tests/integration/evidence-request-bells.test.ts',
     AuditEvidenceRequestRelation: 'tests/integration/evidence-request-relations.test.ts',
+    // Infleqt Audit 6a — B reads and deletes none of A's datasets, lines, refused lines or saved mappings.
+    AuditDataset: 'tests/integration/audit-datasets.test.ts',
+    AuditDatasetStockRow: 'tests/integration/audit-datasets.test.ts',
+    AuditDatasetMovementRow: 'tests/integration/audit-datasets.test.ts',
+    AuditDatasetSalesRow: 'tests/integration/audit-datasets.test.ts',
+    AuditDatasetCostRow: 'tests/integration/audit-datasets.test.ts',
+    AuditDatasetPriceRow: 'tests/integration/audit-datasets.test.ts',
+    AuditDatasetRefusal: 'tests/integration/audit-datasets.test.ts',
+    AuditDatasetMapping: 'tests/integration/audit-datasets.test.ts',
+    AuditInventoryLedgerBalance: 'tests/integration/audit-inventory.test.ts',
+    AuditInventoryLedgerBalanceList: 'tests/integration/audit-inventory.test.ts',
+    AuditInventoryCount: 'tests/integration/audit-inventory-count.test.ts',
+    AuditInventoryCountPlace: 'tests/integration/audit-inventory-count.test.ts',
+    AuditInventoryCountLine: 'tests/integration/audit-inventory-count.test.ts',
+    AuditInventoryCountEntry: 'tests/integration/audit-inventory-count.test.ts',
+    AuditInventoryDecision: 'tests/integration/audit-inventory-results.test.ts',
+    AuditInventorySignOff: 'tests/integration/audit-inventory-results.test.ts',
+    AuditInventoryEvidence: 'tests/integration/audit-inventory-results.test.ts',
+    AuditInventoryRun: 'tests/integration/audit-inventory-runs.test.ts',
+    AuditInventoryRunSource: 'tests/integration/audit-inventory-runs.test.ts',
+    AuditInventoryResult: 'tests/integration/audit-inventory-runs.test.ts',
+    AuditInventoryCutoffTest: 'tests/integration/audit-inventory-cutoff.test.ts',
+    AuditInventoryCutoffCheck: 'tests/integration/audit-inventory-cutoff.test.ts',
+    AuditDatasetItem: 'tests/integration/audit-dataset-summaries.test.ts',
+    AuditDatasetItemMonth: 'tests/integration/audit-dataset-summaries.test.ts',
+    AuditDatasetGroupMonth: 'tests/integration/audit-dataset-summaries.test.ts',
     AuditEvidenceRequestSequence: 'tests/integration/audit-evidence-requests.test.ts',
     ExternalAuditorGrant: 'tests/integration/external-auditor-grants.test.ts',
     ExternalAuditorGrantArea: 'tests/integration/external-auditor-grants.test.ts',
@@ -294,6 +381,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     Agent365WorkIqToken: "tests/integration/agent-365-work-iq-token.test.ts",
     Agent365Message: "tests/integration/agent-365-messages.test.ts",
     Agent365MessageReply: "tests/integration/agent-365-message-replies.test.ts",
+    ModuleAgentRun: "tests/integration/module-agent-runs.test.ts",
     Agent365WorkIqToolCatalogue: "tests/integration/agent-365-work-iq-tool-review.test.ts",
     DiscoveredAgentAttribution: "tests/integration/agent-review-attribution.test.ts",
     PeerAgent: "tests/integration/peer-agents.test.ts",
@@ -328,6 +416,10 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // cannot list, delete or wipe A's memories, and inside one tenant one
     // agent's memories are never another's.
     AgentMemory: "tests/integration/agent-memory-isolation.test.ts",
+    // Another workspace's editor gets a 404 for A's import and reads no row of it.
+    ArchiveImport: 'tests/integration/archive-import.test.ts',
+    // A file sent in pieces, on both stores: another workspace's member gets a 404 from every act on A's upload and reads no row of it.
+    StoredUpload: 'tests/integration/uploads-in-pieces.test.ts',
     // #6287 — external NIS2 assessment intake: through the real usecases and
     // the real extraction with RLS live, B cannot list, read, upload into,
     // remove from or re-read A's assessment, reads none of A's passages, and
@@ -388,6 +480,12 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // P05.1b — a private note: B reads none of A's, and inside A nobody but
     // its author reads it, the OWNER included.
     CrmPrivateNote: 'tests/integration/crm-tasks.test.ts',
+    // What a person tells the assistant: B reads none of A's, and inside A
+    // nobody but that person reads it, the OWNER included.
+    AssistantProfile: 'tests/integration/assistant-profile.test.ts',
+    AssistantChat: 'tests/integration/assistant-chats.test.ts',
+    AssistantChatTurn: 'tests/integration/assistant-chats.test.ts',
+    AssistantMemory: 'tests/integration/assistant-memory.test.ts',
     // P06.1 — quotes: another workspace holding CRM reads, reprices and
     // borrows none of A's quotes, revisions, lines, products or settings.
     CrmProduct: 'tests/integration/crm-quotes.test.ts',
@@ -495,6 +593,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     Team: 'tests/integration/pm-work-core.test.ts',
     WorkflowState: 'tests/integration/pm-work-core.test.ts',
     Project: 'tests/integration/pm-work-core.test.ts',
+    ProjectMember: 'tests/integration/pm-private-projects.test.ts',
     ProjectKeyPrefix: 'tests/integration/pm-work-core.test.ts',
     ProjectKeySequence: 'tests/integration/pm-work-core.test.ts',
     WorkItemType: 'tests/integration/pm-work-core.test.ts',
@@ -536,6 +635,12 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     IntakeFollowUp: 'tests/integration/pm-intake-email.test.ts',
     IntakeBlockedSender: 'tests/integration/pm-intake-email.test.ts',
     IntakeInboundEmail: 'tests/integration/pm-intake-email.test.ts',
+    EmailCommentAddress: 'tests/integration/pm-comment-email.test.ts',
+    InboundCommentEmail: 'tests/integration/pm-comment-email.test.ts',
+    // PM A38b — Slack: the connections and the members' own Slack users.
+    ChatChannel: 'tests/integration/pm-chat-channels.test.ts',
+    ChatConnection: 'tests/integration/pm-chat.test.ts',
+    ChatIdentity: 'tests/integration/pm-chat.test.ts',
     // PM A24 — pages and their content.
     Page: 'tests/integration/pm-pages.test.ts',
     PageContent: 'tests/integration/pm-pages.test.ts',
@@ -556,6 +661,19 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     TenantCalendarSettings: 'tests/integration/pm-calendar-sync.test.ts',
     CalendarConnection: 'tests/integration/pm-calendar-sync.test.ts',
     CalendarSyncedEvent: 'tests/integration/pm-calendar-sync.test.ts',
+    // PM A37 — the public API: a key's projects, and its idempotent requests.
+    ApiKeyProjectLimit: 'tests/integration/pm-api-keys.test.ts',
+    ApiIdempotentRequest: 'tests/integration/pm-api-idempotency.test.ts',
+    Webhook: 'tests/integration/pm-webhooks.test.ts',
+    WebhookDelivery: 'tests/integration/pm-webhooks.test.ts',
+    WebhookDeliveryAttempt: 'tests/integration/pm-webhooks.test.ts',
+    // PM A39a — imports: an import, its staged copy, what it wrote, and its people.
+    WorkImport: 'tests/integration/pm-import-tables.test.ts',
+    ImportSource: 'tests/integration/pm-import-sources.test.ts',
+    ImportedChange: 'tests/integration/pm-import-sources.test.ts',
+    ImportStagedEntity: 'tests/integration/pm-import-tables.test.ts',
+    ImportedEntity: 'tests/integration/pm-import-tables.test.ts',
+    ImportPersonMatch: 'tests/integration/pm-import-tables.test.ts',
     // PM A31a — files: the stored files, their placements, the uploads, the counter, the settings, the removal queue.
     StoredFile: 'tests/integration/pm-files.test.ts',
     Attachment: 'tests/integration/pm-files.test.ts',
@@ -563,6 +681,37 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     TenantFileUsage: 'tests/integration/pm-files.test.ts',
     TenantFileSettings: 'tests/integration/pm-files.test.ts',
     StoredFileRemoval: 'tests/integration/pm-files.test.ts',
+    // PM A34b — electrical design's setting and equipment library.
+    TenantElectricalDesignSettings: 'tests/integration/pm-electrical.test.ts',
+    ElectricalEquipment: 'tests/integration/pm-electrical.test.ts',
+    // PM A35a — automation rules and the outbox of events they listen to.
+    PmAutomationRule: 'tests/integration/pm-automation-events.test.ts',
+    AutomationEvent: 'tests/integration/pm-automation-events.test.ts',
+    PmAutomationExecution: 'tests/integration/pm-automation-engine.test.ts',
+    AutomationCreatedWorkItem: 'tests/integration/pm-automation-engine.test.ts',
+    AutomationReviewStepAddition: 'tests/integration/pm-automation-actions.test.ts',
+    TenantAutomationSettings: 'tests/integration/pm-automation-engine.test.ts',
+    TenantAutomationUsage: 'tests/integration/pm-automation-engine.test.ts',
+    // PM 6.2b — what approving an agent's proposal made.
+    PmProposalResult: 'tests/integration/pm-agent-proposals.test.ts',
+    // PM 7.1a — what approving an agent's plan of a project made.
+    PmPlanResult: 'tests/integration/pm-plan-proposal.test.ts',
+    PmPlanResultRecord: 'tests/integration/pm-plan-proposal.test.ts',
+    // PM 7.4b — status reports.
+    StatusReportDefinition: 'tests/integration/pm-status-reports.test.ts',
+    StatusReport: 'tests/integration/pm-status-reports.test.ts',
+    // PM 7.4c — what became of a filed one's sending.
+    StatusReportSend: 'tests/integration/pm-status-report-sending.test.ts',
+    // PM 8.3a — an export of everything a workspace has in the module.
+    WorkspaceExport: 'tests/integration/pm-workspace-export.test.ts',
+    PublicLink: 'tests/integration/pm-public-link-tables.test.ts',
+    TenantPublicLinkSettings: 'tests/integration/pm-public-link-tables.test.ts',
+    TenantGuestSettings: 'tests/integration/pm-project-guest-tables.test.ts',
+    ProjectGuestInvite: 'tests/integration/pm-project-guest-tables.test.ts',
+    Firm: 'tests/integration/pm-firm-tables.test.ts',
+    FirmMember: 'tests/integration/pm-firm-tables.test.ts',
+    // PM 6.5b1 — what the knowledge index has of each text.
+    KnowledgeSource: 'tests/integration/pm-knowledge-source-rows.test.ts',
     // PM A21a — capacity and time off.
     TenantWorkloadSettings: 'tests/integration/pm-time-off.test.ts',
     MemberCapacity: 'tests/integration/pm-time-off.test.ts',
@@ -570,10 +719,22 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // PM A23b — dashboards and their widgets.
     Dashboard: 'tests/integration/pm-dashboards.test.ts',
     DashboardWidget: 'tests/integration/pm-dashboards.test.ts',
+    // PM A33a — checklists and their versions.
+    Checklist: 'tests/integration/pm-checklists.test.ts',
+    ChecklistVersion: 'tests/integration/pm-checklists.test.ts',
+    ChecklistSection: 'tests/integration/pm-checklists.test.ts',
+    ChecklistCheck: 'tests/integration/pm-checklists.test.ts',
+    // PM A33b — records, results and sign-offs.
+    ChecklistRecord: 'tests/integration/pm-checklist-records.test.ts',
+    CheckResult: 'tests/integration/pm-checklist-records.test.ts',
+    ChecklistSignOff: 'tests/integration/pm-checklist-records.test.ts',
     // PM A13a — a work item's review rounds, steps and reviewers.
     WorkItemReviewRound: 'tests/integration/pm-review-record.test.ts',
     WorkItemReviewStep: 'tests/integration/pm-review-record.test.ts',
     WorkItemReviewer: 'tests/integration/pm-review-record.test.ts',
+    // PM 6.3a — an agent's sessions on a work item and their entries.
+    DelegateSession: 'tests/integration/pm-delegates.test.ts',
+    DelegateEntry: 'tests/integration/pm-delegates.test.ts',
     // PM A13e — the recipient lists a review step names.
     WorkItemReviewStepList: 'tests/integration/pm-review-lists.test.ts',
     // PM A13b — a type's default review steps and whom each names.
@@ -588,10 +749,14 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     SearchVector: 'tests/integration/pm-search-vectors.test.ts',
     // PM A11d — the search vectors of page bodies and page comments.
     PageSearchVector: 'tests/integration/pm-page-search.test.ts',
+    // PM A32g — the search vectors of attached files' names.
+    AttachmentSearchVector: 'tests/integration/pm-attachment-search.test.ts',
     // PM A12d — who a comment or a description mentions.
     Mention: 'tests/integration/pm-mentions.test.ts',
     // PM A12e — what each member hears about.
     PmNotificationPreference: 'tests/integration/pm-notification-preferences.test.ts',
+    // PM 8.2 — who is past My Work's first steps.
+    FirstStepsEnd: 'tests/integration/pm-first-steps.test.ts',
     // PM A12g — recipient lists and their people.
     RecipientList: 'tests/integration/pm-recipient-lists.test.ts',
     RecipientListMember: 'tests/integration/pm-recipient-lists.test.ts',
@@ -738,6 +903,7 @@ const ISOLATION_BASELINE: readonly string[] = [
     "UserCalendarConnection",
     "UserCalendarEventMapping",
     "UserNotificationPreference",
+    "PasskeyPhoneLink",
     "UserPasskey",
     "UserSession",
     "Vendor",

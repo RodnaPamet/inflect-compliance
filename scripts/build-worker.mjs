@@ -206,9 +206,18 @@ await build({
     outfile: 'dist/dsar-erase.mjs',
 });
 
+// Turns the organization named in it into an audit firm. Run in the `app`
+// container by the `audit-firm-preflight` / `audit-firm` VM apply actions.
+await build({
+    ...common,
+    entryPoints: ['scripts/audit-firm-main.ts'],
+    outfile: 'dist/audit-firm.mjs',
+});
+
 // The knowledge backfill command: offers the index the policy versions and
-// evidence files stored before it was turned on. Run by hand in the `worker`
-// container as `node dist/knowledge-backfill.mjs --all [--confirm]`.
+// evidence files stored before it was turned on. Run by the
+// `knowledge-backfill*` VM apply actions in a one-off container of the `worker`
+// service, never inside the running worker: the two do not fit in its memory.
 await build({
     ...common,
     entryPoints: ['scripts/knowledge-backfill-main.ts'],
@@ -225,4 +234,21 @@ await build({
     outfile: 'dist/seal-prefixed-text.mjs',
 });
 
-console.log('✓ built dist/seal-prefixed-text.mjs + dist/knowledge-backfill.mjs + dist/dsar-erase.mjs + dist/worker.mjs + dist/scheduler.mjs + dist/a2a-grpc.mjs + dist/a2a-grpc-healthcheck.mjs + dist/collab.mjs + dist/seed-self-assessments.mjs + dist/seed-policy-templates.mjs + dist/seed-risk-templates.mjs + dist/seed-vendor-questionnaires.mjs + dist/seed-control-template-tasks.mjs + dist/seed-framework-catalogs.mjs + dist/sync-framework-libraries.mjs + dist/backfill-task-checklists.mjs + dist/decrypt-legacy-dsr-fields.mjs + dist/catalog-check.mjs');
+// The files bucket's check. Run by the `VM check` action `file-store`, in a
+// one-off container of the `worker` service (`deploy/vm-check/remote.sh`).
+await build({
+    ...common,
+    entryPoints: ['scripts/file-store-probe-main.ts'],
+    outfile: 'dist/file-store-probe.mjs',
+});
+
+// Moving stored files from the server's disk to the files bucket. Run by the
+// `VM apply` actions `files-copy`, `files-rows` and `files-remove-local`, in a
+// one-off container of the `worker` service (`deploy/vm-apply/remote.sh`).
+await build({
+    ...common,
+    entryPoints: ['scripts/files-to-bucket-main.ts'],
+    outfile: 'dist/files-to-bucket.mjs',
+});
+
+console.log('✓ built dist/files-to-bucket.mjs + dist/file-store-probe.mjs + dist/seal-prefixed-text.mjs + dist/knowledge-backfill.mjs + dist/dsar-erase.mjs + dist/audit-firm.mjs + dist/worker.mjs + dist/scheduler.mjs + dist/a2a-grpc.mjs + dist/a2a-grpc-healthcheck.mjs + dist/collab.mjs + dist/seed-self-assessments.mjs + dist/seed-policy-templates.mjs + dist/seed-risk-templates.mjs + dist/seed-vendor-questionnaires.mjs + dist/seed-control-template-tasks.mjs + dist/seed-framework-catalogs.mjs + dist/sync-framework-libraries.mjs + dist/backfill-task-checklists.mjs + dist/decrypt-legacy-dsr-fields.mjs + dist/catalog-check.mjs');

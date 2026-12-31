@@ -1,11 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- test mocks + fake DB. */
 /**
  * Unit tests for `src/app-layer/usecases/evidence-maintenance.ts` — the
- * three background-job usecases that keep the evidence corpus honest:
+ * two background-job usecases that keep the evidence corpus honest:
  *   - `reconcileUnlinkedEvidence` flags FILE evidence still unattached
  *     after a TTL (compliance-required follow-up)
- *   - `cleanupFailedOrPendingUploads` retires stuck uploads + their
- *     temp-storage payloads
  *   - `detectBrokenEvidence` walks every FILE evidence row looking
  *     for a missing / DELETED / FAILED underlying file record
  *
@@ -17,8 +15,6 @@
  * Coverage targets:
  *   - empty-flagged-set vs flagged-set branches (no audit emit /
  *     N audit emits)
- *   - per-record `provider.delete` swallowing inside
- *     `cleanupFailedOrPendingUploads` (best-effort contract)
  *   - all four broken-evidence classifier reasons
  *     (missing_file_record_id, file_record_not_found,
  *      file_record_deleted, file_record_failed)
@@ -27,11 +23,10 @@
 
 const withTenantDbCalls: string[] = [];
 const appendAuditEntryCalls: any[] = [];
-const providerDeleteCalls: string[] = [];
 
 const mockDb: any = {
     evidence: { findMany: jest.fn() },
-    fileRecord: { findMany: jest.fn(), update: jest.fn(), findUnique: jest.fn() },
+    fileRecord: { findUnique: jest.fn() },
 };
 
 jest.mock('@/lib/db-context', () => {
@@ -51,38 +46,16 @@ jest.mock('@/lib/audit/audit-writer', () => ({
     }),
 }));
 
-const mockHeld = new Set<string>();
-jest.mock('@/app-layer/services/stored-file-release', () => ({
-    lockFiles: jest.fn(async () => []),
-    heldFileIds: jest.fn(async () => mockHeld),
-}));
-
-let _shouldThrowOnDelete = false;
-jest.mock('@/lib/storage', () => ({
-    getProviderByName: jest.fn(() => ({
-        delete: jest.fn(async (pathKey: string) => {
-            providerDeleteCalls.push(pathKey);
-            if (_shouldThrowOnDelete) throw new Error('storage offline');
-        }),
-    })),
-}));
-
 import {
     reconcileUnlinkedEvidence,
-    cleanupFailedOrPendingUploads,
     detectBrokenEvidence,
 } from '@/app-layer/usecases/evidence-maintenance';
 
 beforeEach(() => {
     withTenantDbCalls.length = 0;
     appendAuditEntryCalls.length = 0;
-    providerDeleteCalls.length = 0;
-    _shouldThrowOnDelete = false;
     mockDb.evidence.findMany.mockReset();
-    mockDb.fileRecord.findMany.mockReset();
-    mockDb.fileRecord.update.mockReset();
     mockDb.fileRecord.findUnique.mockReset();
-    mockDb.fileRecord.update.mockResolvedValue({ id: 'fr-x', status: 'FAILED' });
 });
 
 // ──────────────────────────────────────────────────────────────────────
@@ -151,75 +124,6 @@ describe('reconcileUnlinkedEvidence', () => {
         // EP-3 — "unlinked" now means no EvidenceControlLink join rows.
         expect(where.evidenceControlLinks).toEqual({ none: {} });
         expect(where.deletedAt).toBeNull();
-    });
-});
-
-// ──────────────────────────────────────────────────────────────────────
-// cleanupFailedOrPendingUploads
-// ──────────────────────────────────────────────────────────────────────
-describe('cleanupFailedOrPendingUploads', () => {
-    it('returns cleaned=0 when no PENDING/FAILED records exist', async () => {
-        mockDb.fileRecord.findMany.mockResolvedValueOnce([]);
-
-        const result = await cleanupFailedOrPendingUploads('tenant-1');
-
-        expect(result).toEqual({ cleaned: 0 });
-        expect(providerDeleteCalls).toHaveLength(0);
-        expect(mockDb.fileRecord.update).not.toHaveBeenCalled();
-    });
-
-    it('marks each PENDING/FAILED record as FAILED and increments cleaned', async () => {
-        mockDb.fileRecord.findMany.mockResolvedValueOnce([
-            { id: 'fr-1', tenantId: 'tenant-1', status: 'PENDING', pathKey: 'tmp/a', storageProvider: 'local' },
-            { id: 'fr-2', tenantId: 'tenant-1', status: 'FAILED',  pathKey: 'tmp/b', storageProvider: 's3' },
-        ]);
-
-        const result = await cleanupFailedOrPendingUploads('tenant-1');
-
-        expect(result.cleaned).toBe(2);
-        expect(providerDeleteCalls).toEqual(['tmp/a', 'tmp/b']);
-        expect(mockDb.fileRecord.update).toHaveBeenCalledTimes(2);
-        expect(mockDb.fileRecord.update.mock.calls[0][0]).toMatchObject({
-            where: { id: 'fr-1' },
-            data: { status: 'FAILED' },
-        });
-    });
-
-    it('SWALLOWS provider.delete failure and still flips the record to FAILED', async () => {
-        // Best-effort: a missing temp file (already swept by the
-        // storage backend) or a transient S3 hiccup must not block
-        // the DB-side cleanup. The status flip is the load-bearing
-        // bit; the unlink is hygiene.
-        _shouldThrowOnDelete = true;
-        mockDb.fileRecord.findMany.mockResolvedValueOnce([
-            { id: 'fr-3', tenantId: 'tenant-1', status: 'PENDING', pathKey: 'tmp/c', storageProvider: 'local' },
-        ]);
-
-        const result = await cleanupFailedOrPendingUploads('tenant-1');
-
-        expect(result.cleaned).toBe(1);
-        expect(mockDb.fileRecord.update).toHaveBeenCalledTimes(1);
-    });
-
-    it('defaults storageProvider to local when the column is null', async () => {
-        mockDb.fileRecord.findMany.mockResolvedValueOnce([
-            { id: 'fr-4', tenantId: 'tenant-1', status: 'PENDING', pathKey: 'tmp/d', storageProvider: null },
-        ]);
-        const result = await cleanupFailedOrPendingUploads('tenant-1');
-        // Reaching the delete + update branch is enough to confirm
-        // the fallback didn't throw on the `as 'local' | 's3'` cast.
-        expect(result.cleaned).toBe(1);
-        expect(providerDeleteCalls).toEqual(['tmp/d']);
-    });
-
-    it('passes the configured olderThanMinutes through to the cutoff query', async () => {
-        mockDb.fileRecord.findMany.mockResolvedValueOnce([]);
-        await cleanupFailedOrPendingUploads('tenant-1', 5);
-
-        const where = mockDb.fileRecord.findMany.mock.calls[0][0].where;
-        expect(where.tenantId).toBe('tenant-1');
-        expect(where.status).toEqual({ in: ['PENDING', 'FAILED'] });
-        expect(where.createdAt.lt).toBeInstanceOf(Date);
     });
 });
 

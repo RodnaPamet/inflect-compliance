@@ -19,7 +19,7 @@
 import { blobToDataUrl, downloadDataUrl, EXPORT_BG_DARK, EXPORT_BG_LIGHT, EXPORT_PADDING } from '@/lib/processes/canvas-export-shared';
 import { compositeOntoBackground, EmptyCanvasExportError, injectBackgroundRect } from '@/lib/processes/tldraw-canvas-export';
 
-import type { CanvasExport } from './export-record';
+import type { CanvasDrawingExport } from './export-record';
 
 export { EmptyCanvasExportError };
 
@@ -39,8 +39,8 @@ export interface ExportEditorLike {
 /** Export and download the selection, or the whole canvas when nothing is selected. `record` answers the file's name. */
 export async function exportCanvas(
     editor: ExportEditorLike,
-    { format, theme }: Pick<CanvasExport, 'format'> & { theme: 'light' | 'dark' },
-    record: (made: CanvasExport) => Promise<{ filename: string }>,
+    { format, theme }: Pick<CanvasDrawingExport, 'format'> & { theme: 'light' | 'dark' },
+    record: (made: CanvasDrawingExport) => Promise<{ filename: string }>,
 ): Promise<void> {
     const selected = editor.getSelectedShapeIds();
     const ids = (selected.length > 0 ? selected : editor.getCurrentPageShapes().map((s) => s.id)) as never[];

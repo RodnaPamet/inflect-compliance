@@ -44,8 +44,8 @@
  */
 import { HNSW_BUILD, HNSW_SEARCH } from '@/app-layer/repositories/vector-search-params';
 import type { RetrieverRevision } from '@/lib/ai/embeddings/revision';
-import { MAX_RERANK_PASSAGES } from '@/lib/ai/embeddings/types';
 import { knowledgeIndexChunkerRevision } from '@/lib/knowledge/section-chunker';
+import type { ModuleKnowledgeTool } from '@/lib/modules/knowledge-tools';
 
 /** The most hits `search_knowledge` returns in one call, and the bound on its `k` argument. */
 export const KNOWLEDGE_SEARCH_MAX_K = 20;
@@ -61,10 +61,17 @@ export const KNOWLEDGE_SEARCH_DEFAULT_K = 5;
 export const KNOWLEDGE_RETRIEVAL_K = KNOWLEDGE_SEARCH_MAX_K;
 
 /**
- * How many dense hits a search hands the reranker (Retriever Phase 2.2): the
- * seam's own bound on what a reranker is ever sent.
+ * How many dense hits a search hands the reranker (Retriever Phase 2.2): 30,
+ * the smallest pool whose recall stays inside D-L4-3's 0.05 margin of a pool of
+ * 50 on the 400-case benchmark set, overall and on the Bulgarian questions.
+ * It was 50 until 2026-12-31, which the production VM took 16.4 s to re-order,
+ * past the seam's 15 s deadline (D-L4-10). It never exceeds
+ * `MAX_RERANK_PASSAGES`, the most a reranker is ever sent.
+ *
+ * The pool is NOT a term of the retriever revision: changing it opens and
+ * closes no gate, so the next evaluation run is what measures it end to end.
  */
-export const KNOWLEDGE_RERANK_POOL = MAX_RERANK_PASSAGES;
+export const KNOWLEDGE_RERANK_POOL = 30;
 
 /**
  * How deep the store is asked: the revision's `k` without a reranker, the
@@ -74,6 +81,14 @@ export const KNOWLEDGE_RERANK_POOL = MAX_RERANK_PASSAGES;
 export function knowledgeRetrievalDepth(rerankModel: string | null): number {
     return rerankModel === null ? KNOWLEDGE_RETRIEVAL_K : KNOWLEDGE_RERANK_POOL;
 }
+
+/**
+ * How many passages a MODULE's search by meaning retrieves (Islestone 6.5c):
+ * the store's own bound (`MAX_SEARCH_K`), since several may be of one record,
+ * which is shown once. `searchModuleKnowledge` asks for it, whatever its
+ * caller shows.
+ */
+export const MODULE_RETRIEVAL_K = 50;
 
 /** The embedding route's two facts the revision names. */
 export interface EmbeddingRouteFacts {
@@ -98,15 +113,44 @@ export function knowledgeRetrieverRevision(
         rerankModel,
         chunker: knowledgeIndexChunkerRevision(parserRevision),
         k: KNOWLEDGE_RETRIEVAL_K,
-        indexParams: {
-            method: 'hnsw',
-            distance: 'cosine',
-            m: HNSW_BUILD.m,
-            efConstruction: HNSW_BUILD.efConstruction,
-            // The store sets ef_search to at least the depth it is asked for (`pgvector-store.ts`).
-            efSearch: Math.max(HNSW_SEARCH.efSearch, knowledgeRetrievalDepth(rerankModel)),
-            iterativeScan: HNSW_SEARCH.iterativeScan,
-            maxScanTuples: HNSW_SEARCH.maxScanTuples,
-        },
+        indexParams: indexParamsAt(knowledgeRetrievalDepth(rerankModel)),
+    };
+}
+
+/** The store's HNSW index as it is searched for `depth` passages. */
+function indexParamsAt(depth: number): RetrieverRevision['indexParams'] {
+    return {
+        method: 'hnsw',
+        distance: 'cosine',
+        m: HNSW_BUILD.m,
+        efConstruction: HNSW_BUILD.efConstruction,
+        // The store sets ef_search to at least the depth it is asked for (`pgvector-store.ts`).
+        efSearch: Math.max(HNSW_SEARCH.efSearch, depth),
+        iterativeScan: HNSW_SEARCH.iterativeScan,
+        maxScanTuples: HNSW_SEARCH.maxScanTuples,
+    };
+}
+
+/**
+ * The revision of a MODULE's search by meaning (`searchModuleKnowledge`), which
+ * its evaluation record is keyed by (Islestone 6.5d). It is never
+ * `search_knowledge`'s: the module says how its texts are made into passages,
+ * whatever parser is configured, no reranker orders them, the search goes
+ * `MODULE_RETRIEVAL_K` deep and reads every passage the caller may see (6.5e: a
+ * module's rows have no index), and it answers nothing below the module's
+ * `minSimilarity`. So neither search's record can open the other's gate.
+ */
+export function moduleRetrieverRevision(
+    route: EmbeddingRouteFacts,
+    { chunker, minSimilarity }: Pick<ModuleKnowledgeTool, 'chunker' | 'minSimilarity'>,
+): RetrieverRevision & { readonly minSimilarity: number } {
+    return {
+        embeddingModel: route.model,
+        dimensions: route.dimensions,
+        rerankModel: null,
+        chunker,
+        k: MODULE_RETRIEVAL_K,
+        indexParams: { method: 'exact', distance: 'cosine' },
+        minSimilarity,
     };
 }

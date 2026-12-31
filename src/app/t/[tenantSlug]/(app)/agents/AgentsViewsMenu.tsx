@@ -60,7 +60,8 @@ import {
     UserMinus,
     Workflow,
 } from '@inflect/ui/components/ui/icons/glyphs';
-import { ViewsMenu } from '@/components/ui/views-menu';
+import { ViewsMenu, type ViewsMenuGroup } from '@/components/ui/views-menu';
+import { useOffersPage } from '@/lib/modules/use-offered-pages';
 
 /** Which of the agentic surfaces the reader is on. */
 export type AgentsViewRoute =
@@ -148,10 +149,15 @@ export function AgentsViewsMenu({
     };
     const t = useTranslations('agents');
     const href = (path: string) => `/t/${tenantSlug}${path}`;
+    // A workspace without compliance reaches the proposals and the runs, and
+    // none of the register's own pages, whatever the viewer's permissions.
+    const offers = useOffersPage();
+    const offered = (groups: ViewsMenuGroup[]) =>
+        groups.map((g) => ({ ...g, items: g.items.filter((i) => i && (i.href === undefined || offers(i.href))) }));
     return (
         <ViewsMenu
             id="agents-views-menu"
-            groups={[
+            groups={offered([
                 {
                     id: 'operate',
                     label: t('views.groupOperate'),
@@ -316,7 +322,7 @@ export function AgentsViewsMenu({
                         },
                     ],
                 },
-            ]}
+            ])}
         />
     );
 }

@@ -143,7 +143,7 @@ export type CouplingKind = 'storage-key' | 'brand-as-text' | 'domain-import';
  * So this is the detector being brought into line with a reading a human
  * already did, not the bar moving. Both modules are first-party replacements
  * for the `Dub utils` shim (their own docstrings say so) — a canvas
- * cover-fit/centre-crop resizer and `truncate`/`truncateGlyph`/`pluralize`.
+ * cover-fit/centre-crop resizer and `truncate`/`truncateGlyph`.
  * Replacing the brand's utility shim is the WHOLE POINT of #3046, so a shared
  * component importing one of those replacements is the decoupled state, not a
  * residual coupling.

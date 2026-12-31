@@ -24,6 +24,8 @@ const provisionCalls: any[] = [];
 const warnCalls: any[] = [];
 const infoCalls: any[] = [];
 
+// Nobody leaves a workspace that is being made; its real module needs the real Prisma, which this suite replaces.
+jest.mock('@/app-layer/usecases/leaver-access', () => ({}));
 jest.mock('@/lib/security/tenant-keys', () => ({
     generateAndWrapDek: jest.fn(() => ({ wrapped: 'wrapped-dek-bytes' })),
 }));
@@ -136,7 +138,9 @@ jest.mock('@prisma/client', () => ({
 
 import { createTenantUnderOrg } from '@/app-layer/usecases/org-tenants';
 import { provisionAllOrgAdminsToTenant } from '@/app-layer/usecases/org-provisioning';
+import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
 import { ConflictError } from '@/lib/errors/types';
+import prisma from '@/lib/prisma';
 
 beforeEach(() => {
     provisionCalls.length = 0;
@@ -185,6 +189,11 @@ function orgCtx(overrides: Partial<any> = {}): import('@/app-layer/types').OrgCo
 }
 
 describe('createTenantUnderOrg — authorization', () => {
+    it('opens the transaction under the stated budget, not the 2 seconds Prisma waits by default', async () => {
+        await createTenantUnderOrg(orgCtx(), { name: 'Acme', slug: 'acme' });
+        expect(jest.mocked(prisma.$transaction)).toHaveBeenLastCalledWith(expect.any(Function), TENANT_TX_OPTIONS);
+    });
+
     it('refuses a caller without canCreateTenants, before opening the transaction', async () => {
         // The route gate refuses over HTTP; this is the check that covers every
         // OTHER caller — a job, a script, the MCP surface. Deleting the assert
@@ -235,6 +244,9 @@ describe('createTenantUnderOrg — happy path', () => {
         expect(txCalls.tenantOnboardingCreate).toHaveBeenCalledWith({
             data: { tenantId: 't-1' },
         });
+        // It waits for a connection as long as other writes do: Prisma's own two
+        // seconds refused a workspace on a busy server.
+        expect(jest.mocked(prisma.$transaction).mock.calls[0][1]).toEqual(TENANT_TX_OPTIONS);
         // Provisioning ran AFTER the tx, with the new tenantId.
         expect(provisionCalls).toEqual([{ orgId: 'org-1', tenantId: 't-1' }]);
         expect(out).toEqual({

@@ -15,7 +15,8 @@ const findMany = jest.fn(async (_args: unknown): Promise<unknown> => []);
 
 jest.mock('@/lib/db-context', () => ({
     runInTenantContext: jest.fn(async (_c: unknown, fn: (db: unknown) => unknown) =>
-        fn({ workflowRun: { findMany } })),
+        // `findFirst`: whether the workspace keeps a run of a module (module-record-visibility.ts). None.
+        fn({ workflowRun: { findMany, findFirst: jest.fn(async () => null) } })),
 }));
 
 import { listWorkflowRuns } from '@/app-layer/usecases/workflow-runs';

@@ -78,9 +78,9 @@ describe('1. which paths need a grant', () => {
     it.each([
         ['/t/acme/crm', 'CRM', false],
         ['/t/acme/crm/accounts', 'CRM', false],
-        ['/t/acme/erp/accounting', 'ERP', false],
+        ['/t/acme/erp/ledger', 'ERP', false],
         ['/api/t/acme/crm/accounts', 'CRM', true],
-        ['/api/t/acme/erp/accounting/journals', 'ERP', true],
+        ['/api/t/acme/erp/journals', 'ERP', true],
         // Islestone's root (owner decision 798): its paths need the PM grant.
         ['/t/acme/pm', 'PM', false],
         ['/t/acme/pm/work-items', 'PM', false],
@@ -271,7 +271,7 @@ describe('3. the real edge middleware', () => {
         return middleware(req, {} as NextFetchEvent);
     }
 
-    const MODULE_PATHS = ['crm', 'crm/accounts', 'erp', 'erp/accounting'];
+    const MODULE_PATHS = ['crm', 'crm/accounts', 'erp', 'erp/ledger'];
 
     it.each(['acme', 'firm', 'beta'])(
         'refuses every module API path to %s, a workspace without a grant, as a 404',

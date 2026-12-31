@@ -8,7 +8,8 @@
  * current one:
  *
  *   - **The items that fill the week**, by their minutes there, most first
- *     (ties by id), as the cell lists them.
+ *     (ties by id), as the cell lists them. Work of a project the reader does not
+ *     see (8.4b) takes its hours of everybody's weeks and is itself offered no way.
  *   - **"Assign to …"**, for each of the five largest: at most three other
  *     ACTIVE members who already hold counted work of the item's project
  *     placed in the window, and who would stay within capacity in EVERY week
@@ -37,6 +38,7 @@
 import type { EpochDay } from '../schedule/calendar';
 import { movePlannedDates } from '../schedule/move';
 import { plannedSpanOf } from '../schedule/span';
+import { UNSEEN_PROJECT } from '../unseen-projects';
 import { placeItem, remainingMinutes, type Placement } from './allocation';
 import { mondayOf } from './capacity';
 import type { ItemCalendar, WorkloadItemSpec } from './workload';
@@ -199,7 +201,7 @@ export function planRebalance(input: RebalanceInput): RebalanceOptions | null {
     const mine = placeAll(input.person, input);
     if (mine.allocated[cell]! <= input.person.capacity[cell]!) return null;
 
-    const filling = mine.placed.filter((p) => p.placement.weeks[cell]! > 0).sort(byMinutesThenId(cell));
+    const filling = mine.placed.filter((p) => p.placement.weeks[cell]! > 0 && p.item.projectId !== UNSEEN_PROJECT).sort(byMinutesThenId(cell));
     const largest = filling.slice(0, REBALANCE_LIMITS.largest);
 
     // The others' allocation and the projects they hold counted work of in the window, only when needed.

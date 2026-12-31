@@ -232,6 +232,8 @@ describe('while the organization holds CRM', () => {
             phase: 'ACTIVE',
             contract: 'inflect-crm-export/1',
             kinds: ['accounts', 'people', 'account-people', 'leads', 'deals', 'quote-revisions'],
+            // CRM keeps no files.
+            filesKind: null,
         });
 
         const accounts = await exportAll('accounts');
@@ -301,9 +303,19 @@ describe('while the organization holds CRM', () => {
         }
     });
 
-    it('answers why not for a module that is not sold by the module, or not released here', async () => {
+    it('answers why not for a module whose exports wait for a switch, was not granted, or is not released here', async () => {
         const owner = await ctxOf('owner');
-        expect(await readModuleExportStatus(owner, 'pm')).toEqual({ module: 'PM', open: false, reason: 'MODULE_EXPORT_NOT_OFFERED' });
+        const saved = process.env.PM_WORKSPACE_EXPORT;
+        delete process.env.PM_WORKSPACE_EXPORT;
+        try {
+            expect(await readModuleExportStatus(owner, 'pm')).toEqual({ module: 'PM', open: false, reason: 'MODULE_EXPORT_NOT_RELEASED' });
+            // The switch opens nothing by itself: the module's own release and grant are asked too.
+            process.env.PM_WORKSPACE_EXPORT = '1';
+            expect(await readModuleExportStatus(owner, 'pm')).toMatchObject({ module: 'PM', open: false });
+        } finally {
+            if (saved === undefined) delete process.env.PM_WORKSPACE_EXPORT;
+            else process.env.PM_WORKSPACE_EXPORT = saved;
+        }
         expect(await readModuleExportStatus(owner, 'erp')).toEqual({ module: 'ERP', open: false, reason: 'MODULE_EXPORT_NOT_RELEASED' });
     });
 });
@@ -319,7 +331,9 @@ describe('after the organization’s right to CRM ends', () => {
         const crmRes = await (accountsRoute.GET as unknown as Handler)(req, { params: Promise.resolve({ tenantSlug: A }) });
         expect(crmRes.status).toBe(403);
 
-        expect(await readModuleExportStatus(owner, 'crm')).toMatchObject({ open: true, phase: 'ENDED_EXIT_WINDOW' });
+        const { exportUntil } = await prisma.organizationModuleSubscription.findFirstOrThrow({ where: { offer: 'CRM', organizationId: orgIds[ORG] } });
+        // With the day it closes, where the owner has to act on it.
+        expect(await readModuleExportStatus(owner, 'crm')).toMatchObject({ open: true, phase: 'ENDED_EXIT_WINDOW', until: exportUntil!.toISOString() });
         expect(idsOf(await exportAll('accounts'))).toEqual([ids.team, ids.ownerPrivate].sort());
         expect(idsOf(await exportAll('deals'))).toEqual([ids.teamDeal]);
         // The export held CRM for its own read transaction only.

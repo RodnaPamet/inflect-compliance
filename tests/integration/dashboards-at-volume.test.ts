@@ -24,7 +24,7 @@ import {
     deleteAuditRowsForUsers,
     deleteOrgAuditRowsForOrganizations,
 } from '../helpers/audit-cleanup';
-import { observeQueries } from '@/lib/prisma';
+import { countStatements } from '../helpers/count-statements';
 import { getOrgServerContext } from '@/lib/server/org-context.server';
 import { createTenantUnderOrg } from '@/app-layer/usecases/org-tenants';
 import { getAuditDashboard } from '@/app-layer/usecases/audit-dashboard';
@@ -140,16 +140,13 @@ function expected(rows: Seeded[], include: (s: Seeded) => boolean = () => true) 
 
 /** Runs a read, counting every statement it sends and how long it takes. */
 async function measure<T>(read: () => Promise<T>): Promise<{ result: T; statements: number; ms: number }> {
-    let statements = 0;
-    const stop = observeQueries(() => {
-        statements += 1;
-    });
+    const statements = countStatements();
     const started = Date.now();
     try {
         const result = await read();
-        return { result, statements, ms: Date.now() - started };
+        return { result, statements: statements.count(), ms: Date.now() - started };
     } finally {
-        stop();
+        statements.stop();
     }
 }
 

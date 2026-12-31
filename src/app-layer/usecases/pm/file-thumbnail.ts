@@ -83,14 +83,18 @@ export async function makeFileThumbnail(ctx: RequestContext, storedFileId: strin
     const stored = { mimeType: 'application/octet-stream' };
     await store.write(thumbnailKey, copies.thumbnail, { ...stored, maxSizeBytes: copies.thumbnail.length });
     await store.write(previewKey, copies.preview, { ...stored, maxSizeBytes: copies.preview.length });
-    const named = await runInPmContext(ctx, (db) => FileRepository.setDerived(db, ctx, storedFileId, { thumbnailKey, previewKey, imageWidth: copies.width, imageHeight: copies.height }));
+    const named = await runInPmContext(ctx, (db) => FileRepository.setDerived(db, ctx, storedFileId, file.provider, { thumbnailKey, previewKey, imageWidth: copies.width, imageHeight: copies.height }));
     if (named === 1) return 'MADE';
-    // Another run named the same two keys first, or the file was deleted meanwhile and these objects are nobody's.
-    if (!(await runInPmReadContext(ctx, (db) => FileRepository.file(db, ctx, storedFileId)))) {
+    // Another run named the same two keys first, or these objects are nobody's:
+    // the file was deleted meanwhile, or its row now names the bucket.
+    const still = await runInPmReadContext(ctx, (db) => FileRepository.file(db, ctx, storedFileId));
+    const moved = still !== null && still.provider !== file.provider;
+    if (!still || moved) {
         await store.delete(thumbnailKey);
         await store.delete(previewKey);
     }
-    return 'GONE';
+    // A row moves once, so this makes them again at most once.
+    return moved ? makeFileThumbnail(ctx, storedFileId) : 'GONE';
 }
 
 /** Queue one available image's copies. Never throws: without them the file is still downloaded. */

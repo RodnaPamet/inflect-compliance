@@ -131,7 +131,6 @@ services:
       DIRECT_DATABASE_URL: postgresql://${POSTGRES_USER:-inflect}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.staging}@postgres:5432/${POSTGRES_DB:-inflect_staging}?schema=public
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       CLAMAV_HOST: clamav:3310
-      AV_SCAN_MODE: strict
       # STORAGE_PROVIDER is NOT set here: it comes from .env.staging, so the
       # env file can choose s3 (with S3_*) or local (the volume below).
       # A value here would silently override the env file (#5308).
@@ -177,7 +176,6 @@ services:
       DIRECT_DATABASE_URL: postgresql://${POSTGRES_USER:-inflect}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.staging}@postgres:5432/${POSTGRES_DB:-inflect_staging}?schema=public
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       CLAMAV_HOST: clamav:3310
-      AV_SCAN_MODE: strict
       # STORAGE_PROVIDER is NOT set here: it comes from .env.staging, so the
       # env file can choose s3 (with S3_*) or local (the volume below).
       # A value here would silently override the env file (#5308).
@@ -192,8 +190,8 @@ services:
   # (github.com/luckyPipewrench/pipelock). Mediates agent → MCP tool
   # calls and emits mediator-signed Ed25519 action receipts, POSTed to
   # POST /api/t/<slug>/agent-receipts where the app verifies them against
-  # PIPELOCK_PUBLIC_KEY. Mode "balanced" = detect + sign (non-blocking);
-  # switch to "strict" + app PIPELOCK_STRICT_MODE=1 to block. We use ONLY
+  # PIPELOCK_PUBLIC_KEY. Mode "balanced" = detect + sign (non-blocking),
+  # and the app never refuses a call for want of a receipt. We use ONLY
   # the Apache-2.0 CORE format — NOT the ELv2 "fleet" features. Pin a
   # digest and provide the PRIVATE signing key before enabling; the app
   # gets only the PUBLIC key. See deploy/docker-compose.prod.yml for the

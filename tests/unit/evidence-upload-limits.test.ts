@@ -1,7 +1,7 @@
 /**
- * One accept list, one cap, one byte formatter.
+ * One accept list, one byte formatter, and a promise of any size.
  *
- * All three were duplicated across the evidence surfaces, and two of the
+ * Both were duplicated across the evidence surfaces, and two of the
  * copies carried comments SAYING they were copies — "Mirrors the evidence
  * upload modal's accept list + hint copy", "mirrors FileDropzone's local
  * helper". Both were accurate when written and neither did anything to keep
@@ -13,15 +13,11 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import {
-    EVIDENCE_ACCEPT,
-    EVIDENCE_MAX_FILE_MB,
-    EVIDENCE_MAX_FILE_BYTES,
-    EVIDENCE_UPLOAD_HINT,
-    formatBytes,
-} from '@/lib/evidence-upload-limits';
+import { EVIDENCE_ACCEPT, formatBytes } from '@/lib/evidence-upload-limits';
 import { evidenceStatusVariant } from '@/components/evidence/evidence-labels';
 import { codeOf } from '../helpers/source-blocks';
+import bg from '../../messages/bg.json';
+import en from '../../messages/en.json';
 
 describe('formatBytes', () => {
     it('renders sub-kilobyte sizes in bytes', () => {
@@ -52,14 +48,16 @@ describe('formatBytes', () => {
 });
 
 describe('the shared upload limits', () => {
-    it('derives bytes from MB rather than declaring both', () => {
-        expect(EVIDENCE_MAX_FILE_BYTES).toBe(EVIDENCE_MAX_FILE_MB * 1024 * 1024);
-    });
-
-    it('states the cap in the hint the surfaces render', () => {
-        // The hint and the enforced number drifting apart is the same class
-        // of bug one level up: the UI would promise a limit nothing applies.
-        expect(EVIDENCE_UPLOAD_HINT).toContain(`${EVIDENCE_MAX_FILE_MB} MB`);
+    it.each([
+        ['en', en, 'any size'],
+        ['bg', bg, 'без ограничение за размера'],
+    ])('no %s sentence beside a file input states a size, which no longer applies', (_locale, words, anySize) => {
+        const said = [
+            words.evidence.upload.dropHint, words.evidence.edit.replaceFileDesc,
+            words.panels.evidenceUpload.hint, words.panels.evidenceForm.fileHint,
+            words.evidence.bulkImport.dropHint, words.audits.nis2External.dropHint,
+        ];
+        expect(said.filter((sentence) => !sentence.toLowerCase().includes(anySize) || /MB|\{mb\}/.test(sentence))).toEqual([]);
     });
 
     it('no evidence surface re-declares the accept list', () => {

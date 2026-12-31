@@ -84,6 +84,9 @@ jest.mock('@/app-layer/usecases/soft-delete-operations', () => ({
     purgeEntity: jest.fn(),
 }));
 
+jest.mock('@/app-layer/usecases/client-file-retention', () => ({
+    replacedFileRetentionInTx: jest.fn().mockResolvedValue({}),
+}));
 jest.mock('@/lib/soft-delete', () => ({
     withDeleted: jest.fn((args: any) => ({ ...args, _withDeleted: true })),
 }));

@@ -33,14 +33,17 @@ import { notFound, badRequest, forbidden, gone, internal, ConflictError } from '
 import { prisma } from '@/lib/prisma';
 import { hashForLookup } from '@/lib/security/encryption';
 import { hashInviteToken, mintInviteToken } from '@/lib/auth/invite-token';
+import { assertRedeemerExists } from '@/lib/auth/invite-redeemer';
 import { belongingToAnotherCustomer } from '@/lib/auth/membership-agreement';
 import { SCIM_ASSIGNABLE_ROLES, type ScimAssignableRole } from '@/lib/scim/roles';
 import { isTenantSystemUserId } from '@/lib/tenant-system-user';
 import {
     BUILT_IN_SCOPE_REFUSAL,
+    CONFINED_ROLES,
     builtInScopeRoleMessage,
     customRoleCarriageRefusal,
     isAssignableTenantRole,
+    isConfinedRole,
     isOwnerManagedRole,
     mayCarryCustomRole,
     unassignableRoleMessage,
@@ -51,12 +54,16 @@ import { assertCustomRoleCarriageInTx, assertMayRestoreCustomRoleInTx } from './
 import { recordInviteSent, recordInviteRedeemed } from '@/lib/observability/business-metrics';
 import type { InviteRefusal } from '@/lib/invite-refusals';
 import type { GrantedModuleId } from '@/lib/modules/gate';
+import { NOTHING_OPENED, loadGuestInvites, type GuestSettled } from '@/lib/modules/guest-invites';
 import {
     claimInviteSeatsInTx,
     planInviteSeats,
     releaseInviteReservationsInTx,
+    releaseReservationsOfInvitesInTx,
     reserveInviteSeatsInTx,
 } from './module-seats';
+import { lockActiveMaker } from './active-maker';
+import type { LeaverAccessSource, LeaverScope } from './leaver-access-types';
 import { clearStandingInTx, standingClearedDetails } from './membership-standing';
 
 // ─── Constants ──────────────────────────────────────────────────────
@@ -175,6 +182,8 @@ export async function createInviteToken(
         : null;
 
     const invite = await runInTenantContext(ctx, async (db) => {
+        // The invitation ends with its sender's membership (`usecases/leaver-access.ts`).
+        await lockActiveMaker(db, ctx);
         // Guard: reject if there's already an ACTIVE membership for this email.
         const existingUser = await db.user.findUnique({
             where: { emailHash: hashForLookup(normalizedEmail) },
@@ -196,6 +205,7 @@ export async function createInviteToken(
             // A Client's membership is never moved into a firm role (2a), and
             // an invitation is a deferred move (Infleqt Audit 2c).
             refuseClientMembershipMove(existing?.role);
+            refuseGuestMembershipMove(existing?.role);
             if (existing?.customRoleId && !mayCarryCustomRole(input.role)) {
                 throw new ConflictError(builtInScopeRoleMessage(input.role, 'invite'), {
                     reason: BUILT_IN_SCOPE_REFUSAL,
@@ -227,6 +237,7 @@ export async function createInviteToken(
             );
         }
         refusePendingClientInvite(prior, new Date());
+        refusePendingGuestInvite(prior, new Date());
         if (prior) {
             // A grant left on a revoked or expired External auditor invitation
             // must never ride along with the row this invite reuses.
@@ -331,6 +342,31 @@ function refuseClientMembershipMove(existingRole: Role | null | undefined): void
     }
 }
 
+/** A project guest's membership is never moved into another role by an invitation of the workspace (module map, 8.4f). */
+export const PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST = 'PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST' as const;
+
+function refuseGuestMembershipMove(existingRole: Role | null | undefined): void {
+    if (existingRole === 'PROJECT_GUEST') {
+        throw new ConflictError(
+            'This person’s membership here is a project guest’s. Remove it on the Members page first.',
+            { reason: PROJECT_GUEST_MEMBERSHIP_STAYS_A_GUEST },
+        );
+    }
+}
+
+/** The refusal of an invitation of the workspace beside a guest's that still waits: it would take its projects from it (module map, 8.4g). */
+function refusePendingGuestInvite(
+    prior: { role: Role; acceptedAt: Date | null; revokedAt: Date | null; expiresAt: Date } | null,
+    now: Date,
+): void {
+    if (prior && prior.role === PROJECT_GUEST && isPendingInvite(prior, now)) {
+        throw new ConflictError(
+            'A pending invitation for this address is for a guest of a project. Revoke it on the Members page first.',
+            { reason: INVITE_PENDING_FOR_ANOTHER_ROLE },
+        );
+    }
+}
+
 function refusePendingClientInvite(
     prior: { role: Role; acceptedAt: Date | null; revokedAt: Date | null; expiresAt: Date } | null,
     now: Date,
@@ -367,6 +403,8 @@ export async function writeClientInviteInTx(
 ): Promise<CreateInviteResult> {
     assertCanManageMembers(ctx);
     if (!isClientLevel(level)) throw badRequest('Choose a level for this person: manager or contributor.');
+    // The invitation ends with its sender's membership (`usecases/leaver-access.ts`).
+    await lockActiveMaker(db, ctx);
     const normalizedEmail = email.toLowerCase().trim();
 
     const existingUser = await db.user.findUnique({
@@ -452,6 +490,169 @@ export async function writeClientInviteInTx(
     return { invite: inv, url: `/invite/${token}` };
 }
 
+// ─── Guests of a project (module map, 8.4g) ──────────────────────────
+
+/** The role value a project guest's invitation carries. */
+const PROJECT_GUEST = 'PROJECT_GUEST' as const satisfies Role;
+
+/** Somebody who belongs to the workspace already, in a role of its own: a project is opened to them as to a colleague. */
+export const PROJECT_GUEST_IS_A_MEMBER = 'PROJECT_GUEST_IS_A_MEMBER' as const;
+/** A membership here that somebody deactivated: only the Members page brings it back. */
+export const PROJECT_GUEST_WAS_DEACTIVATED = 'PROJECT_GUEST_WAS_DEACTIVATED' as const;
+/** Redemption: the person is an ACTIVE member of the workspace in another role. */
+export const PROJECT_GUEST_INVITE_ACTIVE_MEMBER = 'PROJECT_GUEST_INVITE_ACTIVE_MEMBER' as const;
+/** Redemption: none of its projects can be opened by it any more. */
+export const PROJECT_GUEST_INVITE_OPENS_NOTHING = 'PROJECT_GUEST_INVITE_OPENS_NOTHING' as const;
+
+/** What inviting an address as a guest came to. */
+export type GuestInviteWritten =
+    /** They are an ACTIVE guest of the workspace: no invitation, the caller gives them the project at once. */
+    | { standing: 'GUEST'; userId: string }
+    /** The invitation, with a new link. `added`: one that still waited, whose other projects stand. */
+    | { standing: 'INVITED'; added: boolean; invite: InviteRecord; url: string };
+
+/**
+ * Write the invitation of a guest, inside the caller's tenant transaction. Its only
+ * caller is the Islestone module's `inviteProjectGuest`, through `usecases/module-guests.ts`:
+ * it has asked who may invite, whether the workspace has guests, and how many, and it
+ * writes the project and the level beside the invitation in the same transaction, for an
+ * invitation with no project opens nothing. The role never travels through
+ * `createInviteToken`, whose writers' list still refuses it.
+ *
+ * Asked again here is what Platform knows: the key of whoever invites, since it is not
+ * `admin.members`, and that nobody of the workspace becomes a guest of it. Refuses,
+ * before anything is written:
+ *   - a workspace whose edition has no guests (an audit firm's);
+ *   - an address whose membership here is in another role, ACTIVE or not;
+ *   - a guest whose membership was deactivated: whoever may invite to a project does not
+ *     undo what an administrator of the workspace did;
+ *   - a pending invitation for another role.
+ */
+export async function writeProjectGuestInviteInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    email: string,
+    now: Date,
+): Promise<GuestInviteWritten> {
+    if (!ctx.appPermissions.pm_projects.manage_members) {
+        throw forbidden('You may not invite guests to a project.');
+    }
+    await assertEditionAdmitsTenantRole({ tenantId: ctx.tenantId }, PROJECT_GUEST);
+    // The invitation ends with its sender's membership (`usecases/leaver-access.ts`).
+    await lockActiveMaker(db, ctx);
+    const normalizedEmail = email.toLowerCase().trim();
+
+    const existingUser = await db.user.findUnique({
+        where: { emailHash: hashForLookup(normalizedEmail) },
+        select: { id: true },
+    });
+    if (existingUser) {
+        // Held against a removal under way: the caller writes a row that names it.
+        await db.$executeRaw`SELECT 1 FROM "TenantMembership" WHERE "tenantId" = ${ctx.tenantId} AND "userId" = ${existingUser.id} FOR KEY SHARE`;
+        const existing = await db.tenantMembership.findUnique({
+            where: { tenantId_userId: { tenantId: ctx.tenantId, userId: existingUser.id } },
+            select: { status: true, role: true },
+        });
+        if (existing && existing.role !== PROJECT_GUEST) {
+            throw new ConflictError(
+                'This person belongs to this workspace already, so they cannot be a guest of it.',
+                { reason: PROJECT_GUEST_IS_A_MEMBER },
+            );
+        }
+        if (existing && existing.status !== 'ACTIVE') {
+            throw new ConflictError(
+                'This guest was deactivated in this workspace. Remove them on the Members page first, then invite them again.',
+                { reason: PROJECT_GUEST_WAS_DEACTIVATED },
+            );
+        }
+        if (existing) return { standing: 'GUEST', userId: existingUser.id };
+    }
+
+    const prior = await db.tenantInvite.findUnique({
+        where: { tenantId_email: { tenantId: ctx.tenantId, email: normalizedEmail } },
+        select: { id: true, role: true, acceptedAt: true, revokedAt: true, expiresAt: true },
+    });
+    const waits = prior !== null && isPendingInvite(prior, now);
+    if (waits && prior.role !== PROJECT_GUEST) {
+        throw new ConflictError(
+            'A pending invitation for this address is for another role. Revoke it on the Members page first.',
+            { reason: INVITE_PENDING_FOR_ANOTHER_ROLE },
+        );
+    }
+    if (prior) {
+        // As every invitation that takes over the row of a closed one.
+        await db.externalAuditorGrant.deleteMany({ where: { tenantId: ctx.tenantId, inviteId: prior.id } });
+        await releaseInviteReservationsInTx(db, prior.id, 'INVITE_REPLACED');
+    }
+
+    const { token, tokenHash } = mintInviteToken();
+    const expiresAt = new Date(now.getTime() + INVITE_TTL_MS);
+    const inv = await db.tenantInvite.upsert({
+        where: { tenantId_email: { tenantId: ctx.tenantId, email: normalizedEmail } },
+        create: {
+            tenantId: ctx.tenantId,
+            email: normalizedEmail,
+            role: PROJECT_GUEST,
+            tokenHash,
+            invitedById: ctx.userId,
+            expiresAt,
+        },
+        update: {
+            role: PROJECT_GUEST,
+            clientLevel: null,
+            tokenHash,
+            invitedById: ctx.userId,
+            expiresAt,
+            revokedAt: null,
+            acceptedAt: null,
+        },
+        select: INVITE_SELECT,
+    });
+
+    await logEvent(db, ctx, {
+        action: 'MEMBER_INVITED',
+        entityType: 'TenantInvite',
+        entityId: inv.id,
+        // No address (#5950): the row names the invite. The project and the
+        // level are in the module's own entry, `PROJECT_GUEST_INVITED`.
+        details: `Invited as ${PROJECT_GUEST}`,
+        detailsJson: {
+            category: 'entity_lifecycle',
+            entityName: 'TenantInvite',
+            operation: 'created',
+            after: { inviteId: inv.id, role: PROJECT_GUEST, expiresAt: expiresAt.toISOString() },
+            summary: `Invited as ${PROJECT_GUEST}`,
+        },
+    });
+
+    recordInviteSent();
+    return { standing: 'INVITED', added: waits, invite: inv, url: `/invite/${token}` };
+}
+
+/**
+ * Withdraw a guest's invitation that opens no project any more, inside the caller's
+ * transaction (`usecases/module-guests.ts`). False when it was not pending, or is not a
+ * guest's.
+ */
+export async function withdrawProjectGuestInviteInTx(db: PrismaTx, ctx: RequestContext, inviteId: string, now: Date): Promise<boolean> {
+    const guests = await db.tenantInvite.count({ where: { id: inviteId, tenantId: ctx.tenantId, role: { equals: 'PROJECT_GUEST' } } });
+    if (guests === 0 || !(await revokePendingInviteInTx(db, ctx.tenantId, inviteId, now))) return false;
+    await logEvent(db, ctx, {
+        action: 'MEMBER_INVITE_REVOKED',
+        entityType: 'TenantInvite',
+        entityId: inviteId,
+        details: 'Revoked invite',
+        detailsJson: {
+            category: 'entity_lifecycle',
+            entityName: 'TenantInvite',
+            operation: 'deleted',
+            summary: 'Revoked invite',
+            after: { inviteId, role: PROJECT_GUEST },
+        },
+    });
+    return true;
+}
+
 // ─── External auditor invitations (#6044) ────────────────────────────
 
 /** The role value an External auditor's invitation carries. */
@@ -498,6 +699,8 @@ export async function writeExternalAuditorInviteInTx(
     now: Date,
 ): Promise<CreateInviteResult> {
     assertCanManageMembers(ctx);
+    // The invitation ends with its sender's membership (`usecases/leaver-access.ts`).
+    await lockActiveMaker(db, ctx);
     const normalizedEmail = email.toLowerCase().trim();
 
     const existingUser = await db.user.findUnique({
@@ -513,6 +716,7 @@ export async function writeExternalAuditorInviteInTx(
             throw badRequest('User is already a member of this tenant');
         }
         refuseClientMembershipMove(existing?.role);
+        refuseGuestMembershipMove(existing?.role);
         if (existing?.customRoleId) {
             throw new ConflictError(
                 'This person’s earlier membership carries a custom role, which an External auditor cannot hold. Remove it on the Members page first.',
@@ -600,6 +804,78 @@ export async function revokePendingInviteInTx(
     });
     if (count === 1) await releaseInviteReservationsInTx(db, inviteId, 'INVITE_REVOKED');
     return count === 1;
+}
+
+const sentBy = ({ tenantIds, makers }: LeaverScope, now: Date) =>
+    ({ tenantId: { in: tenantIds }, invitedById: makers, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } }) satisfies Prisma.TenantInviteWhereInput;
+
+/**
+ * The open invitations a person sent, which end with their membership
+ * (`usecases/leaver-access.ts`, the only caller, which writes the audit row).
+ * One statement whoever's and however many: each lives seven days, so somebody
+ * may leave hundreds. A colleague who has just invited the address again is its
+ * sender now, and keeps it.
+ */
+export const sentInvitations: LeaverAccessSource = {
+    count: async (db, scope, now) =>
+        (await db.tenantInvite.groupBy({ by: ['tenantId', 'invitedById'], where: sentBy(scope, now), _count: true })).map((r) => ({
+            tenantId: r.tenantId, userId: r.invitedById, count: r._count,
+        })),
+    read: async (db, scope, now, take) =>
+        (await db.tenantInvite.findMany({
+            where: sentBy(scope, now),
+            select: { id: true, tenantId: true, invitedById: true, email: true, createdAt: true },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take,
+        })).map((r) => ({ id: r.id, tenantId: r.tenantId, userId: r.invitedById, name: r.email, createdAt: r.createdAt, lastUsedAt: null })),
+    stop: async (db, { tenantId }, makers, now) => {
+        const revoked = await db.tenantInvite.updateManyAndReturn({
+            where: sentBy({ tenantIds: [tenantId], makers: { in: makers } }, now),
+            data: { revokedAt: now },
+            select: { id: true, invitedById: true },
+        });
+        // Each hands back the module seat it reserved.
+        await releaseReservationsOfInvitesInTx(db, revoked.map((r) => r.id));
+        return revoked.map((r) => ({ id: r.id, userId: r.invitedById }));
+    },
+};
+
+/** An invitation withdrawn because the person it was for left the firm. */
+export interface WithdrawnInvite {
+    inviteId: string;
+    tenantId: string;
+    role: Role;
+}
+
+/**
+ * Revoke the pending invitations to an audit firm's clients addressed to a
+ * person who leaves the firm, or becomes its staff: one is redeemed by its
+ * link, or by signing in, and would put them back on the client. A Client's
+ * and an External auditor's stay, as their memberships do.
+ */
+export async function withdrawLeaverInvitesInTx(
+    db: PrismaTx,
+    organizationId: string,
+    userId: string,
+): Promise<WithdrawnInvite[]> {
+    const person = await db.user.findUnique({ where: { id: userId }, select: { email: true } });
+    if (!person?.email) return [];
+    const pending = await db.tenantInvite.findMany({
+        where: {
+            email: person.email.toLowerCase().trim(),
+            acceptedAt: null,
+            revokedAt: null,
+            role: { notIn: [...CONFINED_ROLES] },
+            tenant: { organizationId },
+        },
+        select: { id: true, tenantId: true, role: true },
+    });
+    const now = new Date();
+    const withdrawn: WithdrawnInvite[] = [];
+    for (const { id, tenantId, role } of pending) {
+        if (await revokePendingInviteInTx(db, tenantId, id, now)) withdrawn.push({ inviteId: id, tenantId, role });
+    }
+    return withdrawn;
 }
 
 // ─── SCIM invitations ────────────────────────────────────────────────
@@ -821,6 +1097,12 @@ export interface InvitePreview {
     expiresAt: Date;
     /** True iff the signed-in user's email matches the invite email. */
     matchesSession: boolean;
+    /**
+     * The projects a guest's invitation opens (module map, 8.4g), by name, for
+     * the person it was sent to alone: null for every other invitation, and for
+     * whoever only holds the link. Empty: it opens none any more.
+     */
+    projects: readonly string[] | null;
 }
 
 /**
@@ -860,6 +1142,7 @@ export async function previewInviteByToken(
         edition: coerceEdition(invite.tenant.organization?.productEdition ?? null),
         expiresAt: invite.expiresAt,
         matchesSession,
+        projects: matchesSession && invite.role === PROJECT_GUEST ? await (await loadGuestInvites()).opens(invite) : null,
     };
 }
 
@@ -899,6 +1182,7 @@ export async function inviteSignInOutcome(input: {
         select: {
             tenantId: true,
             email: true,
+            role: true,
             acceptedAt: true,
             revokedAt: true,
             expiresAt: true,
@@ -920,7 +1204,8 @@ export async function inviteSignInOutcome(input: {
             invite.email.toLowerCase().trim() === input.userEmail.toLowerCase().trim();
         return {
             kind: 'REFUSED',
-            reason: sameEmail ? 'INVITE_NOT_COMPLETED' : 'INVITE_EMAIL_MISMATCH',
+            // A guest's (module map, 8.4g) is not completed when it opens no project any more.
+            reason: !sameEmail ? 'INVITE_EMAIL_MISMATCH' : invite.role === PROJECT_GUEST ? PROJECT_GUEST_INVITE_OPENS_NOTHING : 'INVITE_NOT_COMPLETED',
             tenantName,
         };
     }
@@ -963,6 +1248,7 @@ export async function redeemInvite(input: {
     userId: string;
     userEmail: string;
 }): Promise<RedeemResult> {
+    await assertRedeemerExists(input.userId);
     const tokenHash = hashInviteToken(input.token);
 
     // Step 1 runs standalone so that email-mismatch (step 3) BURNS the
@@ -1081,7 +1367,11 @@ async function finalizeInviteRedemption(
     // `writeClientInviteInTx`, with its level, and redeemed only in a
     // workspace of the audit edition.
     const client = invite.role === CLIENT;
-    if (!externalAuditor && !client && !isAssignableTenantRole(invite.role)) {
+    // A project guest's is the third (module map, 8.4g): written only by
+    // `writeProjectGuestInviteInTx`, beside the projects it opens, and redeemed
+    // only while the Islestone module says that one of them still may be.
+    const guest = invite.role === PROJECT_GUEST;
+    if (!externalAuditor && !client && !guest && !isAssignableTenantRole(invite.role)) {
         throw badRequest(unassignableRoleMessage(invite.role));
     }
     if (client) {
@@ -1099,6 +1389,7 @@ async function finalizeInviteRedemption(
     await assertEditionAdmitsTenantRole({ tenantId: invite.tenantId }, invite.role);
 
     const txResult = await prisma.$transaction(async (tx) => {
+        if (guest) await (await loadGuestInvites()).hold(tx, invite.tenantId);
         // An invite never changes the role of a membership that is already
         // ACTIVE (#5318). `createInviteToken` refuses to invite an ACTIVE
         // member; this is the redemption-side half, for a person who became
@@ -1152,9 +1443,40 @@ async function finalizeInviteRedemption(
                     { reason: CLIENT_INVITE_OTHER_ROLE },
                 );
             }
+        } else if (guest) {
+            // Nobody of the workspace becomes a guest of it, and an invitation
+            // brings back nobody whom an administrator deactivated since. A
+            // guest already, by another invitation, gets the projects.
+            if (current && current.role !== PROJECT_GUEST) {
+                throw new ConflictError(
+                    'You already belong to this workspace in another role, so this guest invitation cannot be used.',
+                    { reason: PROJECT_GUEST_INVITE_ACTIVE_MEMBER },
+                );
+            }
+            if (current && current.status !== 'ACTIVE') {
+                throw new ConflictError(
+                    'Your access to this workspace was turned off, so this guest invitation cannot be used.',
+                    { reason: PROJECT_GUEST_WAS_DEACTIVATED },
+                );
+            }
         } else if (current && current.role === CLIENT && current.status !== 'ACTIVE') {
             refuseClientMembershipMove(current.role);
+        } else if (current && current.status !== 'ACTIVE') {
+            refuseGuestMembershipMove(current.role);
         }
+        // The invitation's projects, written once the membership they need stands,
+        // in this transaction: with none left to open there is no membership either.
+        const openProjects = async (): Promise<GuestSettled> => {
+            if (!guest) return NOTHING_OPENED;
+            const settled = await (await loadGuestInvites()).settle(tx, { id: invite.id, tenantId: invite.tenantId }, userId);
+            if (settled.projectIds.length === 0) {
+                throw new ConflictError(
+                    'This invitation opens no project any more. Ask for a new one.',
+                    { reason: PROJECT_GUEST_INVITE_OPENS_NOTHING },
+                );
+            }
+            return settled;
+        };
         if (current?.status === 'ACTIVE') {
             // The role stands, but the person has now accepted belonging here.
             if (acceptedAt && !current.acceptedAt) {
@@ -1170,10 +1492,11 @@ async function finalizeInviteRedemption(
             // confined member reaches no module and takes none; its
             // reservation lapses an hour after the invitation's acceptance.
             const seatsClaimed =
-                current.role === EXTERNAL_AUDITOR || current.role === CLIENT
+                isConfinedRole(current.role)
                     ? []
                     : await claimInviteSeatsInTx(tx, { inviteId: invite.id, userId });
             return {
+                opened: await openProjects(),
                 membershipId: current.id,
                 tenantId: invite.tenantId,
                 userId,
@@ -1277,9 +1600,10 @@ async function finalizeInviteRedemption(
         // membership stands (P12.1c). A confined role's invitation reserves
         // none, and claims none.
         const seatsClaimed =
-            externalAuditor || client ? [] : await claimInviteSeatsInTx(tx, { inviteId: invite.id, userId });
+            externalAuditor || client || guest ? [] : await claimInviteSeatsInTx(tx, { inviteId: invite.id, userId });
 
         return {
+            opened: await openProjects(),
             seatsClaimed,
             grantId,
             membershipId: membership.id,
@@ -1309,12 +1633,16 @@ async function finalizeInviteRedemption(
                 role: txResult.role,
                 ...(txResult.grantId ? { externalAuditorGrantId: txResult.grantId } : {}),
                 ...(txResult.seatsClaimed.length > 0 ? { seatsClaimed: txResult.seatsClaimed } : {}),
+                // The projects by id, never by name: one may be private (8.4g).
+                ...(guest ? { projects: [...txResult.opened.projectIds] } : {}),
             },
             summary: txResult.alreadyActive
                 ? `Invite consumed; already an active ${txResult.role}, role unchanged (invite was for ${invite.role})`
                 : `Accepted invite as ${txResult.role}`,
         },
     });
+
+    await txResult.opened.afterCommit();
 
     recordInviteRedeemed({
         timeToAcceptMs: Date.now() - new Date(invite.createdAt).getTime(),
@@ -1393,6 +1721,8 @@ export async function redeemPendingInvitesByEmail(input: {
         // one sign-in into an unbounded write loop.
         take: 50,
     });
+    if (pending.length === 0) return [];
+    await assertRedeemerExists(input.userId);
 
     // This user's existing memberships that carry a custom role, in the
     // tenants of the invites that could be refused for it. An invite there
@@ -1438,7 +1768,10 @@ export async function redeemPendingInvitesByEmail(input: {
     const externalAuditorTenantIds = pending
         .filter(
             (invite) =>
-                isAssignableTenantRole(invite.role) || invite.role === EXTERNAL_AUDITOR || invite.role === CLIENT,
+                isAssignableTenantRole(invite.role) ||
+                invite.role === EXTERNAL_AUDITOR ||
+                invite.role === CLIENT ||
+                invite.role === PROJECT_GUEST,
         )
         .map((invite) => invite.tenantId);
     const scopedMemberships =
@@ -1470,13 +1803,27 @@ export async function redeemPendingInvitesByEmail(input: {
             if (activeIn.has(invite.tenantId)) continue;
             const held = roleIn.get(invite.tenantId);
             if (held && held !== CLIENT) continue;
-        } else if (roleIn.get(invite.tenantId) === CLIENT && !activeIn.has(invite.tenantId)) {
+        } else if (invite.role === PROJECT_GUEST) {
+            // A guest's (8.4g), by the redemption's own questions, asked before the
+            // claim: it stays open for the day its projects can be opened again.
+            const held = roleIn.get(invite.tenantId);
+            if (held && (held !== PROJECT_GUEST || !activeIn.has(invite.tenantId))) continue;
+            // guardrail-allow: n+1 — one short read for each guest invitation of one address, asked once at a sign-in.
+            if ((await (await loadGuestInvites()).opens(invite)).length === 0) continue;
+        } else if ((roleIn.get(invite.tenantId) === CLIENT || roleIn.get(invite.tenantId) === 'PROJECT_GUEST') && !activeIn.has(invite.tenantId)) {
             continue;
         }
         // Skipped BEFORE the claim, so it neither burns the invite nor stops
         // the loop: a role no invite may write (AI_ADMIN, #3699) materialises
         // no membership, and the invite is left unclaimed.
-        if (!isAssignableTenantRole(invite.role) && invite.role !== EXTERNAL_AUDITOR && invite.role !== CLIENT) continue;
+        if (
+            !isAssignableTenantRole(invite.role) &&
+            invite.role !== EXTERNAL_AUDITOR &&
+            invite.role !== CLIENT &&
+            invite.role !== PROJECT_GUEST
+        ) {
+            continue;
+        }
         // Likewise an OWNER invite onto a membership carrying a custom role
         // (#3720), and an invite whose role may not carry the custom role
         // the membership carries when its old role could (2026-10-30): left

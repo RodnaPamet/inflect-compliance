@@ -92,10 +92,22 @@ const EXEMPTIONS: Record<string, string> = {
         '(a) sub-component — the records a CRM import reversal kept (Inflect Business P03.3c), two columns; EntityDetailLayout owns chrome.',
     'crm/reports/MetricRecords.tsx':
         '(a) sub-component — the records one CRM sales figure counts (Inflect Business P11.2), fixed columns per figure; DashboardLayout owns chrome.',
+    'erp/bank/accounts/[bankAccountId]/BankAccountTables.tsx':
+        '(a) sub-component — the tables of one ERP bank account (Inflect Business P20.3c), fixed columns in the server\'s order; EntityDetailLayout owns chrome.',
+    'erp/payments/[batchId]/LinesPanel.tsx':
+        '(a) sub-component — the payments of one ERP batch (Inflect Business P21.4), fixed columns in the batch\'s order; EntityDetailLayout owns chrome.',
+    'erp/cash/ForecastTables.tsx':
+        '(b) multi-section — the holdings and the days ahead of one currency on the ERP cash forecast (Inflect Business P21.4), fixed columns; hiding one would hide part of the sum the balance is made of.',
     'erp/journals/[journalId]/JournalLinesTable.tsx':
         '(a) sub-component — the lines of one ERP journal (Inflect Business P15.3b), fixed columns in line order; EntityDetailLayout owns chrome.',
     'erp/ledger/accounts/[accountId]/AccountLedgerTable.tsx':
         '(a) sub-component — the posted lines of one ERP account (Inflect Business P15.3b), fixed columns in ledger order with the running balance; EntityDetailLayout owns chrome.',
+    'erp/hr/attendance/MonthLinesTable.tsx':
+        "(a) sub-component — the lines of one month's payroll preview (Inflect Business P22.3), read whole before approval, fixed columns; EntityListPage owns the page's chrome.",
+    'erp/hr/declarations/[declarationId]/RecordsPanel.tsx':
+        '(a) sub-component — the records of one declaration (Inflect Business P24), fixed columns; EntityDetailLayout owns chrome.',
+    'erp/hr/declarations/month/MonthPeople.tsx':
+        '(a) sub-component — the people of one declared month (Inflect Business P24), fixed columns under the month totals.',
     'erp/assets/BatchSheet.tsx':
         '(a) sub-component — the lines of one depreciation batch (Inflect Business P18), fixed columns; the sheet owns chrome.',
     'erp/assets/[assetId]/AssetSchedule.tsx':
@@ -114,6 +126,8 @@ const EXEMPTIONS: Record<string, string> = {
         '(a) sub-component — the changes in equity of one statement set (Inflect Business P18), fixed columns; EntityDetailLayout owns chrome.',
     'erp/financial-statements/[setId]/StatementTable.tsx':
         '(a) sub-component — the lines of one statement (Inflect Business P18), fixed columns; EntityDetailLayout owns chrome.',
+    'erp/hr/payroll/[runId]/PeoplePanel.tsx':
+        '(a) sub-component — the people of one pay run (Inflect Business P23), fixed columns; EntityDetailLayout owns chrome.',
     'erp/stock-reconciliation/ItemsTable.tsx':
         "(a) sub-component — the items of one month's stock check (Inflect Business P26), fixed columns: the books' figure, the stock figure and their difference read as one line.",
     'erp/stock-reconciliation/MonthTables.tsx':
@@ -179,6 +193,28 @@ const EXEMPTIONS: Record<string, string> = {
         '(b) control-template catalogue — small fixed catalogue browsed by section.',
     'audits/requests/import/ImportRequestsClient.tsx':
         '(b) evidence request import (#6039) — the preview shows a file\'s first rows before importing.',
+    'audits/datasets/new/SampleSection.tsx':
+        '(b) import of a client file (Infleqt Audit 6b) — its first ten rows as they will be read; the columns are the ones the form maps.',
+    'audits/datasets/[datasetId]/RefusedRows.tsx':
+        '(b) one refused import (Infleqt Audit 6b) — four fixed columns under the kinds of mistake.',
+    'audits/datasets/[datasetId]/CompletePanel.tsx':
+        '(b) one import (Infleqt Audit 6b) — the rows as evidence of what was read, under its totals; the columns are the file’s own.',
+    'audits/inventory/counts/[countId]/LinesPanel.tsx':
+        '(b) one test count (Infleqt Audit 7b) — a section of its page; which columns there are follows from how it was drawn and from who reads it.',
+    'audits/inventory/counts/[countId]/DrawPanel.tsx':
+        '(b) one test count (Infleqt Audit 7b) — the lines its draw took; every column is part of how it was drawn.',
+    'audits/inventory/counts/[countId]/results/ResultLines.tsx':
+        '(b) one test count (Infleqt Audit 7b-2) — a section of its page; book, counted, difference and decision are read together or not at all.',
+    'audits/inventory/counts/[countId]/results/SampleSays.tsx':
+        '(b) one test count (Infleqt Audit 7b-2) — five figures before and after decisions.',
+    'audits/inventory/valuation/[runId]/ResultRows.tsx':
+        '(b) one valuation (Infleqt Audit 7c) — a section of its page; its columns follow from what was found and are read together.',
+    'audits/inventory/ageing/[runId]/AgeingRows.tsx':
+        '(b) one ageing (Infleqt Audit 7d) — its columns are the two dates, the age and the years of stock, read together.',
+    'audits/inventory/cut-off/[testId]/CutoffClient.tsx':
+        '(b) one cut-off test (Infleqt Audit 7e) — its documents, nearest to the period end first; the number, way, day, value and check are read together.',
+    'audits/inventory/comparison/[runId]/ComparisonRows.tsx':
+        '(b) one comparison (Infleqt Audit 7e) — its columns are the count, the movements and the list, read together as one line brought to another day.',
     'risks/import/page.tsx':
         '(b) risk import wizard — staged workflow, each step has its own controls.',
     'assets/import/page.tsx':

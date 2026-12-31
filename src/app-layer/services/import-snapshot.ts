@@ -30,8 +30,8 @@
  */
 
 import { logger } from '@/lib/observability/logger';
-import type { StorageProvider } from '@/lib/storage/types';
-import { buildTenantObjectKey } from '@/lib/storage';
+import type { StorageProvider, StorageProviderType } from '@/lib/storage/types';
+import { buildTenantObjectKey, getProviderByName } from '@/lib/storage';
 import { exportTenantData } from './export-service';
 import { serializeBundle, deserializeBundle } from './bundle-codec';
 import type { ExportEnvelope } from './export-schemas';
@@ -46,6 +46,8 @@ export interface SnapshotRecord {
     tenantId: string;
     /** Storage path key where the snapshot is stored. */
     pathKey: string;
+    /** The store it was written to. */
+    storageProvider: StorageProviderType;
     /** ISO 8601 timestamp of when the snapshot was created. */
     createdAt: string;
     /** Number of entities in the snapshot. */
@@ -148,6 +150,7 @@ export async function createPreImportSnapshot(
         snapshotId,
         tenantId,
         pathKey,
+        storageProvider: storage.name,
         createdAt: new Date().toISOString(),
         entityCount: exportResult.stats.entityCount,
         sizeBytes: serialized.outputSize,
@@ -173,15 +176,15 @@ export async function createPreImportSnapshot(
  *
  * Auto-detects gzip via magic number (handled by deserializeBundle).
  *
- * @param snapshot - The snapshot record to read
- * @param storage  - Storage provider to read from
+ * @param snapshot   - The snapshot record to read
+ * @param storeNamed - The store of a given name (tests supply their own)
  * @returns The deserialized ExportEnvelope
  */
 export async function readSnapshot(
     snapshot: SnapshotRecord,
-    storage: StorageProvider,
+    storeNamed: (name: StorageProviderType) => StorageProvider = getProviderByName,
 ): Promise<ExportEnvelope> {
-    const stream = storage.readStream(snapshot.pathKey);
+    const stream = storeNamed(snapshot.storageProvider).readStream(snapshot.pathKey);
     const chunks: Buffer[] = [];
     for await (const chunk of stream) {
         chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));

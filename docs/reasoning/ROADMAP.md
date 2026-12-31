@@ -2,19 +2,46 @@
 
 > **Status: living design** — reviewed adversarially on 13 December 2026 against `b004f9de7f` (the plan was written
 > against `49bfc63303`; no cited coverage, evidence or mapping code moved between the two). Supersedes the unreviewed
-> "Tensor Logic implementation roadmap". Findings: [REVIEW.md](REVIEW.md), section "Inflect". Gate results: [Review.csv](Review.csv).
+> "Tensor Logic implementation roadmap". Findings: [REVIEW.md](REVIEW.md), section "Inflect".
+> Gate results: [Review.csv](Review.csv). Brought up to date on 25 December 2026.
 
 ## Current state (true today)
 
+### Is the plan complete? No (25 December 2026)
+
+| Phase | Where it stands |
+|---|---|
+| F0, fixtures | Built. A person still has to read the expected results. |
+| F1, the projection | Built, found wrong on 24 December, repaired. It agrees with both real sweeps. |
+| F2, the evidence-gap panel | Built, found wrong, repaired. Off by default. Nobody has measured whether it saves review time. The study is prepared, and nobody has done it. |
+| F3, audit | The half that needs no client data is built on made-up fixtures, and nothing in the product reaches it. The rest is blocked. |
+| F4, ERP and Bulgarian filings | Planned in three slices. Nothing is built or measured. What it reads is on main. |
+| F5, the invoice evidence chain | Built, found wrong, repaired. One of seven cases fails as written, and the owner decides it. |
+| F6, release per module | Rehearsed on CRM. Not released to a chosen pilot workspace. |
+| C4, say when a read was cut | Built. Three of its five gates had been passed wrongly; all three are repaired. |
+
+- **What a user could have been told wrongly.** One rule of this plan is that missing evidence reads as unknown. It was
+  broken at least three times on main: a comparison from ISO 27001 said nothing was reached (F1-1); the panel could say
+  "No evidence gap" when a review date was about to take the last evidence away (F2-1); and the evidence chain could
+  say "No gaps" over an invoice that was refused and never tried again (F3-2). All three are repaired.
+- **What nobody knows.** How often a real workspace has an evidence gap, an invoice gap or a cut read. Every figure on
+  this page comes from fixtures. No compliance or finance person has used either feature, as far as is recorded.
+- **What merged last.** Two completion packages: FC1 (#6794) and FC2 (#6801).
+  [Review.csv](Review.csv) names the merge commit of each row.
+- The last table on this page says what is done, what can be done now and what waits for whom.
+
+### What the code does
+
 - **Requirement coverage is link existence.** `DIRECT` when a non-deleted control links the requirement; inherited
   routes give `PARTIALLY_COVERED` (an INTERSECT-or-stronger mapping, capped below COVERED) or `REVIEW_NEEDED`
-  (RELATED only); otherwise `NOT_COVERED` (`src/app-layer/usecases/framework/inherited-coverage.ts:49-57,107-111`).
-  `coveragePercent` is mapped requirements over total (`src/app-layer/usecases/framework/coverage.ts:127`). Evidence
-  plays no part in either.
+  (RELATED only); otherwise `NOT_COVERED` (`classifyRequirement` in
+  `src/app-layer/usecases/framework/inherited-coverage.ts`). `coveragePercent` is mapped requirements over total
+  (`computeCoverage` in `src/app-layer/usecases/framework/coverage.ts`). Evidence plays no part in either.
 - **"Approved and current" evidence** is APPROVED, not archived, not deleted, `expiredAt` null or later than `now`
-  (`src/lib/compliance/coverage-evidence.ts:33-56`). `expiredAt` is written by the retention sweep
-  (`src/app-layer/jobs/retention.ts:38-78`); the future dates `retentionUntil` and `nextReviewDate` are not read by
-  this predicate. `evidenceFreshnessBucket` (`src/lib/evidence-review-currency.ts:105-133`) is a second definition.
+  (`isCoverageQualifyingEvidence` in `src/lib/compliance/coverage-evidence.ts`). `expiredAt` is written by the
+  retention sweep (`runEvidenceRetentionSweep` in `src/app-layer/jobs/retention.ts`); the future dates `retentionUntil`
+  and `nextReviewDate` are not read by this predicate. `evidenceFreshnessBucket`
+  (`src/lib/evidence-review-currency.ts`) is a second definition.
 - **Bounded reads.** Inherited coverage reads at most 2,000 mapping edges (`MAPPING_EDGE_CAP`, declared in
   `src/lib/mapping-edge-cap.ts` and applied in `src/app-layer/services/inherited-requirement-coverage.ts`), one past
   the cap, and reports `truncated`; the read orders by `id` explicitly and judges its temporal window at a `now` the
@@ -30,14 +57,26 @@
 - **Each cut is named where it is shown.** The Frameworks list and a framework's Coverage tab panel ("Coverage from
   your other frameworks") both read `truncatedBy` and show one banner per bound that fired, with that bound's own
   limit; the cause → sentence tables for both live in `src/lib/inherited-reach-cut-hints.ts`. A panel report that is
-  cut but names no cause keeps the plain lower-bound notice, which states no limit.
+  cut but names no cause keeps the plain lower-bound notice, which states no limit. A banner over a count says that a
+  read stopped at its limit, never "showing the first N results": the number is of mappings, requirements or
+  frameworks read, not of anything listed. Each of the three bounds is tested over real rows
+  (`tests/integration/inherited-coverage-edge-cap.test.ts`).
+- **NIS2's mappings are named, not followed, beside coverage.** NIS2's two catalogue representations share no
+  requirement code, so inherited coverage and the evidence-gap panel reach nothing through its mappings. Both say so
+  when the workspace holds a control that one of those mappings starts from
+  (`src/app-layer/services/unaligned-mappings.ts`). Counting them would change inherited figures, which is the owner's
+  decision; the mapping reports, which count nothing, already join the two.
 - **No history.** Evidence↔control links are hard-deleted; mapping strength is overwritten in place by the importer;
   mapping-set versions are labels, not snapshots. A past state cannot be reconstructed.
 - **Overlapping features.** Evidence expiry monitor (30/7/1-day windows, accepts `now`), retention notifications,
   the readiness report's `missingEvidence`, control health's freshness gate.
-- **Not built.** ERP books, VAT ledger, payroll D1/D6, SAF-T, the audit snapshot receiver, an audit engagement
-  model, the CRM-only release (P13). No generic feature-flag table. The CRM side of the invoice handoff IS built
-  (Business P06–P07, `prisma/schema/crm.prisma`); see F5 below.
+- **Not built.** The audit snapshot receiver and a released snapshot manifest. No generic
+  feature-flag table. Built since this list was first written: corporate tax and SAF-T files, prepared, checked and
+  recorded but not sent by the product (P19, #6788), the CRM pilot (P13, #6758), ERP books, VAT and the
+  monthly close (P14–P18), bank statements and their matching (P20, #6777), employment records (P22), payroll with the
+  figures declarations 1 and 6 are made from (P23, #6789; the product does not file them), and ERP's answer to CRM about
+  an issued invoice (#6779). An audit engagement exists too: it is `AuditCycle` (`prisma/schema/audit-workflow.prisma`).
+  See F3 to F5 below.
 - **The F0′ / F1′ projection has one reader: the F2 evidence-gap panel.** `projectEvidenceGaps`
   (`src/app-layer/services/evidence-gap-projection.ts`) and the `reach` operation it is built on
   (`src/app-layer/services/reach.ts`) are read by `getFrameworkEvidenceGaps`
@@ -46,7 +85,78 @@
   results per gate in [Review.csv](Review.csv); design in
   `docs/implementation-notes/2026-12-13-evidence-gap-projection.md`. One correction to the design below, found by the
   oracle: an item whose `retentionUntil` equals the horizon still qualifies there, because the sweep's comparison is
-  strict (`retentionUntil < now`), so the projection's rule is "not swept by B", not "`retentionUntil` after B".
+  strict (`retentionUntil < now`), so the projection's rule is "not swept by B", not "`retentionUntil` after B". A
+  second correction, 24 December 2026: retention is not the only sweep. The stale-review sweep takes an approved item
+  out of coverage once its review date passes, so the projection carries those controls as a second class, `reviewDue`.
+- **What the panel lists, and in which order.** A requirement with a control of its own that keeps its evidence is not
+  listed as reached through a mapping; one whose own control loses evidence is, with how many others keep theirs or only
+  until a review. `impact` is FULL when no other linked control keeps its evidence and none rests on evidence due for
+  review by the horizon, and never for a mapped requirement. A requirement can be reached by a control linked to it and
+  by another through a mapping: each mapped control then says so beside its name. FULL comes before PARTIAL, linked
+  before mapped, the soonest lapse first, then the code. The mapping named is the strongest that reaches the
+  requirement, then the lowest id. Requirements of packs the workspace did not choose are left out, as the coverage
+  figure leaves them out.
+- **No source revision is carried, and here is why.** The original plan asked for one on each result, to be checked
+  before use. Nothing here is stored: each request works the answer out from the rows as they stand, asks permission
+  afresh, and carries the instant it was worked out (`now`), which the panel shows. The links open the control and the
+  evidence themselves, which authorize again. A page left open can still show an older answer until its next refresh,
+  under its date. A marker would be needed the day an answer is stored or acted on by a job.
+- **Each answer is counted and timed**: `evidence_gap.report.count` and `evidence_gap.report.duration`, by outcome
+  alone (`src/lib/observability/metrics.ts`). No tenant or framework is a label.
+
+## Review and hardening (24 December 2026)
+
+Everything this roadmap shipped was reviewed on 24 December 2026, each finding checked by a second reviewer against
+the code. The findings were fixed in three packages: F1 the framework comparison (#6769), F2 the evidence-gap panel
+(#6776), F3 the invoice evidence chain (#6781).
+
+**How it was reviewed, and how it was not.** The plan asks for an independent review of each phase before it passes.
+That did not happen: F0 to F5 and C4 were marked PASS, or built, by the agent that wrote them, and no pull request has a
+review on GitHub. The one adversarial review came afterwards, by agents, over the whole programme in three repositories:
+138 findings raised, 127 confirmed. Each package since then has had an independent agent review before its merge, and
+what it raised was repaired first: two issues in F1, one in F2, one in F3, three in FC1, one in FC2. A final agent
+review of what is on main and in FC2, on 25 December, raised 13 more, repaired in FC2; the two that changed what a user
+sees are F2-11 and F2-12 below. Another agent reviewed those repairs before the merge and raised 4, repaired in FC2 too;
+no review after that one was recorded when this was written. **No person has reviewed any of it.** The agents' records
+are not kept in this repository. On 25 December every row of the register was decided again: PASS now needs both the
+checks on a merged commit and a recorded review.
+
+One row below is one defect; findings that described the same defect are merged. "Fixed"
+means the code changed and a test that failed before the change passes; for the two documentation rows, F2-9 and F3-5,
+that the text was corrected. The gate rows are in
+[Review.csv](Review.csv), and the reasons are in the package's note:
+`docs/implementation-notes/2026-12-24-framework-comparison-hardening.md`,
+`docs/implementation-notes/2026-12-24-evidence-gap-panel-hardening.md` and
+`docs/implementation-notes/2026-12-24-invoice-evidence-chain-hardening.md`.
+
+| # | What was wrong | Status | Package |
+|---|---|---|---|
+| F1-1 | "Compare with another framework" reported nothing reached from ISO 27001, SOC 2 and twelve more, because it walked only from the row a user can open and the mappings hang off the library row. | Fixed | F1 |
+| F1-2 | NIS2's two rows share no code, so its Traceability sheet and any comparison with it said no mapping existed. | Fixed for the two reports; coverage unchanged | F1 |
+| F1-3 | A chain of overlapping mappings was reported as an overlap, so "Partially reached" was too high. | Fixed (owner decision: such a chain reads Related) | F1 |
+| F1-4 | One comparison made up to several hundred reads, more at once than the connection pool holds, and ran again on window focus. | Fixed: at most four reads | F1 |
+| F1-5 | The notice for a cut mapping read called every count a lower bound, though "Not reached" is then too high. | Fixed | F1 |
+| F1-6 | A failed inherited-coverage calculation on the Frameworks list left no log line and no notice. | Fixed | F1 |
+| F1-7 | "Broader" and "Narrower" on the Traceability sheet described the wrong requirement. | Fixed | F1 |
+| F1-8 | The framework picker span for ever when its list failed to load. | Fixed | F1 |
+| F1-9 | The NIS2 to ISO 27001 mapping read three codes against the library's meaning (found while fixing F1-2). | Fixed: mapping version 3 | F1 |
+| F2-1 | "No evidence gap" was claimed for controls whose last evidence the stale-review sweep would take out of coverage inside the 30 days. | Fixed (owner decision: a "Needs re-review" list) | F2 |
+| F2-2 | A requirement was listed and counted twice when its framework exists in two rows. | Fixed | F2 |
+| F2-3 | A cut read said "Showing the first 5,000 results" over an empty panel. | Fixed | F2 |
+| F2-4 | The Bulgarian text for a cut read could be read as "no gap was recorded". | Fixed | F2 |
+| F2-5 | Controls marked not applicable were reported as gaps, and could turn "Not assessed" into "No evidence gap". | Fixed (owner decision: left out per framework) | F2 |
+| F2-6 | With the switch off, admins still saw a loading card, or an error card; a failed refresh replaced good data. | Fixed | F2 |
+| F2-7 | A workspace with more than 5,000 approved evidence items never gets an answer, and nothing told an operator. | Partly: the log says so; the limit stands until it is met | F2 |
+| F2-8 | Long control names ran off a 360 px screen in three panels. | Fixed | F2 |
+| F2-9 | The help site mentioned neither the panel nor its switch. | Fixed | F2 |
+| F2-10 | The first wording of the re-review list offered a new review as a remedy, which moves no date (found while fixing F2-1). | Fixed; whether an approval should move the review date is the owner's to decide | F2 |
+| F2-11 | A control that reached a requirement only through a mapping stood under the badge "Linked directly" when another control was linked to it. In the same way, one mapping spoke for a control that another mapping brought. | Fixed: each control's own route is in the answer, and a mapped control says so when the badge names another way | FC2 |
+| F2-12 | A workspace on NIS2 alone was told that what its other frameworks reach is not shown, though it held nothing there. | Fixed | FC2 |
+| F3-1 | More than 200 entries under way hid every gap on the evidence chain sheet, those with a complete read included. | Fixed | F3 |
+| F3-2 | An entry whose invoice was refused or never sent, and never tried again, was no gap. | Fixed (owner decision: a gap after 14 days) | F3 |
+| F3-3 | A failed refresh kept the earlier verdict on screen with no error and no time. | Fixed | F3 |
+| F3-4 | Reopening the sheet after settling an entry showed the earlier list, labelled "Read now". | Fixed | F3 |
+| F3-5 | The F6 text below said only the F2 slice had everything it reads, and left out the module release controls. | Fixed | F3 |
 
 ## Roadmap (future direction)
 
@@ -85,6 +195,27 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 - *Prevalence:* the share of fixture tenants with any last-support loss in the window (development statistic only).
 - No timed gate.
 
+**Measured again, 24 December 2026** ·
+- *Correctness over varied tenants:* `tests/integration/evidence-gap-random-tenants.test.ts` builds seeded random
+  tenants, with dates drawn from the exact edges as often as from the days between, and compares the projection with
+  the two real sweeps and the readiness report, and with one SQL statement written without `reach`. 20 development
+  seeds: 123 controls, 20 losses, 6 due for review, 0 mismatches. 40 held-out seeds, fixed before their first run: 306
+  controls, 64 losses, 22 due for review, 0 mismatches.
+- *The 60 development and 120 held-out review questions of the original plan are dropped.* No such set was ever
+  written. A question answered by hand tests one author's reading of the rule; the sweeps and the readiness report
+  are the rule. The seeded tenants above take their place, with a held-out range of their own. This was a decision
+  of the engineering side; the owner has not been asked to accept it ("What was replaced", below).
+- *`reach` against a plain semi-join:* the SQL statement gives the same classes and the same requirements. On cost it
+  is ahead: one read a tenant against about four, and 428 rows against 1,829 over the 60 tenants. (An earlier count
+  took in every framework in the test database, which varies with what other suites leave there. The projection does read the whole framework
+  catalogue when a control is affected; only the four frameworks each set creates are counted here.) `reach` is kept
+  because that statement carries no witness, no cause, no choice of the strongest mapping and no named cut, which is
+  what the panel shows, and because the code spellings of a framework's two representations are reconciled in
+  TypeScript, by the same functions coverage uses. The panel is one admin-only read. If the evidence-gap metrics show
+  it slow, or INCOMPLETE on a real tenant, the semi-join is the first thing to try.
+- *Prevalence on production is not known.* The `VM check` workflow has a counts-only check for it,
+  `evidence-gap-prevalence`; it had not been run when this was written.
+
 **Rollback** · delete the service and the F2 panel, its one reader (the switch off first).
 
 ### Done
@@ -100,7 +231,7 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
   (finding F4) now reports `stats.depthLimited` from one batched probe of the nodes at the bound, carried into the
   traceability report and the gap analysis; both now reach a page and show it (Done, below: "Show the depth
   bound").
-- **Name the bound** (done 18 December 2026, #6464). The Frameworks list's hint carries `truncatedBy` beside
+- **Name the bound** (done 18 December 2026, #6495). The Frameworks list's hint carries `truncatedBy` beside
   `truncated` — `MAPPING_EDGES`, `REQUIREMENTS` or `CANDIDATE_FRAMEWORKS`, each once — and the page shows one banner
   per bound that fired, with that bound's own limit (2,000 edges, 2,000 requirements, 12 frameworks) and sentence
   (`src/lib/inherited-reach-bounds.ts`). A payload without it still shows the general banner.
@@ -118,10 +249,19 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
   a framework's Coverage tab beside the inherited panel, for admins only (`admin.view`), behind a per-tenant switch
   that is off by default (`TenantSecuritySettings.evidenceGapPanelEnabled`, set on Admin → Security, audited with
   both values). `GET /api/t/{slug}/frameworks/{key}/evidence-gaps` narrows `projectEvidenceGaps` to the framework's
-  family and answers `{ enabled: false }` (nothing computed) while the switch is off; otherwise INCOMPLETE (a read
-  was cut: the banner, no claim), NOT_ASSESSED (no current evidence in the workspace, or none on this framework),
-  NO_GAPS or GAPS with witnesses. No coverage figure changes.
-  (`docs/implementation-notes/2026-12-18-evidence-gap-panel.md`.)
+  own requirements, one row an obligation, and answers `{ enabled: false }` (nothing computed) while the switch is
+  off; otherwise INCOMPLETE (a read was cut: "Not assessed", a warning in the log, no claim), NOT_ASSESSED (no current
+  evidence in the workspace, or none on an applicable control of this framework), NO_GAPS, GAPS with witnesses, or
+  REVIEW_DUE. No coverage figure changes. Hardened on 24 December 2026 (owner decisions of the same day): evidence
+  the stale-review sweep will take out of coverage inside the window is a list of its own, `reviewDue`, which NO_GAPS
+  needs empty, and a control marked not applicable is left out, per framework. Completed later the same day: direct
+  precedence, the order and `impact`, the strongest mapping, pack scope, the assessed date, links to each evidence
+  item, the metrics, and the scenarios the first two passes left out (a retired requirement, a revoked evidence link,
+  access or a mapping changed while the page is open, the switch turned off and on again, a person in two
+  organizations, every module profile, an API key).
+  (`docs/implementation-notes/2026-12-18-evidence-gap-panel.md`,
+  `docs/implementation-notes/2026-12-24-evidence-gap-panel-hardening.md`,
+  `docs/implementation-notes/2026-12-24-evidence-gap-completion.md`.)
 
 - **Show the depth bound** (done 18 December 2026; owner decision of the same day: expose both reports that carry
   the marker). Two actions on the framework route, each behind the framework read policy: `?action=traceability
@@ -138,31 +278,156 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 
 - **Historical comparison (past A).** Needs history for links and mapping strength — a schema decision.
 - **F2 · reviewer-time study.** The panel is built (Done, above); whether it saves review work is not measured.
-  That needs real reviewers on real tenants, counted in tasks and classifications, not minutes alone.
+  That needs real reviewers on real tenants, counted in tasks and classifications, not minutes alone. The material for
+  a first step is prepared (25 December 2026): 20 made-up cases, a moderator script, a blank scoring sheet and the
+  expected answers, in [f2-study](f2-study/README.md). An agent wrote the cases and checked the answers by running the
+  panel's own function over them. **Nobody has done the study.** It needs three reviewers, and a target the owner writes down first, because the
+  gate's "target" was never given a number. **The study alone does not pass the gate.** Its cases are made up and it
+  does not test the page, so review time on real workspaces still has to be measured after it. Made-up cases cannot say
+  how often a real workspace has a gap either.
+
+### What was replaced, and who agreed
+
+The plan of 13 December is not the plan as first written, and it changed again while it was built. **"Not asked" means
+the owner has not agreed, and may still say no.**
+
+| What the plan asked for | What replaced it | Why | Did the owner agree? |
+|---|---|---|---|
+| A time and memory gate: 20 per cent faster, five warmups, 30 runs | Counted work: reads and statements. Times are recorded, never a gate | Timing a graph of tens of rows measures noise | Not asked |
+| 180 review questions written by hand, 60 for development and 120 held out | Seeded random workspaces checked against the real sweeps, with a held-out range | The sweeps are the rule; a hand answer tests one reading of it | Not asked |
+| Comparing any two dates, over frozen mapping revisions | Today against a later date | Links are deleted and strengths overwritten, so a past state cannot be rebuilt | Not asked. Keeping history needs a schema change, which is the owner's |
+| A frozen dataset with one held-out run to pick a method | Fixed rules | Nothing is tuned, so there is nothing to pick | Not asked |
+| PASS only with an independent review | PASS given by the builder | None: it was wrong. Decided again on 25 December | Nobody agreed to it |
+| A source revision on every result, checked before use | The time each answer was worked out | Nothing is stored; each request reads and authorizes again | Not asked |
+| Sellers see a permitted status in the evidence chain | Finance reviewers only | Stricter than the plan | Yes, 18 December 2026 |
+| A switch to hide the evidence chain | CRM's own flag, grant and opt-out | It belongs to the CRM module | Yes, 18 December 2026 |
+| New reports start switched off | The two mapping reports went live for everyone who can read frameworks | The owner chose to expose both | Yes, 18 December 2026. The wrong comparison could therefore not be turned off without a release |
+| A user test before release | The panel is off by default, with its study parked; the evidence chain is on wherever CRM is | None recorded | Not asked |
+
+**A rule from this, for the next report:** it starts switched off, unless the owner says otherwise and the row says so.
 
 ### F3–F6 re-plan (18 December 2026)
 
 Re-planned per phase against `origin/main` on 18 December 2026. The single "blocked" line this replaces held all four
 behind Business P03–P26 and the audit snapshot receiver; that was true of F3 and F4 and no longer of F5 or F6.
 
-#### F3 · Audit — still blocked
+#### F3 · Audit — the offline half is built, the live half is blocked
 
-- **Built.** Infleqt Audit phases 0–4: the edition gates, the CLIENT role and its namespace, evidence requests
-  (`src/app-layer/usecases/audit-evidence-requests.ts`), external auditor grants, and workpapers written by the
-  registered auditor agent; the models are in `prisma/schema/audit-workflow.prisma`.
-- **Missing.** The audit snapshot receiver (Audit roadmap Phase 6, client data intake,
-  `docs/infleqt-audit-roadmap.md`), stock count against book (Phase 7), and an engagement model with a released
-  manifest. The cross-module snapshot contract exists only as prose (`docs/inflect-business/module-contracts.md`, D7
-  and D8).
-- **Re-plan trigger.** Audit Phase 6 lands with a snapshot model and its contract in code.
+- **Offline half (built 25 December 2026, owner decision the same day), on fictional data only.** Two pure modules in
+  `src/lib/audit-snapshot-offline/`. `validate.ts` says whether a review may stand on an evidence set: the engagement is
+  under way, exactly one manifest is released, and its engagement, client, period, file hashes and totals agree. Every
+  reason it may not is named, from a closed list of sixteen. `difference.ts` compares the book with an independent
+  count: the units that differ at the book's unit cost, and separately what the line's value holds that units times
+  cost does not explain. A line nobody counted is UNKNOWN, never zero. Each result carries the snapshot's, the count's,
+  the working paper's and each document's revision.
+  **It computes on made-up fixtures and is not tax, audit or accounting advice.** No page, route, job, permission or
+  agent tool reaches it, which `tests/guards/audit-snapshot-offline-is-unreachable.test.ts` holds.
+- **What F3.H asked, on the fixtures** (`tests/unit/audit-snapshot-offline.test.ts`): six units in the book at EUR 60
+  against five counted gives one unit and EUR 60, with the snapshot unchanged. A file replaced after approval,
+  engagement ids swapped, evidence withdrawn after review and two released revisions are each refused by name. So are
+  two accepted revisions of one document.
+- **Live half, still blocked.** The engagement exists: it is `AuditCycle`. What is missing is a released manifest and the
+  receiver that would take one (Audit roadmap Phase 6, client data intake, `docs/infleqt-audit-roadmap.md`), and the
+  stock count against the book (Phase 7). The cross-module snapshot contract exists only as prose
+  (`docs/inflect-business/module-contracts.md`, D7 and D8). The rest of what a review would read is built: evidence
+  requests, the CLIENT role, external auditor grants, and workpapers written by the registered auditor agent.
+- **Re-plan trigger.** Audit Phase 6 lands with a snapshot model and its contract in code. The offline modules then need
+  an owner and a review before anything imports them.
 
-#### F4 · ERP and Bulgarian filings — still blocked
+#### F4 · ERP and Bulgarian filings: planned, nothing built
 
-- **Built.** Only the P01.3 preview: `src/app-layer/usecases/erp/{access,accounting-preview,preview-fixtures}.ts` and
-  `src/lib/modules/erp/manifest.ts`.
-- **Missing.** Every model it would read: there is no `erp*.prisma`, no ledger, VAT, SAF-T, payroll, D1/D6 or bank
-  model. Business P14–P26 have not started.
-- **Re-plan trigger.** The first ERP schema file with a ledger lands.
+- **Where it stands, 25 December 2026.** Everything F4 waited for in code is on main: the ledger, VAT and VIES returns,
+  the monthly close, assets and annual statements (Business P14–P18), bank matching (P20), employment records (P22),
+  payroll with the source figures of declarations 1 and 6 (P23, #6789), and since the same day corporate tax and SAF-T
+  (P19, #6788). An earlier version of this section said there was no `erp*.prisma` file, and a later one that SAF-T was
+  missing. Both were true when written and are not now. **Nothing of F4 is built or measured.** What follows is a plan,
+  written from reading the code. No scenario in it has been run for F4.
+- **The question.** Does a check across the ledger, the VAT ledger, payroll and SAF-T find a mismatch that the product's own
+  checks miss? If it does not, F4 ends with its first slice and no report is built.
+- **What already checks this, and must not be built again.**
+
+  | Area | What it compares today | Where |
+  |---|---|---|
+  | Monthly close | Undecided work; open items against control accounts; the VAT movement against the approved return, and whether that return is out of date; payroll journals against approved runs; bank balances | `readUnpostedInTx`, `readSubledgerInTx`, `readVatInTx`, `readPayrollSourceInTx` in `src/app-layer/usecases/erp/close/sources/` |
+  | VAT and VIES | Every difference between the registers and the ledger, each signed off; late documents held for a second person | `buildBridge` and `buildVies` in `src/lib/erp/vat/`; `src/app-layer/usecases/erp/tax-entries.ts` |
+  | Payroll | A run against its payslips, its journal and the figures of declarations 1 and 6 | `reconcilePayRun` in `src/lib/erp/payroll/reconcile.ts`; `src/app-layer/usecases/erp/hr/payroll/approval-check.ts` |
+  | SAF-T | The file against the ledger, the open items, sales and purchases, and the VAT return's boxes | `tieMonthInTx` and `tieYearInTx` in `src/app-layer/usecases/erp/saft/tie-outs.ts`; the separate validator in `src/lib/erp/saft/validator/` |
+  | Filings | One number per receipt; a receipt is not an acceptance; an expired mandate stops a filing | `src/app-layer/usecases/erp/filing/attempt-outcomes.ts`; `src/lib/erp/nap-authority.ts` |
+
+  Within one month these look close to complete. Each of the six F4.H scenarios is touched by a product test already, in
+  `erp-saft-month`, `erp-close-payroll`, `erp-tax-review`, `erp-filing-review` or `erp-filings` under
+  `tests/integration/`. So the room left is **between** modules and **after** something was filed.
+- **Three places that may be missed.** Found by reading. Each is a guess until slice 1 runs it.
+  1. *Filed, and then the books changed.* Reopening a month names the VAT and VIES packages to correct (`reopenInTx`), but
+     not the SAF-T or corporate tax packets (`ErpFilingPacket`). A packet with an answer reads as current without being
+     compared again (`getErpFilingPacket`). An accepted VAT package reads settled in the filing calendar even when a
+     document is added to its month later. The close does see that one, but only when somebody reads that month's close.
+  2. *A VIES statement nobody prepared.* The close reads the VAT return only. The calendar lists a VIES statement only once a
+     filing or a package exists (`getErpFilingCalendar`). A month with EU supplies and no statement is named by neither.
+  3. *A payroll month that is not whole.* The close asks whether an approved regular run exists. It does not name people the
+     run left out for a specialist (`isolatedCount`), or somebody employed in that month who was registered after the run
+     was approved.
+
+**Slice 1 · Can the existing checks be beaten? Tests only. Size S. First, and it can be done now.**
+
+- *Inputs.* The fixtures the ERP suites use (`tests/helpers/erp-saft-world.ts`, `erp-close.ts`, `erp-tax-fixture.ts`,
+  `erp-filing-fixture.ts`, `erp-payroll-fixtures.ts`), read through the product's own usecases.
+- *Scenarios.* The six of F4.H: a difference of one cent, an incomplete payroll source, a late credit note, an expired
+  mandate, a receipt used twice, and an acknowledgement followed by a rejection. Then the three above. Then a year of
+  ordinary changes, in which nothing is wrong. It includes a domestic credit note put into a month that has a VIES
+  statement. The VAT return of that month is prepared again; the VIES statement is still right as it stands.
+- *Baseline.* The checks in the table, unchanged. For each scenario, write down which check names it, by its code, and on
+  which page a person would see it.
+- *Stop rule.* If every scenario is named, F4 ends here and that is its result. A scenario that only a later slice could name
+  has to be shown missed first.
+- *Review.* A controller reads the VAT, VIES and SAF-T fixtures. A payroll reviewer reads the payroll ones, as a separate
+  set. An agent can build and run them. Neither set counts as approved before a person has read it.
+
+**Slice 2 · Does what was filed still match the books? A read-only report. Size S to M. Only if slice 1 shows a miss.**
+
+- *Inputs.* For one book and one year, each kind of package by its own comparison:
+  - A VAT return: its `ErpTaxPackage.entryIds` against the `ErpTaxEntry` rows INCLUDED in that month.
+  - A VIES statement: the rows `buildVies` gives for the month now, against the rows it gives for the entries the package
+    named, by customer number, period and amounts. Never its `entryIds` as they stand. A VIES package stores every included
+    entry of the month, domestic ones too (`generateErpTaxPackage`), so a new domestic document would mark a statement
+    whose rows did not change.
+  - A month with no VIES package: whether `buildVies` gives any row.
+
+  `ErpPeriodReopening` is read as well. Later, `ErpFilingPacket.sourceHash`
+  against the packet service's `readSourceHash`. VAT and VIES come first, because their filings can be recorded today. A
+  SAF-T packet cannot be handed off or settled while its validator reads unresolved and dispatch is off
+  (`src/lib/erp/filing/brake.ts`).
+- *Baseline.* The comparison the close already makes for one month (`returnIsCurrent`), run over every month of the year.
+  Anything cleverer has to beat that. It covers the VAT return only: no check today compares a filed VIES statement.
+- *Scenarios.* A credit note put into a filed month; one reported in the month it was found; a month reopened and closed again
+  with no change; a customer renamed; a month with one EU supply and no VIES statement; a domestic credit note put into a
+  month that has a VIES statement, where the VAT return differs until it is prepared again and the VIES statement never does.
+- *Stop rule.* One false alarm on the year of ordinary changes stops it. Two causes are likely. The first is
+  comparing a VIES statement by its entries, which the inputs above rule out. The second is the SAF-T hash: it covers every
+  party and account of the book, so renaming a customer today may mark last spring's file. If it does, the rebuilt content is
+  compared instead, or SAF-T is left out.
+- *Review.* A controller and a tax lead, on the fixtures and on every sentence the report prints.
+
+**Slice 3 · Is the payroll month whole? Counts only. Size S. Only if slice 1 shows a miss.**
+
+- *Inputs.* `employedInMonth` against the payslips in force for the month (`effectiveFiguresInTx` over `ErpPayRun` and
+  `ErpPayslip`), and the payslips marked ISOLATED.
+- *Baseline.* One question: does any approved run of the month have `isolatedCount` above zero? The slice has to find more
+  than that.
+- *Scenarios.* Somebody left out for a specialist; somebody registered after approval; a correction run; a month with nobody
+  employed; a group small enough that a count points at one person.
+- *Stop rule.* It stops if the baseline finds the same, or if any answer lets a reader work out who is meant. No name and no
+  amount is shown, and small groups are withheld as the close withholds them.
+- *Review.* The payroll reviewer approves these fixtures, separately from the controller's.
+- *Left out.* What was filed in declarations 1 and 6. The product works those figures out on demand and stores no copy of what
+  was sent. Comparing with it needs a schema decision, which is the owner's.
+
+**What F4 must never do.** It never writes to the ledger, a tax entry, a package, a packet, an attempt or a statement. It
+never files, hands off or records a filing, and never changes a filing's status. It never says that a correction is owed or
+gives tax advice. Its strongest sentence is "this differs from the books now". Amounts are compared exactly, in minor
+units, with no tolerance. An unknown input stays unresolved, and a read that was cut lists nothing as whole. The SAF-T
+validator gate stays as it is, and F4 never marks a tax, payroll or SAF-T rule table as reviewed. A report from slice 2
+or 3 starts switched off, and only people who may already read those books can open it.
 
 #### F5 · CRM handoff — mostly unblocked
 
@@ -170,8 +435,11 @@ behind Business P03–P26 and the audit snapshot receiver; that was true of F3 a
   `CrmInvoiceHandoffBatch` / `CrmInvoiceHandoffRow`, `CrmInvoiceLink`, `CrmInvoiceAttempt`,
   `CrmInvoiceBalanceObservation`, `CrmInvoiceStatusFact` and `CrmAccountingConnection`, with the usecases under
   `src/app-layer/usecases/crm/invoice-*.ts`.
-- **Missing.** P13 (the CRM-only release on external books) and the ERP side of the status message, which D8
-  describes in prose only.
+- **Landed since the re-plan.** P13, the CRM pilot on external books (#6758). The ERP side of the status message
+  (#6779): ERP answers CRM about an invoice it issued, the entry's issuer reads `ERP`, and its invoice is linked like any
+  other. An ERP invoice with other figures holds an entry still queued (`ERP_FIGURES_DIFFER`), which the finance queue
+  shows. On an entry already handed off or linked, an ERP invoice waits in review whatever its figures, and the chain
+  lists it as `IN_REVIEW_OPEN`.
 - **First gate (built 18 December 2026, owner's go-ahead the same day).** A read-only "Evidence chain" sheet on the
   CRM finance page, for finance reviewers only (`crm.finance_review`, a person), with no switch. The rules are
   `src/lib/crm/invoice-evidence-chain.ts`; the reads `src/app-layer/usecases/crm/invoice-evidence-chain.ts`
@@ -191,20 +459,147 @@ behind Business P03–P26 and the audit snapshot receiver; that was true of F3 a
   `REVISION_NOT_RECONCILED` for an entry still in flight (HANDED_OFF, ISSUING or IN_REVIEW) whose reconciliation
   reads NEEDS_REVIEW, judged by the finance queue's own `reconcileWith` over its revision (lines included) and stored
   PDFs. At most `EVIDENCE_RECONCILE_MAX` (200) in-flight entries are re-priced, read one past the cap; past it the
-  verdict is INCOMPLETE naming the read. Their revisions and documents are read in batched statements, as a handoff's
+  verdict was INCOMPLETE naming the read (PARTIAL since the hardening below). Their revisions and documents are read in batched statements, as a handoff's
   planning does, so the statement count does not grow with the entries (twelve reads; twenty-two statements per call
   in the integration test, the same at two population sizes). LINKED entries are never re-priced: their invoice is
   issued, so the set stays the work outstanding, and each entry's own sheet still shows its reconciliation. The gap is a
-  reading of the present ("read now"), not a clock. The oracle now includes it, with a handed-off entry and a linked
+  reading of the present, not a clock. The oracle now includes it, with a handed-off entry and a linked
   one each given an altered stored PDF: the first is a gap, the second is not.
-- **Next.** P13 (the CRM-only release on external books), and the ERP side of the status message once ERP has a
-  ledger.
+- **Hardened (24 December 2026, owner decision the same day).** Past 200 entries under way the verdict is PARTIAL, not
+  INCOMPLETE: every other gap is listed, with the mismatches found among the oldest 200, and the sheet says the rest
+  were not compared. Any other cut read still lists no entry, and a cut is now logged. A new gap, `ISSUING_NO_INVOICE`:
+  an entry whose latest issue attempt made no invoice (refused, never sent, or reconciled as not issued) and that
+  nobody has tried again for 14 days. One more read, thirteen in all. The sheet shows when its answer was read, says
+  when a refresh failed, and reads again after any change to an entry
+  (`docs/implementation-notes/2026-12-24-invoice-evidence-chain-hardening.md`).
+- **Accepted quotes finance never received (25 December 2026, owner decision the same day).** A new gap,
+  `ACCEPTED_NOT_OFFERED`: every accepted, current revision at a team account, on a deal not lost, with no finance entry
+  14 days after its acceptance was RECORDED, whatever stopped it. Waiting for a sales order to be opened or confirmed
+  does not hide it: the queue's own exclusion code only chooses the next step shown. Left out, and said so on the sheet:
+  quotes on lost deals, quotes whose only sales order was cancelled, quotes at private accounts, and entries still
+  queued or held. At most 200 are read, oldest first; past that the verdict is PARTIAL and names the cut.
+- **What each row says (the same day).** The customer, who issues the invoice, the last thing confirmed about it, and one
+  next step for every kind of gap. Overdue follow-up tasks are not on the sheet: the CRM sales report counts them
+  (`overdue_tasks`, Business P11).
+- **Each answer is counted and timed**: `crm.evidence_chain.count` and `crm.evidence_chain.duration`, by outcome alone.
 
-#### F6 · Per-module release — partly unblocked
+**F5.H, case by case (25 December 2026).** Run by an agent on local services; an independent agent reviewed the package
+and raised one issue, repaired before the merge. No person has reviewed it. Rollback: revert the
+commit; no schema, permission or audit change. A workspace can also switch CRM off, which was rehearsed (F6 below).
+
+| Case | Verdict | Evidence |
+|---|---|---|
+| An accepted offer replayed during an issuer switch leaves one instruction and one invoice | PASS | `crm-invoice-review.test.ts`, "keeps both alternate paths blocked" and "adds nothing on replay" |
+| An unknown outcome stays on hold, is never issued again, and is listed | PASS | the same file, "holds a crash after the book accepted" |
+| ERP, then CRM, withdrawn while an attempt is unknown: still unknown, blocked and listed, and so after CRM is back | PASS | the same file, "keeps an unknown request unknown" |
+| CRM works with external books and ERP off | PASS | the same file, on a workspace granted CRM alone |
+| A suggestion never sends or issues anything | PASS | `crm-invoice-evidence-chain.test.ts`, "moves nothing" |
+| A seller sees no ledger, payroll, compliance evidence, audit workpaper or evidence chain | PASS, for a seller whose role holds CRM keys only | `crm-invoice-review.test.ts`, "shows a seller no ledger" |
+| A seller sees no payment detail | FAIL as written | a seller sees an invoice's unpaid and settled amounts, without their history; pinned by `crm-invoice-status.test.ts`, "a seller sees the dimensions without the history" |
+
+Remaining risks. Whether sellers should see payment amounts is the owner's question; nothing was changed. A built-in
+Editor who sells also holds the ledger and evidence view keys, so in a workspace with ERP and compliance they see both;
+only a custom role narrows that. No real accounting provider can be written to yet, so the unknown and refused outcomes
+come from the synthetic book. The person test below has not been run.
+
+#### F6 · Per-module release — rehearsed on CRM, the release itself is the owner's
 
 - **Built.** `OrganizationModuleGrant`, `TenantModuleOptOut`, `ModuleOutboxEvent` and `TenantModuleRole`
   (`prisma/schema/modules.prisma`), the organization's module policy mode, the module gate and registry, the
-  `MODULE_POLICY_REVISION` constant, and F2's own switch (`TenantSecuritySettings.evidenceGapPanelEnabled`).
-- **Missing.** A release for anything but the GRC / F2 slice: that slice is the only one with everything it reads.
-  F3 and F4 have nothing to release, F5 waits on P13, and there is no generic feature-flag table.
-- **Re-plan trigger.** P13 lands (F5's first gate is built).
+  `MODULE_POLICY_REVISION` constant, and F2's own switch (`TenantSecuritySettings.evidenceGapPanelEnabled`). Since the
+  re-plan, Business P12 (19 to 23 December 2026) added the release controls: `OrganizationModuleSubscription`,
+  `ModuleBillingEvent` and `OrganizationModuleSeat`, a lapsed module that becomes read-only, seats by name, a daily
+  lifecycle pass, trials, the owner's export after a term ends, and the organization's "Modules and plans" page. P13
+  added the pilot's readiness checks and dispatch hold.
+- **Two slices have everything they read:** the GRC / F2 evidence-gap panel, and F5's evidence chain.
+- **The stop-and-reopen rehearsal has been run** (25 December 2026, `tests/integration/crm-stop-reopen-rehearsal.test.ts`;
+  local PostgreSQL, a live Redis, a BullMQ queue and worker). CRM was switched off for a workspace while eight readers
+  asked for the evidence chain, with an answer already on a screen, a job queued, an event not yet dispatched and an issue
+  attempt unresolved.
+
+  | What | Outcome |
+  |---|---|
+  | Requests begun before the stop | 23 answered, 1 refused (404) |
+  | Requests begun after it | all 40 refused (404) |
+  | The queued job | not run: paused, `MODULE_NOT_HELD` |
+  | The event not yet dispatched | held back for good, never sent later |
+  | CRM's records | 86 rows in 22 tables, the same before, while stopped and after reopening |
+  | The unresolved attempt | still unresolved, still blocked, listed again after reopening |
+  | An older worker | leaves an event written under newer module rules to a worker that knows them |
+  | Work done after reopening | applied once |
+
+  Two things an operator should know. Work stopped with the module is not replayed: a deal won just before the stop did
+  not make its account a customer, and somebody has to do that by hand. And the server cannot take back an answer already
+  on a screen: the next refresh is refused, and the sheet says so above the earlier reading.
+- **F2's switch, on, off and on again** (the same file): off reads no evidence at all, on again gives the same answer, each
+  turn is in the audit trail, and CRM is served beside it throughout.
+- **Shadow runs on synthetic workspaces.** For F5, `tests/integration/crm-evidence-chain-shadow.test.ts` builds a seeded
+  workspace and compares the chain with an oracle worked out entry by entry. For F2, it is the 60 random tenants of
+  `tests/integration/evidence-gap-random-tenants.test.ts`, above.
+
+  | F5 run | Judged | Gaps | Statements | Time | Mismatches |
+  |---|---|---|---|---|---|
+  | 40 records, seed 2612 | 24 entries, 8 quotes | 22 | 41, and 41 at half the size | 59 ms | 0 |
+  | 240 records, seed 2612 | 136 entries, 50 quotes | 122 | 41, and 41 at half the size | 95 ms | 0 |
+  | 240 records, seed 90210 | 143 entries, 42 quotes | 127 | 41, and 41 at half the size | 90 ms | 0 |
+
+  With both limits lowered to one, each run read PARTIAL, still listed every other gap, and had no mismatch.
+- **Missing.** Real customers' data has not been measured, and no workspace is recorded as a pilot for
+  either slice. F3's live half and F4 have nothing to release.
+- **Next.** Which workspaces get the CRM pilot is the owner's decision.
+
+#### Person tests — prepared, BLOCKED
+
+Nobody has taken these. Each needs a person who does the job, on the owner's say, and no result may be written here
+until one has. **Status of both: BLOCKED (no participant).**
+
+- **F5, a finance reviewer, about 20 minutes.** On a synthetic workspace holding one gap of each kind, with the sheet in
+  the person's own language, first on a laptop and then on a phone:
+  1. "Open the evidence chain. What is it telling you?" They should say that these are records with something missing, not
+     errors.
+  2. For each of the seven gaps: "What would you do next, and who does it?" Write down the answer before they click.
+     Compare it with the sheet's next step.
+  3. "Which accepted quotes are not here?" They should find the sentence about lost deals, cancelled orders, private
+     accounts and queued entries.
+  4. Turn the network off and refresh. "How old is what you see?"
+  5. Show the partial notice. "Is this list complete?"
+  Record per step: right, wrong or needed help, and their words. It passes when no wrong next step was taken and nobody
+  read a partial or old list as complete.
+- **F6, a workspace owner and an operator, about 15 minutes.** The operator switches CRM off while the owner has it open,
+  waits, and switches it back on.
+  1. The owner: "What happened to your records?" and later "Is anything missing?"
+  2. The operator: "Which work has to be done again by hand?" They should name what was stopped with the module.
+  It passes when both answers are right without help.
+
+#### Rough sizes
+
+An engineer's guess, to compare pieces with each other. S is one pull request, M two or three, L more than three.
+
+| Piece | Size |
+|---|---|
+| F2, the reviewer study: the material is prepared; what is left is three people's time, and then a measurement on real workspaces | No code |
+| F3, the live half, once Audit Phase 6 exists | L |
+| F4, slice 1: the existing checks against the scenarios, tests only | S |
+| F4, slices 2 and 3, only if slice 1 shows something missed | S to M, and S |
+| F5, what is left: the owner's answer about sellers, the person test | S |
+| F6, turning both slices on for a pilot and counting what they flag | S to prepare, then some weeks of use |
+
+### Where it stands (25 December 2026)
+
+| Done | Can be done now, by anybody on the code | Blocked, and by whom |
+|---|---|---|
+| The framework comparison, repaired (F1, #6769) | F4, slice 1: run its scenarios through the checks the product has | **The owner:** accept or refuse the replacements marked "Not asked" above |
+| The evidence-gap panel, repaired (F2, #6776), off by default | Show finance when ERP issues an invoice for an entry that is already being issued elsewhere or is in review; today only the audit trail says so | **The owner:** may sellers see unpaid and settled amounts (F5.H) |
+| The invoice evidence chain, repaired (F3, #6781) | — | **The owner:** which workspaces get the CRM pilot, and where the panel is switched on |
+| Every scenario F0, F1, F2 and C4 named (FC1, #6794) | — | **The owner:** approve the two production runs that count gaps, `evidence-gap-prevalence` and `evidence-chain-prevalence` |
+| Accepted quotes that never reached finance (FC2) | — | **The owner:** should an approval move the review date (F2-10); should coverage follow NIS2's mappings; is history worth a schema change |
+| The offline half of F3 (FC2) | — | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study, and after it real workspaces to measure review time on; a finance reviewer for F5; an owner with an operator for F6; a controller, a tax lead and a payroll reviewer for F4's fixtures |
+| The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2) | — | **Other work:** F3 on Audit Phases 6 and 7; real refusals in F5 on a real accounting provider |
+| The plan for F4, written; nothing of it is built | — | — |
+| A help guide for the evidence chain | — | — |
+| The evidence chain's side doors, tested: search, the sales, pipeline and migration reports and exports, the owner's export and CRM's agent read tools return no gap code, no next step and no entry the asker may not open (`tests/integration/crm-evidence-chain-side-doors.test.ts`) | — | — |
+| A counts-only production check of the evidence chain and of cut reads, `evidence-chain-prevalence`, compared with the chain's own answer by a test. It does not count `REVISION_NOT_RECONCILED`, and has not been run | — | — |
+| The F2 study kit, prepared; no person has done the study | — | — |
+
+The programme covers three repositories. What each experiment measured, and why no shared library came of it, is in
+Inkquisitor's [DECISION.md](https://github.com/RodnaPamet/Inkquisitor/blob/main/docs/reasoning/DECISION.md).

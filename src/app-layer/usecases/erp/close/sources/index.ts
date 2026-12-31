@@ -3,8 +3,10 @@ import type { PrismaTx } from '@/lib/db-context';
 import { ERP_CLOSE_SOURCES, type CloseSourceReading, type ErpCloseSourceCode } from '@/lib/erp/close/contract';
 import { readFixedAssetsCloseSourceInTx } from '../../assets/close-source';
 import type { CloseScope } from '../scope';
+import { readBankInTx } from './bank';
 import { readExternalSourceInTx } from './external';
 import { readInventoryInTx } from './inventory';
+import { readPayrollSourceInTx } from './payroll';
 import { readSubledgerInTx } from './subledger';
 import { readTrialBalance } from './trial-balance';
 import { readUnpostedInTx } from './unposted';
@@ -17,9 +19,9 @@ export async function readCloseSourceInTx(db: PrismaTx, scope: CloseScope, code:
         case 'PAYABLES': return readSubledgerInTx(db, scope, 'PAYABLE');
         case 'VAT': return readVatInTx(db, scope);
         case 'FIXED_ASSETS': return readFixedAssetsCloseSourceInTx(db, scope.tenantId, scope.bookId, scope.periodCode);
-        case 'BANK':
-        case 'PAYROLL': return readExternalSourceInTx(db, scope, code);
+        case 'BANK': return readBankInTx(db, scope);
         case 'INVENTORY': return readInventoryInTx(db, scope);
+        case 'PAYROLL': return readPayrollSourceInTx(db, scope);
         case 'TRIAL_BALANCE': return readTrialBalance(scope);
     }
 }

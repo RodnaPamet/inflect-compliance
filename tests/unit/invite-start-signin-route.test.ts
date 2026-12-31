@@ -8,6 +8,7 @@
  */
 import { NextRequest } from 'next/server';
 import { GET } from '@/app/api/invites/[token]/start-signin/route';
+import { GET as GET_ORG } from '@/app/api/org/invite/[token]/start-signin/route';
 
 describe('/api/invites/:token/start-signin', () => {
     it('sets the invite cookie and sends sign-in on to /invite/result, with no token in the URL', async () => {
@@ -24,5 +25,17 @@ describe('/api/invites/:token/start-signin', () => {
         const setCookie = res.headers.get('set-cookie') ?? '';
         expect(setCookie).toContain('inflect_invite_token=tok-abc');
         expect(setCookie.toLowerCase()).toContain('httponly');
+    });
+});
+
+describe('/api/org/invite/:token/start-signin', () => {
+    it('sets the organization cookie and tells sign-in it is for an invitation, with no token in the URL', async () => {
+        const req = new NextRequest('http://localhost:3000/api/org/invite/tok-org/start-signin');
+
+        const res = await GET_ORG(req, { params: Promise.resolve({ token: 'tok-org' }) });
+
+        const location = new URL(res.headers.get('location') ?? '');
+        expect(`${location.pathname}${location.search}`).toBe('/login?invite=organization');
+        expect(res.headers.get('set-cookie')).toContain('inflect_org_invite_token=tok-org');
     });
 });

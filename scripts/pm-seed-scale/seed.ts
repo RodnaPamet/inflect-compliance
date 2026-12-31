@@ -20,24 +20,38 @@
  *
  * Each feature area adds its rows beside its tables (A2 the configuration and
  * the work items, `./work.ts`; A24 the pages, `./pages.ts`; A26a what they name,
- * `./references.ts`; A31b the files, `./attachments.ts`; later areas the activity, …) and extends
- * `verifyShape` with them.
+ * `./references.ts`; A31b the files, `./attachments.ts`; A33b the checklists and their records, `./checklists.ts`;
+ * A41a what grows by use: the reviews, the automation and webhook logs, the requests, the page
+ * versions, weeks and notices, `./reviews.ts` to `./records.ts`; 6.3b the agents on items, `./delegates.ts`;
+ * 6.5b2 what the knowledge index has, `./knowledge.ts`) and extends `verifyShape` with them.
  */
 import { randomUUID } from 'node:crypto';
 
 import type { Role } from '@prisma/client';
 
+import { closeQueue } from '@/app-layer/jobs/queue';
 import { createTenantWithOwner } from '@/app-layer/usecases/tenant-lifecycle';
 import { setOrganizationModuleGrantAsPlatform } from '@/app-layer/usecases/org-module-grants';
 import { runWithAuditContext } from '@/lib/audit-context';
 import { prisma } from '@/lib/prisma';
+import { disconnectRedis } from '@/lib/redis';
 import { hashForLookup } from '@/lib/security/encryption';
 
-import { ensureAttachments, verifyAttachments } from './attachments';
+import { ensureAttachments, ensureEvidence, verifyAttachments } from './attachments';
+import { ensureAutomations, verifyAutomations } from './automations';
+import { ensureChecklists, verifyChecklists } from './checklists';
+import { ensureCommentEmail, verifyCommentEmail } from './comment-email';
+import { ensureDelegates, verifyDelegates } from './delegates';
+import { ensureImports, verifyImports } from './imports';
+import { ensureIntake, verifyIntake } from './intake';
+import { ensureKnowledge, verifyKnowledge } from './knowledge';
 import { ensurePageComments, verifyPageComments } from './page-comments';
 import { ensurePages, verifyPages } from './pages';
+import { ensureRecords, verifyRecords } from './records';
 import { ensurePageReferences, verifyPageReferences } from './references';
-import { memberEmail, moduleRoleOf, PM_PERF_ORG_SLUG, shapeOf, siblingSlug, type Shape } from './shapes';
+import { ensureReviews, verifyReviews } from './reviews';
+import { memberEmail, moduleRoleOf, PM_PERF_ORG_SLUG, shapeOf, shapeItemCount, siblingSlug, type Shape } from './shapes';
+import { ensureOwnerSignsIn } from './sign-in';
 import { ensureWorkItems, verifyWork } from './work';
 
 /** The inflect role whose default module role (decision 817) is `moduleRoleOf(i)`. */
@@ -53,6 +67,9 @@ export function inflectRoleOf(i: number): Role {
             return 'READER';
     }
 }
+
+/** How many of a shape's members may write (the module's VIEWERs may not). */
+const writerCount = (shape: Shape): number => Array.from({ length: shape.members }, (_, i) => moduleRoleOf(i)).filter((role) => role !== 'VIEWER').length;
 
 async function ensureOrganization(): Promise<string> {
     const existing = await prisma.organization.findUnique({ where: { slug: PM_PERF_ORG_SLUG }, select: { id: true } });
@@ -111,6 +128,15 @@ export async function verifyShape(shape: Shape): Promise<string[]> {
         problems.push(...(await verifyPageReferences(tenant.id, slug)));
         problems.push(...(await verifyPageComments(tenant.id, slug)));
         problems.push(...(await verifyAttachments(tenant.id, slug)));
+        problems.push(...(await verifyChecklists(tenant.id, slug)));
+        problems.push(...(await verifyImports(tenant.id, slug, shape.projects.length)));
+        problems.push(...(await verifyCommentEmail(tenant.id, slug)));
+        problems.push(...(await verifyReviews(tenant.id, slug)));
+        problems.push(...(await verifyDelegates(tenant.id, slug)));
+        problems.push(...(await verifyAutomations(tenant.id, slug, shapeItemCount(shape))));
+        problems.push(...(await verifyIntake(tenant.id, slug, shapeItemCount(shape), shape.projects.length)));
+        problems.push(...(await verifyRecords(tenant.id, slug, writerCount(shape))));
+        problems.push(...(await verifyKnowledge(tenant.id, slug)));
     }
     return problems;
 }
@@ -129,7 +155,19 @@ async function main(): Promise<void> {
             await ensurePageReferences(tenantId, slug, writers);
             await ensurePageComments(tenantId, slug, writers);
             await ensureAttachments(tenantId, slug, writers);
+            await ensureChecklists(tenantId, slug, writers);
+            await ensureEvidence(tenantId, slug, writers);
+            await ensureImports(tenantId, slug, shape.projects.length, writers[0]!);
+            await ensureCommentEmail(tenantId, slug, writers);
+            // A41a: what grows by use and a page or a nightly job reads.
+            await ensureReviews(tenantId, writers);
+            await ensureDelegates(tenantId);
+            await ensureAutomations(tenantId, slug, shapeItemCount(shape), writers[0]!);
+            await ensureIntake(tenantId, slug, writers);
+            await ensureRecords(tenantId, writers);
+            await ensureKnowledge(tenantId);
         }
+        await ensureOwnerSignsIn(shape.slug);
     }
     const problems = await verifyShape(shape);
     if (problems.length > 0) {
@@ -146,5 +184,12 @@ if (require.main === module) {
             console.error(err);
             process.exitCode = 1;
         })
-        .finally(() => void prisma.$disconnect());
+        .finally(async () => {
+            // As `prisma/seed.ts`: the records go through usecases that queue follow-ups
+            // and publish change notices. With REDIS_URL set, as the nightly latency run
+            // has it, an open connection keeps this process alive after its last line.
+            await closeQueue();
+            await disconnectRedis();
+            await prisma.$disconnect();
+        });
 }

@@ -40,8 +40,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # Full history, so both ends of the range are present.
+          # Every commit, so both ends of the range are present, and no file
+          # contents: the check reads authors and messages. With the contents
+          # this was a download of every branch's files, which came close to the
+          # job's 5 minutes on many runs and past them on one, failing a pull
+          # request whose identities all pass.
           fetch-depth: 0
+          filter: tree:0
+          sparse-checkout: scripts
 
       - name: Check author, committer and co-author emails
         env:

@@ -475,7 +475,7 @@ export const INVITE_REDEEM_LIMIT: RateLimitConfig = {
  * its own refusal, and the point of the page is a dump of a client's whole
  * evidence folder. Under the shared 60/min mutation budget a folder of a
  * hundred files failed from the sixty-first on. The route is admin-tier and
- * every file is virus-scanned and hashed, so the budget bounds a runaway
+ * every file is stored and hashed, so the budget bounds a runaway
  * client, not a scraper.
  */
 export const NIS2_EXTERNAL_UPLOAD_LIMIT: RateLimitConfig = {
@@ -539,6 +539,16 @@ export const PM_INTAKE_EMAIL_WEBHOOK_LIMIT: RateLimitConfig = {
 };
 
 /**
+ * Slack's deliveries to the PM module (Islestone module A38b): per address,
+ * before the body is read. Slack sends every workspace's events from its own
+ * addresses, so this is containment, not one workspace's budget.
+ */
+export const PM_SLACK_RECEIVER_LIMIT: RateLimitConfig = {
+    maxAttempts: 1200,
+    windowMs: 60 * 1000,
+};
+
+/**
  * Minting a PM page's collaboration token (Islestone module A25): 120 a
  * minute per person and IP, in its own scope. An open page asks for one every
  * 45 seconds, for as long as it is open, so the shared mutation budget (60 a
@@ -568,6 +578,39 @@ export const PM_UPLOAD_START_LIMIT: RateLimitConfig = {
  */
 export const PM_UPLOAD_CHUNK_LIMIT: RateLimitConfig = {
     maxAttempts: 600,
+    windowMs: 60 * 1000,
+};
+
+/**
+ * Searching the PM module by meaning (Islestone module 6.5c): 30 a minute per
+ * person and IP, in one scope for the search page and the items. Each embeds
+ * its query on the one CPU the whole deployment's embedding service has, where a
+ * word search asks the database alone, so the read tier (120 a minute) is not
+ * its bound. A person reads results more slowly than this; a script does not.
+ */
+export const PM_RELATED_SEARCH_LIMIT: RateLimitConfig = {
+    maxAttempts: 30,
+    windowMs: 60 * 1000,
+};
+
+/**
+ * The PM module's public API (Islestone module A37b, its owner decision 650),
+ * each on the VERIFIED key, never on the address: 120 reads and 60 writes a
+ * minute per key, and 1,200 requests a minute across a workspace's keys. The
+ * edge's meters (per key and per address) run first.
+ */
+export const PM_API_KEY_READ_LIMIT: RateLimitConfig = {
+    maxAttempts: 120,
+    windowMs: 60 * 1000,
+};
+
+export const PM_API_KEY_WRITE_LIMIT: RateLimitConfig = {
+    maxAttempts: 60,
+    windowMs: 60 * 1000,
+};
+
+export const PM_API_KEY_WORKSPACE_LIMIT: RateLimitConfig = {
+    maxAttempts: 1_200,
     windowMs: 60 * 1000,
 };
 
@@ -610,6 +653,17 @@ export const CRM_BOOKING_LINK_ACT_LIMIT: RateLimitConfig = {
  * delivery is decided by its signature.
  */
 export const WEBHOOK_INBOUND_LIMIT: RateLimitConfig = {
+    maxAttempts: 600,
+    windowMs: 60 * 1000,
+};
+
+/**
+ * Parts of an upload in pieces, and the addresses for them: 600 per minute per
+ * IP each, in scopes of their own. A part is one request and a large file has
+ * thousands, so the shared 60 a minute would stop a file on a fast line after
+ * half a gigabyte.
+ */
+export const UPLOAD_PARTS_LIMIT: RateLimitConfig = {
     maxAttempts: 600,
     windowMs: 60 * 1000,
 };
@@ -805,3 +859,13 @@ export function recordProgressiveFailure(
 export function resetProgressiveFailures(key: string): void {
     store.delete(key);
 }
+
+/**
+ * Numbers counted in a store (Infleqt Audit 7b): 300 a minute per IP, in a scope
+ * of their own. Several people count behind one address there, and a phone that
+ * had no signal sends everything that waited at once.
+ */
+export const INVENTORY_COUNT_ENTRY_LIMIT: RateLimitConfig = {
+    maxAttempts: 300,
+    windowMs: 60 * 1000,
+};

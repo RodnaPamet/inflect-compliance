@@ -21,6 +21,7 @@ jest.mock('@/app-layer/usecases/member-removal-hooks', () => {
         ...actual,
         runMemberRemovalHooks: (db: unknown, ctx: unknown, member: unknown) =>
             actual.runMemberRemovalHooks(db, ctx, member, probe.hook ? [probe.hook] : []),
+        runAfterMemberRemoved: (ctx: unknown, member: unknown, left: unknown) => actual.runAfterMemberRemoved(ctx, member, left, probe.hook ? [probe.hook] : []),
     };
 });
 
@@ -50,11 +51,10 @@ const assigned = async (key: string) =>
     ((await prisma.$queryRawUnsafe(`SELECT count(*)::int AS n FROM "pm"."${TABLE}" WHERE "assigneeUserId" = $1`, users[key])) as Array<{ n: number }>)[0].n;
 const admin = () => makeRequestContext('OWNER', { tenantId: T, userId: users.owner, role: 'OWNER' });
 
-/** Islestone's two passes: clear before the lock, and again after it. */
+/** The rows that name the member held before the membership, and cleared after it. */
 const clearingHook: MemberRemovalHook = {
-    beforeMembershipLock: async (db, _ctx, m) => {
-        await db.$executeRawUnsafe(`UPDATE "pm"."${TABLE}" SET "assigneeUserId" = NULL WHERE "tenantId" = $1 AND "assigneeUserId" = $2`, m.tenantId, m.userId);
-    },
+    rowsNaming: async (db, _ctx, m, lock) =>
+        ((await db.$queryRawUnsafe(`SELECT "id" FROM "pm"."${TABLE}" WHERE "tenantId" = $1 AND "assigneeUserId" = $2${lock ? ' FOR UPDATE' : ''}`, m.tenantId, m.userId)) as Array<{ id: string }>).map((r) => r.id),
     afterMembershipLock: async (db, _ctx, m) => {
         await db.$executeRawUnsafe(`UPDATE "pm"."${TABLE}" SET "assigneeUserId" = NULL WHERE "tenantId" = $1 AND "assigneeUserId" = $2`, m.tenantId, m.userId);
     },
@@ -96,8 +96,9 @@ describeFn('member removal and module hooks (real DB)', () => {
 
     it("a hook that throws rolls the whole removal back, its own writes included", async () => {
         probe.hook = {
-            beforeMembershipLock: clearingHook.beforeMembershipLock,
-            afterMembershipLock: async () => {
+            ...clearingHook,
+            afterMembershipLock: async (...args) => {
+                await clearingHook.afterMembershipLock!(...args);
                 throw new Error('module refused');
             },
         };
@@ -113,5 +114,19 @@ describeFn('member removal and module hooks (real DB)', () => {
         expect(await assigned('a')).toBe(0);
         expect(await assigned('b')).toBe(1);
         expect(await prisma.auditLog.count({ where: { tenantId: T, action: 'MEMBER_REMOVED', entityId: memberships.a } })).toBe(1);
+    });
+
+    it("what a module tells others comes after the commit, and its failure leaves the member removed (A35c)", async () => {
+        let left = -1;
+        probe.hook = {
+            ...clearingHook,
+            afterCommit: async (_ctx, m) => {
+                left = await prisma.tenantMembership.count({ where: { id: m.membershipId } });
+                throw new Error('nobody could be told');
+            },
+        };
+        await expect(removeTenantMember(admin(), { membershipId: memberships.b })).resolves.toMatchObject({ userId: users.b });
+        expect(left).toBe(0);
+        expect(await prisma.tenantMembership.count({ where: { id: memberships.b } })).toBe(0);
     });
 });

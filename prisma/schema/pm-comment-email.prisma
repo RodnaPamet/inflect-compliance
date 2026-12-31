@@ -1,0 +1,96 @@
+// ─────────────────────────────────────────────────────────────────
+//  Comment by email in the PM module (Islestone; module map, A38a;
+//  Islestone's sub-phase 5.4d, `comment-email.prisma`, same licensor; its owner
+//  decisions 714 to 717), in the `pm` schema: the address a member replies to
+//  about one item, and the replies received through it.
+//
+//  What Prisma cannot declare (the CHECKs, the partial index of the pending
+//  replies, the column a purged address clears, row-level security with the
+//  module-visibility policy, the grants) lives in migration
+//  `20270203110000_pm_comment_email`.
+// ─────────────────────────────────────────────────────────────────
+
+/// Where a received reply stands.
+enum InboundCommentEmailStatus {
+  PENDING
+  PROCESSED
+  DROPPED
+  FAILED
+
+  @@schema("pm")
+}
+
+/// A member's reply address for one work item (`c.<token>@<domain>`), made
+/// when an email about the item's comments is queued for them. The token is
+/// derived from the row's id (`src/lib/pm/comment-email/token.ts`) and only its
+/// SHA-256 is kept, so the database holds no address that works. It lives 90
+/// days past the last email that carried it, and goes with the membership.
+model EmailCommentAddress {
+  id         String    @id
+  tenantId   String
+  userId     String
+  workItemId String
+  /// SHA-256 of the token, in hex. Global: the webhook finds an address before
+  /// any workspace is known.
+  tokenHash  String    @unique
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime
+  lastUsedAt DateTime?
+
+  tenant   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  member   TenantMembership      @relation("PmEmailCommentAddressMember", fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
+  workItem WorkItem              @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  replies  InboundCommentEmail[]
+
+  @@unique([id, tenantId])
+  /// One address a member and item, kept by later emails, and the membership's cascade.
+  @@unique([tenantId, userId, workItemId])
+  @@index([tenantId, workItemId])
+  /// The purge.
+  @@index([tenantId, expiresAt])
+  @@schema("pm")
+}
+
+/// One received reply: identifiers, codes and counts, never an address, a
+/// subject or a text. Kept 30 days (`pm-comment-email-purge`).
+model InboundCommentEmail {
+  id                 String                    @id @default(cuid())
+  tenantId           String
+  addressId          String?
+  /// The address's member and item, kept when the address is purged. The
+  /// member is a plain id, so removing one needs no write here.
+  userId             String
+  workItemId         String
+  /// The provider's delivery id and email id. Global, so a repeat delivery is
+  /// a no-op whichever address it names.
+  svixId             String                    @unique
+  emailId            String                    @unique
+  status             InboundCommentEmailStatus @default(PENDING)
+  /// Why a dropped or failed reply stopped, a code from a closed list (CHECK).
+  outcomeCode        String?
+  /// Read from `Authentication-Results` once the message was read.
+  senderCheck        IntakeSenderCheck?
+  /// The comment it became. A plain column: the comment may be purged first.
+  commentId          String?
+  /// The Message-ID's hash, set when it became a comment.
+  sourceDedupeHash   String?
+  attachmentsDropped Int                       @default(0)
+  attempts           Int                       @default(0)
+  /// While an attempt holds it.
+  leaseUntil         DateTime?
+  receivedAt         DateTime                  @default(now())
+  settledAt          DateTime?
+
+  tenant   Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  address  EmailCommentAddress? @relation(fields: [addressId, tenantId], references: [id, tenantId], onDelete: SetNull, onUpdate: NoAction)
+  workItem WorkItem             @relation(fields: [workItemId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  /// One message, one comment.
+  @@unique([tenantId, sourceDedupeHash])
+  /// The throttle of one address.
+  @@index([tenantId, addressId, receivedAt])
+  /// The throttle of the workspace, and the purge.
+  @@index([tenantId, receivedAt])
+  @@index([tenantId, workItemId])
+  @@schema("pm")
+}

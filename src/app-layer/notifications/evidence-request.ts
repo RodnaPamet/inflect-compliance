@@ -105,11 +105,11 @@ export function evidenceRequestRecipients(
  * Whether somebody named on a request hears of it, from the role of their
  * ACTIVE membership (`undefined`: they have none). A Client hears of what it
  * was asked for, never as the person asking: a requester who has since come
- * back as a Client opens no request but its own. An External auditor hears
- * nothing.
+ * back as a Client opens no request but its own. An External auditor and a
+ * project's guest hear nothing.
  */
 export function mayHearOfEvidenceRequest(role: Role | undefined, asked: boolean): boolean {
-    if (role === undefined || role === 'EXTERNAL_AUDITOR') return false;
+    if (role === undefined || role === 'EXTERNAL_AUDITOR' || role === 'PROJECT_GUEST') return false;
     return role !== 'CLIENT' || asked;
 }
 

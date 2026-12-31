@@ -13,11 +13,14 @@
  *   REDIRECT   every failure lands on `/t/<slug>/calendar?calendar=<outcome>`
  *              (or the workspace picker when nothing signed names a workspace),
  *              never the API wrapper's JSON body.
+ *   FEED       a person who connected for a module's feed comes back to that
+ *              module's page, and the module is asked again before anything is
+ *              spent or stored (owner decision 825: one callback for them all).
  *   ORIGIN     the redirect uses `resolvePublicOrigin`, as the connect route's
  *              `redirect_uri` does, not the container's own origin.
  *
- * The provider is never contacted: `exchangeCalendarCode` is replaced, and the
- * real flow sealing (`oauth-flow.ts`) runs against the test AUTH_SECRET.
+ * The provider is never contacted: `exchangeCalendarCode` and the calendar at
+ * the provider are replaced, the module's feed is a stand-in, and the real flow sealing (`oauth-flow.ts`) runs against the test AUTH_SECRET.
  */
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -47,11 +50,30 @@ jest.mock('@/app-layer/usecases/tenant-calendar-consent', () => ({
     requiresAdminConsent: (p: string) => p === 'outlook-calendar',
 }));
 
-const saveCalendarConnection = jest.fn(async () => ({ id: 'conn-1' }));
+const connectCalendar = jest.fn(async () => ({ connectionId: 'conn-1' }));
+jest.mock('@/app-layer/usecases/calendar-connection-session', () => ({
+    ...jest.requireActual('@/app-layer/usecases/calendar-connection-session'),
+    connectCalendar: (...a: unknown[]) => connectCalendar(...(a as [])),
+}));
+/** The person's connections before they connect. */
+let known = new Map<string, { id: string; calendarId: string | null; standing: string }>();
+jest.mock('@/lib/db-context', () => ({ runInTenantContext: (_ctx: unknown, cb: (db: unknown) => unknown) => cb({}) }));
+
+const feed = {
+    assertMayTurnOn: jest.fn(async () => undefined),
+    turnOn: jest.fn(async () => undefined),
+    stop: jest.fn(async () => ({ removing: 0, left: 0 })),
+    returnPath: (slug: string) => `/t/${slug}/pm/settings-of-mine`,
+};
+jest.mock('@/lib/modules/calendar-feeds', () => ({
+    ...jest.requireActual('@/lib/modules/calendar-feeds'),
+    loadCalendarFeed: async () => feed,
+}));
+
 const recordCalendarConnectFailure = jest.fn(async () => undefined);
 jest.mock('@/app-layer/usecases/user-calendar-connection', () => ({
     ...jest.requireActual('@/app-layer/usecases/user-calendar-connection'),
-    saveCalendarConnection: (...a: unknown[]) => saveCalendarConnection(...(a as [])),
+    readConnectionsForFeed: async () => known,
     recordCalendarConnectFailure: (...a: unknown[]) => recordCalendarConnectFailure(...(a as [])),
 }));
 
@@ -84,6 +106,9 @@ import {
     CalendarNoRefreshTokenError,
     pkceChallengeFor,
 } from '@/app-layer/integrations/providers/calendar/token';
+import { startCalendarSignIn } from '@/app-layer/usecases/calendar-connect-start';
+import type { RequestContext } from '@/app-layer/types';
+import { ForbiddenError } from '@/lib/errors/types';
 
 const PUBLIC = 'https://app.example.test';
 /** The container is reached at its own origin behind the proxy. */
@@ -126,6 +151,7 @@ beforeEach(() => {
     jest.clearAllMocks();
     ctxUserId = 'u1';
     observed.length = 0;
+    known = new Map();
 });
 
 describe('connect: PKCE on both providers, the verifier only in the sealed cookie', () => {
@@ -168,7 +194,12 @@ describe('callback: the verifier comes from the flow and is checked on return', 
                     redirectUri: `${PUBLIC}${CALENDAR_CALLBACK_PATH}`,
                 }),
             ]);
-            expect(saveCalendarConnection).toHaveBeenCalledTimes(1);
+            expect(connectCalendar).toHaveBeenCalledTimes(1);
+            expect(connectCalendar.mock.calls[0]).toEqual([
+                expect.objectContaining({ userId: 'u1' }),
+                { provider, token: expect.objectContaining({ refreshToken: 'rt' }), feed: 'deadlines', scopesGranted: ['a', 'b'] },
+            ]);
+            expect(feed.turnOn).not.toHaveBeenCalled();
             expect(location?.origin).toBe(PUBLIC);
             expect(location?.pathname).toBe('/t/acme/calendar');
             expect(location?.searchParams.get('calendar')).toBe('connected');
@@ -194,7 +225,7 @@ describe('callback: an unbound flow is refused before any code is spent', () => 
     const refusedWithoutExchange = async (q: Record<string, string>, cookieValue: string | undefined, slug: string | null) => {
         const { location, res } = await callback(q, cookieValue);
         expect(exchangeCalendarCode).not.toHaveBeenCalled();
-        expect(saveCalendarConnection).not.toHaveBeenCalled();
+        expect(connectCalendar).not.toHaveBeenCalled();
         expect(location?.origin).toBe(PUBLIC);
         expect(location?.pathname).toBe(slug ? `/t/${slug}/calendar` : '/tenants');
         expect(location?.searchParams.get('calendar')).toBe('flow_invalid');
@@ -326,7 +357,7 @@ describe('callback: every failure redirects to its outcome, never a JSON error',
         exchangeCalendarCode.mockRejectedValueOnce(new CalendarNoRefreshTokenError());
         const { location } = await callback({ state: f.state, code: 'c' }, f.cookie);
         expectOutcome(location, 'no_refresh_token');
-        expect(saveCalendarConnection).not.toHaveBeenCalled();
+        expect(connectCalendar).not.toHaveBeenCalled();
     });
 
     it('a failed code exchange → connect_failed, and the code is not in what is recorded', async () => {
@@ -337,9 +368,9 @@ describe('callback: every failure redirects to its outcome, never a JSON error',
         expect(JSON.stringify(recordCalendarConnectFailure.mock.calls)).not.toContain('the-secret-code');
     });
 
-    it('a failed save → connect_failed', async () => {
+    it('a calendar that could not be made, or a failed save → connect_failed', async () => {
         const f = await bound();
-        saveCalendarConnection.mockRejectedValueOnce(new Error('db down'));
+        connectCalendar.mockRejectedValueOnce(new Error('db down'));
         const { location } = await callback({ state: f.state, code: 'c' }, f.cookie);
         expectOutcome(location, 'connect_failed');
     });
@@ -368,7 +399,7 @@ describe('callback: every failure redirects to its outcome, never a JSON error',
         );
         const { location } = await callback({ state: f.state, code: 'the-secret-code' }, f.cookie);
         expectOutcome(location, 'consent_required');
-        expect(saveCalendarConnection).not.toHaveBeenCalled();
+        expect(connectCalendar).not.toHaveBeenCalled();
         expect(recordCalendarConnectFailure).toHaveBeenCalledWith(expect.anything(), {
             provider: 'outlook-calendar',
             outcome: 'consent_required',
@@ -413,5 +444,60 @@ describe('callback: every failure redirects to its outcome, never a JSON error',
         await callback({ error: 'access_denied', error_description: 'AADSTS65004: x' });
         expect(observed).toEqual([]);
     });
+});
 
+describe("callback: connected for a module's feed", () => {
+    async function startedForModule(provider: Provider = 'google-calendar') {
+        const signIn = await startCalendarSignIn(currentCtx() as unknown as RequestContext, {
+            provider,
+            tenantSlug: 'acme',
+            origin: PUBLIC,
+            feed: 'PM_WORK_ITEMS',
+        });
+        const res = NextResponse.json({});
+        signIn.bind(res);
+        return { url: new URL(signIn.authorizeUrl), cookie: res.cookies.get(CALENDAR_FLOW_COOKIE)!.value };
+    }
+
+    it('goes out and comes back by the one address registered at the provider, to the page of the module', async () => {
+        const f = await startedForModule();
+        expect(f.url.searchParams.get('redirect_uri')).toBe(`${PUBLIC}${CALENDAR_CALLBACK_PATH}`);
+        const { location } = await callback({ state: f.url.searchParams.get('state')!, code: 'c' }, f.cookie);
+        expect(`${location?.pathname}${location?.search}`).toBe('/t/acme/pm/settings-of-mine?calendar=connected');
+        expect(connectCalendar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ feed: 'module' }));
+        expect(feed.turnOn).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u1' }), 'google-calendar', 'conn-1');
+    });
+
+    it('the module is asked again: refused, the code is not spent and nothing is stored', async () => {
+        const f = await startedForModule();
+        feed.assertMayTurnOn.mockRejectedValueOnce(new ForbiddenError('Calendar sync is off for this workspace.'));
+        const { location } = await callback({ state: f.url.searchParams.get('state')!, code: 'c' }, f.cookie);
+        expect(`${location?.pathname}${location?.search}`).toBe('/t/acme/pm/settings-of-mine?calendar=feed_refused');
+        expect(exchangeCalendarCode).not.toHaveBeenCalled();
+        expect(connectCalendar).not.toHaveBeenCalled();
+        expect(recordCalendarConnectFailure).toHaveBeenCalledWith(expect.anything(), { provider: 'google-calendar', outcome: 'feed_refused', providerErrorCode: undefined });
+    });
+
+    it("the organisation's consent is asked first, so what the person reads names the cause", async () => {
+        const f = await startedForModule('outlook-calendar');
+        getConsentStates.mockResolvedValueOnce([]);
+        const { location } = await callback({ state: f.url.searchParams.get('state')!, code: 'c' }, f.cookie);
+        expect(`${location?.pathname}${location?.search}`).toBe('/t/acme/pm/settings-of-mine?calendar=consent_withdrawn');
+        expect(feed.assertMayTurnOn).not.toHaveBeenCalled();
+    });
+
+    it('a module that cannot be asked fails as every other failure does: back on its page, never an error of the API', async () => {
+        const f = await startedForModule();
+        feed.assertMayTurnOn.mockRejectedValueOnce(new Error('db down'));
+        const { location } = await callback({ state: f.url.searchParams.get('state')!, code: 'c' }, f.cookie);
+        expect(`${location?.pathname}${location?.search}`).toBe('/t/acme/pm/settings-of-mine?calendar=connect_failed');
+        expect(exchangeCalendarCode).not.toHaveBeenCalled();
+    });
+
+    it('an answer for another state goes back to that page too', async () => {
+        const f = await startedForModule();
+        const { location } = await callback({ state: 'somebody-elses-state', code: 'c' }, f.cookie);
+        expect(`${location?.pathname}${location?.search}`).toBe('/t/acme/pm/settings-of-mine?calendar=flow_invalid');
+        expect(feed.turnOn).not.toHaveBeenCalled();
+    });
 });

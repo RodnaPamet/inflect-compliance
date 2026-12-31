@@ -10,15 +10,16 @@
  * project is not archived. The list is the server's (`GET
  * /pm/projects/:id/milestones`), read again after every write.
  */
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
 import { Plus } from 'lucide-react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { Button } from '@/components/ui/button';
+import { TextLink } from '@/components/ui/text-link';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { percentDone } from '@/app-layer/domain/pm/progress';
 import { useTenantHref } from '@/lib/tenant-context-provider';
@@ -71,9 +72,9 @@ function MilestoneRow({
         <li className="space-y-tight border-t border-border-subtle py-3 first:border-t-0" data-testid={`pm-milestone-${milestone.id}`}>
             <div className="flex flex-wrap items-center justify-between gap-tight">
                 <div className="min-w-0">
-                    <Link href={href} className="text-sm font-medium text-content-emphasis hover:underline">
+                    <TextLink href={href} className="max-w-full text-sm wrap-anywhere">
                         {milestone.name}
-                    </Link>
+                    </TextLink>
                     <p className="text-xs text-content-muted">
                         {milestone.dueDate ? tRow('due', { date: formatDate(milestone.dueDate) }) : tRow('noDueDate')}
                         {milestone.late && <span className="ml-2 font-medium text-content-error">{tRow('late')}</span>}
@@ -103,7 +104,7 @@ export function MilestonesView({
     affordances,
     back,
 }: {
-    project: { id: string; name: string; keyPrefix: string; archived: boolean };
+    project: { id: string; name: string; keyPrefix: string; isPrivate?: boolean; archived: boolean };
     initialMilestones: MilestoneData[];
     affordances: MilestoneAffordances;
     /** The page's back affordance (milestones go back to their project). */
@@ -123,7 +124,7 @@ export function MilestonesView({
         <DashboardLayout
             header={{
                 title: t('title'),
-                description: t('description', { project: project.name }),
+                description: <ProjectName isPrivate={project.isPrivate}>{t('description', { project: project.name })}</ProjectName>,
                 ...(back ? { back } : {}),
                 actions: editable ? <Button variant="primary" icon={<Plus className="size-4" aria-hidden />} text={t('new')} onClick={() => setCreating(true)} /> : undefined,
             }}
@@ -152,7 +153,7 @@ export function MilestonesView({
                                 onEdit={() => setEditing(m)}
                                 onUp={() => void writes.move(m.id, { beforeId: milestones[i - 1]!.id })}
                                 onDown={() => void writes.move(m.id, { afterId: milestones[i + 1]!.id })}
-                                onDelete={() => writes.remove(m, milestones)}
+                                onDelete={() => writes.remove(m)}
                             />
                         ))}
                     </ul>

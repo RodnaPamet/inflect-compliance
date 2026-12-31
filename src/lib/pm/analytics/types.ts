@@ -109,7 +109,8 @@ export interface DurationPoint {
     completedOn: string;
     /** Null: done without starting (Islestone's decision 312). */
     cycleTime: number | null;
-    leadTime: number;
+    /** Null: the item arrived with an import (Islestone's decision 730), so when it was asked for here is not known. */
+    leadTime: number | null;
 }
 
 export interface AgePoint {
@@ -171,8 +172,8 @@ export const WAITING_NOW_LISTED = 10;
 /** The most waiting-now items listed across the parties shown (their keys and titles are read by id). */
 export const WAITING_NOW_LISTED_TOTAL = 2_000;
 
-/** Whom a row is about: a member (active or deactivated) by name, or every removed member as one anonymous row. */
-export type WaitingParty = { kind: 'member'; userId: string; name: string | null; active: boolean } | { kind: 'former' };
+/** Whom a row is about: a member (active or deactivated) by name, with the firm they are from today; a firm that items wait on (8.4h); or every removed member as one anonymous row. */
+export type WaitingParty = { kind: 'member'; userId: string; name: string | null; active: boolean; firm?: string } | { kind: 'firm'; firmId: string; name: string } | { kind: 'former' };
 
 /** Ended waits' lengths in working days to one decimal: their count, median and 85th percentile (nearest rank). */
 export interface EndedWaitsSummary {

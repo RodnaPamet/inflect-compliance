@@ -67,6 +67,8 @@ interface BaseUserComboboxProps {
     searchPlaceholder?: string;
     /** Preserved for FormField-driven layouts. */
     "aria-describedby"?: string;
+    /** What a required `<FormField>` hands its child, which `required` alone would miss. */
+    "aria-required"?: boolean;
     /** Force the desktop popover (needed inside Modal/Sheet). */
     forceDropdown?: boolean;
     /** Match the button width to its trigger (form-field feel). */
@@ -241,6 +243,7 @@ export function UserCombobox(props: UserComboboxProps) {
         placeholder = t("unassigned"),
         searchPlaceholder = t("searchMembers"),
         "aria-describedby": ariaDescribedBy,
+        "aria-required": ariaRequired,
         forceDropdown = true,
         matchTriggerWidth = true,
         size,
@@ -282,6 +285,7 @@ export function UserCombobox(props: UserComboboxProps) {
                 required={required}
                 invalid={invalid}
                 aria-describedby={ariaDescribedBy}
+                aria-required={ariaRequired}
                 options={options}
                 selected={selectedOptions}
                 maxSelected={props.maxSelected}
@@ -314,6 +318,7 @@ export function UserCombobox(props: UserComboboxProps) {
             required={required}
             invalid={invalid}
             aria-describedby={ariaDescribedBy}
+            aria-required={ariaRequired}
             options={options}
             selected={selected}
             setSelected={(option) =>

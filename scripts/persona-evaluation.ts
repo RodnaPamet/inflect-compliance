@@ -41,6 +41,11 @@ export function readPersonaSet(key: string): unknown {
  * evaluation offers no tools.
  */
 export function personaSystemPrompt(p: AgentPersona): string {
-    const blocks = systemBlocksFor({ profile: { instructions: p.instructions } } as unknown as WorkflowDefinition);
+    return operatorSystemPrompt(p.instructions);
+}
+
+/** The same for any agent's instructions (`module-text-evaluation.ts`). */
+export function operatorSystemPrompt(instructions: string): string {
+    const blocks = systemBlocksFor({ profile: { instructions } } as unknown as WorkflowDefinition);
     return typeof blocks === 'string' ? blocks : (blocks ?? []).map((b) => b.text).join('\n');
 }

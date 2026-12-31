@@ -21,7 +21,8 @@
 // Typed with its argument, so `mock.calls[0][0]` is the `where`-bearing object
 // rather than an empty tuple Prisma's own types would never produce.
 const findMany = jest.fn(async (_args: { where: Record<string, unknown> }) => []);
-const db = { agentProposal: { findMany } };
+// It keeps no run of a module either, which a workspace without one is asked (module-record-visibility.ts).
+const db = { agentProposal: { findMany }, workflowRun: { findFirst: jest.fn(async () => null) } };
 
 jest.mock('@/lib/db/rls-middleware', () => ({
     // Stubbed to identity rather than `requireActual`: the point of mocking here

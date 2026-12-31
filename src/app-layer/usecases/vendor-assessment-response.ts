@@ -760,7 +760,7 @@ function validateAnswerShape(
             // .fileUploadHint). Demanding an evidenceId would make every
             // required upload question unsubmittable. Wiring a real
             // anonymous-upload path is its own piece of work: it needs a
-            // storage key, an AV gate and a quota before an unauthenticated
+            // storage key and a quota before an unauthenticated
             // party can put bytes in the tenant's bucket.
             if (q.required) {
                 const note = extractValue(v);

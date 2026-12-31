@@ -467,7 +467,7 @@ model ErpStockExportFile {
   exportId       String
   /// `stock`, `movements`, `sales`, `purchase-costs` or `prices`.
   fileKind       String
-  fileName       String
+  exportFileName String
   rowCount       Int
   /// The control totals the manifest states, as text.
   controlsJson   Json

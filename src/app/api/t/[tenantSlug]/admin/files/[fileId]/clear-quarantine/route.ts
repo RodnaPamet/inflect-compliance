@@ -5,8 +5,8 @@
  *     Body: { "reason": "<human justification>" }
  *
  * The only in-app path back from a terminal `scanStatus: INFECTED`.
- * Without it a single bad ClamAV signature update bricks an evidence
- * library until a DBA intervenes.
+ * Without it a file wrongly found infected stays blocked until a DBA
+ * intervenes.
  *
  * Gated on `admin.tenant_lifecycle` — the OWNER-only key ADMIN is
  * explicitly DENIED by the role model in `src/lib/permissions.ts`.

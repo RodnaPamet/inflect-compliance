@@ -64,6 +64,7 @@ export interface ResolvedFieldSet {
 export interface FieldValues {
     description?: string | null;
     assigneeId?: string | null;
+    /** Whom it waits on: a person's id, or a firm's key (8.4h, `waitingOnKeyOf`). Either fills the field. */
     waitingOnUserId?: string | null;
     priority?: string | null;
     labelIds?: readonly string[] | null;
@@ -157,6 +158,11 @@ export function resolveFieldSet(
 export function requirementOf(set: ResolvedFieldSet, key: FieldKey): FieldRequirementValue {
     if (key.startsWith('cf:')) return set.customFields[key.slice(3)] ?? 'OPTIONAL';
     return set.builtIn[key as BuiltInField];
+}
+
+/** Does the type take an item that fills nothing: no field of its set is required? */
+export function requiresNoField(set: ResolvedFieldSet): boolean {
+    return ![...Object.values(set.builtIn), ...Object.values(set.customFields)].includes('REQUIRED');
 }
 
 function emptyValue(value: unknown): boolean {

@@ -411,5 +411,106 @@ fact is about somebody it does not name by address. Two kinds stay behind:
 Each stays until somebody deletes it on the Memory page, a newer memory replaces
 it (a run never replaces a fact a person added), or it expires (at most 365 days
 after it was kept).
+
 So the operator has each workspace look for such mentions before the erasure:
 `docs/runbooks/dsar-erasure.md`, step 8.
+
+**A downloaded copy is out of reach.** A person may download what an agent
+remembers as a file (D-MEM-13). No erasure, expiry or deletion in Inflect reaches
+it: whoever downloaded it is responsible for it. The audit trail names each
+download (`AGENT_MEMORIES_EXPORTED`), with the agent and the count.
+
+## Notes that mention the person
+
+A workspace can keep one vault of Markdown notes (`KnowledgeVault`,
+`KnowledgeNote`). **The erasure does not search it and changes nothing in it**
+(owner decision). A note is free text an administrator chose to import. Nothing
+marks it as being about somebody, and a person can be named in the text, the file
+name or the folder name. A name alone does not say who is meant, so no program
+decides which notes go.
+
+The workspace looks by hand: an administrator finds the person in the notes they
+imported, takes the mentions out, and imports the notes again, or deletes the
+vault. Either way the removed text leaves the search index with the note
+(`docs/data-retention.md`).
+
+The vault row names who started the last import by a plain id (`importedByUserId`,
+no foreign key), so it never blocks an erasure. After it, the id resolves to
+nobody.
+
+`docs/runbooks/dsar-erasure.md`, step 9, is the check before the erasure. An
+import is refused while search does not cover notes, so a workspace has a vault
+only where it does.
+
+## Files the person was still sending
+
+An upload in pieces that the person had not finished holds their bytes at the
+file storage, named only by its `StoredUpload` row. The delete takes the person
+off the row (`ON DELETE SET NULL`). Once the erasure has committed it ends those
+uploads, removes the bytes and deletes the rows (`removeUploadsWithoutSender`).
+If the storage does not let go of them, the row stays, without the person, and
+the daily `data-lifecycle` job tries again.
+
+A ZIP import the person had started is ended the same way, wherever it stood:
+its archive and what it was unpacking are removed, and its row
+(`removeImportsWithoutStarter`). What it had already added stays, as evidence
+the person uploaded.
+
+## Imported client data that mentions the person
+
+An audit firm can import a client's own data for an audit (`AuditDataset`, its
+lines and its summaries, Infleqt Audit 6a and 6d). **The erasure does not search it and changes nothing in
+it.** Customers and suppliers are never imported: no field takes them. A product,
+a product group or a warehouse can still be named after a person, and the start
+of a refused cell is kept with a file that was not accepted. No program decides
+which of those names a person.
+
+Lines are never changed one at a time, because the dataset's hash proves it is
+whole. A partner or a manager deletes the dataset, and imports the corrected file
+again if the audit needs it. That takes its summaries too. Removing only the lines
+of a completed audit does not: the summaries keep each item's name and group.
+
+A dataset names who imported it, who deleted it and who removed its lines by a plain id with no foreign key,
+so it never blocks an erasure. After it, the id resolves to nobody.
+
+## An auditor's inventory work that mentions the person
+
+An audit firm records the balance of a client's inventory accounts beside the
+stock list (`AuditInventoryLedgerBalance`, Infleqt Audit 7a), with which accounts,
+which trial balance and why the two differ. **The erasure does not search it and changes
+nothing in it.** The page asks for no person, and the texts are free text a person
+wrote. Records are only added and cannot be edited, because they are what the
+auditor concluded from; they go with the audit.
+
+A record names who made it by a plain id with no foreign key, so it never blocks an
+erasure. After it, the id resolves to nobody.
+
+**A test count names people** (`AuditInventoryCountPlace`, Infleqt Audit 7b): who
+counted at a place and who stood by for the client, as the auditor typed it. Those
+two texts are encrypted and are not searched, and a warehouse, an item, a note, a
+decision about a difference or the conclusion can name a person too. The erasure finds none of them and changes nothing: like the
+rest, the record is what the auditor concluded from. Each workspace looks for the
+person in its own counts and decides about them.
+
+**A calculation over a stock list** (`AuditInventoryRun`, Infleqt Audit 7c) asks for no
+person. An item it lists, the note of a decision, a conclusion and the reason it was set
+aside can name one. The erasure neither finds nor changes them, for the same reason.
+
+## Employment records kept by law
+
+An employer keeps payroll and employment records for fifty years, so Art.
+17(3)(b) applies to ERP's employment records (Inflect Business P22): the erasure
+**restricts** them instead of deleting them. Every `ErpEmployment` whose
+`accountUserId` is the subject is stamped `restrictedAt` with the basis
+`DSAR_ERASURE` and loses the account id, inside the erasure's own transaction
+and in every workspace, through `src/lib/modules/erp/erasure.ts`. A restricted
+employment is read only by a person holding `erp.payroll_view`, and a database
+trigger refuses lifting the restriction. The receipt and the operator command
+report the count (`employmentRecordsRestricted`), never whose records they are.
+An employment that was never linked to an account is not found by the erasure:
+the HR lead restricts it by hand (basis `HR_REQUEST`).
+
+Payroll (Inflect Business P23) is kept by the same rule. Pay terms, pay
+components, payslips and salary instructions name an employment and no account,
+so the erasure changes none of them: restricting the employment is what stops
+anybody but a person holding `erp.payroll_view` from reading them.

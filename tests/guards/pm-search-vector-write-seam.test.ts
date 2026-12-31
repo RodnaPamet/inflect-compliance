@@ -121,9 +121,9 @@ function writers(sources: readonly Source[]): Writer[] {
                 let needs: Writer['needs'] | null = null;
                 if (ITEM_OR_COMMENT_WRITES.includes(callee)) needs = 'replaceForSource';
                 else if (callee === COMMENT_DELETE) needs = 'removeForSource';
-                // A work item's versioned write; a goal's, an initiative's, a time entry's, a dashboard's
-                // or the workload's description or note is not a search source.
-                else if (/(^|\.)updateVersioned$/.test(callee) && !/^(GoalRepository|InitiativeRepository|TimeEntryRepository|DashboardRepository|WorkloadRepository)\./.test(callee)) {
+                // A work item's versioned write; a goal's, an initiative's, a time entry's, a dashboard's,
+                // an automation rule's or the workload's description or note is not a search source.
+                else if (/(^|\.)updateVersioned$/.test(callee) && !/^(GoalRepository|InitiativeRepository|TimeEntryRepository|DashboardRepository|WorkloadRepository|AutomationRuleRepository)\./.test(callee)) {
                     const fn = enclosingFunctionName(node);
                     if (fn && /\bdescription\b/.test(fn.node.getText(sf))) needs = 'replaceForSource';
                 }
@@ -193,11 +193,12 @@ describe('search vectors — one seam', () => {
     it('finds the writers of descriptions and comments (the population is real)', () => {
         expect(writers(SOURCES).map((w) => `${w.file}#${w.fn}`)).toEqual([
             'src/app-layer/usecases/pm/work-item-collab.ts#addComment',
+            'src/app-layer/usecases/pm/work-item-collab.ts#addImportedCommentInTx',
             'src/app-layer/usecases/pm/work-item-collab.ts#deleteComment',
             'src/app-layer/usecases/pm/work-item-collab.ts#editComment',
             'src/app-layer/usecases/pm/work-item.ts#createWorkItemInTx',
             'src/app-layer/usecases/pm/work-item.ts#insertTemplateItemInTx',
-            'src/app-layer/usecases/pm/work-item.ts#updateWorkItem',
+            'src/app-layer/usecases/pm/work-item.ts#updateWorkItemInTx',
         ]);
     });
 

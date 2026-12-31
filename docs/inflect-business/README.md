@@ -27,8 +27,9 @@ dependency in either direction.
 | [acceptance-cases.md](acceptance-cases.md) | Acceptance cases and rollback owners for both legacy profiles, CRM only, ERP only and the bundle |
 | [audit-evidence-format.md](audit-evidence-format.md) | The stock evidence export for an auditor (P26.3): the five CSV files, the manifest, the controls and how a reader checks a set |
 | [nap-responsibilities.md](nap-responsibilities.md) | Taxpayer, issuer, filer and outlet kept apart; each direct-submission claim classified by evidence |
+| [bulgaria-roadmap.md](bulgaria-roadmap.md) | Research of 30 December 2026, not reviewed by an accountant: what Bulgarian law asks of a VAT-registered company with employees, which state services software may file to, and a plan for running such a company from Inflect Business. A historical record, not kept up to date |
 | [sales-metrics.md](sales-metrics.md) | CRM's sales metric dictionary (P11.1): owner, scope, time basis, denominator, exclusions and freshness of the six report figures, held to the code by a test |
-| [islestone-module.md](islestone-module.md) | How Islestone, the project-management product, becomes a fifth module (owner decisions 798 to 802, 2026-12-17): its identity, every subsystem's disposition, its own work-item engine beside the Task engine (D11 reversed), the module role layer, the pull requests and Islestone's retirement, and the owner's decisions 807 to 836 on its questions |
+| [islestone-module.md](islestone-module.md) | How Islestone, the project-management product, becomes a fifth module (owner decisions 798 to 802, 2026-12-17): its identity, every subsystem's disposition, its own work-item engine beside the Task engine (D11 reversed), the module role layer, the pull requests and Islestone's retirement, and the owner's decisions 807 to 862 on its questions |
 
 The tests that hold the two data files:
 
@@ -65,7 +66,7 @@ phase named applies the answer.
 | U20 | Do OWNER and ADMIN see payroll and bank data by default? | P02 | No. Payroll and bank keys are off for OWNER and ADMIN until granted explicitly, and the grant is audited |
 | U21 | Which retention period applies to each ERP record? | P14 | The statutory minimums: accounting registers, statements and tax documents 10 years, payroll records 50 years; every other record is purged 90 days after soft deletion, as today |
 | U22 | Is ERP HR the source of record, or does an HRIS stay authoritative? | P22 | The HRIS stays the record for `Employee`. ERP employment links to it by id, read-only, and never writes `Employee.status` |
-| U16 | Which modules may one organization combine? | P12 | Any mix of GRC, CRM and ERP. An audit firm's organization is refused CRM and ERP (decided 2026-12-22) |
+| U16 | Which modules may one organization combine? | P12 | Any mix of GRC, CRM and ERP, and of PM with them (decision 862). An audit firm's organization is refused all three modules (decided 2026-12-22) |
 
 P00 depends on none of U19 to U22.
 

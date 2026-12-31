@@ -148,6 +148,7 @@ export default async function AgentProposalsPage({
         // approvals says so after a reload as well as after the click.
         approvalsRecorded: annotations.get(p.id)?.approvalsRecorded ?? 0,
         signedByViewer: annotations.get(p.id)?.signedByViewer ?? false,
+        madeForName: annotations.get(p.id)?.madeForName ?? null,
         composedByViewer:
             oversight.composeNeedsSecondApprover && p.composedByUserId !== null && p.composedByUserId === ctx.userId,
         // Whether the approve usecase would take this viewer's approval of this

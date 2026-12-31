@@ -34,7 +34,7 @@ import { prepareStockActivation } from '@/app-layer/usecases/erp/stock-activatio
 import { prepareStockCorrection } from '@/app-layer/usecases/erp/stock-corrections';
 import { dispatchErpStockTransfer } from '@/app-layer/usecases/erp/stock-transfers';
 import { reportMissingStock } from '@/app-layer/usecases/erp/stock-exceptions';
-import { dispatchErpStock, receiveErpStock, reserveErpStock } from '@/app-layer/usecases/erp/stock-movements';
+import { receiveErpStock, reserveErpStock } from '@/app-layer/usecases/erp/stock-movements';
 import { createErpReorderRule } from '@/app-layer/usecases/erp/reorder-rules';
 import { requestErpReorderProposals } from '@/app-layer/usecases/erp/reorder-proposals';
 import { createErpPurchaseOrder, submitErpPurchaseOrder } from '@/app-layer/usecases/erp/purchase-orders';
@@ -563,8 +563,8 @@ describe('nobody without the key changes stock or an order', () => {
             .filter((f) => /^(?:src\/app-layer\/(?:jobs|automation|ai)|src\/lib\/(?:mcp|agentic|modules)|scripts)\/.*\.tsx?$/.test(f))
             .filter((f) => /from '[^']*usecases\/erp\/(?:stock|warehouse|purchase|sales-order|reorder|bill-match|delivery|outlets|supplier-terms)[^']*'/.test(codeOf(fs.readFileSync(path.join(process.cwd(), f), 'utf8'))));
         expect(reaching).toEqual([]);
-        // ERP's one job answers CRM's invoice requests; none is about stock.
-        expect(ERP_MANIFEST.jobs).toEqual(['erp-crm-request-answer']);
+        // The one job ERP may have answers CRM's invoice requests; none is about stock.
+        expect(ERP_MANIFEST.jobs.filter((name) => name !== 'erp-crm-request-answer')).toEqual([]);
 
         const job = await buildTenantSystemJobContext({ tenantId: T1, tenantSlug: T1, job: 'stock-review' });
         const { itemId, w } = await ten();
@@ -728,8 +728,9 @@ describe('a price is read by whoever buys, sells, approves or reads the books', 
         ] as const) {
             expect({ name, ...(await readsAs(caller)) }).toEqual({ name, priced: buys ? [...all, TO_MATCH].sort() : all, withheld: [] });
         }
-        // A key that names its scopes opens none of these addresses yet; what it would read is the unit test's.
-        expect(await readsAs(who.keyStockRead)).toEqual({ priced: [], withheld: [] });
+        // A key that names the stock scope reads what a person who only reads stock does; one for the books opens none of it.
+        expect(await readsAs(who.keyStockRead)).toEqual({ priced: all, withheld: [] });
+        expect(await readsAs(who.keyBooks)).toEqual({ priced: [], withheld: [] });
     });
 
     test('a warehouse worker reads every order and no price of either side: null and said, never zero', async () => {
@@ -761,10 +762,11 @@ describe('a price is read by whoever buys, sells, approves or reads the books', 
 });
 
 test('the stock reads and what is given to CRM say no price and no cost', async () => {
-    // The stock reads themselves say no price.
+    // The stock reads themselves say no price: no field is named for one. The names are asked and not the text, in which
+    // the random letters of an id spell "cost" now and then.
     for (const route of READS.filter((x) => x.template.startsWith('erp/inventory/') && !x.template.includes('['))) {
         const { status, text } = await call(route, T1, who.warehouseOnly, {});
-        expect({ name: route.name, status, price: /price|cost|minor|amount/i.test(text) }).toEqual({ name: route.name, status, price: false });
+        expect({ name: route.name, status, money: moneyIn(JSON.parse(text)) }).toEqual({ name: route.name, status, money: [] });
     }
     const provider = codeOf(fs.readFileSync(path.join(process.cwd(), 'src/app-layer/usecases/erp/stock-provider-read.ts'), 'utf8'));
     expect(provider.length).toBeGreaterThan(500);

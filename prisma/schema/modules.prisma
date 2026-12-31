@@ -219,14 +219,21 @@ model ModuleOutboxEvent {
 /// that is deleted (the foreign key) or deactivated
 /// (`usecases/membership-standing.ts`); withdrawing the module leaves it, and
 /// the grant brings it back as it was. One writer, `usecases/module-roles.ts`.
+///
+/// `groupVersion` says who gave the role: the `version` a directory group's
+/// write made (part 8.3b). The role is a group's while the two are equal, and a
+/// person's otherwise, so a writer that does not know the column (an older
+/// container beside this one) makes the role a person's just by raising
+/// `version`. A CHECK refuses OWNER and GUEST from a group.
 model TenantModuleRole {
-  tenantId  String
-  userId    String
-  module    GrantedModule
-  role      String
-  version   Int           @default(1)
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
+  tenantId     String
+  userId       String
+  module       GrantedModule
+  role         String
+  version      Int           @default(1)
+  groupVersion Int?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
 
   membership TenantMembership @relation(fields: [tenantId, userId], references: [tenantId, userId], onDelete: Cascade)
 

@@ -117,6 +117,11 @@ export class AgentFlowNodeShapeUtil extends ShapeUtil<AgentFlowNodeShape> {
     static override type = AGENT_FLOW_NODE_SHAPE_TYPE;
     static override props = agentFlowNodeShapeProps;
 
+    /** What a screen reader hears when the step is selected: what the box shows. */
+    override getAriaDescriptor({ props }: AgentFlowNodeShape): string {
+        return [props.label, props.detail, ...props.problems, props.replayNote].filter(Boolean).join(', ');
+    }
+
     override getDefaultProps(): AgentFlowNodeShapeProps {
         return { w: 220, h: 72, stepKey: '', kind: 'read', label: '', detail: '', problems: [], change: '', replay: '', replayNote: '' };
     }

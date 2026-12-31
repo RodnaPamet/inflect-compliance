@@ -11,13 +11,14 @@
  * untouched; the page then offers "Sign in to accept" to whoever comes back.
  */
 import { useState } from 'react';
-import { signOut } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
+import { useSignOut } from '@/lib/hooks/use-sign-out';
 
 export function InviteSwitchAccountButton({ returnTo, id }: { returnTo: string; id: string }) {
     const t = useTranslations('invite');
     const [signingOut, setSigningOut] = useState(false);
+    const signOut = useSignOut(returnTo);
 
     return (
         <Button
@@ -29,7 +30,7 @@ export function InviteSwitchAccountButton({ returnTo, id }: { returnTo: string; 
             loading={signingOut}
             onClick={() => {
                 setSigningOut(true);
-                void signOut({ callbackUrl: returnTo });
+                void signOut().then((left) => !left && setSigningOut(false));
             }}
         >
             {t('switchAccount')}

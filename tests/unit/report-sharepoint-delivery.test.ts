@@ -16,16 +16,11 @@ jest.mock('@/app-layer/integrations/providers/sharepoint', () => ({
 }));
 
 jest.mock('@/lib/storage', () => ({
-    getStorageProvider: () => ({
+    // The real one refuses a key outside the owner it is given.
+    findObjectByKey: async (pathKey: string, owner: { tenantId: string }) => {
+        if (!pathKey.startsWith(`tenants/${owner.tenantId}/`)) throw new Error('Tenant isolation violation');
         // an async-iterable stream of one chunk
-        readStream: () => (async function* () { yield Buffer.from('PDFBYTES'); })(),
-    }),
-    // Real key shape, so the tenant assertion below is a real check.
-    generatePathKey: (t: string, n: string) => `tenants/${t}/reports/2026/07/aaaaaaaa-${n}`,
-    assertTenantKey: (pathKey: string, tenantId: string) => {
-        if (!pathKey.startsWith(`tenants/${tenantId}/`)) {
-            throw new Error(`Tenant isolation violation: "${pathKey}" is not in tenant "${tenantId}"`);
-        }
+        return { sizeBytes: 8, open: () => (async function* () { yield Buffer.from('PDFBYTES'); })() };
     },
 }));
 

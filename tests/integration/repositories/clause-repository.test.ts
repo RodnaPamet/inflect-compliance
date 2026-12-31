@@ -22,6 +22,7 @@ import { DB_URL, DB_AVAILABLE } from './../db-helper';
 import { withTenantDb } from '@/lib/db-context';
 import { makeRequestContext } from '../../helpers/make-context';
 import { ClauseRepository } from '@/app-layer/repositories/ClauseRepository';
+import { getISO27001Clauses } from '@/app-layer/libraries';
 import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
 
 const rawPrisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: DB_URL }), transactionOptions: TENANT_TX_OPTIONS });
@@ -58,6 +59,32 @@ describeFn('ClauseRepository (real DB)', () => {
             expect(r.notes).toBe('');
             expect(Array.isArray(r.checklist)).toBe(true);
         }
+    });
+
+    it('lists the same text to every workspace, whoever filled the catalogue', async () => {
+        // A row an earlier version sealed with another workspace's key.
+        const sealed = 'v2:c2VhbGVkIHdpdGggYW5vdGhlciB3b3Jrc3BhY2Uncw==';
+        await withTenantDb(TENANT, (db) => ClauseRepository.list(db, ctx), rawPrisma as unknown as PrismaClient);
+        const before = await rawPrisma.clause.findUniqueOrThrow({ where: { number: '4' } });
+        await rawPrisma.clause.update({ where: { number: '4' }, data: { description: sealed } });
+        try {
+            const rows = await withTenantDb(TENANT, (db) => ClauseRepository.list(db, ctx), rawPrisma as unknown as PrismaClient);
+            const library = getISO27001Clauses();
+            for (const c of library) {
+                expect(rows.find((r) => r.number === c.number)).toMatchObject({ title: c.title, description: c.description, artifacts: c.artifacts });
+            }
+        } finally {
+            await rawPrisma.clause.update({ where: { number: '4' }, data: { description: before.description } });
+        }
+    });
+
+    it('fills a missing clause without text, so no workspace key seals it', async () => {
+        // Clause 10 is put back by list() itself; its progress rows go with it.
+        await rawPrisma.clauseProgress.deleteMany({ where: { clause: { number: '10' } } });
+        await rawPrisma.clause.deleteMany({ where: { number: '10' } });
+        const rows = await withTenantDb(TENANT, (db) => ClauseRepository.list(db, ctx), rawPrisma as unknown as PrismaClient);
+        expect(rows.find((r) => r.number === '10')?.description).toBeTruthy();
+        expect(await rawPrisma.clause.findUniqueOrThrow({ where: { number: '10' } })).toMatchObject({ description: null, artifacts: null });
     });
 
     it('updateProgress() creates then updates a progress row, list() reflects it', async () => {

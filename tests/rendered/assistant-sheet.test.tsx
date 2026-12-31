@@ -59,6 +59,7 @@ import { AssistantLauncher } from '@/components/assistant/AssistantLauncher';
 import { TenantProvider, type TenantContextValue } from '@/lib/tenant-context-provider';
 import { getPermissionsForRole } from '@/lib/permissions';
 import type { AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-events';
+import { PageContextSchema } from '@/app-layer/ai/assistant/page-context';
 
 const TENANT: TenantContextValue = {
     userId: 'user-1',
@@ -69,6 +70,7 @@ const TENANT: TenantContextValue = {
     permissions: { canRead: true, canWrite: true, canAdmin: true, canAudit: true, canExport: true },
     appPermissions: getPermissionsForRole('OWNER'),
     modules: { processCanvas: true },
+    assistant: { compliance: true, modules: [], proposes: true },
 };
 
 /**
@@ -181,7 +183,7 @@ describe('opening and closing', () => {
         expect(screen.getByTestId('underlying-page')).toBeInTheDocument();
     });
 
-    it('returns focus to the launcher on close', () => {
+    it('returns focus to the launcher on close', async () => {
         stubStream([]);
         mount();
         const btn = screen.getByTestId('assistant-launcher');
@@ -189,7 +191,7 @@ describe('opening and closing', () => {
         fireEvent.click(screen.getByTestId('assistant-launcher'));
         // Without this a keyboard user lands at the top of the document and
         // has to traverse the page to get back to where they were.
-        expect(document.activeElement).toBe(screen.getByTestId('assistant-launcher'));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('assistant-launcher')));
     });
 
     it('opens from the keyboard shortcut, through the shared registry', () => {
@@ -255,6 +257,35 @@ describe('what the turn shows honestly', () => {
         const link = screen.getByTestId('assistant-links').querySelector('a');
         // Built through `tenantHref`, so the slug is never hand-assembled.
         expect(link).toHaveAttribute('href', '/t/acme/controls');
+    });
+});
+
+describe('an answer is plain text, whatever its model wrote', () => {
+    const WROTE = '## Evidence\n\n**Three** controls have none, see [Controls](/controls) and [this](https://example.com/?q=1):\n\n* `A.5.15` <b>access</b>';
+
+    it('shows its words without the marks, with no markup and no link of the model\'s own', async () => {
+        stubStream(ANSWER(WROTE));
+        mount();
+        await ask();
+
+        const answer = await screen.findByTestId('assistant-answer');
+        const shown = answer.querySelector('p')!;
+        expect(shown.textContent).toBe('Evidence\n\nThree controls have none, see Controls and this:\n\n- A.5.15 <b>access</b>');
+        expect(shown.querySelector('a, b, strong, h2, li, code')).toBeNull();
+        // The page the product vouches for is still found in what the model wrote.
+        expect(within(answer).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/t/acme/controls']);
+    });
+
+    it('sends the answer back as it came, which is what its seal is for', async () => {
+        const seal = 'b'.repeat(64);
+        stubStreams([{ type: 'answer', text: WROTE, seal }, { type: 'done', truncatedAny: false }], ANSWER('ok'));
+        mount();
+        fireEvent.click(screen.getByTestId('assistant-launcher'));
+        send('first');
+        await settled();
+        send('second');
+        await settled();
+        expect(sentBodies()[1].history).toEqual([{ question: 'first', answer: WROTE, answerSeal: seal }]);
     });
 });
 
@@ -332,6 +363,10 @@ describe('a quarantined proposal is never described as queued', () => {
 });
 
 describe('the page context the turn carries', () => {
+    // The address itself: many pages write it without the router, which then knows nothing of it.
+    const address = (query: string) => window.history.replaceState(null, '', `${window.location.pathname}${query && `?${query}`}`);
+    afterEach(() => address(''));
+
     it('sends the route with no per-page wiring', async () => {
         stubStream([{ type: 'answer', text: 'ok' }, { type: 'done', truncatedAny: false }]);
         mount();
@@ -347,9 +382,7 @@ describe('the page context the turn carries', () => {
         // (`filterStateToUrlParams`), with the selection in an `ids` param. So
         // the context is correct on every list page without a page reporting
         // anything — the same move as reading the route from `usePathname`.
-        searchParamsValue = new URLSearchParams(
-            'evidence=missing&severity=high&ids=ctl_1,ctl_2&page=3',
-        );
+        address('evidence=missing&severity=high&ids=ctl_1,ctl_2&page=3');
         stubStream([{ type: 'answer', text: 'ok' }, { type: 'done', truncatedAny: false }]);
         mount();
         await ask('which of these has no evidence?');
@@ -368,19 +401,30 @@ describe('the page context the turn carries', () => {
         );
     });
 
-    it('DROPS a param the server would reject rather than losing the turn', async () => {
+    it('NAMES a filter whose value the server would reject, rather than losing the turn or the filter', async () => {
         // The server rejects the whole body on a schema violation, so one
-        // unacceptable value would cost the user their entire question. Losing
-        // that one filter from the context is much the smaller failure, and
-        // the acceptable ones beside it must still arrive.
-        searchParamsValue = new URLSearchParams('evidence=missing&q=a,b;c&bad%20key=x');
+        // unacceptable value would cost the user their entire question. Left
+        // out instead, the filter let the assistant answer about a longer list
+        // than the one on screen (Islestone module 6.4a): it is named, with a
+        // word in place of its value, and several values go joined by spaces.
+        address(
+            `evidence=missing&status=OPEN,PLANNED&q=a,b;c&bad%20key=x&cf.7=y&owner=${Array(9).fill('0123456789').join(',')}&empty=`,
+        );
         stubStream([{ type: 'answer', text: 'ok' }, { type: 'done', truncatedAny: false }]);
         mount();
         await ask('anything');
         await waitFor(() => expect(screen.getByTestId('assistant-answer')).toBeInTheDocument());
 
         const filters = (sentBody().pageContext as { filters: Record<string, string> }).filters;
-        expect(filters).toEqual({ evidence: 'missing' });
+        expect(filters).toEqual({
+            evidence: 'missing',
+            status: 'OPEN PLANNED',
+            q: 'not-shown',
+            otherFilters: 'several',
+            owner: 'several',
+        });
+        // What is sent is what the server admits.
+        expect(PageContextSchema.safeParse(sentBody().pageContext).success).toBe(true);
     });
 
     it('omits the context entirely when there is nothing but the route', async () => {
@@ -692,6 +736,91 @@ describe('the over-limit alert is announced once, not on every keystroke', () =>
         const ids = (input().getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
         expect(ids.length).toBeGreaterThan(0);
         for (const id of ids) expect(document.getElementById(id)).not.toBeNull();
+    });
+});
+
+describe('the reply is kept in view while it grows, until the person scrolls', () => {
+    // jsdom lays nothing out: how tall the turn is and where it was scrolled to are the test's to say.
+    let height = 0;
+    let grown: (() => void)[] = [];
+    const Real = window.ResizeObserver;
+    const scrolledTo: Element[] = [];
+
+    beforeEach(() => {
+        height = 100;
+        grown = [];
+        scrolledTo.length = 0;
+        window.ResizeObserver = class {
+            private readonly run: () => void;
+            constructor(run: ResizeObserverCallback) {
+                this.run = () => run([], this);
+            }
+            observe() {
+                grown.push(this.run);
+            }
+            unobserve() {}
+            disconnect() {
+                grown = grown.filter((run) => run !== this.run);
+            }
+        };
+        jest.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(() => height);
+        jest.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+            scrolledTo.push(this);
+            this.closest('[data-sheet-body]')!.scrollTop = height;
+        });
+    });
+    afterEach(() => {
+        window.ResizeObserver = Real;
+    });
+    const turnIs = (now: number) => {
+        height = now;
+        grown.forEach((run) => run());
+    };
+
+    async function answered() {
+        stubStream([{ type: 'answer', text: 'Three controls are missing evidence.' }, { type: 'done', truncatedAny: false }]);
+        mount();
+        await ask();
+        await screen.findByText('Three controls are missing evidence.');
+        scrolledTo.length = 0;
+    }
+
+    it('brings what follows the question to the top each time the turn grows', async () => {
+        await answered();
+        turnIs(700);
+        turnIs(900);
+        expect(scrolledTo).toEqual([screen.getByTestId('assistant-answer'), screen.getByTestId('assistant-answer')]);
+    });
+
+    it('stays where it is when the turn gets shorter: a suggestion was decided', async () => {
+        await answered();
+        turnIs(700);
+        turnIs(500);
+        expect(scrolledTo).toHaveLength(1);
+    });
+
+    it('leaves a person who scrolled where they are', async () => {
+        await answered();
+        document.querySelector('[data-sheet-body]')!.scrollTop = 20;
+        turnIs(700);
+        turnIs(900);
+        expect(scrolledTo).toEqual([]);
+    });
+
+    it('still follows after the browser itself moved back to the end, as it does when the turn gets shorter', async () => {
+        await answered();
+        turnIs(700);
+        // Nothing is left to show below, so the browser stands at the new end; a person who goes up does not.
+        const view = document.querySelector('[data-sheet-body]')!;
+        view.scrollTop = 500;
+        turnIs(500);
+        expect(scrolledTo).toHaveLength(1);
+        turnIs(600);
+        expect(scrolledTo).toHaveLength(2);
+        view.scrollTop = 100;
+        turnIs(800);
+        turnIs(900);
+        expect(scrolledTo).toHaveLength(2);
     });
 });
 

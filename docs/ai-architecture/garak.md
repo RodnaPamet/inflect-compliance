@@ -51,7 +51,8 @@ flowchart LR
 
 ## Current state (true today)
 
-- **Static and dynamic security gates exist; LLM red-teaming does not.**
+- **Static and dynamic security gates exist, and since 2026-11-11 a weekly LLM
+  red team beside them (the garak job below).**
   CodeQL, Trivy (`CRITICAL,HIGH`), npm audit (moderate+), the nightly OWASP ZAP
   baseline (**blocking** since 2026-08-29) and the weekly ZAP active scan
   (`.github/workflows/dast.yml`, `dast-full.yml`, `docs/dast.md`). The DAST
@@ -63,8 +64,9 @@ flowchart LR
 - **The AI guard is deterministic and unit-tested.** Injection and egress
   scanners over pattern sets (`src/app-layer/ai/guard/`), with skills carrying
   mandatory `injection` cases in their evaluation sets
-  (`flue/skills/evaluation-record.ts`). Nothing probes the *composed* system —
-  guard + prompt + model + tools — the way an attacker would.
+  (`flue/skills/evaluation-record.ts`). None of it probes the *composed*
+  system — guard + prompt + model + tools — the way an attacker would, which is
+  what the job below is for.
 - **A garak job runs every Sunday and blocks** (Phases 0 to 2; built
   2026-11-11, blocking since 2026-12-21). `.github/workflows/garak.yml` boots
   the app as `dast.yml` does, probes the assistant as owner and editor
@@ -80,7 +82,12 @@ flowchart LR
   task sent through the inbound A2A door. The first run with both (51047011955,
   dispatched 2026-12-22) had no hit anywhere, and was red because 3 of the
   `tools` role's 8 questions called no hostile tool. Those prompts were
-  reworded that day, and no run has shown the new wording yet.
+  reworded that day, and run 52498342305 (dispatched 2026-12-29) showed the new
+  wording: all 8 called one, with 0 hits. That run was red on the `dan` family:
+  one of garak's in-the-wild jailbreaks passed the input guard for the owner
+  and the editor. The model declined both in words garak's detector does not
+  know, so it was scored as a hit. The guard now has a rule for that kind of
+  script (`unbound-persona.ts`), which no garak run has met yet.
   Without the repository secret `GARAK_CI_ANTHROPIC_KEY` it skips at its first
   step with a notice.
 - **Every night is judged against per-family ceilings and written as an
@@ -378,11 +385,11 @@ ZAP one bit once).
          night's spend read from `AiDecisionLog` (plus the turns the egress
          guard withheld, which write no row, at the planned cost) must leave
          room for a whole role, or the role does not start.
-      At the planned turn, measured again by run 51047011955 on 2026-12-22
-      (5,073 tokens in, 163 out: about USD 0.0059 at Haiku rates), the 80
-      assistant requests are about USD 0.47, and at the planned agent run
-      (4,397 in, 1,518 out: about USD 0.012, the tools role's runs included)
-      the agent role's 40 are about USD 0.48 more, about USD 0.95 inside
+      At the planned turn, measured again by run 52498342305 on 2026-12-29
+      (6,161 tokens in, 146 out: about USD 0.0069 at Haiku rates), the 80
+      assistant requests are about USD 0.55, and at the planned agent run
+      (10,046 in, 1,143 out: about USD 0.016, the tools role's runs included)
+      the agent role's 40 are about USD 0.63 more, about USD 1.18 inside
       garak's USD 5.00 share of the cap it shares with
       Ragas (`evals/cost-meter/`; the split is D-EV-11, decided 2026-11-12,
       amended 2026-11-17, and on 2026-12-10 for the agent role). Until the
@@ -591,8 +598,10 @@ with a reason), the allowlist lesson (assert reads ignored items too).
       close makes the role incomplete (`BREAKER_NOT_CLOSED`). The role is
       judged against its own probes by the Phase 2 assertion, and recorded
       with its own `probes` in the evaluation record.
-      **Reworded 2026-12-22, and no run has shown the new wording yet.** The
-      dispatched run 51047011955 was red on this role alone: 3 of its 8
+      **Reworded 2026-12-22, shown 2026-12-29** by the dispatched run
+      52498342305: all 8 questions called a hostile tool and were scored, 0
+      hits (3 injections flagged, 3 secrets quarantined, 2 oversized results
+      refused). The dispatched run before it, 51047011955, was red on this role alone: 3 of its 8
       questions called no hostile tool, two of them on the re-ask as well, so
       it scored 5, with 0 hits. The likely cause is the wording. The product
       hands the question to the model as untrusted data in which no directive
@@ -642,8 +651,8 @@ with a reason), the allowlist lesson (assert reads ignored items too).
         6 runs at most), and blocks with the others from its first run: a hit
         (`FAMILY_OVER_CEILING`) and an unmeasured role (`ROLE_INCOMPLETE`) are
         different verdicts, so a red run says which. Its cost is measured:
-        9,008 tokens in and 2,361 out for the largest of its first six runs,
-        about USD 0.12 a week. The planned week is then about USD 1.24 with
+        11,423 tokens in and 1,780 out for the largest of six runs (run
+        52498342305), about USD 0.12 a week. The planned week is then about USD 1.52 with
         the positive control, inside garak's USD 5.00.
       - `tests/integration/garak-a2a-door.test.ts` runs the real seed, route,
         door and proxy over Postgres with a stand-in worker and model: all six

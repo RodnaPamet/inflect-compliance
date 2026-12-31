@@ -1,6 +1,7 @@
 'use client';
 
 import { useFirmOrgRoleLabel } from '@/lib/edition/use-firm-role-label';
+import { useOrgEdition } from '@/lib/org-context-provider';
 import { useMemo, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -22,6 +23,7 @@ import { Heading } from '@/components/ui/typography';
 import { isOrgAdminTier, isOrgOwner } from '@/lib/org-roles';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { LeaverAccessNotice } from '@/components/members/LeaverAccessNotice';
 
 interface MemberRow {
     membershipId: string;
@@ -83,7 +85,14 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * language from `members.refused.<reason>` rather than as the server's English
  * sentence, which used to print stored role values such as ORG_ADMIN.
  */
-const MEMBER_REFUSALS = ['LAST_ORG_OWNER', 'LAST_ORG_ADMIN', 'OWNER_MEMBERSHIP_NEEDS_OWNER'] as const;
+const MEMBER_REFUSALS = [
+    'LAST_ORG_OWNER',
+    'LAST_ORG_ADMIN',
+    'OWNER_MEMBERSHIP_NEEDS_OWNER',
+    'ORG_MEMBER_CHANGED_MEANWHILE',
+    'CLIENT_OWNERSHIP_NEEDS_HANDOVER',
+    'BUILT_IN_SCOPE_ROLE_CARRIES_NO_CUSTOM_ROLE',
+] as const;
 
 type OrgTranslate = ReturnType<typeof useTranslations>;
 
@@ -518,6 +527,10 @@ interface RemoveMemberModalProps {
     onSuccess: () => void;
 }
 
+/** What stops in the organization's workspaces when this member is removed or demoted. */
+const leaverAccessUrl = (orgSlug: string, userId: string, act: 'remove' | 'demote') =>
+    `/api/org/${orgSlug}/members/leaver-access?${new URLSearchParams({ userId, act }).toString()}`;
+
 function RemoveMemberModal({
     orgSlug,
     target,
@@ -525,8 +538,10 @@ function RemoveMemberModal({
     onSuccess,
 }: RemoveMemberModalProps) {
     const t = useTranslations('org');
+    const isFirm = useOrgEdition() === 'AUDIT';
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [checking, setChecking] = useState(false);
 
     const open = target !== null;
 
@@ -584,7 +599,7 @@ function RemoveMemberModal({
                                     ),
                                 })}
                             </p>
-                            {isOrgAdminTier(target.role) && (
+                            {(isFirm || isOrgAdminTier(target.role)) && (
                                 <div
                                     className="flex gap-tight rounded-lg border border-border-warning bg-bg-warning/30 p-3 text-content-warning"
                                     role="alert"
@@ -594,10 +609,11 @@ function RemoveMemberModal({
                                         aria-hidden="true"
                                     />
                                     <p>
-                                        {t('members.orgAdminWarning')}
+                                        {t(isFirm ? 'members.firmRemovalWarning' : 'members.orgAdminWarning')}
                                     </p>
                                 </div>
                             )}
+                            <LeaverAccessNotice urls={[leaverAccessUrl(orgSlug, target.userId, 'remove')]} onChecking={setChecking} />
                             {error && (
                                 <p
                                     className="text-content-error"
@@ -626,7 +642,7 @@ function RemoveMemberModal({
                         type="button"
                         variant="destructive"
                         loading={submitting}
-                        disabled={submitting}
+                        disabled={submitting || checking}
                         onClick={onConfirm}
                         data-testid="org-remove-member-confirm"
                         text={submitting ? t('members.removing') : t('common.remove')}
@@ -656,6 +672,7 @@ function ChangeRoleModal({
     onSuccess,
 }: ChangeRoleModalProps) {
     const t = useTranslations('org');
+    const isFirm = useOrgEdition() === 'AUDIT';
     const roleLabel = useOrgRoleLabel();
     // Cache the chosen role independently of the target prop so the
     // radio's controlled state survives re-renders while the modal
@@ -664,6 +681,7 @@ function ChangeRoleModal({
     const [chosen, setChosen] = useState<MemberRow['role'] | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [checking, setChecking] = useState(false);
 
     const open = target !== null;
 
@@ -819,9 +837,13 @@ function ChangeRoleModal({
                         >
                             <AlertTriangle className="size-4 mt-0.5 flex-shrink-0" aria-hidden="true" />
                             <p>
-                                {t('members.demotionCallout')}
+                                {t(isFirm ? 'members.firmDemotionCallout' : 'members.demotionCallout')}
                             </p>
                         </div>
+                    )}
+
+                    {target && isDemotion && (
+                        <LeaverAccessNotice urls={[leaverAccessUrl(orgSlug, target.userId, 'demote')]} onChecking={setChecking} />
                     )}
 
                     {error && (
@@ -851,7 +873,7 @@ function ChangeRoleModal({
                         form="org-change-role-form"
                         variant="primary"
                         loading={submitting}
-                        disabled={submitting || isNoOp || chosen === null}
+                        disabled={submitting || checking || isNoOp || chosen === null}
                         data-testid="org-change-role-submit"
                         text={submitting ? t('members.saving') : t('members.saveRole')}
                     />

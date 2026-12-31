@@ -7,8 +7,9 @@
  * context never flips between Controls and Tests. */
 
 import { formatDate } from '@inflect/ui/lib/format-date';
+import { formatBytes } from '@/lib/format-bytes';
 import { useState, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useLocalizedPlanName } from '@/lib/agentic/use-localized-plan-name';
 import { useParams, useRouter } from 'next/navigation';
 import { Paperclip } from 'lucide-react';
@@ -22,6 +23,7 @@ import { CACHE_KEYS } from '@/lib/swr-keys';
 import { Combobox, ComboboxOption } from '@/components/ui/combobox';
 import { useToast } from '@inflect/ui/components/ui/hooks/use-toast';
 import { useToastWithUndo } from '@/components/ui/hooks';
+import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { Tooltip } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -83,6 +85,7 @@ interface TestRunDetail {
 }
 
 export default function TestRunPage() {
+    const locale = useLocale();
     const t = useTranslations('controlTests');
     const planName = useLocalizedPlanName();
     const EV_KIND_OPTIONS = useMemo(() => buildEvKindOptions(t), [t]);
@@ -358,12 +361,16 @@ export default function TestRunPage() {
             const linkBody = uploadedFileId
                 ? { kind: 'FILE', fileId: uploadedFileId, note: evNote || null }
                 : { kind: 'EVIDENCE', evidenceId, note: evNote || null };
-            const linkRes = await fetch(apiUrl(`/tests/runs/${runId}/evidence`), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(linkBody),
-            });
-            if (!linkRes.ok) throw new Error(await refusalOf(linkRes, t('run.errors.linkFailed')));
+            // The same record may still wait to be removed from the run; the server has the link and refuses it
+            // twice. A new note is a new link, which it takes once the old one is gone.
+            if (evNote || !takeBackRemoval(`/tests/runs/${runId}/evidence/${evidenceId}`)) {
+                const linkRes = await fetch(apiUrl(`/tests/runs/${runId}/evidence`), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(linkBody),
+                });
+                if (!linkRes.ok) throw new Error(await refusalOf(linkRes, t('run.errors.linkFailed')));
+            }
 
             setShowEvForm(false);
             setEvUrl('');
@@ -387,23 +394,22 @@ export default function TestRunPage() {
     // Epic 67 (#4797) — removing a piece of evidence from an open run is a
     // routine, reversible removal: the row leaves the list at once and the
     // DELETE is sent only when the five-second undo window closes.
-    const unlinkEvidence = (linkId: string) => {
-        if (!run) return;
-        const snapshot = run;
-        void mutate({ ...snapshot, evidence: snapshot.evidence.filter((e) => e.id !== linkId) }, { revalidate: false });
+    const unlinkEvidence = (link: EvidenceLink) => {
         // Removing a link also invalidates any prior integrity verdict.
         setIntegrity(null);
         triggerUndoToast({
             message: t('run.evidenceRemovedToast'),
+            subject: `/tests/runs/${runId}/evidence/${link.evidenceId ?? link.id}`,
             undoMessage: t('run.undo'),
+            removedFrom: [{
+                key: apiUrl(`/tests/runs/${runId}`),
+                without: (a: TestRunDetail) => ({ ...a, evidence: a.evidence.filter((e) => e.id !== link.id) }),
+            }],
             action: async () => {
-                const res = await fetch(apiUrl(`/tests/runs/${runId}/evidence/${linkId}`), { method: 'DELETE' });
+                const res = await fetch(apiUrl(`/tests/runs/${runId}/evidence/${link.id}`), { method: 'DELETE' });
                 if (!res.ok) throw new Error(await refusalOf(res, t('run.errors.unlinkFailed')));
-                await mutate();
             },
-            undoAction: () => { void mutate(snapshot, { revalidate: false }); },
             onError: (e) => {
-                void mutate(snapshot, { revalidate: false });
                 toast.error(e instanceof Error && e.message ? e.message : t('run.errors.unlinkFailed'));
             },
         });
@@ -738,7 +744,7 @@ export default function TestRunPage() {
                                             <div className="text-sm text-content-emphasis flex items-center gap-tight">
                                                 <Paperclip className="w-4 h-4 text-[var(--brand-default)]" aria-hidden="true" />
                                                 <span>{evFile.name}</span>
-                                                <span className="text-xs text-content-subtle">({(evFile.size / 1024).toFixed(1)} KB)</span>
+                                                <span className="text-xs text-content-subtle">({formatBytes(evFile.size, locale)})</span>
                                             </div>
                                         ) : (
                                             <div className="text-center">
@@ -826,7 +832,7 @@ export default function TestRunPage() {
                                             variant="ghost"
                                             size="xs"
                                             className="text-content-error opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition"
-                                            onClick={() => unlinkEvidence(ev.id)}
+                                            onClick={() => unlinkEvidence(ev)}
                                             aria-label={t('run.unlinkAria')}
                                         >
                                             <span aria-hidden="true">×</span>

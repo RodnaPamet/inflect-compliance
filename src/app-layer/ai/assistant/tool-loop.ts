@@ -41,6 +41,15 @@
  *     `tests/guards/flue-provider-is-never-set-per-run.test.ts` fails any call
  *     to that setter anywhere under `src/`.
  */
+import {
+    inSpan,
+    modelOfSpecifier,
+    startAgentSpan,
+    startModelCallSpan,
+    startToolCallSpan,
+    type Ending,
+} from '@/lib/agentic/gen-ai-spans';
+
 import type { AssistantHistoryTurn } from './limits';
 
 /**
@@ -79,7 +88,9 @@ export type LoopOutcome =
      * "a clean `list_controls`", and a loop that treated the refusal as data
      * would reintroduce that at the engine layer.
      */
-    | 'halted-guard-review';
+    | 'halted-guard-review'
+    /** Agents are stopped here, or on the whole platform, and the assistant stops with them (`agents-stopped.ts`). */
+    | 'halted-agents-stopped';
 
 /** One tool call the loop actually dispatched, for the trail and the UI. */
 export interface LoopToolCall {
@@ -208,7 +219,7 @@ export const DEFAULT_LOOP_BOUNDS: LoopBounds = {
 };
 
 /** The sentence a halted turn appends. Exported so the UI and tests share one wording. */
-export function haltNotice(outcome: LoopOutcome, bounds: LoopBounds): string | null {
+export function haltNotice(outcome: LoopOutcome, bounds: LoopBounds, flaggedRecords: readonly string[] = []): string | null {
     switch (outcome) {
         case 'answered':
             return null;
@@ -227,7 +238,25 @@ export function haltNotice(outcome: LoopOutcome, bounds: LoopBounds): string | n
         case 'halted-provider-unavailable':
             return 'The language model was unavailable, so I could not answer this. Your data was not read and nothing was created.';
         case 'halted-guard-review':
-            return 'I stopped: the content guard flagged something in what I read and it needs a human to look at it. Nothing was created, and I have not answered from the flagged material.';
+            return `I stopped: the content guard flagged something in ${flaggedRecords.join(', ') || 'what I read'} and it needs a human to look at it. Nothing was created, and I have not answered from the flagged material.`;
+        case 'halted-agents-stopped':
+            // Whoever pulled the switch, and claims nothing of what was made: a
+            // proposal may have been queued before it.
+            return 'AI agents are stopped in this workspace at the moment, and the assistant stops with them, so I did not finish this. An administrator can tell you more.';
+    }
+}
+
+/** The bound `haltNotice` names, in its sentence's unit; `null` where it names none. */
+export function haltLimit(outcome: LoopOutcome, bounds: LoopBounds): number | null {
+    switch (outcome) {
+        case 'halted-iterations':
+            return bounds.iterations;
+        case 'halted-tool-calls':
+            return bounds.toolCalls;
+        case 'halted-wall-clock':
+            return Math.round(bounds.wallClockMs / 1000);
+        default:
+            return null;
     }
 }
 
@@ -295,6 +324,13 @@ export interface RunLoopOptions {
      * thrown error meant. See `LoopOutcome['halted-guard-review']`.
      */
     readonly guardTripped?: () => boolean;
+    /** The keys of the records at fault, for the notice of that halt. */
+    readonly flaggedRecords?: () => readonly string[];
+    /**
+     * Is the caller's stop switch pulled? Asked before every model call and
+     * before every tool call, so nothing begins after it. A throw ends the turn.
+     */
+    readonly stopped?: () => Promise<boolean>;
     /**
      * Called with a tool's name BEFORE it is dispatched (#3886).
      *
@@ -358,7 +394,22 @@ function notify(fn: (() => void) | undefined): void {
     }
 }
 
-export async function runAssistantLoop(opts: RunLoopOptions): Promise<LoopResult> {
+export function runAssistantLoop(opts: RunLoopOptions): Promise<LoopResult> {
+    // The turn's span (6.6d): its model calls and its tool calls are the spans
+    // under it. The assistant is no registered agent and a turn is no run, so
+    // the span says neither.
+    return inSpan(startAgentSpan({ provider: modelOfSpecifier(opts.specifier).provider }), () => runTurn(opts), {
+        ending: endingOfTurn,
+    });
+}
+
+/** How a turn ended, for its span. A bound, a stop or a review halts it: it neither went well nor failed. */
+function endingOfTurn(turn: LoopResult): Ending {
+    if (turn.outcome === 'answered' || turn.outcome === 'halted-output-limit') return 'DONE';
+    return turn.outcome === 'halted-provider-unavailable' ? 'FAILED' : 'STOPPED';
+}
+
+async function runTurn(opts: RunLoopOptions): Promise<LoopResult> {
     const bounds = opts.bounds ?? DEFAULT_LOOP_BOUNDS;
     const now = opts.now ?? (() => Date.now());
     const startedAt = now();
@@ -375,7 +426,7 @@ export async function runAssistantLoop(opts: RunLoopOptions): Promise<LoopResult
     let iterations = 0;
 
     const finish = (outcome: LoopOutcome): LoopResult => {
-        const notice = haltNotice(outcome, bounds);
+        const notice = haltNotice(outcome, bounds, opts.flaggedRecords?.());
         const body = (lastText ?? '').trim();
         // The notice is APPENDED, never substituted. A halted turn that did
         // partial work should show the work and the caveat — replacing the body
@@ -431,22 +482,29 @@ export async function runAssistantLoop(opts: RunLoopOptions): Promise<LoopResult
     for (;;) {
         if (iterations >= bounds.iterations) return finish('halted-iterations');
         if (now() - startedAt >= bounds.wallClockMs) return finish('halted-wall-clock');
+        if (opts.stopped && (await opts.stopped())) return finish('halted-agents-stopped');
 
         iterations += 1;
         let turn: ProviderTurn;
         const modelBudget = callBudget();
         try {
-            turn = await opts.provider.complete({
-                specifier: opts.specifier,
-                system: opts.system,
-                question: opts.question,
-                // The same array every round trip: the prefix a replayed
-                // thinking block depends on must not move (#4153).
-                priorTurns,
-                history,
-                tools: specs,
-                signal: modelBudget.signal,
-            });
+            turn = await inSpan(
+                startModelCallSpan(modelOfSpecifier(opts.specifier)),
+                () =>
+                    opts.provider.complete({
+                        specifier: opts.specifier,
+                        system: opts.system,
+                        question: opts.question,
+                        // The same array every round trip: the prefix a replayed
+                        // thinking block depends on must not move (#4153).
+                        priorTurns,
+                        history,
+                        tools: specs,
+                        signal: modelBudget.signal,
+                    }),
+                // The budget or the person's own disconnect ended it: a stop.
+                { tokens: (reply) => reply.usage, stopped: () => modelBudget.signal.aborted },
+            );
         } catch {
             // The turn's own budget ran out mid-call: that is the wall-clock
             // halt, not an unavailable model.
@@ -488,6 +546,9 @@ export async function runAssistantLoop(opts: RunLoopOptions): Promise<LoopResult
         for (const call of turn.toolCalls) {
             if (spentCalls >= bounds.toolCalls) return finish('halted-tool-calls');
             if (now() - startedAt >= bounds.wallClockMs) return finish('halted-wall-clock');
+            // Here too, and not left to the funnel: it would write its refusal
+            // as an alarm under the name of a person who only asked something.
+            if (opts.stopped && (await opts.stopped())) return finish('halted-agents-stopped');
             spentCalls += 1;
 
             const tool = byName.get(call.name);
@@ -520,7 +581,13 @@ export async function runAssistantLoop(opts: RunLoopOptions): Promise<LoopResult
             let ok = true;
             const toolBudget = callBudget();
             try {
-                const raw = await tool.run(call.args, toolBudget.signal);
+                // By the OFFERED tool's name: a name the model made up never
+                // gets here, and would be the model's own text on a span.
+                const raw = await inSpan(
+                    startToolCallSpan({ tool: tool.name }),
+                    () => tool.run(call.args, toolBudget.signal),
+                    { stopped: () => toolBudget.signal.aborted },
+                );
                 bounded = boundResult(raw, bounds.resultBytes);
             } catch (err) {
                 ok = false;

@@ -3,12 +3,12 @@
 //  sub-phases 3.3b and 3.3c, same licensor; its ADR 0011 and owner decisions
 //  225 to 240), in the `pm` schema.
 //
-//  A workspace's switch, each member's own calendar connection, and the record
-//  of every event the module put in that calendar. Microsoft 365's consent for
-//  a whole organisation is NOT here: it is the Platform's
-//  `TenantCalendarConsent`, one record for the one app registration both use.
-//  The module's connections stay apart from the Platform's
-//  `UserCalendarConnection` until the owner's decision 825 joins them.
+//  A workspace's switch, each member's work items as a feed of their calendar
+//  connection, and the record of every event the module put in the calendar.
+//  The connection itself (the token, the calendar "Inflect", a revocation, a
+//  disconnect) is the Platform's `UserCalendarConnection`, one per person,
+//  workspace and provider for the whole product (owner decisions 825 and 856),
+//  as Microsoft 365's consent is its `TenantCalendarConsent`.
 //
 //  What Prisma cannot declare (the CHECKs, the two partial uniques, row-level
 //  security with the module-visibility policy, the grants) lives in migration
@@ -22,9 +22,10 @@ enum CalendarProvider {
   @@schema("pm")
 }
 
-/// CONNECTED runs; REVOKED was refused by the provider (its token destroyed);
-/// DISCONNECTING is being torn down; CALENDAR_REMOVED lost its calendar at the
-/// provider and waits for "Recreate" or a disconnect.
+/// CONNECTED: the feed is on. DISCONNECTING: its events are being removed.
+/// REVOKED and CALENDAR_REMOVED are not written any more: a refused token and a
+/// deleted calendar are the connection's (`UserCalendarConnection`), and what
+/// the member is shown is derived from it.
 enum CalendarConnectionState {
   CONNECTED
   REVOKED
@@ -66,25 +67,29 @@ model TenantCalendarSettings {
   @@schema("pm")
 }
 
-/// One member's calendar connection for a workspace and a provider. Keyed to
-/// the user, not the membership: a removed member's events are still to be
-/// deleted with the token this row holds (decision 239), so a removal moves it
-/// to DISCONNECTING and the teardown deletes it after them.
+/// The feed of one member's work items into their calendar, for a workspace
+/// and a provider. Keyed to the user, not the membership: a removed member's
+/// events are still to be deleted (decision 239), so a removal moves it to
+/// DISCONNECTING and the teardown deletes it after them. The token and the
+/// calendar are the connection's; the row is the member's wish to have their
+/// work items in it, and it names the connection while it is on (CHECK).
 model CalendarConnection {
   id                 String                  @id @default(cuid())
   tenantId           String
   userId             String
   provider           CalendarProvider
   state              CalendarConnectionState @default(CONNECTED)
-  /// ENCRYPTED (manifest, the workspace's key; decision 238): the token pair as one JSON blob. NULL once revoked.
+  /// The Platform's connection, whose token and calendar the feed uses.
+  credentialId       String?
+  /// Not used since the connection became the Platform's; the next release drops it. ENCRYPTED (manifest).
   tokenEncrypted     String?
-  /// What the provider granted, which may be narrower than asked.
+  /// Not used since the connection became the Platform's; the next release drops it.
   scopesGranted      String[]
-  /// The dedicated "Islestone" calendar's id at the provider (decision 228); NULL until "Recreate" made a new one.
+  /// The calendar the recorded events and the cursor are about. When the connection's calendar is another one, they are dropped.
   externalCalendarId String?
   /// Google's syncToken for the read-back; opaque, useless without the token.
   syncCursor         String?
-  /// A fixed code (CHECK), never a provider's text.
+  /// A fixed code (CHECK), never a provider's text. Not written any more.
   revokedReason      String?
   /// The last run that wrote to the calendar (a quiet run stamps nothing).
   lastSyncedAt       DateTime?
@@ -92,14 +97,16 @@ model CalendarConnection {
   createdAt          DateTime                @default(now())
   updatedAt          DateTime                @updatedAt
 
-  tenant       Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  user         User                  @relation("PmCalendarConnectionUser", fields: [userId], references: [id], onDelete: Cascade)
+  tenant       Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user         User                    @relation("PmCalendarConnectionUser", fields: [userId], references: [id], onDelete: Cascade)
+  credential   UserCalendarConnection? @relation(fields: [credentialId, tenantId], references: [id, tenantId], onDelete: Cascade)
   syncedEvents CalendarSyncedEvent[]
 
   @@unique([tenantId, userId, provider])
   @@unique([id, tenantId])
   @@index([tenantId, state])
   @@index([userId])
+  @@index([credentialId, tenantId])
   @@schema("pm")
 }
 

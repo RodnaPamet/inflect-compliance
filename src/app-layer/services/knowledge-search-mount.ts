@@ -54,12 +54,27 @@
  * record says the corpus it searched held it (`corpusSources`) and the set it
  * answers asks about it. So a source added to the index is indexed at once and
  * searched by nobody until a run has measured the search with it in, and the
- * record that is already committed keeps the sources it was measured with. It
- * is not part of the revision key: a new source changes no vector already
+ * record that is already committed keeps the sources it was measured with.
+ * Controls, saved questionnaire answers and notes are each held to a reading of
+ * their own as well (`readSourceFloors`), against the same answer floors over
+ * their own questions, and the floors that open the tool are read without those:
+ * a record in which one of them is weak opens the other sources and leaves that
+ * one closed. The sources are not part
+ * of the revision key: a new source changes no vector already
  * stored, so it must not close the gate on the sources that passed.
  *
  * Both figures are RECOMPUTED by `checkRagEvaluationRecord` from each case's
  * raw probe; a `null` figure (nothing to compute it over) never passes.
+ *
+ * ── A MODULE'S TOOL HAS THE SAME GATE ───────────────────────────────────────
+ *
+ * A module's search by meaning is offered to agents and to the assistant on the
+ * same terms (`resolveModuleKnowledgeMount`; PM's `pm_find_related`, Islestone
+ * 6.5d): the newest record of ITS revision, an authored set, these floors. What
+ * differs is only what the two are: a module's revision names its similarity
+ * floor (`moduleRetrieverRevision`), its sources are the module's, and the tool
+ * is ABSENT also while the deployment keeps the module's texts out of the index
+ * (`PM_KNOWLEDGE`). `newestRecordFor` is the one reading of the records.
  *
  * @module app-layer/services/knowledge-search-mount
  */
@@ -68,22 +83,27 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { vectorStoreEnabled } from '@/app-layer/repositories/vector-store-switch';
+import { env } from '@/env';
 import { deploymentRerankModel, modelOf, resolveEmbeddingRoute, retrieverRevisionKey, type RetrieverRevision } from '@/lib/ai/embeddings';
 import {
     checkRagEvaluationRecord,
     checkRagEvaluationSet,
+    RAG_OWN_READING_SOURCES,
     RagEvaluationRecordSchema,
     type RagEvaluationRecord,
     type RagEvaluationRefusal,
     type RagEvaluationSet,
     type RagGroundTruthModel,
+    type RagOwnReadingSource,
     type RetrievalFloorFigures,
 } from '@/lib/ai/evals/rag-record';
-import { describeAnswerFloorReading, readAnswerFloors } from '@/lib/ai/evals/rag-answer-floors';
+import { describeAnswerFloorReading, readAnswerFloors, readSourceFloors } from '@/lib/ai/evals/rag-answer-floors';
 import { readRetrievalFloors } from '@/lib/ai/evals/rag-retrieval-floors';
 
 import { deploymentParserRevision } from '@/lib/ai/parsing';
-import { knowledgeRetrieverRevision } from './knowledge-search-revision';
+import type { GrantedModuleId } from '@/lib/modules/gate';
+import { MODULE_KNOWLEDGE_TOOLS } from '@/lib/modules/knowledge-tools';
+import { knowledgeRetrieverRevision, moduleRetrieverRevision, type EmbeddingRouteFacts } from './knowledge-search-revision';
 import { KNOWLEDGE_SOURCE_MODELS, type KnowledgeSourceModel } from './knowledge-sources';
 import { ragEvaluationMountInScope, type RagEvaluationMount } from './rag-evaluation-mount';
 
@@ -107,7 +127,9 @@ export type KnowledgeSearchMountRefusal =
     | 'LATENCY_NOT_MEASURED'
     | 'LATENCY_ABOVE_CEILING'
     | 'ANSWER_QUALITY_NOT_MEASURED'
-    | 'ANSWER_QUALITY_BELOW_FLOOR';
+    | 'ANSWER_QUALITY_BELOW_FLOOR'
+    /** Of a module's search alone: the record vouches for none of its sources, so the tool could read nothing. */
+    | 'NO_SOURCE_MEASURED';
 
 export type KnowledgeSearchMount =
     | { readonly state: 'ABSENT'; readonly reason: 'VECTOR_STORE_DISABLED' | 'EMBEDDING_NOT_CONFIGURED' }
@@ -142,6 +164,12 @@ const SOURCES_ASKED_ABOUT: Readonly<Record<RagGroundTruthModel, readonly Knowled
     Policy: ['PolicyVersion', 'FileRecord'],
     Control: ['Control'],
     QuestionnaireAnswerLibrary: ['QuestionnaireAnswerLibrary'],
+    KnowledgeNote: ['KnowledgeNote'],
+    // A module's texts are none of `search_knowledge`'s sources (`measuredModuleSources`).
+    WorkItem: [],
+    WorkItemComment: [],
+    Page: [],
+    PageComment: [],
 };
 
 /**
@@ -151,14 +179,20 @@ const SOURCES_ASKED_ABOUT: Readonly<Record<RagGroundTruthModel, readonly Knowled
  */
 const SOURCES_BEFORE_THEY_WERE_STATED: readonly KnowledgeSourceModel[] = ['PolicyVersion', 'FileRecord'];
 
-/** The sources a record measured: held by its corpus AND asked about by its set. Pure. */
+/**
+ * The sources a record measured: held by its corpus AND asked about by its set,
+ * and, for one that has a reading of its own, only when that reading is met
+ * (`met`; none is by default). Pure.
+ */
 export function measuredSources(
     record: Pick<RagEvaluationRecord, 'corpusSources'>,
     set: Pick<RagEvaluationSet, 'cases'>,
+    met: readonly RagOwnReadingSource[] = [],
 ): KnowledgeSourceModel[] {
     const held = new Set<string>(record.corpusSources ?? SOURCES_BEFORE_THEY_WERE_STATED);
     const asked = new Set<string>(set.cases.flatMap((c) => c.groundTruth.refs.flatMap((g) => SOURCES_ASKED_ABOUT[g.sourceModel])));
-    return KNOWLEDGE_SOURCE_MODELS.filter((m) => held.has(m) && asked.has(m));
+    const closed = new Set<string>(RAG_OWN_READING_SOURCES.filter((s) => !met.includes(s)));
+    return KNOWLEDGE_SOURCE_MODELS.filter((m) => held.has(m) && asked.has(m) && !closed.has(m));
 }
 
 /**
@@ -193,7 +227,7 @@ function readJsonFiles(dir: string): { file: string; raw: unknown }[] {
         .map((file) => ({ file, raw: JSON.parse(fs.readFileSync(path.join(dir, file), 'utf-8')) as unknown }));
 }
 
-function currentRoute(): { model: string; dimensions: number } | null {
+function currentRoute(): EmbeddingRouteFacts | null {
     const route = resolveEmbeddingRoute();
     return route.ok ? { model: modelOf(route.specifier), dimensions: route.dimensions } : null;
 }
@@ -223,21 +257,32 @@ export function resolveKnowledgeSearchMount(opts: ResolveKnowledgeSearchMountOpt
     // revision, refused until a record measured with it lands.
     const rerankModel = 'rerankModel' in opts ? (opts.rerankModel ?? null) : deploymentRerankModel();
     const revision = knowledgeRetrieverRevision(route, parserRevision, rerankModel);
+    const newest = newestRecordFor(revision, opts.root);
+    if (!newest.passes) return { state: 'UNMOUNTED', reason: newest.reason, detail: newest.detail, revision };
+    const readings = readSourceFloors(newest.check);
+    const sources = measuredSources(newest.check.record, newest.set, RAG_OWN_READING_SOURCES.filter((s) => readings[s].meets));
+    return { state: 'MOUNTED', revision, record: newest.record, figures: newest.check.retrievalFloors, sources };
+}
+
+type CheckedRecord = Extract<ReturnType<typeof checkRagEvaluationRecord>, { ok: true }>;
+
+/** What the newest committed record of a revision says: it passes every floor, or why the tool stays closed. */
+type NewestRecord =
+    | { readonly passes: true; readonly check: CheckedRecord; readonly set: RagEvaluationSet; readonly record: { readonly file: string; readonly ranAt: string } }
+    | { readonly passes: false; readonly reason: KnowledgeSearchMountRefusal; readonly detail: string };
+
+/** The one reading of the committed records, for every search that a record opens (the header). */
+function newestRecordFor(revision: RetrieverRevision, root: string | undefined): NewestRecord {
     const key = retrieverRevisionKey(revision);
-    const unmounted = (reason: KnowledgeSearchMountRefusal, detail: string): KnowledgeSearchMount => ({
-        state: 'UNMOUNTED',
-        reason,
-        detail,
-        revision,
-    });
+    const unmounted = (reason: KnowledgeSearchMountRefusal, detail: string): NewestRecord => ({ passes: false, reason, detail });
 
     // The production reads are spelled out literally so
     // tests/guardrails/catalogue-reaches-production.test.ts can derive each
-    // directory and hold the runtime image to copying it. `opts.root` is the
+    // directory and hold the runtime image to copying it. `root` is the
     // test seam.
-    const recordsDir = opts.root !== undefined ? path.join(opts.root, RAG_RECORDS_DIR) : path.join(process.cwd(), 'evals/rag/records');
-    const setsDir = opts.root !== undefined ? path.join(opts.root, RAG_SETS_DIR) : path.join(process.cwd(), 'evals/rag/sets');
-    const meterDir = opts.root !== undefined ? path.join(opts.root, COST_METER_DIR) : path.join(process.cwd(), 'evals/cost-meter');
+    const recordsDir = root !== undefined ? path.join(root, RAG_RECORDS_DIR) : path.join(process.cwd(), 'evals/rag/records');
+    const setsDir = root !== undefined ? path.join(root, RAG_SETS_DIR) : path.join(process.cwd(), 'evals/rag/sets');
+    const meterDir = root !== undefined ? path.join(root, COST_METER_DIR) : path.join(process.cwd(), 'evals/cost-meter');
 
     let records: { file: string; raw: unknown }[];
     try {
@@ -266,7 +311,7 @@ export function resolveKnowledgeSearchMount(opts: ResolveKnowledgeSearchMountOpt
     if (!newest) {
         return unmounted(
             'NO_RECORD',
-            `no record under ${RAG_RECORDS_DIR} is for this retriever revision (${route.model}, ${route.dimensions} dimensions)` +
+            `no record under ${RAG_RECORDS_DIR} is for this retriever revision (${revision.embeddingModel}, ${revision.dimensions} dimensions)` +
                 (others > 0 ? `; ${others} record(s) are for other revisions` : ''),
         );
     }
@@ -335,14 +380,70 @@ export function resolveKnowledgeSearchMount(opts: ResolveKnowledgeSearchMountOpt
     }
     // The answer-quality floors (Ragas 2.1, D-EV-12), read through the one
     // function the nightly reads them through. Not measured is under floor.
-    const answers = readAnswerFloors(check.aggregates);
+    const answers = readAnswerFloors(check.floorAggregates);
     if (!answers.allMet) {
         const detail = `${newest.file}: ${answers.underFloor.map(describeAnswerFloorReading).join('; ')} (D-EV-12)`;
         const missed = answers.underFloor.some((x) => x.meets === false);
         return unmounted(missed ? 'ANSWER_QUALITY_BELOW_FLOOR' : 'ANSWER_QUALITY_NOT_MEASURED', detail);
     }
-    const sources = measuredSources(check.record, set.check.set);
-    return { state: 'MOUNTED', revision, record: { file: newest.file, ranAt: newest.ranAt }, figures, sources };
+    return { passes: true, check, set: set.check.set, record: { file: newest.file, ranAt: newest.ranAt } };
+}
+
+export type ModuleKnowledgeMount =
+    | {
+          readonly state: 'ABSENT';
+          readonly reason: 'MODULE_HAS_NO_TOOL' | 'MODULE_KNOWLEDGE_OFF' | 'VECTOR_STORE_DISABLED' | 'EMBEDDING_NOT_CONFIGURED';
+      }
+    | {
+          readonly state: 'UNMOUNTED';
+          readonly reason: KnowledgeSearchMountRefusal;
+          readonly detail: string;
+          readonly revision: ModuleRetrieverRevision;
+      }
+    | {
+          readonly state: 'MOUNTED';
+          readonly revision: ModuleRetrieverRevision;
+          readonly record: { readonly file: string; readonly ranAt: string };
+          /** The module's sources this record measured: the only ones the tool may read. */
+          readonly sources: readonly string[];
+          readonly evaluation?: never;
+      }
+    /** The evaluation's own decision: every source of the module, for one tenant (`rag-evaluation-mount.ts`). */
+    | {
+          readonly state: 'MOUNTED';
+          readonly revision: ModuleRetrieverRevision;
+          readonly evaluation: RagEvaluationMount['evaluation'];
+          readonly record?: never;
+          readonly sources?: never;
+      };
+
+type ModuleRetrieverRevision = ReturnType<typeof moduleRetrieverRevision>;
+
+/** The module's sources a record measured: held by its corpus AND asked about by its set, by the names the module gives them. Pure. */
+export function measuredModuleSources(record: Pick<RagEvaluationRecord, 'corpusSources'>, set: Pick<RagEvaluationSet, 'cases'>): string[] {
+    const asked = new Set<string>(set.cases.flatMap((c) => c.groundTruth.refs.map((r) => r.sourceModel)));
+    return (record.corpusSources ?? []).filter((s) => asked.has(s));
+}
+
+/** Test seams, as `ResolveKnowledgeSearchMountOptions`'; `moduleOpen` overrides the deployment's switch for the module's texts. */
+export interface ResolveModuleKnowledgeMountOptions extends Pick<ResolveKnowledgeSearchMountOptions, 'storeEnabled' | 'route' | 'root'> {
+    readonly moduleOpen?: boolean;
+}
+
+/** Whether a module's search by meaning is offered as a tool (the header). */
+export function resolveModuleKnowledgeMount(module: GrantedModuleId, opts: ResolveModuleKnowledgeMountOptions = {}): ModuleKnowledgeMount {
+    const tool = MODULE_KNOWLEDGE_TOOLS[module];
+    if (!tool) return { state: 'ABSENT', reason: 'MODULE_HAS_NO_TOOL' };
+    if (!(opts.moduleOpen ?? env[tool.openWith] === '1')) return { state: 'ABSENT', reason: 'MODULE_KNOWLEDGE_OFF' };
+    if (!(opts.storeEnabled ?? vectorStoreEnabled())) return { state: 'ABSENT', reason: 'VECTOR_STORE_DISABLED' };
+    const route = 'route' in opts ? opts.route : currentRoute();
+    if (!route) return { state: 'ABSENT', reason: 'EMBEDDING_NOT_CONFIGURED' };
+    const revision = moduleRetrieverRevision(route, tool);
+    const newest = newestRecordFor(revision, opts.root);
+    if (!newest.passes) return { state: 'UNMOUNTED', reason: newest.reason, detail: newest.detail, revision };
+    const sources = measuredModuleSources(newest.check.record, newest.set);
+    if (sources.length === 0) return { state: 'UNMOUNTED', reason: 'NO_SOURCE_MEASURED', detail: `${newest.record.file}: measured none of the module's sources`, revision };
+    return { state: 'MOUNTED', revision, record: newest.record, sources };
 }
 
 let cached: KnowledgeSearchMount | null = null;
@@ -359,9 +460,25 @@ let cached: KnowledgeSearchMount | null = null;
  */
 export function getKnowledgeSearchMount(): KnowledgeSearchMount {
     const evaluating = ragEvaluationMountInScope();
-    if (evaluating !== undefined) return evaluating;
+    // An evaluation of a module's search mounts that search and nothing else.
+    if (evaluating !== undefined && evaluating.evaluation.module === undefined) return evaluating;
     if (cached === null) cached = resolveKnowledgeSearchMount();
     return cached;
+}
+
+const cachedModules = new Map<GrantedModuleId, ModuleKnowledgeMount>();
+
+/** The process's answer for a module's tool, resolved once, or the evaluation's own inside its scope. */
+export function getModuleKnowledgeMount(module: GrantedModuleId): ModuleKnowledgeMount {
+    const evaluating = ragEvaluationMountInScope();
+    if (evaluating !== undefined && evaluating.evaluation.module === module) {
+        const { revision, evaluation } = evaluating;
+        // A module's revision always names its floor; one that does not is no decision about a module.
+        if (revision.minSimilarity !== undefined) return { state: 'MOUNTED', revision: { ...revision, minSimilarity: revision.minSimilarity }, evaluation };
+    }
+    let mount = cachedModules.get(module);
+    if (!mount) cachedModules.set(module, (mount = resolveModuleKnowledgeMount(module)));
+    return mount;
 }
 
 /** Is `search_knowledge` offered by this process? */

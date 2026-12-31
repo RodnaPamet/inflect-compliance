@@ -5,16 +5,18 @@ import { AUDIT_BRAND_INITIALS } from '@/lib/edition/brand';
 import { editionAdmitsOrgPath, orgEditionHome } from '@/lib/edition/edition';
 import { frameHelpHref } from '@/lib/edition/help-links';
 import { unstable_noStore as noStore } from 'next/cache';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { auth } from '@/auth';
 import { challengeSlugOf, isWorkspaceMfaRefusal } from '@/lib/auth/workspace-mfa';
 import { mfaChallengeSlug } from '@/lib/auth/session-mfa';
+import { organizationOpensAt } from '@/lib/server/audit-host.server';
 import { getOrgServerContext } from '@/lib/server/org-context.server';
 import { moduleFlagsAdmittedByEdition, orgModuleFlags } from '@/lib/server/org-modules.server';
 import { OrgProvider } from '@/lib/org-context-provider';
 import { AppShell } from '@/components/layout/AppShell';
 import { CommandPaletteTopBarButton } from '@/components/command-palette';
 import { ClientProviders } from '@/components/layout/ClientProviders';
+import { installableMetadata } from '@/lib/app-manifest';
 
 /**
  * Epic O-4 — organization-scoped layout.
@@ -42,6 +44,8 @@ import { ClientProviders } from '@/components/layout/ClientProviders';
  * via a stale cache (same rationale as the tenant layout).
  */
 export const dynamic = 'force-dynamic';
+
+export const generateMetadata = installableMetadata;
 
 export default async function OrgLayout({
     children,
@@ -80,11 +84,17 @@ export default async function OrgLayout({
         notFound();
     }
 
+    // On an Infleqt Audit address, an organization that is not an audit firm
+    // opens in the main product.
+    const requestHeaders = await headers();
+    const pathname = requestHeaders.get(PATHNAME_HEADER);
+    const elsewhere = organizationOpensAt(requestHeaders, orgCtx.organization.slug, orgCtx.edition, pathname);
+    if (elsewhere) redirect(elsewhere);
+
     // An audit firm's console keeps its clients, people, settings and audit
     // log (Infleqt Audit 1a). With no path to judge, an audit firm's page is
     // refused, as the workspace layout refuses one.
     if (orgCtx.edition === 'AUDIT') {
-        const pathname = (await headers()).get(PATHNAME_HEADER);
         if (!pathname || !editionAdmitsOrgPath(orgCtx.edition, pathname)) {
             redirect(orgEditionHome(orgCtx.organization.slug));
         }
@@ -116,6 +126,8 @@ export default async function OrgLayout({
                     email: session.user.email,
                     image: session.user.image,
                     memberships: session.user.memberships,
+                    // The switcher's organizations section, here as in a workspace.
+                    orgMemberships: session.user.orgMemberships,
                 }}
                 appName={tc('appName')}
                 // Infleqt Audit's wordmark, as in the firm's workspaces (0d).
@@ -127,8 +139,9 @@ export default async function OrgLayout({
                 // The palette's touch trigger (#5821), phone-only. No assistant
                 // here: it is mounted by the tenant layout alone.
                 topBarActions={<CommandPaletteTopBarButton />}
-                // The account menu's Help row: the audit firm's guides (5b).
-                helpHref={frameHelpHref(orgCtx.edition)}
+                // The account menu's Help row: the audit firm's guides (5b),
+                // in the language the page is rendered in.
+                helpHref={frameHelpHref(orgCtx.edition, await getLocale())}
             >
                 <ClientProviders>{children}</ClientProviders>
             </AppShell>

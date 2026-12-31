@@ -43,6 +43,8 @@ export const GRANTED_MODULE_ROOTS = { crm: 'CRM', erp: 'ERP', pm: 'PM' } as cons
 export type GrantedModuleRoot = keyof typeof GRANTED_MODULE_ROOTS;
 export type GrantedModuleId = (typeof GRANTED_MODULE_ROOTS)[GrantedModuleRoot];
 export const GRANTED_MODULES: readonly GrantedModuleId[] = Object.values(GRANTED_MODULE_ROOTS);
+/** What a person calls each module, the same in every language, for a stored sentence that takes it as a parameter. */
+export const MODULE_NAMES: Readonly<Record<GrantedModuleId, string>> = { CRM: 'CRM', ERP: 'ERP', PM: 'Islestone' };
 
 /**
  * The modules a request holds, as the one string the database is told
@@ -66,7 +68,9 @@ export function heldModulesSetting(held: readonly string[] | null | undefined): 
  * `erp_inventory.view`. The three after them are what an API key's `write`
  * scope carries on its own: a key that may write ERP's records must see the
  * row it writes, or the row policy refuses the insert it is allowed to make.
- * The first key listed is the one an owner's export reads under.
+ * `erp_hr.manage` is the employment desk's (P22): whoever works a hire's or a
+ * leaver's steps must read them, and `Task.audience` keeps those steps from
+ * every other reader. The first key listed is the one an owner's export reads under.
  */
 export const MODULE_ROW_READ_KEYS: Readonly<Record<GrantedModuleId, readonly string[]>> = {
     CRM: ['crm.view'],
@@ -76,6 +80,7 @@ export const MODULE_ROW_READ_KEYS: Readonly<Record<GrantedModuleId, readonly str
         'erp_accounting.records_manage',
         'erp_inventory.warehouse',
         'erp_inventory.purchasing',
+        'erp_hr.manage',
     ],
     // Islestone, the PM module, runs its own work engine (owner decision 799) and
     // never writes a task row (the CHECK on `Task.sourceModule`), so no task

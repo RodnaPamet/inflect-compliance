@@ -11,6 +11,7 @@ import {
 import { jsonResponse } from '@/lib/api-response';
 import { listInAppNotificationTypes } from '@/app-layer/notifications/agentic';
 import { moduleInAppNotificationTypes } from '@/lib/modules/notification-sentences';
+import { env } from '@/env';
 import { readHeldModulesById } from '@/lib/server/module-grants.server';
 import { UpdateNotificationSettingsSchema } from '@/app-layer/schemas/notification-settings.schemas';
 
@@ -44,8 +45,9 @@ export const GET = withApiErrorHandling(
         // stopped sending disappears from it by the same route. A module's bells
         // (Islestone module A12b) are listed while the WORKSPACE holds the
         // module, whoever the administrator is: the mute list is the workspace's.
+        // One whose deployment switch is closed is not (7.4c): nothing sends it.
         const held = await readHeldModulesById(ctx.tenantId);
-        const inAppTypes = [...listInAppNotificationTypes(), ...moduleInAppNotificationTypes(held)].map((info) => ({
+        const inAppTypes = [...listInAppNotificationTypes(), ...moduleInAppNotificationTypes(held, (name) => env[name] === '1')].map((info) => ({
             ...info,
             muted: settings.mutedInAppTypes.includes(info.type),
         }));

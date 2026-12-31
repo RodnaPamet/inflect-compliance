@@ -103,6 +103,7 @@ describe('processOutbox', () => {
     const row = (tenantId: string) => ({
         id: `o-${tenantId}`,
         tenantId,
+        type: 'TASK_ASSIGNED',
         toEmail: 'client@example.test',
         subject: 'A request was returned',
         bodyText: 'Open https://app.inflect.bg/t/acme/client/requests/r1',

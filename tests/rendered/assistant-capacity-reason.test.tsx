@@ -24,7 +24,7 @@ it('shows the server reason on a 429, not a generic status line', async () => {
         json: async () => ({ error: { code: 'RATE_LIMITED', message: REASON }, reason: 'TENANT_AT_CAPACITY' }),
     })) as unknown as typeof fetch;
 
-    const { result } = renderHook(() => useAssistantStream('/api/t/acme/assistant/stream'));
+    const { result } = renderHook(() => useAssistantStream('/api/t/acme/assistant/stream', '/api/t/acme/agents/questions'));
     await act(async () => {
         await result.current.ask({ question: 'what is overdue?' });
     });

@@ -26,6 +26,7 @@ import { Sparkle3 } from '@inflect/ui/components/ui/icons/glyphs/sparkle3';
 
 import { NAV_BAR_ICON_BUTTON_CLASS } from '@/components/layout/nav-bar';
 import { Tooltip } from '@/components/ui/tooltip';
+import { cn } from '@inflect/ui/lib/cn';
 
 import { warmAssistantSheet } from './AssistantLauncher';
 import { useAssistantOpen } from './assistant-open-context';
@@ -58,9 +59,16 @@ export function AssistantTopBarButton() {
                 aria-expanded={open}
                 aria-haspopup="dialog"
                 data-testid="assistant-top-bar-button"
-                className={`md:hidden ${NAV_BAR_ICON_BUTTON_CLASS}`}
+                className={cn(
+                    NAV_BAR_ICON_BUTTON_CLASS,
+                    'w-auto gap-1.5 border border-border-subtle bg-bg-default px-2.5 text-content-emphasis md:hidden',
+                )}
             >
-                <Sparkle3 className="h-4 w-4" aria-hidden="true" />
+                <Sparkle3 className="h-4 w-4 text-[var(--brand-default)]" aria-hidden="true" />
+                {/* A word, because the icon alone was not found: nothing else
+                    on a phone says that a question can be asked. Gone on the
+                    narrowest screens, where the bar has no room for it. */}
+                <span className="text-xs font-medium max-[374px]:hidden">{t('topBarLabel')}</span>
             </button>
         </Tooltip>
     );

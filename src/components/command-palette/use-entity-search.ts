@@ -63,6 +63,8 @@ export interface EntitySearchState {
      * neither — a newer query superseded it.
      */
     failed: boolean;
+    /** The query (trimmed) this state answers; `null` before the first answer. While somebody types it is an earlier one. */
+    answeredFor: string | null;
 }
 
 // ─── Tunables ─────────────────────────────────────────────────────────
@@ -106,6 +108,7 @@ export function useEntitySearch(
         results: [],
         disabled: tenantSlug === null,
         failed: false,
+        answeredFor: null,
     });
     // Track requests so a stale debounce doesn't overwrite a fresh
     // result even if AbortController fires after the new request
@@ -115,12 +118,12 @@ export function useEntitySearch(
     useEffect(() => {
         if (tenantSlug === null) {
             // eslint-disable-next-line react-hooks/set-state-in-effect
-            setState({ loading: false, results: [], disabled: true, failed: false });
+            setState({ loading: false, results: [], disabled: true, failed: false, answeredFor: null });
             return;
         }
         const trimmed = query.trim();
         if (trimmed.length < MIN_QUERY_LENGTH) {
-            setState({ loading: false, results: [], disabled: false, failed: false });
+            setState({ loading: false, results: [], disabled: false, failed: false, answeredFor: trimmed });
             return;
         }
 
@@ -148,6 +151,7 @@ export function useEntitySearch(
                 disabled: false,
                 results: hits.map(adaptHit),
                 failed,
+                answeredFor: trimmed,
             });
         }, DEBOUNCE_MS);
 

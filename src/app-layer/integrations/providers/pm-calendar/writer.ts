@@ -4,12 +4,12 @@
  * §3), and the two writers behind it: Google Calendar v3 and Microsoft Graph
  * v1.0.
  *
- * Platform's own writers (`../calendar/{google,outlook}-writer.ts`) put a
- * deadline into the person's primary calendar and never read an event's version
- * back; the module keeps a dedicated "Islestone" calendar it can create, search
- * and delete, and records each event's version for the read-back. So the
- * writers are the module's and every request goes through Platform's HTTP layer
- * (`provider-http.ts`).
+ * The calendar is the connection's, "Inflect" (owner decision 856): Platform makes
+ * it, and deletes it when nothing is left in it (`../calendar/own-calendar.ts`).
+ * Platform's own writers (`../calendar/{google,graph}-writer.ts`) put a deadline
+ * into it and never read an event's version back; the module searches it and
+ * records each event's version for the read-back. So the writers are the module's
+ * and every request goes through Platform's HTTP layer (`provider-http.ts`).
  *
  * Every event is the same shape on both (decision 229): an all-day event on the
  * due date (the end exclusive, the next day), its summary the title, its
@@ -21,11 +21,10 @@ import type { CalendarProvider } from '@prisma/client';
 
 import { nextDay, type DesiredSyncedEvent } from '@/app-layer/domain/pm/calendar-sync';
 
-import { CalendarGoneError, ProviderHttpError } from './errors';
+import { CalendarGoneError, clientEventIdIn, MAX_RECREATE_DEPTH, recreatedClientEventId, refusedAsDuplicate } from '../calendar/calendar-http';
+import { ProviderHttpError } from './errors';
 import { GOOGLE_CALENDAR_API, GRAPH_API, type ProviderRequest } from './provider-http';
 
-/** The dedicated calendar's name (decision 228). */
-export const ISLESTONE_CALENDAR_NAME = 'Islestone';
 /** The extended property's name (Google) and Graph's property set id with it. */
 export const CLIENT_ID_PROPERTY = 'islestone';
 export const GRAPH_PROPERTY_ID = 'String {5f0b2c3e-7a41-4d6b-9e58-1c2d3a4b5c6d} Name islestone';
@@ -38,12 +37,12 @@ export interface FoundEvent {
 }
 
 export interface CalendarWriter {
-    createCalendar(): Promise<{ calendarId: string }>;
-    /** Deletes the calendar only when it holds no event (decision 239). */
-    deleteCalendarIfEmpty(calendarId: string): Promise<'deleted' | 'not_empty' | 'gone'>;
     find(calendarId: string, clientEventId: string): Promise<FoundEvent | null>;
-    /** Inserts with the client id; a duplicate is found and adopted, never inserted twice. `CalendarGoneError` when the calendar is gone. */
-    insert(calendarId: string, clientEventId: string, event: DesiredSyncedEvent): Promise<{ remoteEventId: string; remoteVersion: string | null }>;
+    /**
+     * Inserts with the client id; a duplicate is found and adopted, never inserted twice.
+     * `replaces` is the event that was there and is gone. `CalendarGoneError` when the calendar is gone.
+     */
+    insert(calendarId: string, clientEventId: string, event: DesiredSyncedEvent, opts?: { replaces?: string }): Promise<{ remoteEventId: string; remoteVersion: string | null }>;
     patch(calendarId: string, remoteEventId: string, clientEventId: string, event: DesiredSyncedEvent, opts?: { restore?: boolean }): Promise<{ remoteVersion: string | null } | 'gone'>;
     /** A missing event (404, 410) counts as removed. */
     remove(calendarId: string, remoteEventId: string): Promise<void>;
@@ -71,23 +70,6 @@ export function googleEventBody(clientEventId: string, event: DesiredSyncedEvent
 
 export function googleWriter(request: ProviderRequest): CalendarWriter {
     const writer: CalendarWriter = {
-        async createCalendar() {
-            const res = await request('POST', `${GOOGLE_CALENDAR_API}/calendars`, { summary: ISLESTONE_CALENDAR_NAME });
-            const id = str((res.json as { id?: unknown } | null)?.id);
-            if (!res.ok || !id) throw new ProviderHttpError(res.status);
-            return { calendarId: id };
-        },
-        async deleteCalendarIfEmpty(calendarId) {
-            const list = await request('GET', `${GOOGLE_CALENDAR_API}/calendars/${enc(calendarId)}/events?maxResults=1&showDeleted=false`);
-            if (list.status === 404 || list.status === 410) return 'gone';
-            if (!list.ok) throw new ProviderHttpError(list.status);
-            const items = (list.json as { items?: unknown } | null)?.items;
-            if (Array.isArray(items) && items.length > 0) return 'not_empty';
-            const del = await request('DELETE', `${GOOGLE_CALENDAR_API}/calendars/${enc(calendarId)}`);
-            if (del.status === 404 || del.status === 410) return 'gone';
-            if (!del.ok) throw new ProviderHttpError(del.status);
-            return 'deleted';
-        },
         async find(calendarId, clientEventId) {
             const q = new URLSearchParams({ privateExtendedProperty: `${CLIENT_ID_PROPERTY}=${clientEventId}`, showDeleted: 'true', maxResults: '5' });
             const res = await request('GET', `${GOOGLE_CALENDAR_API}/calendars/${enc(calendarId)}/events?${q.toString()}`);
@@ -145,25 +127,13 @@ export function graphEventBody(event: DesiredSyncedEvent): Record<string, unknow
     };
 }
 
+/** Graph's error code in an answer's body, or null. */
+function graphErrorCode(json: unknown): string | null {
+    return str((json as { error?: { code?: unknown } } | null)?.error?.code);
+}
+
 export function graphWriter(request: ProviderRequest): CalendarWriter {
-    return {
-        async createCalendar() {
-            const res = await request('POST', `${GRAPH_API}/me/calendars`, { name: ISLESTONE_CALENDAR_NAME });
-            const id = str((res.json as { id?: unknown } | null)?.id);
-            if (!res.ok || !id) throw new ProviderHttpError(res.status);
-            return { calendarId: id };
-        },
-        async deleteCalendarIfEmpty(calendarId) {
-            const list = await request('GET', `${GRAPH_API}/me/calendars/${enc(calendarId)}/events?$top=1&$select=id`);
-            if (list.status === 404) return 'gone';
-            if (!list.ok) throw new ProviderHttpError(list.status);
-            const value = (list.json as { value?: unknown } | null)?.value;
-            if (Array.isArray(value) && value.length > 0) return 'not_empty';
-            const del = await request('DELETE', `${GRAPH_API}/me/calendars/${enc(calendarId)}`);
-            if (del.status === 404) return 'gone';
-            if (!del.ok) throw new ProviderHttpError(del.status);
-            return 'deleted';
-        },
+    const writer: CalendarWriter = {
         async find(calendarId, clientEventId) {
             const filter = `singleValueExtendedProperties/Any(ep: ep/id eq '${GRAPH_PROPERTY_ID}' and ep/value eq '${clientEventId}')`;
             const q = new URLSearchParams({ $filter: filter, $select: 'id,changeKey', $top: '1' });
@@ -174,17 +144,29 @@ export function graphWriter(request: ProviderRequest): CalendarWriter {
             const first = Array.isArray(value) ? (value as Array<{ id?: unknown; changeKey?: unknown }>).find((v) => str(v.id)) : undefined;
             return first ? { remoteEventId: str(first.id)!, remoteVersion: str(first.changeKey), cancelled: false } : null;
         },
-        async insert(calendarId, clientEventId, event) {
-            // `transactionId` makes Graph refuse a redundant create on a retry.
-            const res = await request('POST', `${GRAPH_API}/me/calendars/${enc(calendarId)}/events`, {
-                ...graphEventBody(event),
-                transactionId: clientEventId,
-                singleValueExtendedProperties: [{ id: GRAPH_PROPERTY_ID, value: clientEventId }],
-            });
-            if (res.status === 404) throw new CalendarGoneError();
-            const id = str((res.json as { id?: unknown } | null)?.id);
-            if (!res.ok || !id) throw new ProviderHttpError(res.status);
-            return { remoteEventId: id, remoteVersion: str((res.json as { changeKey?: unknown }).changeKey) };
+        async insert(calendarId, clientEventId, event, opts) {
+            // `transactionId` makes Graph refuse a redundant create on a retry. It may remember one whose
+            // event was deleted since, so an event made again goes under an id derived from the one before,
+            // as in Platform's writer. What finds the event is the property, which stays the client id.
+            let transactionId = opts?.replaces ? recreatedClientEventId(opts.replaces) : clientEventIdIn(calendarId, clientEventId);
+            for (let attempt = 0; ; attempt += 1) {
+                const res = await request('POST', `${GRAPH_API}/me/calendars/${enc(calendarId)}/events`, {
+                    ...graphEventBody(event),
+                    transactionId,
+                    singleValueExtendedProperties: [{ id: GRAPH_PROPERTY_ID, value: clientEventId }],
+                });
+                if (res.status === 404) throw new CalendarGoneError();
+                if (attempt < MAX_RECREATE_DEPTH && refusedAsDuplicate(res.status, graphErrorCode(res.json))) {
+                    const found = await writer.find(calendarId, clientEventId);
+                    const patched = found ? await writer.patch(calendarId, found.remoteEventId, clientEventId, event) : 'gone';
+                    if (found && patched !== 'gone') return { remoteEventId: found.remoteEventId, remoteVersion: patched.remoteVersion };
+                    transactionId = recreatedClientEventId(transactionId);
+                    continue;
+                }
+                const id = str((res.json as { id?: unknown } | null)?.id);
+                if (!res.ok || !id) throw new ProviderHttpError(res.status);
+                return { remoteEventId: id, remoteVersion: str((res.json as { changeKey?: unknown }).changeKey) };
+            }
         },
         async patch(_calendarId, remoteEventId, _clientEventId, event) {
             const res = await request('PATCH', `${GRAPH_API}/me/events/${enc(remoteEventId)}`, graphEventBody(event));
@@ -198,6 +180,7 @@ export function graphWriter(request: ProviderRequest): CalendarWriter {
             throw new ProviderHttpError(res.status);
         },
     };
+    return writer;
 }
 
 export function writerFor(provider: CalendarProvider, request: ProviderRequest): CalendarWriter {

@@ -20,7 +20,6 @@ if (env.DATABASE_URL) {
 console.log(
     `RESOLVED ${JSON.stringify({
         STORAGE_PROVIDER: env.STORAGE_PROVIDER,
-        AV_SCAN_MODE: env.AV_SCAN_MODE,
         UPLOAD_DIR: env.UPLOAD_DIR,
     })}`,
 );

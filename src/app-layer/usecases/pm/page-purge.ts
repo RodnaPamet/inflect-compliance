@@ -7,7 +7,8 @@
  * module.
  *
  * The purge hard-deletes the page groups deleted more than `PAGE_PURGE_DAYS`
- * ago; their content rows cascade. Each pass takes the page-tree lock first,
+ * ago; their content rows cascade, and what the knowledge store has of them
+ * and of their comments goes first (6.5b2). Each pass takes the page-tree lock first,
  * as every delete and restore does, then the groups' rows in id order, and
  * deletes whole groups only, so a parent is never purged without the rows
  * below it that its group holds (a row deleted earlier, in an older group,
@@ -25,6 +26,7 @@ import { keysBetween, SORT_KEY_REBALANCE_LENGTH } from '@/app-layer/domain/pm/fr
 import { PageRepository, PAGE_SUBTREE_CAP } from '@/app-layer/repositories/pm/PageRepository';
 import { runInPmContext } from '@/lib/pm/db-context';
 
+import { deleteKnowledgeOf } from './knowledge-records';
 import { inPageTreeQueue, lockPageTree } from './page-tree-lock';
 
 /** Days a deleted page is kept before the purge (Islestone's owner decision 344). */
@@ -51,6 +53,7 @@ export async function purgeWorkspacePages(ctx: RequestContext, now: Date = new D
                 const groups = await PageRepository.purgeableGroups(db, ctx, before, PAGE_PURGE_GROUPS);
                 const ids = await PageRepository.idsOfGroups(db, ctx, groups, PAGE_PURGE_GROUPS * PAGE_SUBTREE_CAP);
                 const locked = await PageRepository.lockForWrite(db, ctx, ids);
+                await deleteKnowledgeOf(db, ctx, { pageIds: locked });
                 return { groups: groups.length, deleted: await PageRepository.purge(db, ctx, locked, before) };
             }),
         );

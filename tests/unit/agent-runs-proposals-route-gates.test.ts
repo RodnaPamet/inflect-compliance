@@ -22,7 +22,9 @@
  *      `mcp:orchestrate` scope, and anything that is not a key gets the person's;
  *   4. the proposals list never returns `payloadJson`, which the page withholds
  *      from every reader;
- *   5. the declarative map records the gate each route takes.
+ *   5. the declarative map records the gate each route takes;
+ *   6. a workspace without compliance starts none of the registered workflows,
+ *      which all work on compliance records (#6796).
  */
 import { strictMock } from '../helpers/strict-mock';
 
@@ -88,6 +90,12 @@ jest.mock('@/app-layer/usecases/agent-proposals', () => {
         bulkRejectAgentProposals: (...a: unknown[]) => proposalSpies.bulkRejectAgentProposals(...a),
     };
 });
+
+const policyMode = { value: 'LEGACY' as 'LEGACY' | 'EXPLICIT' };
+jest.mock('@/lib/server/module-grants.server', () => ({
+    ...jest.requireActual('@/lib/server/module-grants.server'),
+    readTenantModulePolicy: jest.fn(async () => policyMode.value),
+}));
 
 import { NextRequest } from 'next/server';
 
@@ -211,6 +219,7 @@ function storedProposal() {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    policyMode.value = 'LEGACY';
     // The reads answer with fixtures; the gate is the claim, not the query.
     runsSpies.listWorkflowRuns.mockResolvedValue([]);
     runsSpies.getWorkflowRun.mockResolvedValue({ id: RUN, steps: [], proposals: [] });
@@ -325,6 +334,16 @@ describe('POST /agent-runs with a bearer API key keeps the key’s own gate', ()
         expect(res.status).toBe(403);
         expect(runsSpies.startWorkflowRun).not.toHaveBeenCalled();
         expect(routeDenials()).toHaveLength(1);
+    });
+
+    it('in a workspace without compliance nobody starts one, a key or a person (#6796)', async () => {
+        policyMode.value = 'EXPLICIT';
+        for (const ctx of [keyCtx(['mcp:read', 'mcp:orchestrate']), makeRequestContext('OWNER')]) {
+            const res = await call(start, ctx);
+            expect(res.status).toBe(400);
+            expect(JSON.stringify(await res.json())).toContain('COMPLIANCE_NOT_IN_WORKSPACE');
+        }
+        expect(runsSpies.startWorkflowRun).not.toHaveBeenCalled();
     });
 
     it('resuming and aborting are a person’s acts: a key is held to the person’s gate there', async () => {

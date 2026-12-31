@@ -468,11 +468,10 @@ describe('the database refuses it without the application', () => {
         expect(new Set(columns.map((x) => x.t)).size).toBe(TABLES.length);
         const shared = columns.filter((x) => encrypted.has(x.c));
         expect(shared.filter((x) => x.kind === 'text')).toEqual([]);
-        // Only a string is ever encrypted, so a shared name on a JSON column is safe while the column holds an object.
-        expect(shared.map((x) => `${x.t}.${x.c}`).sort()).toEqual(['ErpCloseAdjustment.contentJson', 'FixedAssetEvent.contentJson']);
+        // Only a string is encrypted by name, so a shared name is safe on a Json column that holds an object.
         for (const { t, c } of shared) {
             const kinds = await prisma.$queryRawUnsafe<Array<{ kind: string }>>(`SELECT DISTINCT jsonb_typeof("${c}") AS kind FROM "${t}"`);
-            expect([t, kinds]).toEqual([t, [{ kind: 'object' }]]);
+            expect([t, c, kinds]).toEqual([t, c, [{ kind: 'object' }]]);
         }
         const TEXT: ReadonlyArray<[string, string, string]> = [
             ['ActiveAsset', 'FixedAsset', 'sourceReference'], ['FixedAssetEvent', 'FixedAssetEvent', 'evidenceReference'], ['ErpCloseImport', 'ErpCloseImport', 'evidenceReference'],

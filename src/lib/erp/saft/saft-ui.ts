@@ -117,13 +117,13 @@ export function defaultSaftPeriod(periods: readonly string[], today: string): st
 
 // ─── What is missing, and where it is set ──────────────────────────────
 
-export type SaftGapGoal = { readonly page: 'close' | 'tax' | 'accounting' } | { readonly place: Partial<SaftPlace> & { readonly view: SaftView } } | null;
+export type SaftGapGoal = { readonly page: 'close' | 'tax' | 'ledger' } | { readonly place: Partial<SaftPlace> & { readonly view: SaftView } } | null;
 
 /** Where a person sets what is missing. Stock has no such place yet. */
 export const SAFT_GAP_GOAL: Readonly<Record<SaftGapCode, SaftGapGoal>> = {
     PERIOD_NOT_LOCKED: { page: 'close' },
     PROFILE_MISSING: { place: { view: 'company' } },
-    VAT_NUMBER_MISSING: { page: 'accounting' },
+    VAT_NUMBER_MISSING: { page: 'ledger' },
     ACCOUNT_UNMAPPED: { place: { view: 'codes', kind: 'ACCOUNT' } },
     VAT_TREATMENT_UNMAPPED: { place: { view: 'codes', kind: 'VAT_TREATMENT' } },
     UNIT_UNMAPPED: { place: { view: 'codes', kind: 'UNIT' } },

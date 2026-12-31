@@ -47,8 +47,10 @@ export const radioItemVariants = cva(
 
 const RadioGroup = React.forwardRef<
     React.ElementRef<typeof RadioGroupPrimitive.Root>,
-    React.ComponentPropsWithoutRef<typeof RadioGroupPrimitive.Root>
->(({ className, ...props }, ref) => (
+    // `<FormField>` hands `invalid` to whatever it holds. The group is marked by
+    // the `aria-invalid` that comes with it; the DOM has no such attribute.
+    React.ComponentPropsWithoutRef<typeof RadioGroupPrimitive.Root> & Pick<RadioGroupItemProps, 'invalid'>
+>(({ className, invalid: _invalid, ...props }, ref) => (
     <RadioGroupPrimitive.Root
         ref={ref}
         className={cn("grid gap-tight", className)}

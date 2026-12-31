@@ -26,6 +26,8 @@ jest.mock('@/lib/tenant-context-provider', () => {
         useTenantApiUrl: () => apiUrl,
         useTenantHref: () => href,
         usePermissions: () => permissions,
+        // Without the PM module: no role of it is offered for a group.
+        useTenantContext: () => ({ modules: {} }),
     };
 });
 

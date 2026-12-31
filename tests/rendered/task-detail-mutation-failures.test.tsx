@@ -23,7 +23,7 @@
  *      `/tasks` and `/tasks/metrics` never refetched.
  */
 import * as React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 
 // next-intl is ESM (jest cannot parse it); resolve real en.json values.
@@ -82,6 +82,11 @@ jest.mock('@/lib/tenant-context-provider', () => ({
     useCurrentUserId: () => 'user_1',
 }));
 
+const sendInPieces = jest.fn();
+jest.mock('@/lib/upload/any-size', () => ({
+    ...jest.requireActual('@/lib/upload/any-size'),
+    sendInPieces: (...args: unknown[]) => sendInPieces(...args),
+}));
 const toastError = jest.fn();
 jest.mock('@/components/ui/hooks', () => ({
     ...jest.requireActual('@/components/ui/hooks'),
@@ -508,6 +513,26 @@ describe('task detail — each write control follows its route’s key', () => {
 
         return { ...overview, ...evidence, ...links };
     }
+
+    it('hands a file too large for one request to the uploads panel, for this task', async () => {
+        sendInPieces.mockReset().mockResolvedValue(undefined);
+        renderPage();
+        await waitForTaskLoaded();
+        fireEvent.click(screen.getByRole('tab', { name: /evidence/i }));
+        await screen.findByText('Rotation runbook');
+        fireEvent.click(document.getElementById('add-evidence-btn') as HTMLElement);
+        const file = new File(['x'], 'scan.pdf', { type: 'application/pdf' });
+        Object.defineProperty(file, 'size', { value: 30 * 1024 * 1024 });
+        fireEvent.change(document.getElementById('evidence-file-input')!, { target: { files: [file] } });
+        await act(async () => {
+            fireEvent.click(document.getElementById('submit-evidence-btn') as HTMLElement);
+        });
+        expect(sendInPieces).toHaveBeenCalledWith('/api/t/acme/uploads', file, {
+            purpose: 'EVIDENCE_FILE', details: { taskId: 'task_1', title: 'scan.pdf' },
+        });
+        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/evidence/uploads'))).toBe(false);
+        await waitFor(() => expect(document.getElementById('task-evidence-form')).toBeNull());
+    });
 
     // #5313 — the add-link form's pickers showed the stored codes.
     it('the add-link form names its entity type and relation in words', async () => {

@@ -17,11 +17,19 @@
  * A path whose resource maps to no scope is refused to every key but `*`. This
  * layer only narrows: the route's `requirePermission` and the usecase still
  * decide the action. Each refusal writes an `AUTHZ_DENIED` row.
+ *
+ * A role-layered module (PM, Islestone module A37) is narrower still: a key
+ * reaches its public API (`ModuleKeyApi.root`, `pm/v1`) and no other path of
+ * the module, `*` included, and the API only with one of the module's own
+ * scopes. So every route the browser uses refuses a key at this one door, a
+ * new one without being told, and what a key can read of the module is what the
+ * public API answers.
  */
 import type { RequestContext } from '@/app-layer/types';
 import { appendAuditEntry } from '@/lib/audit';
 import { forbidden } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
+import { layerOfKeyScope, moduleRoleLayers, type ModuleRoleLayer } from '@/lib/modules/role-layers';
 
 /**
  * The first segment under `/api/t/<slug>/` → the scope resource that governs
@@ -83,11 +91,25 @@ export const API_KEY_PATH_RESOURCES: Readonly<Record<string, string>> = {
     'vendor-extractions': 'vendors',
     'vendor-proposals': 'vendors',
     vendors: 'vendors',
+    // `finance`, `marketing`, `inbox` and `fulfilment` are here too: their keys
+    // are in no scope, so `requirePermission` refuses them to every key.
+    crm: 'crm',
 };
 
-/** Deeper paths governed by a different resource than their first segment. */
-const SUB_PATH_RESOURCES: ReadonlyArray<{ prefix: string; resource: string }> = [
-    { prefix: 'admin/identity-reconciliation', resource: 'identity_reconciliation' },
+/** Deeper paths governed by a different resource than their first segment, or by one it does not name. */
+export const API_KEY_SUB_PATH_RESOURCES: ReadonlyArray<{ prefix: string; resource: string }> = [
+    { prefix: 'admin/legacy-access/queue', resource: 'identity_reconciliation' },
+    // CRM's section of the admin console is the module's, not the console's.
+    { prefix: 'admin/crm', resource: 'crm' },
+    // ERP has two scope resources, so its paths are named one by one. The rest
+    // (employment, bank, payments, cash) take a person's own keys: no scope
+    // carries one, and they stay unmapped.
+    ...[
+        'accounts', 'allocations', 'books', 'customers', 'dimension-values', 'disputes', 'filings', 'imports', 'items',
+        'journal-lines', 'journals', 'nap-authorities', 'open-items', 'periods', 'policies', 'record-mappings',
+        'registrations', 'routed-sources', 'sales-documents', 'stock-costing', 'supplier-bills', 'suppliers', 'tax', 'units',
+    ].map((segment) => ({ prefix: `erp/${segment}`, resource: 'erp_accounting' })),
+    ...['inventory', 'outlets', 'purchasing', 'sales-orders'].map((segment) => ({ prefix: `erp/${segment}`, resource: 'erp_inventory' })),
 ];
 
 const READ_METHODS = new Set(['GET', 'HEAD']);
@@ -97,7 +119,7 @@ export function apiKeyPathResource(pathname: string): string | null {
     const match = /^\/api\/t\/[^/]+\/(.+)$/.exec(pathname);
     if (!match) return null;
     const rest = match[1].replace(/\/+$/, '');
-    for (const { prefix, resource } of SUB_PATH_RESOURCES) {
+    for (const { prefix, resource } of API_KEY_SUB_PATH_RESOURCES) {
         if (rest === prefix || rest.startsWith(`${prefix}/`)) return resource;
     }
     const first = rest.split('/')[0];
@@ -106,9 +128,43 @@ export function apiKeyPathResource(pathname: string): string | null {
         : null;
 }
 
+/**
+ * The segments of a tenant API path after the workspace's, each decoded as the
+ * router decodes it, or null for any other path: `%70m/projects` is the
+ * module's own path, not an unmapped one.
+ */
+function tenantApiSegments(pathname: string): string[] | null {
+    const match = /^\/api\/t\/[^/]+\/(.+)$/.exec(pathname);
+    if (!match) return null;
+    return match[1].split('/').filter(Boolean).map((segment) => {
+        try {
+            return decodeURIComponent(segment);
+        } catch {
+            return segment;
+        }
+    });
+}
+
+const isUnder = (segments: readonly string[], root: readonly string[]): boolean => root.every((part, i) => segments[i] === part);
+
+/** The layered module a tenant API path belongs to: the module's paths share its public API's first segment. */
+function layerOfPath(segments: readonly string[]): ModuleRoleLayer | null {
+    return moduleRoleLayers().find((l) => isUnder(segments, l.keyApi.root.split('/').slice(0, 1))) ?? null;
+}
+
 export type ApiKeyPathRefusal =
     | { reason: 'unmapped_path'; resource: null }
-    | { reason: 'no_scope_on_resource' | 'read_only_scope'; resource: string };
+    | { reason: 'no_scope_on_resource' | 'read_only_scope' | 'module_public_api_only'; resource: string };
+
+/** The rule for a layered module's path: its public API only, with one of its own scopes, and not a read scope alone to write. */
+function moduleRefusal(layer: ModuleRoleLayer, scopes: readonly string[], method: string, segments: readonly string[]): ApiKeyPathRefusal | null {
+    const resource = layer.keyApi.root;
+    if (!isUnder(segments, resource.split('/'))) return { reason: 'module_public_api_only', resource };
+    const named = scopes.filter((s) => layerOfKeyScope(s) === layer);
+    if (named.length === 0) return { reason: 'no_scope_on_resource', resource };
+    if (READ_METHODS.has(method.toUpperCase())) return null;
+    return named.some((s) => !s.endsWith(':read')) ? null : { reason: 'read_only_scope', resource };
+}
 
 /** Why a key with these scopes may not make this request, or null when it may. */
 export function apiKeyPathRefusal(
@@ -116,6 +172,9 @@ export function apiKeyPathRefusal(
     method: string,
     pathname: string,
 ): ApiKeyPathRefusal | null {
+    const segments = tenantApiSegments(pathname);
+    const layer = segments && layerOfPath(segments);
+    if (segments && layer) return moduleRefusal(layer, scopes, method, segments);
     if (scopes.includes('*')) return null;
     const resource = apiKeyPathResource(pathname);
     if (!resource) return { reason: 'unmapped_path', resource: null };
@@ -131,6 +190,7 @@ const REFUSAL_MESSAGE: Record<ApiKeyPathRefusal['reason'], string> = {
     unmapped_path: 'This API key cannot call this endpoint: it is available only to keys with full access (*).',
     no_scope_on_resource: 'This API key has no scope for this resource.',
     read_only_scope: 'This API key may only read this resource.',
+    module_public_api_only: 'An API key reaches this module through its public API only.',
 };
 
 /** Refuse, with an `AUTHZ_DENIED` row, a key request outside its scopes. */

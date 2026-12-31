@@ -25,6 +25,7 @@ import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { useTranslations } from 'next-intl';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { apiErrorMessage } from '@/lib/api-error';
+import { MAX_IN_MEMORY_BYTES } from '@/lib/storage/in-memory-limit';
 /**
  * The health route's answer (`getSharePointHealth`). Declared here rather than
  * imported, so this client page's import graph never reaches the server module.
@@ -181,7 +182,7 @@ export default function SharePointHealthPage() {
                                                 <span className="text-content-muted">{t('sharepoint.problemNoEvidence')}</span>
                                             )}
                                             {p.errorMessage && (
-                                                <span className="block text-xs text-content-muted">{p.errorMessage}</span>
+                                                <span className="block text-xs text-content-muted">{p.errorMessage === 'FILE_TOO_LARGE' ? t('sharepoint.problemTooLarge', { mb: MAX_IN_MEMORY_BYTES / (1024 * 1024) }) : p.errorMessage}</span>
                                             )}
                                         </span>
                                         {p.lastSyncedAt && (

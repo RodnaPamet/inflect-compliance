@@ -17,14 +17,15 @@
  *
  * Its words are always there to read: where the editor cannot be reached the
  * canvas is shown as it was last stored, a list with one item a shape
- * (`StoredPageText.tsx`, as a page is), and where the editor fails to load, the
+ * (`StoredPageText.tsx`, as a page is; so while the workspace may only read the module,
+ * and its drawing under Versions), and where the editor fails to load, the
  * live document's own.
  *
  * The open connection is handed up, so the page's view shows who else is here
  * beside the title, as on a page (A28c).
  *
  * What the canvas offers with work items (A30a) comes from the page, asked on
- * the server.
+ * the server, and so does whether the person may put images on it (A32h).
  *
  * Nothing of the product's is drawn over the canvas: its bottom-right corner,
  * where tldraw's watermark is, is never covered or clipped.
@@ -39,28 +40,30 @@ import { useTheme } from '@/components/theme/ThemeProvider';
 import { useIsBelowMd } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Skeleton } from '@/components/ui/skeleton';
+import { canvasKindOf, type CanvasKind, type CanvasPageKind } from '@/lib/pm/canvas/kind';
 import type { CanvasPageItems } from '@/lib/pm/canvas/work-items';
 import type { CanvasBindingStatus } from '@/lib/pm/canvas/yjs-binding';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 
+import { usePageAttachments } from '../pages/attachments/use-page-attachments';
 import { useConnectionHandedUp, usePageCollaboration } from '../pages/editor/use-page-collaboration';
 import { CanvasFrame } from './CanvasFrame';
 
 const StoredPageText = dynamic(() => import('../pages/editor/StoredPageText'), { ssr: false, loading: () => <Skeleton className="h-64 w-full" /> });
 
 /** What is shown in the editor's place: that the canvas could not load and its shapes' words, in the order the server stores them. */
-function CanvasTextFallback({ doc }: { doc: Y.Doc }) {
+function CanvasTextFallback({ doc, kind }: { doc: Y.Doc; kind: CanvasKind }) {
     const tFallback = useTranslations('modules.pm.pages.canvas');
     const [texts, setTexts] = useState<string[]>([]);
     useEffect(() => {
         let gone = false;
         void import('@/lib/pm/canvas/projection').then(({ projectCanvasDoc }) => {
-            if (!gone) setTexts(projectCanvasDoc(doc).texts);
+            if (!gone) setTexts(projectCanvasDoc(doc, kind).texts);
         });
         return () => {
             gone = true;
         };
-    }, [doc]);
+    }, [doc, kind]);
     return (
         <div className="space-y-tight text-sm text-content-muted" data-testid="pm-canvas-failed">
             <p>{tFallback('failedToLoad')}</p>
@@ -83,7 +86,7 @@ function CanvasTextFallback({ doc }: { doc: Y.Doc }) {
 /** The sentence each cap has when an addition would pass it. */
 const FULL = { shapes: 'fullShapes', bindings: 'fullConnectors', workItemShapes: 'fullItems' } as const;
 
-export function CanvasBody({ pageId, items, onProvider }: { pageId: string; items?: CanvasPageItems; onProvider?: (provider: HocuspocusProvider | null) => void }) {
+export function CanvasBody({ pageId, canvasKind, files = false, items, onProvider }: { pageId: string; canvasKind: CanvasPageKind | null; files?: boolean; items?: CanvasPageItems; onProvider?: (provider: HocuspocusProvider | null) => void }) {
     const t = useTranslations('modules.pm.pages.canvas');
     const { theme } = useTheme();
     const { userId } = useTenantContext();
@@ -91,8 +94,10 @@ export function CanvasBody({ pageId, items, onProvider }: { pageId: string; item
     const live = usePageCollaboration(pageId);
     const { doc, provider, status, access, ready, full: refusedFull } = live;
     useConnectionHandedUp(live, onProvider);
+    const kind = canvasKindOf(canvasKind);
     const [binding, setBinding] = useState<CanvasBindingStatus | null>(null);
     const full = binding?.full ?? refusedFull;
+    const mayAttach = usePageAttachments(files && !small && access === 'write' ? pageId : null).data?.viewer.attach === true;
 
     /** What the person must know because their changes are not kept, or not yet. */
     const warnings: string[] = [];
@@ -100,6 +105,7 @@ export function CanvasBody({ pageId, items, onProvider }: { pageId: string; item
     const notes: string[] = [];
     if (status === 'forbidden' || status === 'offline' || status === 'unavailable') warnings.push(t(`status.${status}`));
     else if (status === 'tooLarge' && !full) warnings.push(t('status.tooLarge'));
+    else if (status === 'moduleReadOnly' && !ready) notes.push(t('status.moduleReadOnly'));
     else if (status === 'connecting') notes.push(t(ready ? 'status.reconnecting' : 'status.connecting'));
     if (ready && status !== 'forbidden') {
         if (binding?.mode === 'otherVersion') warnings.push(t('status.otherVersion'));
@@ -122,9 +128,11 @@ export function CanvasBody({ pageId, items, onProvider }: { pageId: string; item
                 <CanvasFrame
                     label={t('label')}
                     height="h-[65vh] min-h-[24rem]"
-                    fallback={<CanvasTextFallback doc={doc} />}
+                    fallback={<CanvasTextFallback doc={doc} kind={kind} />}
                     pageId={pageId}
+                    kind={kind}
                     items={items}
+                    takesImages={mayAttach}
                     theme={theme}
                     doc={doc}
                     provider={provider}
@@ -133,7 +141,7 @@ export function CanvasBody({ pageId, items, onProvider }: { pageId: string; item
                     variant={small ? 'preview' : 'editor'}
                     onStatus={setBinding}
                 />
-            ) : status === 'unavailable' ? (
+            ) : status === 'unavailable' || status === 'moduleReadOnly' ? (
                 <StoredPageText pageId={pageId} />
             ) : (
                 <Skeleton className="h-64 w-full" />

@@ -224,6 +224,18 @@ export interface McpReadTool<TArgs = unknown> {
      * result hold any? Asked before the result is released.
      */
     personalResult?: (ctx: RequestContext, result: unknown) => Promise<boolean>;
+    /**
+     * The tool works on the calling agent's OWN record in a module, the session
+     * it was handed work in (the PM module's 6.3a), and on nothing else: it
+     * `READS` it, or it `WRITES` it. One that writes is on the read surface
+     * because it changes no record of anybody's and asks no scope that writes;
+     * whatever else an agent wants changed stays behind a proposal. It tells
+     * the client that it is not read-only.
+     *
+     * Offered to an agent calling with its own key and never inside a run,
+     * whose engine may repeat a read (`McpInvocation.ownRecordTools`).
+     */
+    ownRecord?: 'READS' | 'WRITES';
     /** Domain sections that fall away when the principal cannot see them. */
     redact?: readonly McpRedactionRule[];
     /** Rows that fall away when the principal cannot see their domain. */
@@ -232,6 +244,18 @@ export interface McpReadTool<TArgs = unknown> {
      * Execute the tool. MUST call exactly one existing read usecase with `ctx`;
      * the usecase owns RLS + permission enforcement. Returns the structured
      * result the agent reasons over (serialised to a JSON text block).
+     * `caller` is what `ctx` cannot say, for a tool that answers a person's own
+     * question with more than an agent's run gets. The funnel always gives it;
+     * without it the caller is not the assistant.
      */
-    run: (ctx: RequestContext, args: TArgs) => Promise<unknown>;
+    run: (ctx: RequestContext, args: TArgs, caller?: McpToolCaller) => Promise<unknown>;
+}
+
+/**
+ * Who called, beyond the context. A run that a person starts from their session,
+ * and that no registered agent carries, has that person's context to the last
+ * field; `askedInAssistant` (`McpInvocation`) is what tells the two apart.
+ */
+export interface McpToolCaller {
+    readonly askedInAssistant?: true;
 }

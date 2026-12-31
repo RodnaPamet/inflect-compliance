@@ -234,7 +234,6 @@ docker compose -f docker-compose.prod.yml exec app \
 | `JWT_SECRET` | Required by the env schema; signs nothing since the legacy `token` cookie was removed | Environment variable |
 | `POSTGRES_PASSWORD` | Database authentication | Environment variable |
 | `S3_SECRET_ACCESS_KEY` | S3/R2 authentication | Environment variable |
-| `AV_WEBHOOK_SECRET` | AV scan webhook HMAC | Environment variable |
 
 ### Key rotation
 
@@ -310,7 +309,7 @@ Use this checklist to verify encryption posture in each deployment environment.
 | **Business** | Controls, risks, assets, tasks | ❌ | ✅ Volume/provider |
 | **System** | Audit logs, sessions, tokens | ❌ | ✅ Volume/provider |
 | **Business (derivative)** | `KnowledgeChunkEmbedding.embedding`, the vector of an encrypted chunk | ❌ (plaintext floats, see below) | ✅ Volume/provider |
-| **Business (derivative)** | `SearchVector.lexemes` and `PageSearchVector.lexemes`, the stems of an encrypted PM description, page or comment | ❌ (plaintext words, see below) | ✅ Volume/provider |
+| **Business (derivative)** | `SearchVector.lexemes`, `PageSearchVector.lexemes` and `AttachmentSearchVector.lexemes`, the stems of an encrypted PM description, page, comment or attached file's name | ❌ (plaintext words, see below) | ✅ Volume/provider |
 
 ### The knowledge store's vectors: a plaintext derivative of encrypted text
 
@@ -343,6 +342,11 @@ What that means, stated plainly:
 - **It leaves with its chunk and its tenant.** A chunk's vectors are deleted
   with it (`ON DELETE CASCADE`), and the tenant purge removes both tables
   (`docs/data-retention.md`).
+- **It may come from a module's records.** With `PM_KNOWLEDGE` open, a work
+  item's title and description, a page and the comments on both are cut into
+  chunks and embedded in the same way. A row of a module names it, and a
+  transaction that does not hold the module reads neither the chunk nor its
+  vector (the policy `module_visibility`).
 - **Only the worker writes it.** The `knowledge-index` job embeds a chunk
   through the in-deployment embedding seam (`src/lib/ai/embeddings/`) and files
   the vector through `VectorRepository`, the only module that touches the
@@ -509,3 +513,9 @@ word it cannot read.
 owner decision 347, under the same rules (A11d): one writer,
 `PageSearchVectorRepository`, called by the collaboration server's store path
 and by the page comment usecases. A page's versions are never indexed.
+
+`AttachmentSearchVector.lexemes` holds the same of the name of a file attached to
+an item, a page or a comment (`StoredFile.fileName`), by Islestone's owner decision
+452 (A32g): one writer, `AttachmentSearchVectorRepository`, called where a file is
+attached or taken away. The names of a check result's evidence and of a checklist
+record's PDF are never indexed (its decision 477).

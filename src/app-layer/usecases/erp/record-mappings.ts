@@ -93,10 +93,13 @@ export async function mapErpCrmRecord(ctx: RequestContext, input: ErpCrmMappingI
             if (!inForce.some((m) => m.id === replaces)) {
                 throw new ConflictError('The mapping named is no longer in force.', { reason: 'ERP_CRM_MAPPING_CHANGED', current: inForce });
             }
-            await db.erpCrmMapping.updateMany({
+            const ended = await db.erpCrmMapping.updateMany({
                 where: { tenantId: ctx.tenantId, id: replaces, state: 'EFFECTIVE' },
                 data: { state: 'REPLACED', endedAt: new Date(), endedByUserId: ctx.userId ?? null },
             });
+            if (ended.count !== 1) {
+                throw new ConflictError('The mapping named is no longer in force.', { reason: 'ERP_CRM_MAPPING_CHANGED', current: [] });
+            }
         }
         const mapping = await db.erpCrmMapping.create({
             data: {
@@ -124,14 +127,18 @@ export async function unlinkErpCrmMapping(ctx: RequestContext, mappingId: string
     await assertErp(ctx, 'records_manage', 'ErpCrmMapping', mappingId);
     if (!isErpRecordId(mappingId)) throw notFound('Mapping not found.');
     return runInTenantContext(ctx, async (db) => {
-        const current = await db.erpCrmMapping.findFirst({ where: { tenantId: ctx.tenantId, id: mappingId }, select: mappingSelect });
+        // The lock a new mapping takes: a replacement and an unlink never both end one.
+        await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-crm-mapping:${ctx.tenantId}`);
+        const where = { tenantId: ctx.tenantId, id: mappingId };
+        const current = await db.erpCrmMapping.findFirst({ where, select: mappingSelect });
         if (!current) throw notFound('Mapping not found.');
         if (current.state !== 'EFFECTIVE') return current;
         const endedAt = new Date();
-        await db.erpCrmMapping.updateMany({
+        const ended = await db.erpCrmMapping.updateMany({
             where: { tenantId: ctx.tenantId, id: mappingId, state: 'EFFECTIVE' },
             data: { state: 'UNLINKED', endedAt, endedByUserId: ctx.userId ?? null },
         });
+        if (ended.count !== 1) return db.erpCrmMapping.findFirstOrThrow({ where, select: mappingSelect });
         await logEvent(db, ctx, {
             action: 'ERP_CRM_MAPPING_UNLINKED', entityType: 'ErpCrmMapping', entityId: mappingId,
             detailsJson: { category: 'custom', event: 'erp_crm_mapping_unlinked', crmEntity: current.crmEntity },

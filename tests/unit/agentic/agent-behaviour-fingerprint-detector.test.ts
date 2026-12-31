@@ -28,6 +28,7 @@ import {
     personSetBaselineEpoch,
     previousUtcDay,
     scoreDay,
+    TOKENS_COUNTED_WHOLE_FROM,
     Z_FINDING,
     Z_LATCH,
     type FingerprintFeatures,
@@ -155,6 +156,34 @@ describe('the detector does not learn from the anomaly', () => {
         const v = walk([...series, spike, spike, spike, spike, spike]);
         expect(v.slice(20).map((x) => x.verdict)).toEqual(Array(5).fill('ANOMALOUS'));
         expect(v.slice(20).every((x) => x.inBaseline === false)).toBe(true);
+    });
+});
+
+describe('tokens are compared only across days that count them the same way', () => {
+    const day = (i: number) => new Date(Date.parse(`${TOKENS_COUNTED_WHOLE_FROM}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10);
+    const work = (tokens: number): FingerprintFeatures => ({ ...buildFeatures({ readCalls: 30, modelCalls: 20 }), tokens });
+    const days = (from: number, count: number, tokens: number) => Array.from({ length: count }, (_, i) => ({ day: day(from + i), features: work(tokens) }));
+
+    it('the first corrected day of an agent doing what it always did is steady', () => {
+        // Twenty days of cached input left out, then the same work counted whole.
+        const r = scoreDay({ today: work(400_000), baseline: days(-20, 20, 15_000) });
+        expect([r.verdict, r.drivers]).toEqual(['STEADY', []]);
+    });
+
+    it('it stays steady while the two kinds of day are mixed, and never learns the old scale', () => {
+        const r = scoreDay({ today: work(400_000), baseline: [...days(-20, 20, 15_000), ...days(0, BASELINE_MIN_DAYS, 390_000)] });
+        expect(r.verdict).toBe('STEADY');
+        expect(r.readings.find((x) => x.feature === 'tokens')!.median).toBe(390_000);
+    });
+
+    it('with a full baseline of whole days, a tripled day is anomalous again', () => {
+        const r = scoreDay({ today: work(1_200_000), baseline: days(0, BASELINE_MIN_DAYS, 400_000) });
+        expect([r.verdict, r.drivers.map((d) => d.feature)]).toEqual(['ANOMALOUS', ['tokens']]);
+    });
+
+    it('the other features judge as before, across the same line', () => {
+        const r = scoreDay({ today: { ...work(400_000), readCalls: 300 }, baseline: days(-20, 20, 15_000) });
+        expect([r.verdict, r.drivers.map((d) => d.feature)]).toEqual(['ANOMALOUS', ['readCalls']]);
     });
 });
 

@@ -36,7 +36,7 @@ import {
     releaseModuleDispatchHoldInTx,
     republishModuleEvents,
 } from '@/app-layer/automation/module-dispatch-hold';
-import { getStorageProvider } from '@/lib/storage';
+import { getProviderByName, type StorageProviderType } from '@/lib/storage';
 import { ConflictError } from '@/lib/errors/types';
 import {
     restoreCheck,
@@ -182,14 +182,15 @@ interface StoredObject {
     id: string;
     sha256: string;
     sizeBytes: number;
-    fileRecord: { pathKey: string; sha256: string };
+    fileRecord: { pathKey: string; sha256: string; storageProvider: string };
 }
 
 async function objectState(object: StoredObject): Promise<'OK' | 'MISSING' | 'ALTERED'> {
     if (object.fileRecord.sha256 !== object.sha256) return 'ALTERED';
     let bytes: Buffer;
     try {
-        bytes = await readStoredBytes(getStorageProvider().readStream(object.fileRecord.pathKey));
+        const provider = getProviderByName(object.fileRecord.storageProvider as StorageProviderType);
+        bytes = await readStoredBytes(provider.readStream(object.fileRecord.pathKey));
     } catch (err) {
         return err instanceof ConflictError ? 'ALTERED' : 'MISSING';
     }
@@ -197,7 +198,7 @@ async function objectState(object: StoredObject): Promise<'OK' | 'MISSING' | 'AL
 }
 
 async function checkObjects(ctx: RequestContext): Promise<CrmRestoreCheck> {
-    const select = { id: true, sha256: true, sizeBytes: true, fileRecord: { select: { pathKey: true, sha256: true } } } as const;
+    const select = { id: true, sha256: true, sizeBytes: true, fileRecord: { select: { pathKey: true, sha256: true, storageProvider: true } } } as const;
     const objects = await runInTenantContext(ctx, async (db) => {
         const documents = await db.crmQuoteDocument.findMany({
             where: { tenantId: ctx.tenantId },

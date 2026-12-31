@@ -213,16 +213,20 @@ describe('clearFileQuarantine — state guards', () => {
         });
     });
 
-    it('409s a row that was never quarantined', async () => {
+    // Every new file is PENDING, and the refusal says nothing about a scan.
+    it.each(['CLEAN', 'PENDING'])('409s a row that was never quarantined (%s)', async (scanStatus) => {
         mockFileRecord.findFirst.mockResolvedValueOnce({
             ...infectedRow,
-            scanStatus: 'CLEAN',
+            scanStatus,
             status: 'STORED',
         });
 
         await expect(
             clearFileQuarantine(ownerCtx, { fileId: 'file-1', reason: REASON }),
-        ).rejects.toMatchObject({ status: 409 });
+        ).rejects.toMatchObject({
+            status: 409,
+            message: 'This file is not quarantined, so there is nothing to clear.',
+        });
         expect(appendAuditEntryMock).not.toHaveBeenCalled();
         expect(mockFileRecord.updateMany).not.toHaveBeenCalled();
     });

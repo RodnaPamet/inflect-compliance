@@ -35,6 +35,7 @@ import { useCallback, useMemo } from 'react';
 import type { Editor } from 'tldraw';
 
 import { TldrawProcessCanvas } from '@/components/processes/TldrawProcessCanvas';
+import { frameVisibleContent } from '@/components/processes/tldraw/frame-content';
 import type { ProcessMapPreview } from '@/lib/agentic/process-map-proposal';
 import { buildTemplateGraph } from '@/lib/processes/template-graph';
 
@@ -45,7 +46,7 @@ export interface ProposedProcessMapCanvasProps {
 /** Fit the whole map in view. `force`, because the embedded camera is locked. */
 function fitToMap(editor: Editor): void {
     try {
-        editor.zoomToFit({ force: true });
+        frameVisibleContent(editor, { force: true });
     } catch {
         // A container with no size yet (or no layout engine, as in jsdom) has
         // nothing to fit to; the next frame tries again.

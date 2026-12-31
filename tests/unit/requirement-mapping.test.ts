@@ -29,7 +29,6 @@ import {
     type MappingStrengthValue,
     type CreateMappingSetInput,
     type CreateMappingInput,
-    type MappingsBySourceQuery,
     type MappingsByFrameworkPairQuery,
     type BulkUpsertMappingInput,
 } from '@/app-layer/domain/requirement-mapping.types';
@@ -369,62 +368,28 @@ describe('RequirementMapping Domain', () => {
             db = createMockDb();
         });
 
-        it('finds all mappings from a source requirement', async () => {
+        it('reads the active mappings of all the requirements in one bounded read', async () => {
             db.requirementMapping.findMany.mockResolvedValue([MAPPING_FIXTURE_EQUAL]);
+            const now = new Date('2026-12-01T00:00:00Z');
 
-            const query: MappingsBySourceQuery = {
-                sourceRequirementId: REQ_ISO_A5_1.id,
-            };
+            const result = await RequirementMappingRepository.findBySourceRequirements(db, {
+                sourceRequirementIds: [REQ_ISO_A5_1.id, 'req-other'],
+                take: 3,
+                now,
+            });
 
-            const result = await RequirementMappingRepository.findBySourceRequirement(db, query);
-
-            expect(result).toHaveLength(1);
-            expect(result[0].sourceRequirement.code).toBe('A.5.1');
-            expect(result[0].targetRequirement.code).toBe('GV.OC-01');
-        });
-
-        it('filters by target framework', async () => {
-            db.requirementMapping.findMany.mockResolvedValue([MAPPING_FIXTURE_EQUAL]);
-
-            const query: MappingsBySourceQuery = {
-                sourceRequirementId: REQ_ISO_A5_1.id,
-                targetFrameworkId: FRAMEWORK_NIST.id,
-            };
-
-            await RequirementMappingRepository.findBySourceRequirement(db, query);
-
+            expect(result.map((r) => [r.sourceRequirement.code, r.targetRequirement.code])).toEqual([['A.5.1', 'GV.OC-01']]);
+            expect(db.requirementMapping.findMany).toHaveBeenCalledTimes(1);
             expect(db.requirementMapping.findMany).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    where: expect.objectContaining({
-                        sourceRequirementId: REQ_ISO_A5_1.id,
-                        targetRequirement: { frameworkId: FRAMEWORK_NIST.id },
-                    }),
+                    where: {
+                        sourceRequirementId: { in: [REQ_ISO_A5_1.id, 'req-other'] },
+                        validFrom: { lte: now },
+                        OR: [{ validTo: null }, { validTo: { gt: now } }],
+                    },
+                    take: 3,
                 }),
             );
-        });
-
-        it('filters by minimum strength threshold', async () => {
-            db.requirementMapping.findMany.mockResolvedValue([MAPPING_FIXTURE_EQUAL]);
-
-            const query: MappingsBySourceQuery = {
-                sourceRequirementId: REQ_ISO_A5_1.id,
-                minStrength: 'SUBSET',
-            };
-
-            await RequirementMappingRepository.findBySourceRequirement(db, query);
-
-            // SUBSET has rank 3, so EQUAL (5), SUPERSET (4), SUBSET (3) should be in the filter
-            expect(db.requirementMapping.findMany).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    where: expect.objectContaining({
-                        strength: { in: expect.arrayContaining(['EQUAL', 'SUPERSET', 'SUBSET']) },
-                    }),
-                }),
-            );
-            // INTERSECT (2) and RELATED (1) should NOT be included
-            const calledWhere = db.requirementMapping.findMany.mock.calls[0][0].where;
-            expect(calledWhere.strength.in).not.toContain('INTERSECT');
-            expect(calledWhere.strength.in).not.toContain('RELATED');
         });
     });
 

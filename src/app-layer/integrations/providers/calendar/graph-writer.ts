@@ -1,9 +1,13 @@
 /**
  * The Microsoft Graph v1.0 writer (#5937 step 2).
  *
- * Writes only to the signed-in person's default calendar (`/me/events`), under
- * the delegated `Calendars.ReadWrite` they hold. See
- * `docs/calendar-push-design.md`, "The CalendarWriter contract".
+ * Writes to ONE calendar, named by its caller: the calendar "Inflect" that
+ * Inflect made in the signed-in person's mailbox (`own-calendar.ts`), under the
+ * delegated `Calendars.ReadWrite` they hold. With none named it is their default
+ * calendar (`/me/events`), where the push wrote until owner decision 856, and
+ * that only to take what is still there out. An event is changed and deleted by
+ * its own id, whichever calendar it is in. See `docs/calendar-push-design.md`,
+ * "The CalendarWriter contract".
  *
  * ═══ GRAPH DOES NOT TAKE A CALLER-CHOSEN EVENT ID ═══
  *
@@ -34,6 +38,9 @@
  *                               times in one call; past that, a per-event
  *                               failure retried by the next run.
  *
+ * The id sent is made from our client id and the calendar's (`clientEventIdIn`),
+ * so an event that goes into another calendar than before is new to Graph.
+ *
  * Which of these Graph actually answers is an OPEN item of #5937, to be
  * recorded against a real mailbox; see the design note. Every answer is
  * written as a `calendar.vendor_observation` line (`vendor-observation.ts`),
@@ -49,6 +56,8 @@
  *                 Items, where an immutable id may still resolve; what a patch
  *                 there does is unverified for the same reason as above.)
  *   delete  204 → done. 404 / 410 → already gone, also done.
+ *   insert  404 → the CALENDAR is gone: the person deleted it. That is
+ *                 `CalendarGoneError`, the connection's failure.
  *
  * ═══ WHAT THE EVENT CARRIES ═══
  *
@@ -65,21 +74,23 @@ import { IntegrationTerminalError } from '../../http-resilience';
 import { graphHeaders } from '@/lib/http/graph-headers';
 import {
     allDaySpan,
+    CalendarGoneError,
     CalendarWriteError,
+    clientEventIdIn,
     createCalendarSend,
     isGoneStatus,
+    MAX_RECREATE_DEPTH,
+    readErrorCode,
     readEventBody,
     recreatedClientEventId,
+    refusedAsDuplicate,
     type CalendarAccessTokens,
     type CalendarHttpDeps,
 } from './calendar-http';
 import { allDayDateShape, createdBeforeAnswer, observeCalendarVendor } from './vendor-observation';
 
-/** How many derived ids one write may try before it gives up until the next run. */
-const MAX_RECREATE_DEPTH = 3;
-
 const GRAPH = 'https://graph.microsoft.com/v1.0';
-const EVENTS_URL = `${GRAPH}/me/events`;
+const ANY_EVENT_URL = `${GRAPH}/me/events`;
 
 /**
  * The single-value extended property naming the event as Inflect's. A fixed
@@ -90,8 +101,11 @@ export const GRAPH_MARKER_PROPERTY_ID = 'String {8d3c5a1e-4f27-4b9a-9e61-2c7f0b3
 
 export function createGraphCalendarWriter(opts: {
     tokens: CalendarAccessTokens;
+    /** The calendar written to; null is the person's default one. */
+    calendarId: string | null;
     deps?: CalendarHttpDeps;
 }): CalendarWriter {
+    const eventsUrl = opts.calendarId === null ? ANY_EVENT_URL : `${GRAPH}/me/calendars/${encodeURIComponent(opts.calendarId)}/events`;
     const send = createCalendarSend({
         tokens: opts.tokens,
         authHeaders: (token) => graphHeaders(token, { Prefer: 'IdType="ImmutableId"' }),
@@ -101,13 +115,14 @@ export function createGraphCalendarWriter(opts: {
     async function insert(clientEventId: string, event: PushableEvent, depth = 0): Promise<{ remoteEventId: string }> {
         let res: Response;
         try {
-            res = await send('POST', EVENTS_URL, {
+            res = await send('POST', eventsUrl, {
                 ...graphEventBody(event),
                 transactionId: clientEventId,
                 singleValueExtendedProperties: [{ id: GRAPH_MARKER_PROPERTY_ID, value: clientEventId }],
             });
         } catch (err) {
             if (err instanceof IntegrationTerminalError) observeCalendarVendor({ operation: 'graph.insert', status: err.status });
+            if (opts.calendarId !== null && err instanceof IntegrationTerminalError && isGoneStatus(err.status)) throw new CalendarGoneError();
             throw err;
         }
         if (res.ok) {
@@ -124,8 +139,8 @@ export function createGraphCalendarWriter(opts: {
             if (id === null) throw new CalendarWriteError('insert (no event id in the answer)', res.status);
             return { remoteEventId: id };
         }
-        const code = await graphErrorCode(res);
-        if (res.status === 409 || (res.status === 400 && namesDuplicate(code))) {
+        const code = await readErrorCode(res);
+        if (refusedAsDuplicate(res.status, code)) {
             observeCalendarVendor({ operation: 'graph.insert_duplicate', status: res.status, code });
             const found = await findByClientEventId(clientEventId);
             if (found) return { remoteEventId: found };
@@ -140,6 +155,7 @@ export function createGraphCalendarWriter(opts: {
             return insert(recreatedClientEventId(clientEventId), event, depth + 1);
         }
         observeCalendarVendor({ operation: 'graph.insert', status: res.status, code });
+        if (opts.calendarId !== null && isGoneStatus(res.status)) throw new CalendarGoneError();
         throw new CalendarWriteError('insert', res.status);
     }
 
@@ -150,10 +166,10 @@ export function createGraphCalendarWriter(opts: {
         const filter =
             `singleValueExtendedProperties/Any(ep: ep/id eq ${literal(GRAPH_MARKER_PROPERTY_ID)}` +
             ` and ep/value eq ${literal(clientEventId)})`;
-        const url = `${EVENTS_URL}?$filter=${encodeURIComponent(filter)}&$select=id&$top=1`;
+        const url = `${eventsUrl}?$filter=${encodeURIComponent(filter)}&$select=id&$top=1`;
         const res = await send('GET', url);
         if (!res.ok) {
-            observeCalendarVendor({ operation: 'graph.duplicate_not_found', status: res.status, code: await graphErrorCode(res) });
+            observeCalendarVendor({ operation: 'graph.duplicate_not_found', status: res.status, code: await readErrorCode(res) });
             return null;
         }
         const body = (await res.json().catch(() => null)) as { value?: Array<{ id?: unknown }> } | null;
@@ -164,7 +180,7 @@ export function createGraphCalendarWriter(opts: {
     }
 
     return {
-        insert: ({ clientEventId, event }) => insert(clientEventId, event),
+        insert: ({ clientEventId, event }) => insert(opts.calendarId === null ? clientEventId : clientEventIdIn(opts.calendarId, clientEventId), event),
 
         async patch({ remoteEventId, event }) {
             let res: Response;
@@ -181,7 +197,7 @@ export function createGraphCalendarWriter(opts: {
             // Every answer, a 2xx included: for an event the person deleted by
             // hand, a 2xx is the open item's bad case (the id still resolves in
             // Deleted Items, and the patch does not put it back).
-            observeCalendarVendor({ operation: 'graph.patch', status: res.status, code: res.ok ? null : await graphErrorCode(res) });
+            observeCalendarVendor({ operation: 'graph.patch', status: res.status, code: res.ok ? null : await readErrorCode(res) });
             if (isGoneStatus(res.status)) return insert(recreatedClientEventId(remoteEventId), event);
             if (!res.ok) throw new CalendarWriteError('update', res.status);
             return { remoteEventId };
@@ -202,7 +218,7 @@ export function createGraphCalendarWriter(opts: {
 }
 
 function eventUrl(remoteEventId: string): string {
-    return `${EVENTS_URL}/${encodeURIComponent(remoteEventId)}`;
+    return `${ANY_EVENT_URL}/${encodeURIComponent(remoteEventId)}`;
 }
 
 /** The fields an insert and a patch both send. */
@@ -217,20 +233,4 @@ export function graphEventBody(event: PushableEvent): Record<string, unknown> {
         showAs: 'free',
         sensitivity: 'private',
     };
-}
-
-/** Graph's error CODE (`error.code`), never its message; null when absent. */
-async function graphErrorCode(res: Response): Promise<string | null> {
-    try {
-        const body = (await res.clone().json()) as { error?: { code?: unknown } };
-        const code = body.error?.code;
-        return typeof code === 'string' ? code : null;
-    } catch {
-        return null;
-    }
-}
-
-/** Does a 400's code say "duplicate"? Read from Graph's error CODE only. */
-function namesDuplicate(code: string | null): boolean {
-    return code !== null && /duplicate|transactionid/i.test(code);
 }

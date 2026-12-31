@@ -15,7 +15,8 @@
  * A refusal (the item is gone or no longer readable, the person was removed, the
  * session ended) leaves the room for good and shows nobody. What is not one (a
  * lapsed token, a rate, a server or an app that did not answer) joins again after
- * a pause, with a fresh token and an empty room: there is nothing to keep.
+ * a pause, with a fresh token and an empty room: there is nothing to keep. While the
+ * workspace may only read the module nobody is given a token, so none is asked for.
  */
 import { HocuspocusProvider, WebSocketStatus } from '@hocuspocus/provider';
 import { useEffect, useState } from 'react';
@@ -26,7 +27,7 @@ import { acquireCollabSocket, releaseCollabSocket } from '@/lib/pm/collab/shared
 import { useTabIdle } from '@/lib/pm/collab/use-tab-idle';
 import { ApiClientError, pmSend } from '@/lib/pm/data/api-client';
 import type { PresenceToken } from '@/lib/pm/work-items/presence-token';
-import { useCurrentUserId, useTenantApiUrl } from '@/lib/tenant-context-provider';
+import { useCurrentUserId, useModuleIsReadOnly, useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { usePeopleHere } from './use-people-here';
 
@@ -44,9 +45,11 @@ export function useItemPresence(workItemId: string, doing: PresenceDoing): HereN
     const apiUrl = useTenantApiUrl();
     const viewerUserId = useCurrentUserId();
     const idle = useTabIdle();
+    const readOnlyModule = useModuleIsReadOnly('PM');
     const [joined, setJoined] = useState<HocuspocusProvider | null>(null);
 
     useEffect(() => {
+        if (readOnlyModule) return;
         let disposed = false;
         let leave: (() => void) | null = null;
         let rejoin: ReturnType<typeof setTimeout> | null = null;
@@ -137,7 +140,7 @@ export function useItemPresence(workItemId: string, doing: PresenceDoing): HereN
             if (rejoin) clearTimeout(rejoin);
             leave?.();
         };
-    }, [apiUrl, workItemId]);
+    }, [apiUrl, workItemId, readOnlyModule]);
 
     // What the person is doing and whether they are idle: the only fields this side sends.
     useEffect(() => {

@@ -40,6 +40,14 @@ export function apiErrorMessage(body: unknown, fallback: string): string {
     return fallback;
 }
 
+/** The reason code a refusal names in `error.details.reason`, for a page that acts on one. */
+export function apiErrorReason(body: unknown): string | null {
+    const error = body && typeof body === 'object' ? (body as { error?: unknown }).error : null;
+    const details = error && typeof error === 'object' ? (error as { details?: unknown }).details : null;
+    const reason = details && typeof details === 'object' ? (details as { reason?: unknown }).reason : null;
+    return typeof reason === 'string' ? reason : null;
+}
+
 /**
  * The reasons a VALIDATION_ERROR carries, one per refused field (#4471).
  *

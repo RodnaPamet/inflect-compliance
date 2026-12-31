@@ -136,7 +136,6 @@ CREATE TABLE "FixedAssetEvent" (
     "effectiveOn" DATE NOT NULL,
     "contentJson" JSONB NOT NULL,
     "evidenceReference" TEXT NOT NULL,
-    "evidenceFileId" TEXT,
     "eventStatus" TEXT NOT NULL DEFAULT 'PROPOSED',
     "journalId" TEXT,
     "proposedByUserId" TEXT NOT NULL,

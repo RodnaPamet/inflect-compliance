@@ -32,6 +32,7 @@ import {
     type ModuleNotice,
     type ModuleNoticeKind,
 } from '@/lib/billing/module-lifecycle';
+import { MODULE_NAMES } from '@/lib/modules/gate';
 import type { ModuleTermAudienceWorkspace } from '@/lib/server/module-grants.server';
 import { insertedNotificationIds } from './inserted-ids';
 
@@ -57,7 +58,7 @@ function dayOf(at: Date): string {
 /** The words of one notice: what every recipient's row stores. */
 export function moduleNoticeWords(notice: ModuleNotice): { readonly title: string; readonly message: string } {
     const kind = STOCK_KIND[notice.kind];
-    const params = { module: notice.module, date: notice.date === null ? '' : dayOf(notice.date) };
+    const params = { module: MODULE_NAMES[notice.module], date: notice.date === null ? '' : dayOf(notice.date) };
     return { title: stockNotificationTitle(kind, params), message: stockNotificationText(kind, params) };
 }
 

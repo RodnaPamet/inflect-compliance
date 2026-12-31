@@ -1,0 +1,21 @@
+#
+# Reports whether last night's database dump is in the bucket, so that a missed
+# one e-mails a person. Started every minute by inflect-db-backup-watch.timer;
+# installed, with the script it runs, by deploy/apply.sh's host config set.
+#
+# Not sandboxed further than this: a snap-packaged gcloud does not start under
+# NoNewPrivileges.
+#
+[Unit]
+Description=Database dump: report whether last night's is in the bucket
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /usr/local/lib/inflect-backup-watch/inflect-db-backup-watch.sh
+StateDirectory=inflect-db-backup-watch
+StateDirectoryMode=0700
+Nice=10
+MemoryMax=512M
+TimeoutStartSec=120

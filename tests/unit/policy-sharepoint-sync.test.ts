@@ -43,7 +43,7 @@ jest.mock('@/lib/observability/edge-logger', () => ({
 import { getSharePointClient, listSharePointConnections } from '@/app-layer/integrations/providers/sharepoint';
 import { badRequest } from '@/lib/errors/types';
 import { edgeLogger } from '@/lib/observability/edge-logger';
-import { FILE_MAX_SIZE_BYTES } from '@/lib/storage';
+import { MAX_IN_MEMORY_BYTES } from '@/lib/storage/in-memory-limit';
 import {
     getPolicySharePointStatus,
     getSharePointClientForTenant,
@@ -140,8 +140,8 @@ describe('pullPolicyFromSharePoint', () => {
             expect.objectContaining({ contentType: 'MARKDOWN', changeSummary: 'Synced from SharePoint' }),
             { proposeOnly: true },
         );
-        // Read under the product's own upload limit.
-        expect(mockClient.downloadItemContent).toHaveBeenCalledWith('d1', 'i1', FILE_MAX_SIZE_BYTES);
+        // Held in memory whole, so read under that limit.
+        expect(mockClient.downloadItemContent).toHaveBeenCalledWith('d1', 'i1', MAX_IN_MEMORY_BYTES);
     });
 
     it('keeps the version it had when the file is over the limit', async () => {

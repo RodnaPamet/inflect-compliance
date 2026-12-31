@@ -17,7 +17,8 @@
  *      (`WORK_ITEM_CYCLE_CHANGED`, reason `rollover`); no bell and no mail.
  *   4. one counts-only `CYCLE_COMPLETED` entry per closed cycle.
  *
- * The module has no automation events yet, so the port drops Islestone's.
+ * Each move and each closed cycle is an automation event (A35a), made as the
+ * workspace's system user, so what a rule does about it starts at depth 0.
  */
 import { cycleLabel, dayKey, nextCycleAfter } from '@/app-layer/domain/pm/cycle';
 import { logEvent } from '@/app-layer/events/audit';
@@ -28,6 +29,8 @@ import type { PrismaTx } from '@/lib/db-context';
 import { todayClock } from '@/lib/pm/clock';
 import { runInPmContext } from '@/lib/pm/db-context';
 
+import { auditWordsByProject } from './audit-words';
+import { recordAutomationEvent, recordWorkItemEvent } from './automation-events';
 import { cycleTimeZone, dayIn, fillScheduleInTx } from './cycle';
 import { keyOf } from './work-item-shared';
 
@@ -101,6 +104,7 @@ async function rolloverTeamInTx(db: PrismaTx, ctx: RequestContext, teamId: strin
                 ...(rollover === 'NEXT_CYCLE' && !next ? { noNextCycle: true } : {}),
             },
         });
+        recordAutomationEvent(db, ctx, { event: 'CYCLE_COMPLETED', entityId: cycle.id, stableKey: `${cycle.id}:completed`, data: { projectId: null, teamId } });
     }
     return { created, closed, moved };
 }
@@ -115,16 +119,20 @@ async function moveUnfinishedInTx(db: PrismaTx, ctx: RequestContext, from: Cycle
         const locked = await WorkItemRepository.lockForWrite(db, ctx, page.map((r) => r.id));
         const count = await WorkItemRepository.moveCycle(db, ctx, locked, from.id, to?.id ?? null);
         moved += count;
+        // guardrail-allow: n+1 — the projects of one page, in one read.
+        const wordsOf = await auditWordsByProject(db, ctx, page.map((r) => r.projectId));
         for (const r of page) {
+            const say = wordsOf(r.projectId);
             // guardrail-allow: n+1 — one audit entry per moved item, at most ROLLOVER_PAGE a page.
             await logEvent(db, ctx, {
                 action: 'WORK_ITEM_CYCLE_CHANGED',
                 entityType: 'WorkItem',
                 entityId: r.id,
-                details: to ? `Moved ${keyOf(r)} from ${cycleLabel(from)} to ${cycleLabel(to)} (rolled over)` : `Took ${keyOf(r)} out of ${cycleLabel(from)} (rolled over)`,
+                details: to ? `Moved ${keyOf(r)} from ${say(cycleLabel(from))} to ${say(cycleLabel(to))} (rolled over)` : `Took ${keyOf(r)} out of ${say(cycleLabel(from))} (rolled over)`,
                 detailsJson: { category: 'custom', event: 'cycle_changed', fromCycleId: from.id, toCycleId: to?.id ?? null, reason: 'rollover' },
                 metadata: { fromCycleId: from.id, toCycleId: to?.id ?? null, reason: 'rollover' },
             });
+            recordWorkItemEvent(db, ctx, 'WORK_ITEM_CYCLE_CHANGED', r, { fromCycleId: from.id, toCycleId: to?.id ?? null });
         }
         if (count < page.length) return moved;
     }

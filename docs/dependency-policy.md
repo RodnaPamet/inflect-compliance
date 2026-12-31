@@ -68,6 +68,8 @@ worked example:
 | `sharp` → `0.35.3` | GHSA-f88m-g3jw-g9cj — sharp `<0.35.0` inherits libvips CVEs CVE-2026-33327 / 33328 / 35590 / 35591 (high) | `next@16.2.10` pulls `sharp@0.34.5` transitively for image optimisation; the whole `<0.35.0` line is vulnerable. `sharp` 0.35.x is a drop-in for Next's optimiser (same API surface), so force the patched `0.35.3`. Drop this entry once `next` itself depends on `sharp >=0.35.0`. |
 | `effect` → `^3.22.1` | GHSA-7589-6fvf-x4pw — ReDoS in `Schema.TemplateLiteral`'s compiled regex, `effect` ≤3.22.0 (high) | `prisma@7.10.1` → `@prisma/config@7.10.1` depends on `effect@3.20.0`, which turned the npm-audit gate red on `main` (2026-11-19). The patched 3.22.x line is the same major; `@prisma/config` uses it only to load `prisma.config.ts`. Drop this entry once `@prisma/config` depends on `effect >=3.22.1`. |
 | `cross-spawn` → `^7.1.2` | GHSA-ghv9-86vm-4v8m — command injection on Windows when spawning batch files, `cross-spawn` >=7.0.0 <7.1.0 (critical) | `@flue/runtime` → `@modelcontextprotocol/client` brings it into production; every dependent requests `^7.0.x`, so the patched 7.1 line is the same major. It turned the npm-audit gate and the Trivy image scan red on every open PR (2026-12-01; fixed in #6062). Drop this entry once every dependent resolves `cross-spawn >=7.1.0` without it. |
+| `glob` → `^14.0.6` | GHSA-qxr8-q827-836c, fixed in 14.0.6 only | Jest's packages ask for `glob@^13.0.6` and `test-exclude` for `^10.4.1`, and neither line carries the fix. Tests and coverage only; nothing of it is in the production image. The callers use `glob()` and `glob.sync()`, which 14 still exports. `test-exclude`'s `minimatch` is raised to `^11.0.8` with it (GHSA-c859-jr93-m5j4). Drop both once Jest and `test-exclude` ask for patched versions themselves. |
+| `parse5@>=7.0.0 <8.1.1` → `^8.1.1` | GHSA-wp8c-jm64-5g84 — denial of service through incorrect low-surrogate pairing, `parse5` >=7.0.0 <8.1.1 (high) | `jest-environment-jsdom` brings it in through `jsdom@26` and `@types/jsdom`. Tests only; nothing of it is in the production image. No 7.x release carries the fix. The selector moves the affected range alone, so the 5.x and 6.x copies under `semantic-release` stay. `jsdom` loads version 8, an ES module, with `require()`, which Node 22.12 and later allow. Drop this entry once `jest-environment-jsdom` ships a `jsdom` that asks for `parse5 >=8.1.1`. |
 
 A security override is NOT a bridge to drop on convenience — keep it
 until the upstream package legitimately depends on a patched range.
@@ -81,13 +83,17 @@ every offline signal read "remediated". Bumping the range in
 `package.json` and running `npm update <pkg>` are two different
 actions; the second is the one that matters.
 
-**An override can rewrite nothing at all.** `tar` is pinned `^7.5.18`,
-but the only `tar` in the tree lives inside npm's *bundled*
-dependencies — and npm ships those prebuilt, so no override can reach
-them. What actually keeps that copy safe is the `npm` pin (raised to
-`^11.18.0`, whose bundle carries tar 7.5.19 and brace-expansion 5.0.7),
-not the `tar` entry. An override that reads as protection while
-protecting nothing is worse than no override.
+**An override can rewrite nothing at all.** `tar` was pinned while the
+only `tar` in the tree lived inside npm's *bundled* dependencies — and
+npm ships those prebuilt, so no override can reach them. What kept that
+copy safe was the `npm` pin, not the `tar` entry, and in December 2026
+even the newest npm packed copies with open advisories. The npm CLI came
+in through one release plugin alone, so it was removed instead:
+`packages/semantic-release-npm-unused` stands in for
+`@semantic-release/npm`, and
+`tests/guards/release-tools-install-no-npm-cli.test.ts` holds it out of
+the tree. An override that reads as protection while protecting nothing
+is worse than no override.
 
 **A floor stops excluding anything when a follow-up advisory lands.**
 `tmp` was pinned `^0.2.6` for a traversal fixed in 0.2.6 — then a

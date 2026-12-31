@@ -19,7 +19,7 @@ import { NextRequest } from 'next/server';
 import { Readable } from 'node:stream';
 import { runInTenantContext } from '@/lib/db-context';
 import { requirePermission } from '@/lib/security/permission-middleware';
-import { getStorageProvider } from '@/lib/storage';
+import { getProviderByName, type StorageProviderType } from '@/lib/storage';
 import { isDownloadAllowed, getBlockedReason } from '@/lib/storage/av-scan';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { notFound, forbidden } from '@/lib/errors/types';
@@ -54,20 +54,20 @@ export const GET = withApiErrorHandling(
                         mimeType: true,
                         sizeBytes: true,
                         scanStatus: true,
+                        storageProvider: true,
                     },
                 });
                 if (!fr) throw notFound('Evidence file not found');
                 return fr;
             });
 
-            // R5-P1 #3 — single shared AV gate before serving (files are PENDING
-            // the moment they're stored; scanning is async).
+            // R5-P1 #3 — the shared infected-file gate before serving.
             if (!isDownloadAllowed(fileRecord.scanStatus)) {
-                throw forbidden(getBlockedReason(fileRecord.scanStatus));
+                throw forbidden(getBlockedReason());
             }
 
-            const storage = getStorageProvider();
-            const stream = storage.readStream(fileRecord.pathKey);
+            const provider = getProviderByName(fileRecord.storageProvider as StorageProviderType);
+            const stream = provider.readStream(fileRecord.pathKey);
 
             // Convert Node Readable → Web ReadableStream for Next.js Response.
             const webStream = Readable.toWeb(stream) as unknown as ReadableStream;

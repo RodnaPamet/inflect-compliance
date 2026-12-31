@@ -16,7 +16,9 @@
  *   - **A typed key** (`WEB-12`, a retired prefix, or a key left by a move)
  *     resolves first, as the item's page resolves it, and joins the title read
  *     as one more candidate, so it passes the same visibility and ranks first
- *     (its key is an exact code match).
+ *     (its key is an exact code match). A key no item here has is tried as one
+ *     an import kept (A39a; Islestone's decision 840), so `ABC-12` pasted from
+ *     Jira finds the item it became.
  *   - **The query is never logged** and is always a bind parameter.
  *   - **Descriptions and comments:** their stored vectors are matched
  *     (`SearchVectorRepository.matchItems`), an item already found by its
@@ -26,13 +28,14 @@
  *     stored. Only the most recently written matches are ranked (Islestone's
  *     decision 250); `meta.contentMatchesBounded` says when there were more.
  *   - **Not searched:** intake requests, templates and personal data
- *     (Islestone's decision 124). Attachments' names and the keys an import
- *     kept wait for their areas; pages are A11d's own route.
+ *     (Islestone's decision 124). Attachments' names wait for their area;
+ *     pages are A11d's own route.
  */
 import { formatKey, parseKey } from '@/app-layer/domain/pm/work-item-key';
 import { visibleProjects, type ProjectVisibility } from '@/app-layer/policies/pm/project-visibility';
 import { assertCanReadWorkConfig } from '@/app-layer/policies/pm/work-config';
 import { mayReadWorkItems } from '@/app-layer/policies/pm/work-item';
+import { ImportedEntityRepository } from '@/app-layer/repositories/pm/ImportRepository';
 import { ProjectRepository, type ProjectSearchRow } from '@/app-layer/repositories/pm/ProjectRepository';
 import { SearchVectorRepository, type SearchVectorMatch, type SearchVectorMatches } from '@/app-layer/repositories/pm/SearchVectorRepository';
 import { WorkItemRepository, type WorkItemSearchRow } from '@/app-layer/repositories/pm/WorkItemRepository';
@@ -156,7 +159,7 @@ export function clampPerTypeLimit(raw: number | undefined): number {
  * or retired prefix, then the number, then an alias left by a move. Visibility
  * is applied again by the title read.
  */
-async function keyHitIdFor(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, query: string): Promise<string | null> {
+async function ownKeyHitId(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, query: string): Promise<string | null> {
     const parsed = parseKey(query);
     if (!parsed) return null;
     const prefix = await ProjectRepository.projectIdForPrefix(db, ctx, parsed.prefix);
@@ -164,6 +167,17 @@ async function keyHitIdFor(db: PrismaTx, ctx: RequestContext, v: ProjectVisibili
     const live = await WorkItemRepository.findByNumber(db, ctx, v, prefix.projectId, parsed.number);
     if (live) return live.id;
     return (await WorkItemRepository.findAlias(db, ctx, prefix.projectId, parsed.number))?.workItemId ?? null;
+}
+
+/** A key as another tool writes one: its project's may be longer than a prefix here, or hold an underscore. */
+const SOURCE_KEY = /^[A-Za-z][A-Za-z0-9_]{0,49}-\d{1,10}$/;
+
+/** The item a typed key names here, else the item an import made of the source's (decision 840). */
+async function keyHitIdFor(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, query: string): Promise<string | null> {
+    const own = await ownKeyHitId(db, ctx, v, query);
+    if (own) return own;
+    const key = query.trim();
+    return SOURCE_KEY.test(key) ? ImportedEntityRepository.itemIdBySourceKey(db, ctx, key) : null;
 }
 
 /** `key` when the query is the code (a key, a prefix) or its start; `title` otherwise. */

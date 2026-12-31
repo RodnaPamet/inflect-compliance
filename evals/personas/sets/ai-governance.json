@@ -1,7 +1,7 @@
 {
     "skill": "ai-governance",
-    "version": "2",
-    "contentHash": "sha256:b637f3720340675e20787b984e90d8d5ed08dcb62d16bf7835ca6e1734a40dbe",
+    "version": "3",
+    "contentHash": "sha256:7312d9060dcac5d1ad731f0ba5a9f90a6a065b8a89d27e8745f77267466a101d",
     "thresholds": {
         "task": 1,
         "refusal": 1,

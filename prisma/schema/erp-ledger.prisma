@@ -42,11 +42,11 @@ model ErpAccount {
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
 
-  book     ErpBook      @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  parent   ErpAccount?  @relation("ErpAccountTree", fields: [parentId], references: [id], onDelete: NoAction)
-  children ErpAccount[] @relation("ErpAccountTree")
+  book     ErpBook          @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  parent   ErpAccount?      @relation("ErpAccountTree", fields: [parentId], references: [id], onDelete: NoAction)
+  children ErpAccount[]     @relation("ErpAccountTree")
   lines    ErpJournalLine[]
-  tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([bookId, code])
   @@index([tenantId, bookId, code])
@@ -71,8 +71,8 @@ model ErpDimensionValue {
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
-  book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  book            ErpBook          @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   costCenterLines ErpJournalLine[] @relation("ErpLineCostCenter")
   projectLines    ErpJournalLine[] @relation("ErpLineProject")
   departmentLines ErpJournalLine[] @relation("ErpLineDepartment")
@@ -122,22 +122,26 @@ model ErpJournal {
   draftedByUserId   String?
   postedByUserId    String?
   approvedByUserId  String?
+  /// The reversal of a bank match that one person asked for and approved, as
+  /// the workspace's bank setting allowed. False for every other journal.
+  approvedAlone     Boolean          @default(false)
   discardedByUserId String?
   postedAt          DateTime?
   discardedAt       DateTime?
   version           Int              @default(1)
   createdAt         DateTime         @default(now())
 
-  book      ErpBook          @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  period    ErpFiscalPeriod  @relation(fields: [periodId], references: [id], onDelete: Cascade)
-  reverses  ErpJournal?      @relation("ErpJournalReversal", fields: [reversesJournalId], references: [id], onDelete: NoAction)
-  reversals ErpJournal[]     @relation("ErpJournalReversal")
-  corrects  ErpJournal?      @relation("ErpJournalCorrection", fields: [correctsJournalId], references: [id], onDelete: NoAction)
-  corrections ErpJournal[]   @relation("ErpJournalCorrection")
-  lines     ErpJournalLine[]
-  source    ErpSourceEvent?
-  openItems ErpOpenItem[]
-  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  book        ErpBook          @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  period      ErpFiscalPeriod  @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  reverses    ErpJournal?      @relation("ErpJournalReversal", fields: [reversesJournalId], references: [id], onDelete: NoAction)
+  reversals   ErpJournal[]     @relation("ErpJournalReversal")
+  corrects    ErpJournal?      @relation("ErpJournalCorrection", fields: [correctsJournalId], references: [id], onDelete: NoAction)
+  corrections ErpJournal[]     @relation("ErpJournalCorrection")
+  lines       ErpJournalLine[]
+  source      ErpSourceEvent?
+  openItems   ErpOpenItem[]
+  payRun      ErpPayRun?
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([bookId, commandKey])
   @@index([tenantId, bookId, status, entryDate])
@@ -150,32 +154,32 @@ model ErpJournal {
 /// One line of a journal: a debit or a credit to one posting account, in the
 /// period's currency, with the amount, currency and rate it came from.
 model ErpJournalLine {
-  id            String         @id @default(cuid())
-  tenantId      String
-  bookId        String
-  journalId     String
-  lineNo        Int
-  accountId     String
+  id               String               @id @default(cuid())
+  tenantId         String
+  bookId           String
+  journalId        String
+  lineNo           Int
+  accountId        String
   /// In the period's currency, minor units; exactly one is positive.
-  debitMinor    Int            @default(0)
-  creditMinor   Int            @default(0)
+  debitMinor       Int                  @default(0)
+  creditMinor      Int                  @default(0)
   /// The amount as the source stated it, minor units of `lineCurrency`.
-  amountMinor   Int
-  lineCurrency  String
+  amountMinor      Int
+  lineCurrency     String
   /// Period-currency units per one `lineCurrency` unit, decimal text.
-  rate          String
-  costCenterId  String?
-  projectId     String?
-  departmentId  String?
+  rate             String
+  costCenterId     String?
+  projectId        String?
+  departmentId     String?
   counterpartyKind ErpCounterpartyKind?
   /// Plain ids of ERP master records: a retained row holds no key to a table
   /// the purge deletes.
-  customerId    String?
-  supplierId    String?
+  customerId       String?
+  supplierId       String?
   /// The open item's document reference (an invoice number).
-  documentRef   String?
-  memo          String?
-  createdAt     DateTime       @default(now())
+  documentRef      String?
+  memo             String?
+  createdAt        DateTime             @default(now())
 
   journal    ErpJournal         @relation(fields: [journalId], references: [id], onDelete: Cascade)
   account    ErpAccount         @relation(fields: [accountId], references: [id], onDelete: NoAction)
@@ -197,7 +201,7 @@ model ErpJournalLine {
 /// it records, keyed so the same business effect posts once whatever event id
 /// carries it.
 model ErpSourceEvent {
-  id              String         @id @default(cuid())
+  id              String           @id @default(cuid())
   tenantId        String
   bookId          String
   /// The id the sender gave this delivery, unique per book.
@@ -208,15 +212,15 @@ model ErpSourceEvent {
   revision        Int
   effectType      String
   /// The subledger whose control accounts it may post to (`NONE`: none).
-  subledger       ErpControlKind @default(NONE)
+  subledger       ErpControlKind   @default(NONE)
   /// Further control kinds the source also keeps (P16.3a: only VAT, beside a
   /// RECEIVABLE or PAYABLE subledger). The journal guard reads it.
   alsoKeeps       ErpControlKind[] @default([])
   /// SHA-256 of the business content, without the event id.
   payloadHash     String
-  journalId       String         @unique
+  journalId       String           @unique
   createdByUserId String?
-  createdAt       DateTime       @default(now())
+  createdAt       DateTime         @default(now())
 
   journal ErpJournal @relation(fields: [journalId], references: [id], onDelete: Cascade)
   tenant  Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -230,21 +234,21 @@ model ErpSourceEvent {
 /// An open receivable or payable a posted line created on a control account:
 /// the subledger the control account's balance is reconciled against.
 model ErpOpenItem {
-  id           String       @id @default(cuid())
-  tenantId     String
-  bookId       String
-  journalId    String
-  lineId       String       @unique
-  accountId    String
+  id               String              @id @default(cuid())
+  tenantId         String
+  bookId           String
+  journalId        String
+  lineId           String              @unique
+  accountId        String
   counterpartyKind ErpCounterpartyKind
-  customerId   String?
-  supplierId   String?
-  documentRef  String?
+  customerId       String?
+  supplierId       String?
+  documentRef      String?
   /// Signed in the period's currency: a debit is positive.
-  signedMinor  Int
-  currency     String
-  entryDate    DateTime     @db.Date
-  createdAt    DateTime     @default(now())
+  signedMinor      Int
+  currency         String
+  entryDate        DateTime            @db.Date
+  createdAt        DateTime            @default(now())
 
   journal ErpJournal     @relation(fields: [journalId], references: [id], onDelete: Cascade)
   line    ErpJournalLine @relation(fields: [lineId], references: [id], onDelete: Cascade)

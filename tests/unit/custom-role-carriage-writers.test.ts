@@ -27,6 +27,7 @@
  */
 import { strictMock } from '../helpers/strict-mock';
 
+jest.mock('@/app-layer/usecases/active-maker', () => jest.requireActual('../helpers/leaver-access-double').anActiveMaker());
 // Infleqt Audit 1c: this suite's workspaces are Inflect Compliance ones, and
 // its mocked client has no organization to read the edition from. The
 // edition's role rule is proven against the database in
@@ -54,6 +55,8 @@ jest.mock('@/lib/audit', () =>
     }),
 );
 const prismaMock = {
+    // The redeemer's own account, asked for before any claim.
+    user: { findUnique: jest.fn(async () => ({ id: 'u-1' })) },
     tenantInvite: { updateMany: jest.fn(), findUnique: jest.fn(), findMany: jest.fn() },
     tenantMembership: { findMany: jest.fn() },
     $transaction: jest.fn(),

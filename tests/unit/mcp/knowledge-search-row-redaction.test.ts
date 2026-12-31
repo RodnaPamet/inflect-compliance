@@ -1,7 +1,7 @@
 /**
  * `search_knowledge`'s row rule, applied the way the MCP funnel applies it: a
  * policy passage is kept for a holder of `policies.view`, an evidence-file
- * passage only for a holder of `evidence.download`, a control or a saved
+ * passage or a vault note only for a holder of `evidence.download`, a control or a saved
  * questionnaire answer only for a holder of `controls.view`, and a passage from
  * any other source (or a row that is not an object) is dropped for everybody.
  */
@@ -27,6 +27,7 @@ const RESULT = {
         { sourceModel: 'FileRecord', sourceId: 'file-1' },
         { sourceModel: 'Control', sourceId: 'c-1' },
         { sourceModel: 'QuestionnaireAnswerLibrary', sourceId: 'a-1' },
+        { sourceModel: 'KnowledgeNote', sourceId: 'n-1' },
         { sourceModel: 'Vendor', sourceId: 'v-1' },
         null,
     ],
@@ -41,7 +42,7 @@ function visibleIds(inv: McpInvocation): unknown {
 describe('search_knowledge row redaction', () => {
     it('keeps every known source for a caller who holds all three keys', () => {
         expect(visibleIds(invocationHolding({ policiesView: true, evidenceDownload: true, controlsView: true }))).toEqual({
-            ids: ['pv-1', 'file-1', 'c-1', 'a-1'],
+            ids: ['pv-1', 'file-1', 'c-1', 'a-1', 'n-1'],
             truncated: false,
         });
     });
@@ -53,9 +54,9 @@ describe('search_knowledge row redaction', () => {
         });
     });
 
-    it('keeps only evidence-file passages for a caller who holds evidence.download alone', () => {
+    it('keeps only evidence-file passages and notes for a caller who holds evidence.download alone', () => {
         expect(visibleIds(invocationHolding({ policiesView: false, evidenceDownload: true, controlsView: false }))).toEqual({
-            ids: ['file-1'],
+            ids: ['file-1', 'n-1'],
             truncated: false,
         });
     });
@@ -74,6 +75,7 @@ describe('search_knowledge row redaction', () => {
         expect(rule?.keyOf({ sourceModel: 'FileRecord' })).toBe('evidence.download');
         expect(rule?.keyOf({ sourceModel: 'Control' })).toBe('controls.view');
         expect(rule?.keyOf({ sourceModel: 'QuestionnaireAnswerLibrary' })).toBe('controls.view');
+        expect(rule?.keyOf({ sourceModel: 'KnowledgeNote' })).toBe('evidence.download');
         expect(rule?.keyOf({ sourceModel: 'Risk' })).toEqual([]);
         expect(rule?.keyOf(undefined)).toEqual([]);
     });

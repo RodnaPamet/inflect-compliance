@@ -60,6 +60,7 @@ import {
     type TransientFailure,
 } from '../integrations/providers/microsoft-agent-365/observability';
 import { runsWithPersonalData } from '../services/personal-run-text';
+import { isAboutClosed, RUN_ABOUT } from './module-record-visibility';
 import { readAgent365Connection, resolveOwnerSponsor, type WithDb } from './agent-entra-identity';
 
 /** Rows taken per sweep. The next sweep carries on. */
@@ -247,6 +248,7 @@ async function readRunFacts(
                 startedByUserId: true,
                 contextJson: true,
                 summary: true,
+                ...RUN_ABOUT,
             },
         });
         if (!run) return null;
@@ -278,7 +280,9 @@ async function readRunFacts(
         return { run, decisions, tools, personal };
     });
     if (!read) return null;
-    const { run, personal } = read;
+    const { run } = read;
+    // Nor are they the people of a private project, whatever the run read of it.
+    const personal = read.personal || (await isAboutClosed(sys, run));
     // Model-call rows only: the external-tool disclosure rows share the run's
     // `sessionRef` and are not model calls.
     const decisions = read.decisions.filter((d) => d.feature.startsWith('agentic-run:'));

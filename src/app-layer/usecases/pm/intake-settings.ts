@@ -31,6 +31,8 @@ import { intakeAddress, mintAddressToken } from '@/lib/pm/intake/email/address';
 import { isPmInboundEmailOpen, pmIntakeEmailDomain } from '@/lib/pm/intake/email/switch';
 import type { ProjectIntakeSettings } from '@/lib/pm/intake/types';
 
+import { refuseForSeat } from './person-refusal';
+
 /** Every visible, live project with its intake (off when it has none), its notify list and its new requests. */
 export async function listProjectIntakeSettings(ctx: RequestContext): Promise<ProjectIntakeSettings[]> {
     await assertCanManageIntake(ctx);
@@ -46,11 +48,12 @@ export async function listProjectIntakeSettings(ctx: RequestContext): Promise<Pr
         ]);
         const emailBy = new Map(emails.map((e) => [e.projectId, e]));
         const intakeBy = new Map(intakes.map((i) => [i.projectId, i]));
-        const pendingBy = new Map(pending.map((p) => [p.projectId, p._count._all]));
+        const pendingBy = new Map(pending.map((p) => [p.projectId, p.count]));
         return projects.map((p) => ({
             projectId: p.id,
             projectName: p.name,
             keyPrefix: p.keyPrefix,
+            isPrivate: p.isPrivate,
             enabled: intakeBy.get(p.id)?.enabled ?? false,
             notifyUserIds: notify.filter((n) => n.projectId === p.id).map((n) => n.userId),
             recipientListId: intakeBy.get(p.id)?.recipientListId ?? null,
@@ -87,13 +90,18 @@ export async function setProjectIntake(ctx: RequestContext, projectId: string, i
         let notify = input.notifyUserIds ? [...new Set(input.notifyUserIds)] : current;
         // The people's memberships are read FOR KEY SHARE before the rows that
         // name them are written, so a removal in flight is waited for and seen
-        // (a 400, as naming any non-member), never met by the foreign key.
+        // (a 400, as naming any non-member), never met by the foreign key. Somebody
+        // on the list already stays, also who may not be chosen any more: each save
+        // sends the whole list, and one refused for them would hold up every other (8.1d).
         if (input.notifyUserIds) {
-            const active = await PmMemberRepository.lockActiveUserIds(db, ctx, notify);
-            const missing = notify.filter((id) => !active.has(id));
-            if (missing.length > 0) throw badRequest('Only active members who use Islestone can be on the notify list.');
+            const staying = await PmMemberRepository.lockMembers(db, ctx, notify.filter((id) => current.includes(id)));
+            const added = notify.filter((id) => !staying.has(id));
+            const active = await PmMemberRepository.lockActiveUserIds(db, ctx, project.id, added);
+            const missing = added.filter((id) => !active.has(id));
+            if (missing.length > 0) await refuseForSeat(db, ctx, missing);
+            if (missing.length > 0) throw badRequest('Only active members who can see this project can be on its notify list.');
         } else if (!before && input.enabled && current.length === 0) {
-            notify = (await PmMemberRepository.lockActiveUserIds(db, ctx, [ctx.userId])).has(ctx.userId) ? [ctx.userId] : [];
+            notify = (await PmMemberRepository.lockActiveUserIds(db, ctx, project.id, [ctx.userId])).has(ctx.userId) ? [ctx.userId] : [];
         }
 
         const listBefore = before?.recipientListId ?? null;
@@ -138,10 +146,11 @@ export async function setProjectIntake(ctx: RequestContext, projectId: string, i
             projectId: project.id,
             projectName: project.name,
             keyPrefix: project.keyPrefix,
+            isPrivate: project.isPrivate,
             enabled: after.enabled,
             notifyUserIds: notify,
             recipientListId: listAfter,
-            pendingCount: pending?._count._all ?? 0,
+            pendingCount: pending?.count ?? 0,
             ...emailView(mailbox),
         };
     });

@@ -70,6 +70,7 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             'register',          // Public register page
             'forgot-password',   // Public password-reset request page (credentials flow)
             'reset-password',    // Public password-reset confirm page (emailed token link)
+            'passkey',           // The phone's side of a passkey by QR code; nobody is signed in there
             'account',           // Identity-level account settings (e.g. /account/security
                                  // change-password). Not tenant-scoped — a user's
                                  // password is one identity, shared across every tenant.
@@ -132,6 +133,14 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             // form that is not open to the public, and the confirmation page
             // reads nothing (tests/guards/pm-public-intake-boundary.test.ts).
             'pm-forms',
+            // Islestone module 8.4e — a project's roadmap, or a page, shown to
+            // anyone with a link (/pm-share/<token>). The reader has no session
+            // and no membership; the page reads through
+            // `usecases/pm/public-link-read.ts` alone, which answers null for
+            // every link that does not open, and shows what the closed schema
+            // of `domain/pm/public-view.ts` names
+            // (tests/guards/pm-public-link-boundary.test.ts).
+            'pm-share',
         ]);
 
         // Get immediate children of app/ that are page directories
@@ -303,13 +312,22 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             // runs in that workspace as its system user
             // (`usecases/pm/intake-email.ts`).
             'pm-email',
-            // Islestone module A18a — `/api/pm-calendar/callback`, where
-            // Google and Microsoft return after a member connects their
-            // calendar: each redirects to one fixed URI. The workspace comes
-            // from the state cookie this server sealed, whose person must be
-            // the session's, and `requirePermission` asks that workspace's
-            // key before anything is read or stored.
-            'pm-calendar',
+            // Islestone module 8.4e — `/api/pm-share/[token]/pictures/[ref]`,
+            // a picture of a page shown to anyone with a link. The workspace
+            // comes from the link row found by its token's SHA-256, never from
+            // the request; everything after that runs in that workspace as its
+            // system user (`usecases/pm/public-link-read.ts`).
+            'pm-share',
+            // Islestone module A38b — `/api/pm-chat/slack/*`. The two returns
+            // (`callback`, `identity-callback`) are where Slack sends a member
+            // back: a sealed state names the workspace, its person must be the
+            // session's and `requirePermission` is asked first. `events` is
+            // `pm-email`'s: a signature over the raw body, then the workspace
+            // from the connection row found by the Slack team
+            // (`usecases/pm/chat-events.ts`), and so are A38c's `interactions`,
+            // `commands` and `options`, which then act as the member who
+            // linked the Slack user (`usecases/pm/chat-actor.ts`).
+            'pm-chat',
         ]);
 
         // Legacy routes are allowed as documented thin wrappers

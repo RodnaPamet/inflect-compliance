@@ -58,6 +58,7 @@ import { logger } from '@/lib/observability/logger';
 import { hashForLookup } from '@/lib/security/encryption';
 import { hashEmailForLog } from '@/lib/auth/security-events';
 import { readPersonReach } from '@/lib/auth/membership-agreement';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { scimRoleForEdition } from '@/lib/scim/edition-role';
 import { parseScimEqFilter } from '@/lib/scim/filter';
 import { ScimForbiddenError, type ScimContext } from '@/lib/scim/auth';
@@ -76,7 +77,7 @@ import {
 } from '@/lib/scim/patch';
 import { buildSystemContext } from '../context-system';
 import { emitScimAudit } from '../events/scim-audit';
-import { notifyOwnersOfScimAiAdminDeprovision } from '../notifications/scim-deprovision';
+import { notifyAdminsOfScimStoppedAccess, notifyOwnersOfScimAiAdminDeprovision } from '../notifications/scim-deprovision';
 import { lockAuditorIndependence } from './auditor-independence';
 import {
     clearStandingInTx,
@@ -84,6 +85,7 @@ import {
     standingClearedDetails,
     type HeldStanding,
 } from './membership-standing';
+import { isActiveMemberLocked, recordStoppedAccessAcross, stopLeaverAccessInTx, type StoppedAccess } from './leaver-access';
 import {
     changeInvitedScimUser,
     findScimInviteById,
@@ -342,9 +344,9 @@ function sentName(input: ScimCreateUserInput): string | undefined {
 
 /**
  * The membership that already ties this account to the workspace's own
- * organization: an ACTIVE one in another of its live workspaces. The two
- * roles held by a person from outside it (a client, an External auditor)
- * tie nobody. The one that records the person's own joining comes first, so
+ * organization: an ACTIVE one in another of its live workspaces. The
+ * roles held by a person from outside it (a client, an External auditor, a
+ * project's guest) tie nobody. The one that records the person's own joining comes first, so
  * the new membership can carry that record over.
  */
 async function findOrganizationTie(tenantId: string, userId: string): Promise<{ acceptedAt: Date | null } | null> {
@@ -355,7 +357,7 @@ async function findOrganizationTie(tenantId: string, userId: string): Promise<{ 
             userId,
             tenantId: { not: tenantId },
             status: 'ACTIVE',
-            role: { notIn: ['CLIENT', 'EXTERNAL_AUDITOR'] },
+            role: { notIn: [...CONFINED_ROLES] },
             tenant: { organizationId: tenant.organizationId, deletedAt: null },
         },
         orderBy: { acceptedAt: { sort: 'asc', nulls: 'last' } },
@@ -740,14 +742,37 @@ async function writeMembershipStatus(
     }
     const { tenantId } = ctx;
     const systemCtx = buildSystemContext({ tenantId, job: 'scim' });
-    return runInTenantContext(systemCtx, async (db) => {
+    const { cleared, stopped } = await runInTenantContext(systemCtx, async (db) => {
         // First, before any row: the member may own an auditor agent.
         await lockAuditorIndependence(db, systemCtx);
+        const wasActive = await isActiveMemberLocked(db, tenantId, membership.userId);
         await db.tenantMembership.update(write);
         const cleared = await clearStandingInTx(db, { tenantId, userId: membership.userId });
+        // The keys and links they made end with it, on the push that ends it. A
+        // directory repeats itself about people who left long ago, and theirs
+        // are stopped by hand (owner decision 2026-12-29, 5).
+        const stopped: StoppedAccess[] = wasActive ? await stopLeaverAccessInTx(db, systemCtx, { tenantIds: [tenantId], userIds: [membership.userId] }) : [];
         if (status === 'DEACTIVATED') await reportAuditorsOfEndedMembersInTx(db, systemCtx, cleared);
-        return cleared[0];
+        return { cleared: cleared[0], stopped };
     });
+    await recordStoppedAccessAcross({ userId: null, actorType: 'SCIM' }, 'DIRECTORY_SYNC', stopped);
+    await noticeStoppedAccess(tenantId, membership, deactivatedAt ?? new Date(), stopped);
+    return cleared;
+}
+
+/** No dialog said what stops here, so the Owners and Admins are told after. Best-effort, as the notice above is and for its reason. */
+async function noticeStoppedAccess(tenantId: string, membership: { id: string; userId: string }, at: Date, stopped: readonly StoppedAccess[]): Promise<void> {
+    if (stopped.length === 0) return;
+    try {
+        await notifyAdminsOfScimStoppedAccess(prisma, {
+            tenantId, userId: membership.userId, membershipId: membership.id, at, stopped: stopped.flatMap((s) => s.stopped),
+        });
+    } catch (err) {
+        logger.warn('SCIM stopped-access notice failed', {
+            component: 'scim', tenantId, userId: membership.userId,
+            error: err instanceof Error ? err.message : String(err),
+        });
+    }
 }
 
 /**

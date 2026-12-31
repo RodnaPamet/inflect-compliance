@@ -44,10 +44,6 @@ jest.mock('@/app-layer/repositories/FileRepository', () => ({
     },
 }));
 
-jest.mock('@/app-layer/services/file-scan', () => ({
-    scanUploadOrRefuse: jest.fn(),
-}));
-
 jest.mock('@/lib/storage', () => ({
     getStorageProvider: jest.fn(),
     buildTenantObjectKey: jest.fn(
@@ -85,7 +81,6 @@ import { CONTROL_LINKS_REFUSAL } from '@/app-layer/usecases/evidence-control-lin
 import { runInTenantContext } from '@/lib/db-context';
 import { EvidenceRepository } from '@/app-layer/repositories/EvidenceRepository';
 import { FileRepository } from '@/app-layer/repositories/FileRepository';
-import { scanUploadOrRefuse } from '@/app-layer/services/file-scan';
 import { getStorageProvider } from '@/lib/storage';
 import { ForbiddenError } from '@/lib/errors/types';
 import { getPermissionsForRole } from '@/lib/permissions';
@@ -94,7 +89,6 @@ import { makeRequestContext } from '../../helpers/make-context';
 const mockRunInTx = runInTenantContext as jest.MockedFunction<typeof runInTenantContext>;
 const repo = EvidenceRepository as unknown as Record<string, jest.Mock>;
 const files = FileRepository as unknown as Record<string, jest.Mock>;
-const mockScan = scanUploadOrRefuse as jest.Mock;
 const mockGetStorage = getStorageProvider as jest.Mock;
 
 const EDITOR = getPermissionsForRole('EDITOR');
@@ -141,7 +135,6 @@ beforeEach(() => {
     files.findBySha256.mockResolvedValue(null);
     files.createPending.mockResolvedValue({ id: 'fr-1' });
     files.markStored.mockResolvedValue(undefined);
-    mockScan.mockResolvedValue(null);
     storage.write.mockResolvedValue({ sha256: 'a'.repeat(64), sizeBytes: 3 });
     storage.delete.mockResolvedValue(undefined);
     mockGetStorage.mockReturnValue(storage);
@@ -281,9 +274,8 @@ describe('updateEvidence (PUT /evidence/[id], the edit form)', () => {
 });
 
 describe('uploadEvidenceFile (POST /evidence/uploads)', () => {
-    it('refuses a role without controls.edit an upload with a control, before the bytes are scanned or stored', async () => {
+    it('refuses a role without controls.edit an upload with a control, before the bytes are stored', async () => {
         await expectRefused(uploadEvidenceFile(editorWithoutControlsEdit, pdf(), { controlId: 'c1' }));
-        expect(mockScan).not.toHaveBeenCalled();
         expect(storage.write).not.toHaveBeenCalled();
         expect(repo.create).not.toHaveBeenCalled();
         expectOneDenialRow('custom-1');

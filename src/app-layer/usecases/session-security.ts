@@ -29,7 +29,7 @@
 import { prisma } from '@/lib/prisma';
 import type { RequestContext } from '../types';
 import { forbidden, notFound } from '@/lib/errors/types';
-import { announceSessionsRevoked } from '@/lib/modules/access-changes';
+import { announceSessionsRevoked, announceSignedOutEverywhere } from '@/lib/modules/access-changes';
 import { logEvent } from '../events/audit';
 import {
     isOwnerManagedRole,
@@ -238,6 +238,7 @@ export async function revokeUserSessions(
     }
 
     await announceSessionsRevoked([effectiveUserId]);
+    await announceSignedOutEverywhere([effectiveUserId], null);
 
     // Audit
     const action = isSelf ? 'CURRENT_SESSION_REVOKED' : 'SESSIONS_REVOKED_FOR_USER';
@@ -377,6 +378,7 @@ export async function revokeAllTenantSessions(
     ]);
 
     await announceSessionsRevoked(kept ? [...everyone, ctx.userId] : everyone);
+    await announceSignedOutEverywhere(memberIds, ctx.tenantId);
 
     const usersAffected = everyone.length + (kept ? 1 : 0);
 

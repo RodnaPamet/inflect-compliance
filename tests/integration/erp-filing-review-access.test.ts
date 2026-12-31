@@ -20,8 +20,8 @@ import { day, filingDesk } from '../helpers/erp-filing-stand-in';
 import { address, saftProfile } from '../helpers/erp-saft-files';
 import { generateApiKey } from '@/lib/auth/api-key-auth';
 import { runInTenantContext } from '@/lib/db-context';
-import { editionHome } from '@/lib/edition/edition';
 import { ERP_MANIFEST } from '@/lib/modules/erp/manifest';
+import { moduleClosedHome } from '@/lib/modules/closed-home';
 import { modulePageRefusalTarget } from '@/lib/modules/module-page';
 import { moduleRail, switcherEntries } from '@/lib/modules/navigation';
 import { hashForLookup } from '@/lib/security/encryption';
@@ -29,7 +29,6 @@ import { readHeldModulesById, readModuleJobAdmission } from '@/lib/server/module
 import { createErpBook } from '@/app-layer/usecases/erp/books';
 import { createErpCustomer } from '@/app-layer/usecases/erp/master-records';
 import { addErpCitEntry } from '@/app-layer/usecases/erp/cit/entries';
-import { createErpFiling } from '@/app-layer/usecases/erp/filings';
 import { prepareErpFilingAttempt } from '@/app-layer/usecases/erp/filing/attempts';
 import { getErpFilingRules } from '@/app-layer/usecases/erp/filing/packets';
 
@@ -334,10 +333,10 @@ describe('who reaches a filing route', () => {
 
     // `erp/…` maps to no scope in api-key-path-scope.ts, so a key naming the ERP scope alone is refused
     // before the route like one without it: only a full-access key reads ERP at all (since P14).
-    test('a key with full access reads and one with any narrower scope does not; no key writes or takes a file', async () => {
+    test('a key with full access or read access to the books reads, and any other does not; no key writes or takes a file', async () => {
         const before = await counts();
         for (const scope of ['all', 'read', 'write', 'other'] as const) {
-            const may = scope === 'all';
+            const may = scope === 'all' || scope === 'read';
             expect([scope, await sweep(READS, w.T1, { key: keys[scope] })]).toEqual([scope, all(READS, (r) => (!may || r.name === FILE ? 403 : open(r)))]);
             for (const route of WRITES) {
                 const rows = await denials();
@@ -360,7 +359,7 @@ describe('who reaches a filing route', () => {
             }
         }
         expect(seen).toEqual([]);
-        expect(await modulePageRefusalTarget('ERP', tenant, userId)).toBe(editionHome(tenant));
+        expect(await modulePageRefusalTarget('ERP', tenant, userId)).toBe(moduleClosedHome(tenant));
         expect(await counts()).toEqual(before);
     });
 });
@@ -375,7 +374,7 @@ describe('a right that ends while the work goes on', () => {
             const held = await readHeldModulesById(w.T1);
             expect(held).toEqual([]);
             expect(switcherEntries('COMPLIANCE', held)).toEqual([]);
-            expect(await modulePageRefusalTarget('ERP', w.T1, w.user.owner)).toBe(editionHome(w.T1));
+            expect(await modulePageRefusalTarget('ERP', w.T1, w.user.owner)).toBe(moduleClosedHome(w.T1));
             expect(await readModuleJobAdmission('ERP', { tenantId: w.T1 })).toMatchObject({ admitted: false, reason: 'MODULE_NOT_HELD' });
             // Asked past the routes, with what the workspace holds now, the database shows none of it either.
             const off = { ...ctx, heldModules: held };
@@ -393,7 +392,8 @@ describe('a right that ends while the work goes on', () => {
     });
 
     test('nothing of a filing is found by search or run as a job', async () => {
-        expect(ERP_MANIFEST.search).toEqual([]);
+        // The palette's search reads items, orders, accounts and assets alone (tests/unit/erp/search-reads.test.ts).
+        expect(ERP_MANIFEST.search).toEqual(['erp.search.quick']);
         expect(ERP_MANIFEST.jobs.filter((job) => /filing|saft|cit|packet/i.test(JSON.stringify(job)))).toEqual([]);
         const search = (await import('@/app/api/t/[tenantSlug]/search/route')) as unknown as Record<string, Handler>;
         const taxpayer = (await prisma.erpBook.findUniqueOrThrow({ where: { id: id.bookId } })).taxpayerId;

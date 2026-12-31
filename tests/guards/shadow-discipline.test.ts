@@ -112,6 +112,10 @@ const ALLOWLIST: AllowlistEntry[] = [
         file: 'src/app/t/[tenantSlug]/(app)/controls/[controlId]/page.tsx',
         reason: 'Inline success toast floats above the page; shadow communicates lift. Future PR may migrate to canonical Toast.',
     },
+    {
+        file: 'src/components/upload-panel/UploadsPanel.tsx',
+        reason: 'The panel of running uploads floats above whatever page is open; shadow communicates lift.',
+    },
 ];
 
 const ALLOWED = new Set(ALLOWLIST.map((e) => e.file));

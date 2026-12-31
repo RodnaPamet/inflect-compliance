@@ -14,7 +14,7 @@
  * returns at the next push (the push rewrites only what it knows changed) and a
  * deleted one is not pushed again (decision 232 concerns the event, not the item).
  *
- * WHAT. Only the Islestone calendar, only the events Islestone recorded
+ * WHAT. Only the calendar Inflect made, only the events this feed recorded
  * (matched by remote id; anything else in the calendar is ignored), and only
  * three facts of each: deleted, its version, its last day (decision 231). A
  * version equal to the one Islestone stored after its own write is never a
@@ -36,15 +36,16 @@
  * DELETED (decision 232): an event deleted in the calendar leaves the item or
  * milestone untouched; its row moves to REMOVED_IN_CALENDAR and is not pushed
  * again until its due date changes or the member asks to resync. The whole
- * Islestone calendar deleted: the connection moves to CALENDAR_REMOVED and its
- * rows go; the member is offered "Recreate" or "Disconnect".
+ * calendar deleted: the connection is marked (it is Platform's) and this feed's
+ * rows go; the member is offered "Recreate" or to take the work items out.
  */
 import type { CalendarProvider, CalendarSyncedEventKind } from '@prisma/client';
 
 import { decideReadBack, type RemoteEvent } from '@/app-layer/domain/pm/calendar-read-back';
-import { CalendarGoneError } from '@/app-layer/integrations/providers/pm-calendar/errors';
+import { CalendarGoneError } from '@/app-layer/integrations/providers/calendar/calendar-http';
 import type { CalendarReader, ReadBackListing } from '@/app-layer/integrations/providers/pm-calendar/reader';
 import { calendarFeedIsReadOnly } from '@/app-layer/policies/pm/calendar-sync';
+import { visibleProjects } from '@/app-layer/policies/pm/project-visibility';
 import { CalendarSyncRepository, type SyncedEventRow } from '@/app-layer/repositories/pm/CalendarSyncRepository';
 import type { RequestContext } from '@/app-layer/types';
 import { AppError } from '@/lib/errors/types';
@@ -53,7 +54,7 @@ import { recordCalendarSyncInbound } from '@/lib/pm/calendar-sync/metrics';
 import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 
 import { ringCalendarChangeNotApplied, type CalendarChangeRefusal } from './bells';
-import { markCalendarRemoved } from './calendar-sync-state';
+import { noteCalendarRemoved, type FeedRef } from './calendar-sync-state';
 import { FIELD_HIDDEN, FIELD_SET_UNMET } from './field-set';
 import { getWorkItem, updateWorkItem } from './work-item';
 
@@ -145,7 +146,7 @@ export async function readBackCalendar(input: {
     sys: RequestContext;
     /** The member as they stand now: a day they moved in their calendar is their own edit. */
     member: RequestContext;
-    connection: { id: string; provider: CalendarProvider; calendarId: string; syncCursor: string | null };
+    connection: FeedRef & { calendarId: string; syncCursor: string | null };
     reader: CalendarReader;
     window: { from: string; to: string };
 }): Promise<ReadBackResult> {
@@ -163,7 +164,7 @@ export async function readBackCalendar(input: {
         listing = 'calendar_gone';
     }
     if (listing === 'calendar_gone') {
-        await markCalendarRemoved(sys, connection);
+        await noteCalendarRemoved(sys, connection, connection.calendarId);
         return { outcome: 'calendar_removed' };
     }
 
@@ -207,8 +208,8 @@ export async function readBackCalendar(input: {
         }
         let refusal: Refusal | null = null;
         if (row.kind === 'MILESTONE') {
-            // Decision 227: milestones are read-only from a calendar.
-            const label = await runInPmReadContext(sys, (db) => CalendarSyncRepository.milestoneLabel(db, sys, where.sourceId));
+            // Decision 227: milestones are read-only from a calendar. One out of the member's sight by now has no name to give: the push deletes its event.
+            const label = await runInPmReadContext(sys, async (db) => CalendarSyncRepository.milestoneLabel(db, sys, await visibleProjects(member, db), where.sourceId));
             if (label) refusal = { reason: 'MILESTONE', label: label.name, path: `/pm/projects/${label.keyPrefix}/milestones/${where.sourceId}` };
             counts.milestoneReverted += 1;
             recordCalendarSyncInbound({ provider: connection.provider, outcome: 'milestone_reverted' });

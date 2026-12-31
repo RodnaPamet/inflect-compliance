@@ -17,6 +17,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as yaml from 'js-yaml';
 
+import { BUSINESS_SLUGS } from '../../scripts/mobile-audit/business';
+import { checkProductionPmImports } from '@/lib/security/startup-pm-imports-check';
+
 const ROOT = path.resolve(__dirname, '../..');
 
 interface Step {
@@ -68,6 +71,22 @@ describe('the nightly whole-product mobile audit', () => {
         expect(audit.env?.NEXT_TEST_MODE).toBe('1');
         expect(audit.env?.NEXT_PUBLIC_TEST_MODE).toBe('1');
         expect(audit.steps.some((s) => typeof s.run === 'string' && /\bnpm run build\b/.test(s.run))).toBe(true);
+    });
+
+    it('makes the CRM and ERP workspaces and switches their modules on, or their pages are not measured', () => {
+        const flagged = (name: string) => String(audit.env?.[name]).split(',').sort();
+        expect(flagged('MODULE_PREVIEW_CRM_TENANTS')).toEqual([BUSINESS_SLUGS.sales]);
+        expect(flagged('MODULE_PREVIEW_ERP_TENANTS')).toEqual([BUSINESS_SLUGS.books, BUSINESS_SLUGS.people].sort());
+        const at = (command: RegExp) => audit.steps.findIndex((s) => command.test(s.run ?? ''));
+        const seeded = at(/^npx tsx --tsconfig scripts\/mobile-audit\/tsconfig\.seed\.json scripts\/mobile-audit\/business-seed\.ts$/m);
+        expect(seeded).toBeGreaterThan(-1);
+        expect(at(/\bnext start\b/)).toBeGreaterThan(seeded);
+    });
+
+    it('starts the app with settings the app accepts, or the night measures nothing', () => {
+        const env = { ...audit.env, NODE_ENV: 'production' } as Record<string, string>;
+        expect(env.PM_IMPORTS).toBe('1');
+        expect(checkProductionPmImports(env)).toEqual({ ok: true });
     });
 
     it('compares against the last SUCCESSFUL run on main, so a regression never becomes the reference', () => {

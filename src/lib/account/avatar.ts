@@ -19,8 +19,9 @@
 import type { Readable } from 'node:stream';
 
 import prisma from '@/lib/prisma';
-import { getStorageProvider } from '@/lib/storage';
+import { deleteObjectByKey, findObjectByKey, replaceObjectByKey } from '@/lib/storage';
 import { badRequest } from '@/lib/errors/types';
+import { CONFINED_ROLES } from '@/lib/roles';
 
 /**
  * Hard upload cap. A 256×256 webp off the client canvas is ~5–25KB;
@@ -72,7 +73,7 @@ export async function uploadOwnAvatar(
         throw badRequest('Avatar must be a WebP image.');
     }
 
-    await getStorageProvider().write(avatarStorageKey(userId), buf, {
+    await replaceObjectByKey(avatarStorageKey(userId), { avatarOf: userId }, buf, {
         mimeType: 'image/webp',
         maxSizeBytes: AVATAR_MAX_BYTES,
     });
@@ -93,9 +94,7 @@ export async function uploadOwnAvatar(
 export async function removeOwnAvatar(userId: string): Promise<void> {
     // The storage delete is best-effort: the object may already be
     // gone. Clearing `User.image` is the operation that matters.
-    await getStorageProvider()
-        .delete(avatarStorageKey(userId))
-        .catch(() => undefined);
+    await deleteObjectByKey(avatarStorageKey(userId), { avatarOf: userId }).catch(() => undefined);
     await prisma.user.update({
         where: { id: userId },
         data: { image: null },
@@ -126,6 +125,11 @@ export async function removeOwnAvatar(userId: string): Promise<void> {
  * `docs/implementation-notes/2026-08-22-avatar-shared-tenant-audience.md`
  * before changing it to make one page prettier.
  *
+ * Somebody let into one corner of a workspace (`CONFINED_ROLES`: an External
+ * auditor, a Client, a guest of a project) is nobody's colleague there, though
+ * their membership is ACTIVE: none of their pages shows a picture, and they may
+ * know an id. Those who work there see theirs.
+ *
  * ONE round trip, at most one row. The subject's ACTIVE memberships
  * are the driving scan (`TenantMembership_userId_status_idx`) and the
  * viewer's side is a correlated EXISTS over the same table, so
@@ -139,7 +143,8 @@ export async function removeOwnAvatar(userId: string): Promise<void> {
  *                    AND EXISTS (SELECT 1 FROM "TenantMembership" v
  *                                 WHERE v."tenantId" = t.id
  *                                   AND v."userId" = $viewer
- *                                   AND v.status = 'ACTIVE'))
+ *                                   AND v.status = 'ACTIVE'
+ *                                   AND v.role NOT IN (the confined roles)))
  *   LIMIT 1;
  *
  * Deliberately asked of the DATABASE rather than of the caller's JWT
@@ -171,7 +176,7 @@ export async function canViewAvatar(
             tenant: {
                 deletedAt: null,
                 memberships: {
-                    some: { userId: viewerUserId, status: 'ACTIVE' },
+                    some: { userId: viewerUserId, status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } },
                 },
             },
         },
@@ -182,19 +187,13 @@ export async function canViewAvatar(
 
 /**
  * Resolve a stored avatar to a readable stream for the serve route,
- * or `null` when the user has no uploaded avatar. The `head` probe
- * turns a missing object into a clean `null` (→ 404) instead of an
- * async stream error.
+ * or `null` when the user has no uploaded avatar. The probe in
+ * `findObjectByKey` turns a missing object into a clean `null` (→ 404)
+ * instead of an async stream error.
  */
 export async function getAvatarStream(
     userId: string,
 ): Promise<Readable | null> {
-    const provider = getStorageProvider();
-    const key = avatarStorageKey(userId);
-    try {
-        await provider.head(key);
-    } catch {
-        return null;
-    }
-    return provider.readStream(key);
+    const photo = await findObjectByKey(avatarStorageKey(userId), { avatarOf: userId }).catch(() => null);
+    return photo?.open() ?? null;
 }

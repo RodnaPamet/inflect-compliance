@@ -62,11 +62,22 @@ jest.mock('@/lib/prisma', () => {
     return { __esModule: true, default: client };
 });
 
-const cookie = { value: undefined as string | undefined };
+const cookie = { value: undefined as string | undefined, org: undefined as string | undefined };
 jest.mock('next/headers', () => ({
     cookies: async () => ({
-        get: (name: string) => (name === 'inflect_invite_token' && cookie.value ? { value: cookie.value } : undefined),
+        get: (name: string) => {
+            const jar: Record<string, string | undefined> = {
+                inflect_invite_token: cookie.value,
+                inflect_org_invite_token: cookie.org,
+            };
+            const value = jar[name];
+            return value ? { value } : undefined;
+        },
     }),
+}));
+const mockOrgPreview = jest.fn();
+jest.mock('@/app-layer/usecases/org-invites', () => ({
+    previewOrgInviteByToken: (...a: unknown[]) => mockOrgPreview(...a),
 }));
 const mockPreview = jest.fn();
 jest.mock('@/app-layer/usecases/tenant-invites', () => ({
@@ -104,6 +115,8 @@ const base = { email: 'Ana@Example.com', password: 'pass-ok-1234', name: 'Ana' }
 
 beforeEach(() => {
     cookie.value = undefined;
+    cookie.org = undefined;
+    mockOrgPreview.mockReset();
     committedTenants.length = 0;
     mockHibp.mockReset().mockResolvedValue({ breached: false });
     mockFindUser.mockReset().mockResolvedValue(null);
@@ -180,6 +193,55 @@ describe('POST /api/auth/register without a workspace name (#4689)', () => {
         expect(mockCreateUser).toHaveBeenCalledTimes(1);
         expect(mockCreateTenant).not.toHaveBeenCalled();
         expect(mockCreateMembership).not.toHaveBeenCalled();
+    });
+});
+
+describe('POST /api/auth/register for an organization invitation', () => {
+    it('is held to the same checks: live, and sent to this address', async () => {
+        cookie.org = 'org-tok';
+        mockOrgPreview.mockResolvedValueOnce(null);
+        expect(await refusal(base)).toBe('INVITE_UNAVAILABLE');
+        mockOrgPreview.mockResolvedValueOnce({ matchesSession: false });
+        expect(await refusal(base)).toBe('INVITE_EMAIL_MISMATCH');
+        expect(mockOrgPreview).toHaveBeenCalledWith('org-tok', 'ana@example.com');
+        expect(mockCreateUser).not.toHaveBeenCalled();
+    });
+
+    it('creates the account only, on an invitation-only host too', async () => {
+        cookie.org = 'org-tok';
+        mockOrgPreview.mockResolvedValue({ matchesSession: true });
+        for (const headers of [{}, { 'x-forwarded-host': 'audit.infleqt.io' }] as Record<string, string>[]) {
+            const res = await post(base, headers);
+            expect(res.status).toBe(200);
+            expect(await res.json()).toMatchObject({ tenant: null, user: { id: 'u-1', role: null } });
+        }
+        expect(mockCreateUser).toHaveBeenCalledTimes(2);
+        expect(mockCreateTenant).not.toHaveBeenCalled();
+        expect(mockCreateMembership).not.toHaveBeenCalled();
+    });
+
+    it('accepts either invitation when the browser holds both', async () => {
+        cookie.value = 'spent';
+        cookie.org = 'org-tok';
+        mockPreview.mockResolvedValue(null);
+        mockOrgPreview.mockResolvedValue({ matchesSession: true });
+        expect((await post(base)).status).toBe(200);
+    });
+
+    it.each([
+        { workspace: false, organization: true, dropped: ['inflect_invite_token'] },
+        { workspace: true, organization: false, dropped: ['inflect_org_invite_token'] },
+        { workspace: true, organization: true, dropped: [] },
+    ])('drops the cookie of a live invitation sent to somebody else: %j', async ({ workspace, organization, dropped }) => {
+        cookie.value = 'tok-1';
+        cookie.org = 'org-tok';
+        mockPreview.mockResolvedValue({ matchesSession: workspace });
+        mockOrgPreview.mockResolvedValue({ matchesSession: organization });
+        const res = await post(base);
+        expect(res.status).toBe(200);
+        // At the path it was set on, or the browser keeps it.
+        const set = res.headers.getSetCookie().map((c) => c.split('; ').filter((part) => !part.startsWith('Expires=')));
+        expect(set).toEqual(dropped.map((name) => [`${name}=`, 'Path=/', 'Max-Age=0']));
     });
 });
 

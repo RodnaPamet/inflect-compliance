@@ -20,6 +20,7 @@
 import type { NotificationType } from '@prisma/client';
 
 import type { GrantedModuleId } from '@/lib/modules/gate';
+import type { ModuleDeploymentSwitch } from '@/lib/modules/manifest-types';
 import type { StockTranslator } from '@/lib/notifications/sentence-template';
 
 import { PM_NOTIFICATION_SENTENCES } from './pm/notification-sentences';
@@ -45,6 +46,11 @@ export interface ModuleNotificationSentences {
      * switches it off: `notificationTitles.stock.<key>`, no sentence's kind.
      */
     readonly typeTitles?: Readonly<Partial<Record<NotificationType, { readonly key: string; readonly title: string }>>>;
+    /**
+     * The deployment's switch a type's writer waits on (Islestone module 7.4c). While it is closed
+     * the type is offered to no workspace, so no mute list holds a value an older release cannot read.
+     */
+    readonly typeSwitches?: Readonly<Partial<Record<NotificationType, ModuleDeploymentSwitch>>>;
     /**
      * A stored row in the reader's language, or undefined when no sentence reads
      * it back (it is then shown as stored). Its days are written by `day`: left
@@ -72,12 +78,15 @@ export function moduleNotificationSentences(type: string): ModuleNotificationSen
     return owner ? (SENTENCES[owner] ?? null) : null;
 }
 
-/** The bells of the held modules a workspace may switch off, each type once, under its own title or its one sentence's. */
-export function moduleInAppNotificationTypes(held: readonly GrantedModuleId[]): { type: NotificationType; title: string }[] {
+/** The bells of the held modules a workspace may switch off, each type once, under its own title or its one sentence's; none whose deployment switch `isOpen` says is closed. */
+export function moduleInAppNotificationTypes(held: readonly GrantedModuleId[], isOpen: (name: ModuleDeploymentSwitch) => boolean): { type: NotificationType; title: string }[] {
     const out = new Map<NotificationType, string>();
     for (const id of held) {
-        const { sentences = {}, typeTitles = {} } = SENTENCES[id] ?? {};
-        for (const s of Object.values(sentences)) if (!out.has(s.type)) out.set(s.type, typeTitles[s.type]?.title ?? s.title);
+        const { sentences = {}, typeTitles = {}, typeSwitches = {} } = SENTENCES[id] ?? {};
+        for (const s of Object.values(sentences)) {
+            const waitsOn = typeSwitches[s.type];
+            if (!out.has(s.type) && (waitsOn === undefined || isOpen(waitsOn))) out.set(s.type, typeTitles[s.type]?.title ?? s.title);
+        }
     }
     return [...out].map(([type, title]) => ({ type, title }));
 }

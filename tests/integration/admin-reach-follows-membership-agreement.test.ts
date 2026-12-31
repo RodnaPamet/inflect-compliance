@@ -284,6 +284,8 @@ describeFn('an administrator’s platform-wide acts follow the person’s agreem
         it('is their own act for the organization, carried to its workspaces', async () => {
             const w = await workplace('ADDED_WITHOUT_THEIR_ACT');
             const ctx = orgCtx(w);
+            // Whoever invites administers the organization.
+            await prisma.orgMembership.create({ data: { organizationId: w.orgId, userId: ctx.userId, role: 'ORG_ADMIN' } });
             const added = await makeUser('org-added');
             const invited = await makeUser('org-invited');
 

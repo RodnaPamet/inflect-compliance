@@ -204,13 +204,6 @@ export const BARE_ROUTE_EXEMPTIONS: ReadonlyArray<BareRouteExemption> = [
             '200 on notifications (Graph retries otherwise); verifies clientState ' +
             'against policy.spSubscriptionId before enqueuing a pull.',
     },
-    {
-        file: 'storage/av-webhook/route.ts',
-        category: 'external_webhook',
-        reason:
-            'AV scanner callback. HMAC-SHA256 X-AV-Signature with ' +
-            'timing-safe comparison; raw body required before JSON parse.',
-    },
 
     // ─── SCIM 2.0 RFC 7644 ───
     //

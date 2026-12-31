@@ -11,7 +11,6 @@
  * as it words it; the change is offered only with `manageWorkConfig`, the
  * predicate the usecase asserts.
  */
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
@@ -20,6 +19,7 @@ import type { PageHeaderBack } from '@/components/layout/PageHeader';
 import { Combobox } from '@/components/ui/combobox';
 import { useToast } from '@/components/ui/hooks';
 import { createColumns } from '@/components/ui/table';
+import { TextLink } from '@/components/ui/text-link';
 import type { FieldRequirementValue } from '@/lib/pm/work-items/field-sets';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
@@ -80,9 +80,9 @@ export function WorkItemTypeFieldsSettings({ typeId, affordances, back }: { type
         <EntityListPage<FieldRow>
             header={{ title: t('typeFields.title', { type: typeName }), description: t('typeFields.description'), back }}
             banner={
-                <Link id="pm-type-review-steps-link" href={tenantHref(PM_SETTINGS_PAGES.typeReviewSteps(typeId))} className="text-sm text-content-info underline">
+                <TextLink id="pm-type-review-steps-link" href={tenantHref(PM_SETTINGS_PAGES.typeReviewSteps(typeId))} tone="underline" className="text-sm">
                     {t('typeFields.reviewSteps')}
-                </Link>
+                </TextLink>
             }
             table={{
                 data: data?.fields ?? [],

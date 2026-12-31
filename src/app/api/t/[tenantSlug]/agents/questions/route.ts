@@ -3,6 +3,8 @@ import { requirePermission } from '@/lib/security/permission-middleware';
 import { parseJsonBody } from '@/lib/validation/route';
 import { jsonResponse } from '@/lib/api-response';
 import { askAdHocQuestion } from '@/app-layer/usecases/ad-hoc-question';
+import { saveAgentQuestion } from '@/app-layer/usecases/assistant-chats';
+import { askChosenAgent } from '@/app-layer/usecases/askable-agents';
 import { AGENT_QUESTION_LIMIT } from '@/lib/security/rate-limit';
 import { env } from '@/env';
 import { z } from 'zod';
@@ -20,8 +22,9 @@ import { z } from 'zod';
  * The argument is STRICTLY STRONGER here, which is why the same key is right
  * rather than merely available:
  *
- *   • `ad-hoc-question` declares `readOnly: true`, so the run is offered no
- *     propose surface at all — there is nothing to queue, let alone commit;
+ *   • `ad-hoc-question` declares `readOnly: true`, and so does the definition a
+ *     question to a chosen agent compiles to, so the run is offered no propose
+ *     surface at all — there is nothing to queue, let alone commit;
  *   • ADR 0004 determined BY TEST that the answer cannot reach data the asker
  *     could not reach through the UI, because a session is its own principal
  *     and the propose class authorises on it.
@@ -46,16 +49,27 @@ const AskSchema = z
         // schema's job is the shape: a body with no `question` is a 400 before
         // any of that runs.
         question: z.string(),
+        /** The agent the person chose. Without it, the workspace's Ask agent answers. */
+        agentId: z.string().min(1).max(64).optional(),
+        /** The assistant's window: its saved chat, `null` before the first saved turn. See `AskAssistantSchema`. */
+        chat: z.object({ id: z.string().min(1).max(64).nullable() }).strict().optional(),
     })
     .strict();
 
 export const POST = withApiErrorHandling(
     requirePermission<{ tenantSlug: string }>('controls.view', async (req, _routeArgs, ctx) => {
         const body = await parseJsonBody(req, AskSchema);
-        const started = await askAdHocQuestion(ctx, body.question);
+        const started =
+            body.agentId === undefined
+                ? await askAdHocQuestion(ctx, body.question)
+                : await askChosenAgent(ctx, body.agentId, body.question);
         // 202, not 200: the run has STARTED and the answer is not ready. A 200
         // with a run id invites a client to treat the response as the answer.
-        return jsonResponse({ runId: started.runId }, { status: 202 });
+        const saved =
+            body.chat === undefined || body.agentId === undefined
+                ? null
+                : await saveAgentQuestion(ctx, { chat: body.chat, question: body.question, agentId: body.agentId, runId: started.runId });
+        return jsonResponse({ runId: started.runId, ...(saved === null ? {} : { saved }) }, { status: 202 });
     }),
     {
         rateLimit: {

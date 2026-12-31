@@ -52,6 +52,8 @@ import { usePathname } from 'next/navigation';
 import { useLocalStorage } from '@inflect/ui/components/ui/hooks/use-local-storage';
 import { cn } from '@inflect/ui/lib/cn';
 import { uiStorageKey } from '@/lib/ui-storage';
+import { MAIN_CONTENT } from './main-content';
+import { SkipToContent } from './SkipToContent';
 
 export interface AppShellFrameProps {
     /** Desktop rail contents. Receives the collapse state it must paint. */
@@ -84,6 +86,12 @@ export interface AppShellFrameProps {
     fullBleed?: boolean;
     /** Defaults to `uiStorageKey('sidebar-collapsed')`. */
     collapseStorageKey?: string;
+    /**
+     * The words of the link that jumps past the navigation to `<main>`, the
+     * first thing Tab (or a screen reader's swipe) reaches (WCAG 2.4.1).
+     * Without them there is no link: the frame holds no text of its own.
+     */
+    skipToContentLabel?: string;
     children: ReactNode;
 }
 
@@ -94,6 +102,7 @@ export function AppShellFrame({
     mainProvider,
     fullBleed = false,
     collapseStorageKey,
+    skipToContentLabel,
     children,
 }: AppShellFrameProps) {
     const [drawerOpen, setDrawerOpen] = useState(false);
@@ -166,8 +175,9 @@ export function AppShellFrame({
                 honest one, because `<main>` means the page's main content,
                 which is exactly what this container holds. */}
             <main
+                {...MAIN_CONTENT}
                 className={cn(
-                    'p-4 md:p-6 md:flex md:flex-col md:flex-1 md:min-h-0 md:overflow-y-auto md:w-full print:overflow-visible',
+                    'outline-none p-4 md:p-6 md:flex md:flex-col md:flex-1 md:min-h-0 md:overflow-y-auto md:w-full print:overflow-visible',
                     fullBleed
                         ? null
                         : 'max-w-7xl 2xl:max-w-screen-2xl 3xl:max-w-none mx-auto',
@@ -216,6 +226,7 @@ export function AppShellFrame({
     // page break, so the end of a long print view was cut off.
     return (
         <div className="min-h-screen md:h-full md:overflow-hidden print:overflow-visible flex">
+            {skipToContentLabel && <SkipToContent label={skipToContentLabel} />}
             {/* `no-print`: the print rule hides only elements carrying
                 that class, and no shell chrome carried it — so a print
                 view living under this shell put the nav rail on every

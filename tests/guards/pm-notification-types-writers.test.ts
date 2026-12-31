@@ -52,25 +52,14 @@ const READER = 'src/app-layer/repositories/pm/PmInboxRepository.ts';
 const DELIVERIES = 'src/app-layer/notifications/pm/deliveries.ts';
 
 /**
- * The bell types nothing writes yet, so they have no sentence. They landed a release
- * before their writers (A31): a running version that does not know a value cannot read
- * a row that holds it, and a bell is read by every part of the product.
+ * The bell types nothing writes yet, so they have no sentence. A type lands a release
+ * before its writer (A31): a running version that does not know a value cannot read
+ * a row that holds it, and a bell is read by every part of the product. None waits
+ * now: the last three, an agent session's (6.3a), are written since 6.3b. The two of a
+ * status report (7.4c) came with their writer, which a deployment's switch holds shut
+ * until every container knows them (`typeSwitches`).
  */
-const AWAITING: readonly string[] = [
-    'PM_AUTOMATION_AUTHOR_LEFT',
-    'PM_AUTOMATION_LIMIT_REACHED',
-    'PM_AUTOMATION_NOTICE',
-    'PM_AUTOMATION_RULE_HELD',
-    'PM_CHAT_CHANNEL_REMOVED',
-    'PM_CHAT_CONNECTION_STOPPED',
-    'PM_CHECKLIST_RECORD_COMPLETED',
-    'PM_CHECKLIST_SIGN_OFF_REQUESTED',
-    'PM_EMAIL_COMMENT_NOT_POSTED',
-    'PM_IMPORT_COMPLETED',
-    'PM_IMPORT_FAILED',
-    'PM_WEBHOOK_HELD',
-    'PM_WORK_ITEM_COMMENTED',
-];
+const AWAITING: readonly string[] = [];
 
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
     .map(repoRelative)
@@ -84,9 +73,9 @@ describe('the PM notification types', () => {
 
     it('are in the enums (the denominator)', () => {
         expect(bells).toContain('PM_WORK_ITEM_ASSIGNED');
-        expect(bells.length).toBe(34);
+        expect(bells.length).toBe(39);
         expect(emails).toContain('PM_NOTIFICATION_DIGEST');
-        expect(emails.length).toBe(17);
+        expect(emails.length).toBe(22);
         expect(sources.length).toBeGreaterThan(3000);
     });
 

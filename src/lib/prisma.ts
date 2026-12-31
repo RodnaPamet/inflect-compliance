@@ -62,6 +62,48 @@ const DIFF_ACTIONS = new Set(['update', 'upsert']);
 // ─── Models to exclude from audit logging ───
 const EXCLUDED_MODELS = new Set([
     'AuditLog', // Prevent infinite recursion
+    // An API request's idempotency record (Islestone module A37b, its owner decision 681): hashes and an encrypted
+    // answer, kept a day. The write it records has its own entries; a claim and a release beside each would drown them.
+    'ApiIdempotentRequest',
+    // A webhook's deliveries and their attempts (A37c, Islestone's decision 686): a log of its own, written several
+    // times a delivery. The acts on a webhook are audited by name.
+    'WebhookDelivery',
+    'WebhookDeliveryAttempt',
+    // An import's staged copy and its record of what each source thing became (A39a, Islestone's decision 742): written
+    // by the hundred thousand. Every act on the import and every row it writes has its own entry.
+    'ImportStagedEntity',
+    'ImportedEntity',
+    // A file being sent in pieces: working state, touched by every request for part addresses. The record the file becomes
+    // has the entries every upload has.
+    'StoredUpload',
+    // A ZIP being unpacked, written at every file of it. The records it makes have the entries every upload has.
+    'ArchiveImport',
+    // How a client's file was mapped (Infleqt Audit 6a): an update would record the client's own headers and movement
+    // types, and the trail goes on to the customer's SIEM. `AUDIT_DATASET_SEALED` says what was imported.
+    'AuditDatasetMapping',
+    // The balance of a client's accounts and the lists it covers (Infleqt Audit 7a): added and never changed. The
+    // amounts are the client's; `INVENTORY_LEDGER_BALANCE_RECORDED` says who recorded one, for which audit, and
+    // whether it agrees.
+    'AuditInventoryLedgerBalance', 'AuditInventoryLedgerBalanceList',
+    // The auditor's test counts (Infleqt Audit 7b): added and never changed. The automatic row would hold the client's
+    // items, places and quantities, so each writes its own `INVENTORY_…` row with ids, codes and counts.
+    'AuditInventoryCount', 'AuditInventoryCountPlace', 'AuditInventoryCountLine', 'AuditInventoryCountEntry',
+    // What the auditor makes of them (7b-2), the same way.
+    'AuditInventoryDecision', 'AuditInventorySignOff', 'AuditInventoryEvidence',
+    // The calculations over a whole list and the items they list (7c), the same way.
+    'AuditInventoryRun', 'AuditInventoryRunSource', 'AuditInventoryResult',
+    // The cut-off tests and what the auditor read of each document (7e), the same way.
+    'AuditInventoryCutoffTest', 'AuditInventoryCutoffCheck',
+    // The knowledge store's passages: cut from a record by the index job and made again at will, so an entry named no
+    // person and no record ("batch"), once for every text indexed. What is done to the record, its purge among it, has
+    // its own entries, and the purges remove the passages with raw SQL, which was never told here.
+    'KnowledgeChunk',
+    // What a person tells the assistant about themselves, what it remembers of them, and their saved chats: theirs alone, an owner's trail
+    // included. That it is allowed at all is the owner's decision, and `ASSISTANT_SETTINGS_CHANGED` says so.
+    'AssistantProfile',
+    'AssistantChat',
+    'AssistantChatTurn',
+    'AssistantMemory',
 ]);
 
 /**
@@ -403,7 +445,10 @@ function buildAuditExtension() {
             }
             detailsJson.summary = `${action} ${model}${entityId !== 'unknown' ? ` ${entityId}` : ''}`;
 
-            const { appendAuditEntry } = require('./audit/audit-writer');
+            // Loaded late, because the writer imports this module. By `import()`, never `require()`:
+            // the production build loads `pg` and OpenTelemetry as ES modules, which makes both modules
+            // asynchronous there, and `require()` then hands over a promise without the function.
+            const { appendAuditEntry } = await import('./audit/audit-writer');
             await appendAuditEntry({
                 tenantId,
                 userId: actorUserId,
@@ -419,8 +464,10 @@ function buildAuditExtension() {
                 detailsJson,
             });
         } catch (auditError) {
-            if (env.NODE_ENV === 'development') {
-                auditMiddlewareLogger.warn('Failed to write audit log', {
+            // What was asked for has been written and stands. That its audit row is missing is
+            // said in every deployment, because nothing else would tell of it.
+            if (env.NODE_ENV !== 'test') {
+                auditMiddlewareLogger.error('Failed to write audit log', {
                     component: 'audit-middleware',
                     error:
                         auditError instanceof Error
@@ -530,17 +577,17 @@ function buildClient(url: string = env.DATABASE_URL ?? ''): PrismaClient {
         log: [{ level: 'query', emit: 'event' }],
     });
 
-    // Slow-query observability. INTERNAL ONLY: `e.query` is raw SQL and
-    // `e.params` may contain PII bound values, so this is truncated hard
-    // and NEVER shipped to per-tenant SIEMs via the audit-stream — it's a
-    // local operational log + a model-labelled counter for Grafana.
+    // Slow-query observability: a local operational log and a model-labelled
+    // counter for Grafana. The statement is named, its values never are: a
+    // bound parameter is what a customer typed, and so is a literal somebody
+    // wrote into raw SQL. Their size stays, because a large one is often why.
     client.$on('query', (e) => {
         for (const observe of queryObservers) observe({ query: e.query, durationMs: e.duration });
         if (e.duration > SLOW_QUERY_THRESHOLD_MS) {
             auditMiddlewareLogger.warn('slow query', {
                 component: 'prisma',
-                query: e.query.slice(0, 500),
-                params: e.params.slice(0, 200),
+                query: e.query.replace(/'(?:[^']|'')*'/g, "'?'").slice(0, 500),
+                paramsLength: e.params.length,
                 durationMs: e.duration,
             });
             recordSlowQuery(parseModelFromSql(e.query));

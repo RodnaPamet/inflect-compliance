@@ -36,6 +36,8 @@ interface Monitor {
     /** What the latest TLS-grade fetch came to; NULL before the first one. */
     tlsFetchOutcome?: 'GRADED' | 'REFUSED' | 'UNREACHABLE' | 'BLOCKED' | null;
     tlsFetchOutcomeAt?: string | null;
+    /** Why a REFUSED fetch was refused, when the site's own policy said so. */
+    tlsRefusalReason?: 'ROBOTS' | null;
     attestationExpiresAt: string | null;
 }
 interface PostureEvent {
@@ -240,7 +242,11 @@ export function VendorMonitoringPanel({
                             <div className="mt-1 text-xs text-content-muted" id="vendor-tls-last-fetch">
                                 {t('monitoring.tlsLastFetch', {
                                     date: formatDateTime(m.tlsFetchOutcomeAt),
-                                    outcome: t(`monitoring.tlsFetchOutcome.${m.tlsFetchOutcome}`),
+                                    // An opt-out is the site's choice, not a block to work around.
+                                    outcome:
+                                        m.tlsFetchOutcome === 'REFUSED' && m.tlsRefusalReason === 'ROBOTS'
+                                            ? t('monitoring.tlsRefusalReason.ROBOTS')
+                                            : t(`monitoring.tlsFetchOutcome.${m.tlsFetchOutcome}`),
                                 })}
                             </div>
                         )}

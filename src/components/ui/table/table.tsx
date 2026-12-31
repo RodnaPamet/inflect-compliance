@@ -959,6 +959,7 @@ export function Table<T extends TableRowData>({
   pagination,
   paginationAllRowsHref, // to show all rows link in the pagination
   resourceName,
+  "aria-label": ariaLabel,
   onRowClick,
   onRowAuxClick,
   onRowSelectionChange,
@@ -1315,7 +1316,7 @@ export function Table<T extends TableRowData>({
             // meaningful announce-name for the table viewport.
             tabIndex={0}
             role="region"
-            aria-label={t("table.tableContents")}
+            aria-label={ariaLabel ?? t("table.tableContents")}
             className={cn(
               "relative overflow-x-auto rounded-[inherit]",
               // B6 (2026-06-07): the 400px floor is for the EMPTY state only
@@ -1469,9 +1470,14 @@ export function Table<T extends TableRowData>({
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr key={headerGroup.id}>
                     {headerGroup.headers.map((header) => {
-                      const isSortableColumn = sortableColumns.includes(
-                        header.column.id,
-                      );
+                      // A grouped header (the evidence list's "Actions" over
+                      // four columns) draws a row above the names, and every
+                      // column outside the group has a cell there that only
+                      // fills the place. It has no name, so it offers no
+                      // sorting either: the named cell below it does.
+                      const isSortableColumn =
+                        !header.isPlaceholder &&
+                        sortableColumns.includes(header.column.id);
                       const ButtonOrDiv = isSortableColumn ? "button" : "div";
                       const isColumnAfterSelect = columnsAfterSelect.has(
                         header.column.id,
@@ -1754,7 +1760,7 @@ export function Table<T extends TableRowData>({
         </div>
       )}
       {pagination && !error && !!data?.length && !!rowCount && (
-        <div className="border-border-subtle bg-bg-default text-content-default sticky bottom-0 z-10 mx-auto -mt-px flex w-full max-w-full items-center justify-between rounded-b-[inherit] border-t px-4 py-3.5 text-sm leading-6 before:pointer-events-none before:absolute before:bottom-full before:left-0 before:right-0 before:h-6 before:bg-gradient-to-t before:from-bg-default before:to-transparent">
+        <div className="border-border-subtle bg-bg-default text-content-default sticky bottom-0 z-10 max-md:bottom-[var(--uploads-panel-height,0px)] mx-auto -mt-px flex w-full max-w-full items-center justify-between rounded-b-[inherit] border-t px-4 py-3.5 text-sm leading-6 before:pointer-events-none before:absolute before:bottom-full before:left-0 before:right-0 before:h-6 before:bg-gradient-to-t before:from-bg-default before:to-transparent">
           <div>
             <span className="hidden sm:inline-block">{t("table.viewing")}</span>{" "}
             <span className="font-medium">

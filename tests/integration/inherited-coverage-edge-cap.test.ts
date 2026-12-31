@@ -12,6 +12,12 @@
  *   - per-agent coverage (`computeAgentRiskCoverage`), the tenant matrix
  *     (`computeTenantAgentRiskCoverage`) and the ASI report built on it.
  *
+ * And the other two bounds the Frameworks list names, over real rows: a
+ * framework with 2,001 requirements, and a thirteenth framework the hint could
+ * be worked out for. The last tests take the boundary itself, 1,999, 2,000 and
+ * 2,001 edges, through this read and through the evidence-gap projection, which
+ * bounds the same table with the same cap.
+ *
  * It also pins the two properties of the read itself: the cut keeps the edges
  * with the LOWEST ids (the read orders by id), and the temporal window is
  * judged at the instant the caller passes, so a later instant drops an edge
@@ -39,6 +45,8 @@ import {
     computeAgentRiskCoverage,
     computeTenantAgentRiskCoverage,
 } from '@/app-layer/usecases/agent-coverage';
+import { projectEvidenceGaps } from '@/app-layer/services/evidence-gap-projection';
+import { INHERITED_REACH_CANDIDATE_CAP, INHERITED_REQUIREMENT_CAP } from '@/lib/inherited-reach-bounds';
 import { createRegisteredAgent } from '@/app-layer/usecases/agent-registry';
 import { buildAsiCoverageReport } from '@/app-layer/usecases/agent-governance-reports';
 
@@ -69,8 +77,9 @@ async function clearOwnRows(): Promise<void> {
     const t = { tenantId: { in: TENANTS } };
     await prisma.registeredAgent.deleteMany({ where: t });
     await prisma.aiSystem.deleteMany({ where: t });
-    await prisma.controlRequirementLink.deleteMany({ where: t });
-    await prisma.control.deleteMany({ where: t });
+    for (const table of ['EvidenceControlLink', 'Evidence', 'ControlRequirementLink', 'Control']) {
+        await prisma.$executeRawUnsafe(`DELETE FROM "${table}" WHERE "tenantId" = ANY($1::text[])`, TENANTS);
+    }
     await deleteAuditRowsForTenants(prisma, TENANTS);
     await prisma.$transaction(async (tx) => {
         await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
@@ -287,5 +296,116 @@ describeFn('inherited coverage past the mapping-edge cap', () => {
         expect(reportLater.requirements[0]?.routes.map((r) => r.requirementCode).sort()).toEqual(
             [sourceCode(0)],
         );
+    });
+
+    it('reports a framework with more requirements than the cap, and names that bound', async () => {
+        expect(EDGE_COUNT).toBe(INHERITED_REQUIREMENT_CAP + 1);
+        const report = await computeInheritedCoverage(ctx(), 'EDGECAP-SRC');
+        expect(report.truncated).toBe(true);
+        expect(report.truncatedBy).toEqual(['REQUIREMENTS']);
+        expect(report.total).toBe(INHERITED_REQUIREMENT_CAP);
+    });
+
+    it('works the hint out for twelve frameworks, and names the bound when a thirteenth qualifies', async () => {
+        const src = await prisma.framework.findFirstOrThrow({ where: { key: 'EDGECAP-SRC' } });
+        const keys: string[] = [];
+        for (let i = 0; i <= INHERITED_REACH_CANDIDATE_CAP; i++) {
+            const fw = await framework(`EDGECAP-CAND-${pad(i)}`, `urn:test:edgecap-cand-${i}`);
+            keys.push(fw.key);
+            const requirement = await prisma.frameworkRequirement.create({
+                data: { frameworkId: fw.id, code: 'R1', title: 'Candidate', sortOrder: 0 },
+            });
+            const set = await prisma.requirementMappingSet.create({
+                data: { sourceFrameworkId: src.id, targetFrameworkId: fw.id, name: `src→${fw.key}` },
+            });
+            await prisma.requirementMapping.create({
+                data: {
+                    mappingSetId: set.id,
+                    sourceRequirementId: sourceId(0),
+                    targetRequirementId: requirement.id,
+                    strength: 'INTERSECT',
+                },
+            });
+        }
+        const summary = (count: number) =>
+            summariseInheritedReach(ctx(), {
+                'EDGECAP-SRC': { mapped: 1, total: EDGE_COUNT },
+                ...Object.fromEntries(keys.slice(0, count).map((key) => [key, { mapped: 0, total: 1 }])),
+            });
+
+        const atTheCap = await summary(INHERITED_REACH_CANDIDATE_CAP);
+        expect(Object.keys(atTheCap.reach)).toHaveLength(INHERITED_REACH_CANDIDATE_CAP);
+        expect(atTheCap.truncatedBy).toEqual([]);
+
+        const past = await summary(INHERITED_REACH_CANDIDATE_CAP + 1);
+        expect(past.truncatedBy).toEqual(['CANDIDATE_FRAMEWORKS']);
+        expect(Object.keys(past.reach)).toHaveLength(INHERITED_REACH_CANDIDATE_CAP);
+        expect(past.reach).not.toHaveProperty(keys[INHERITED_REACH_CANDIDATE_CAP]);
+    });
+
+    it('the evidence-gap projection is whole at 1,999 and 2,000 edges and claims nothing at 2,001', async () => {
+        // The same table read the other way: the edges LEAVING what a control
+        // is linked to, so one requirement maps onto every EDGECAP-SRC one.
+        const hub = await framework('EDGECAP-HUB', 'urn:test:edgecap-hub');
+        const src = await prisma.framework.findFirstOrThrow({ where: { key: 'EDGECAP-SRC' } });
+        const from = await prisma.frameworkRequirement.create({
+            data: { frameworkId: hub.id, code: 'H1', title: 'Hub', sortOrder: 0 },
+        });
+        const set = await prisma.requirementMappingSet.create({
+            data: { sourceFrameworkId: hub.id, targetFrameworkId: src.id, name: 'hub→src' },
+        });
+        const edges = (start: number, end: number) =>
+            prisma.requirementMapping.createMany({
+                data: Array.from({ length: end - start }, (_, i) => ({
+                    id: `edgecap-mh-${pad(start + i)}`,
+                    mappingSetId: set.id,
+                    sourceRequirementId: from.id,
+                    targetRequirementId: sourceId(start + i),
+                    strength: 'SUBSET' as const,
+                })),
+            });
+        const control = await prisma.control.create({
+            data: { tenantId: TENANT, code: 'EC-2', name: 'Control EC-2', status: 'IMPLEMENTED' },
+        });
+        await prisma.controlRequirementLink.create({
+            data: { tenantId: TENANT, controlId: control.id, requirementId: from.id },
+        });
+        const evidence = await prisma.evidence.create({
+            data: {
+                tenantId: TENANT, type: 'TEXT', title: 'lapses', status: 'APPROVED',
+                retentionUntil: new Date(T0.getTime() + DAY),
+            },
+        });
+        await prisma.evidenceControlLink.create({
+            data: { tenantId: TENANT, evidenceId: evidence.id, controlId: control.id },
+        });
+        // No caps passed: these are the production ones.
+        const project = () => projectEvidenceGaps(ctx(), { horizonDays: 30, now: T0 });
+
+        await edges(0, MAPPING_EDGE_CAP - 1);
+        for (const count of [MAPPING_EDGE_CAP - 1, MAPPING_EDGE_CAP]) {
+            if (count === MAPPING_EDGE_CAP) await edges(count - 1, count);
+            const p = await project();
+            if (p.status !== 'COMPLETE') throw new Error(`expected COMPLETE at ${count}, got ${p.status}`);
+            expect(p.requirements.filter((r) => r.via === 'INHERITED')).toHaveLength(count);
+        }
+        await edges(MAPPING_EDGE_CAP, EDGE_COUNT);
+        expect(await project()).toMatchObject({
+            status: 'INCOMPLETE',
+            truncatedReads: ['mappingEdges'],
+            controls: [],
+            requirements: [],
+        });
+    });
+
+    // LAST: it takes edges out of the fixture the tests above share.
+    it('inherited coverage is whole at exactly the cap and one below it', async () => {
+        for (const count of [MAPPING_EDGE_CAP, MAPPING_EDGE_CAP - 1]) {
+            await prisma.requirementMapping.delete({ where: { id: `edgecap-mt-${pad(count)}` } });
+            const target = { targetRequirement: { framework: { key: 'EDGECAP-TGT' } } };
+            expect(await prisma.requirementMapping.count({ where: target })).toBe(count);
+            const report = await computeInheritedCoverage(ctx(), 'EDGECAP-TGT');
+            expect([report.truncated, report.truncatedBy]).toEqual([false, []]);
+        }
     });
 });

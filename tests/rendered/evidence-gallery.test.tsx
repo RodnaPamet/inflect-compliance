@@ -80,6 +80,14 @@ describe('<EvidenceGallery>', () => {
         );
     });
 
+    it('loads no picture the caller gives no preview for, and still offers the download', () => {
+        const row = { id: 'big', title: 'Plan', fileName: 'plan.png', type: 'FILE', status: 'APPROVED', fileRecordId: 'fr_9', fileRecord: { scanStatus: 'CLEAN' } };
+        render(<EvidenceGallery rows={[row]} fileUrl={fileUrl} previewUrl={() => null} />);
+        expect(screen.queryByTestId('evidence-gallery-thumb-big')).toBeNull();
+        expect(screen.getByTestId('evidence-gallery-iconfallback-big')).toBeInTheDocument();
+        expect(screen.getByTestId('evidence-gallery-download-big')).toBeInTheDocument();
+    });
+
     it('renders the PDF preview placeholder for PDF rows', () => {
         render(
             <EvidenceGallery
@@ -217,6 +225,19 @@ describe('<EvidenceGallery>', () => {
         expect(screen.getByTestId('evidence-gallery-freshness-r1')).toBeInTheDocument();
         expect(screen.getByTestId('evidence-gallery-freshness-r2')).toBeInTheDocument();
         expect(screen.getByTestId('evidence-gallery-freshness-r3')).toBeInTheDocument();
+    });
+
+    it.each([
+        ['PENDING', true],
+        ['INFECTED', false],
+    ])('a %s image shows its thumbnail: %s', (scanStatus, shown) => {
+        render(
+            <EvidenceGallery
+                rows={[{ id: 's', title: 'S', fileName: 's.png', type: 'FILE', status: 'APPROVED', fileRecordId: 'fS', fileRecord: { scanStatus } }]}
+                fileUrl={fileUrl}
+            />,
+        );
+        expect(screen.queryByTestId('evidence-gallery-thumb-s') !== null).toBe(shown);
     });
 
     it('hides the thumbnail when fileUrl returns null (no fileRecord)', () => {

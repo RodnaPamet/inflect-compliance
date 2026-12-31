@@ -177,6 +177,8 @@ esac`,
 
     it.each([
         ['an old backup', { ageHours: 50 }, 'hours old'],
+        // The night before last's, at 08:17 UTC: last night's is missing.
+        ['a backup one night too old', { ageHours: 29.9 }, 'the newest backup is 29 hours old'],
         ['no backup', { listing: 'empty' as const }, 'there is no database backup in the bucket'],
         ['a backup without its roles', { globals: false }, 'no roles file beside it'],
         ['a disabled backup timer', { timer: 'disabled' }, 'timer is not enabled and active'],
@@ -205,18 +207,19 @@ esac`,
 describe('the schema comparison', () => {
     const BEFORE = ['20260101_first'];
     const LATER = '20260102_second';
-    function drill(o: { live: string[]; copy: string[]; later?: string | null; applies?: boolean }) {
+    function drill(o: { live: string[]; copy: string[]; later?: string | null; applies?: boolean; dumped?: string[]; module?: { live: string[]; copy: string[] } }) {
         const object = `gs://b/inflect/2026/12/21/inflect-${stampHoursAgo(6)}.dump`;
         const s = sandbox({
             docker: `echo "docker $*" >> "$LOG"
 db() { # the answer to the query on stdin, from database $1
     q="$(cat)"
     case "$q" in
+    *'AS held'*) cat "$DIR/$1.module" ;;
     *pg_database_size*) echo 1 ;;
     *'FROM pg_tables WHERE tablename'*) echo owner_role ;;
     *'FROM _prisma_migrations'*) cat "$DIR/$1.migrations" ;;
     *'FROM pg_extension'*) echo vector ;;
-    *"relkind IN"*) cat "$DIR/$1.tables" ;;
+    *"relkind IN"* | *"relkind = 'r'"*) cat "$DIR/$1.tables" ;;
     *'FROM pg_policies'* | *relforcerowsecurity* | *role_table_grants* | *pg_trigger*) echo same ;;
     *'FROM pg_roles'*) echo 1 ;;
     *'SET LOCAL ROLE app_user'*) echo t t t t ;;
@@ -230,6 +233,7 @@ case "$*" in
 "ps -aqf "*) ;;
 "info -f "*) echo / ;;
 "inspect "*) echo 'running healthy' ;;
+*'pg_restore -l') cat "$DIR/contents" ;;
 "run "* | "rm "* | *pg_isready* | *createdb* | *pg_restore*) ;;
 *printenv*) echo value ;;
 *"psql -X -q -U postgres -d postgres"*) ;;
@@ -253,6 +257,10 @@ esac`,
         put('copy.migrations', BEFORE);
         put('live.tables', o.live);
         put('copy.tables', o.copy);
+        // `pg_restore -l`, as Postgres 16 prints it.
+        put('contents', [';', '; Selected TOC Entries:', ...(o.dumped ?? o.copy).map((t, i) => `${5000 + i}; 0 ${16385 + i} TABLE DATA ${t.replace('.', ' ')} postgres`)]);
+        put('live.module', o.module?.live ?? []);
+        put('copy.module', o.module?.copy ?? []);
         put('key', []);
         put('meminfo', ['MemAvailable: 9000000 kB']);
         const p = spawnSync('bash', [path.join(REPO_ROOT, REMOTE), 'drill'], {
@@ -270,6 +278,14 @@ esac`,
         expect(r.out).toContain('PASS  tables: all 2 match the live database');
         expect(r.out).toContain('RESTORE DRILL PASSED');
         expect(r.status).toBe(0);
+    });
+
+    it('fails, naming the table, when the backup holds a table without its data', () => {
+        const r = drill({ live: ['public.A', 'public.B'], copy: ['public.A', 'public.B'], dumped: ['public.A'] });
+        expect(r.out).toContain('FAIL  table data: the backup holds no data for 1 of its tables\n      public.B\n');
+        // The comparison by name sees nothing wrong.
+        expect(r.out).toContain('PASS  tables: all 2 match the live database');
+        expect(r.status).toBe(1);
     });
 
     it('applies a migration deployed since the backup to the copy, as the owner of the live tables, and still compares', () => {
@@ -301,12 +317,72 @@ esac`,
         expect(r.status).toBe(1);
     });
 
+    it("fails when the copy holds nothing in a table of the project module that held rows before the backup, and names the table alone", () => {
+        const tables = ['pm.WorkItem', 'public.A'];
+        const live = ['Page empty', 'WorkItem held'];
+        const kept = drill({ live: tables, copy: tables, module: { live, copy: ['Page empty', 'WorkItem held'] } });
+        expect(kept.out).toContain('PASS  project module: the 1 of its tables that held rows before the backup hold rows in the copy');
+        expect(kept.out).toContain("INFO  1 of the copy's tables are the project module's");
+        expect(kept.status).toBe(0);
+        const lost = drill({ live: tables, copy: tables, module: { live, copy: ['Page empty', 'WorkItem empty'] } });
+        expect(lost.out).toContain('FAIL  project module: 1 of its tables hold rows from before the backup, and none in the copy\n      pm.WorkItem\n');
+        expect(lost.status).toBe(1);
+        const unused = drill({ live: tables, copy: tables, module: { live: ['WorkItem empty'], copy: ['WorkItem empty'] } });
+        expect(unused.out).toContain('INFO  project module: no table of it holds a row from before the backup');
+        expect(unused.status).toBe(0);
+    });
+
     it('says the comparison was not made when a later migration cannot be read', () => {
         const r = drill({ live: ['public.A', 'public.New'], copy: ['public.A'], later: null });
         expect(r.out).toContain('were NOT compared');
         expect(r.out).not.toMatch(/(PASS|FAIL) {2}tables/);
         expect(r.docker).not.toContain('-U owner_role');
         expect(r.status).toBe(0);
+    });
+});
+
+/**
+ * The `continuous` drill's check of the uploaded files, run on two lists: what
+ * the restored database records, and what the bucket holds. The database half
+ * runs for real in `tests/integration/restore-drill-uploaded-files.test.ts`.
+ */
+describe('the uploaded files', () => {
+    const lines = read(REMOTE).split('\n');
+    const fn = lines.slice(lines.indexOf('check_files() {'), lines.findIndex((l) => l.startsWith('restored_id() {'))).join('\n');
+    function check(recorded: string[], held: string[]) {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'drill-files-'));
+        try {
+            fs.writeFileSync(path.join(dir, 'recorded'), recorded.map((l) => `${l}\n`).join(''));
+            fs.writeFileSync(path.join(dir, 'bucket'), held.map((l) => `${l}\n`).join(''));
+            const program = `set -euo pipefail; WORK=${dir}; BUCKET=b
+                pass() { echo "PASS $*"; }; info() { echo "INFO $*"; }; fail() { echo "FAIL $*"; }
+                restored_id() { echo 7; }; restored() { cat >/dev/null; cat "$WORK/recorded"; }; gcloud() { cat "$WORK/bucket"; }
+                ${fn}
+                check_files`;
+            const p = spawnSync('bash', ['-c', program], { encoding: 'utf8' });
+            return p.stdout + p.stderr;
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }
+    const LARGE = 'tenants/t/evidence/large.pdf\t31457280';
+    const at = (period: number, line: string) => `continuous/7/files/${period}/${line}`;
+
+    it('pass when every one is there at its full size, in whichever copy, a large one included', () => {
+        expect(check([LARGE, 'tenants/t/a.pdf\t3'], [at(1, LARGE), at(2, 'tenants/t/a.pdf\t3'), at(2, 'tenants/t/other.pdf\t9')])).toMatch(/^PASS uploaded files: .*at its full size\n$/);
+    });
+
+    it.each([
+        ['is missing', [at(2, 'tenants/t/other.pdf\t9')]],
+        ['is there but cut short', [at(2, 'tenants/t/evidence/large.pdf\t26214400')]],
+    ])('fail when one %s, and never name it', (_case, held) => {
+        const out = check([LARGE], held);
+        expect(out).toMatch(/^FAIL uploaded files: 1 /);
+        expect(out).not.toContain('large.pdf');
+    });
+
+    it('say there is nothing to compare when the copy lists none, never that all are there', () => {
+        expect(check([], [])).toMatch(/^INFO uploaded files: the restored copy lists none/);
     });
 });
 

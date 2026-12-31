@@ -10,10 +10,12 @@
  * AUDIT), the audit write, the model provider (records what it is sent) and
  * the tool set.
  */
+// No stop is in force. The switch has suites of its own: `assistant-loop-bounds`, `pm-delegate-stopped-mid-run`.
+jest.mock('@/app-layer/ai/assistant/agents-stopped', () => ({ assistantStopped: async () => false }));
 jest.mock('@/app-layer/ai/risk-assessment/feature-gate', () => ({ enforceFeatureGate: jest.fn() }));
 jest.mock('@/app-layer/ai/risk-assessment/rate-limiter', () => ({
     checkRateLimit: jest.fn(),
-    recordGeneration: jest.fn(),
+    takeGeneration: jest.fn(async () => async () => undefined),
 }));
 const appendAuditEntryMock = jest.fn(async (_entry: unknown) => undefined);
 jest.mock('@/lib/audit', () => {
@@ -46,6 +48,9 @@ jest.mock('@/app-layer/ai/assistant/tools', () => ({
         omitted: [],
         externalConnections: [],
         proposals: () => [],
+        quotedPaths: () => new Set<string>(),
+        moduleReads: () => [],
+        results: () => [],
     })),
 }));
 

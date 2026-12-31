@@ -47,7 +47,9 @@ import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError } from '@/lib/errors/types';
 import { todayClock } from '@/lib/pm/clock';
 
+import { recordAutomationEvent } from './automation-events';
 import { ringReviewCompleted, ringReviewRequested, ringReviewReturned, ringReviewStalled } from './bells';
+import { recordWaitingOn } from './waiting-on';
 import { keyOf } from './work-item-shared';
 import { resolveWorkingCalendars } from './working-calendar';
 
@@ -103,7 +105,7 @@ export async function eligibleReviewers(
         alsoUserIds: [...memberIds],
         may: (p) => p.pm_work_items.view,
     });
-    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, resolved.userIds);
+    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, item.projectId, resolved.userIds);
     const excluded = new Set(excludeUserIds);
     const userIds: string[] = [];
     const dropped: EligibleReviewers['dropped'] = [];
@@ -192,7 +194,10 @@ export async function openStepInTx(
     else ringReviewRequested(db, ctx, item.id, step, eligible.userIds, round.startedByUserId);
 }
 
-/** The step definitions a new round copies: names, modes, days, named members and live lists, never a list's people. */
+/**
+ * The step definitions a new round copies: names, modes, days, named members and live lists, never a list's people.
+ * Somebody who only lacks a seat stays named (8.1d): each is asked again as the step opens, and may have one by then.
+ */
 async function copiedSteps(db: PrismaTx, ctx: RequestContext, item: ReviewItem, round: ReviewRoundRow): Promise<NewStep[]> {
     const dropReasons = new Set(['MEMBER_REMOVED', 'REMOVED_BY_PERSON', 'BECAME_ASSIGNEE']);
     const wanted = round.steps.map((s) => ({
@@ -207,13 +212,15 @@ async function copiedSteps(db: PrismaTx, ctx: RequestContext, item: ReviewItem, 
         ],
     }));
     // `FOR KEY SHARE`, under the item's lock: a removal in flight is waited for.
-    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, [...new Set(wanted.flatMap((w) => w.members))]);
+    const named = [...new Set(wanted.flatMap((w) => w.members))];
+    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, item.projectId, named);
+    const unseated = await PmMemberRepository.lockLackingOnlyASeat(db, ctx, named.filter((u) => !active.has(u)));
     return wanted.map((w, i) => ({
         position: i + 1,
         name: w.step.name,
         mode: w.step.mode as ReviewStepMode,
         dueInWorkingDays: w.step.dueInWorkingDays,
-        memberIds: w.members.filter((u) => active.has(u)),
+        memberIds: w.members.filter((u) => active.has(u) || unseated.has(u)),
         recipientListIds: w.step.lists.filter((l) => l.list.archivedAt === null).map((l) => l.recipientListId),
     }));
 }
@@ -234,36 +241,20 @@ async function planNextRound(db: PrismaTx, ctx: RequestContext, item: ReviewItem
 async function waitOnAssigneeAfterRound(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, item: ReviewItem, reason: 'review_round_completed' | 'review_round_returned') {
     if (isClosedCategory(item.stateCategory) || !item.assigneeId || item.waitingOnUserId === item.assigneeId) return;
     // `FOR KEY SHARE`, under the item's lock: a removal in flight is waited for.
-    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, [item.assigneeId]);
+    const active = await PmMemberRepository.lockActiveUserIds(db, ctx, item.projectId, [item.assigneeId]);
     if (!active.has(item.assigneeId)) return;
-    const count = await WorkItemRepository.updateVersioned(db, ctx, v, item.id, undefined, { waitingOnUserId: item.assigneeId });
-    if (count === 0) return;
-    await logEvent(db, ctx, {
-        action: 'WORK_ITEM_WAITING_ON_CHANGED',
-        entityType: 'WorkItem',
-        entityId: item.id,
-        details: `Changed who ${keyOf(item)} waits on`,
-        detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['waitingOnUserId'], summary: reason },
-        metadata: { fromUserId: item.waitingOnUserId, toUserId: item.assigneeId, reason },
-    });
+    const count = await WorkItemRepository.updateVersioned(db, ctx, v, item.id, undefined, { waitingOnUserId: item.assigneeId, waitingOnFirmId: null });
+    if (count > 0) await recordWaitingOn(db, ctx, item, { userId: item.assigneeId, firmId: null }, reason);
 }
 
 /**
- * Clear waiting on as a round opens: the item now waits on
+ * Clear waiting on, a person or a firm, as a round opens: the item now waits on
  * its open step's pending reviewers, read from their rows.
  */
 export async function clearWaitingOnForRound(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, item: ReviewItem): Promise<void> {
-    if (!item.waitingOnUserId) return;
-    const count = await WorkItemRepository.updateVersioned(db, ctx, v, item.id, undefined, { waitingOnUserId: null });
-    if (count === 0) return;
-    await logEvent(db, ctx, {
-        action: 'WORK_ITEM_WAITING_ON_CHANGED',
-        entityType: 'WorkItem',
-        entityId: item.id,
-        details: `Changed who ${keyOf(item)} waits on`,
-        detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItem', operation: 'updated', changedFields: ['waitingOnUserId'], summary: 'review_round_opened' },
-        metadata: { fromUserId: item.waitingOnUserId, toUserId: null, reason: 'review_round_opened' },
-    });
+    if (!item.waitingOnUserId && !item.waitingOnFirmId) return;
+    const count = await WorkItemRepository.updateVersioned(db, ctx, v, item.id, undefined, { waitingOnUserId: null, waitingOnFirmId: null });
+    if (count > 0) await recordWaitingOn(db, ctx, item, { userId: null, firmId: null }, 'review_round_opened');
 }
 
 async function auditRoundEnded(
@@ -282,6 +273,16 @@ async function auditRoundEnded(
         detailsJson: { category: 'custom', event: 'review_round_ended', roundId: round.id, roundNumber: round.number, reason, ...extra },
         metadata: { roundId: round.id, reason },
     });
+    // A round's end by its own verdict is an automation event; a withdrawal, a
+    // close and a delete are not (the item's own events say so).
+    if (reason === 'COMPLETED' || reason === 'RETURNED') {
+        recordAutomationEvent(db, ctx, {
+            event: reason === 'COMPLETED' ? 'REVIEW_ROUND_COMPLETED' : 'REVIEW_ROUND_RETURNED',
+            entityId: round.id,
+            stableKey: `${round.id}:${reason}`,
+            data: { projectId: item.projectId, workItemId: item.id, roundNumber: round.number },
+        });
+    }
 }
 
 /**
@@ -491,6 +492,16 @@ export async function withdrawReviewerRowsOfUser(
 ): Promise<number> {
     const rows = await ReviewRepository.pendingRowsOf(db, ctx, userId);
     await withdrawRowsAndSettle(db, ctx, { kind: 'ALL' }, rows, 'MEMBER_REMOVED', now, (i) => i, [userId]);
+    return rows.length;
+}
+
+/**
+ * People who no longer see these items' project (8.4d): the same withdrawal, with
+ * `NOT_ELIGIBLE` as its reason, which is what a person who may not be asked has.
+ */
+export async function withdrawReviewersWhoLostSight(db: PrismaTx, ctx: RequestContext, userIds: readonly string[], workItemIds: readonly string[], now: Date = new Date()): Promise<number> {
+    const rows = await ReviewRepository.pendingRowsOf(db, ctx, userIds, workItemIds);
+    await withdrawRowsAndSettle(db, ctx, { kind: 'ALL' }, rows, 'NOT_ELIGIBLE', now, (i) => i, userIds);
     return rows.length;
 }
 

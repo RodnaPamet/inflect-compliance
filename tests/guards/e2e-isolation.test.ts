@@ -360,7 +360,7 @@ describe('E2E test isolation — no cross-test `let` cascade', () => {
 // the invite form but never submits it.)
 const SHARED_SEED_ALLOWLIST: ReadonlyArray<{ file: string; reason: string }> = [
     // ── Read-only: navigate + assert chrome/role-gates, no DB writes ──
-    { file: 'a11y.spec.ts', reason: 'read-only accessibility scan over seeded pages' },
+    { file: 'a11y.spec.ts', reason: 'read-only accessibility scan over seeded pages; the evidence list, which the seed leaves empty, is scanned in a workspace the test makes itself' },
     { file: 'synthetic-cwv-baseline.spec.ts', reason: 'read-only: navigates to the three routes #3547 observed in production (dashboard, processes, admin/integrations) and reads LCP / FCP / TTFB / CLS out of the browser\'s own performance APIs. Measures and writes a JSON artifact; no DB writes. Needs the shared seed rather than an empty tenant — an empty dashboard paints almost nothing, so the baseline would be of three empty pages and would read as the app being fast. It asserts no budget, only that each route PAINTED, because a page that never rendered reports no LCP and absence is indistinguishable from speed in a file of numbers' },
     { file: 'csp-nonce-coverage.spec.ts', reason: 'read-only: loads dashboard + controls and asserts every executable <script> carries a nonce; no DB writes. Replaced tests/guards/csp-nonce-component-scripts-patch.test.ts, a source-scanning ratchet that passed against a stock npm bundle.' },
     { file: 'assets-create-modal.spec.ts', reason: 'read-only: navigates to /assets/new and asserts the create modal opens; never submits the form' },
@@ -377,13 +377,18 @@ const SHARED_SEED_ALLOWLIST: ReadonlyArray<{ file: string; reason: string }> = [
     { file: 'filters.spec.ts', reason: 'read-only: FilterToolbar URL-param chrome (static enum-derived options)' },
     { file: 'filter-toolbar-coverage.spec.ts', reason: 'read-only filter-toolbar chrome coverage' },
     { file: 'frameworks.spec.ts', reason: 'read-only: reads the GLOBAL framework catalog; the lone install test idempotent-early-returns on the pre-installed seed' },
+    { file: 'early-input.spec.ts', reason: 'read-only: taps two controls of the risks page before its scripts have arrived and sees what opens; never submits anything' },
     { file: 'page-load-budget.spec.ts', reason: 'read-only navigation-timing budget' },
+    { file: 'page-weight.spec.ts', reason: 'read-only: signs in, loads three pages and measures the size of their HTML and scripts; no write' },
     { file: 'rbac-access.spec.ts', reason: 'read-only RBAC role-gate navigations' },
     { file: 'tenant-switcher.spec.ts', reason: 'read-only tenant-switcher chrome' },
     { file: 'tooltip-and-copy.spec.ts', reason: 'read-only tooltip + clipboard chrome' },
+    { file: 'mobile-framework-control-names.spec.ts', reason: 'read-only: opens one framework\'s Coverage tab at phone width with its two panel answers supplied by the test, and measures where a long control name ends; never submits anything. Needs the seeded framework' },
     { file: 'mobile-layout.spec.ts', reason: 'read-only: loads the fixed mobile route set at phone width and opens menus, drawers and the create sheet to measure them; never submits anything. Needs the shared seed so list, detail and P0 pages have records to lay out. Its ratchet counts routes failing a metric, not elements, so rows another spec adds to the shared tenant cannot move it' },
     { file: 'mobile-measure.spec.ts', reason: 'touches no tenant at all: every case renders a static page with page.setContent and measures it' },
+    { file: 'mobile-keyboard.spec.ts', reason: 'read-only: opens the new-risk modal, the assistant and the filter on a phone with an emulated on-screen keyboard and measures them; never submits anything' },
     { file: 'mobile-safe-area.spec.ts', reason: 'read-only: opens the new-risk modal, the assistant sheet, the navigation drawer and the user menu on a phone with an emulated home indicator, measures them and closes them; never submits anything' },
+    { file: 'mobile-workspace-switch.spec.ts', reason: 'read-only: on a phone, goes from a workspace to its organization and back through the account menu; never submits anything. Needs the seeded organization owner, who is also a member of its workspace' },
     // ── Self-isolating: build their own tenant via createIsolatedTenant ──
     { file: 'e2e-utils-isolation.spec.ts', reason: 'exercises the isolation utils themselves; provisions its own tenants' },
     { file: 'onboarding.spec.ts', reason: 'beforeAll createIsolatedTenant + serial wizard flow on its OWN tenant' },
@@ -448,5 +453,32 @@ describe('E2E test isolation — shared-seed specs are allowlisted (fullyParalle
             const src = codeOf(fs.readFileSync(path.join(E2E_DIR, f), 'utf8'));
             expect(src).toMatch(/test\.describe\.configure\(\{\s*mode:\s*'serial'\s*\}\)/);
         }
+    });
+});
+
+/**
+ * A workspace that several people sign in to is removed when the run has ended.
+ *
+ * Removing a workspace from its organization ends every session of its people, by
+ * design. The specs of the seed's audit firm all sign in as one partner and run at
+ * the same time, so a spec that removed its own workspace at its end signed the
+ * partner out in the middle of another: that one's page then showed an empty list
+ * until it timed out, and passed on the second attempt (#6928).
+ */
+describe('E2E test isolation: no spec removes an organization’s workspace while others run', () => {
+    /** Calls of `….delete(` on an organization's workspace. */
+    function removalsOf(src: string): string[] {
+        return [...src.matchAll(/\.delete\(\s*[`'"]\/api\/org\/[^`'"\n]*\/tenants\/[^`'"\n]*[`'"]/g)].map((m) => m[0]);
+    }
+
+    it('leaves the removal to the teardown (`trackTenantForTeardown`)', () => {
+        const removing = specFiles().filter((f) => removalsOf(codeOf(fs.readFileSync(path.join(E2E_DIR, f), 'utf8'))).length > 0);
+        expect(removing).toEqual([]);
+    });
+
+    it('sees a removal when there is one', () => {
+        expect(removalsOf('await page.request.delete(`/api/org/${FIRM_SLUG}/tenants/${tenantId}`, { headers })')).toHaveLength(1);
+        expect(removalsOf("await page.request.delete(\n    '/api/org/acme-audit/tenants/t1',\n)")).toHaveLength(1);
+        expect(removalsOf('await page.request.delete(`/api/t/${slug}/audits/${id}`)')).toEqual([]);
     });
 });

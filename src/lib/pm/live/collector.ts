@@ -99,6 +99,8 @@ export class NoticeCollector {
     readonly intents: NoticeIntent[] = [];
     overflow = 0;
     resolved: ChangeNotice[] | null = null;
+    /** Writes that belong to the transaction and are made once, at its end (`deferBeforeCommit`). */
+    readonly beforeCommit: Array<() => Promise<void>> = [];
     /** Work to run once the transaction has committed, never before and never after a rollback. */
     readonly afterCommit: Array<() => Promise<void> | void> = [];
 
@@ -115,6 +117,11 @@ export function openNoticeCollector(tx: object, tenantId: string): NoticeCollect
     const collector = new NoticeCollector(tenantId);
     BOUND.set(tx, collector);
     return collector;
+}
+
+/** Unbind a client's collector: the module's part of a transaction Platform opened has ended (`runPmPartOfTransaction`). */
+export function closeNoticeCollector(tx: object): void {
+    BOUND.delete(tx);
 }
 
 /** Bind a collector that refuses every record (`runInPmReadContext`). */
@@ -157,6 +164,26 @@ export function recordNotice(db: unknown, tenantId: string, ...intents: NoticeIn
         }
         collector.intents.push(intent);
     }
+}
+
+/**
+ * Make a write of the transaction `db` belongs to at its end, just before the
+ * commit: what many places of one transaction gather and one statement writes
+ * (the automation outbox, A35a). It is part of the change, never a courtesy to
+ * it: `fn` failing rolls the transaction back, and a client no collecting
+ * wrapper bound, or another workspace's, is a programming error and throws.
+ */
+export function deferBeforeCommit(db: unknown, tenantId: string, fn: () => Promise<void>): void {
+    const collector = collectorOf(db);
+    if (!collector) throw new Error('deferBeforeCommit: the transaction was not opened by runInPmContext');
+    if (collector.mode === 'refuse') throw new Error('deferBeforeCommit: a read context writes nothing');
+    if (collector.tenantId !== tenantId) throw new Error('deferBeforeCommit: the transaction is bound to another workspace');
+    collector.beforeCommit.push(fn);
+}
+
+/** Before the commit: the deferred writes, in the order they were given, those a deferred write defers included. A failure is the transaction's. */
+export async function runBeforeCommit(collector: NoticeCollector): Promise<void> {
+    for (let fn = collector.beforeCommit.shift(); fn; fn = collector.beforeCommit.shift()) await fn();
 }
 
 /**
@@ -251,7 +278,8 @@ function keyOf(n: ChangeNotice): string {
         case 'notification':
             return `${n.kind}:${n.userId}`;
         case 'page':
-            return `page:${n.op}:${n.pageId}`;
+            // A page that changes trees is told to both.
+            return `page:${n.op}:${n.pageId}:${n.projectId ?? ''}`;
         case 'workItem':
         case 'workItemOrder':
             return `${n.kind}:${n.id}`;

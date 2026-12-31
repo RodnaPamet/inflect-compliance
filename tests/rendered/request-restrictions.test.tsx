@@ -58,7 +58,7 @@ function clientDetail(over: Partial<Detail> = {}): Detail {
         submittedAt: null,
         responseNote: null,
         returnReason: null,
-        uploadLimits: { maxBytes: 50 * 1024 * 1024, acceptedTypes: ['application/pdf'] },
+        uploadLimits: { acceptedTypes: ['application/pdf'] },
         items: [],
         actions: { LINK: true, SUBMIT: true, COMMENT: true, REASSIGN: false, RECALL: false },
         restrictions: NO_RESTRICTIONS,

@@ -51,7 +51,12 @@ const mockPrisma = {
         update: jest.fn(),
         deleteMany: jest.fn(),
     },
-    tenantEntraGroupMapping: { findMany: jest.fn(), updateMany: jest.fn() },
+    // No group gives a role in the PM module here (Islestone, 8.3b): those run
+    // against real rows in tests/integration/module-role-from-groups.test.ts.
+    tenantEntraGroupMapping: { findFirst: async () => null, findMany: jest.fn(), updateMany: jest.fn() },
+    tenantModuleRole: { findFirst: async () => null },
+    // Nobody's membership is read as ACTIVE: what ends with one has its own suite, on a database.
+    $queryRawUnsafe: async () => [],
     tenantIdentityProvider: { findFirst: jest.fn() },
     userIdentityLink: { findMany: jest.fn() },
     $transaction: jest.fn(),

@@ -12,10 +12,13 @@
  * estimate. Each item counts its own estimate on its OWN calendar (its team's,
  * else the workspace's), with today in that calendar's zone (passed in, never read here).
  * Points are never converted (decision 294): they never reach this module.
+ * Work of a project the reader does not see (8.4b) fills a person's weeks under the
+ * project {@link UNSEEN_PROJECT}: hours alone, in no project's or team's share.
  *
  * Pure and client-safe: no database, no clock, no zone, no time-off type.
  */
 import type { CompiledCalendar, EpochDay } from '../schedule/calendar';
+import { UNSEEN_PROJECT } from '../unseen-projects';
 import { overCapacityMinutes, placeItem, remainingMinutes, type Placement } from './allocation';
 import { capacityByWeek, type CapacityContext, type CapacityPerson, type WeekCapacity } from './capacity';
 
@@ -24,6 +27,7 @@ export interface WorkloadItemSpec {
     id: string;
     /** NULL: the "Unassigned" row. */
     assigneeId: string | null;
+    /** {@link UNSEEN_PROJECT}: of a project the reader does not see. */
     projectId: string;
     teamId: string;
     startDate: EpochDay | null;
@@ -99,7 +103,7 @@ function emptyRow(weekCount: number, withShare: boolean): WorkloadRowFigures {
 }
 
 function inShare(share: WorkloadInput['share'], item: WorkloadItemSpec): boolean {
-    if (!share) return false;
+    if (!share || item.projectId === UNSEEN_PROJECT) return false;
     if (share.projectId && item.projectId !== share.projectId) return false;
     if (share.teamId && item.teamId !== share.teamId) return false;
     return Boolean(share.projectId || share.teamId);

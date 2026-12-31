@@ -6,6 +6,10 @@
  * reads the body from the collaboration server, never from a page read.
  */
 
+import type { CanvasPageKind } from '../canvas/kind';
+import type { CanvasRecord } from '../canvas/schema';
+import type { PackDatasheet, PackUnderlayLine } from '../electrical/pack';
+
 /** A page title's length (Islestone's decision 343; CHECK `Page_title_length`). */
 export const PAGE_TITLE_MAX = 200;
 /** The title a create gets when it names none. */
@@ -22,7 +26,7 @@ export const PAGE_KINDS = ['TEXT', 'CANVAS'] as const;
 export type PageKindValue = (typeof PAGE_KINDS)[number];
 
 /** Which tree a page is in: a project's, or the workspace's (Islestone's decision 341). */
-export type PageScope = { kind: 'workspace' } | { kind: 'project'; projectId: string; keyPrefix: string; name: string; archived: boolean };
+export type PageScope = { kind: 'workspace' } | { kind: 'project'; projectId: string; keyPrefix: string; name: string; archived: boolean; /** Only its people and the Owners see it (8.4d). */ isPrivate?: boolean };
 
 /** A page as the tree, the header and the routes show it. */
 export interface PageData {
@@ -32,6 +36,8 @@ export interface PageData {
     parentId: string | null;
     title: string;
     kind: PageKindValue;
+    /** What a canvas holds, a whiteboard's shapes or an electrical design's (A34d); null on a text page. */
+    canvasKind: CanvasPageKind | null;
     /** The row's title and placement; a rename names it (`If-Match`). */
     version: number;
     createdByUserId: string;
@@ -81,6 +87,8 @@ export interface PageDetail {
     subpageFits: boolean;
     children: PageChildren;
     affordances: PageAffordances;
+    /** The deployment opened attachments (A32c); absent: no view asks for a file. */
+    files?: true;
 }
 
 /** A page a title search found (the move dialog's parents). */
@@ -110,6 +118,8 @@ export type PageTreeKey = { kind: 'workspace' } | { kind: 'project'; projectId: 
 export interface PageTreeOption {
     key: PageTreeKey;
     label: string;
+    /** The project of the tree, so that whoever chooses it reads that it is private (8.4d). */
+    project?: { name: string; keyPrefix: string; isPrivate: boolean };
 }
 
 /** What the token route answers the editor's provider (A25). */
@@ -133,10 +143,24 @@ export interface StoredPageContentData {
     contentUpdatedAt: string | null;
 }
 
-/** A page to print (A27c): its title and its stored document. */
+/** What an electrical design's documentation pack prints beside the drawing (A34h). */
+export interface ElectricalPackPrintData {
+    /** The canvas's listed files. */
+    datasheets: PackDatasheet[];
+    /** Each underlay, drawn or named with why not. */
+    underlays: PackUnderlayLine[];
+}
+
+/**
+ * A page to print (A27c): its title and its stored document. `electrical` is an
+ * electrical design's stored records, while the workspace has electrical design
+ * on (A34g): its drawing and what its tables are read from; with `pack`, printed
+ * as its documentation pack (A34h).
+ */
 export interface PagePrintData extends StoredPageContentData {
     id: string;
     title: string;
+    electrical: { records: CanvasRecord[]; pack: ElectricalPackPrintData | null } | null;
 }
 
 /** Nothing stored, or empty paragraphs alone. */

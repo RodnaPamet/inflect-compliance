@@ -8,14 +8,9 @@
  * beside the monthly budget: it is cheap, it refuses the overwhelming majority
  * of over-cap starts, and it does so before any work is done. But it CANNOT be
  * exact on its own. Two requests that both read "2 in flight, cap 3" both
- * proceed and the tenant ends at 4 — the overshoot the monthly budget's own
- * docblock describes and deliberately declines to fix, because for a monthly
- * budget the overshoot is bounded by one run's token cap and nobody is harmed.
- *
- * For a CONCURRENCY cap that argument does not hold. Simultaneous starts are
- * precisely the thing being bounded, so an overshoot proportional to
- * concurrent starts is an overshoot proportional to the attack. A cap that
- * admits 8 runs whenever 8 arrive together has not capped anything.
+ * proceed and the tenant ends at 4. Simultaneous starts are precisely the thing
+ * being bounded, so a cap that admits 8 runs whenever 8 arrive together has not
+ * capped anything.
  *
  * So the exact gate is `assertConcurrencyUnderLock`, called INSIDE the
  * transaction that inserts the run row, after a per-tenant
@@ -27,8 +22,8 @@
  * sweep later reaps as a crashed executor.
  *
  * The lock releases at commit or rollback because it is an `xact` lock — no
- * release path to get wrong, which is the part the budget's note says "goes
- * wrong" about a reservation counter.
+ * release path to get wrong. The workspace's monthly budget is asked under the
+ * same lock (`assertWithinWorkspaceBudget`, `run-budgets-policy.ts`).
  *
  * ## What the lock costs
  *
@@ -37,6 +32,7 @@
  * tenants take different lock keys and do not contend. A tenant that starts
  * runs one at a time never waits.
  */
+import { env } from '@/env';
 import prisma from '@/lib/prisma';
 import { logger } from '@/lib/observability/logger';
 import { runInTenantContext, type PrismaTx } from '@/lib/db/rls-middleware';
@@ -46,17 +42,28 @@ import { appendAuditEntry } from '@/lib/audit';
 import type { RequestContext } from '@/app-layer/types';
 
 import {
-    evaluateConcurrency,
-    concurrencyRefusalMessage,
+    concurrencyRefusalReason,
     CONCURRENCY_CAP_SETTING_MESSAGE,
+    countedStatuses,
+    DEFAULT_CONCURRENT_RUNS,
+    evaluateConcurrency,
     isSettableConcurrencyCap,
+    limitHolds,
+    limitInForce,
     normaliseCap,
-    LIVE_RUN_STATUSES,
+    type ConcurrencyLimit,
+    type ConcurrencyStanding,
     type ConcurrencyVerdict,
 } from './run-concurrency';
 
+/** What holds a workspace that set no number: this deployment's own, or the product's. */
+export function deploymentConcurrentRuns(): number {
+    // `||`: with validation skipped an empty line is '', and 0 is no default (`src/env.ts`).
+    return normaliseCap(Number(env.AGENT_DEFAULT_CONCURRENT_RUNS || DEFAULT_CONCURRENT_RUNS)) ?? DEFAULT_CONCURRENT_RUNS;
+}
+
 /**
- * Count this tenant's runs that can still progress.
+ * How many of this tenant's runs count against `limit`.
  *
  * The STATUS SET lives in `run-concurrency.ts` and is shared with the replay
  * tail, which decides whether to keep a stream open on exactly the same
@@ -64,18 +71,22 @@ import {
  * drift would be invisible — a cap counting a status the tail considered
  * finished would refuse a tenant for a run nobody was watching progress.
  *
- * Read through `runInTenantContext`, so the count is RLS-scoped like every
- * other tenant read rather than relying on the WHERE clause alone.
+ * In a transaction of the tenant's own (`runInTenantContext`, or the one that
+ * writes the run), so the count is RLS-scoped like every other tenant read
+ * rather than relying on the WHERE clause alone.
  */
-export async function inFlightRunCount(ctx: RequestContext): Promise<number> {
-    return runInTenantContext(ctx, (tx) =>
-        tx.workflowRun.count({
-            where: { tenantId: ctx.tenantId, status: { in: [...LIVE_RUN_STATUSES] } },
-        }),
-    );
+function countedRuns(tx: PrismaTx, ctx: RequestContext, limit: ConcurrencyLimit): Promise<number> {
+    return tx.workflowRun.count({
+        where: {
+            tenantId: ctx.tenantId,
+            status: { in: [...countedStatuses(limit)] },
+            // Of those that ask no model, only an administrator's number counts any (`limitHolds`).
+            ...(limitHolds(limit, false) ? {} : { driver: { not: 'STATIC' } }),
+        },
+    });
 }
 
-/** The configured cap, or null. A failed read resolves to NO CAP — see below. */
+/** The number the workspace set, or null. A failed read resolves to null: see below. */
 async function readCap(ctx: RequestContext): Promise<number | null> {
     try {
         const row = await prisma.tenantSecuritySettings.findUnique({
@@ -87,8 +98,9 @@ async function readCap(ctx: RequestContext): Promise<number | null> {
         // The same direction the column's own NULL takes, and the same
         // argument `evaluateMonthlyBudgetForRun` makes: this bounds something
         // already authorised, so an unreadable settings row must not become an
-        // outage. The log line is what keeps that from being silent.
-        logger.warn('run-concurrency: settings read failed, treating as no cap', {
+        // outage. The deployment's number holds meanwhile, and the log line is
+        // what keeps that from being silent.
+        logger.warn('run-concurrency: settings read failed, the deployment default holds', {
             component: 'agentic',
             tenantId: ctx.tenantId,
             requestId: ctx.requestId,
@@ -98,44 +110,58 @@ async function readCap(ctx: RequestContext): Promise<number | null> {
     }
 }
 
+/** Evaluate what holds this workspace now, for one prospective run. */
+async function evaluateConcurrencyForRun(ctx: RequestContext): Promise<ConcurrencyVerdict> {
+    const limit = limitInForce(await readCap(ctx), deploymentConcurrentRuns());
+    return evaluateConcurrency(limit, await runInTenantContext(ctx, (tx) => countedRuns(tx, ctx, limit)));
+}
+
+/** The same for the page that shows it, which refuses nobody. */
+export async function readConcurrencyStanding(ctx: RequestContext): Promise<ConcurrencyStanding> {
+    const { cap, setBy, inFlight } = await evaluateConcurrencyForRun(ctx);
+    return { cap: setBy === 'WORKSPACE' ? cap : null, defaultCap: deploymentConcurrentRuns(), inFlight };
+}
+
 /**
- * Evaluate the cap for one prospective run. Never throws.
- *
- * The `evaluate` / `assert` split is the one `agent-registration-gate.ts`
- * draws: an operator surface can REPORT a tenant's headroom without a refusal
- * as a side effect, which is what `/agents/reports` wants.
+ * Refuse a start, in words for whoever asked for it: what is full, and the two
+ * things that end it (wait, or have the number raised). It says nothing about
+ * the other runs: which they are and who started them is the workspace's own.
  */
-export async function evaluateConcurrencyForRun(
-    ctx: RequestContext,
-): Promise<ConcurrencyVerdict> {
-    const cap = await readCap(ctx);
-    // SHORT-CIRCUIT before the count, on the run-start hot path. Every tenant
-    // has no cap until somebody sets one, so this is the common case, and
-    // `inFlight: 0` here is the right answer to "does the cap refuse this run"
-    // and a FALSE ZERO as a reported figure — the same caveat
-    // `spentThisMonth` carries. A reporting caller wanting the real number
-    // calls `inFlightRunCount` directly.
-    if (cap === null) return evaluateConcurrency({ cap: null, inFlight: 0 });
-    return evaluateConcurrency({ cap, inFlight: await inFlightRunCount(ctx) });
+function refuseStart(ctx: RequestContext, verdict: ConcurrencyVerdict, underLock: boolean): never {
+    logger.warn(underLock ? 'run-concurrency: refused under the start lock' : 'run-concurrency: run refused at the door', {
+        component: 'agentic',
+        tenantId: ctx.tenantId,
+        requestId: ctx.requestId,
+        cap: verdict.cap,
+        setBy: verdict.setBy,
+        inFlight: verdict.inFlight,
+    });
+    const details = { reason: concurrencyRefusalReason(verdict) };
+    if (verdict.cap === 0) {
+        throw forbidden(
+            'No agent run can start in this workspace, because the number of runs at once is set to 0. An administrator can change it on the Agents page.',
+            details,
+        );
+    }
+    throw forbidden(
+        verdict.setBy === 'WORKSPACE'
+            ? `This workspace already has as many open agent runs as it may have at once (${verdict.cap}), those that wait for a person included. Try again when one has ended, or ask an administrator to raise the number on the Agents page.`
+            : `This workspace already has as many agent runs at work as it may have at once (${verdict.cap}). Try again when one has ended, or ask an administrator to set a higher number on the Agents page.`,
+        details,
+    );
 }
 
 /**
  * The EARLY check: refuse before any work is done. Not exact — see the header.
+ * `asksAModel` is what the definition asks for; the exact check knows which
+ * engine it gets.
  */
 export async function assertWithinConcurrencyCap(
     ctx: RequestContext,
+    asksAModel: boolean,
 ): Promise<ConcurrencyVerdict> {
     const verdict = await evaluateConcurrencyForRun(ctx);
-    if (!verdict.allowed) {
-        logger.warn('run-concurrency: run refused at the door', {
-            component: 'agentic',
-            tenantId: ctx.tenantId,
-            requestId: ctx.requestId,
-            cap: verdict.cap,
-            inFlight: verdict.inFlight,
-        });
-        throw forbidden(concurrencyRefusalMessage(verdict));
-    }
+    if (!verdict.allowed && limitHolds(verdict, asksAModel)) refuseStart(ctx, verdict, false);
     return verdict;
 }
 
@@ -168,36 +194,24 @@ export async function assertWithinConcurrencyCap(
 export async function assertConcurrencyUnderLock(
     tx: PrismaTx,
     ctx: RequestContext,
-    cap: number | null,
+    limit: ConcurrencyLimit,
+    asksAModel: boolean,
 ): Promise<void> {
-    if (cap === null) return; // Nothing to serialise on.
+    // Also for a run the limit is not about: the workspace's budget is summed under it.
     await tx.$executeRawUnsafe(
         `SELECT pg_advisory_xact_lock(hashtext($1))`,
         `agent-run-start:${ctx.tenantId}`,
     );
-    const inFlight = await tx.workflowRun.count({
-        where: { tenantId: ctx.tenantId, status: { in: [...LIVE_RUN_STATUSES] } },
-    });
-    const verdict = evaluateConcurrency({ cap, inFlight });
-    if (!verdict.allowed) {
-        logger.warn('run-concurrency: refused under the start lock', {
-            component: 'agentic',
-            tenantId: ctx.tenantId,
-            requestId: ctx.requestId,
-            cap: verdict.cap,
-            inFlight: verdict.inFlight,
-        });
-        throw forbidden(concurrencyRefusalMessage(verdict));
-    }
+    if (!limitHolds(limit, asksAModel)) return;
+    const verdict = evaluateConcurrency(limit, await countedRuns(tx, ctx, limit));
+    if (!verdict.allowed) refuseStart(ctx, verdict, true);
 }
-
-/** Re-exported so a caller needs one import for the pair. */
-export { readCap as readConcurrencyCap };
 
 /**
  * Set (or clear) the tenant's concurrent-run cap.
  *
- * `null` CLEARS the cap; `0` sets "no agentic run may start". The two are
+ * `null` CLEARS it, and the deployment's number holds again; `0` sets "no
+ * agentic run may start". The two are
  * different instructions and the API keeps them apart — see `normaliseCap`.
  *
  * Upserts, because `TenantSecuritySettings` is created lazily: a tenant that

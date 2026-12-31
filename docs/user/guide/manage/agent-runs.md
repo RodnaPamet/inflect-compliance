@@ -40,7 +40,7 @@ Use the page to see what agent workflows have done and what they are doing now, 
 - **Greyed out, with the reason on hover:** the agent recertification pack, which an agent access review starts when it prepares its reviewer packs, and the SAP transaction review, which a connected host system starts with the document facts it reviews.
 - **Greyed out for some custom roles:** audit preparation and framework onboarding when your role cannot view frameworks, and the discovered-agent review when it cannot read the agent inventory. The reason is shown on hover.
 
-**The list.** The 50 most recent runs, newest first. When older runs exist, a notice above the list says so. Each run shows:
+**The list.** The 50 most recent runs, newest first. When older runs exist, a notice above the list says so. A run about a private project of {{ui:modules.names.PM}} is listed only for people who see that project. Each run shows:
 
 - **Its status:**
 
@@ -93,7 +93,7 @@ A run that is **{{ui:agents.runs.status.RUNNING}}**, **{{ui:agents.runs.status.A
 - Every start, resume and abort is recorded in the workspace's audit log, naming who did it.
 - A run's proposals wait in the review queue until somebody approves or rejects them, or until their review window closes.
 - Aborting a run counts as refusing what it decided. Its model decisions are recorded as rejected.
-- A run that is waiting or paused still counts towards the workspace's cap on runs at once, until it finishes or is aborted.
+- A run that is waiting or paused still counts towards a cap on runs at once that your workspace set, until it finishes or is aborted. It also keeps holding what it may still use of the monthly token budgets.
 
 ## Empty and error states
 
@@ -106,7 +106,8 @@ A run that is **{{ui:agents.runs.status.RUNNING}}**, **{{ui:agents.runs.status.A
 | A message starting **approval_window_closed** after **{{ui:agents.runs.resume}}** | The run's approval window has closed | Start the workflow again |
 | **Run is COMPLETED, cannot resume**, or another status | The run is no longer waiting | Reload the page to see where it is |
 | A message that the run waits on a proposal after **{{ui:agents.runs.resume}}** | The run is waiting for a decision on one proposal, and only that decision continues it | Decide the proposal on [{{ui:agents.proposals.title}}](agent-proposals.md) |
-| A message starting **monthly_token_budget_exceeded**, or one about the cap on agent runs | The workspace's monthly token budget or its cap on runs at once refused the run | Wait, or ask an Owner, Admin or AI admin to raise the limit on the {{ui:agents.register.title}} |
+| A message that the workspace's agents have used their tokens for this month, or that the workspace already has as many agent runs as it may have at once | The workspace's monthly token budget or its limit on runs at once has no room for another run | Wait until an open run ends or, for the budget, until next month, or ask an Owner, Admin or AI admin to raise the limit on the {{ui:agents.register.title}} |
+| A message about this agent's budget for the month | The agent's own token budget for the month has no room for another run: it is used up, or held by runs that are still open | Wait for open runs to finish, or ask an Owner, Admin or AI admin to raise the budget on [the agent's page](agent-detail.md#give-it-a-monthly-token-budget) |
 | **{{ui:agents.runs.startFailed}}**, **{{ui:agents.runs.resumeFailed}}** or **{{ui:agents.runs.abortFailed}}** | The action did not go through | Try again |
 
 

@@ -264,6 +264,84 @@ describe('1. the edge, as every role, in an Infleqt Audit workspace', () => {
     });
 });
 
+/**
+ * What owner decision 6 hides from an audit firm, written out. The walks above
+ * take their expected answer from the edition's own rule, so they cannot see a
+ * hidden page the rule admits; this list says it independently. Add to it when
+ * the owner hides something, never to make a failing walk pass.
+ */
+const HIDDEN_BY_DECISION_6 = [
+    '/t/acme/agents',
+    '/t/acme/agent-runs',
+    '/t/acme/agent-proposals',
+    '/api/t/acme/agents',
+    '/api/t/acme/agent-runs',
+    '/api/t/acme/agent-proposals',
+    '/api/t/acme/ai',
+    '/api/t/acme/assistant',
+    '/t/acme/risks/ai',
+    '/t/acme/risks/ai-systems',
+    '/api/t/acme/ai-systems',
+    '/t/acme/audits/nis2-gap',
+    '/t/acme/frameworks/frameworkKey-1/self-assessment',
+    '/t/acme/frameworks/frameworkKey-1/readiness',
+    '/api/t/acme/audits/nis2-gap',
+    '/t/acme/vulnerabilities',
+    '/api/t/acme/vulnerabilities',
+    '/t/acme/assets',
+    '/api/t/acme/assets',
+    '/t/acme/policies',
+    '/api/t/acme/policies',
+    '/t/acme/vendors',
+    '/api/t/acme/vendors',
+    '/t/acme/incidents',
+    '/api/t/acme/incidents',
+    '/t/acme/processes',
+    '/api/t/acme/processes',
+];
+
+describe('1b. what decision 6 hides, by name', () => {
+    const under = (root: string) => URLS.filter((u) => u === root || u.startsWith(`${root}/`));
+
+    it.each(HIDDEN_BY_DECISION_6)('%s and everything under it is refused: at the edge, by the API context and by the layout', async (root) => {
+        const urls = under(root);
+        // A root that is not on disk would hide nothing.
+        expect(urls.length).toBeGreaterThan(0);
+        mockOrgFindUnique.mockResolvedValue({ productEdition: 'AUDIT' });
+        const open: string[] = [];
+        for (const url of urls) {
+            if (!(await atEdge(tokenFor('OWNER', 'AUDIT'), url)).refusedByEdition) open.push(`edge ${url}`);
+            if (url.startsWith('/api/')) {
+                const refused = await assertEditionAdmitsRequest({ organizationId: 'org-1' }, req(url)).then(
+                    () => false,
+                    () => true,
+                );
+                if (!refused) open.push(`api ${url}`);
+            } else if (editionAdmitsPage('AUDIT', url)) {
+                open.push(`layout ${url}`);
+            }
+        }
+        expect(open).toEqual([]);
+    });
+
+    it('the rest of Audits and Risks stays open (decision 5)', async () => {
+        for (const url of [
+            '/t/acme/audits',
+            '/t/acme/audits/business-continuity',
+            '/t/acme/audits/cycles',
+            '/t/acme/audits/readiness',
+            '/t/acme/risks',
+            '/t/acme/risks/dashboard',
+            '/t/acme/risks/import',
+            '/api/t/acme/audits/cycles',
+            '/api/t/acme/risks',
+        ]) {
+            expect(URLS).toContain(url);
+            expect([url, (await atEdge(tokenFor('OWNER', 'AUDIT'), url)).passed]).toEqual([url, true]);
+        }
+    });
+});
+
 describe('2. nothing changes for any other workspace', () => {
     it.each(ROLES)('%s: a workspace with no edition is refused by the edition nowhere', async (role) => {
         const refused: string[] = [];
@@ -403,6 +481,10 @@ const TENANT_ROUTES_WITHOUT_A_CONTEXT: Record<string, string> = {
         'The MFA challenge with a passkey, by session, as the code above.',
     'src/app/api/t/[tenantSlug]/security/mfa/challenge/passkey/verify/route.ts':
         'The MFA challenge with a passkey, by session, as the code above.',
+    'src/app/api/t/[tenantSlug]/security/mfa/challenge/passkey/phone/start/route.ts':
+        'The MFA challenge with a passkey on a phone, by session, as the code above.',
+    'src/app/api/t/[tenantSlug]/security/mfa/challenge/passkey/phone/verify/route.ts':
+        'The MFA challenge with a passkey on a phone, by session, as the code above.',
 };
 
 const FLAT_CONTEXT_DIRS = [
@@ -441,18 +523,19 @@ const API_DIRS: Record<string, string> = {
         'Public CRM quote customer link by its token: a module surface, refused (404) unless the link’s workspace holds CRM, which no audit-edition workspace can (P06.3a).',
     'crm-booking':
         'Public CRM booking link by its token: a module surface, refused (404) unless the link’s workspace holds CRM, which no audit-edition workspace can (P08.3b).',
-    'pm-calendar':
-        'Where Google and Microsoft return after a member connects their calendar: a module surface, refused unless the sealed state’s workspace holds PM, which no audit-edition workspace can (Islestone module A18a).',
+    'pm-chat':
+        'Slack’s signed deliveries and its two sign-in returns: a module surface, nothing read or stored unless the workspace of the Slack team or of the sealed state holds PM, which no audit-edition workspace can (Islestone module A38b).',
     'pm-email':
         'The inbound email provider’s signed webhook: a module surface, stored nowhere unless the recipient address’s workspace holds PM, which no audit-edition workspace can (Islestone module A9c).',
     'pm-intake':
         'Public PM intake form by its publicId, and its requester’s emailed token: a module surface, refused (404) unless the form’s workspace holds PM, which no audit-edition workspace can (Islestone module A9b).',
+    'pm-share':
+        'The pictures of a PM page shown by its public link’s token: a module surface, one 404 for a link whose workspace does not hold PM (`usecases/pm/public-link-read.ts`), which no audit-edition workspace can hold (Islestone module 8.4e).',
     webhooks: 'Side door: `integration-inbound`.',
     integrations: 'Side door: `integration-inbound`, except the calendar callbacks, which the edition keeps.',
     audit: 'Public audit-pack share link: Audits are in the edition.',
     scim: 'SCIM provisioning by its own token: SCIM is in the edition (admin `scim`).',
     invites: 'Joining a workspace by invitation: in every edition.',
-    storage: 'The virus scanner reporting on a stored file: files are in the edition.',
     account: 'The signed-in person’s own profile and avatar: no workspace module.',
     auth: 'Sign-in, registration and account email: branded by host in 0d.',
     security: 'Browser CSP reports: no workspace.',
@@ -481,6 +564,8 @@ const PAGE_DIRS: Record<string, string> = {
         'Public CRM booking link page by its token: a shell over `/api/crm-booking/:token`, which refuses (404) a link whose workspace does not hold CRM, which no audit-edition workspace can (P08.3d).',
     'pm-forms':
         'Public PM intake form and its confirmation page: a form whose workspace does not hold PM is a 404 (`usecases/pm/intake-public.ts`), which no audit-edition workspace can hold (Islestone module A9b2).',
+    'pm-share':
+        'A PM project\'s roadmap or page by its public link\'s token: a link whose workspace does not hold PM is a 404 (`usecases/pm/public-link-read.ts`), which no audit-edition workspace can hold (Islestone module 8.4e).',
 };
 
 /**

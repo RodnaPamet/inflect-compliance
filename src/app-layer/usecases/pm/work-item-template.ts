@@ -43,9 +43,11 @@ import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
 import { TEMPLATE_LIMITS } from '@/lib/pm/work-items/templates';
 import type { WorkItemPriority, WorkItemTemplateData } from '@/lib/pm/work-items/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { auditWords } from './audit-words';
 import { checkCustomFieldValues } from './custom-field';
 import { cycleToday } from './cycle';
 import { itemTextFromInput, itemTextFromStored, NO_MENTIONS, type ItemTextInput } from './item-text';
+import { refuseForSeat } from './person-refusal';
 import { assertLabelsUsable } from './work-item';
 import { estimateWriteFor } from './work-item-estimate';
 import { assertProjectWritable } from './work-item-shared';
@@ -114,8 +116,9 @@ export async function templateUseContextInTx(
         CustomFieldRepository.listFields(db, ctx, project.id),
         TeamRepository.estimateUnitOf(db, ctx, project.teamId),
     ]);
-    // Read unlocked: a create locks each person it names after its own rows (a removal's order).
-    const active = await PmMemberRepository.activeUserIds(db, ctx, peopleNamed);
+    // Read unlocked: a create locks each person it names after its own rows (a removal's order),
+    // and one who leaves in between is left out all the same (`againWithoutWhoLeft`).
+    const active = await PmMemberRepository.activeUserIds(db, ctx, project.id, peopleNamed);
     return {
         today: cycleToday(),
         usableLabelIds: new Set(labels.map((l) => l.id)),
@@ -186,12 +189,13 @@ export interface ItemTemplateInput {
     subItems?: Array<{ title: string }>;
 }
 
-/** Check and clean what a save names, against the project as it is now. */
+/** Check and clean what a save names, against the project as it is now. The assignee it has (`assigneeNow`) stays, also when they may not be chosen any more (8.1d): the form sends every field, and a new item leaves them out. */
 async function checkedColumns(
     db: PrismaTx,
     ctx: RequestContext,
     project: { id: string; teamId: string },
     input: ItemTemplateInput,
+    assigneeNow: string | null = null,
 ): Promise<{ data: Partial<WorkItemTemplateColumns>; labelIds?: string[] }> {
     const data: Partial<WorkItemTemplateColumns> = {};
     if (input.name !== undefined) data.name = cleanName(input.name);
@@ -216,8 +220,10 @@ async function checkedColumns(
             // `FOR KEY SHARE`, after the template's own row: a member's removal
             // past its membership lock is waited for and the assignee refused;
             // one that comes later clears it again.
-            const active = await PmMemberRepository.lockActiveUserIds(db, ctx, [input.assigneeId]);
-            if (!active.has(input.assigneeId)) throw badRequest('The assignee must be an active member with a role in projects.', { reason: 'NOT_A_MEMBER' });
+            const active = await PmMemberRepository.lockActiveUserIds(db, ctx, project.id, [input.assigneeId]);
+            const stays = active.size > 0 || (input.assigneeId === assigneeNow && (await PmMemberRepository.lockMembers(db, ctx, [input.assigneeId])).size > 0);
+            if (!stays) await refuseForSeat(db, ctx, [input.assigneeId], { reason: 'NOT_A_MEMBER' });
+            if (!stays) throw badRequest('The assignee must be an active member who can see this project.', { reason: 'NOT_A_MEMBER' });
         }
         data.assigneeId = input.assigneeId;
     }
@@ -292,11 +298,12 @@ export async function createWorkItemTemplate(
             sortKey,
             labelIds: labelIds ?? [],
         });
+        const say = await auditWords(db, ctx, project.id);
         await logEvent(db, ctx, {
             action: 'ITEM_TEMPLATE_CREATED',
             entityType: 'WorkItemTemplate',
             entityId: row.id,
-            details: `Created item template ${row.name} in ${project.keyPrefix}`,
+            details: `Created item template ${say(row.name)} in ${project.keyPrefix}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItemTemplate', operation: 'created', summary: 'ITEM_TEMPLATE_CREATED' },
             metadata: { projectId: project.id },
         });
@@ -318,7 +325,7 @@ export async function updateWorkItemTemplate(
         // The template's row before any person it names (Islestone's issue #113).
         await WorkItemTemplateRepository.lock(db, ctx, templateId);
         const row = await loadTemplate(db, ctx, project.id, templateId);
-        const { data, labelIds } = await checkedColumns(db, ctx, project, input);
+        const { data, labelIds } = await checkedColumns(db, ctx, project, input, row.assigneeId);
         if (data.name !== undefined && data.name !== row.name && (await WorkItemTemplateRepository.nameTaken(db, ctx, project.id, data.name, row.id))) {
             nameTaken(data.name);
         }
@@ -343,12 +350,13 @@ export async function updateWorkItemTemplate(
                         ? 'ITEM_TEMPLATE_ARCHIVED'
                         : 'ITEM_TEMPLATE_RESTORED'
                     : 'ITEM_TEMPLATE_UPDATED';
+            const say = await auditWords(db, ctx, project.id);
             await logEvent(db, ctx, {
                 action,
                 entityType: 'WorkItemTemplate',
                 entityId: row.id,
                 // Field names only, never the description's text.
-                details: `Changed item template ${data.name ?? row.name} in ${project.keyPrefix}`,
+                details: `Changed item template ${say(data.name ?? row.name)} in ${project.keyPrefix}`,
                 detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItemTemplate', operation: 'updated', changedFields },
                 metadata: { projectId: project.id, changedFields },
             });
@@ -364,11 +372,12 @@ export async function deleteWorkItemTemplate(ctx: RequestContext, projectId: str
         assertProjectWritable(project);
         const row = await loadTemplate(db, ctx, project.id, templateId);
         await WorkItemTemplateRepository.delete(db, ctx, row.id);
+        const say = await auditWords(db, ctx, project.id);
         await logEvent(db, ctx, {
             action: 'ITEM_TEMPLATE_DELETED',
             entityType: 'WorkItemTemplate',
             entityId: row.id,
-            details: `Deleted item template ${row.name} in ${project.keyPrefix}`,
+            details: `Deleted item template ${say(row.name)} in ${project.keyPrefix}`,
             detailsJson: { category: 'entity_lifecycle', entityName: 'WorkItemTemplate', operation: 'deleted', summary: 'ITEM_TEMPLATE_DELETED' },
             metadata: { projectId: project.id },
         });

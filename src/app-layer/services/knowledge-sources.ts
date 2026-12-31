@@ -10,11 +10,13 @@
  * row had, so the index follows the source down as well as up.
  *
  * The roadmap's four, in its order: `PolicyVersion.contentText` (approved
- * versions only), evidence file text (post-ClamAV, via the parser seam —
+ * versions only), evidence file text (via the parser seam —
  * `FileRecord`, document parsing Phase 2.1), a control's own description
  * (`Control`), and the questionnaire answer library
- * (`QuestionnaireAnswerLibrary`). A source is added here, with its reader, in
- * the pull request that also enqueues the job for it.
+ * (`QuestionnaireAnswerLibrary`). And the workspace's notes vault
+ * (`KnowledgeNote`), which its own job walks (`jobs/notes-index.ts`). A source
+ * is added here, with its reader, in the pull request that also enqueues the
+ * job for it.
  *
  * Indexed is not searchable. `search_knowledge` searches a source only once a
  * committed evaluation record measured it (`measuredSources`,
@@ -25,12 +27,14 @@
  */
 import type { PrismaTx } from '@/lib/db-context';
 import { deploymentParserRevision } from '@/lib/ai/parsing';
+import { noteSearchText, noteTitle } from '@/lib/knowledge/notes-vault';
 import { sanitizePlainText } from '@/lib/security/sanitize';
+import { isDownloadAllowed } from '@/lib/storage/av-scan';
 import type { RequestContext } from '../types';
 import { agentCampaignFileIds } from './agent-campaign-evidence-access';
 
 /** Every model the index reads, by its Prisma model name. */
-export const KNOWLEDGE_SOURCE_MODELS = ['PolicyVersion', 'FileRecord', 'Control', 'QuestionnaireAnswerLibrary'] as const;
+export const KNOWLEDGE_SOURCE_MODELS = ['PolicyVersion', 'FileRecord', 'Control', 'QuestionnaireAnswerLibrary', 'KnowledgeNote'] as const;
 export type KnowledgeSourceModel = (typeof KNOWLEDGE_SOURCE_MODELS)[number];
 
 export function isKnowledgeSourceModel(value: string): value is KnowledgeSourceModel {
@@ -51,8 +55,8 @@ export type NotIndexableReason =
     | 'PARSER_NOT_CONFIGURED'
     /** A file that is not STORED (pending, failed, deleted) or is soft-deleted. */
     | 'NOT_STORED'
-    /** A file the virus scan has not passed as CLEAN. Only CLEAN bytes are parsed. */
-    | 'NOT_SCANNED_CLEAN'
+    /** A file an earlier virus check found infected. */
+    | 'INFECTED'
     /** A file a newer version replaced (`previousFileRecordId` names it), or a saved answer a later one to the same question replaced. */
     | 'REPLACED'
     /** A file no live, unarchived evidence record holds. */
@@ -60,7 +64,9 @@ export type NotIndexableReason =
     /** An agent recertification's evidence, which its own rule serves to few (`agent-campaign-evidence-access`). */
     | 'RESTRICTED_FILE'
     /** A control the workspace marked not applicable: its text describes nothing the workspace does. */
-    | 'NOT_APPLICABLE';
+    | 'NOT_APPLICABLE'
+    /** A module's record its declaration gives no text of (gone, deleted, too short to have a meaning of its own). */
+    | 'NOTHING_OFFERED';
 
 /** The stored file a `FileRecord` source names: what the index job reads and parses. */
 export interface IndexableFile {
@@ -70,7 +76,7 @@ export interface IndexableFile {
     readonly sizeBytes: number;
     /** The bytes the index parses must hash to this, or they are not this file. */
     readonly sha256: string;
-    /** The scan verdict, asked again of the download gate before the bytes are read. */
+    /** Asked again of the download gate before the bytes are read. */
     readonly scanStatus: string;
 }
 
@@ -128,8 +134,7 @@ async function readPolicyVersion(db: PrismaTx, ctx: RequestContext, sourceId: st
  *
  * Indexable only when every one of the download path's own gates would pass:
  * a parser is configured (otherwise nothing changes, G9), the row is STORED and
- * not soft-deleted, the scan said CLEAN (never PENDING, never the scanner-off
- * mode's synthetic verdict, which is not persisted), no newer version replaced
+ * not soft-deleted, it was not found infected, no newer version replaced
  * it, a live evidence record that is not archived holds it, and it is not an
  * agent recertification's evidence. A search answers everybody who may
  * download evidence, and that file is served to its reviewer and the register's
@@ -152,7 +157,7 @@ async function readFileRecord(db: PrismaTx, ctx: RequestContext, sourceId: strin
     if (!file) return { indexable: false, reason: 'GONE' };
     if (deploymentParserRevision() === null) return { indexable: false, reason: 'PARSER_NOT_CONFIGURED' };
     if (file.status !== 'STORED' || file.deletedAt) return { indexable: false, reason: 'NOT_STORED' };
-    if (file.scanStatus !== 'CLEAN') return { indexable: false, reason: 'NOT_SCANNED_CLEAN' };
+    if (!isDownloadAllowed(file.scanStatus)) return { indexable: false, reason: 'INFECTED' };
     const newer = await db.fileRecord.findFirst({
         where: { tenantId: ctx.tenantId, previousFileRecordId: sourceId },
         select: { id: true },
@@ -249,6 +254,16 @@ async function newestAnswerIds(db: PrismaTx, ctx: RequestContext, questions: rea
 }
 
 /**
+ * A saved answer's text: the question, then the answer, with no labels. The word
+ * "Answer", a colon and then "None", "True" or a single letter is what the content
+ * guard reads as an order to the model (`inj.answer_steering.option_directive`), so
+ * a labelled one would stop every assistant turn whose search returns it.
+ */
+export function libraryAnswerIndexText(question: string, answer: string): string {
+    return `${question}\n\n${answer}`;
+}
+
+/**
  * A row of the questionnaire answer library: an answer a person accepted
  * (`acceptQuestionnaireItem`), with the question it answered, since the answer
  * alone often reads "Yes, annually". Accepting the same question again adds a
@@ -264,7 +279,20 @@ async function readLibraryAnswer(db: PrismaTx, ctx: RequestContext, sourceId: st
     if (!(await newestAnswerIds(db, ctx, [row.questionText])).has(sourceId)) return { indexable: false, reason: 'REPLACED' };
     const answer = sanitizePlainText(row.answerText).trim();
     if (!answer) return { indexable: false, reason: 'NO_INLINE_TEXT' };
-    return { indexable: true, text: `Question: ${sanitizePlainText(row.questionText).trim()}\n\nAnswer: ${answer}` };
+    return { indexable: true, text: libraryAnswerIndexText(sanitizePlainText(row.questionText).trim(), answer) };
+}
+
+/**
+ * A note of the workspace's vault: its folder and name as the first line, then
+ * its text. Both were cleaned and screened before they were stored.
+ */
+async function readKnowledgeNote(db: PrismaTx, ctx: RequestContext, sourceId: string): Promise<SourceText> {
+    const note = await db.knowledgeNote.findFirst({
+        where: { id: sourceId, tenantId: ctx.tenantId },
+        select: { vaultNotePath: true, vaultNoteText: true },
+    });
+    if (!note) return { indexable: false, reason: 'GONE' };
+    return { indexable: true, text: noteSearchText(note.vaultNotePath, note.vaultNoteText) };
 }
 
 export const KNOWLEDGE_SOURCES: Readonly<Record<KnowledgeSourceModel, SourceReader>> = {
@@ -272,6 +300,7 @@ export const KNOWLEDGE_SOURCES: Readonly<Record<KnowledgeSourceModel, SourceRead
     FileRecord: readFileRecord,
     Control: readControl,
     QuestionnaireAnswerLibrary: readLibraryAnswer,
+    KnowledgeNote: readKnowledgeNote,
 };
 
 /**
@@ -282,9 +311,10 @@ export const KNOWLEDGE_SOURCES: Readonly<Record<KnowledgeSourceModel, SourceRead
 export interface KnowledgeCitation {
     /**
      * The citable parent: the policy a version belongs to, the evidence record
-     * a file is held by, the control itself, the saved questionnaire answer.
+     * a file is held by, the control itself, the saved questionnaire answer,
+     * the note.
      */
-    readonly kind: 'policy' | 'evidence' | 'control' | 'questionnaire-answer';
+    readonly kind: 'policy' | 'evidence' | 'control' | 'questionnaire-answer' | 'note';
     readonly id: string;
     readonly title: string;
     /** The version of the parent the passage was cut from, when the source is versioned. */
@@ -340,7 +370,7 @@ async function citeFileRecords(
     if (sourceIds.length === 0) return new Map();
     const [files, newer, holders, restricted] = await Promise.all([
         db.fileRecord.findMany({
-            where: { tenantId: ctx.tenantId, id: { in: [...sourceIds] }, status: 'STORED', deletedAt: null, scanStatus: 'CLEAN' },
+            where: { tenantId: ctx.tenantId, id: { in: [...sourceIds] }, status: 'STORED', deletedAt: null, scanStatus: { not: 'INFECTED' } },
             select: { id: true },
             take: sourceIds.length,
         }),
@@ -410,9 +440,29 @@ async function citeLibraryAnswers(
     );
 }
 
+/**
+ * A note is cited by its folder and name, while the index covers its text as it
+ * is now. A note changed by a later import is not cited until it is indexed
+ * again: the passage found is the older text.
+ */
+async function citeKnowledgeNotes(
+    db: PrismaTx,
+    ctx: RequestContext,
+    sourceIds: readonly string[],
+): Promise<Map<string, KnowledgeCitation>> {
+    if (sourceIds.length === 0) return new Map();
+    const rows = await db.knowledgeNote.findMany({
+        where: { tenantId: ctx.tenantId, id: { in: [...sourceIds] }, indexedDigest: { not: null } },
+        select: { id: true, vaultNotePath: true },
+        take: sourceIds.length,
+    });
+    return new Map(rows.map((r) => [r.id, { kind: 'note' as const, id: r.id, title: noteTitle(r.vaultNotePath), version: null }]));
+}
+
 export const KNOWLEDGE_CITATIONS: Readonly<Record<KnowledgeSourceModel, CitationReader>> = {
     PolicyVersion: citePolicyVersions,
     FileRecord: citeFileRecords,
     Control: citeControls,
     QuestionnaireAnswerLibrary: citeLibraryAnswers,
+    KnowledgeNote: citeKnowledgeNotes,
 };

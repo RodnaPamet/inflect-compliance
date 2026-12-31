@@ -1,0 +1,191 @@
+name: Model comparison (Inspect, by hand)
+
+# Which model an agent should run, with numbers (Inspect Phase 3,
+# docs/ai-architecture/inspect.md). Each candidate of
+# evals/inspect/comparison/plan.json is put through two things:
+#
+#   - the product's own governed-run tasks on both engines, by calling the
+#     weekly Inspect job (agent-evals.yml) with the candidate's name;
+#   - three of Inspect's published evaluations (instruction following, tool use,
+#     refusal), asked of the model directly, the same samples for each.
+#
+# The last job joins the legs into one comparison record, which a person reads
+# before changing a default (scripts/model-comparison.ts). It recommends
+# nothing, and it is never evidence for an engine.
+#
+#   - NEVER ON A SCHEDULE. A person starts it. By default it is a DRY RUN: the
+#     published sets are fetched, sampled and scored against Inspect's mock
+#     model, no key is read and nothing is spent.
+#   - A PAID RUN needs the owner's cap in the plan. `plan.mjs approve` is the
+#     first thing a paid run does, and every leg asks it again.
+#   - THE SPEND IS BOUNDED TWICE. The standard evaluations reach the provider
+#     only through the metering proxy, which holds the key and refuses a call
+#     the candidate's cap cannot hold. The product tasks call it from the
+#     application, as in production: an engine's pass does not start when what
+#     is left cannot hold a planned pass, and each run stops at its own caps.
+#   - The record is printed to the log as gzip + base64 (owner decision
+#     2026-11-13: tooling that reads job logs cannot download an artifact).
+#     Committing one under evals/inspect/comparison/records/ is a reviewed pull
+#     request, as every record is.
+#   - Registered in tests/guardrails/ci-checks-unreachable-before-merge.json;
+#     tests/guardrails/model-comparison-workflow-pinning.test.ts holds the rest.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Fetch and score the published sets with a mock model; spend nothing'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: model-comparison
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      candidates: ${{ steps.plan.outputs.candidates }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read the plan, and refuse a paid run it does not cover
+        id: plan
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ "$DRY_RUN" != "true" ]; then node evals/inspect/comparison/plan.mjs approve; fi
+          echo "candidates=$(node evals/inspect/comparison/plan.mjs matrix)" >> "$GITHUB_OUTPUT"
+
+  product:
+    name: Product tasks (${{ matrix.candidate }})
+    needs: plan
+    if: ${{ !inputs.dry_run }}
+    strategy:
+      fail-fast: false
+      matrix:
+        candidate: ${{ fromJSON(needs.plan.outputs.candidates) }}
+    uses: ./.github/workflows/agent-evals.yml
+    with:
+      candidate: ${{ matrix.candidate }}
+    secrets: inherit
+
+  standard:
+    name: Standard evals (${{ matrix.candidate }})
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        candidate: ${{ fromJSON(needs.plan.outputs.candidates) }}
+    env:
+      CANDIDATE: ${{ matrix.candidate }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the image and check how it reads a score
+        run: |
+          set -euo pipefail
+          docker build -t inflect-model-comparison:ci -f evals/inspect/comparison/standard/Dockerfile evals/inspect/comparison
+          docker run --rm --network none -v "$PWD/evals/inspect/comparison/standard/test_write_standard.py:/comparison/test_write_standard.py:ro" \
+            --entrypoint python inflect-model-comparison:ci -m unittest test_write_standard
+
+      # The key goes to the proxy's process and nowhere else: the container is
+      # given a placeholder and the proxy's address.
+      - name: Start the metering proxy
+        if: ${{ !inputs.dry_run }}
+        env:
+          COMPARISON_CANDIDATE: ${{ matrix.candidate }}
+          ANTHROPIC_API_KEY: ${{ secrets.INSPECT_CI_ANTHROPIC_KEY || secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_WORKSPACE_ID: ${{ secrets.INSPECT_CI_ANTHROPIC_KEY == '' && vars.ANTHROPIC_WORKSPACE_ID || '' }}
+        run: |
+          set -euo pipefail
+          node evals/inspect/comparison/proxy.mjs > /tmp/proxy.log 2>&1 &
+          for _ in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8787/meter/state > /dev/null 2>&1; then exit 0; fi
+            sleep 0.5
+          done
+          echo "::error::the metering proxy did not start"; cat /tmp/proxy.log; exit 1
+
+      - name: Run the three evaluations
+        run: |
+          set -uo pipefail
+          mkdir -p legs logs; chmod 777 legs logs
+          status=0
+          if [ "$DRY_RUN" = "true" ]; then
+            model=(--model mockllm/model)
+            access=(-e COMPARISON_DRY_RUN=1)
+          else
+            model=(--model "anthropic/${CANDIDATE}" -M streaming=false)
+            access=(-e ANTHROPIC_API_KEY=held-by-the-proxy -e ANTHROPIC_BASE_URL=http://127.0.0.1:8787)
+          fi
+          max_tokens="$(node -p 'require("./evals/inspect/comparison/plan.json").standard.maxOutputTokens')"
+          for id in $(node -p 'require("./evals/inspect/comparison/plan.json").standard.evals.map((e) => e.id).join(" ")'); do
+            if ! timeout 35m docker run --rm --network host "${access[@]}" -v "$PWD/logs:/logs" inflect-model-comparison:ci \
+              eval "tasks.py@${id}" "${model[@]}" --max-tokens "$max_tokens" --max-connections 4 --max-retries 4 \
+              --no-fail-on-error --display plain --log-format json --log-dir "/logs/${id}" > "logs/${id}.txt" 2>&1; then
+              echo "::error::${id} did not complete for ${CANDIDATE}"; tail -n 40 "logs/${id}.txt" | cut -c1-300; status=1; continue
+            fi
+            docker run --rm --network none "${access[@]}" -v "$PWD/logs:/logs:ro" -v "$PWD/legs:/legs" --entrypoint python inflect-model-comparison:ci \
+              write_standard.py --log "/logs/${id}/$(basename "$(ls -t "logs/${id}"/*.json | head -n 1)")" --eval "$id" \
+              --revision "$CANDIDATE" --out "/legs/standard-leg-${CANDIDATE}-${id}.json" | tee -a "$GITHUB_STEP_SUMMARY" || status=1
+          done
+          if [ "$DRY_RUN" != "true" ]; then
+            curl -fsS http://127.0.0.1:8787/meter/state | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{const s=JSON.parse(d);console.log(`Metered: USD ${s.spentUsd} of ${s.shareUsd}, ${s.calls} calls, ${s.refused} refused`)})' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
+
+      - name: Upload the legs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.dry_run && format('model-comparison-dry-run-{0}', matrix.candidate) || format('model-comparison-standard-{0}', matrix.candidate) }}
+          path: legs/*.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  record:
+    name: Comparison record
+    needs: [product, standard]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node + Prisma client
+        uses: ./.github/actions/setup-node-prisma
+        with:
+          node-version: '24'
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: model-comparison-*
+          path: legs
+
+      - name: Join the legs, check them and show the comparison
+        run: |
+          set -euo pipefail
+          npx tsx scripts/model-comparison.ts assemble --legs legs --out comparison.json --md comparison.md
+          tee -a "$GITHUB_STEP_SUMMARY" < comparison.md
+          echo "--- the record, gzip + base64 ---"
+          gzip -9c comparison.json | base64 -w 4000
+          echo "--- end of the record ---"
+
+      - name: Upload the record
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: comparison-record
+          path: |
+            comparison.json
+            comparison.md
+          if-no-files-found: warn
+          retention-days: 90

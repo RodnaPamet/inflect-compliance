@@ -34,7 +34,7 @@
  * outrank an exact hit even if the type baseline is high).
  */
 
-import type { SearchHit, SearchHitType } from './types';
+import type { SearchHit, SearchHitType, SearchResponse } from './types';
 
 // ─── Per-type baseline ────────────────────────────────────────────────
 
@@ -58,6 +58,12 @@ function normalise(s: string | null | undefined): string {
 
 // ─── Rank ─────────────────────────────────────────────────────────────
 
+/** From this score on, the query is the hit's title or key itself. */
+export const EXACT_MATCH_SCORE = 100;
+
+/** Did the query name a record by its key? Then it says nothing for a search by meaning to be near to (6.5c). */
+export const isKeyOfHit = (hits: readonly SearchHit[]): boolean => hits.some((h) => h.matchedIn === 'key' && h.score >= EXACT_MATCH_SCORE);
+
 export interface RankInput {
     type: SearchHitType;
     title: string;
@@ -76,7 +82,7 @@ export function computeRankScore(query: string, input: RankInput): number {
     let score = 0;
     // Exact match on either the code or the title — strongest signal.
     if (code === q || title === q) {
-        score += 100;
+        score += EXACT_MATCH_SCORE;
     } else if ((code !== '' && code.startsWith(q)) || title.startsWith(q)) {
         // Prefix — strong signal for "I started typing what I want".
         score += 60;
@@ -142,4 +148,31 @@ export function capPerType(
         }
     }
     return { kept, perTypeCounts: counts, truncated };
+}
+
+/**
+ * One answer with the hits found by an attached file's name after it (A32g): an
+ * item or a page found already keeps its own hit, and each kind stays within its
+ * cap.
+ */
+export function withNameHits(found: SearchResponse, byName: SearchResponse | null): SearchResponse {
+    if (!byName) return found;
+    const known = new Set(found.hits.map((h) => `${h.type}:${h.id}`));
+    const limit = found.meta.perTypeLimit;
+    const counts = { ...found.meta.perTypeCounts };
+    const fresh = byName.hits.filter((h) => !known.has(`${h.type}:${h.id}`));
+    const added = fresh.filter((h) => {
+        const n = counts[h.type] ?? 0;
+        if (n < limit) counts[h.type] = n + 1;
+        return n < limit;
+    });
+    return {
+        hits: [...found.hits, ...added],
+        meta: {
+            ...found.meta,
+            perTypeCounts: counts,
+            truncated: found.meta.truncated || byName.meta.truncated || added.length < fresh.length,
+            contentMatchesBounded: found.meta.contentMatchesBounded || byName.meta.contentMatchesBounded,
+        },
+    };
 }

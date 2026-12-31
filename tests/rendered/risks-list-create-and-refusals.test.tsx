@@ -16,12 +16,16 @@
  */
 import * as React from 'react';
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
 
 jest.setTimeout(180_000);
 configure({ asyncUtilTimeout: 20_000 });
 
+/** The workspace's stored edition; absent is Inflect Compliance. */
+let mockEdition: 'AUDIT' | undefined;
 jest.mock('@/lib/tenant-context-provider', () => ({
+    useStoredEdition: () => mockEdition,
     useTenantApiUrl: () => (p: string) => `/api/t/acme${p.startsWith('/') ? p : `/${p}`}`,
     useTenantHref: () => (p: string) => `/t/acme${p}`,
     useTenantContext: () => ({
@@ -250,6 +254,31 @@ describe('Risks list — Create follows riskCanCreate', () => {
         expect(screen.queryAllByText(EN.risks.aiAssist)).toHaveLength(0);
         expect(screen.queryAllByTestId('aside-panel-sheet-trigger')).toHaveLength(0);
         expect(screen.queryAllByTestId('aside-panel-spine')).toHaveLength(0);
+    });
+
+    it('an audit workspace is offered neither the AI Assist panel nor the AI systems register', async () => {
+        const openViews = async () => {
+            await userEvent.setup().click(document.getElementById('risks-views-menu') as HTMLElement);
+            await screen.findByTestId('views-menu-information-registry');
+        };
+        const view = mount({ canCreate: true });
+        await screen.findByText(RISK.title);
+        await openViews();
+        expect(screen.getByTestId('views-menu-ai-systems')).toBeInTheDocument();
+        expect(document.getElementById('risks-view-vulnerabilities')).not.toBeNull();
+        view.unmount();
+
+        mockEdition = 'AUDIT';
+        try {
+            mount({ canCreate: true });
+            await screen.findByText(RISK.title);
+            expect(screen.queryAllByText(EN.risks.aiAssist)).toHaveLength(0);
+            await openViews();
+            expect(screen.queryByTestId('views-menu-ai-systems')).toBeNull();
+            expect(document.getElementById('risks-view-vulnerabilities')).toBeNull();
+        } finally {
+            mockEdition = undefined;
+        }
     });
 
     it('the empty register offers its Create button only to a user who can create', async () => {

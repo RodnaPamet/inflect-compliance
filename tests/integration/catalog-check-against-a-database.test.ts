@@ -120,15 +120,17 @@ describe('catalog-check compares the repo against a real database', () => {
         const before = await prisma.controlTemplate.count();
         expect(before).toBeGreaterThan(0);
 
-        // `orderBy` because an unordered `take` gives Postgres a free choice,
-        // so a failure here would delete a different three rows on the re-run
-        // that was meant to reproduce it. The rows are deliberately NOT scoped
-        // to a framework: `ControlTemplate` is a global catalog table that
-        // `resetDatabase` does not clear, and the assertion is a DELTA, so
-        // whichever three go, the shortfall moves by three (#2645).
+        // Three of the fixture's own templates, by code. `ControlTemplate` is a
+        // global catalog table that `resetDatabase` does not clear, so in a
+        // database other suites have used it also holds templates the repo does
+        // not declare. This used to take the three rows with the lowest ids:
+        // where those were another suite's, deleting them moved nothing, and
+        // the test failed by exactly three on whichever change dealt the suites
+        // to the shards so that they met.
         const doomed = await prisma.controlTemplate.findMany({
             take: 3,
-            orderBy: { id: 'asc' },
+            where: { code: { in: file.templates.map((t) => t.code) } },
+            orderBy: { code: 'asc' },
             select: { id: true },
         });
         expect(doomed).toHaveLength(3);

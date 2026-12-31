@@ -58,6 +58,7 @@ import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { ErrorState } from '@/components/ui/error-state';
 import { FormField } from '@/components/ui/form-field';
 import { useToast, useToastWithUndo } from '@/components/ui/hooks';
+import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { Plug2 } from '@inflect/ui/components/ui/icons/glyphs';
 import { InlineEmptyState } from '@/components/ui/inline-empty-state';
 import { InlineNotice } from '@/components/ui/inline-notice';
@@ -70,6 +71,7 @@ import {
     TOOL_MANIFEST_PATH,
     type ToolManifestState,
 } from './ToolManifestPins';
+import { ToolWithoutApproval } from './ToolWithoutApproval';
 import type { ToolsTabProps } from './types';
 
 /** One row of the `granted` array. There is no soft-delete rail: a revoke deletes. */
@@ -78,6 +80,8 @@ interface AgentToolGrant {
     toolName: string;
     grantedByUserId: string | null;
     createdAt: string;
+    /** Since when the agent uses it without an approval, where an Owner let it (Islestone module 6.3e). */
+    automaticAt?: string | null;
 }
 
 interface AgentToolsPayload {
@@ -122,6 +126,12 @@ interface AgentToolsPayload {
     autonomyCeiling?: number;
     /** The rung each catalogue tool requires, keyed by tool name. */
     requiredAutonomy?: Record<string, number>;
+    /**
+     * The tools an Owner may let the agent use without an approval, and the
+     * agent's own rules that ask for one all the same. Absent from an older
+     * payload, which then offers the choice on no row.
+     */
+    automatic?: { tools: string[]; obstacles: string[] };
 }
 
 /**
@@ -176,7 +186,7 @@ interface StaleNotice {
     verdict: GrantStaleness;
 }
 
-export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canReadRegistry = true }: ToolsTabProps) {
+export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canReadRegistry = true, canWaiveApproval = false }: ToolsTabProps) {
     const t = useTranslations('admin');
     const apiUrl = useTenantApiUrl();
     const toast = useToast();
@@ -255,6 +265,12 @@ export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canR
 
     async function grant(toolName: string) {
         if (granting) return;
+        // Revoked a moment ago and not yet on the server: the grant stands as it was made, as after an Undo.
+        if (takeBackRemoval(`/admin/agents/${agentId}/tools/${toolName}`)) {
+            setSelected(null);
+            setWriteError(null);
+            return;
+        }
         setGranting(true);
         setWriteError(null);
         setStale(null);
@@ -328,23 +344,14 @@ export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canR
         // stops being true the moment one is taken back.
         setStale(null);
 
-        const previous = data;
-        // Optimistic, and local-only: `revalidate: false` or the pending row
-        // reappears on the next focus revalidation and the undo window becomes
-        // a flicker.
-        if (previous) {
-            void mutate(
-                { ...previous, granted: previous.granted.filter((g) => g.toolName !== toolName) },
-                { revalidate: false },
-            );
-        }
-        const restore = () => {
-            if (previous) void mutate(previous, { revalidate: false });
-        };
-
         triggerUndoToast({
             message: t('agentDetail.tools.revokeScheduled', { toolName }),
+            subject: `/admin/agents/${agentId}/tools/${toolName}`,
             undoMessage: t('agentDetail.tools.revokeUndo'),
+            removedFrom: [{
+                key: apiUrl(`/admin/agents/${agentId}/tools`),
+                without: (a: AgentToolsPayload) => ({ ...a, granted: a.granted.filter((g) => g.toolName !== toolName) }),
+            }],
             action: async () => {
                 const res = await fetch(
                     // The tool rides in the QUERY STRING, not a body: revocation
@@ -358,10 +365,9 @@ export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canR
                     if (res.status === 404) {
                         // NOT a failure: the revoke is not idempotent and a
                         // second one 404s, but the row being gone is what was
-                        // asked for. Re-read and say so quietly rather than
-                        // restoring a grant that does not exist.
+                        // asked for. Say so quietly rather than restoring a
+                        // grant that does not exist.
                         toast.info(t('agentDetail.tools.revokeAlreadyGone', { toolName }));
-                        await mutate().catch(() => undefined);
                         return;
                     }
                     const body: unknown = await res.json().catch(() => null);
@@ -372,15 +378,12 @@ export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canR
                     );
                     // THROW so the rail's own error path runs: without it the
                     // toast reports a commit that did not happen and the row
-                    // stays optimistically absent.
+                    // stays absent.
                     throw new Error('revoke failed');
                 }
-                await mutate().catch(() => undefined);
                 onChanged?.();
             },
-            undoAction: restore,
             onError: () => {
-                restore();
                 // Set only if `action` did not already say something more
                 // specific — a network throw reaches here with nothing set.
                 setWriteError((prev) => prev ?? t('agentDetail.tools.revokeFailed'));
@@ -433,7 +436,8 @@ export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canR
                     <FormField
                         label={t('agentDetail.tools.grantLabel')}
                         description={t('agentDetail.tools.grantHint')}
-                        className="min-w-0 flex-1"
+                        // Its own line on a phone, where the button beside it left the hint four words wide.
+                        className="w-full min-w-0 sm:w-auto sm:flex-1"
                     >
                         <Combobox
                             id="agent-tool-grant-input"
@@ -643,6 +647,16 @@ export function ToolsTab({ agentId, refreshToken, onChanged, canGrantTools, canR
                                             <p className="max-w-prose text-xs text-content-subtle">
                                                 {t('agentDetail.tools.blockedHint')}
                                             </p>
+                                        )}
+                                        {data?.automatic?.tools.includes(row.toolName) && (
+                                            <ToolWithoutApproval
+                                                agentId={agentId}
+                                                toolName={row.toolName}
+                                                since={row.automaticAt ?? null}
+                                                obstacles={data.automatic.obstacles}
+                                                mayTurnOn={canWaiveApproval}
+                                                onChanged={() => mutate()}
+                                            />
                                         )}
                                     </div>
                                     <Button

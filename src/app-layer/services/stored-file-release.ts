@@ -40,7 +40,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { withTenantDb } from '@/lib/db-context';
 import { prisma } from '@/lib/prisma';
 import { appendAuditEntry } from '@/lib/audit/audit-writer';
-import { getProviderByName } from '@/lib/storage/index';
+import { deleteStoredObject } from '@/lib/storage/index';
 import type { StorageProviderType } from '@/lib/storage/types';
 import { logger } from '@/lib/observability/logger';
 import { deleteKnowledgeOfPurgedRow } from './knowledge-purge';
@@ -271,10 +271,10 @@ function isAlreadyAbsent(error: Error): boolean {
     return error.name === 'NoSuchKey' || (error as NodeJS.ErrnoException).code === 'ENOENT';
 }
 
-/** Delete one file's bytes from the provider that wrote them. False when they may still be there. */
+/** Delete one file's bytes, wherever a copy is. False when some may still be there. */
 export async function deleteFileBytes(file: ClaimedFile): Promise<boolean> {
     try {
-        await getProviderByName((file.storageProvider || 'local') as StorageProviderType).delete(file.pathKey);
+        await deleteStoredObject(file.pathKey, (file.storageProvider || 'local') as StorageProviderType);
         return true;
     } catch (err) {
         const error = err instanceof Error ? err : new Error(String(err));

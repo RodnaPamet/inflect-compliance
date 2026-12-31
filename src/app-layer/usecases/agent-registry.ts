@@ -33,7 +33,7 @@ import { disableEntraIdentityAfterRetirement } from './agent-entra-identity';
 import { AgentDataAccessScope, AgentStatus, SuggestionItemStatus } from '@prisma/client';
 
 import { assertCanRead } from '../policies/common';
-import { assertAgentGovernanceWrite } from '../policies/agent-governance.policies';
+import { assertAgentGovernanceAdmin, assertAgentGovernanceWrite } from '../policies/agent-governance.policies';
 import { mayReadAgentInventory } from '@/lib/permissions';
 import { runInTenantContext } from '@/lib/db-context';
 import {
@@ -42,6 +42,7 @@ import {
     parseAgenticCheckConfig,
 } from '@/app-layer/services/agent-control-tests';
 import { getSampleAuditDisagreementRate } from '@/app-layer/usecases/agent-proposal-sample-audit';
+import { withoutClosedProposals } from '@/app-layer/usecases/module-record-visibility';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, conflict, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { isClassifiedTier } from '@/lib/eu-ai-act/classification';
@@ -59,10 +60,9 @@ import { reassessAgentAfterChangeInTx } from './agent-risk-assessment';
 import { applyRetirementCascadeInTx, writeRetirementAuditRows } from './agent-retirement-cascade';
 import { ceilingForRiskTier, DENY_CEILING } from '@/lib/agentic/autonomy-ceiling';
 import { readMonthlyTokenBudget, spentThisMonth } from '@/lib/agentic/monthly-budget-policy';
-import {
-    readConcurrencyCap,
-    inFlightRunCount,
-} from '@/lib/agentic/run-concurrency-policy';
+import { agentMonthlyUse, assertSettableRunBudget } from '@/lib/agentic/run-budgets-policy';
+import type { ConcurrencyStanding } from '@/lib/agentic/run-concurrency';
+import { deploymentConcurrentRuns, readConcurrencyStanding } from '@/lib/agentic/run-concurrency-policy';
 import { isAgentRegistrationEnforced } from '@/lib/agentic/agent-registration-gate';
 import { narrowToWhatAWorkflowAsksFor, resolveDriverForTenant } from '@/lib/agentic/agent-driver-policy';
 import { KILL_SWITCH_DRILL_AGENT_ID } from '@/lib/agentic/kill-switch';
@@ -357,22 +357,20 @@ export async function getAgentGovernanceStatus(ctx: RequestContext): Promise<{
      * page already awaits this usecase, and a second client round trip for two
      * integers would make the control arrive after the page it sits in.
      *
-     * `inFlight` is the REAL count, not the verdict's. `evaluateConcurrencyForRun`
-     * short-circuits before counting when no cap is set — correct on the
-     * run-start hot path, and a false zero as a reported figure.
+     * `cap` is the workspace's own number; where nobody set one it is null and
+     * `defaultCap`, the deployment's, is what holds (launch gate H7).
      */
-    concurrency: { cap: number | null; inFlight: number };
+    concurrency: ConcurrencyStanding;
     /**
      * #3777 — the monthly token budget, the cap's sibling, and this UTC
-     * month's spend. `spentThisMonth` is summed only when a budget is set,
-     * for the reason `inFlight` is counted only under a cap: with no
-     * denominator the figure is not shown, and the sum is not free.
+     * month's spend. `spentThisMonth` is summed only when a budget is set:
+     * with no denominator the figure is not shown, and the sum is not free.
      */
     budget: { tokens: number | null; spentThisMonth: number };
 }> {
     assertCanReadAgentRegister(ctx);
     const now = new Date();
-    const [enforcing, unbound, cap, budgetTokens] = await Promise.all([
+    const [enforcing, unbound, budgetTokens] = await Promise.all([
         isAgentRegistrationEnforced(ctx.tenantId),
         runInTenantContext(ctx, async (db) => {
             const rows = await db.tenantApiKey.findMany({
@@ -404,25 +402,16 @@ export async function getAgentGovernanceStatus(ctx: RequestContext): Promise<{
         // tenant setting still gets the register, and an absent figure is the
         // honest rendering of "this page cannot tell you" where a zeroed one
         // would not be.
-        readConcurrencyCap(ctx).catch(() => null),
-        // Best-effort for the same reason as the cap.
         readMonthlyTokenBudget(ctx).catch(() => null),
     ]);
 
-    // THE COUNT IS CONDITIONAL ON THE CAP, and it was not.
-    //
-    // `inFlightRunCount` ran unconditionally in the `Promise.all` above, which
-    // put a SECOND concurrent tenant-scoped transaction on every register page
-    // load — `runInTenantContext` wraps its callback in a Prisma
-    // `$transaction`, so the page held two pooled connections where it had held
-    // one. For the overwhelming majority of tenants it bought nothing: a tenant
-    // with no cap has no headroom to show, and the panel says "no cap" either
-    // way.
-    //
-    // This mirrors the short-circuit `evaluateConcurrencyForRun` already makes
-    // on the run-start path, and for the same reason: a NULL column is the
-    // answer for every tenant until somebody sets a cap.
-    const inFlight = cap === null ? 0 : await inFlightRunCount(ctx).catch(() => 0);
+    // AFTER the reads above, not among them: `runInTenantContext` wraps its
+    // callback in a Prisma `$transaction`, so counting beside them would have
+    // every load of this page hold two pooled connections where it holds one.
+    // Best-effort for the same reason as the budget.
+    const concurrency = await readConcurrencyStanding(ctx).catch(
+        (): ConcurrencyStanding => ({ cap: null, defaultCap: deploymentConcurrentRuns(), inFlight: 0 }),
+    );
     const spent = budgetTokens === null ? 0 : await spentThisMonth(ctx, now).catch(() => 0);
     return {
         enforcing,
@@ -430,7 +419,7 @@ export async function getAgentGovernanceStatus(ctx: RequestContext): Promise<{
         unboundCredentialSamples: unbound
             .slice(0, UNBOUND_CREDENTIAL_SAMPLE_LIMIT)
             .map((r) => ({ id: r.id, name: r.name, keyPrefix: r.keyPrefix })),
-        concurrency: { cap, inFlight },
+        concurrency,
         budget: { tokens: budgetTokens, spentThisMonth: spent },
     };
 }
@@ -636,6 +625,7 @@ export async function getAgenticDashboardSummary(ctx: RequestContext): Promise<{
         isAgentRegistrationEnforced(ctx.tenantId),
         listKillSwitches(ctx, { inForceOnly: true, take: 200 }),
         runInTenantContext(ctx, async (db) => {
+            const closed = await withoutClosedProposals(db, ctx);
             const [activeUnscored, proposalsAwaitingReview, standingRows, runsInFlight] =
                 await Promise.all([
                 db.registeredAgent.count({
@@ -647,7 +637,8 @@ export async function getAgenticDashboardSummary(ctx: RequestContext): Promise<{
                     },
                 }),
                 db.agentProposal.count({
-                    where: { tenantId: ctx.tenantId, status: SuggestionItemStatus.PENDING },
+                    // Fewer where a module closed the records of some to this reader.
+                    where: { tenantId: ctx.tenantId, status: SuggestionItemStatus.PENDING, ...closed },
                 }),
                 db.registeredAgent.groupBy({
                     by: ['status'],
@@ -738,6 +729,10 @@ function hasMcpCapability(scopes: unknown): boolean {
  * the ASI02 applicability gate. It is one tenant-wide boolean keyed by
  * `ctx.tenantId`, not a row this agent's read is entitled to and another's is
  * not, so joining the same fan-out is what it costs.
+ *
+ * `monthlyTokens` is what its runs used this month (UTC) and what those still
+ * open may use on top, beside its own monthly budget (`run-budgets.ts`): one
+ * sum over the agent's runs of the month, by an index.
  */
 export async function getRegisteredAgent(ctx: RequestContext, id: string) {
     // The register's own read gate (#3710), not `assertCanRead` alone. Both
@@ -745,8 +740,11 @@ export async function getRegisteredAgent(ctx: RequestContext, id: string) {
     // inventory read, so this admits nobody new; it makes the usecase the
     // boundary for one agent's row as it already was for the list.
     assertCanReadAgentRegister(ctx);
-    const [agent, registrationEnforced, driverDecision] = await Promise.all([
-        runInTenantContext(ctx, (db) => RegisteredAgentRepository.getById(db, ctx, id)),
+    const [found, registrationEnforced, driverDecision] = await Promise.all([
+        runInTenantContext(ctx, async (db) => {
+            const agent = await RegisteredAgentRepository.getById(db, ctx, id);
+            return agent && { agent, use: await agentMonthlyUse(db, ctx.tenantId, id, new Date()) };
+        }),
         isAgentRegistrationEnforced(ctx.tenantId),
         // WHICH ENGINE this agent's runs would use, resolved the same way and in
         // the same breath as the registration flag above. Both are tenant-level
@@ -762,9 +760,11 @@ export async function getRegisteredAgent(ctx: RequestContext, id: string) {
     // AFTER the trio resolves, not before the flag reads are started: a 404 pays
     // for two extra settings lookups, and the alternative — awaiting the agent
     // first — makes every successful read a second round trip.
-    if (!agent) throw notFound('Registered agent not found');
+    if (!found) throw notFound('Registered agent not found');
+    const { monthlyTokenBudget, ...agent } = found.agent;
     return {
         ...agent,
+        monthlyTokens: { budget: monthlyTokenBudget, ...found.use },
         registrationEnforced,
         driver: driverDecision.driver,
         // WHY it is not what was configured, when it is not. `null` means the
@@ -773,6 +773,47 @@ export async function getRegisteredAgent(ctx: RequestContext, id: string) {
         // build has no flue driver" rather than just "static".
         driverReason: driverDecision.reason,
     };
+}
+
+/**
+ * Set or clear ONE agent's own monthly token budget (Islestone module 6.3f),
+ * under the key and the floor of the workspace's (`setMonthlyTokenBudget`), and
+ * within its bounds. `null` is no budget of its own, 0 refuses every run.
+ *
+ * It decides whether the next run starts. A run at work keeps what it holds, so
+ * a budget set below what was used stops nothing that is open. AUDITED with
+ * both values, in the write's transaction; the value it already has is no
+ * change and leaves no row.
+ */
+export async function setAgentMonthlyTokenBudget(ctx: RequestContext, id: string, input: { budget: number | null }): Promise<{ budget: number | null }> {
+    assertAgentGovernanceAdmin(ctx, 'agent_registry');
+    assertSettableRunBudget(input.budget);
+    return runInTenantContext(ctx, async (db) => {
+        const agent = await RegisteredAgentRepository.getMonthlyTokenBudget(db, ctx, id);
+        if (!agent) throw notFound('Registered agent not found');
+        if (agent.status === 'RETIRED') {
+            throw new ConflictError('This agent is retired, so it starts no more runs and its budget no longer changes.', { reason: 'AGENT_RETIRED' });
+        }
+        if (agent.monthlyTokenBudget === input.budget) return { budget: input.budget };
+        if ((await RegisteredAgentRepository.setMonthlyTokenBudget(db, ctx, id, input.budget)) === 0) {
+            throw conflict('This agent was retired or removed while this request was in flight. Nothing was changed; reload it to see its state.');
+        }
+        await logEvent(db, ctx, {
+            action: 'AGENT_TOKEN_BUDGET_SET',
+            entityType: 'RegisteredAgent',
+            entityId: agent.id,
+            detailsJson: {
+                category: 'entity_lifecycle',
+                entityName: 'RegisteredAgent',
+                operation: 'updated',
+                changedFields: ['monthlyTokenBudget'],
+                before: { monthlyTokenBudget: agent.monthlyTokenBudget },
+                after: { monthlyTokenBudget: input.budget },
+                summary: `The monthly token budget of registered agent ${agent.id} changed; null is no budget of its own, 0 refuses every run`,
+            },
+        });
+        return { budget: input.budget };
+    });
 }
 
 /**
