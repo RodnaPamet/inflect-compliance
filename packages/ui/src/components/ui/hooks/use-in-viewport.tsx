@@ -2,9 +2,7 @@ import { RefObject, useEffect, useState } from "react";
 
 /**
  * Track whether a ref'd element is currently within the viewport (or
- * an explicit root scroll container). Returns a boolean — use
- * {@link useIntersectionObserver} when the caller needs the full
- * `IntersectionObserverEntry`.
+ * an explicit root scroll container). Returns a boolean.
  *
  * Implementation is a thin wrapper around `IntersectionObserver`. The
  * previous version also wired its own `scroll` + `resize` listeners

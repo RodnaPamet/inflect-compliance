@@ -10,7 +10,7 @@
  *      react-vis, react-chartjs-2) sneaks in — one chart system.
  *   3. The canonical barrel at `src/components/ui/charts/index.ts`
  *      exports the expected public surface. A refactor that silently
- *      drops `Areas` / `Bars` / `TimeSeriesChart` / `FunnelChart` /
+ *      drops `Areas` / `Bars` / `TimeSeriesChart` /
  *      `ChartTooltipSync` / `ChartContext` / type aliases would
  *      break every downstream consumer; the guardrail catches it.
  *   4. Every canonical sub-module lives where the barrel expects it.
@@ -108,7 +108,6 @@ describe('Epic 59 — chart platform foundation', () => {
         'areas.tsx',
         'bars.tsx',
         'chart-context.ts',
-        'funnel-chart.tsx',
         'time-series-chart.tsx',
         'tooltip-sync.tsx',
         'x-axis.tsx',
@@ -130,7 +129,6 @@ describe('Epic 59 — chart platform foundation', () => {
             './x-axis',
             './y-axis',
             './time-series-chart',
-            './funnel-chart',
             './chart-context',
             './tooltip-sync',
         ])('re-exports from %s', (mod) => {
