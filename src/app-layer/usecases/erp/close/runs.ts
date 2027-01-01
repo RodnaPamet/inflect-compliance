@@ -14,7 +14,7 @@ import { CONFINED_ROLES } from '@/lib/roles';
 import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPageSize, erpStaleVersion } from '../policy';
 import { asJson, cleanPeriodCode, lockTaxBook, readTaxBook } from '../tax-support';
 import {
-    closeItemView, openCloseItemTaskInTx, readCloseItemInTx, readCloseItemsInTx, readCloseReadingsInTx, refreshCloseRunInTx, syncCloseItemTaskInTx,
+    CLOSE_TX, closeItemView, openCloseItemTaskInTx, readCloseItemInTx, readCloseItemsInTx, readCloseReadingsInTx, refreshCloseRunInTx, syncCloseItemTaskInTx,
 } from './items';
 import { readCloseScopeInTx } from './scope';
 import { frozenCloseOfInTx } from './snapshot';
@@ -67,12 +67,12 @@ export async function listErpCloseRuns(ctx: RequestContext, bookId: string, quer
             orderBy: [{ periodCode: 'desc' }, { revision: 'desc' }], take: take + 1, select: closeRunSelect,
         });
         return { runs: rows.slice(0, take).map(closeRunView), truncated: rows.length > take };
-    });
+    }, CLOSE_TX);
 }
 
 export async function getErpCloseRun(ctx: RequestContext, bookId: string, runId: string) {
     await assertErp(ctx, 'view', 'ErpCloseRun', runId);
-    return runInTenantContext(ctx, (db) => closeRunDetailInTx(db, ctx, bookId, runId));
+    return runInTenantContext(ctx, (db) => closeRunDetailInTx(db, ctx, bookId, runId), CLOSE_TX);
 }
 
 /** Start a month's close. The same command answers the same run. */
@@ -127,7 +127,7 @@ export async function startErpCloseRun(ctx: RequestContext, input: { bookId: str
             detailsJson: closeAudit('erp_close_started', run, { supersedesRunId: run.supersedesRunId }),
         });
         return { ...(await closeRunDetailInTx(db, ctx, book.id, run.id)), replayed: false };
-    });
+    }, CLOSE_TX);
     await moduleTasksChanged(ctx);
     return result;
 }
@@ -145,7 +145,7 @@ export async function refreshErpCloseRun(ctx: RequestContext, bookId: string, ru
             });
         }
         return { ...(await closeRunDetailInTx(db, ctx, bookId, runId)), staleItems: refreshed.staled, statements: refreshed.statements };
-    });
+    }, CLOSE_TX);
     await moduleTasksChanged(ctx);
     return result;
 }
@@ -190,7 +190,7 @@ export async function signErpCloseItem(ctx: RequestContext, bookId: string, runI
         });
         const signed = (await readCloseItemsInTx(db, run)).find((i) => i.id === item.id);
         return { ...closeItemView(signed ?? item, reading), replayed: false };
-    });
+    }, CLOSE_TX);
     await moduleTasksChanged(ctx);
     return result;
 }

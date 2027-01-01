@@ -19,10 +19,11 @@ import { contentHashOf } from '@/lib/erp/vat/hash';
 import { minorAsText, normaliseAccountCode } from '@/lib/erp/ledger';
 import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPageSize, erpStaleVersion, isErpRecordId, recordErpDenial } from '../policy';
 import { asJson, cleanPeriodCode, cleanTaxRef, lockTaxBook, oneOf, readTaxBook } from '../tax-support';
-import { refreshCloseRunInTx } from './items';
+import { CLOSE_TX, refreshCloseRunInTx } from './items';
 import { readConnectedBanksInTx } from './sources/bank';
 import type { ImportedBalance, ImportedPendingItem } from './sources/external';
 import { monthHasPayRunInTx } from './sources/payroll';
+import { assertStockIsStatedInTx } from './stock-costed';
 import { assertVersion, commandReused, workingRunOfPeriodInTx } from './support';
 import { approvedAloneInTx } from './approver';
 
@@ -149,6 +150,7 @@ export async function importErpCloseBalances(ctx: RequestContext, input: CloseIm
             throw badRequest('The balances are read as of the last day of the month.', { reason: 'ERP_CLOSE_IMPORT_DAY', asOfDay: dateAsDay(period.endsOn) });
         }
         await assertStatedOutside(db, ctx, book.id, periodCode, sourceCode, period);
+        await assertStockIsStatedInTx(db, ctx.tenantId, book.id, sourceCode, dateAsDay(period.endsOn));
         await assertAccountsOfSource(db, ctx, book.id, sourceCode, balances);
         if (sourceCode === 'BANK') await assertNotReconciled(db, ctx, book.id, period, balances);
         const last = await db.erpCloseImport.findFirst({
@@ -175,7 +177,7 @@ export async function importErpCloseBalances(ctx: RequestContext, input: CloseIm
         const run = await workingRunOfPeriodInTx(db, ctx, book.id, periodCode);
         if (run) await refreshCloseRunInTx(db, ctx, run, now);
         return { ...importView(row), replayed: false };
-    });
+    }, CLOSE_TX);
     await moduleTasksChanged(ctx);
     return result;
 }
@@ -208,6 +210,7 @@ export async function decideErpCloseImport(
         const period = await db.erpFiscalPeriod.findFirst({ where: { tenantId: ctx.tenantId, bookId, periodCode: row.periodCode }, select: { status: true, startsOn: true, endsOn: true } });
         if (approve && period?.status !== 'OPEN') throw new ConflictError('This period is closed.', { reason: 'ERP_PERIOD_CLOSED' });
         if (approve && period) await assertStatedOutside(db, ctx, bookId, row.periodCode, row.sourceCode, period);
+        if (approve && period) await assertStockIsStatedInTx(db, ctx.tenantId, bookId, row.sourceCode, dateAsDay(period.endsOn));
         const now = new Date();
         if (approve) {
             const earlier = await db.erpCloseImport.findFirst({
@@ -227,7 +230,7 @@ export async function decideErpCloseImport(
         const run = await workingRunOfPeriodInTx(db, ctx, bookId, row.periodCode);
         if (run) await refreshCloseRunInTx(db, ctx, run, now);
         return { ...importView(decided), replayed: false };
-    });
+    }, CLOSE_TX);
     if ('selfApproval' in outcome) {
         await recordErpDenial(ctx, 'ErpCloseImport', importId, 'ERP_CLOSE_IMPORT_SELF_APPROVAL');
         throw forbidden('Somebody other than the person who prepared these balances approves them.', { reason: 'ERP_CLOSE_IMPORT_SELF_APPROVAL' });
@@ -248,5 +251,5 @@ export async function listErpCloseImports(ctx: RequestContext, bookId: string, q
             orderBy: [{ periodCode: 'desc' }, { sourceCode: 'asc' }, { revision: 'desc' }], take: take + 1, select: importSelect,
         });
         return { imports: rows.slice(0, take).map(importView), truncated: rows.length > take };
-    });
+    }, CLOSE_TX);
 }

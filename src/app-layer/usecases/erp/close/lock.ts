@@ -15,8 +15,9 @@ import { closeDifferences, type CloseDifference, type FrozenClose } from '@/lib/
 import { assertErp, assertErpPerson, erpStaleVersion, recordErpDenial } from '../policy';
 import { asJson, lockTaxBook } from '../tax-support';
 import { invalidateStatementsInTx } from '../statements/invalidate';
-import { refreshCloseRunInTx, type RefreshedClose } from './items';
+import { CLOSE_TX, refreshCloseRunInTx, type RefreshedClose } from './items';
 import { closeRunDetailInTx } from './runs';
+import { leavingOpen } from './stock-costed';
 import { assertVersion, assertWorking, closeAudit, closeRunView, readCloseRunInTx, type CloseRunRow } from './support';
 import { approvedAloneInTx } from './approver';
 
@@ -74,7 +75,7 @@ export async function freezeErpCloseRun(ctx: RequestContext, bookId: string, run
             }),
         });
         return { ...(await closeRunDetailInTx(db, ctx, bookId, runId)), replayed: false, unchanged: false };
-    });
+    }, CLOSE_TX);
     await moduleTasksChanged(ctx);
     return result;
 }
@@ -137,7 +138,7 @@ export async function lockErpCloseRun(ctx: RequestContext, bookId: string, runId
             where: { id: run.id },
             data: { closeStatus: 'LOCKED', lockedByUserId: ctx.userId, approvedAlone, lockedAt: now, lockedPeriodVersion: period.version + 1, version: run.version + 1 },
         });
-        await db.erpFiscalPeriod.update({ where: { id: period.id }, data: { status: 'CLOSED', version: period.version + 1, closedAt: now, closedByUserId: ctx.userId } });
+        await leavingOpen(() => db.erpFiscalPeriod.update({ where: { id: period.id }, data: { status: 'CLOSED', version: period.version + 1, closedAt: now, closedByUserId: ctx.userId } }));
         await logEvent(db, ctx, {
             action: 'ERP_CLOSE_LOCKED', entityType: 'ErpCloseRun', entityId: run.id,
             detailsJson: closeAudit('erp_close_locked', run, { snapshotNo: run.snapshotNo, frozenHash: run.frozenHash, periodVersion: period.version + 1, approvedAlone }),
@@ -147,7 +148,7 @@ export async function lockErpCloseRun(ctx: RequestContext, bookId: string, runId
             detailsJson: closeAudit('erp_period_closed', run, { closeRunId: run.id }),
         });
         return { locked: { ...(await closeRunDetailInTx(db, ctx, bookId, runId)), replayed: false } };
-    });
+    }, CLOSE_TX);
     await moduleTasksChanged(ctx);
     if ('selfApproval' in outcome) {
         await recordErpDenial(ctx, 'ErpCloseRun', runId, 'ERP_CLOSE_SELF_APPROVAL');
@@ -170,5 +171,5 @@ export async function getErpCloseSnapshot(ctx: RequestContext, bookId: string, r
             runId: run.id, periodCode: run.periodCode, revision: run.revision, snapshotNo: row.snapshotNo, frozenHash: row.frozenHash, frozenByUserId: row.frozenByUserId,
             createdAt: row.createdAt, frozen: row.frozenJson as unknown as FrozenClose, differences: row.differencesJson as unknown as CloseDifference[],
         };
-    });
+    }, CLOSE_TX);
 }

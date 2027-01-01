@@ -19,6 +19,14 @@ import { readCloseSourceInTx, readCloseSourcesInTx } from './sources';
 import { readCloseStepInTx } from './steps';
 import type { CloseRunRow } from './support';
 
+/**
+ * Most close steps read every source of the month in one transaction (the
+ * run's detail does too), which takes longer than the default five seconds
+ * on a busy database. Every close transaction that may read them declares
+ * this limit, as the other heavy ERP steps do.
+ */
+export const CLOSE_TX = { timeout: 30_000 } as const;
+
 export const closeItemSelect = {
     id: true, itemCode: true, itemKind: true, itemStatus: true, signedWatermark: true, signedReadingJson: true, signedByUserId: true, signedAt: true, version: true,
 } satisfies Prisma.ErpCloseItemSelect;

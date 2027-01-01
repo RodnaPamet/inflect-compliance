@@ -136,7 +136,7 @@ async function resultBalancesInTx(db: PrismaTx, scope: CloseScope): Promise<Resu
             by: ['accountId', 'costCenterId', 'projectId', 'departmentId'],
             where: {
                 tenantId: scope.tenantId, bookId: scope.bookId, accountId: { in: split },
-                journal: { status: 'POSTED', currency: scope.currency, entryDate: { lte: scope.endsOn } },
+                journal: { bookId: scope.bookId, status: 'POSTED', currency: scope.currency, entryDate: { lte: scope.endsOn } },
             },
             _sum: { debitMinor: true, creditMinor: true }, orderBy: { accountId: 'asc' }, take: TRANSFER_BALANCES_MAX + 1,
         });

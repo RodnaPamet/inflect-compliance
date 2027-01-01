@@ -137,7 +137,8 @@ const rowOf = (table: string, id: string) =>
 type Handler = (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 async function call(as: string, at: HrWorkspace, handler: unknown, method: string, tail: string, body?: unknown, bearer?: string): Promise<Response> {
     Object.assign(session, { userId: as, tenantId: at.tenantId });
-    const headers = new Headers({ 'content-type': 'application/json' });
+    // An error answer carries the request's id. A random one can hold any four digits, an account's last four included.
+    const headers = new Headers({ 'content-type': 'application/json', 'x-request-id': 'hr-records-test' });
     if (bearer) headers.set('authorization', `Bearer ${bearer}`);
     const req = new NextRequest(`http://localhost/api/t/${at.tenantId}/erp/hr/${tail}`, {
         method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -296,12 +297,15 @@ describe('who reads what', () => {
         const bank = await w.ctxOf(people.bank);
         const input = await inputOf();
         const made = await createEmployment(bank, { ...input, statutory: { ...input.statutory!, bankIban: IBAN } });
-        const secrets = [SALARY, input.statutory!.personalIdentifier, IBAN, IBAN.slice(-4), input.statutory!.statutoryName, 'baseSalary'];
+        const secrets = [SALARY, input.statutory!.personalIdentifier, IBAN, input.statutory!.statutoryName, 'baseSalary'];
+        // The last four standing alone, as a masked account shows them: the ids in a list may hold the same digits.
+        const lastFour = new RegExp(`(?<![0-9a-z])${IBAN.slice(-4)}(?![0-9a-z])`, 'i');
         const status: Record<string, number> = {};
         for (const [method, handler, tail, body] of routes(made.id)) {
             const res = await call(people.owner, w, handler, method, tail, body);
             const text = await res.text();
-            for (const s of secrets) expect({ tail, leaks: text.includes(s) }).toEqual({ tail, leaks: false });
+            const leaked = [...secrets.filter((s) => text.includes(s)), ...(lastFour.test(text) ? ['the last four'] : [])];
+            expect({ tail, leaked }).toEqual({ tail, leaked: [] });
             status[`${method} ${tail.replace(made.id, ':id')}`] = res.status;
         }
         expect(status).toMatchObject({
@@ -313,6 +317,7 @@ describe('who reads what', () => {
         expect(((await pay.json()) as { items: unknown[] }).items).toEqual([expect.objectContaining({ baseSalary: SALARY })]);
         const statutory = await (await call(people.payroll, w, statutoryRoute.GET, 'GET', `employments/${made.id}/statutory`)).text();
         expect(statutory).toContain('••••5678');
+        expect(lastFour.test(statutory)).toBe(true);
         expect(statutory).not.toContain(IBAN);
         // The owner may keep the contract, only not its pay.
         const owner = await w.ctxOf(people.owner);

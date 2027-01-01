@@ -377,6 +377,33 @@ describeFn('an answer an agent drafts, with what it rests on', () => {
             expect(outside.answer.sources.filter((s) => s.seen)).toEqual([expect.objectContaining({ seen: expect.objectContaining({ line: PAGE_LINE }) })]);
         });
 
+        it('is told which key, date and figure of the draft stand in no text they can open, nor in the question (gate H7)', async () => {
+            const { key } = await question('Is a refund of 750 lev paid within 14 days?');
+            const prefix = key.split('-')[0]!;
+            const nowhere = async (answer: string, sources = [rule()], reader = adam()) =>
+                (await review(await propose(key, sources, { answer, by: olive(), over: { askedInAssistant: true } }), reader)).answer.nowhere;
+            expect(await nowhere(`Within 30 days, so by 15 March 2027, as ${prefix}-99999 says.`)).toEqual(['30', '15 March 2027', `${prefix}-99999`]);
+
+            // A figure of a text that is not named has nobody to vouch for it.
+            const other = await world.item('Large refunds', { description: 'Above 5000lev the bank is asked.' });
+            const large = 'Above 5,000 lev the bank is asked.';
+            expect(await nowhere(large)).toEqual(['5,000']);
+            const named = from('WorkItem', other, 'Above 5000lev the bank is asked.');
+            expect(await nowhere(large, [rule(), named])).toEqual([]);
+
+            // What the question says, the key of a text's record, the day a comment was written, and a count.
+            const item = await prisma.workItem.findUniqueOrThrow({ where: { id: ids.rule! }, select: { number: true } });
+            const comment = await prisma.pmComment.findUniqueOrThrow({ where: { id: ids.talk! }, select: { createdAt: true } });
+            const right = `Yes, 750 lev within 14 days. That is in ${prefix}-${item.number}, and in a comment on it of ${comment.createdAt.toISOString().slice(0, 10)}. Both of the 2 texts agree.`;
+            expect(await nowhere(right, [rule(), talk()])).toEqual([]);
+
+            // A text that this reader cannot open is none they could look it up in, and they are told no more than that.
+            const theirs = await world.item('Tender fee', { projectId: world.two, description: 'The fee is 7300 lev.' });
+            const fee = [rule(), from('WorkItem', theirs, 'The fee is 7300 lev.')];
+            expect(await nowhere('The fee is 7300 lev.', fee)).toEqual([]);
+            expect(await nowhere('The fee is 7300 lev.', fee, adam({ sees: [world.one] }))).toEqual(['7300']);
+        });
+
         it('of the posted comment sees the records they may open, and no quoted line', async () => {
             const { id, key } = await question('And what may one say of it?');
             const proposal = await propose(key, [rule(), talk(), page(), hidden()], { by: olive(), over: { askedInAssistant: true } });

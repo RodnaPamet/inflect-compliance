@@ -231,6 +231,11 @@ const EXEMPTIONS: Record<string, string> = {
         'detail page — DataTable is an inner sub-table: the changes in equity of one statement set',
     'erp/financial-statements/[setId]/StatementTable.tsx':
         'detail page — DataTable is an inner sub-table: the lines of one statement',
+    // Inflect Business P26 — the tables of the stock check's month view.
+    'erp/stock-reconciliation/ItemsTable.tsx':
+        "one view of three behind the page's own tabs — DataTable is a section of the month's check, under its headline",
+    'erp/stock-reconciliation/MonthTables.tsx':
+        "one view of three behind the page's own tabs — short DataTables (accounts, waiting documents), sections of the month's check",
     // Inflect Business P06.3c — the lines of one CRM quote revision.
     'crm/quotes/QuoteLinesTable.tsx':
         'detail page — DataTable is the inner lines sub-table of one CRM quote revision',
