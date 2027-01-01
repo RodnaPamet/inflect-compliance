@@ -18,7 +18,7 @@
 import { Prisma } from '@prisma/client';
 import { DATASET_KIND_SPECS, valueSql, type DatasetKind } from '@/lib/audit-datasets/kinds';
 import { UNIT_KEY } from '@/lib/audit-datasets/summaries';
-import { MARGIN_GROUPS_SHOWN, MARGIN_LISTED_MAX, type MarginParameters, type MarginPeriod } from '@/lib/audit-inventory/margin';
+import { MARGIN_FOUND, MARGIN_GROUPS_SHOWN, MARGIN_LISTED_MAX, type MarginParameters, type MarginPeriod } from '@/lib/audit-inventory/margin';
 import type { StoredResult } from './AuditInventoryRunRepository';
 import type { RequestContext } from '../types';
 
@@ -33,6 +33,8 @@ export interface MarginToRun {
     parameters: MarginParameters;
     /** From the purchases' currency into the sales' (`rateBetween`). Null without purchases. */
     purchaseRate: { up: string; down: string } | null;
+    /** What makes a margin thin and a move sharp (8b). */
+    thresholds: { thinPercent: string; sharpPoints: string };
 }
 
 export const MARGIN_COLUMNS = [
@@ -52,6 +54,10 @@ export const MARGIN_COLUMNS = [
     'purchaseCostedLines',
     'periods',
     'signs',
+    'shortfall',
+    'belowCostLines',
+    'movedFromOn',
+    'movedToOn',
 ] as const satisfies readonly (keyof StoredResult)[];
 
 const STEP: Readonly<Record<MarginPeriod, { unit: string; step: string }>> = {
@@ -91,6 +97,11 @@ function figureJson(at: string, extra = ''): string {
     'quantity', ${text(c('quantity'))}, 'revenue', ${text(c('revenue'))}, 'cost', ${text(c('cost'))},
     'margin', CASE WHEN ${c('revenueLines')} = ${c('lines')} AND ${c('costedLines')} = ${c('lines')} THEN ${text(`${c('revenue')} - ${c('cost')}`)} END)`;
 }
+/** Of a line that is a sale (not a return), whether it sold for less than its own cost. */
+const BELOW = `"quantity" > 0 AND "revenue" IS NOT NULL AND "cost" IS NOT NULL AND "revenue" < "cost"`;
+/** A margin of every line, as `figureJson` and the rows give it. */
+const WHOLE = (at: string) => `${at}."revenueLines" = ${at}."lines" AND ${at}."costedLines" = ${at}."lines"`;
+
 /** A product group as a key a hash join can use: the lines without one are apart from every named group. */
 const groupKey = (at: string) => `(${at}."group" IS NULL), COALESCE(${at}."group", '')`;
 
@@ -127,7 +138,8 @@ function averageCost({ parameters, purchaseRate }: MarginToRun): string {
  * `figures`, one row, and `listed`, the products kept, in `MARGIN_COLUMNS`' order.
  */
 export function marginSql(ctx: Ctx, run: MarginToRun): Prisma.Sql {
-    const { parameters, coverFrom, coverTo } = run;
+    const { parameters, coverFrom, coverTo, thresholds } = run;
+    const [thin, sharp] = [decimal(thresholds.thinPercent), decimal(thresholds.sharpPoints)];
     const { unit, step } = STEP[parameters.period];
     const { groups } = parameters;
     const named = groups?.filter((group) => group !== null) ?? [];
@@ -149,10 +161,11 @@ export function marginSql(ctx: Ctx, run: MarginToRun): Prisma.Sql {
               FROM sold s ${joinBought} OFFSET 0),
         cells AS (
             SELECT "code", "p", ${raw(FIGURE_COLUMNS)},
+                   (count(*) FILTER (WHERE ${raw(BELOW)}))::int AS "belowLines", COALESCE(sum("cost" - "revenue") FILTER (WHERE ${raw(BELOW)}), 0) AS "belowBy",
                    ${raw(latestText('"itemName"'))} AS "nameAt", ${raw(latestText('"group"'))} AS "groupAt", ${raw(latestText('"unit"'))} AS "unitAt"
               FROM costed GROUP BY "code", "p" OFFSET 0),
         items AS (
-            SELECT "code", ${raw(SUMMED_COLUMNS)}, (max("nameAt"))[3] AS "name", (max("groupAt"))[3] AS "group", (max("unitAt"))[3] AS "unit",
+            SELECT "code", ${raw(SUMMED_COLUMNS)}, sum("belowLines")::int AS "belowLines", sum("belowBy") AS "belowBy", (max("nameAt"))[3] AS "name", (max("groupAt"))[3] AS "group", (max("unitAt"))[3] AS "unit",
                    row_number() OVER (ORDER BY sum("revenue") DESC, "code") AS "rank"
               FROM cells GROUP BY "code" OFFSET 0),
         kept AS (SELECT * FROM items WHERE "rank" <= ${MARGIN_LISTED_MAX} OFFSET 0),
@@ -160,6 +173,29 @@ export function marginSql(ctx: Ctx, run: MarginToRun): Prisma.Sql {
             SELECT g::date AS "startOn", (g + ${step}::interval - interval '1 day')::date AS "endOn"
               FROM (SELECT COALESCE(${coverFrom}::date, (SELECT min("onDate") FROM sold)) AS "from") f,
                    generate_series(date_trunc(${unit}, f."from"::timestamp), date_trunc(${unit}, ${coverTo}::date::timestamp), ${step}::interval) g),
+        -- 8b: what each product is found to be, the shortfall being what a decision speaks of.
+        losses AS (SELECT "code", "cost" - "revenue" AS "shortfall" FROM items i WHERE ${raw(WHOLE('i'))} AND "revenue" < "cost" OFFSET 0),
+        thins AS (
+            SELECT "code", ${raw(divided(`${thin} * "revenue" - 100 * ("revenue" - "cost")`, '100'))} AS "shortfall"
+              FROM items i WHERE ${raw(WHOLE('i'))} AND "revenue" > 0 AND "revenue" >= "cost" AND 100 * ("revenue" - "cost") < ${raw(thin)} * "revenue" OFFSET 0),
+        belows AS (SELECT "code", "belowBy" AS "shortfall", "belowLines" FROM items WHERE "belowLines" > 0 OFFSET 0),
+        pairs AS (SELECT "startOn" AS "p", lag("startOn") OVER (ORDER BY "startOn") AS "q" FROM spans),
+        moves AS (
+            SELECT DISTINCT ON (a."code") a."code", pr."q" AS "fromOn", pr."p" AS "toOn",
+                   (a."revenue" - a."cost") - ${raw(divided('(b."revenue" - b."cost") * a."revenue"', 'b."revenue"'))} AS "shortfall"
+              FROM pairs pr JOIN cells a ON a."p" = pr."p" JOIN cells b ON b."code" = a."code" AND b."p" = pr."q"
+             WHERE ${raw(WHOLE('a'))} AND ${raw(WHOLE('b'))} AND a."revenue" > 0 AND b."revenue" > 0
+               AND abs((a."revenue" - a."cost") * b."revenue" - (b."revenue" - b."cost") * a."revenue") * 100 >= ${raw(sharp)} * a."revenue" * b."revenue"
+             ORDER BY a."code", abs((a."revenue" - a."cost") / a."revenue" - (b."revenue" - b."cost") / b."revenue") DESC, pr."p"),
+        found AS (
+            SELECT f.*, row_number() OVER (PARTITION BY f."outcome" ORDER BY abs(f."shortfall") DESC, f."code") AS "rank",
+                   count(*) OVER (PARTITION BY f."outcome") AS "items", sum(f."shortfall") OVER (PARTITION BY f."outcome") AS "sum"
+              FROM (SELECT 'NEGATIVE' AS "outcome", "code", "shortfall", NULL::int AS "belowLines", NULL::date AS "fromOn", NULL::date AS "toOn" FROM losses
+                    UNION ALL SELECT 'THIN', "code", "shortfall", NULL, NULL, NULL FROM thins
+                    UNION ALL SELECT 'BELOW_COST', "code", "shortfall", "belowLines", NULL, NULL FROM belows
+                    UNION ALL SELECT 'SHARP_MOVE', "code", "shortfall", NULL, "fromOn", "toOn" FROM moves) f OFFSET 0),
+        keptFound AS (SELECT * FROM found WHERE "rank" <= ${MARGIN_LISTED_MAX} OFFSET 0),
+        flagged AS (SELECT "code" FROM kept UNION SELECT "code" FROM keptFound),
         byPeriod AS (SELECT "p", ${raw(SUMMED_COLUMNS)} FROM cells GROUP BY "p" OFFSET 0),
         groupCells AS (SELECT "group", "p", ${raw(FIGURE_COLUMNS)} FROM costed GROUP BY "group", "p" OFFSET 0),
         byGroup AS (
@@ -187,13 +223,23 @@ export function marginSql(ctx: Ctx, run: MarginToRun): Prisma.Sql {
                               FROM spans s LEFT JOIN byPeriod b ON b."p" = s."startOn"),
                 'groups', (SELECT COALESCE(jsonb_agg("json" ORDER BY "rank"), '[]'::jsonb) FROM shownGroups),
                 'otherGroups', (SELECT CASE WHEN o."groups" > 0 THEN jsonb_build_object('groups', o."groups", 'all', ${raw(figureJson('o'))}) END FROM others o),
-                'listed', (SELECT count(*)::int FROM kept)) AS "figures"),
+                'listed', (SELECT count(*)::int FROM kept),
+                'found', jsonb_build_object(${raw(
+                    MARGIN_FOUND.map(
+                        (outcome) =>
+                            `'${outcome}', (SELECT jsonb_build_object('items', COALESCE(max("items"), 0)::int, 'kept', count(*)::int, 'shortfall', ${text('COALESCE(max("sum"), 0)')}) FROM keptFound WHERE "outcome" = '${outcome}')`,
+                    ).join(', '),
+                )})) AS "figures"),
         keptCells AS (
             SELECT c."code", jsonb_agg(${raw(figureJson('c', `'startOn', c."p"::text, `))} ORDER BY c."p") AS "periods"
-              FROM kept k JOIN cells c ON c."code" = k."code" GROUP BY c."code" OFFSET 0),
+              FROM flagged k JOIN cells c ON c."code" = k."code" GROUP BY c."code" OFFSET 0),
+        rowsOut AS (
+            SELECT 'LISTED' AS "outcome", "rank", "code", NULL::numeric AS "shortfall", NULL::int AS "belowLines", NULL::date AS "fromOn", NULL::date AS "toOn" FROM kept
+            UNION ALL SELECT "outcome", "rank", "code", "shortfall", "belowLines", "fromOn", "toOn" FROM keptFound),
         listed AS (
-            SELECT 'LISTED' AS "outcome", k."rank"::int, k."code", k."name", k."group", k."unit", k."quantity", k."revenue", k."cost",
-                   CASE WHEN k."revenueLines" = k."lines" AND k."costedLines" = k."lines" THEN k."revenue" - k."cost" END,
-                   k."lines", k."revenueLines", k."costedLines", k."purchaseCostedLines", p."periods", '{}'::text[]
-              FROM kept k JOIN keptCells p ON p."code" = k."code")`;
+            SELECT o."outcome", o."rank"::int, i."code", i."name", i."group", i."unit", i."quantity", i."revenue", i."cost",
+                   CASE WHEN ${raw(WHOLE('i'))} THEN i."revenue" - i."cost" END,
+                   i."lines", i."revenueLines", i."costedLines", i."purchaseCostedLines", p."periods", '{}'::text[],
+                   o."shortfall", o."belowLines", o."fromOn", o."toOn"
+              FROM rowsOut o JOIN items i ON i."code" = o."code" JOIN keptCells p ON p."code" = o."code")`;
 }

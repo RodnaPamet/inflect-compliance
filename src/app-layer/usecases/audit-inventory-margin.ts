@@ -132,7 +132,7 @@ export interface MarginResultsPageView {
     listed: number;
 }
 
-/** A page of the listed products, the largest revenue first. */
+/** A page of the listed products, the largest revenue first, or of one exception, the largest shortfall first. */
 export async function listMarginResults(ctx: RequestContext, runId: string, query: InventoryResultsQuery): Promise<MarginResultsPageView> {
     assertCanReadInventory(ctx);
     await assertInEdition(ctx);
@@ -140,10 +140,17 @@ export async function listMarginResults(ctx: RequestContext, runId: string, quer
         const run = await readRun(db, ctx, runId, 'MARGIN');
         const outcome = MARGIN_OUTCOMES.find((one) => one === query.outcome);
         if (!outcome) throw badRequest('A margin has no such outcome.', { reason: 'OUTCOME_UNKNOWN' });
-        if (query.decided !== undefined) throw badRequest('Nothing is decided about the products of a margin.', { reason: 'NOTHING_DECIDED' });
-        const found = await AuditInventoryRunRepository.results(db, ctx, run.id, outcome, Number(query.after ?? 0), RESULTS_PAGE + 1);
+        if (outcome === 'LISTED' && query.decided !== undefined) throw badRequest('Nothing is decided about the products a margin only lists.', { reason: 'NOTHING_DECIDED' });
+        const audit = await readAudit(db, ctx, run.auditId);
+        const found = await AuditInventoryRunRepository.results(db, ctx, run.id, outcome, Number(query.after ?? 0), RESULTS_PAGE + 1, query.decided === undefined ? undefined : query.decided === 'yes');
         const page = found.slice(0, RESULTS_PAGE);
-        return { rows: toMarginRows(page), nextAfter: found.length > RESULTS_PAGE ? String(page.at(-1)!.rank) : null, listed: marginFiguresOf(run).listed };
+        const mayDecide = outcome !== 'LISTED' && !isAuditReadOnly(audit.status) && run.setAsideAt === null && mayRecordInventory(ctx);
+        const figures = marginFiguresOf(run);
+        return {
+            rows: await toMarginRows(db, ctx, run, page, mayDecide),
+            nextAfter: found.length > RESULTS_PAGE ? String(page.at(-1)!.rank) : null,
+            listed: outcome === 'LISTED' ? figures.listed : (figures.found?.[outcome]?.kept ?? 0),
+        };
     });
 }
 
@@ -160,7 +167,7 @@ const NONE = BigInt(0);
 
 /** What is asked for, in the one form it is kept in, or a refusal that names what is wrong with it. */
 function chosen(input: MakeMarginRunInput): MarginParameters {
-    const { period, groups, vatRate, purchases } = input;
+    const { period, groups, vatRate, purchases, thinPercent, sharpPoints } = input;
     if (purchases !== null && purchases.includesVat && purchases.vatRate === null) throw badRequest('Give the VAT rate that the purchase costs include.', { reason: 'VAT_RATE_NEEDED', side: 'PURCHASES' });
     if (purchases !== null && !purchases.includesVat && purchases.vatRate !== null) throw badRequest('These purchase costs do not include VAT, so they need no rate.', { reason: 'VAT_RATE_NOT_NEEDED', side: 'PURCHASES' });
     const rate = (value: string | null) => (value === null || toMillionths(value) === NONE ? null : same(value));
@@ -170,6 +177,7 @@ function chosen(input: MakeMarginRunInput): MarginParameters {
         groups: groups && inOrder(groups),
         vatRate: vatRate === null ? null : same(vatRate),
         purchases: purchases && { datasetId: purchases.datasetId, vatRate: rate(purchases.vatRate) },
+        thresholds: { thinPercent: same(thinPercent), sharpPoints: same(sharpPoints) },
     };
 }
 
@@ -255,7 +263,7 @@ async function make(db: PrismaTx, ctx: RequestContext, input: MakeMarginRunInput
             commandKey: input.commandKey,
             sources: purchases ? [{ datasetId: purchases.id, role: 'PURCHASES', contentHash: purchases.contentHash! }] : [],
         },
-        marginSql(ctx, { salesDatasetId: sales.id, coverFrom, coverTo, parameters, purchaseRate }),
+        marginSql(ctx, { salesDatasetId: sales.id, coverFrom, coverTo, parameters, purchaseRate, thresholds: parameters.thresholds! }),
         MARGIN_COLUMNS,
     );
     await AuditInventoryRunRepository.planAsUsual(db);

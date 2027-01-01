@@ -1,6 +1,7 @@
 /**
- * Margin per product and period (Infleqt Audit 8a), over real datasets: figures worked by
- * hand, the cost from purchases, VAT, and what the run refuses.
+ * Margin per product and period (Infleqt Audit 8a) and its exceptions (8b), over real
+ * datasets: figures worked by hand, the cost from purchases, VAT, the exceptions and what is
+ * decided about them, and what the run refuses.
  */
 import { randomUUID } from 'crypto';
 import type { PrismaClient } from '@prisma/client';
@@ -14,10 +15,13 @@ import { prismaTestClient } from '../helpers/db';
 import { resetMachine } from '../helpers/dataset-work';
 import { inventoryWorld, refusal } from '../helpers/inventory-world';
 import { listMarginResults, listMarginRuns, makeMarginRun, type MarginResultRow, type MarginRunView } from '@/app-layer/usecases/audit-inventory-margin';
-import { MakeMarginRunSchema, type MakeMarginRunInput } from '@/app-layer/schemas/audit-inventory.schemas';
+import { concludeMarginRun, decideMarginResult } from '@/app-layer/usecases/audit-inventory-run-judgement';
+import { raiseInventoryFollowUp } from '@/app-layer/usecases/audit-inventory-follow-ups';
+import { ConcludeInventoryCountSchema, DecideMarginResultSchema, MakeMarginRunSchema, RaiseInventoryFollowUpSchema, type MakeMarginRunInput } from '@/app-layer/schemas/audit-inventory.schemas';
+import { MARGIN_FOUND, type MarginOutcome } from '@/lib/audit-inventory/margin';
 import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
 import { LEV_FOR_ONE_EURO } from '@/lib/audit-inventory/valuation';
-import { marginPlainly, type PlainPurchase, type PlainSale } from '../helpers/margin-reference';
+import { exceptionsPlainly, marginPlainly, type PlainPurchase, type PlainSale } from '../helpers/margin-reference';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(300_000);
@@ -41,17 +45,19 @@ const sales = (lines: readonly Line[], options: { from?: string | null; day?: st
 const purchases = (lines: readonly Line[], options: { currency?: string } = {}) => dataset('PURCHASE_COSTS', lines, { label: 'Purchases', from: '2025-01-01', day: '2025-02-28', currency: options.currency });
 
 const make = (datasetId: string, choices: Partial<Omit<MakeMarginRunInput, 'auditId' | 'procedure' | 'datasetId' | 'commandKey'>> = {}): Promise<MarginRunView> =>
-    makeMarginRun(ctxOf(), MakeMarginRunSchema.parse({ auditId: at[A]!.audit, procedure: 'MARGIN', datasetId, period: 'MONTH', groups: null, vatRate: null, purchases: null, commandKey: randomUUID(), ...choices }));
+    makeMarginRun(ctxOf(), MakeMarginRunSchema.parse({ auditId: at[A]!.audit, procedure: 'MARGIN', datasetId, period: 'MONTH', groups: null, vatRate: null, purchases: null, thinPercent: '5', sharpPoints: '10', commandKey: randomUUID(), ...choices }));
 
-async function rowsOf(runId: string): Promise<Map<string, MarginResultRow>> {
+async function listOf(runId: string, outcome: MarginOutcome): Promise<MarginResultRow[]> {
     const rows: MarginResultRow[] = [];
     for (let after: string | undefined = undefined; ; ) {
-        const page: Awaited<ReturnType<typeof listMarginResults>> = await listMarginResults(ctxOf(), runId, { outcome: 'LISTED', after });
+        const page: Awaited<ReturnType<typeof listMarginResults>> = await listMarginResults(ctxOf(), runId, { outcome, after });
         rows.push(...page.rows);
-        if (page.nextAfter === null) return new Map(rows.map((row) => [row.code, row]));
+        if (page.nextAfter === null) return rows;
         after = page.nextAfter;
     }
 }
+const rowsOf = async (runId: string) => new Map((await listOf(runId, 'LISTED')).map((row) => [row.code, row]));
+const foundOf = async (runId: string, outcome: MarginOutcome) => (await listOf(runId, outcome)).map(({ code, rank, shortfall, belowCostLines, movedFromOn, movedToOn }) => ({ code, rank, shortfall, belowCostLines, movedFromOn, movedToOn }));
 
 /**
  * Worked by hand. A (G1) sold 10 at 5 costing 3 in January, took 2 back (−10, cost −6), and
@@ -126,6 +132,89 @@ describe('a margin worked by hand', () => {
     });
 });
 
+/**
+ * The exceptions, worked by hand, at 5% and 10 points. L sold for 10 what cost 12: a loss of 2,
+ * and a line below its cost. T made 3 on 100, 2 short of 5. E made exactly 5 on 100, which is not
+ * less. Z made nothing on 10, 0.5 short. M made 5 on 20, but one of its two lines sold for 10
+ * what cost 11. R took back for 10 what cost 4, which is a return and no sale below cost. S went
+ * from 40% in January to 20% in February: 10 made where 40% would have made 20. S2 went from 50%
+ * to 40%, exactly 10 points.
+ */
+const EXCEPTIONS: readonly Line[] = [
+    { itemCode: 'L', onDate: '2025-01-10', quantity: '1', amount: '10', costAmount: '12' },
+    { itemCode: 'T', onDate: '2025-01-10', quantity: '1', amount: '100', costAmount: '97' },
+    { itemCode: 'E', onDate: '2025-01-10', quantity: '1', amount: '100', costAmount: '95' },
+    { itemCode: 'Z', onDate: '2025-01-10', quantity: '1', amount: '10', costAmount: '10' },
+    { itemCode: 'M', onDate: '2025-01-10', quantity: '1', amount: '10', costAmount: '4' },
+    { itemCode: 'M', onDate: '2025-01-11', quantity: '1', amount: '10', costAmount: '11' },
+    { itemCode: 'R', onDate: '2025-01-10', quantity: '2', amount: '20', costAmount: '8' },
+    { itemCode: 'R', onDate: '2025-01-11', quantity: '-1', amount: '-10', costAmount: '-4' },
+    { itemCode: 'S', onDate: '2025-01-10', quantity: '1', amount: '100', costAmount: '60' },
+    { itemCode: 'S', onDate: '2025-02-10', quantity: '1', amount: '50', costAmount: '40' },
+    { itemCode: 'S2', onDate: '2025-01-10', quantity: '1', amount: '100', costAmount: '50' },
+    { itemCode: 'S2', onDate: '2025-02-10', quantity: '1', amount: '100', costAmount: '60' },
+];
+const no = { belowCostLines: null, movedFromOn: null, movedToOn: null };
+
+describe('the exceptions of a margin, worked by hand', () => {
+    it('finds a loss, lines below cost, thin margins and sharp moves, the largest shortfall first', async () => {
+        const run = await make(await sales(EXCEPTIONS));
+        expect(await foundOf(run.id, 'NEGATIVE')).toEqual([{ code: 'L', rank: 1, shortfall: '2', ...no }]);
+        expect(await foundOf(run.id, 'BELOW_COST')).toEqual([
+            { code: 'L', rank: 1, shortfall: '2', ...no, belowCostLines: 1 },
+            { code: 'M', rank: 2, shortfall: '1', ...no, belowCostLines: 1 },
+        ]);
+        expect(await foundOf(run.id, 'THIN')).toEqual([
+            { code: 'T', rank: 1, shortfall: '2', ...no },
+            { code: 'Z', rank: 2, shortfall: '0.5', ...no },
+        ]);
+        expect(await foundOf(run.id, 'SHARP_MOVE')).toEqual([
+            { code: 'S', rank: 1, shortfall: '-10', belowCostLines: null, movedFromOn: '2025-01-01', movedToOn: '2025-02-01' },
+            { code: 'S2', rank: 2, shortfall: '-10', belowCostLines: null, movedFromOn: '2025-01-01', movedToOn: '2025-02-01' },
+        ]);
+        expect(run.figures.found).toEqual({
+            NEGATIVE: { items: 1, kept: 1, shortfall: '2' },
+            BELOW_COST: { items: 2, kept: 2, shortfall: '3' },
+            THIN: { items: 2, kept: 2, shortfall: '2.5' },
+            SHARP_MOVE: { items: 2, kept: 2, shortfall: '-20' },
+        });
+        expect(run.parameters.thresholds).toEqual({ thinPercent: '5', sharpPoints: '10' });
+        // Each exception row carries its product's figures and periods, as a listed one.
+        const [s] = await listOf(run.id, 'SHARP_MOVE');
+        expect(s).toMatchObject({ revenue: '150', cost: '100', margin: '50', periods: [expect.objectContaining({ startOn: '2025-01-01', margin: '40' }), expect.objectContaining({ startOn: '2025-02-01', margin: '10' })] });
+    });
+
+    it('moves by the auditor’s thresholds', async () => {
+        const run = await make(await sales(EXCEPTIONS), { thinPercent: '3.5', sharpPoints: '15' });
+        expect((await foundOf(run.id, 'THIN')).map(({ code, shortfall }) => [code, shortfall])).toEqual([
+            ['T', '0.5'],
+            ['Z', '0.35'],
+        ]);
+        expect((await foundOf(run.id, 'SHARP_MOVE')).map(({ code }) => code)).toEqual(['S']);
+    });
+
+    it('decides about a shortfall, concludes on it, and raises a finding from it', async () => {
+        const run = await make(await sales(EXCEPTIONS));
+        const decided = await decideMarginResult(ctxOf(), run.id, DecideMarginResultSchema.parse({ outcome: 'THIN', rank: 1, after: 0, code: 'PROMOTION_OR_DISCOUNT', explained: '1.5', note: 'A January offer the client showed us', commandKey: randomUUID() }));
+        expect(decided.row).toMatchObject({ code: 'T', left: '0.5', decisions: [expect.objectContaining({ about: '2', explained: '1.5', code: 'PROMOTION_OR_DISCOUNT' })] });
+        expect(decided.run.decided.THIN.items).toBe(1);
+        // A move's shortfall has a sign; what is explained of it carries the same.
+        const move = await decideMarginResult(ctxOf(), run.id, DecideMarginResultSchema.parse({ outcome: 'SHARP_MOVE', rank: 1, after: 0, code: 'COST_TIMING', explained: '4', note: 'February carried January’s freight', commandKey: randomUUID() }));
+        expect(move.row).toMatchObject({ code: 'S', left: '-6', decisions: [expect.objectContaining({ about: '-10', explained: '-4' })] });
+        expect(await refusal(decideMarginResult(ctxOf(), run.id, DecideMarginResultSchema.parse({ outcome: 'NEGATIVE', rank: 1, after: 0, code: 'OTHER', explained: '3', note: 'More than the loss', commandKey: randomUUID() })))).toEqual([400, 'EXPLAINED_TOO_MUCH']);
+        expect((await listMarginResults(ctxOf(), run.id, { outcome: 'THIN', decided: 'no' })).rows.map(({ code }) => code)).toEqual(['Z']);
+        expect(await refusal(listMarginResults(ctxOf(), run.id, { outcome: 'LISTED', decided: 'no' }))).toEqual([400, 'NOTHING_DECIDED']);
+
+        const concluded = await concludeMarginRun(ctxOf(), move.run.id, ConcludeInventoryCountSchema.parse({ conclusion: 'Thin margins explained by the client’s offers.', standsOn: move.run.standsOn, after: move.run.lastSignOff, commandKey: randomUUID() }));
+        expect(concluded.conclusions[0]!.figures.found.THIN).toEqual({ items: 2, shortfall: '2.5', decided: expect.objectContaining({ items: 1 }) });
+        expect(concluded.conclusionOutOfDate).toBe(false);
+
+        const raised = await raiseInventoryFollowUp(ctxOf(), RaiseInventoryFollowUpSchema.parse({ kind: 'FINDING', source: 'RESULT', runId: run.id, rows: [{ outcome: 'NEGATIVE', rank: 1 }], title: 'Sold below cost', description: 'L was sold for 10 and cost 12.', severity: 'MEDIUM', commandKey: randomUUID() }));
+        expect(raised).toBeTruthy();
+        expect(await refusal(raiseInventoryFollowUp(ctxOf(), RaiseInventoryFollowUpSchema.parse({ kind: 'FINDING', source: 'RESULT', runId: run.id, rows: [{ outcome: 'LISTED', rank: 1 }], title: 'Listed', description: 'Nothing to raise.', severity: 'LOW', commandKey: randomUUID() })))).toEqual([409, 'NOT_AN_EXCEPTION']);
+    });
+});
+
 describe('what a margin refuses', () => {
     it('asks for the VAT rate of sales that include it, and refuses one for sales that do not', async () => {
         expect(await refusal(make(await sales(EXAMPLE, { vatIncluded: true })))).toEqual([400, 'VAT_RATE_NEEDED']);
@@ -175,12 +264,17 @@ describe('the same as a plain walk over the lines', () => {
             const quantity = next() < 0.1 ? -1 - Math.floor(next() * 3) : 1 + Math.floor(next() * 20);
             const price = 0.37 + next() * 40;
             const way = next();
+            const itemCode = pick(codes);
+            const always = codes.indexOf(itemCode) % 5 === 0;
+            // By product, so that some lose on the whole and some are thin; by line a little, so that some lines sell below cost.
+            const factor = [0.6, 0.7, 0.9, 0.97, 1.08][Math.floor(codes.indexOf(itemCode) / 5) % 5]! * pick([1, 1, 1.06]);
             return {
-                itemCode: pick(codes),
+                itemCode,
                 onDate: day(),
                 quantity: String(quantity),
                 ...(way < 0.5 ? { unitPrice: decimal(price) } : { amount: decimal(price * quantity) }),
-                ...(way < 0.3 ? { unitCost: decimal(price * 0.7) } : way < 0.6 ? { costAmount: decimal(price * quantity * 0.6) } : {}),
+                // Some products always have a cost, so that their margins are whole; some cost near or above the price.
+                ...(way < 0.3 || always ? { unitCost: decimal(price * factor) } : way < 0.6 ? { costAmount: decimal(price * quantity * factor) } : {}),
                 productGroup: pick(['G1', 'G2', 'Група 3', null]),
                 unit: pick(UNITS),
             };
@@ -194,10 +288,11 @@ describe('the same as a plain walk over the lines', () => {
     }
 
     it.each([
-        ['months, without VAT', 1, 'MONTH', null, null, 'EUR'],
-        ['quarters, VAT on both, purchases in levs', 2, 'QUARTER', '20', '9', 'BGN'],
-        ['a year, VAT on the sales', 3, 'YEAR', '20', null, 'EUR'],
-    ] as const)('%s', async (_name, seed, period, vatRate, purchaseVatRate, purchaseCurrency) => {
+        ['months, without VAT', 1, 'MONTH', null, null, 'EUR', MARGIN_FOUND],
+        ['quarters, VAT on both, purchases in levs', 2, 'QUARTER', '20', '9', 'BGN', MARGIN_FOUND],
+        // One period has no move, and with VAT taken out of the sales alone nothing is thin.
+        ['a year, VAT on the sales', 3, 'YEAR', '20', null, 'EUR', ['NEGATIVE', 'BELOW_COST']],
+    ] as const)('%s', async (_name, seed, period, vatRate, purchaseVatRate, purchaseCurrency, seen) => {
         const { sold, bought } = world(seed);
         const salesId = await dataset('SALES_LINES', sold, { label: 'Sales', from: '2025-01-01', day: '2025-12-31', vatIncluded: vatRate !== null, currency: 'EUR' });
         const boughtId = await dataset('PURCHASE_COSTS', bought, { label: 'Purchases', from: '2025-01-01', day: '2025-12-31', currency: purchaseCurrency });
@@ -205,7 +300,15 @@ describe('the same as a plain walk over the lines', () => {
         const rate = purchaseCurrency === 'BGN' ? { up: '1', down: LEV_FOR_ONE_EURO } : { up: '1', down: '1' };
         const expected = marginPlainly(sold, bought, { period, vatRate, purchaseVatRate, ...rate });
         const rows = [...(await rowsOf(run.id)).values()];
-        expect(rows.map(({ code, quantity, revenue, cost, margin, lines, revenueLines, costedLines, purchaseCostedLines, periods }) => ({ code, quantity, revenue, cost, margin, lines, revenueLines, costedLines, purchaseCostedLines, periods }))).toEqual(expected);
+        // Every exception, product by product, at the default thresholds and at others.
+        const found = exceptionsPlainly(expected, run.figures.periods.map(({ startOn }) => startOn), run.parameters.thresholds!);
+        for (const outcome of MARGIN_FOUND) {
+            expect(await foundOf(run.id, outcome)).toEqual(found[outcome].map((one, i) => ({ ...one, rank: i + 1 })));
+            expect(run.figures.found![outcome].items).toBe(found[outcome].length);
+        }
+        // What is compared is not nothing: every exception it can find is found.
+        expect(seen.filter((outcome) => found[outcome].length === 0)).toEqual([]);
+        expect(rows.map(({ code, quantity, revenue, cost, margin, lines, revenueLines, costedLines, purchaseCostedLines, periods }) => ({ code, quantity, revenue, cost, margin, lines, revenueLines, costedLines, purchaseCostedLines, periods }))).toEqual(expected.map(({ belowLines: _lines, belowBy: _by, ...item }) => item));
         expect(run.figures.all.items).toBe(expected.length);
         // What is compared is not nothing: costs from purchases, margins given and left out.
         expect(expected.length).toBeGreaterThan(100);

@@ -30,7 +30,8 @@ import { holdRun, keyReused } from '../services/audit-inventory-hold';
 import { cleanOrNull } from '../services/audit-inventory-records';
 import { differenceOf, runFiguresThen, runsStandOn, toResultRows, toRunView, type ResultRow, type RunView } from '../services/audit-inventory-runs';
 import { signOffStanding } from '../services/audit-inventory-sign-off';
-import type { ConcludeInventoryCountInput, DecideAgeingResultInput, DecideComparisonResultInput, DecideInventoryResultInput, ReviewInventoryCountInput } from '../schemas/audit-inventory.schemas';
+import type { ConcludeInventoryCountInput, DecideAgeingResultInput, DecideComparisonResultInput, DecideInventoryResultInput, DecideMarginResultInput, ReviewInventoryCountInput } from '../schemas/audit-inventory.schemas';
+import { marginFiguresThen, toMarginRows, toMarginView, type MarginResultRow, type MarginRunView } from '../services/audit-inventory-margin-runs';
 import { ageingFiguresThen, toAgeingRows, toAgeingView, type AgeingResultRow, type AgeingRunView } from '../services/audit-inventory-ageing-runs';
 import { comparisonFiguresThen, toComparisonRows, toComparisonView, type ComparisonResultRow, type ComparisonRunView } from '../services/audit-inventory-comparison-runs';
 import type { RunProcedure } from '@/lib/audit-inventory/runs';
@@ -70,6 +71,11 @@ export interface DecidedComparisonView {
     run: ComparisonRunView;
 }
 
+export interface DecidedMarginView {
+    row: MarginResultRow;
+    run: MarginRunView;
+}
+
 /** What differs between the procedures: how a run and a row are shown, and what was said when somebody concluded. */
 interface Kit<View extends { can: { record: boolean }; standsOn: string; lastSignOff: number }, Row> {
     procedure: RunProcedure;
@@ -95,6 +101,13 @@ const COMPARISON: Kit<ComparisonRunView, ComparisonResultRow> = {
     toView: toComparisonView,
     toRow: async (db, ctx, run, row, canDecide) => (await toComparisonRows(db, ctx, run, [row], canDecide))[0]!,
     figuresThen: comparisonFiguresThen,
+};
+
+const MARGIN: Kit<MarginRunView, MarginResultRow> = {
+    procedure: 'MARGIN',
+    toView: toMarginView,
+    toRow: async (db, ctx, run, row, canDecide) => (await toMarginRows(db, ctx, run, [row], canDecide))[0]!,
+    figuresThen: marginFiguresThen,
 };
 
 async function toDecided<View extends { can: { record: boolean }; standsOn: string; lastSignOff: number }, Row>(db: PrismaTx, ctx: RequestContext, kit: Kit<View, Row>, run: StoredRun, row: StoredResult): Promise<{ row: Row; run: View }> {
@@ -130,7 +143,14 @@ export async function decideComparisonResult(ctx: RequestContext, runId: string,
     return decide(ctx, runId, input, COMPARISON);
 }
 
-async function decide<View extends { can: { record: boolean }; standsOn: string; lastSignOff: number }, Row>(ctx: RequestContext, runId: string, input: DecideInventoryResultInput | DecideAgeingResultInput | DecideComparisonResultInput, kit: Kit<View, Row>): Promise<{ row: Row; run: View }> {
+/** Decide about a margin exception: that its shortfall is a misstatement, or how much of it is none and why (8b). */
+export async function decideMarginResult(ctx: RequestContext, runId: string, input: DecideMarginResultInput): Promise<DecidedMarginView> {
+    assertCanRecordInventory(ctx);
+    await assertInEdition(ctx);
+    return decide(ctx, runId, input, MARGIN);
+}
+
+async function decide<View extends { can: { record: boolean }; standsOn: string; lastSignOff: number }, Row>(ctx: RequestContext, runId: string, input: DecideInventoryResultInput | DecideAgeingResultInput | DecideComparisonResultInput | DecideMarginResultInput, kit: Kit<View, Row>): Promise<{ row: Row; run: View }> {
     // Its callers ask the permission and the edition, each in its own body.
     const { code, commandKey, outcome, rank } = input;
     const note = cleanOrNull(input.note, DECISION_NOTE_MAX);
@@ -204,6 +224,12 @@ export async function concludeComparisonRun(ctx: RequestContext, runId: string, 
     return conclude(ctx, runId, input, COMPARISON);
 }
 
+export async function concludeMarginRun(ctx: RequestContext, runId: string, input: ConcludeInventoryCountInput): Promise<MarginRunView> {
+    assertCanRecordInventory(ctx);
+    await assertInEdition(ctx);
+    return conclude(ctx, runId, input, MARGIN);
+}
+
 async function conclude<View extends { can: { record: boolean }; standsOn: string; lastSignOff: number }, Row>(ctx: RequestContext, runId: string, input: ConcludeInventoryCountInput, kit: Kit<View, Row>): Promise<View> {
     // Its callers ask the permission and the edition, each in its own body.
     const conclusion = cleanOrNull(input.conclusion, CONCLUSION_MAX);
@@ -250,6 +276,12 @@ export async function reviewComparisonRun(ctx: RequestContext, runId: string, in
     assertCanReviewInventory(ctx);
     await assertInEdition(ctx);
     return review(ctx, runId, input, COMPARISON);
+}
+
+export async function reviewMarginRun(ctx: RequestContext, runId: string, input: ReviewInventoryCountInput): Promise<MarginRunView> {
+    assertCanReviewInventory(ctx);
+    await assertInEdition(ctx);
+    return review(ctx, runId, input, MARGIN);
 }
 
 async function review<View extends { can: { record: boolean }; standsOn: string; lastSignOff: number }, Row>(ctx: RequestContext, runId: string, input: ReviewInventoryCountInput, kit: Kit<View, Row>): Promise<View> {
