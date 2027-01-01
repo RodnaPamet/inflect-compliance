@@ -47,7 +47,7 @@ export type ErpExportKind = (typeof ERP_EXPORT_KINDS)[number];
  * The kinds that hold what no role shows, the Owner's included (U20): each asks whoever
  * exports for every key that a page of ERP would ask for any of its columns. So a kind is
  * handed out whole or not at all, and no row of it has holes. An entry of the books that says
- * what one person earns is in `payroll`.
+ * what people earn is in `payroll`, and so is the monthly SAF-T file, which holds every entry.
  */
 export const ERP_EXPORT_NEEDS = {
     bank: ['erp.bank_view'],

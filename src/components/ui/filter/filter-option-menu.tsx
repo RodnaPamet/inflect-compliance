@@ -216,7 +216,7 @@ export function FilterOptionMenu({
             />
             <FilterScroll>
                 <div className={MENU_LIST}>
-                    <Command.List onMouseDown={keepFocus}>
+                    <Command.List label={filter.label} onMouseDown={keepFocus}>
                         {first.map(row)}
                         {!single && first.length > 0 && rest.length > 0 && <MenuLine />}
                         {rest.map(row)}

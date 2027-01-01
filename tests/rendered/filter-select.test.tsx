@@ -85,6 +85,7 @@ describe('FilterSelect: the first level', () => {
         const { user, box } = await open();
         expect(screen.getByRole('dialog', { name: 'Filter' })).toBeInTheDocument();
         expect(box).toHaveAttribute('placeholder', 'Filter…');
+        expect(screen.getByRole('listbox', { name: 'Filter' })).toBeInTheDocument();
         expect(names()).toEqual(['Status', 'Owner', 'Score', 'Tag']);
 
         await user.type(box, 'own');
@@ -112,6 +113,7 @@ describe('FilterSelect: the first level', () => {
     it('counts the filters that are on, and hints at the key while there is none', () => {
         const { rerender } = show();
         expect(trigger()).toHaveTextContent('FilterF');
+        expect(trigger().firstElementChild).toHaveClass('lucide-list-filter');
         const active = [
             { key: 'status', operator: 'IS_ONE_OF' as const, values: ['OPEN', 'CLOSED'] },
             { key: 'owner', operator: 'IS' as const, values: ['u1'] },
@@ -177,6 +179,7 @@ describe('FilterSelect: the options of a filter', () => {
     it('several values: stays open, with the focus in the box', async () => {
         show({ activeFilters: [{ key: 'status', operator: 'IS_ONE_OF', values: ['OPEN'] }] });
         const { user, box } = await open('Status');
+        expect(screen.getByRole('listbox', { name: 'Status' })).toBeInTheDocument();
         await user.click(screen.getByRole('option', { name: 'Closed' }));
         await user.click(screen.getByRole('option', { name: /Open/ }));
         expect(onSelect.mock.calls).toEqual([['status', 'CLOSED']]);

@@ -9812,9 +9812,10 @@ before ERP is sold by card (decision 865).
 - **Payroll, medical, bank and treasury records only for an Owner who holds that access** (U20), ten areas of the twenty-two. The
   page names them with what each needs, and an Owner gives themselves the access there, also after the plan has ended.
   A payslip says when somebody fell ill, and a filing to НОИ also where the benefit is paid, so each is an area of its own.
-- **The books say nothing of one person's pay.** A pay run's entry, the one that pays a salary and what takes either back come
-  with payroll and not with the books, so an entry number missing from the books is one of these. A payment that was undone
-  names its match no longer and is known by its amount.
+- **The entries that say what people earn come with payroll, not with the books**: every one on an account that a pay run posts to
+  or a salary is owed on, whether paid by transfer, from the bank's own site or in cash, taken back or entered again. An entry
+  number missing from the books is one of these. The monthly SAF-T file holds all entries and comes with payroll as well, a cash
+  voucher for a salary with the salary payments. Totals by account stay with a month's closing.
 - **A page ends where the rows under its records are 5,000**, one record at least: a month of depreciation has a line for every asset.
 - **A million records of an area** make one file (#7019). The browser puts it together in pieces, at 85 pages a minute so that the owner's
   other pages keep their share of the read limit: a full one takes about an hour. A lost connection or a release in the middle is

@@ -1,7 +1,7 @@
 "use client";
 
 import { Command } from "cmdk";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ListFilter } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Fragment, useRef, useState, type ReactNode, type RefObject } from "react";
 
@@ -113,7 +113,8 @@ function FilterMenu({
             </div>
             <FilterScroll ref={list}>
                 <div className={MENU_LIST}>
-                    <Command.List onMouseDown={keepFocus}>
+                    {/* Unnamed, cmdk calls the list "Suggestions", in English. */}
+                    <Command.List label={tMenu("filter")} onMouseDown={keepFocus}>
                         {search && searched && (
                             // Typing marks the first row, and Enter picks the
                             // marked one. That has to be the search itself, not
@@ -313,6 +314,7 @@ export function FilterSelect({
                     className,
                 )}
             >
+                <ListFilter aria-hidden="true" className="size-4 shrink-0" />
                 {/* The label gives way, not the button: a button that cuts its overflow loses its corners. */}
                 <span className="min-w-0 truncate">{children ?? t("filter")}</span>
                 {count > 0 ? (

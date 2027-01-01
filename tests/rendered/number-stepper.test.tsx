@@ -50,7 +50,7 @@ describe('NumberStepper: typing', () => {
         expect(field()).toHaveFocus();
     });
 
-    it('in a form, the first Enter shows the number and the second one sends it', async () => {
+    it('in a form, Enter means the number and never sends the form', async () => {
         const user = userEvent.setup();
         const sent = jest.fn((event: React.FormEvent) => event.preventDefault());
         render(
@@ -64,6 +64,12 @@ describe('NumberStepper: typing', () => {
         expect(field()).toHaveValue('100');
         expect(sent).not.toHaveBeenCalled();
         await user.keyboard('{Enter}');
+        await user.keyboard('{ArrowDown}{Enter}');
+        expect(field()).toHaveValue('99');
+        expect(sent).not.toHaveBeenCalled();
+
+        // The form is still sent from its button.
+        await user.click(screen.getByRole('button', { name: 'Save' }));
         expect(sent).toHaveBeenCalledTimes(1);
     });
 

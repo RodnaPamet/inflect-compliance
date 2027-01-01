@@ -97,7 +97,7 @@ module.
     kinds they do not reach (`withheld`) and refuses each (403 `MODULE_EXPORT_NEEDS_RESTRICTED_ACCESS`,
     with an `AUTHZ_DENIED` row). A kind is handed out whole or not at all. So salaries paid through
     the bank are in a kind apart from the other payments, and the entries of the books that say what
-    one person earns are in `payroll` (`entriesOfPay`, `tests/integration/erp-owner-export-pay.test.ts`).
+    people earn are in `payroll`, known by their account (`accountsOfPay`, `tests/integration/erp-owner-export-pay.test.ts`).
   - **An owner gives themselves the access beside the export.** `setMembershipRestrictedAccess`
     asked that the workspace holds ERP; the exit window counts as well now, or an owner of a
     workspace whose plan ended could never take its payroll away.
