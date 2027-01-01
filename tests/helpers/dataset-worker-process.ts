@@ -26,4 +26,7 @@ async function main() {
     await untilDone('summary', summariseDataset);
 }
 
-void main().then(() => process.exit(0));
+void main().then(() => {
+    say('DONE');
+    process.exit(0);
+});
