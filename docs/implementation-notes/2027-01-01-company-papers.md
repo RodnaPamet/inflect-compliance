@@ -64,7 +64,7 @@ neither read nor needed.
 ## Hardening review (P38.H)
 
 The same session built and reviewed it. A second reader that had not written it
-read the change and found nine faults, none severe, all fixed below.
+read the change and found nine faults, none severe, eight fixed and one accepted below.
 
 | Check | Result |
 | --- | --- |

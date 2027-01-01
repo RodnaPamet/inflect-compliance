@@ -59056,7 +59056,7 @@
       "renewSuggested": "{months} months after it is done. The period is our suggestion: we found none in the act.",
       "sources": "Where it comes from",
       "readOn": "{grade}, {date}",
-      "edition": "copy up to {edition}",
+      "gazette": "copy up to {gazette}",
       "history": "What was done before",
       "nothingBefore": "Nothing has been finished yet.",
       "late": "late",
@@ -59157,7 +59157,7 @@
       },
       "personalNumberLogin": {
         "title": "No personal number as the only login",
-        "what": "Check that none of your online services lets somebody in, or recognises them, by a personal number (ЕГН) alone.",
+        "what": "Check that none of your online services lets somebody in, or recognises them, by a personal number (EGN) alone.",
         "evidence": "A short note: which services were checked, when and by whom."
       },
       "applicantsData": {

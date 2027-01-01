@@ -870,6 +870,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app/t/[tenantSlug]/(app)/audits/AuditsClient.tsx': reader('RULE', 'Hides the NIS2 entry the rule refuses'),
     'src/app/t/[tenantSlug]/(app)/audits/readiness/ReadinessOverviewClient.tsx': reader('RULE', 'Neither reads nor shows the NIS2 maturity the rule refuses'),
     'src/app/t/[tenantSlug]/(app)/controls/ControlsClient.tsx': reader('RULE', 'Hides the AI Assist rail, whose page the rule refuses'),
+    'src/app/t/[tenantSlug]/(app)/tasks/TasksClient.tsx': reader('RULE', 'Hides the link to the company papers, whose page the rule refuses'),
     'src/app/t/[tenantSlug]/(app)/risks/RisksClient.tsx': reader('RULE', 'Hides the AI Assist rail and the AI systems entry the rule refuses'),
     'src/app/t/[tenantSlug]/(app)/audits/requests/page.tsx': reader('BEHAVIOUR', 'Asks for My Day only in the audit edition; the list opens in both'),
     'src/app/t/[tenantSlug]/(app)/layout.tsx': reader('RULE', 'The (app) layout applies editionAdmitsTenantPath'),

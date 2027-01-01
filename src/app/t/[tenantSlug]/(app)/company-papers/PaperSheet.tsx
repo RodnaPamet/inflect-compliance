@@ -114,7 +114,7 @@ export function PaperSheet({
                                             </a>
                                             <span className="block text-content-muted">
                                                 {t('sheet.readOn', { grade: t(`grades.${s.grade}`), date: formatDate(s.readOn) })}
-                                                {s.edition && `, ${t('sheet.edition', { edition: s.edition })}`}
+                                                {s.gazette && `, ${t('sheet.gazette', { gazette: s.gazette })}`}
                                             </span>
                                         </li>
                                     ))}

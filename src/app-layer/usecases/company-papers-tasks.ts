@@ -30,6 +30,7 @@ import {
     readPaperNote,
     type PaperNote,
 } from '@/lib/company-papers/standing';
+import { escapeLike } from '@/lib/db/like-text';
 import type { PrismaTx } from '@/lib/db-context';
 import { CONFINED_ROLES } from '@/lib/roles';
 import { withDeleted } from '@/lib/soft-delete';
@@ -184,7 +185,7 @@ export async function openNextPaperRoundInTx(
     const open = await db.task.findFirst({
         where: {
             ...openPaperTasksWhere(ctx.tenantId),
-            createKey: { startsWith: `${PAPER_KEY_PREFIX}${key.paper}:` },
+            createKey: { startsWith: escapeLike(`${PAPER_KEY_PREFIX}${key.paper}:`) },
             id: { not: finished.id },
         },
         select: { id: true },

@@ -43,7 +43,7 @@ export interface PaperSource {
     readonly url: string;
     readonly grade: SourceGrade;
     /** The last State Gazette issue the copy includes, where it says so. */
-    readonly edition: string | null;
+    readonly gazette: string | null;
     /** The day it was read, `YYYY-MM-DD`. */
     readonly readOn: string;
 }
@@ -65,21 +65,21 @@ export interface CompanyPaper {
 const LAW_COPIES = {
     safety: {
         url: 'https://www.mlsp.government.bg/uploads/37/politiki/trud/zakonodatelstvo/2024/zzbut24.pdf',
-        edition: 'ДВ 27/2024',
+        gazette: 'ДВ 27/2024',
         readOn: '2027-01-01',
     },
-    labour: { url: 'https://www.noi.bg/wp-content/uploads/KT-2.pdf', edition: 'ДВ 69/2026', readOn: '2026-12-30' },
+    labour: { url: 'https://www.noi.bg/wp-content/uploads/KT-2.pdf', gazette: 'ДВ 69/2026', readOn: '2026-12-30' },
     gdpr: {
         url: 'https://www.registryagency.bg/media/filer_public/2026/08/01/reglament_es_2016_679_na_evropeiskiia_parlament_i_na_sveta_ot_27_april_2016_godina_otnosno_zashchitata_na_fizicheskite_litsa_vv_vrzka_s_obrabotvaneto_na_lichni_danni_i_otnosno_svobodnoto_dvizhenie_na_takiva_danni.pdf',
-        edition: null,
+        gazette: null,
         readOn: '2026-12-30',
     },
     personalData: {
         url: 'https://www.registryagency.bg/media/filer_public/2026/08/01/zakon_za_zashchita_na_lichnite_danni.pdf',
-        edition: 'ДВ 69/2026',
+        gazette: 'ДВ 69/2026',
         readOn: '2026-12-30',
     },
-    owners: { url: 'https://www.registryagency.bg/media/filer_public/2026/01/08/zmip.pdf', edition: 'ДВ 54/2025', readOn: '2026-12-30' },
+    owners: { url: 'https://www.registryagency.bg/media/filer_public/2026/01/08/zmip.pdf', gazette: 'ДВ 54/2025', readOn: '2026-12-30' },
 } as const;
 
 const inLaw = (copy: keyof typeof LAW_COPIES, act: string): PaperSource => ({ act, grade: 'LAW', ...LAW_COPIES[copy] });
@@ -97,7 +97,7 @@ export const COMPANY_PAPERS = [
                 act: 'Наредба № 5 от 1999 г. за оценка на риска, чл. 11',
                 url: 'https://www.mlsp.government.bg/uploads/37/politiki/trud/zakonodatelstvo/n5or.pdf',
                 grade: 'LAW',
-                edition: 'ДВ 100/2020',
+                gazette: 'ДВ 100/2020',
                 readOn: '2027-01-01',
             },
         ],
@@ -114,7 +114,7 @@ export const COMPANY_PAPERS = [
                 act: 'Наредба № РД-07-2 от 2009 г., чл. 11б и чл. 14',
                 url: 'https://kik-info.com/normativna-baza/naredbi/rd-07-2/',
                 grade: 'SECONDARY',
-                edition: 'ДВ 54/2024',
+                gazette: 'ДВ 54/2024',
                 readOn: '2027-01-01',
             },
         ],
@@ -235,14 +235,14 @@ export const COMPANY_PAPERS = [
                 act: 'Закон за електронната търговия, чл. 6 ал. 4',
                 url: 'https://kzp.bg/bg/proverka-na-e-adres',
                 grade: 'LAW',
-                edition: 'ДВ 55/2026',
+                gazette: 'ДВ 55/2026',
                 readOn: '2026-12-30',
             },
             {
                 act: 'Закон за електронните съобщения, чл. 261',
                 url: 'https://alhathaway.net/2026/11/24/cold-calling-freelancers-consent-c-528-25/',
                 grade: 'SECONDARY',
-                edition: null,
+                gazette: null,
                 readOn: '2027-01-01',
             },
         ],
@@ -259,7 +259,7 @@ export const COMPANY_PAPERS = [
                 act: 'Закон за защита на лицата, подаващи сигнали, чл. 12 ал. 1 т. 2',
                 url: 'https://dv.parliament.bg/DVWeb/showMaterialDV.jsp?idMat=185482',
                 grade: 'LAW',
-                edition: 'ДВ 11/2023',
+                gazette: 'ДВ 11/2023',
                 readOn: '2026-12-30',
             },
         ],
