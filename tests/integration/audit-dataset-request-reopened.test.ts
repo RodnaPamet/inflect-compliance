@@ -26,6 +26,7 @@ import { clearAllRateLimits } from '@/lib/security/rate-limit';
 import { AuditDatasetRepository } from '@/app-layer/repositories/AuditDatasetRepository';
 import { createEvidenceRequest, transitionEvidenceRequest } from '@/app-layer/usecases/audit-evidence-requests';
 import { addClientRequestLink, recallClientEvidenceRequest, removeClientRequestItem, submitClientEvidenceRequest } from '@/app-layer/usecases/client-evidence-requests';
+import { readRequestsReopened } from '@/app-layer/services/audit-dataset-request-reopened';
 import { deleteAuditDataset, getAuditDataset, listAuditDatasets } from '@/app-layer/usecases/audit-datasets';
 import { getInventoryReadiness } from '@/app-layer/usecases/audit-inventory';
 import { getAgeingRun, makeAgeingRun } from '@/app-layer/usecases/audit-inventory-ageing';
@@ -164,6 +165,11 @@ describe('client data whose request was reopened after the import', () => {
         const next = await stockList(LONGER, { label: 'Stock, corrected', file: 'corrected' });
         expect(await said(next)).toBeNull();
         expect(await said(id)).toMatchObject({ state: 'ACCEPTED_AGAIN', added: 2 });
+        // Reopened and accepted once more with nothing new: on one page, each import is still judged from its own start.
+        await reopen(requestId);
+        await accept(requestId);
+        const page = (await listAuditDatasets(ann(), { auditId: at[A]!.audit })).datasets;
+        expect(Object.fromEntries(page.map((one) => [one.id, one.requestReopened?.added ?? null]))).toEqual({ [id]: 2, [next]: null });
     });
 
     it('says when it was cancelled after that', async () => {
@@ -292,6 +298,19 @@ describe('the work that stands on it', () => {
         const { version } = await getInventoryCount(ann(), made.counted.id);
         await setInventoryCountAside(ann(), made.counted.id, SetInventoryCountAsideSchema.parse({ setAside: { code: 'WRONG_LIST' }, expectedVersion: version }));
         expect(await made.now()).toMatchObject({ count: [], valuation: [], ageing: [expect.anything()] });
+    });
+
+    it('answers nothing to another workspace of the same firm, also by the ids themselves', async () => {
+        const requestId = await accepted();
+        const id = await list();
+        await reopen(requestId);
+        await send(requestId, 'corrected');
+        // Past row-level security too: each of the two reads names the workspace.
+        const [own, theirs] = [ctxOf(A), ctxOf(world.B)];
+        expect([(await readRequestsReopened(prisma, own, [id])).size, (await readRequestsReopened(prisma, theirs, [id])).size]).toEqual([1, 0]);
+        const sent = (ctx: RequestContext) => AuditDatasetRepository.itemsSentSince(prisma, ctx, [requestId], new Date(0), 10);
+        expect([(await sent(own)).length, (await sent(theirs)).length]).toEqual([2, 0]);
+        await expect(getAuditDataset(theirs, id)).rejects.toMatchObject({ status: 404 });
     });
 
     it('asks once for a page, whatever the number of datasets', async () => {
