@@ -113,7 +113,7 @@
   "No item of the stock list is in the other file. Check that both write the item codes the same way.": "Нито един артикул от складовата наличност не е в другия файл. Проверете дали кодовете на артикулите са написани еднакво в двата файла.",
   "Nobody can be both a requester and someone the request is sent to.": "Никой не може да бъде едновременно заявител и получател на заявката.",
   "Nothing in this list can be drawn.": "От този списък не може да се изтегли нищо.",
-  "Nothing is decided about the products of a margin.": "За продуктите на един марж не се решава нищо.",
+  "Nothing is decided about the products a margin only lists.": "За продуктите, които маржът само изброява, не се решава нищо.",
   "One balance covers stock lists of the same day and the same currency only.": "Едно салдо обхваща само списъци към един и същи ден и в една и съща валута.",
   "Only FROZEN packs can be exported to SharePoint": "Само ЗАМРАЗЕНИ пакети могат да бъдат експортирани в SharePoint",
   "Only OWNER or ADMIN can freeze audit packs": "Само СОБСТВЕНИК или АДМИНИСТРАТОР може да замразява одитни пакети",
