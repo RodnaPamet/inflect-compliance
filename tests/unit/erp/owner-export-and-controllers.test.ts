@@ -26,7 +26,7 @@ describe('who a task about the books is given to', () => {
         const member = (userId: string, role: string, restrictedAccess: string[]) => ({ userId, role, restrictedAccess, customRole: null });
         const db = { tenantMembership: { findMany: async () => [
             member('owner', 'OWNER', []), member('nurse', 'ADMIN', ['erp.medical_view']), member('payroll', 'ADMIN', ['erp.medical_view', 'erp.payroll_view']),
-        ] } } as unknown as PrismaTx;
+        ] }, tenant: { findUnique: async () => null } } as unknown as PrismaTx; // no organization, so nobody needs a seat
         const found = new Map((await readErpControllersInTx(db, 't1')).map((p) => [p.userId, p.may]));
         expect(found.get('owner')).toEqual({ BOOKS: true, TREASURY: false, PAYROLL: false, MEDICAL: false });
         expect(found.get('nurse')).toMatchObject({ PAYROLL: false, MEDICAL: false });
@@ -35,5 +35,5 @@ describe('who a task about the books is given to', () => {
 });
 
 it('an export kind ERP does not declare reads nothing', async () => {
-    await expect(readErpExportPage({} as PrismaTx, { tenantId: 't1', userId: 'u1' } as Parameters<typeof readErpExportPage>[1], 'payslips', null, 10)).rejects.toThrow('Unknown ERP export kind');
+    await expect(readErpExportPage({} as PrismaTx, { tenantId: 't1', userId: 'u1' } as Parameters<typeof readErpExportPage>[1], 'everything', null, 10)).rejects.toThrow('Unknown ERP export kind');
 });
