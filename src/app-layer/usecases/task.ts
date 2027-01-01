@@ -144,7 +144,8 @@ async function validateTypeRelevance(
  * they are CRM's records, which this legacy usecase may not read, and only
  * CRM's own task writer attaches them. `PURCHASE_ORDER`, `STOCK_EXCEPTION` and
  * `REORDER_PROPOSAL` (P25.1), `EMPLOYMENT` (P22), `CLOSE_ITEM` (P18),
- * `PAYMENT_BATCH` (P21) and `CUTOVER_ITEM` (P27) are ERP's in the same way.
+ * `PAYMENT_BATCH` (P21), `CUTOVER_ITEM` (P27) and `FILING_DUTY` (P30) are ERP's in the
+ * same way.
  * A generic link request naming one is refused here (`INVALID_LINK_TYPE`) and
  * by the route's schema.
  */

@@ -56,6 +56,9 @@ import {
 import { normaliseAccountCode } from '@/lib/erp/ledger';
 import { ERP_VAT_RATES_BP, eurRateMicro, priceSale } from '@/lib/erp/pricing';
 import { addDays } from '@/lib/erp/sales';
+import { isPublishedRateInTx } from './reference-rates';
+import { vatStandingInTx } from './vat-checks';
+import { restsOnNumber, viesNumberOf } from '@/lib/erp/checks/vies-answer';
 import { hashForLookup } from '@/lib/security/encryption';
 import { buildStatutoryObjectKey, getProviderByName, getStorageProvider, type StorageProviderType } from '@/lib/storage';
 import { runWithWrittenFile } from '@/app-layer/services/written-file';
@@ -76,7 +79,7 @@ const billSelect = {
     id: true, bookId: true, supplierId: true, fileRecordId: true, fileSha256: true, mimeType: true, sizeBytes: true,
     ocrProvider: true, readingJson: true, captureFlags: true, status: true, billNumberKey: true, duplicateOfBillId: true,
     billNumber: true, documentDay: true, dueDay: true, currency: true, linesJson: true, netMinor: true, vatMinor: true,
-    grossMinor: true, eurRate: true, eurRateDay: true, payeeIbanTail: true, expenseAccountCode: true, reviewFlags: true, correctedFields: true,
+    grossMinor: true, eurRate: true, eurRateDay: true, eurRateSource: true, payeeIbanTail: true, expenseAccountCode: true, reviewFlags: true, correctedFields: true,
     rejectCode: true, decidedByUserId: true, decidedAt: true, journalId: true, uploadedByUserId: true,
     commandId: true, commandHash: true, version: true, createdAt: true,
 } satisfies Prisma.ErpSupplierBillSelect;
@@ -321,6 +324,8 @@ export interface ErpSupplierBillApproveInput {
     /** A bill in another currency than lev or euro: how many of its units one euro was, and the day of that rate. */
     eurRate?: string | null;
     eurRateDay?: string | null;
+    /** `ECB` when the person took the published rate as it was proposed; anything else is a typed one. */
+    eurRateSource?: 'ECB' | 'TYPED' | null;
     lines: Array<{ vatRateBp: number; net: string }>;
     total: string;
     iban: string | null;
@@ -329,11 +334,11 @@ export interface ErpSupplierBillApproveInput {
 }
 
 /** The euro rate a foreign bill is reported at: the last one published when its tax became due (ЗДДС чл. 26 ал. 6). A person reads and types it. */
-function cleanEurRate(input: ErpSupplierBillApproveInput): { eurRate: string | null; eurRateDay: string | null } {
+function cleanEurRate(input: ErpSupplierBillApproveInput): { eurRate: string | null; eurRateDay: string | null; eurRateSource: 'ECB' | 'TYPED' | null } {
     const { eurRate, eurRateDay } = input;
     if (input.currency === 'EUR' || input.currency === 'BGN') {
         if (eurRate || eurRateDay) throw badRequest('A bill in lev or euro has no rate to state.', { reason: 'ERP_FIELD_INVALID', field: 'eurRate' });
-        return { eurRate: null, eurRateDay: null };
+        return { eurRate: null, eurRateDay: null, eurRateSource: null };
     }
     if (!eurRate && !eurRateDay) throw badRequest('Say how many units of the bill\'s currency one euro was.', { reason: 'ERP_BILL_RATE_MISSING', field: 'eurRate' });
     if (typeof eurRate !== 'string' || eurRateMicro(eurRate) === null) {
@@ -342,7 +347,7 @@ function cleanEurRate(input: ErpSupplierBillApproveInput): { eurRate: string | n
     if (typeof eurRateDay !== 'string' || !isCalendarDay(eurRateDay) || eurRateDay > addDays(input.documentDay, 31) || eurRateDay < addDays(input.documentDay, -31)) {
         throw badRequest('The day of the rate is YYYY-MM-DD, within a month of the bill.', { reason: 'ERP_FIELD_INVALID', field: 'eurRateDay' });
     }
-    return { eurRate, eurRateDay };
+    return { eurRate, eurRateDay, eurRateSource: input.eurRateSource === 'ECB' ? 'ECB' : 'TYPED' };
 }
 
 function cleanApproval(input: ErpSupplierBillApproveInput) {
@@ -410,6 +415,10 @@ export async function approveErpSupplierBill(ctx: RequestContext, billId: string
         });
         if (!account) throw new ConflictError('The expense account is not a posting account of the book.', { reason: 'ERP_BILL_ACCOUNT_INVALID' });
 
+        if (c.eurRateSource === 'ECB' && !(await isPublishedRateInTx(db, c.currency, c.eurRateDay as string, c.eurRate as string))) {
+            throw new ConflictError('That is not the rate the European Central Bank published on that day.', { reason: 'ERP_BILL_RATE_NOT_PUBLISHED', field: 'eurRate' });
+        }
+
         const ibanHash = c.iban ? erpIbanHash(c.iban) : null;
         const lastHash = await lastApprovedIbanHash(db, ctx, bill.supplierId, bill.id);
         const now: ErpBillFlag[] = [];
@@ -430,7 +439,7 @@ export async function approveErpSupplierBill(ctx: RequestContext, billId: string
                 status: 'APPROVED', billNumber: c.billNumber, billNumberKey: c.key, documentDay: dayAsDate(c.documentDay),
                 dueDay: dayAsDate(c.dueDay), currency: c.currency, linesJson: c.lines as unknown as Prisma.InputJsonValue,
                 netMinor: c.priced.netMinor, vatMinor: c.priced.vatMinor, grossMinor: c.priced.grossMinor,
-                eurRate: c.eurRate, eurRateDay: c.eurRateDay ? dayAsDate(c.eurRateDay) : null, payeeIbanHash: ibanHash, payeeIbanTail: c.iban ? ibanTail(c.iban) : null, expenseAccountCode: c.account,
+                eurRate: c.eurRate, eurRateDay: c.eurRateDay ? dayAsDate(c.eurRateDay) : null, eurRateSource: c.eurRateSource, payeeIbanHash: ibanHash, payeeIbanTail: c.iban ? ibanTail(c.iban) : null, expenseAccountCode: c.account,
                 reviewFlags: flags, correctedFields: corrected, decidedByUserId: ctx.userId, decidedAt: new Date(),
                 version: { increment: 1 },
             },
@@ -440,7 +449,7 @@ export async function approveErpSupplierBill(ctx: RequestContext, billId: string
             action: 'ERP_SUPPLIER_BILL_APPROVED', entityType: 'ErpSupplierBill', entityId: bill.id,
             detailsJson: audit('erp_supplier_bill_approved', {
                 bookId: bill.bookId, supplierId: bill.supplierId, grossMinor: c.priced.grossMinor, currency: c.currency,
-                reviewFlags: flags, correctedFields: corrected, bankAccountChanged: now.includes('IBAN_CHANGED'),
+                reviewFlags: flags, correctedFields: corrected, bankAccountChanged: now.includes('IBAN_CHANGED'), ...(c.eurRateSource ? { eurRateSource: c.eurRateSource } : {}),
             }),
         });
         return readBill(db, ctx, bill.id);
@@ -482,7 +491,23 @@ export async function rejectErpSupplierBill(ctx: RequestContext, billId: string,
 
 export async function getErpSupplierBill(ctx: RequestContext, billId: string) {
     await assertErp(ctx, 'view', 'ErpSupplierBill', billId);
-    return runInTenantContext(ctx, async (db) => (await withBillPartiesInTx(db, ctx.tenantId, [supplierBillView(await readBill(db, ctx, billId))]))[0]);
+    return runInTenantContext(ctx, async (db) => {
+        const bill = await readBill(db, ctx, billId);
+        const [view] = await withBillPartiesInTx(db, ctx.tenantId, [supplierBillView(bill)]);
+        return { ...view, vatCheck: await supplierVatCheckInTx(db, ctx.tenantId, bill) };
+    });
+}
+
+/** What was known of a foreign supplier's VAT number when the bill was approved, and what is known now. It decides nothing. */
+async function supplierVatCheckInTx(db: PrismaTx, tenantId: string, bill: ErpSupplierBillRow) {
+    const on = bill.documentDay ?? bill.createdAt;
+    const registration = await db.erpTaxRegistration.findFirst({
+        where: { tenantId, supplierId: bill.supplierId, registrationKind: 'VAT', validFrom: { lte: on }, OR: [{ validTo: null }, { validTo: { gte: on } }] },
+        orderBy: [{ validFrom: 'desc' }, { id: 'asc' }], select: { countryCode: true, registrationNumber: true },
+    });
+    const number = registration ? viesNumberOf(registration.countryCode, registration.registrationNumber) : null;
+    if (!number || !restsOnNumber(number)) return null;
+    return vatStandingInTx(db, tenantId, number, bill.status === 'APPROVED' ? bill.decidedAt : null);
 }
 export type ErpSupplierBillDetail = Awaited<ReturnType<typeof getErpSupplierBill>>;
 

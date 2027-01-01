@@ -105,9 +105,9 @@ export const API_KEY_SUB_PATH_RESOURCES: ReadonlyArray<{ prefix: string; resourc
     // (employment, bank, payments, cash) take a person's own keys: no scope
     // carries one, and they stay unmapped.
     ...[
-        'accounts', 'allocations', 'books', 'customers', 'cutovers', 'dimension-values', 'disputes', 'filings', 'imports', 'items',
+        'accounts', 'allocations', 'books', 'customers', 'cutovers', 'deadlines', 'dimension-values', 'disputes', 'filings', 'imports', 'items',
         'journal-lines', 'journals', 'lost-effects', 'migration-packs', 'nap-authorities', 'open-items', 'parallel-runs', 'periods',
-        'policies', 'protocols', 'record-mappings', 'registrations', 'rehearsal', 'restore-hold', 'routed-sources', 'sales-documents', 'stock-costing', 'supplier-bills', 'suppliers', 'tax', 'units',
+        'policies', 'protocols', 'record-mappings', 'reference-rates', 'registrations', 'rehearsal', 'restore-hold', 'routed-sources', 'sales-documents', 'stock-costing', 'supplier-bills', 'suppliers', 'tax', 'units', 'vat-checks',
     ].map((segment) => ({ prefix: `erp/${segment}`, resource: 'erp_accounting' })),
     ...['inventory', 'outlets', 'purchasing', 'sales-orders'].map((segment) => ({ prefix: `erp/${segment}`, resource: 'erp_inventory' })),
 ];

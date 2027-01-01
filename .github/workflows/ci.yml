@@ -1910,7 +1910,18 @@ jobs:
           # system-wide `free -m`. That cannot distinguish "one process holds 14.5 GB"
           # from "the compile holds 9 GB and something else holds 5 GB", and those have
           # opposite fixes. Stop proposing levers until the curve says which it is.
-          NODE_OPTIONS: "--max-old-space-size=8192"
+          #
+          # ── 2027-01-01: 9216 ──
+          #
+          # The same build now keeps about 7.4 GB alive while webpack compiles
+          # (Mark-Compact lines of two failed runs), so an 8192 heap left it a few
+          # hundred MB: main ran out on two pushes and passed on others by luck,
+          # collecting garbage nearly all the time (the compile went from about 4 to
+          # about 10 minutes in a week). 9216, not 10240: the heap, about 0.9 GB the
+          # process holds outside it and about 1.2 GB of runner stay under
+          # MEM_CEILING_MB together. The Dockerfile and every workflow that builds
+          # the app carry the same number (app-build-heap-bound.test.ts).
+          NODE_OPTIONS: "--max-old-space-size=9216"
           NODE_ENV: production
 
       # The worker/scheduler bundle. Until 2026-08-25 this ran in exactly ONE
@@ -2283,7 +2294,8 @@ jobs:
           # `build` for the measurements. This job has ~2.3 GB more headroom than
           # `Build` and was not itself at risk.
           # 8192 — matched to `build` per the "BOTH jobs changed together" principle.
-          NODE_OPTIONS: "--max-old-space-size=8192"
+          # 9216 since 2027-01-01, with `build`: see the dated note there.
+          NODE_OPTIONS: "--max-old-space-size=9216"
           NODE_ENV: production
           NEXT_TEST_MODE: "1"
           # NEXT_PUBLIC_* is inlined at BUILD time, so it must be set on
@@ -2853,6 +2865,8 @@ jobs:
             npx next build --webpack
           fi
         env:
+          # As in `build` (see its 2027-01-01 note): this is the same build.
+          NODE_OPTIONS: "--max-old-space-size=9216"
           NODE_ENV: production
 
       - name: Start app (background)

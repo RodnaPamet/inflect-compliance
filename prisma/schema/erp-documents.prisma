@@ -145,6 +145,10 @@ model ErpSupplierBill {
   /// approval, and the day of that rate. Null on a bill in lev or euro.
   eurRate            String?
   eurRateDay         DateTime?             @db.Date
+  /// Where that rate came from: `ECB` when the person took the rate the European
+  /// Central Bank published, `TYPED` when they wrote it. Null on a lev or euro
+  /// bill, and on one approved before Inflect kept it.
+  eurRateSource      String?
   /// The supplier's bank account as a keyed hash and its last four characters.
   payeeIbanHash      String?
   payeeIbanTail      String?

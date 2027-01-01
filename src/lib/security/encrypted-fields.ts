@@ -877,6 +877,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     ErpTaxFilerProfile: ['taxFilerJson'],
     ErpTaxPackageFile: ['taxFileBase64'],
     ErpTaxBridgeSignoff: ['signoffNote'],
+    // P30 — VIES's answer word for word: the name and address of a trader,
+    // who may be one person.
+    ErpVatNumberCheck: ['viesAnswerText'],
     // P19 — why a corporate tax adjustment was made, in the preparer's words; the
     // people, addresses and accounts a SAF-T file names; and the exact file bytes.
     ErpCitEntry: ['citExplanation'],
