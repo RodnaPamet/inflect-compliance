@@ -433,6 +433,34 @@ describe('DateRangePicker — two-day selection', () => {
         expect(valueNode!.textContent).toBe('Today');
     });
 
+    it('names the preset that was picked when two of them are the same days', () => {
+        // In the first quarter "Quarter to date" and "Year to date" are equal.
+        jest.useFakeTimers({ now: new Date('2027-02-10T12:00:00Z') });
+        try {
+            const { container, getByTestId } = render(
+                <DateRangePicker
+                    presets={DEFAULT_DATE_RANGE_PRESETS}
+                    defaultValue={{ from: null, to: null }}
+                />,
+            );
+            const trigger = () => container.querySelector('[data-date-picker-trigger]') as HTMLButtonElement;
+            for (const [id, label] of [
+                ['year-to-date', 'Year to date'],
+                ['quarter-to-date', 'Quarter to date'],
+            ]) {
+                act(() => {
+                    fireEvent.click(trigger());
+                });
+                act(() => {
+                    fireEvent.click(getByTestId(`date-picker-preset-${id}`));
+                });
+                expect(trigger()).toHaveTextContent(label);
+            }
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     it('serialises the committed range as a pipe-delimited token', () => {
         const { container } = render(
             <DateRangePicker
