@@ -61,6 +61,8 @@ Picking {{ui:admin.security.policy.REQUIRED.label}} shows a notice, **{{ui:admin
 
 **{{ui:admin.security.evidenceGapPanel.title}}.** One switch, **{{ui:admin.security.evidenceGapPanel.label}}**, off by default. While it is on, each framework's Coverage tab shows Owners and Admins which controls will run out of current evidence in the next 30 days, and which hold evidence that passes its review date by then. [A framework](../govern/framework-detail.md) explains how to read it. It changes no coverage figure.
 
+**{{ui:admin.security.coverageHistory.title}}.** One switch, **{{ui:admin.security.coverageHistory.label}}**, off by default. While it is on, everyone who can see a framework can compare two days on its Coverage tab. [A framework](../govern/framework-detail.md) explains how to read it. The record it reads is kept for as long as the workspace exists, whether the switch is on or off.
+
 **{{ui:admin.security.sessionMgmtTitle}}.** Two buttons, **{{ui:admin.security.signOutOthers}}** and **{{ui:admin.security.revokeAll}}**. Below them, under {{ui:admin.security.revokeSpecificLabel}}, a list of members that starts at **{{ui:admin.security.pickMemberPlaceholder}}**, and a **{{ui:admin.security.revoke}}** button.
 
 ## What you can do
@@ -103,6 +105,10 @@ The value that applies is always the lower of the organization's limit and this 
 
 Click the switch **{{ui:admin.security.evidenceGapPanel.label}}**. It saves at once. The panel appears on, or leaves, every framework's Coverage tab the next time an Owner or Admin opens it.
 
+### Turn coverage on two dates on or off
+
+Click the switch **{{ui:admin.security.coverageHistory.label}}**. It saves at once. The panel appears on, or leaves, every framework's Coverage tab the next time somebody opens it.
+
 ### Revoke sessions
 
 Each of these opens a dialog that says what will happen. Nothing is revoked until you click the dialog's button.
@@ -143,6 +149,7 @@ There is one exception. A member may have been added to this workspace without j
 | **{{ui:admin.security.agentTurnCaps.saveFailed}}**, or a message that the value cannot be above your organization's limit | The limit was not saved. A value above the organization's limit is refused | Choose a value up to the organization's limit, or follow the organization |
 | **{{ui:admin.security.evidenceGapPanel.unavailable}}**, on the {{ui:admin.security.evidenceGapPanel.title}} card | The card could not load the switch | Reload the page |
 | **{{ui:admin.security.evidenceGapPanel.saveFailed}}** | The switch was not saved and stays where it was | Try again |
+| **{{ui:admin.security.coverageHistory.unavailable}}**, on the {{ui:admin.security.coverageHistory.title}} card | The card could not load the switch | Reload the page |
 | The button in the agent registration dialog stays greyed out | What you typed does not match the workspace's short name exactly | Type the name exactly as the field's label shows it |
 | **Target user is not a member of this tenant** | The person stopped being a member after the page loaded | Reload the page |
 | **Only an OWNER can revoke an OWNER's sessions.** or **Only an OWNER can revoke an AI_ADMIN's sessions.** | You picked an Owner or an AI admin, and you are not an Owner | Ask an Owner to revoke them |

@@ -7,7 +7,7 @@ import {
     listTemplates, installSingleTemplate, bulkMapControls,
     bulkInstallTemplates, exportCoverageData,
     computeRequirementsDiff, exportReadinessReport,
-    traceRequirement, compareFrameworks,
+    traceRequirement, compareFrameworks, compareCoverageOverTime,
 } from '@/app-layer/usecases/framework';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { z } from 'zod';
@@ -52,6 +52,9 @@ const GapAnalysisQuerySchema = z.object({
     against: z.string().trim().min(1).max(200),
 }).strict();
 
+// Two days, or neither: without them the answer is which days can be compared.
+const HistoryQuerySchema = z.object({ from: z.iso.date(), to: z.iso.date() }).strict();
+
 // GET /api/t/[tenantSlug]/frameworks/[frameworkKey]?action=...
 export const GET = withApiErrorHandling(async (req: NextRequest, { params: paramsPromise }: { params: Promise<{ tenantSlug: string; frameworkKey: string }> }) => {
     const params = await paramsPromise;
@@ -79,6 +82,11 @@ export const GET = withApiErrorHandling(async (req: NextRequest, { params: param
     if (action === 'gap-analysis') {
         const query = GapAnalysisQuerySchema.parse({ against: url.searchParams.get('against') ?? undefined });
         return jsonResponse(await compareFrameworks(ctx, params.frameworkKey, query.against));
+    }
+    if (action === 'history') {
+        const [from, to] = [url.searchParams.get('from'), url.searchParams.get('to')];
+        const days = from === null && to === null ? null : HistoryQuerySchema.parse({ from: from ?? undefined, to: to ?? undefined });
+        return jsonResponse(await compareCoverageOverTime(ctx, params.frameworkKey, days));
     }
     if (action === 'preview') {
         const packKeys = url.searchParams.get('packKeys');

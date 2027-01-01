@@ -284,6 +284,19 @@ interface CompositeIndex {
 }
 
 const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
+    // ── Coverage on two dates: the record the database keeps ────────
+    {
+        model: 'CoverageHistoryEvent',
+        fields: ['tenantId', 'subject', 'requirementId', 'controlId', 'id'],
+        justification:
+            'repositories/CoverageHistoryRepository.ts::requirementLinks reads the links of one framework\'s requirements (equality on tenantId and subject, requirementId = ANY, DISTINCT ON requirementId, controlId by id desc). Raw SQL, so no findMany asks for it here.',
+    },
+    {
+        model: 'CoverageHistoryEvent',
+        fields: ['tenantId', 'subject', 'controlId', 'requirementId', 'evidenceId', 'id'],
+        justification:
+            'repositories/CoverageHistoryRepository.ts::controls, ::evidenceLinks and ::evidence read given controls or evidence items the same way; the baseline asks it whether a subject has a row.',
+    },
     // ── One person's saved chats with the assistant ─────────────────
     {
         model: 'AssistantChat',

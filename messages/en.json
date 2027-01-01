@@ -6837,6 +6837,13 @@
         "unavailable": "This setting could not be loaded.",
         "saveFailed": "The setting could not be saved. Try again."
       },
+      "coverageHistory": {
+        "title": "Coverage on two dates",
+        "description": "Let everyone who can see a framework compare two days on its Coverage tab: how it stood on each, and which links, evidence and mappings changed. The record behind it is kept whether this is on or off. Off by default.",
+        "label": "Show coverage on two dates",
+        "unavailable": "This setting could not be loaded.",
+        "saveFailed": "The setting could not be saved. Try again."
+      },
       "agentTurnCaps": {
         "title": "Agent per-turn limits",
         "description": "The most one agent turn may start in this workspace. Your organization sets the limit; this workspace can only lower it.",
@@ -12650,6 +12657,77 @@
         "emptyDescription": "One of the two frameworks has no requirements to compare.",
         "sameFramework": "Choose a different framework to compare with.",
         "errorList": "Couldn't load the frameworks. Try again in a moment."
+      },
+      "history": {
+        "heading": "Coverage on two dates",
+        "description": "How this framework stood at the end of two days (UTC), and what changed between them. Both days are counted over the requirements this framework has today, and the packs you use today.",
+        "startsOn": "The record begins on {date}. Earlier days cannot be shown.",
+        "from": "First day",
+        "to": "Second day",
+        "chooseDate": "Choose a day",
+        "chooseHint": "Choose the first day to compare.",
+        "notInOrder": "The first day must be before the second.",
+        "nothingYetTitle": "Nothing to compare yet",
+        "nothingYetDescription": "The record began today. From tomorrow you can compare two days.",
+        "errorLoad": "Couldn't compare the two days. Try again in a moment.",
+        "retry": "Retry",
+        "notAssessed": "Not assessed",
+        "nothingOnEither": "On neither day did this workspace have a control that reached this framework, so there is nothing to compare.",
+        "incomplete": "One of the reads behind this stopped at its limit of {cap, number}, so the two days cannot be compared.",
+        "ofTotal": "{count, number} of {total, number}",
+        "onDate": "{date}: {value}",
+        "figure": {
+          "covered": "Requirements with a control of their own",
+          "evidenced": "Requirements whose control has current, approved evidence",
+          "partiallyCovered": "Only partly covered, through a mapping",
+          "reviewNeeded": "Only related, through a mapping",
+          "notCovered": "Reached by nothing"
+        },
+        "evidenceWithheld": "Your role does not show evidence, so nothing is said about it here.",
+        "noChangeTitle": "Nothing changed",
+        "noChangeDescription": "Nothing that decides this framework’s coverage changed between the two days.",
+        "noChangeShownTitle": "No change to show",
+        "changes": "What changed",
+        "moved": "{before} → {after}",
+        "unchanged": "Still {state}",
+        "standing": {
+          "EVIDENCED": "with evidence",
+          "DIRECT": "with a control",
+          "PARTIALLY_COVERED": "partly covered",
+          "REVIEW_NEEDED": "related only",
+          "NOT_COVERED": "not reached"
+        },
+        "deletedControl": "a control deleted since",
+        "withheldControl": "a control your role does not show",
+        "deletedEvidence": "evidence deleted since",
+        "controlAdded": "Linked: <control></control>",
+        "controlRemoved": {
+          "UNLINKED": "No longer linked: <control></control>",
+          "CONTROL_DELETED": "Deleted: <control></control>"
+        },
+        "nowApplicable": "Now applicable: <control></control>",
+        "nowNotApplicable": "Now not applicable: <control></control>",
+        "evidenceGained": "Evidence now counts: <evidence></evidence>, for <control></control>",
+        "evidenceLost": {
+          "DELETED": "Evidence deleted: <evidence></evidence>, for <control></control>",
+          "UNLINKED": "Evidence unlinked: <evidence></evidence>, from <control></control>",
+          "EXPIRED": "Evidence expired: <evidence></evidence>, for <control></control>",
+          "ARCHIVED": "Evidence archived: <evidence></evidence>, for <control></control>",
+          "STATUS": "Evidence no longer approved: <evidence></evidence>, for <control></control>"
+        },
+        "noRoute": "none",
+        "route": {
+          "MAPPING": "The mapping from {framework} {code} changed: {before} → {after}",
+          "CONTROLS": "Your controls on {framework} {code} changed, so what its mapping brings here did too: {before} → {after}",
+          "BOTH": "The mapping from {framework} {code} and your controls on it changed: {before} → {after}"
+        },
+        "strength": {
+          "EQUAL": "equivalent",
+          "SUPERSET": "broader",
+          "SUBSET": "narrower",
+          "INTERSECT": "overlapping",
+          "RELATED": "related"
+        }
       }
     },
     "diff": {
@@ -22811,6 +22889,7 @@
       "CLIENT_LEVEL_CHANGED": "Client level changed",
       "COMMENT_ADDED": "Comment added",
       "COMMENT_EMAIL_POSTED": "Comment posted from an email reply",
+      "COVERAGE_HISTORY_SWITCH_CHANGED": "Coverage comparison switched on or off",
       "EMAIL_COMMENTS_PURGED": "Received email replies purged",
       "COMMENT_EDITED": "Comment edited",
       "COMMENT_REMOVED": "Comment removed",
@@ -24262,6 +24341,8 @@
       "audit_evidence_request_requestee": "Evidence request recipient",
       "audit_evidence_request_requester": "Evidence request requester",
       "audit_evidence_request_sequence": "Evidence request numbering",
+      "coverage_history_capture": "Start of the coverage history",
+      "coverage_history_event": "Coverage history record",
       "external_audit_area": "External audit area",
       "external_auditor_grant": "External auditor access",
       "external_auditor_grant_area": "External auditor access area",
@@ -24443,6 +24524,7 @@
       "report_schedule": "Report schedule",
       "report_template": "Report template",
       "requirement_mapping": "Requirement mapping",
+      "requirement_mapping_revision": "Requirement mapping history record",
       "requirement_mapping_set": "Requirement mapping set",
       "risk": "Risk",
       "risk_appetite_breach": "Risk appetite breach",

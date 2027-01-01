@@ -169,6 +169,10 @@ const EXCLUSIONS: Record<string, string> = {
     //    intervention, and Evidence retention already has its own reminder flow.
     'Evidence.retentionUntil':
         'Retention clock driven end-to-end by the data-lifecycle job (reminders → archive → purge); see docs/data-retention.md. Not a manual deadline.',
+    'CoverageHistoryEvent.retentionUntil':
+        'What `Evidence.retentionUntil`, excluded above, was after a change: the coverage history, a record of the past.',
+    'CoverageHistoryEvent.nextReviewDate':
+        'What `Evidence.nextReviewDate` was after a change: the coverage history. The live date is the deadline, and is projected.',
     'FileRecord.retentionUntil':
         'Retention clock on the stored blob, mirroring its Evidence parent; purged by the same job.',
 

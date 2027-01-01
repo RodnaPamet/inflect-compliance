@@ -239,6 +239,8 @@ export interface TenantSecurityConfig {
      * an absent row reads off, exactly as `getFrameworkEvidenceGaps` reads it.
      */
     evidenceGapPanelEnabled: boolean;
+    /** Whether that tab compares two dates of the coverage history. Off unless an admin turned it on. */
+    coverageHistoryEnabled: boolean;
     /**
      * Who is accountable for recertifications raised without a human asking,
      * or null when this tenant has named nobody and none are raised.
@@ -288,6 +290,8 @@ export interface TenantSecurityConfigPatch {
     requireRegisteredAgent?: boolean;
     /** Show the evidence-gap panel on the framework Coverage tab to admins. */
     evidenceGapPanelEnabled?: boolean;
+    /** Compare two dates of the coverage history on that tab. */
+    coverageHistoryEnabled?: boolean;
     /**
      * The user accountable for recertifications raised without a human asking.
      *
@@ -389,6 +393,7 @@ export async function getTenantSecurityConfig(
                 mfaFailClosed: true,
                 requireRegisteredAgent: true,
                 evidenceGapPanelEnabled: true,
+                coverageHistoryEnabled: true,
                 apiKeyRotationDays: true,
                 incidentAuthority: true,
                 agentMaxSubagentsPerTurn: true,
@@ -413,6 +418,7 @@ export async function getTenantSecurityConfig(
             // believes the opposite.
             requireRegisteredAgent: row?.requireRegisteredAgent ?? true,
             evidenceGapPanelEnabled: row?.evidenceGapPanelEnabled ?? false,
+            coverageHistoryEnabled: row?.coverageHistoryEnabled ?? false,
             // Null is the DEFAULT and it is meaningful: nobody nominated, so
             // nothing is raised automatically.
             recertificationOwnerUserId: row?.recertificationOwnerUserId ?? null,
@@ -599,7 +605,7 @@ export async function updateTenantSecurityConfig(
         changed.push('auditStreamSecret');
     }
 
-    for (const key of ['aiGuardMode', 'aiResidency', 'legacyMatchAiMode', 'mfaFailClosed', 'requireRegisteredAgent', 'evidenceGapPanelEnabled'] as const) {
+    for (const key of ['aiGuardMode', 'aiResidency', 'legacyMatchAiMode', 'mfaFailClosed', 'requireRegisteredAgent', 'evidenceGapPanelEnabled', 'coverageHistoryEnabled'] as const) {
         if (patch[key] !== undefined) {
             data[key] = patch[key];
             changed.push(key);
@@ -632,6 +638,7 @@ export async function updateTenantSecurityConfig(
                 agentMaxSubagentsPerTurn: true,
                 agentMaxToolCallsPerTurn: true,
                 evidenceGapPanelEnabled: true,
+                coverageHistoryEnabled: true,
             },
         });
 
@@ -793,30 +800,32 @@ export async function updateTenantSecurityConfig(
             });
         }
 
-        // THE EVIDENCE-GAP PANEL SWITCH GETS ITS OWN EVENT, with both values,
-        // for the reason the rotation age does below: "since when have our
-        // admins been shown the evidence-gap projection" is the question, and
+        // EACH SWITCH OF A FRAMEWORK REPORT GETS ITS OWN EVENT, with both
+        // values, for the reason the rotation age does below: "since when has
+        // this workspace been shown it" is the question, and
         // `SECURITY_SETTINGS_UPDATED` records field names only. Saving the
         // stored value again writes none.
-        if (patch.evidenceGapPanelEnabled !== undefined) {
-            const prior = before?.evidenceGapPanelEnabled ?? false;
-            const next = patch.evidenceGapPanelEnabled;
-            if (prior !== next) {
-                await logEvent(db, ctx, {
-                    action: 'EVIDENCE_GAP_PANEL_SWITCH_CHANGED',
-                    entityType: 'TenantSecuritySettings',
-                    entityId: ctx.tenantId,
-                    details: `Evidence-gap panel turned ${next ? 'on' : 'off'}`,
-                    detailsJson: {
-                        category: 'entity_lifecycle',
-                        entityName: 'TenantSecuritySettings',
-                        operation: 'updated',
-                        changedFields: ['evidenceGapPanelEnabled'],
-                        before: { evidenceGapPanelEnabled: prior },
-                        after: { evidenceGapPanelEnabled: next },
-                    },
-                });
-            }
+        for (const [key, action, name] of [
+            ['evidenceGapPanelEnabled', 'EVIDENCE_GAP_PANEL_SWITCH_CHANGED', 'Evidence-gap panel'],
+            ['coverageHistoryEnabled', 'COVERAGE_HISTORY_SWITCH_CHANGED', 'Coverage on two dates'],
+        ] as const) {
+            const prior = before?.[key] ?? false;
+            const next = patch[key];
+            if (next === undefined || prior === next) continue;
+            await logEvent(db, ctx, {
+                action,
+                entityType: 'TenantSecuritySettings',
+                entityId: ctx.tenantId,
+                details: `${name} turned ${next ? 'on' : 'off'}`,
+                detailsJson: {
+                    category: 'entity_lifecycle',
+                    entityName: 'TenantSecuritySettings',
+                    operation: 'updated',
+                    changedFields: [key],
+                    before: { [key]: prior },
+                    after: { [key]: next },
+                },
+            });
         }
 
         // THE ROTATION AGE GETS ITS OWN EVENT, with both values — for the same
@@ -979,6 +988,7 @@ export async function updateTenantSecurityConfig(
                 mfaFailClosed: true,
                 requireRegisteredAgent: true,
                 evidenceGapPanelEnabled: true,
+                coverageHistoryEnabled: true,
                 apiKeyRotationDays: true,
                 incidentAuthority: true,
                 agentMaxSubagentsPerTurn: true,
@@ -1003,6 +1013,7 @@ export async function updateTenantSecurityConfig(
             // believes the opposite.
             requireRegisteredAgent: row?.requireRegisteredAgent ?? true,
             evidenceGapPanelEnabled: row?.evidenceGapPanelEnabled ?? false,
+            coverageHistoryEnabled: row?.coverageHistoryEnabled ?? false,
             // Null is the DEFAULT and it is meaningful: nobody nominated, so
             // nothing is raised automatically.
             recertificationOwnerUserId: row?.recertificationOwnerUserId ?? null,
