@@ -13,6 +13,7 @@ import { dateAsDay } from '@/lib/erp/books';
 import type { RunDates } from '@/lib/erp/payroll/deadlines';
 import { amountsOfDelta, type PayAmounts } from '@/lib/erp/payroll/delta';
 import { payrollRulesetHash } from '@/lib/erp/payroll/ruleset-hash';
+import { payrollEngineOf } from '@/lib/erp/payroll/rulesets';
 import type {
     PayrollEmployerProfile, PayrollInput, PayrollIsolation, PayrollRuleset, PayslipDelta, PayslipFigures,
 } from '@/lib/erp/payroll/types';
@@ -197,7 +198,7 @@ export async function recalculateRunInTx(
     const rulesSame = payrollRulesetHash(content.rules.ruleset) === run.rulesetHash;
     const totals = runTotals(again);
     const inputsHash = runInputsHash({
-        bookId: run.bookId, periodCode: run.periodCode, rulesetHash: run.rulesetHash, profile: content.rules.profile, timeContentHash: run.timeContentHash,
+        bookId: run.bookId, periodCode: run.periodCode, engine: payrollEngineOf(content.rules.ruleset), rulesetHash: run.rulesetHash, profile: content.rules.profile, timeContentHash: run.timeContentHash,
     }, again);
     const totalsSame = canonicalJson(totals) === canonicalJson(content.totals) && inputsHash === run.inputsHash
         && runResultsHash(inputsHash, again, totals) === run.resultsHash;

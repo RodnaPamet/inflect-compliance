@@ -912,7 +912,7 @@ export const PAYROLL_EMPLOYER = {
 export const PAYROLL_POSTING = {
     id: true, bookId: true, mapNumber: true, wagesExpenseAccountId: true, contributionsExpenseAccountId: true, netPayAccountId: true,
     incomeTaxAccountId: true, stateInsuranceAccountId: true, supplementaryPensionAccountId: true, professionalPensionAccountId: true,
-    healthInsuranceAccountId: true, netDeductionsAccountId: true, preparedByUserId: true, preparedAt: true,
+    healthInsuranceAccountId: true, netDeductionsAccountId: true, voucherTaxAccountId: true, preparedByUserId: true, preparedAt: true,
 } satisfies Prisma.ErpPayrollPostingMapSelect;
 
 export const PAYROLL_RULES_REVIEW = {
@@ -948,6 +948,10 @@ export const PAYSLIP = {
     id: true, runId: true, employmentId: true, slipStatus: true, isolationCode: true, frozenInput: true, inputHash: true, payslipFigures: true,
     payslipDelta: true, figuresHash: true, createdAt: true,
 } satisfies Prisma.ErpPayslipSelect;
+
+export const RELIEF_STATEMENT = {
+    id: true, employmentId: true, effectiveFrom: true, statementNumber: true, reliefFacts: true, sourceReference: true, recordedByUserId: true, recordedAt: true,
+} satisfies Prisma.ErpReliefStatementSelect;
 
 // ─── declarations: what insurance and income tax ask about pay ───
 
@@ -1127,7 +1131,7 @@ export const INSTANTS: ReadonlySet<string> = new Set(['authorities.validFrom', '
 /** Encrypted text that holds a JSON document. */
 export const DOCUMENTS: ReadonlySet<string> = new Set([
     'certificatePayload', 'columnPayload', 'frozenInput', 'historyFigures', 'insuredDetails', 'insuredServiceStatement', 'migrationContent', 'payslipDelta', 'payslipFigures',
-    'recordPayload', 'registerPayload', 'sickDocumentDetails',
+    'recordPayload', 'registerPayload', 'reliefFacts', 'sickDocumentDetails',
 ]);
 
 /** A stored row as the export writes it. */

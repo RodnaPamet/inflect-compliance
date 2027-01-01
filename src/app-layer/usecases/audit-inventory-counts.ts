@@ -27,6 +27,7 @@ import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { canonicalText, fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
 import { inventoryReadiness } from '@/lib/audit-datasets/column-uses';
 import { REASON_MAX, standingOf, type EntryKind, type LineState } from '@/lib/audit-inventory/count';
+import type { ReopenedUnder } from '@/lib/audit-datasets/request-reopened';
 import {
     COUNTS_PER_AUDIT,
     COUNT_LINES_MAX,
@@ -49,6 +50,7 @@ import { AuditInventoryCountRepository, type StoredCount } from '../repositories
 import { AuditInventoryReadRepository, type DatasetForInventory, type Drawable, type Drawn, type DrawnByValue, type ListToDraw, type PlaceOfList } from '../repositories/AuditInventoryReadRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
 import { logEvent } from '../events/audit';
+import { requestsReopenedUnder } from '../services/audit-dataset-request-reopened';
 import { factsOf } from '../services/audit-inventory-facts';
 import { toSummaries, type CountSummary } from '../services/audit-inventory-count-summary';
 import { cleanOrNull, cleanText, drawsLike, markOfDraw, peopleNamed, type Person } from '../services/audit-inventory-records';
@@ -175,6 +177,8 @@ export interface CountView extends CountSummary {
     draws: Array<{ id: string; number: number; label: string; method: CountMethod; drawnAt: string; drawnBy: Person; setAside: boolean }>;
     /** A stock list with other contents was imported into the audit after this one. */
     newerList: { datasetId: string; label: string; importedAt: string } | null;
+    /** The data it stands on whose request was reopened after the import. Empty once it is set aside. */
+    requestsReopened: ReopenedUnder[];
     lines: CountLineView[];
     /** `print`: of a completed audit and of a count set aside too. */
     can: { count: boolean; setAside: boolean; print: boolean };
@@ -239,6 +243,7 @@ async function toView(db: PrismaTx, ctx: RequestContext, count: StoredCount): Pr
         },
         draws: draws.map(({ id, number, label, method, createdAt, drawnByUserId, setAsideAt }) => ({ id, number, label, method: method as CountMethod, drawnAt: createdAt.toISOString(), drawnBy: named(drawnByUserId), setAside: setAsideAt !== null })),
         newerList: newer ? { datasetId: newer.id, label: newer.label, importedAt: newer.createdAt.toISOString() } : null,
+        requestsReopened: await requestsReopenedUnder(db, ctx, count, [count.datasetId]),
         lines: lines.map((line) => ({
             id: line.id,
             basis: line.basis as CountLineView['basis'],

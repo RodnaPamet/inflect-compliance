@@ -99,6 +99,9 @@ model ErpPayrollPostingMap {
   professionalPensionAccountId  String
   healthInsuranceAccountId      String
   netDeductionsAccountId        String
+  /// The tax withheld on food vouchers. Null on a map set before 2027's rules
+  /// asked for one; a run that withholds that tax is refused under such a map.
+  voucherTaxAccountId           String?
   preparedByUserId              String
   preparedAt                    DateTime @default(now())
 
@@ -167,6 +170,35 @@ model ErpPayComponent {
   @@unique([tenantId, commandId])
   @@index([tenantId, employmentId])
   @@index([employmentId])
+  @@schema("public")
+}
+
+/// What an employee stated to this employer so that reliefs lower their monthly
+/// tax (P29): their children, and a reduced working capacity. Each statement
+/// says everything from a month on and replaces the one before it; one that
+/// states nothing ends the reliefs. Written once; the latest that applies to a
+/// month decides.
+model ErpReliefStatement {
+  id               String   @id @default(cuid())
+  tenantId         String
+  employmentId     String
+  /// `YYYY-MM`.
+  effectiveFrom    String
+  /// Numbered in order within the employment.
+  statementNumber  Int
+  /// Encrypted JSON: each child's birth day and whether the child has a
+  /// disability, and the person's own reduced capacity. The row in clear says
+  /// only that something was stated.
+  reliefFacts      String
+  sourceReference  String
+  recordedByUserId String
+  recordedAt       DateTime @default(now())
+
+  employment ErpEmployment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Cascade)
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([employmentId, statementNumber])
+  @@index([tenantId, employmentId])
   @@schema("public")
 }
 
@@ -308,7 +340,8 @@ model ErpPayrollObligation {
   tenantId      String
   runId         String
   liability     ErpPayrollLiability
-  /// The nominal last day, with no weekend shift. Null when no law sets one.
+  /// The last day. A 25th is the day the law names even on a day off; the tax on
+  /// food vouchers is moved past one. Null when no law sets a day.
   dueOn         DateTime?           @db.Date
   employerMinor Int
   employeeMinor Int

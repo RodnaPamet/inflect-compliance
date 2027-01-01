@@ -591,6 +591,7 @@ model Tenant {
   erpPayrollPostingMaps           ErpPayrollPostingMap[]
   erpPayTerms                     ErpPayTerms[]
   erpPayComponents                ErpPayComponent[]
+  erpReliefStatements             ErpReliefStatement[]
   erpPayRuns                      ErpPayRun[]
   erpPayslips                     ErpPayslip[]
   erpPayrollObligations           ErpPayrollObligation[]

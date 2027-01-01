@@ -15,7 +15,7 @@
 | F0, fixtures | Built. A person still has to read the expected results. |
 | F1, the projection | Built, found wrong on 24 December, repaired. It agrees with both real sweeps. |
 | F2, the evidence-gap panel | Built, found wrong, repaired. Off by default. Nobody has measured whether it saves review time. The study is prepared, and nobody has done it. |
-| F3, audit | Planned again in three small steps. The product counts stock against the book itself now, so half of the offline code is removed. The other half runs on made-up fixtures, and nothing in the product reaches it. |
+| F3, audit | Planned again in three small steps, and the first is built: a page says when the request its data came from was reopened after the import. The product counts stock against the book itself now, so half of the offline code is removed. The other half runs on made-up fixtures, and nothing in the product reaches it. |
 | F4, ERP and Bulgarian filings | The first slice is run: ERP named all six planned mistakes, and six gaps were found beside them. All six are repaired. No accountant or payroll person has read the fixtures. |
 | F5, the invoice evidence chain | Built, found wrong, repaired. One of seven cases failed as written. The owner decided it on 31 December, and it is repaired. A finance person still has to try it. |
 | F6, release per module | Rehearsed on CRM. Not released to a chosen pilot workspace. |
@@ -389,24 +389,29 @@ behind Business P03–P26 and the audit snapshot receiver. Then that was true of
   cannot be named, but nothing refuses one that belongs to the audit and not to the data the count stands on.
 - **Kept.** `src/lib/audit-snapshot-offline/validate.ts`, on made-up fixtures only. It says whether a review may stand on an
   evidence set, and names every reason it may not. Nothing in the product reaches it, which
-  `tests/guards/audit-snapshot-offline-is-unreachable.test.ts` holds. Three of its questions have no answer in the product,
-  from reading the code: which of two different stock lists for one day counts; whether the file's request was reopened
-  after the import; and whether the rows add up to the total the client states.
+  `tests/guards/audit-snapshot-offline-is-unreachable.test.ts` holds. Two of its questions have no answer in the product,
+  from reading the code: which of two different stock lists for one day counts; and whether the rows add up to the total
+  the client states. A third, whether the file's request was reopened after the import, is answered since order 1 below.
 - **The plan from here**
 
   | Order | What | Entry condition | Kill condition |
   |---|---|---|---|
-  | 1 | Say it on the page when a dataset's request was reopened after the import, and on every count and run that stands on it. Reads only. Size S | A test shows it missed today | An audit of ordinary requests raises it wrongly; or the first firm says it never reopens an accepted request |
+  | 1 | **Built on 1 January 2027.** Say it on the page when a dataset's request was reopened after the import, and on every count and run that stands on it. Reads only. Size S | Met: the test failed on the code before the change, with nothing said on any page | Not met on synthetic audits: a request nobody reopened, one reopened before the import, and one accepted again with the same file say nothing. Still open: the first firm says it never reopens an accepted request |
   | 2 | One list per day is the one the audit stands on, chosen by a person. The others stay readable. Size S to M, one column | A real audit has two different lists for one day, or the finance reviewer asks for it | Two audits pass with one list each: then a sentence on the page is enough |
   | 3 | The client's own totals, typed or in the file, asked at the import beside what was read. Size S | Step 7f of the audit roadmap is built, so that a difference can become a request | The balance in the accounts already catches every case tried |
   | 4 | Delete `validate.ts`, its tests and its guard | 1 to 3 are built or killed | None: this is the end of F3 |
+
+  What order 1 says. While the request is not accepted: when it was last sent back or cancelled. Once it is accepted again:
+  only that the client added something since the import, because the product cannot tell a replacement from an addition.
+  It never says that the data is wrong, and it stops nothing. What the rows cannot show is in
+  `docs/implementation-notes/2027-01-01-dataset-request-reopened.md`.
 
   A signed manifest with revisions, as `validate.ts` imagines it, is not planned: no client sends one.
 - **What waits for people.** A finance reviewer reads (a) the rule that goods are valued at what they are carried at;
   (b) whether a line with a book of no units should show an amount; (c) the worked examples of Phase 7, before a firm relies
   on them; and (d) two findings that can overlap. Two desks at EUR 150 are carried at EUR 305 and one is there: the count
   says 152.50 and the valuation 5.00, and the books are too high by 155.00, not 157.50. No page found adds them up. An audit
-  firm has to use the product before order 1 to 3 can be judged on real work.
+  firm has to use the product before order 1 to 3 can be judged on real work, order 1 included.
 
 #### F4 · ERP and Bulgarian filings: the first slice is run, and the six repairs it called for are built
 
@@ -637,7 +642,7 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 | Piece | Size |
 |---|---|
 | F2, the reviewer study: the material is prepared; what is left is three people's time, and then a measurement on real workspaces | No code |
-| F3, orders 1 to 3 of its plan | S, S to M, and S |
+| F3, what is left of its plan: orders 2 and 3 | S to M, and S |
 | F4, what is left: three people read the fixtures and answer five questions | No code |
 | F4, the follow-up: a bill a second person moved is accepted only as far as its tax is claimed | S |
 | F5, what is left: the person test | No code |
@@ -649,12 +654,12 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 |---|---|---|
 | The framework comparison, repaired (F1, #6769) | F4's follow-up: a bill a second person moved is accepted only as far as its tax is claimed | **The owner:** accept or refuse the replacements still marked "Not asked" above |
 | The evidence-gap panel, repaired (F2, #6776), off by default | — | — |
-| The invoice evidence chain, repaired (F3, #6781) | F3, order 1: show a test that a request reopened after its import is missed today, then say it on the page | **Customers:** the owner waits for them before choosing CRM pilot workspaces and where the panel is switched on |
+| The invoice evidence chain, repaired (F3, #6781) | — | **Customers:** the owner waits for them before choosing CRM pilot workspaces and where the panel is switched on |
 | Every scenario F0, F1, F2 and C4 named (FC1, #6794) | — | **Customers:** run `evidence-gap-prevalence` and `evidence-chain-prevalence` again once a real workspace uses CRM or holds more evidence |
 | Accepted quotes that never reached finance (FC2) | — | — |
 | Sellers see an invoice's payment state and no amount (F5.H) | Tell the assistant's rules and the sales brief template what `FINANCE_ONLY` means. The answer carries the code today, and the rules do not explain it. Their text is tied to a paid evaluation, so it goes with the next one | — |
 | An invoice ERP also issued is named, and blocks a second one until it is settled (F5) | — | — |
-| The offline half of F3 (FC2), compared with the product's own count; what the product does itself is removed | — | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study, and after it real workspaces to measure review time on; a finance reviewer for F5; an owner with an operator for F6; a controller, a tax lead and a payroll reviewer for F4's fixtures |
+| The offline half of F3 (FC2), compared with the product's own count; what the product does itself is removed. F3's order 1: a request reopened after its file was imported is said on the data and on the work that stands on it | — | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study, and after it real workspaces to measure review time on; a finance reviewer for F5; an owner with an operator for F6; a controller, a tax lead and a payroll reviewer for F4's fixtures |
 | The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2) | — | **Other work:** F3 on an audit firm that uses the product; real refusals in F5 on a real accounting provider |
 | F4's first slice, run, and the six gaps it found, repaired | — | — |
 | History of links and mapping strength, and coverage on two dates, off by default | — | — |

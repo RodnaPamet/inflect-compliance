@@ -136,8 +136,8 @@ async function accountsOfPay(db: PrismaTx, tenantId: string): Promise<string[]> 
         UNION SELECT a."id" FROM "ErpAccount" a WHERE a."tenantId" = ${tenantId} AND a."controlKind" = 'PAYROLL'
         UNION SELECT n."id" FROM "ErpPayrollPostingMap" m CROSS JOIN LATERAL (VALUES
             (m."wagesExpenseAccountId"), (m."contributionsExpenseAccountId"), (m."netPayAccountId"), (m."incomeTaxAccountId"), (m."stateInsuranceAccountId"),
-            (m."supplementaryPensionAccountId"), (m."professionalPensionAccountId"), (m."healthInsuranceAccountId"), (m."netDeductionsAccountId")) AS n("id")
-            WHERE m."tenantId" = ${tenantId}`;
+            (m."supplementaryPensionAccountId"), (m."professionalPensionAccountId"), (m."healthInsuranceAccountId"), (m."netDeductionsAccountId"), (m."voucherTaxAccountId")) AS n("id")
+            WHERE m."tenantId" = ${tenantId} AND n."id" IS NOT NULL`;
     return found.map((r) => r.id);
 }
 
@@ -332,9 +332,10 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
             (db, q) => db.erpFilingPacketPart.findMany({ where: { ...q.where, ...SAFT_BOOKS }, select: shapes.FILING_PACKET_PART, orderBy: BY_ID, take: q.take }),
         ),
     ],
-    // What a payslip was reckoned from says when somebody fell ill.
+    // What a payslip was reckoned from says when somebody fell ill, and a relief whose child has a disability.
     payslips: [
         { record: 'payslip', read: (db, q) => db.erpPayslip.findMany({ where: q.where, select: shapes.PAYSLIP, orderBy: BY_ID, take: q.take }) },
+        { record: 'relief-statement', read: (db, q) => db.erpReliefStatement.findMany({ where: q.where, select: shapes.RELIEF_STATEMENT, orderBy: BY_ID, take: q.take }) },
     ],
     declarations: [
         { record: 'declaration-employer', read: (db, q) => db.erpDeclarationEmployerDetail.findMany({ where: q.where, select: shapes.DECLARATION_EMPLOYER, orderBy: BY_ID, take: q.take }) },

@@ -20,18 +20,18 @@ describe('rule sets', () => {
         for (const m of ['2026-08', '2026-12']) expect(read(m)).toEqual(['BG-2026-08', 230_000, 62_020]);
     });
 
-    it('has no rules outside 2026: a new year is never guessed', () => {
-        for (const m of ['2025-12', '2027-01', '2026-13', '2026-7', '']) expect(rulesetForPeriod(m)).toBeNull();
-        expect(rulesetByCode('BG-2027-01')).toBeNull();
+    it('has no rules outside 2026 and 2027: a new year is never guessed', () => {
+        for (const m of ['2025-12', '2028-01', '2026-13', '2026-7', '']) expect(rulesetForPeriod(m)).toBeNull();
+        expect(rulesetByCode('BG-2028-01')).toBeNull();
     });
 
     it('covers each month once', () => {
-        for (let m = '2025-06'; m < '2028-01'; m = monthAfter(m)) {
+        for (let m = '2025-06'; m < '2028-06'; m = monthAfter(m)) {
             expect(PAYROLL_RULESETS.filter((r) => r.validFrom <= m && m <= r.validTo).length).toBeLessThanOrEqual(1);
         }
     });
 
-    it('splits each fund as the 2026 schedule does, and ships no schedule for categories I and II', () => {
+    it('splits each fund as the law does in both years, and ships no schedule for categories I and II', () => {
         for (const r of PAYROLL_RULESETS) {
             expect(Object.keys(r.schedules).sort()).toEqual(['III:BORN_BEFORE_1960', 'III:BORN_FROM_1960']);
             const totals = Object.values(r.schedules).map((s) => [s.reduce((n, f) => n + f.employerBp, 0), s.reduce((n, f) => n + f.employeeBp, 0)]);
@@ -43,13 +43,13 @@ describe('rule sets', () => {
                 expect([state.length, state.reduce((n, f) => n + f.employerBp, 0), state.reduce((n, f) => n + f.employeeBp, 0)]).toEqual(cohort === 'III:BORN_FROM_1960' ? [3, 1_092, 838] : [3, 1_372, 1_058]);
                 expect(s.find((f) => f.fund === 'HEALTH')).toEqual({ fund: 'HEALTH', employerBp: r.healthEmployerBp, employeeBp: r.healthEmployeeBp });
             }
-            // 0.15% of 620.20 is 0.9303 an hour
+            // 0.15% of the minimum wage an hour: 0.9303 in 2026, 0.99 in 2027
             expect(r.minimumNightPerHourMilli).toBe((r.minimumWageMinor * 15) / 10);
         }
     });
 
     it('names a source with an address for every figure', () => {
-        const notFigures = ['code', 'validFrom', 'validTo', 'currency', 'rounding', 'sources'];
+        const notFigures = ['code', 'engine', 'validFrom', 'validTo', 'currency', 'rounding', 'sources'];
         for (const r of PAYROLL_RULESETS) {
             const sourced = new Set(r.sources.map((s) => s.rule));
             for (const key of Object.keys(r).filter((k) => !notFigures.includes(k))) expect({ key, sourced: sourced.has(key) }).toEqual({ key, sourced: true });
@@ -140,7 +140,7 @@ it('keeps Node crypto in the hash file alone, because the screens load the other
         return [...own, ...next.flatMap(visit)];
     };
     const dir = path.join(process.cwd(), 'src/lib/erp/payroll');
-    const mine = ['types', 'rulesets', 'engine', 'episodes', 'delta', 'reconcile', 'posting', 'deadlines', 'brakes'].map((f) => path.join(dir, `${f}.ts`));
+    const mine = ['types', 'rulesets', 'accident-rates', 'reliefs', 'engine', 'episodes', 'delta', 'reconcile', 'posting', 'deadlines', 'brakes'].map((f) => path.join(dir, `${f}.ts`));
     expect(mine.flatMap(visit)).toEqual([]);
     expect(seen.size).toBeGreaterThan(mine.length); // it did follow the imports
     expect(visit(path.join(dir, 'ruleset-hash.ts'))).toEqual(['ruleset-hash.ts']);

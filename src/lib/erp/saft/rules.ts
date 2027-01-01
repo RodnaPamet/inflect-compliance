@@ -7,7 +7,8 @@
  * The day a file is FILED decides its schema, not its period: a correction of
  * an old month follows the schema in force when it leaves.
  */
-import { addCalendarDays, isWorkingDay } from '@/lib/working-days';
+import { onWorkingDay } from '@/lib/erp/tax-days';
+import { addCalendarDays } from '@/lib/working-days';
 import { lastDayOf, nextPeriodOf } from './months';
 
 export interface SaftSchemaVersion {
@@ -32,7 +33,7 @@ export const SAFT_RULES = {
     monthlyFrom: '2026-01',
     annualFrom: '2026',
     onDemandFrom: '2026-07-01',
-    /** A file of the duty's first year may be replaced to the end of the following February (§17 ал. 2). */
+    /** The twelve months of §17 ал. 2: a file of the duty's first year may be replaced to the end of the following February. */
     firstYearReplaceTo: '03-01',
     /** The last January a company's duty can start in. */
     lastFirstYear: 2030,
@@ -86,13 +87,7 @@ export function freeCorrectionEnds(monthLabel: string): string {
     if (year > SAFT_RULES.lastFirstYear) {
         let label = monthLabel;
         for (let i = 0; i < SAFT_RULES.laterCorrectionMonths; i += 1) label = nextPeriodOf(label);
-        return toWorkingDay(lastDayOf(label));
+        return onWorkingDay(lastDayOf(label));
     }
-    return toWorkingDay(addCalendarDays(`${year + 1}-${SAFT_RULES.firstYearReplaceTo}`, -1));
-}
-
-function toWorkingDay(day: string): string {
-    let at = day;
-    while (!isWorkingDay(at)) at = addCalendarDays(at, 1);
-    return at;
+    return onWorkingDay(addCalendarDays(`${year + 1}-${SAFT_RULES.firstYearReplaceTo}`, -1));
 }

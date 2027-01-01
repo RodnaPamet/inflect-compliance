@@ -219,6 +219,10 @@ const EXEMPTIONS: Record<string, string> = {
         '(b) one margin (Infleqt Audit 8a) — its periods, groups and products; revenue, cost, margin and its rate are read together.',
     'audits/profitability/[runId]/MarginExceptions.tsx':
         '(b) one margin\'s exceptions (Infleqt Audit 8b) — the product, its revenue, what was found, the shortfall and the decision are read together.',
+    'audits/profitability/[runId]/MarginParts.tsx':
+        '(b) one margin\'s listed products (Infleqt Audit 8a, 8c) — the product, its revenue, cost, margin and periods are read together.',
+    'audits/profitability/[runId]/MarginTrends.tsx':
+        '(b) one product group\'s periods (Infleqt Audit 8c) — the period, its revenue, cost, margin and rate are read together.',
     'audits/inventory/ageing/[runId]/AgeingRows.tsx':
         '(b) one ageing (Infleqt Audit 7d) — its columns are the two dates, the age and the years of stock, read together.',
     'audits/inventory/cut-off/[testId]/CutoffClient.tsx':

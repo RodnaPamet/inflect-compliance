@@ -1538,6 +1538,12 @@ new tenant-membership creation path).
   `sharpPoints`; the form offers 5 and 10) are the auditor's and kept in the run's parameters; a
   run of formula version 1 has none and found nothing. A decision speaks of the shortfall (a move's
   has a sign), through the judgement seam's `MARGIN` kit, and the rows are raisable follow-ups.
+  **Its trends** (8c, #6264) are drawn from the stored run alone, on the chart platform: a rate is
+  a stored margin over a stored revenue (`marginPercent`), and a period with no whole margin, or a
+  group that sold nothing in it, is a gap (a series' value may be `null`), never a zero. A group
+  opened lists its products through the results route's `group` (`=` and a name, or `-`); a
+  product is listed under the group it was LAST sold in, while a group's figures and its `items`
+  count every line sold in it, and the page says so.
   Every sign-out goes through `useSignOut` or
   `SignOutForm`, which ask while anything waits; the lint rule
   `local/sign-out-single-seam` holds that.
@@ -8384,9 +8390,16 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   accountant has reviewed any of them (U10). The engine is pure: integer
   cents, each line rounded once (the state insurance funds once TOGETHER for
   each side, `roundedTogether`, as the declaration states them), and anything
-  it cannot work out safely is ISOLATED by a code, never guessed. A change to what it computes raises the
-  engine version, and `verifyErpPayRun` then answers `ENGINE_CHANGED` for older
-  runs. A run freezes its inputs and its posting map when prepared; approval
+  it cannot work out safely is ISOLATED by a code, never guessed. A change to what it computes is a new
+  engine version that the rule set of its months names (`payrollEngineOf`), and
+  the older ones stay, so a 2026 run reproduces and its correction uses 2026's
+  rules; the 2026 hashes are pinned in `rules-2027.test.ts`. From January 2027
+  (P29, `docs/implementation-notes/2027-01-01-erp-payroll-2027.md`) a month also
+  freezes what its people stated for tax reliefs: `ErpReliefStatement`, one
+  writer (`reliefs.ts`), written once, its children and disability sealed and in
+  no audit row or refusal. What a day off does to a statutory day is
+  `src/lib/erp/tax-days.ts` alone: never move the 10th or the 25th until an
+  accountant says so. A run freezes its inputs and its posting map when prepared; approval
   (never the preparer or submitter) rebuilds every input, compares every hash
   and refuses with codes only. Inputs, payslips, obligations and approved runs
   are written once: a mistake is corrected by a DELTA run, never by an edit,

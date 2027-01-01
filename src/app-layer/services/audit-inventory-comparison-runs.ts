@@ -8,6 +8,7 @@
 import type { PrismaTx } from '@/lib/db-context';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
+import type { ReopenedUnder } from '@/lib/audit-datasets/request-reopened';
 import type { RunDecisionCode } from '@/lib/audit-inventory/runs';
 import { projectionOf, type BookLine, type LineResult, type Projection } from '@/lib/audit-inventory/results';
 import { COMPARISON_FORMULA_VERSION, COMPARISON_FOUND, COMPARISON_OUTCOMES, type ComparedBy, type ComparisonFigures, type ComparisonFound, type ComparisonOutcome, type ComparisonParameters, type ComparisonWarning, type ComparisonWhyNot } from '@/lib/audit-inventory/count-comparison';
@@ -19,7 +20,7 @@ import { AuditInventoryRunRepository, type StoredResult, type StoredRun } from '
 import type { RequestContext } from '../types';
 import { toBookLine, toDraw } from './audit-inventory-count-results';
 import { peopleNamed, type Person } from './audit-inventory-records';
-import { decidedAbout, differenceOf, runsStandOn, toConclusion, toRunBasics, type DecidedAbout, type RunBasics, type RunDecisionView } from './audit-inventory-runs';
+import { decidedAbout, differenceOf, reopenedUnderRun, runsStandOn, toConclusion, toRunBasics, type DecidedAbout, type RunBasics, type RunDecisionView } from './audit-inventory-runs';
 import { signOffStanding } from './audit-inventory-sign-off';
 
 const isoDay = (day: Date | null) => day && day.toISOString().slice(0, 10);
@@ -76,6 +77,8 @@ export interface ComparisonConclusionView {
 export interface ComparisonRunView extends ComparisonRunSummary {
     audit: { id: string; title: string; status: string };
     closed: boolean;
+    /** The data it stands on whose request was reopened after the import. Empty once it is set aside. */
+    requestsReopened: ReopenedUnder[];
     formulasChanged: boolean;
     /** Null: the list is not the count's own, so nothing is said of the whole. */
     projection: Projection | null;
@@ -237,6 +240,7 @@ export async function toComparisonView(db: PrismaTx, ctx: RequestContext, run: S
         ...summary!,
         audit,
         closed,
+        requestsReopened: await reopenedUnderRun(db, ctx, run, count.datasetId),
         formulasChanged: run.formulaVersion !== COMPARISON_FORMULA_VERSION,
         projection,
         draw,

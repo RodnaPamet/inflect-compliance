@@ -16,7 +16,10 @@ export const marginsHref = (tenantSlug: string, auditId?: string) => `/t/${tenan
 export const newMarginHref = (tenantSlug: string, auditId?: string, salesId?: string) =>
     `/t/${tenantSlug}/audits/profitability/new?${new URLSearchParams({ ...(auditId ? { audit: auditId } : {}), ...(salesId ? { sales: salesId } : {}) }).toString()}`;
 export const marginHref = (tenantSlug: string, runId: string) => `/t/${tenantSlug}/audits/profitability/${encodeURIComponent(runId)}`;
-export const marginResultsPath = (runId: string, after?: string) => `${RUNS_PATH}/${encodeURIComponent(runId)}/results?${new URLSearchParams({ outcome: 'LISTED', ...(after ? { after } : {}) }).toString()}`;
+/** A product group as the results are asked for it (8c): `=` and its name, or `-` for the lines that name none. */
+export const groupParam = (group: string | null) => (group === null ? '-' : `=${group}`);
+export const marginResultsPath = (runId: string, after?: string, group?: string | null) =>
+    `${RUNS_PATH}/${encodeURIComponent(runId)}/results?${new URLSearchParams({ outcome: 'LISTED', ...(group === undefined ? {} : { group: groupParam(group) }), ...(after ? { after } : {}) }).toString()}`;
 
 export function useMarginWords() {
     const words = useCountWords();

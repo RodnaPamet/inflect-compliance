@@ -10,8 +10,14 @@
  */
 import { createHash } from 'crypto';
 import { canonicalJson } from '@/lib/canonical-json';
+import { TAX_DAY_RULES } from '@/lib/erp/tax-days';
 import type { PayrollRuleset } from './types';
 
 export function payrollRulesetHash(ruleset: PayrollRuleset): string {
     return createHash('sha256').update(canonicalJson(ruleset), 'utf8').digest('hex');
+}
+
+/** The hash a review of the rules for days off approves. */
+export function taxDayRulesHash(): string {
+    return createHash('sha256').update(canonicalJson(TAX_DAY_RULES), 'utf8').digest('hex');
 }

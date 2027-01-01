@@ -6,7 +6,6 @@
 import { calculatePayslip } from '@/lib/erp/payroll/engine';
 import { rulesetForPeriod } from '@/lib/erp/payroll/rulesets';
 import {
-    PAYROLL_ENGINE_VERSION,
     type ContractSegment,
     type PayComponentInput,
     type PayComponentKind,
@@ -46,7 +45,7 @@ export const days = (n: number, minutes = 480) => ({ minutes: n * minutes, days:
 
 /** A full July on 1,000.00 a month, group 4, born after 1959. */
 export const july = (over: Partial<PayrollInput> = {}): PayrollInput => ({
-    engine: PAYROLL_ENGINE_VERSION,
+    engine: 'payroll-engine/1',
     employmentId: 'e1',
     periodCode: JULY,
     worker: { kind: 'STANDARD', category: 'III', cohort: 'BORN_FROM_1960', occupationGroup: '4', payTermsId: 't1' },
@@ -67,6 +66,30 @@ export const august = (over: Partial<PayrollInput> = {}): PayrollInput =>
         monthScheduledDays: 21,
         segments: [segment({ from: '2026-08-01', to: '2026-08-31', scheduledDays: 21 })],
         time: { REGULAR: days(21) },
+        ...over,
+    });
+
+export const JANUARY = '2027-01';
+
+/** As `PROFILE`, held to 2027: activity 62 carries 0.4%, and the floors are those of its annex. */
+export const PROFILE_2027: PayrollEmployerProfile = {
+    economicActivityCode: '62.10',
+    workAccidentBp: 40,
+    occupationFloorsMinor: { '1': 99_600, '2': 87_900, '4': 76_200, '9': 66_000 },
+    overtimeBp: 5_000,
+    holidayBp: 10_000,
+    nightPerHourMilli: 99_000,
+};
+
+/** A full January 2027, twenty working days, on 1,000.00 a month, group 4, born after 1959. Nothing is stated for tax reliefs. */
+export const january = (over: Partial<PayrollInput> = {}): PayrollInput =>
+    july({
+        engine: 'payroll-engine/2',
+        periodCode: JANUARY,
+        monthScheduledDays: 20,
+        segments: [segment({ from: '2027-01-01', to: '2027-01-31', scheduledDays: 20 })],
+        time: { REGULAR: days(20) },
+        reliefs: null,
         ...over,
     });
 

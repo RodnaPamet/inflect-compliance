@@ -7,6 +7,7 @@
 import type { PrismaTx } from '@/lib/db-context';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
+import type { ReopenedUnder } from '@/lib/audit-datasets/request-reopened';
 import type { RunDecisionCode } from '@/lib/audit-inventory/runs';
 import {
     MARGIN_FORMULA_VERSION,
@@ -23,7 +24,7 @@ import { AuditInventoryJudgementRepository, type StoredDecision, type StoredSign
 import { AuditInventoryRunRepository, type StoredResult, type StoredRun } from '../repositories/AuditInventoryRunRepository';
 import type { RequestContext } from '../types';
 import { peopleNamed, type Person } from './audit-inventory-records';
-import { decidedAbout, differenceOf, runsStandOn, toConclusion, toRunBasics, type DecidedAbout, type RunBasics, type RunDecisionView } from './audit-inventory-runs';
+import { decidedAbout, differenceOf, reopenedUnderRun, runsStandOn, toConclusion, toRunBasics, type DecidedAbout, type RunBasics, type RunDecisionView } from './audit-inventory-runs';
 import { signOffStanding } from './audit-inventory-sign-off';
 
 const text = (amount: { toFixed(): string } | null) => amount && amount.toFixed();
@@ -89,6 +90,8 @@ export interface MarginChangedSince {
 export interface MarginRunView extends MarginRunSummary {
     audit: { id: string; title: string; status: string };
     closed: boolean;
+    /** The data it stands on whose request was reopened after the import. Empty once it is set aside. */
+    requestsReopened: ReopenedUnder[];
     /** The newest one over the same sales, those set aside left out. Null: this one is. */
     newer: { id: string; number: number } | null;
     formulasChanged: boolean;
@@ -228,6 +231,7 @@ export async function toMarginView(db: PrismaTx, ctx: RequestContext, run: Store
         ...summary!,
         audit,
         closed,
+        requestsReopened: await reopenedUnderRun(db, ctx, run),
         newer: newer ? { id: newer.id, number: newer.number } : null,
         formulasChanged: run.formulaVersion !== MARGIN_FORMULA_VERSION,
         conclusions: signOffs

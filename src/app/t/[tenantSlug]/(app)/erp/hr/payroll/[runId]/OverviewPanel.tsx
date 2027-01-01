@@ -11,7 +11,7 @@ import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { Facts } from '../../Facts';
 import { AmountRows } from '../AmountRows';
 import { FundsRows, TotalsRows } from '../PayslipBody';
-import { monthInText } from '../payroll-ui';
+import { monthInText, type PayrollTranslate } from '../payroll-ui';
 import { usePayrollWords } from '../use-payroll';
 import { LeftOutList } from './LeftOutList';
 import { personName } from './person-name';
@@ -73,7 +73,7 @@ export function OverviewPanel({ run, onOpenPerson }: { run: PayRunView; onOpenPe
                         rows={run.liabilities.map((l) => ({
                             id: l.liability,
                             label: t(`erp.payroll.liability.${l.liability}`),
-                            hint: run.status === 'DISCARDED' || l.amountMinor <= 0 ? undefined : l.dueOn ? t('erp.payroll.run.dueOn', { day: formatDate(l.dueOn) }) : t('erp.payroll.run.dueNotSet'),
+                            hint: dueText(run, l, t),
                             value: text(l.amountMinor),
                         }))}
                     />
@@ -107,6 +107,15 @@ export function OverviewPanel({ run, onOpenPerson }: { run: PayRunView; onOpenPe
             </section>
         </div>
     );
+}
+
+/** When a liability is due. A day off nobody confirmed a rule for says until when it probably still counts. */
+function dueText(run: PayRunView, l: PayRunView['liabilities'][number], t: PayrollTranslate): string | undefined {
+    if (run.status === 'DISCARDED' || l.amountMinor <= 0) return undefined;
+    if (!l.dueOn) return t('erp.payroll.run.dueNotSet');
+    return l.possiblyUntil
+        ? t('erp.payroll.run.dueOnDayOff', { day: formatDate(l.dueOn), later: formatDate(l.possiblyUntil) })
+        : t('erp.payroll.run.dueOn', { day: formatDate(l.dueOn) });
 }
 
 /** People the payment list will not carry: no account, or money to take back. */

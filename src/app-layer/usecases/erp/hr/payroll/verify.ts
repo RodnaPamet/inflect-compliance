@@ -5,7 +5,8 @@
  */
 import { runInTenantReadContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
-import { PAYROLL_ENGINE_VERSION, type PayslipLine } from '@/lib/erp/payroll/types';
+import { payrollEngineOf } from '@/lib/erp/payroll/rulesets';
+import { PAYROLL_ENGINES, type PayslipLine } from '@/lib/erp/payroll/types';
 import { canonicalJson } from '@/lib/canonical-json';
 import { holdsMedicalView } from '../policy';
 import { assertPayrollRead } from './gate';
@@ -33,8 +34,8 @@ export interface PayRunVerification {
     readonly runId: string;
     /**
      * `REPRODUCED`: every payslip, line, total and hash, and never over no
-     * payslip. `ENGINE_CHANGED`: another version of the calculation made the
-     * run, so nothing was compared and nothing is said about its figures.
+     * payslip. `ENGINE_CHANGED`: a calculation this build no longer holds made
+     * the run, so nothing was compared and nothing is said about its figures.
      */
     readonly outcome: 'REPRODUCED' | 'DIFFERENT' | 'ENGINE_CHANGED';
     /** Null where nothing was compared. */
@@ -61,10 +62,13 @@ export async function verifyErpPayRun(ctx: RequestContext, runId: string): Promi
     await assertPayrollRead(ctx, 'ErpPayRun', runId);
     return runInTenantReadContext(ctx, async (db) => {
         const run = await readPayRunInTx(db, ctx, runId);
-        if (run.engineVersion !== PAYROLL_ENGINE_VERSION) return { runId: run.id, outcome: 'ENGINE_CHANGED', rulesSame: null, totalsSame: null, payslips: [] };
-        const again = await recalculateRunInTx(
-            db, ctx.tenantId, run, await readSlipsInTx(db, ctx.tenantId, run.id), await readRunContentInTx(db, ctx.tenantId, run.id),
-        );
+        const content = await readRunContentInTx(db, ctx.tenantId, run.id);
+        // Each calculation is kept, and the run's own rules name theirs.
+        const engine = payrollEngineOf(content.rules.ruleset);
+        if (run.engineVersion !== engine || !PAYROLL_ENGINES.includes(engine)) {
+            return { runId: run.id, outcome: 'ENGINE_CHANGED', rulesSame: null, totalsSame: null, payslips: [] };
+        }
+        const again = await recalculateRunInTx(db, ctx.tenantId, run, await readSlipsInTx(db, ctx.tenantId, run.id), content);
         const payslips = again.slips.map((s) => linesOf(s, holdsMedicalView(ctx)));
         const reproduced = again.same && payslips.every((p) => p.same);
         await recordPayRead(db, ctx, 'ErpPayRun', run.id);

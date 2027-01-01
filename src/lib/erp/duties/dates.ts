@@ -5,10 +5,12 @@
  * A TAX term that ends on a day off ends on the next working day (ДОПК чл. 22
  * ал. 7). Whether the 25th of contributions, НОИ's 10th and the Commercial
  * Register's seven days move too was not read in a law, so those stay where
- * they are, and the later day is only said as a possibility.
+ * they are, and the later day is only said as a possibility. The walk itself is
+ * `tax-days.ts`, which payroll, VAT and the filings use too.
  *
  * @module lib/erp/duties/dates
  */
+import { onWorkingDay } from '@/lib/erp/tax-days';
 import { addCalendarDays, isWorkingDay, type CalendarDay } from '@/lib/working-days';
 
 export interface DutyDay {
@@ -21,21 +23,15 @@ export interface DutyDay {
     readonly possiblyUntil: CalendarDay | null;
 }
 
-function nextWorkingDay(from: CalendarDay): CalendarDay {
-    let day = from;
-    while (!isWorkingDay(day)) day = addCalendarDays(day, 1);
-    return day;
-}
-
 /** A tax term. */
 export function movedDay(nominalDay: CalendarDay): DutyDay {
-    const dueDay = nextWorkingDay(nominalDay);
+    const dueDay = onWorkingDay(nominalDay);
     return { nominalDay, dueDay, moved: dueDay !== nominalDay, possiblyUntil: null };
 }
 
 /** A term nobody read a moving rule for. */
 export function fixedDay(nominalDay: CalendarDay): DutyDay {
-    const later = nextWorkingDay(nominalDay);
+    const later = onWorkingDay(nominalDay);
     return { nominalDay, dueDay: nominalDay, moved: false, possiblyUntil: later === nominalDay ? null : later };
 }
 
