@@ -36,7 +36,7 @@ export const ecbFile = (days: Record<string, Record<string, string>>): Answer =>
 
 /**
  * The outside addresses ERP's code may name (Inflect Business P30), by file:
- * the two public services it asks while their brake is released, the page a
+ * the two public services it asks while their brake is released, the pages a
  * person is sent to, and the laws a deadline was read in, which are links.
  * The reviews that hold "ERP reaches nowhere" read a file without these, so
  * any other address, or one of these in another file, still fails them.
@@ -45,6 +45,7 @@ const NAMED_ADDRESSES: Readonly<Record<string, readonly string[]>> = {
     'src/lib/erp/checks/vies-client.ts': ['https://ec.europa.eu/taxation_customs/vies/'],
     'src/lib/erp/checks/ecb-client.ts': ['https://www.ecb.europa.eu/stats/eurofxref/'],
     'src/lib/erp/checks/checks-ui.ts': ['https://ec.europa.eu/taxation_customs/vies/'],
+    'src/lib/erp/nap-links-ui.ts': ['https://nra.bg', 'https://portal.nra.bg'],
     'src/lib/erp/duties/catalogue.ts': ['https://dv.parliament.bg/', 'https://www.noi.bg/', 'https://www.mlsp.government.bg/', 'https://www.registryagency.bg/'],
 };
 
