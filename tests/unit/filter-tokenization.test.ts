@@ -51,6 +51,7 @@ const RAW_COLOR_PATTERNS: RegExp[] = [
 const TOKENISED_FILES = [
     'src/components/ui/filter/filter-range-panel.tsx',
     'src/components/ui/filter/filter-list.tsx',
+    'src/components/ui/filter/filter-option-menu.tsx',
     'src/components/ui/filter/filter-select.tsx',
 ] as const;
 

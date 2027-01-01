@@ -61,8 +61,8 @@ export const statusFilterExample: FilterDefInput = {
 // ─── 2. Entity-reference filter ──────────────────────────────────────
 //
 // A filter whose options come from an API (list of owners). `options: null`
-// is the contract the picker uses to render an async-loaded state. Multi-
-// select, with the IS/IS_NOT operator exposed.
+// is the contract the picker uses to render an async-loaded state. Several
+// values can be chosen.
 
 export interface OwnerReference {
   id: string;
@@ -80,8 +80,8 @@ export const ownerFilterExample: FilterDefInput = {
   options: null,
   multiple: true,
   /**
-   * Disable cmdk's built-in filtering — the parent query already filters
-   * server-side, so we don't want cmdk to re-filter the results.
+   * The parent query already filters server-side, so the picker must not
+   * narrow the results a second time.
    */
   shouldFilter: false,
   resetBehavior: "clearable",
@@ -106,8 +106,7 @@ export function ownerOptionsFromEntities(
 //
 // Min/max numeric bounds round-tripped through `encodeRangeToken` /
 // `parseRangeToken`. The display is scaled — e.g. a risk score stored 0–100
-// shown as 0.0–10.0. `operator` UI is hidden because range already conveys
-// "between" semantics.
+// shown as 0.0–10.0.
 
 export const scoreRangeFilterExample: FilterDefInput = {
   label: "Risk score",
@@ -116,7 +115,6 @@ export const scoreRangeFilterExample: FilterDefInput = {
   icon: Activity,
   options: null,
   type: "range",
-  hideOperator: true,
   rangeDisplayScale: 10,
   rangeNumberStep: 0.1,
   formatRangeBound: (n) => (n / 10).toFixed(1),
