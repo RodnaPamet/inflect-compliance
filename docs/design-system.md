@@ -14,7 +14,8 @@ The system was completed across two PR packages:
   semantic spacing, StatusBadge cull, motion language, PageHeader,
   DashboardLayout, FilterToolbar slots, MetricCard chassis, Card
   elevation, HeroMetric, NextBestActionCard, list header trio,
-  MetadataBar + TabSection, ActionCluster, this index).
+  MetadataBar + TabSection (both since removed, unused), ActionCluster,
+  this index).
 
 ---
 
@@ -61,13 +62,6 @@ The system was completed across two PR packages:
 | Hover tooltip | `<Tooltip>` | `src/components/ui/tooltip.tsx` |
 | Help icon with tooltip | `<InfoTooltip>` | `src/components/ui/tooltip.tsx` |
 | A toast (transient) | `toast.*` from sonner | (npm dep) |
-
-### "I need to compose detail-page tab content…"
-
-| Intent | Primitive | Source |
-|---|---|---|
-| A tab body with title + actions | `<TabSection>` | `src/components/ui/TabSection.tsx` |
-| A horizontal metadata strip below the header | `<MetadataBar>` | `src/components/ui/MetadataBar.tsx` |
 
 ### "I need to lay out…"
 

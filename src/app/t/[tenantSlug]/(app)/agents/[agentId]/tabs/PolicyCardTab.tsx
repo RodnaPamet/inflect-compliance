@@ -744,9 +744,7 @@ function InForcePanel({ payload, onEdit }: { payload: CardPayload; onEdit: () =>
 /**
  * The seven declarations of one card value.
  *
- * A hand-rolled `<dl>` rather than `<MetadataBar>` / `<TabSection>`: both exist
- * with zero call sites repo-wide, and this tab is not the place to become their
- * only adopter. The shape is the one `EvidenceDetailSheet` and the risk tab
+ * A hand-rolled `<dl>`, in the shape `EvidenceDetailSheet` and the risk tab
  * already use.
  */
 function CardDeclarations({ value }: { value: AgentPolicyCardValue }) {

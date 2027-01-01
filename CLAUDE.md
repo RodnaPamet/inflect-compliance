@@ -8635,6 +8635,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   - A workspace is marked a REHEARSAL before its first book and never unmarked.
     Its numbers start with `TEST`, its papers are watermarked, and SEND is
     refused. Real records never go into it.
+  - A cutover has a set-up kind, fixed when it is planned (trigger). BY_HAND is
+    the shorter checklist of a company that brings no records over and uploads
+    its own files: SALES and FILINGS only, no former system, no CRM (usecase,
+    CHECK and trigger). It leaves lines out and nothing else: the freeze, the
+    signatures, the accountant's review of the rules and a second person's
+    approval of each return are the full move's. Never move one of those into it.
   - A migration pack is frozen once signed (trigger): a mistake is a new pack,
     never an edited row. A row ends LOADED, HELD or SET_ASIDE, and a second
     person accepts once the records read back equal what was signed. Amounts in
@@ -9137,8 +9143,8 @@ stands for that PR only — not as a precedent.
   `WorkItemRepository` export and, more generally, any two exported
   classes in the repositories layer that share one object identity —
   so a compatibility shim cannot quietly restore the two-names state.
-  The `Issue*` re-exports in `IssueRepository.ts` are the one remaining
-  alias set, listed there as a downward ratchet.
+  Its allowed-alias list is empty: the last `Issue*` re-exports were
+  deleted with `IssueRepository.ts`, which nothing imported.
 - **A task that will change a record on completion is pointed at it with that
   record's permission.** Completing a task closes its finding, stamps a
   `CONTROL_GAP`'s control, or moves a reminder's policy or evidence review date,

@@ -42991,7 +42991,12 @@
           "former": "Former system",
           "formerHint": "Its name, as your people call it. Leave it empty if there was none.",
           "withCrm": "Together with CRM",
-          "withCrmHint": "Sales come from CRM, so the checklist also asks that CRM hands them over. Where this workspace has CRM and sales move, it always asks."
+          "withCrmHint": "Sales come from CRM, so the checklist also asks that CRM hands them over. Where this workspace has CRM and sales move, it always asks.",
+          "setup": "Checklist",
+          "setupFull": "Full checklist",
+          "setupFullHint": "For a company that moves from another program. It asks for the former records, a trial month and every drill.",
+          "setupByHand": "Shorter checklist, files uploaded by hand",
+          "setupByHandHint": "For a company that brings no earlier records over and uploads its own files to the tax agency. It covers sales and tax filings. The accountant still reviews the rules, and two people still approve each return, unless the owner allows one."
         },
         "unconfirmed": {
           "description": "Everything that left ERP and has no confirmed outcome.",
@@ -43331,6 +43336,9 @@
           "loadingAria": "Loading the move to ERP",
           "crm": "CRM",
           "crmYes": "Moves together with it",
+          "setup": "Checklist",
+          "setupFull": "Full",
+          "setupByHand": "Shorter, files uploaded by hand",
           "crmNo": "Not part of the move",
           "formerFallback": "the former way of working",
           "tabChecklist": "Checklist",
@@ -43626,6 +43634,9 @@
           "ERP_CUTOVER_COMMAND_REUSED": "This request was already used for another move. Close the window and start again.",
           "ERP_CUTOVER_MONTH_START": "Sales and payroll move on the first day of a month, because a month has one sales ledger and one payroll.",
           "ERP_CUTOVER_AREA_TAKEN": "One of these areas is already in ERP or in another move of this book.",
+          "ERP_CUTOVER_BY_HAND_AREAS": "The shorter checklist covers sales and tax filings. Plan the other areas with the full one.",
+          "ERP_CUTOVER_BY_HAND_FORMER": "The shorter checklist brings nothing over from a former program. Plan this move with the full one.",
+          "ERP_CUTOVER_BY_HAND_CRM": "Sales come from CRM in this workspace, so they move with the full checklist. Tax filings alone can use the shorter one.",
           "ERP_CUTOVER_ACTIVE": "ERP already writes in an area of this move. Give the areas back instead.",
           "ERP_CUTOVER_FINISHED": "This move is finished.",
           "ERP_CUTOVER_AREA_NOT_WAITING": "Only an area that still waits, in a move that already started, is left out.",
