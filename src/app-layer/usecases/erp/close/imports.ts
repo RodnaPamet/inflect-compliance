@@ -19,7 +19,7 @@ import { contentHashOf } from '@/lib/erp/vat/hash';
 import { minorAsText, normaliseAccountCode } from '@/lib/erp/ledger';
 import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPageSize, erpStaleVersion, isErpRecordId, recordErpDenial } from '../policy';
 import { asJson, cleanPeriodCode, cleanTaxRef, lockTaxBook, oneOf, readTaxBook } from '../tax-support';
-import { refreshCloseRunInTx } from './items';
+import { CLOSE_TX, refreshCloseRunInTx } from './items';
 import { readConnectedBanksInTx } from './sources/bank';
 import type { ImportedBalance, ImportedPendingItem } from './sources/external';
 import { monthHasPayRunInTx } from './sources/payroll';
@@ -175,7 +175,7 @@ export async function importErpCloseBalances(ctx: RequestContext, input: CloseIm
         const run = await workingRunOfPeriodInTx(db, ctx, book.id, periodCode);
         if (run) await refreshCloseRunInTx(db, ctx, run, now);
         return { ...importView(row), replayed: false };
-    });
+    }, CLOSE_TX);
     await moduleTasksChanged(ctx);
     return result;
 }
@@ -227,7 +227,7 @@ export async function decideErpCloseImport(
         const run = await workingRunOfPeriodInTx(db, ctx, bookId, row.periodCode);
         if (run) await refreshCloseRunInTx(db, ctx, run, now);
         return { ...importView(decided), replayed: false };
-    });
+    }, CLOSE_TX);
     if ('selfApproval' in outcome) {
         await recordErpDenial(ctx, 'ErpCloseImport', importId, 'ERP_CLOSE_IMPORT_SELF_APPROVAL');
         throw forbidden('Somebody other than the person who prepared these balances approves them.', { reason: 'ERP_CLOSE_IMPORT_SELF_APPROVAL' });
@@ -248,5 +248,5 @@ export async function listErpCloseImports(ctx: RequestContext, bookId: string, q
             orderBy: [{ periodCode: 'desc' }, { sourceCode: 'asc' }, { revision: 'desc' }], take: take + 1, select: importSelect,
         });
         return { imports: rows.slice(0, take).map(importView), truncated: rows.length > take };
-    });
+    }, CLOSE_TX);
 }
