@@ -143,3 +143,26 @@ BEGIN
 END
 $$;
 RESET lock_timeout;
+
+-- A sale routed to its issuer may be in another currency since 2026: the same
+-- rules as before, with the currency line alone made wider. A document of
+-- before the euro stays in lev or euro.
+ALTER TABLE "ErpRoutedSource" DROP CONSTRAINT "ErpRoutedSource_shape";
+ALTER TABLE "ErpRoutedSource" ADD CONSTRAINT "ErpRoutedSource_shape"
+    CHECK ("sourceRevision" >= 1
+       AND "sourceRef" ~ '^[A-Za-z0-9._:-]{1,64}$'
+       AND "eventId" ~ '^[A-Za-z0-9._:-]{8,100}$'
+       AND "sourceHash" ~ '^[0-9a-f]{64}$'
+       AND "contractVersion" IN ('erp-source/1', 'crm-invoice-request/1')
+       AND (("sourceKind" = 'CRM_INVOICE_REQUEST') = ("contractVersion" = 'crm-invoice-request/1'))
+       AND ("currency" IN ('BGN', 'EUR') OR ("currency" ~ '^[A-Z]{3}$' AND "documentDay" >= DATE '2026-01-01'))
+       AND "grossMinor" BETWEEN -2000000000 AND 2000000000
+       AND ("status" <> 'HELD_FOR_REVIEW' OR "holdCode" IS NOT NULL)
+       AND ("holdCode" IS NULL OR "holdCode" IN ('LATE_PRIOR_PERIOD', 'CROSSES_CUTOVER', 'EXTERNAL_RESULT_UNRESOLVED'))
+       AND (("status" = 'REVIEWED') = ("reviewCode" IS NOT NULL AND "reviewedByUserId" IS NOT NULL AND "reviewedAt" IS NOT NULL))
+       AND ("reviewCode" IS NULL OR "reviewCode" IN ('CONFIRMED', 'VOIDED'))
+       AND ("reviewedByUserId" IS NULL OR "reviewedByUserId" <> "boundByUserId")
+       AND (("status" = 'EXTERNAL_CONFIRMED') = ("externalDocumentRef" IS NOT NULL) OR "status" = 'REVIEWED')
+       AND ("status" <> 'EXTERNAL_CONFIRMED' OR "issuer" = 'EXTERNAL_HANDOFF')
+       AND "version" >= 1) NOT VALID;
+ALTER TABLE "ErpRoutedSource" VALIDATE CONSTRAINT "ErpRoutedSource_shape";
