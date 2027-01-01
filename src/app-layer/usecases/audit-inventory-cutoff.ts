@@ -26,6 +26,7 @@ import { canonicalJson } from '@/lib/canonical-json';
 import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/types';
 import { toMillionths } from '@/lib/audit-datasets/kinds';
 import type { NotEnough } from '@/lib/audit-datasets/column-uses';
+import type { ReopenedUnder } from '@/lib/audit-datasets/request-reopened';
 import { isRunningDataset } from '@/lib/audit-datasets/statuses';
 import { REASON_MAX, readQuantity } from '@/lib/audit-inventory/count';
 import { CONCLUSION_MAX, SIGN_OFFS_PER_COUNT } from '@/lib/audit-inventory/results';
@@ -62,6 +63,7 @@ import { AuditRepository } from '../repositories/AuditRepository';
 import { holdCutoffTest } from '../services/audit-inventory-hold';
 import type { DocumentRow } from '../repositories/AuditInventoryCutoffSql';
 import { logEvent } from '../events/audit';
+import { requestsReopenedUnder } from '../services/audit-dataset-request-reopened';
 import { factsOf } from '../services/audit-inventory-facts';
 import { keyReused } from '../services/audit-inventory-hold';
 import { cleanOrNull, peopleNamed, type Person } from '../services/audit-inventory-records';
@@ -129,6 +131,8 @@ export interface CutoffTestView {
     number: number;
     audit: { id: string; title: string; status: string };
     dataset: { id: string; label: string; deleted: boolean; linesRemoved: boolean };
+    /** The data it stands on whose request was reopened after the import. Empty once it is set aside. */
+    requestsReopened: ReopenedUnder[];
     currency: string | null;
     periodEndOn: string;
     fromOn: string;
@@ -321,6 +325,7 @@ async function toTestView(db: PrismaTx, ctx: RequestContext, test: StoredCutoffT
         number: test.number,
         audit,
         dataset: { id: test.datasetId, label: name?.label ?? '', deleted: name?.deleted ?? true, linesRemoved: name?.linesRemovedAt != null },
+        requestsReopened: await requestsReopenedUnder(db, ctx, test, [test.datasetId]),
         currency: test.currency,
         periodEndOn: periodEnd,
         fromOn: isoDay(test.fromOn)!,

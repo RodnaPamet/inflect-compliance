@@ -22,7 +22,7 @@ export const ageingView = (over: Partial<AgeingRunView> = {}): AgeingRunView => 
     },
     warnings: ['DATA_ENDS_EARLIER'], decided: { OBSOLETE: NO_DECISIONS, SLOW: NO_DECISIONS, MANY_YEARS_OF_STOCK: NO_DECISIONS },
     conclusion: null, setAside: null, madeAt: AT, madeBy: ANA,
-    audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false, newer: null, formulasChanged: false,
+    audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false, newer: null, formulasChanged: false, requestsReopened: [],
     conclusions: [], conclusionOutOfDate: false, changedSince: null, lastSignOff: 0, standsOn: 'stand-1', can: { record: true, review: false, export: true }, ...over,
 } as AgeingRunView);
 

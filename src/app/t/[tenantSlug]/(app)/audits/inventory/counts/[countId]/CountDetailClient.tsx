@@ -21,6 +21,7 @@ import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { extractMutationError } from '@/lib/mutations';
 
 import { datasetHref } from '../../../datasets/_components/dataset-ui';
+import { RequestsReopened } from '../../../datasets/_components/RequestReopenedNotice';
 import { keepInAddress } from '../../_components/inventory-ui';
 import { countPath, enterHref, saidByDraw, standingOfConclusion, standingOfCount, useCountCrumbs, useCountWords } from '../_components/count-ui';
 import { PrintSheet } from '../_components/PrintSheet';
@@ -137,6 +138,7 @@ export function CountDetailClient({ tenantSlug, countId, initialTab }: { tenantS
                             {t(count.audit.status === 'CANCELLED' ? 'closed.CANCELLED' : 'closed.COMPLETED')}
                         </p>
                     )}
+                    <RequestsReopened tenantSlug={tenantSlug} reopened={count.requestsReopened} mayImport={count.can.setAside} />
                     {count.newerList && (
                         <InlineNotice variant="warning" id="count-newer-list">
                             {t('newerList', { date: moment(count.newerList.importedAt) })} <TextLink href={datasetHref(tenantSlug, count.newerList.datasetId)}>{count.newerList.label}</TextLink>

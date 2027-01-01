@@ -21,6 +21,7 @@ import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { extractMutationError } from '@/lib/mutations';
 
 import { datasetHref } from '../../../datasets/_components/dataset-ui';
+import { RequestsReopened } from '../../../datasets/_components/RequestReopenedNotice';
 import { countHref, standingOfConclusion } from '../../counts/_components/count-ui';
 import { keepInAddress } from '../../_components/inventory-ui';
 import { runPath, type Which } from '../../valuation/_components/valuation-ui';
@@ -213,6 +214,7 @@ export function ComparisonClient({ tenantSlug, runId, ...address }: { tenantSlug
                                 {t(shown.audit.status === 'CANCELLED' ? 'closed.CANCELLED' : 'closed.COMPLETED')}
                             </p>
                         )}
+                        <RequestsReopened tenantSlug={tenantSlug} reopened={shown.requestsReopened} mayImport={shown.can.record} />
                         {shown.madeBeforeLastChange && !shown.setAside && (
                             <InlineNotice variant="warning" id="comparison-count-changed">
                                 {t('result.countChanged')}{' '}

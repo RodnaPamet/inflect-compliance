@@ -20,6 +20,7 @@ import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { DATASET_KIND_SPECS, fromMillionths, toMillionths, type DatasetColumn } from '@/lib/audit-datasets/kinds';
 import { inventoryReadiness, whyNoItems, type NotEnough, type Readiness, type StockListFacts } from '@/lib/audit-datasets/column-uses';
+import type { RequestReopened } from '@/lib/audit-datasets/request-reopened';
 import { fileKeyOf } from '@/lib/audit-inventory/draw';
 import {
     REGISTER_BY_VALUE_MAX,
@@ -46,6 +47,7 @@ import { AuditInventoryJudgementRepository, type SignOffMark } from '../reposito
 import { AuditInventoryReadRepository, type DatasetForInventory, type ItemElsewhere } from '../repositories/AuditInventoryReadRepository';
 import { AuditInventoryRunRepository, type StoredRun } from '../repositories/AuditInventoryRunRepository';
 import type { InventoryItemsQuery } from '../schemas/audit-inventory.schemas';
+import { readRequestsReopened, withoutDataset } from '../services/audit-dataset-request-reopened';
 import { judgeStoredLines } from '../services/audit-inventory-count-results';
 import { factsOf } from '../services/audit-inventory-facts';
 import { differenceOf, figuresOf, foundOf, notTestedOf, parametersOf, runsStandOn, type FoundOutcome } from '../services/audit-inventory-runs';
@@ -90,6 +92,8 @@ export interface StockListView {
         /** The dataset that holds the same rows now. */
         againId: string | null;
     };
+    /** The client's request was reopened after this import, and it is not settled that this is still the file. */
+    requestReopened: RequestReopened | null;
     readiness: Readiness[];
     /** What the newest valuation of these rows found, those set aside left out. Null: there is none. */
     valuation: ListValuationView | null;
@@ -188,6 +192,7 @@ export async function getInventoryReadiness(ctx: RequestContext, query: { auditI
         const lists = datasets.filter(({ datasetKind, status }) => datasetKind === 'STOCK_LIST' && status === 'COMPLETE');
         const valued = await AuditInventoryReadRepository.listsWithValue(db, ctx, lists.map(({ id }) => id));
         const open = !isAuditReadOnly(audit.status);
+        const reopened = await readRequestsReopened(db, ctx, lists.map(({ id }) => id));
         const valuations = await valuationsOf(db, ctx, audit.id);
         const standings = await standingsOf(db, ctx, valuations);
         return {
@@ -213,6 +218,7 @@ export async function getInventoryReadiness(ctx: RequestContext, query: { auditI
                         file: list.sourceItem.fileRecordId === null ? null : { itemId: list.sourceItemId },
                         againId: lists.find((other) => other.linesRemovedAt === null && other.contentHash === list.contentHash)?.id ?? null,
                     },
+                    requestReopened: withoutDataset(reopened.get(list.id)),
                     readiness: inventoryReadiness(its, facts),
                     valuation: judged ? toListValuation(judged, standings.get(judged.id)!) : null,
                 };

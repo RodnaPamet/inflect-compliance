@@ -29,6 +29,7 @@ import { extractMutationError } from '@/lib/mutations';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { datasetHref } from '../../../datasets/_components/dataset-ui';
+import { RequestsReopened } from '../../../datasets/_components/RequestReopenedNotice';
 import { countHref } from '../../counts/_components/count-ui';
 import { OUTCOME_VARIANT, cutoffDocumentsPath, cutoffTestPath, standingOfCutoff, useCutoffCrumbs, useCutoffWords } from '../_components/cutoff-ui';
 import { CutoffRaisedMark, RaisedMark, SourceFollowUpDialog, useCutoffFollowUpActions, useFollowUpDialog, useFollowUps, type CutoffRaise } from '../../_components/follow-ups';
@@ -384,6 +385,7 @@ export function CutoffClient({ tenantSlug, testId }: { tenantSlug: string; testI
                                 {t(test.audit.status === 'CANCELLED' ? 'closed.CANCELLED' : 'closed.COMPLETED')}
                             </p>
                         )}
+                        <RequestsReopened tenantSlug={tenantSlug} reopened={test.requestsReopened} mayImport={test.can.setAside} />
                         {test.warnings.map((warning) => (
                             <InlineNotice key={warning} variant="warning" id={`cutoff-warning-${warning}`}>
                                 {t(`warning.${warning}`, { day: test.lastDayInFile ? words.day(test.lastDayInFile) : '', end: words.day(test.periodEndOn), lines: words.number(test.linesWithoutNumber) })}

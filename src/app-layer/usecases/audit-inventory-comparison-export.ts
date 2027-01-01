@@ -25,7 +25,7 @@ import { AuditInventoryRunRepository } from '../repositories/AuditInventoryRunRe
 import { logEvent } from '../events/audit';
 import { toComparisonRows, toComparisonView, type ComparisonResultRow, type ComparisonRunView } from '../services/audit-inventory-comparison-runs';
 import type { RequestContext } from '../types';
-import { amountCell, atUtc, nameOf, sheetOf, type Column } from './audit-inventory-count-export';
+import { amountCell, atUtc, nameOf, reopenedRows, sheetOf, type Column } from './audit-inventory-count-export';
 
 async function assertInEdition(ctx: RequestContext): Promise<void> {
     if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
@@ -37,6 +37,8 @@ interface Words {
     t: WorkspaceTranslator;
     /** Of the pages of a comparison. */
     tRun: WorkspaceTranslator;
+    /** Of the pages of an import. */
+    tData: WorkspaceTranslator;
 }
 interface Workbook {
     client: string;
@@ -48,7 +50,7 @@ interface Workbook {
 }
 type Row = [what: string, value: XlsxCell];
 
-function recordSheet({ view, files, client, firm, madeAt }: Workbook, { t, tRun }: Words): XlsxSheet {
+function recordSheet({ view, files, client, firm, madeAt }: Workbook, { t, tRun, tData }: Words): XlsxSheet {
     const r = (key: string, values?: Record<string, string | number>) => t(`record.${key}`, values);
     const { parameters, figures, list, sources, count, projection } = view;
     const fileOf = (datasetId: string) => files.find((one) => one.datasetId === datasetId);
@@ -88,6 +90,7 @@ function recordSheet({ view, files, client, firm, madeAt }: Workbook, { t, tRun 
         [r('projection'), projection === null ? r('projectionNone') : projection.why !== null ? tRun(`projection.why.${projection.why}`) : amountCell(projection.after!.total)],
         ...(projection?.after?.limit ? ([[r('limit'), amountCell(projection.after.limit.amount)]] as Row[]) : []),
         [r('madeBy'), `${nameOf(view.madeBy)}, ${atUtc(view.madeAt)}`],
+        ...reopenedRows(view.requestsReopened, tData),
         ...(view.setAside ? ([[r('setAside'), `${nameOf(view.setAside.by)}, ${atUtc(view.setAside.at)}: ${tRun(`aside.code.${view.setAside.code}`)}${view.setAside.note ? `. ${view.setAside.note}` : ''}`]] as Row[]) : []),
         [r('exportedAt'), atUtc(madeAt.toISOString())],
     ];
@@ -184,8 +187,8 @@ export async function exportComparisonRun(ctx: RequestContext, runId: string, lo
     assertCanRecordInventory(ctx);
     await assertInEdition(ctx);
     const { auditId, ...book } = await readWorkbook(ctx, runId);
-    const [t, tRun] = await Promise.all([workspaceTranslator(locale, 'workspaceText.reports.comparisonWorkbook'), workspaceTranslator(locale, 'auditInventoryComparison')]);
-    const words: Words = { t, tRun };
+    const [t, tRun, tData] = await Promise.all([workspaceTranslator(locale, 'workspaceText.reports.comparisonWorkbook'), workspaceTranslator(locale, 'auditInventoryComparison'), workspaceTranslator(locale, 'auditDatasets')]);
+    const words: Words = { t, tRun, tData };
     const whole: Workbook = { ...book, ...(await readPartyNames(ctx.tenantId)) };
     const bytes = await writeXlsx([recordSheet(whole, words), ...COMPARISON_OUTCOMES.filter((outcome) => whole.rows[outcome].length > 0).map((outcome) => outcomeSheet(whole, words, outcome)), decisionsSheet(whole, words), conclusionsSheet(whole, words)]);
     const { id, number: of } = book.view;
