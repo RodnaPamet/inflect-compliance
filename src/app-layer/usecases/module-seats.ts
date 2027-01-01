@@ -311,8 +311,12 @@ function assertSeatModule(seatModule: GrantedModuleId): void {
  */
 export async function listOrganizationModuleSeats(ctx: OrgContext): Promise<OrgModuleSeats> {
     assertMayManageSeats(ctx);
+    const where: Prisma.OrganizationModuleSeatWhereInput = { organizationId: ctx.organizationId, state: { in: ['RESERVED', 'CLAIMED'] } };
+    // Counted apart: the list below ends at its cap, and a count must not.
+    const counts = await prisma.organizationModuleSeat.groupBy({ by: ['module', 'state'], where, _count: { _all: true } });
+    const countOf = (m: GrantedModuleId, state: 'RESERVED' | 'CLAIMED') => counts.find((c) => c.module === m && c.state === state)?._count._all ?? 0;
     const rows = await prisma.organizationModuleSeat.findMany({
-        where: { organizationId: ctx.organizationId, state: { in: ['RESERVED', 'CLAIMED'] } },
+        where,
         select: {
             id: true,
             module: true,
@@ -336,8 +340,8 @@ export async function listOrganizationModuleSeats(ctx: OrgContext): Promise<OrgM
             granted: terms.granted,
             access: terms.access,
             seats: terms.seats,
-            claimed: listed.filter((r) => r.module === m && r.state === 'CLAIMED').length,
-            reserved: listed.filter((r) => r.module === m && r.state === 'RESERVED').length,
+            claimed: countOf(m, 'CLAIMED'),
+            reserved: countOf(m, 'RESERVED'),
         });
     }
     return {

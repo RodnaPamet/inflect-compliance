@@ -20,6 +20,8 @@ jest.mock('stripe', () => ({ __esModule: true, default: jest.fn(() => stripeMock
 const db = {
     billingAccount: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn(), create: jest.fn() },
     billingEvent: { findUnique: jest.fn(), create: jest.fn() },
+    // The customer is a workspace's: no organization pays its modules as it.
+    organizationBillingAccount: { findUnique: jest.fn(async () => null) },
 };
 jest.mock('@/lib/prisma', () => ({ __esModule: true, default: db, prisma: db }));
 
