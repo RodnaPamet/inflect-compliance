@@ -26,6 +26,12 @@ Everyone in the firm who can see this client's audits. The list of refused rows,
 - **{{ui:auditDatasets.detail.columns}}**: which fields the file has, with how many cells are empty, and which it does not have.
 - **{{ui:auditDatasets.detail.about}}**: the request and the file it came from, who imported it, and a fingerprint. The same data always has the same fingerprint, so it shows that nothing was changed since.
 
+**When its request was reopened later**, a notice at the top says **{{ui:auditDatasets.reopened.title}}**, with the day and a link to the request. The same notice is on every test count, valuation, calculation of slow-moving stock, comparison and cut-off test made from this data, on the [{{ui:auditInventory.title}}](inventory.md) page, and in their Excel files. Nothing is stopped or changed by it:
+
+- While the request is not accepted, the notice says when it was last sent back to the client, or when it was cancelled. Look at the request to see why.
+- Once it is accepted again, the notice stays only if the client added a file or a link since the import. The page cannot tell whether that replaces this file, so look at it. If it does, import the new file and do the work again from it.
+- If the request is accepted again with nothing added, or with the very same file, the notice goes away.
+
 **When it is {{ui:auditDatasets.status.REFUSED}}**, nothing was imported. **{{ui:auditDatasets.detail.whatIsWrong}}** groups the mistakes, and **{{ui:auditDatasets.detail.refusedList}}** shows each one with its row, its column and the value in the file.
 
 ## What you can do

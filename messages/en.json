@@ -27880,6 +27880,19 @@
       "usedByComparison": "Comparison {number}. If it is not needed, set it aside first.",
       "usedByCutoff": "Cut-off test {number}. If it is not needed, set it aside first."
     },
+    "reopened": {
+      "title": "The request was reopened later",
+      "short": "request reopened",
+      "SENT_BACK": "Request {request} ({title}) was reopened after the import of this data started. It was last sent back to the client on {date} and is not accepted now.",
+      "CANCELLED": "Request {request} ({title}) was reopened after the import of this data started. It was then cancelled on {date}, so it is not accepted.",
+      "ACCEPTED_AGAIN": "Request {request} ({title}) was reopened after the import of this data started, and accepted again on {date}. Since the import started, the client has added {count, plural, one {# file or link} other {# files or links}}.",
+      "next": {
+        "SENT_BACK": "Look at the request to see why. If the client sends a changed file, import it once the request is accepted.",
+        "CANCELLED": "Look at the request to see why.",
+        "ACCEPTED_AGAIN": "Look at what was added. If it replaces this file, import the new one.",
+        "work": "Work already done stays on the old data until it is done again."
+      }
+    },
     "warning": {
       "OTHER": "Something about this data needs a look.",
       "AMOUNTS_WORKED_OUT": "Some amounts were not in the file and were worked out.",

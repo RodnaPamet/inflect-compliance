@@ -22,6 +22,7 @@ import type { LedgerBalanceView } from '@/app-layer/usecases/audit-inventory-led
 import { agreementOf, balanceOf, differenceOf } from '@/lib/audit-inventory/ledger';
 import { isRaisableBalance, type FollowUpKind } from '@/lib/audit-inventory/follow-ups';
 
+import { RequestsReopened } from '../../datasets/_components/RequestReopenedNotice';
 import { RaisedMark, type FollowUpAsk, type FollowUps } from './follow-ups';
 
 import { useInventoryWords, type InventoryWords } from './inventory-ui';
@@ -35,6 +36,8 @@ export function differenceText({ t, money }: Pick<InventoryWords, 't' | 'money'>
 }
 
 interface Props {
+    tenantSlug: string;
+    mayImport: boolean;
     list: StockListView;
     balances: readonly LedgerBalanceView[] | undefined;
     failed: boolean;
@@ -46,7 +49,7 @@ interface Props {
     raise?: { followUps: FollowUps; onAsk: (kind: FollowUpKind, ask: FollowUpAsk) => void };
 }
 
-export function AgreementPanel({ list, balances, failed, mayRecord, onRecord, onShowMissing, raise }: Props) {
+export function AgreementPanel({ tenantSlug, mayImport, list, balances, failed, mayRecord, onRecord, onShowMissing, raise }: Props) {
     const words = useInventoryWords();
     const { t, tData, money, moment } = words;
     const tActs = useTranslations('auditInventoryExceptionLinks');
@@ -94,6 +97,8 @@ export function AgreementPanel({ list, balances, failed, mayRecord, onRecord, on
                     />
                 )}
             </div>
+            {/* The list on the page says its own above. */}
+            <RequestsReopened tenantSlug={tenantSlug} reopened={record?.requestsReopened.filter(({ dataset }) => dataset.id !== list.id) ?? []} mayImport={mayImport} />
             {missing > 0 && (
                 <div className="flex flex-wrap items-center gap-x-compact gap-y-1 text-sm text-content-warning" id="inventory-total-not-whole">
                     <span>{t('ledger.notWhole', { count: missing })}</span>

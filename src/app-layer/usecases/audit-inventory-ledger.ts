@@ -18,12 +18,14 @@ import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/typ
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
+import type { ReopenedUnder } from '@/lib/audit-datasets/request-reopened';
 import { LEDGER_BALANCES_PER_AUDIT, LEDGER_NOTE_MAX, LEDGER_TEXT_MAX, agreementOf, differenceOf, sumOf, whyNotOneBalance } from '@/lib/audit-inventory/ledger';
 import { assertCanReadInventory, assertCanRecordInventory } from '../policies/audit-inventory.policies';
 import { AuditInventoryLedgerRepository, type StoredBalance } from '../repositories/AuditInventoryLedgerRepository';
 import { AuditInventoryReadRepository, type DatasetForInventory } from '../repositories/AuditInventoryReadRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
 import { logEvent } from '../events/audit';
+import { readRequestsReopened } from '../services/audit-dataset-request-reopened';
 import { cleanText, peopleNamed, type Person } from '../services/audit-inventory-records';
 import type { RecordLedgerBalanceInput } from '../schemas/audit-inventory.schemas';
 import type { RequestContext } from '../types';
@@ -48,6 +50,8 @@ export interface LedgerBalanceView {
     recordedAt: string;
     recordedBy: Person;
     lists: Array<{ datasetId: string; label: string; contentHash: string; total: string; linesWithoutValue: number; deleted: boolean }>;
+    /** Of its lists, those whose request was reopened after the import. */
+    requestsReopened: ReopenedUnder[];
     listTotal: string;
     /** The lists less the accounts. */
     difference: string;
@@ -56,6 +60,7 @@ export interface LedgerBalanceView {
 async function toViews(db: PrismaTx, ctx: RequestContext, balances: readonly StoredBalance[]): Promise<LedgerBalanceView[]> {
     const named = await peopleNamed(db, balances.map(({ recordedByUserId }) => recordedByUserId));
     const called = await AuditInventoryReadRepository.namesOf(db, ctx, [...new Set(balances.flatMap(({ lists }) => lists.map(({ datasetId }) => datasetId)))]);
+    const reopened = await readRequestsReopened(db, ctx, balances.flatMap(({ lists }) => lists.map(({ datasetId }) => datasetId)));
     return balances.map((row) => {
         const totals = row.lists.map(({ listTotal }) => listTotal.toFixed());
         const balance = row.balance.toFixed();
@@ -73,6 +78,7 @@ async function toViews(db: PrismaTx, ctx: RequestContext, balances: readonly Sto
             lists: row.lists
                 .map(({ datasetId, datasetHash, linesWithoutValue }, i) => ({ datasetId, label: called.get(datasetId)?.label ?? '', contentHash: datasetHash, total: totals[i]!, linesWithoutValue, deleted: called.get(datasetId)?.deleted ?? true }))
                 .sort((a, b) => (a.label < b.label ? -1 : 1)),
+            requestsReopened: row.lists.flatMap(({ datasetId }) => reopened.get(datasetId) ?? []),
             listTotal: sumOf(totals),
             difference: differenceOf(totals, balance),
         };

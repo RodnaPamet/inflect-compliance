@@ -24,7 +24,7 @@ import { AuditInventoryRunRepository } from '../repositories/AuditInventoryRunRe
 import { logEvent } from '../events/audit';
 import { toAgeingRows, toAgeingView, type AgeingResultRow, type AgeingRunView } from '../services/audit-inventory-ageing-runs';
 import type { RequestContext } from '../types';
-import { amountCell, atUtc, nameOf, sheetOf, type Column } from './audit-inventory-count-export';
+import { amountCell, atUtc, nameOf, reopenedRows, sheetOf, type Column } from './audit-inventory-count-export';
 
 async function assertInEdition(ctx: RequestContext): Promise<void> {
     if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
@@ -37,6 +37,8 @@ interface Words {
     t: WorkspaceTranslator;
     /** Of the pages of an ageing. */
     tRun: WorkspaceTranslator;
+    /** Of the pages of an import. */
+    tData: WorkspaceTranslator;
     number: (value: number) => string;
 }
 interface Workbook {
@@ -49,7 +51,7 @@ interface Workbook {
 }
 type Row = [what: string, value: XlsxCell];
 
-function recordSheet({ view, files, client, firm, madeAt }: Workbook, { t, tRun, number }: Words): XlsxSheet {
+function recordSheet({ view, files, client, firm, madeAt }: Workbook, { t, tRun, tData, number }: Words): XlsxSheet {
     const r = (key: string, values?: Record<string, string | number>) => t(`record.${key}`, values);
     const { parameters, figures, list, sources } = view;
     const fileOf = (datasetId: string) => files.find((one) => one.datasetId === datasetId);
@@ -97,6 +99,7 @@ function recordSheet({ view, files, client, firm, madeAt }: Workbook, { t, tRun,
         [r('lastDay'), figures.lastDay ?? ''],
         [r('yearDays'), figures.yearDays ?? r('yearsNotWorkedOut')],
         [r('madeBy'), `${nameOf(view.madeBy)}, ${atUtc(view.madeAt)}`],
+        ...reopenedRows(view.requestsReopened, tData),
         ...(view.setAside ? ([[r('setAside'), `${nameOf(view.setAside.by)}, ${atUtc(view.setAside.at)}: ${tRun(`aside.code.${view.setAside.code}`)}${view.setAside.note ? `. ${view.setAside.note}` : ''}`]] as Row[]) : []),
         [r('exportedAt'), atUtc(madeAt.toISOString())],
         [r('listed'), AGEING_OUTCOMES.map((outcome) => `${tRun(`outcome.${outcome}`)}: ${number(figures.listed[outcome])}`).join('; ')],
@@ -194,9 +197,9 @@ export async function exportAgeingRun(ctx: RequestContext, runId: string, locale
     assertCanRecordInventory(ctx);
     await assertInEdition(ctx);
     const { auditId, ...book } = await readWorkbook(ctx, runId);
-    const [t, tRun] = await Promise.all([workspaceTranslator(locale, 'workspaceText.reports.ageingWorkbook'), workspaceTranslator(locale, 'auditInventoryAgeing')]);
+    const [t, tRun, tData] = await Promise.all([workspaceTranslator(locale, 'workspaceText.reports.ageingWorkbook'), workspaceTranslator(locale, 'auditInventoryAgeing'), workspaceTranslator(locale, 'auditDatasets')]);
     const plain = new Intl.NumberFormat(locale);
-    const words: Words = { t, tRun, number: (value) => plain.format(value) };
+    const words: Words = { t, tRun, tData, number: (value) => plain.format(value) };
     const whole: Workbook = { ...book, ...(await readPartyNames(ctx.tenantId)) };
     const bytes = await writeXlsx([recordSheet(whole, words), ...AGEING_OUTCOMES.filter((outcome) => whole.rows[outcome].length > 0).map((outcome) => outcomeSheet(whole, words, outcome)), decisionsSheet(whole, words), conclusionsSheet(whole, words)]);
     const { id, number: of } = book.view;
