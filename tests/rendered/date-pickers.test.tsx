@@ -57,6 +57,7 @@ import { DEFAULT_DATE_RANGE_PRESETS } from '@/components/ui/date-picker/presets-
 
 import type {
     DatePreset,
+    DateRangeValue,
     ResolvableDateRangePreset,
 } from '@/components/ui/date-picker/types';
 
@@ -431,6 +432,33 @@ describe('DateRangePicker — two-day selection', () => {
         );
         expect(valueNode).not.toBeNull();
         expect(valueNode!.textContent).toBe('Today');
+    });
+
+    it('names the preset that was picked where two name the same days, and the first again for days picked by hand', () => {
+        // On every day of the year, what the quarter and the year to date are until the end of March.
+        const days = { from: new Date(Date.UTC(2027, 0, 10)), to: new Date(Date.UTC(2027, 0, 20)) };
+        const presets: ResolvableDateRangePreset[] = [
+            { id: 'quarter-to-date', label: 'Quarter to date', resolve: () => days },
+            { id: 'year-to-date', label: 'Year to date', resolve: () => days },
+        ];
+        const Held = () => {
+            const [value, setValue] = React.useState<DateRangeValue>(days);
+            return <DateRangePicker value={value} onChange={setValue} presets={presets} />;
+        };
+        const { container, getByTestId } = render(<Held />);
+        const shown = () => container.querySelector('[data-testid="date-picker-trigger-value"]')?.textContent;
+        const open = () => act(() => { fireEvent.click(container.querySelector('[data-date-picker-trigger]')!); });
+        expect(shown()).toBe('Quarter to date');
+        open();
+        act(() => { fireEvent.click(getByTestId('date-picker-preset-year-to-date')); });
+        expect(shown()).toBe('Year to date');
+        open();
+        expect(getByTestId('date-picker-preset-year-to-date')).toHaveAttribute('data-active');
+        expect(getByTestId('date-picker-preset-quarter-to-date')).not.toHaveAttribute('data-active');
+        for (const day of ['10', '20']) {
+            act(() => { fireEvent.click(within(getByTestId('calendar')).getByText(day, { selector: 'button' })); });
+        }
+        expect(shown()).toBe('Quarter to date');
     });
 
     it('serialises the committed range as a pipe-delimited token', () => {

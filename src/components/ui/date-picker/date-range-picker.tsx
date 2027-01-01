@@ -204,21 +204,22 @@ export function DateRangePicker({
     }, [presets, openNow, presetLabel]);
 
     // Determine which preset (if any) the committed range matches so
-    // the Presets panel highlights it.
+    // the Presets panel highlights it. Several can name the same days
+    // (until the end of March the quarter to date is the year to date),
+    // so the one that was picked goes before the first that matches.
+    const [pickedId, setPickedId] = useState<string>();
     const activePresetId = useMemo(() => {
         if (presetId) return presetId;
         if (!presets || !committed.from || !committed.to) return undefined;
-        for (const p of presets) {
-            const resolved = p.resolve(openNow);
-            if (isRangeEqual(resolved, committed)) return p.id;
-        }
-        return undefined;
-    }, [presetId, presets, committed, openNow]);
+        const matching = presets.filter((p) => isRangeEqual(p.resolve(openNow), committed));
+        return (matching.find((p) => p.id === pickedId) ?? matching[0])?.id;
+    }, [presetId, presets, committed, openNow, pickedId]);
 
     const commit = useCallback(
         (next: DateRangeValue, preset?: ResolvableDateRangePreset) => {
             const normalized = normalizeRange(next);
             if (!isControlled) setInternal(normalized);
+            setPickedId(preset?.id);
             onChange?.(normalized, preset ? { preset } : undefined);
             setOpen(false);
         },
