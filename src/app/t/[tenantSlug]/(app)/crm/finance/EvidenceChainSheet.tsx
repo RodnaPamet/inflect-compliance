@@ -257,6 +257,11 @@ function GapDetail({ gap }: { gap: GapWire }) {
     return (
         <div className="min-w-0 basis-full space-y-tight break-words" data-testid="crm-finance-evidence-chain-detail">
             <p className="text-content-default">{gap.buyerName}</p>
+            {gap.erpInvoices.map((i) => (
+                <p key={i.documentNumber} className="text-content-default">
+                    {t('crm.finance.erpInvoice.named', { number: i.documentNumber, day: i.issueDay })}
+                </p>
+            ))}
             {gap.intentId !== null && (
                 <p className="text-xs text-content-muted">
                     {issuer && <>{t('crm.finance.evidenceChain.issuer', { issuer })} · </>}

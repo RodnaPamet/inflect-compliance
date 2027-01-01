@@ -12,13 +12,14 @@ import { moveCrmDeal } from '@/app-layer/usecases/crm/deal-moves';
 import { cancelCrmSalesOrder, confirmCrmSalesOrder, createCrmSalesOrder } from '@/app-layer/usecases/crm/orders';
 import { holdCrmInvoiceIntent } from '@/app-layer/usecases/crm/invoice-intents';
 import { reconcileCrmInvoiceAttempt } from '@/app-layer/usecases/crm/invoice-issue';
+import { applyCrmInvoiceIssued } from '@/app-layer/usecases/crm/invoice-issued';
 import { recordCrmInvoiceBalanceCheck, recordCrmInvoiceFact } from '@/app-layer/usecases/crm/invoice-status';
-import { command, minutesAgo, type AcceptedQuote, type CrmFinanceWorkspace } from './crm-finance-workspace';
+import { command, erpAnswer, minutesAgo, type AcceptedQuote, type CrmFinanceWorkspace } from './crm-finance-workspace';
 
 export const EVIDENCE_RECORD_KINDS = [
     'ACCEPTED', 'ACCEPTED_ORDER_DRAFT', 'ACCEPTED_ORDER_CONFIRMED', 'ACCEPTED_ORDER_CANCELLED', 'ACCEPTED_DEAL_LOST',
     'QUEUED', 'HELD', 'HANDED_OFF', 'HANDED_OFF_ALTERED', 'LINKED', 'LINKED_BALANCE', 'LINKED_FACT', 'SECOND_NUMBER',
-    'ISSUED', 'UNKNOWN', 'REFUSED', 'NOT_IN_BOOK',
+    'ISSUED', 'UNKNOWN', 'REFUSED', 'NOT_IN_BOOK', 'ERP_ALSO_ISSUED', 'ERP_FIGURES_DIFFER', 'ERP_VOIDED',
 ] as const;
 export type EvidenceRecordKind = (typeof EVIDENCE_RECORD_KINDS)[number];
 /** The entry's id, or the accepted revision's when finance never received it. */
@@ -81,6 +82,20 @@ export async function makeEvidenceRecord(prisma: PrismaClient, w: CrmFinanceWork
             return { intentId: (await w.issued({ afterIssue: 'DROP_REPLY' })).intent.id };
         case 'REFUSED':
             return { intentId: (await w.issued({ status: { createInvoice: 422 } })).intent.id };
+        case 'ERP_ALSO_ISSUED':
+        case 'ERP_VOIDED': {
+            // The book refused it, and ERP issued one meanwhile.
+            const { intent } = await w.issued({ status: { createInvoice: 422 } });
+            const told = erpAnswer({ ...intent, tenantId: w.tenantId });
+            await applyCrmInvoiceIssued(told);
+            if (kind === 'ERP_VOIDED') await applyCrmInvoiceIssued({ ...told, voidedAt: new Date().toISOString() });
+            return { intentId: intent.id };
+        }
+        case 'ERP_FIGURES_DIFFER': {
+            const entry = await w.queued();
+            await applyCrmInvoiceIssued(erpAnswer({ ...entry, tenantId: w.tenantId }, { grossMinor: 120 }));
+            return { intentId: entry.id };
+        }
         case 'NOT_IN_BOOK': {
             const lost = await w.issued({ transport: { createInvoice: 'TIMEOUT' } });
             const settled = await reconcileCrmInvoiceAttempt(finance, lost.intent.id, {
@@ -103,6 +118,7 @@ export async function ageEvidenceRecord(prisma: PrismaClient, record: EvidenceRe
         const { intentId } = record;
         await tx.crmInvoiceIntentEvent.updateMany({ where: { intentId }, data: { createdAt: at } });
         await tx.crmInvoiceLink.updateMany({ where: { intentId }, data: { recordedAt: at } });
+        await tx.crmInvoiceErpNotice.updateMany({ where: { intentId }, data: { receivedAt: at } });
         await tx.crmInvoiceAttempt.updateMany({ where: { intentId }, data: { dispatchedAt: at } });
         await tx.crmInvoiceAttempt.updateMany({ where: { intentId, answeredAt: { not: null } }, data: { answeredAt: at } });
         await tx.crmInvoiceAttempt.updateMany({ where: { intentId, resolvedAt: { not: null } }, data: { resolvedAt: at } });

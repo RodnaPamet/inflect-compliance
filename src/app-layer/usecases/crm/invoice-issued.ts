@@ -12,11 +12,16 @@
  *     before a person has looked;
  *   - an intent already handed off or linked is never overwritten: ERP's
  *     invoice waits IN_REVIEW on it, as a different external reference does;
- *   - an intent being issued through a connection, or already in review, takes
- *     nothing, and the audit row says so: a person settles that first.
+ *   - an intent being issued through a connection, already in review, or held
+ *     with other figures takes nothing. ERP's invoice is recorded beside it
+ *     (`CrmInvoiceErpNotice`), as it is for the queued intent held above, and
+ *     nothing else issues an invoice for the intent until finance settles it
+ *     (`invoice-erp-notices.ts`) or ERP voids it.
  *
- * A void in ERP's books is a VOIDED fact on the linked invoice. An answer
- * states the document as it stands, so an answer after the void records both.
+ * A void in ERP's books is a VOIDED fact on the invoice, linked or waiting in
+ * review (where it can then only be dismissed), and settles one recorded beside
+ * the intent. An answer states the document as it stands, so an
+ * answer after the void records both.
  *
  * AT MOST ONCE. The command id is the issuer's document id, in a spelling no
  * caller's command id can take, unique per workspace on the link, the event
@@ -36,10 +41,9 @@ import { factRefusal } from '@/lib/crm/invoice-status';
 import { foldInvoiceReferenceKey } from '@/lib/crm/invoice-reference';
 import { CRM_INVOICE_ISSUED_JOB, parseCrmInvoiceIssued, type CrmInvoiceIssued } from '@/lib/modules/crm/contract/invoice-issued';
 import { intentSelect, linkSelect, type IntentRow, type LinkRow } from './invoice-intents';
+import { CRM_ERP_NOTICE_VOIDED } from '@/lib/crm/invoice-erp-notice';
+import { erpIssuedCommandId as issuedCommandId, erpVoidedCommandId as voidedCommandId, takeErpInvoiceInTx } from './invoice-erp-notices';
 import { CRM_INVOICE_STATUS_ROWS_MAX, factSelect, toFactFacts } from './invoice-status-view';
-
-/** Who issued it, as the finance sheet names it. */
-export const CRM_INVOICE_ERP_ISSUER_NAME = 'Inflect ERP';
 
 export type CrmInvoiceIssuedOutcome =
     /** The intent now has its invoice. */
@@ -48,19 +52,18 @@ export type CrmInvoiceIssuedOutcome =
     | 'IN_REVIEW'
     /** The invoice's figures are not the intent's: held for finance. */
     | 'HELD'
-    /** The linked invoice is void in the issuer's books. */
+    /** The invoice, linked or in review, is void in the issuer's books. */
     | 'VOIDED'
+    /** ERP voided an invoice the intent could not take: it no longer blocks another. */
+    | 'CLEARED'
     /** Everything the answer says is already recorded. */
     | 'ALREADY_APPLIED'
     /** The request names no invoice intent of this workspace. */
     | 'NO_INTENT'
     /** The document was told before with other content: refused. */
     | 'CONTENT_DIFFERS'
-    /** The intent is being issued, in review or held, or the invoice waits in review: a person settles it. */
+    /** The intent is being issued, in review or held: a person settles it. */
     | 'NOT_APPLIED';
-
-const issuedCommandId = (documentId: string) => `erp-issued/${documentId}`;
-const voidedCommandId = (documentId: string) => `erp-voided/${documentId}`;
 
 /** Record one answer. The message is checked again here: a queue payload is not a type. */
 export async function applyCrmInvoiceIssued(input: CrmInvoiceIssued): Promise<CrmInvoiceIssuedOutcome> {
@@ -87,24 +90,88 @@ export async function applyCrmInvoiceIssued(input: CrmInvoiceIssued): Promise<Cr
 
         const told = await alreadyTold(db, ctx, message);
         if (told && (told.commandFingerprint !== message.contentDigest || told.intentId !== intent.id)) return 'CONTENT_DIFFERS';
-        const issued = told ? 'ALREADY_APPLIED' : await recordIssued(db, ctx, intent, message, referenceKey);
-        if (!message.voidedAt || issued === 'HELD' || issued === 'NOT_APPLIED') return issued;
-        return (await recordVoid(db, ctx, intent.id, message)) ?? issued;
+        const issued = !told ? await recordIssued(db, ctx, intent, message, referenceKey)
+            : (await recordMissingNotice(db, ctx, intent, message)) ? 'HELD' : 'ALREADY_APPLIED';
+        if (!message.voidedAt) return issued;
+        const cleared = await clearVoidedNotice(db, ctx, intent.id, message);
+        if (issued === 'HELD' || issued === 'NOT_APPLIED') return issued;
+        return (await recordVoid(db, ctx, intent.id, message)) ?? (cleared ? 'CLEARED' : issued);
     });
 }
 
-/** What an earlier answer about this document wrote: its link, or the hold its figures raised. */
+/** What an earlier answer about this document wrote: its link, the hold its figures raised, or its row beside the intent. */
 async function alreadyTold(db: PrismaTx, ctx: RequestContext, message: CrmInvoiceIssued) {
     const where = { tenantId: ctx.tenantId, commandId: issuedCommandId(message.documentId) };
     const select = { intentId: true, commandFingerprint: true } as const;
-    return (await db.crmInvoiceLink.findFirst({ where, select })) ?? (await db.crmInvoiceIntentEvent.findFirst({ where, select }));
+    const applied = (await db.crmInvoiceLink.findFirst({ where, select })) ?? (await db.crmInvoiceIntentEvent.findFirst({ where, select }));
+    if (applied) return applied;
+    const notice = await db.crmInvoiceErpNotice.findFirst({
+        where: { tenantId: ctx.tenantId, issuerDocumentId: message.documentId },
+        select: { intentId: true, contentDigest: true },
+    });
+    return notice && { intentId: notice.intentId, commandFingerprint: notice.contentDigest };
+}
+
+/** ERP's invoice beside an intent that cannot take it. Until it is settled the intent takes no other. */
+async function recordNotice(db: PrismaTx, ctx: RequestContext, intentId: string, intentStatus: CrmInvoiceIntentStatus, message: CrmInvoiceIssued) {
+    await db.crmInvoiceErpNotice.create({
+        data: {
+            tenantId: ctx.tenantId, intentId, intentStatus,
+            issuerDocumentId: message.documentId, issuerBookId: message.bookId,
+            documentNumber: message.documentNumber, issueDay: message.issueDay,
+            currency: message.currency, grossMinor: message.grossMinor, contentDigest: message.contentDigest,
+        },
+    });
+}
+
+/**
+ * An intent this very answer put on hold before the row existed, still held by
+ * it: write the row, so releasing the hold is not the way to a second invoice.
+ * True when it was missing. A voided invoice needs none.
+ */
+async function recordMissingNotice(db: PrismaTx, ctx: RequestContext, intent: IntentRow, message: CrmInvoiceIssued): Promise<boolean> {
+    if (message.voidedAt || intent.status !== 'HELD' || intent.holdReasonCode !== 'ERP_FIGURES_DIFFER') return false;
+    const [hold, notice] = await Promise.all([
+        db.crmInvoiceIntentEvent.findFirst({
+            where: { tenantId: ctx.tenantId, intentId: intent.id, kind: 'HELD' },
+            orderBy: { toVersion: 'desc' },
+            select: { commandId: true },
+        }),
+        db.crmInvoiceErpNotice.findFirst({ where: { tenantId: ctx.tenantId, issuerDocumentId: message.documentId }, select: { id: true } }),
+    ]);
+    if (notice || hold?.commandId !== issuedCommandId(message.documentId)) return false;
+    await recordNotice(db, ctx, intent.id, 'HELD', message);
+    return true;
+}
+
+/** ERP voided an invoice the intent could not take. True when that is what settled it. */
+async function clearVoidedNotice(db: PrismaTx, ctx: RequestContext, intentId: string, message: CrmInvoiceIssued): Promise<boolean> {
+    const cleared = await db.crmInvoiceErpNotice.updateMany({
+        where: { tenantId: ctx.tenantId, intentId, issuerDocumentId: message.documentId, settledAt: null },
+        data: {
+            settleCode: CRM_ERP_NOTICE_VOIDED, settledAt: new Date(),
+            settleCommandId: voidedCommandId(message.documentId), settleCommandFingerprint: message.contentDigest,
+        },
+    });
+    if (cleared.count === 0) return false;
+    await logEvent(db, ctx, {
+        action: 'CRM_INVOICE_ERP_NOTICE_SETTLED',
+        entityType: 'CrmInvoiceIntent',
+        entityId: intentId,
+        details: 'ERP voided its invoice for an entry that could not take it',
+        detailsJson: {
+            category: 'custom', event: 'crm_invoice_erp_notice_settled', issuerDocumentId: message.documentId,
+            documentNumber: message.documentNumber, settleCode: CRM_ERP_NOTICE_VOIDED, occurredAt: message.voidedAt,
+        },
+    });
+    return true;
 }
 
 async function step(
     db: PrismaTx,
     ctx: RequestContext,
     intent: IntentRow,
-    data: { status: CrmInvoiceIntentStatus; holdReasonCode?: string | null; issuer?: 'ERP'; issuerLockedAt?: Date },
+    data: { status: CrmInvoiceIntentStatus; holdReasonCode: string },
 ): Promise<void> {
     const moved = await db.crmInvoiceIntent.updateMany({
         where: { tenantId: ctx.tenantId, id: intent.id, version: intent.version, status: intent.status },
@@ -135,6 +202,7 @@ async function recordIssued(
     };
     // Being issued, in review, or held already with other figures.
     if (!taken && !(open && (sameFigures || intent.status === 'QUEUED'))) {
+        await recordNotice(db, ctx, intent.id, intent.status, message);
         await logEvent(db, ctx, {
             action: 'CRM_INVOICE_ERP_ISSUED_NOT_APPLIED',
             entityType: 'CrmInvoiceIntent',
@@ -155,6 +223,7 @@ async function recordIssued(
                 reasonCode: 'ERP_FIGURES_DIFFER', intentNote: message.documentNumber, actorUserId: ctx.userId,
             },
         });
+        await recordNotice(db, ctx, intent.id, 'HELD', message);
         await logEvent(db, ctx, {
             action: 'CRM_INVOICE_INTENT_HELD',
             entityType: 'CrmInvoiceIntent',
@@ -165,32 +234,7 @@ async function recordIssued(
         return 'HELD';
     }
 
-    const to = taken ? 'IN_REVIEW' as const : 'LINKED' as const;
-    const reason = taken ? 'ISSUED_BY_ERP' : null;
-    const link = await db.crmInvoiceLink.create({
-        data: {
-            ...common,
-            linkSource: 'ERP',
-            externalIssuer: CRM_INVOICE_ERP_ISSUER_NAME,
-            externalIssuerKey: `erp:${message.bookId}`,
-            externalReference: message.documentNumber,
-            externalReferenceKey: referenceKey,
-            sourceTimestamp: new Date(`${message.issueDay}T00:00:00.000Z`),
-            state: taken ? 'IN_REVIEW' : 'EFFECTIVE',
-            reviewReasonCode: reason,
-            recordedByUserId: ctx.userId,
-        },
-        select: { id: true },
-    });
-    await step(db, ctx, intent, taken
-        ? { status: to }
-        : { status: to, holdReasonCode: null, issuer: 'ERP', issuerLockedAt: new Date() });
-    await db.crmInvoiceIntentEvent.create({
-        data: {
-            ...common, kind: taken ? 'REVIEW_OPENED' : 'LINKED', fromStatus: intent.status, toStatus: to,
-            toVersion: intent.version + 1, reasonCode: reason, linkId: link.id, actorUserId: ctx.userId,
-        },
-    });
+    const { outcome: to, linkId } = await takeErpInvoiceInTx(db, ctx, intent, { ...message, referenceKey });
     await logEvent(db, ctx, {
         action: taken ? 'CRM_INVOICE_REFERENCE_IN_REVIEW' : 'CRM_INVOICE_REFERENCE_LINKED',
         entityType: 'CrmInvoiceIntent',
@@ -199,13 +243,13 @@ async function recordIssued(
         detailsJson: {
             ...audit,
             event: taken ? 'crm_invoice_reference_in_review' : 'crm_invoice_reference_linked',
-            linkId: link.id, toStatus: to, toVersion: intent.version + 1, reviewReasonCode: reason,
+            linkId, toStatus: to, toVersion: intent.version + 1, reviewReasonCode: taken ? 'ISSUED_BY_ERP' : null,
         },
     });
     return to;
 }
 
-/** The void of an invoice already linked. Null when there is nothing new to say. */
+/** The void of an invoice already linked, or waiting in review. Null when there is nothing new to say. */
 async function recordVoid(
     db: PrismaTx,
     ctx: RequestContext,
@@ -218,8 +262,8 @@ async function recordVoid(
         where: { tenantId: ctx.tenantId, commandId: issuedCommandId(message.documentId) },
         select: linkSelect,
     });
-    const intent = await db.crmInvoiceIntent.findFirst({ where: { tenantId: ctx.tenantId, id: intentId }, select: { status: true } });
     // Dismissed, or replaced by a later invoice: its void says nothing about the intent.
+    // Otherwise the intent is linked or in review, and this is its invoice or the one that waits.
     if (!link || link.state === 'DISMISSED' || link.state === 'SUPERSEDED') return null;
     const facts = await db.crmInvoiceStatusFact.findMany({
         where: { tenantId: ctx.tenantId, intentId },
@@ -229,7 +273,8 @@ async function recordVoid(
     });
     const known = factRefusal(facts.map(toFactFacts), link.id, 'VOIDED', null) !== null;
     if (known) return null;
-    const recordable = link.state === 'EFFECTIVE' && intent?.status === 'LINKED' && facts.length < CRM_INVOICE_STATUS_ROWS_MAX;
+    const inReview = link.state === 'IN_REVIEW';
+    const recordable = facts.length < CRM_INVOICE_STATUS_ROWS_MAX;
     if (recordable) {
         await db.crmInvoiceStatusFact.create({
             data: {
@@ -242,7 +287,7 @@ async function recordVoid(
         action: recordable ? 'CRM_INVOICE_FACT_RECORDED' : 'CRM_INVOICE_ERP_VOID_NOT_APPLIED',
         entityType: 'CrmInvoiceIntent',
         entityId: intentId,
-        details: recordable ? 'ERP voided the linked invoice' : 'ERP voided an invoice that waits in review',
+        details: inReview ? 'ERP voided an invoice that waits in review' : 'ERP voided the linked invoice',
         detailsJson: {
             category: 'custom', event: recordable ? 'crm_invoice_fact_recorded' : 'crm_invoice_erp_void_not_applied',
             linkId: link.id, issuerDocumentId: message.documentId, kind: 'VOIDED', code: 'CANCELLED_IN_BOOK', occurredAt: message.voidedAt,

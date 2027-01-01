@@ -42,7 +42,8 @@ export async function expectedEntryGaps(prisma: PrismaClient, finance: RequestCo
     for (const { id } of rows) {
         const d = await getCrmInvoiceIntent(finance, id);
         const status = d.intent.status;
-        if (status === 'QUEUED' || status === 'HELD') continue;
+        const erp = d.erpInvoices.filter((i) => i.settledAt === null);
+        if (status === 'QUEUED' || (status === 'HELD' && erp.length === 0)) continue;
         assessed += 1;
         const add = (code: string, since: Date) => gaps.push({ intentId: id, code, since: since.toISOString() });
         const past = (since: Date, days: number) => now.getTime() - since.getTime() >= days * DAY;
@@ -54,6 +55,7 @@ export async function expectedEntryGaps(prisma: PrismaClient, finance: RequestCo
             const settled = (last.resolvedAt ?? last.answeredAt)!;
             if (past(settled, 14)) add('ISSUING_NO_INVOICE', settled);
         }
+        if (erp.length) add('ERP_ALSO_ISSUED', oldest(erp.map((i) => i.receivedAt)));
         const review = d.links.filter((l) => l.state === 'IN_REVIEW');
         if (review.length) add('IN_REVIEW_OPEN', oldest(review.map((l) => l.recordedAt)));
         const effective = d.links.filter((l) => l.state === 'EFFECTIVE');

@@ -569,6 +569,9 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // balance or fact of A's invoices.
     CrmInvoiceBalanceObservation: 'tests/integration/crm-invoice-status.test.ts',
     CrmInvoiceStatusFact: 'tests/integration/crm-invoice-status.test.ts',
+    // Another workspace holding CRM neither reads nor settles an invoice ERP
+    // issued for an entry of A's.
+    CrmInvoiceErpNotice: 'tests/integration/crm-erp-invoice-also-issued.test.ts',
     // P05.3 — a task reminder: another workspace holding the same module
     // reads none, settles none and writes none for a task it does not hold.
     TaskReminder: 'tests/integration/task-reminders.test.ts',

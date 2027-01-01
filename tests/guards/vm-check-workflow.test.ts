@@ -303,7 +303,7 @@ describe('the scripts it runs', () => {
         // which is exactly the kind of count two green branches get wrong.
         // +audit-job-writes (#2851). +audit-web-writes (#6923). +knowledge-index (one heredoc, two statements).
         // +backup-sizes, +continuous-backup, +evidence-gap-prevalence.
-        // +evidence-chain-prevalence (one heredoc, two statements).
+        // +evidence-chain-prevalence (one heredoc, three statements, behind a look for one table).
         // +nis-pairing-effect (one heredoc, two statements).
         // +workspace-purge (one heredoc, two statements).
         // +firm-leavers.
@@ -311,7 +311,9 @@ describe('the scripts it runs', () => {
         // +app-domain.
         expect(queries).toHaveLength(16);
         expect(queries.filter((q) => !/^\s*SELECT\b/.test(q))).toEqual([]);
-        expect(queries.filter((q) => /\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|GRANT|COPY|SET)\b/i.test(q))).toEqual([]);
+        // psql's own `\set` is no SQL; what it holds is read with the rest.
+        const sql = queries.map((q) => q.replace(/^\\set /gm, ''));
+        expect(sql.filter((q) => /\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|GRANT|COPY|SET)\b/i.test(q))).toEqual([]);
     });
 
     it('the automation-rules query prints counts, never a rule name, a tenant id or free text', () => {
@@ -371,15 +373,21 @@ describe('the scripts it runs', () => {
     it('the evidence-chain-prevalence query returns fixed names and counts, never a record', () => {
         const chain = queries.filter((q) => q.includes('ACCEPTED_NOT_OFFERED'));
         expect(chain).toHaveLength(1);
-        const statements = chain[0].split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
+        const [look, body] = chain[0].split(/^\\endif$/m);
+        // The look before them prints nothing (\gset), and names no table's rows.
+        expect(look.match(/\bSELECT\b[^\n]*/)![0]).toBe(`SELECT to_regclass('public."CrmInvoiceErpNotice"') IS NOT NULL AS has_erp_notices \\gset`);
+        const statements = body.split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
         const outer = statements.map((q) => q.split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}|, (?=limits\.)/).map((c) => c.trim()));
         expect(outer.map((cols) => cols.map((c) => c.split(/\s+/).pop()))).toEqual([
             ['codes.gap', 'workspaces_judged', 'judged', 'workspaces_with_it', 'would_be_listed'],
             ['limits.answer', 'limits.read', 'rows_it_takes', 'workspaces_looked_at', 'workspaces_with_rows', 'past_half', 'cut'],
+            ['erp_invoices_only_in_the_audit_log', 'entries_held_for_erp_figures_with_no_notice', 'workspaces_with_either'],
         ]);
         // Every column is a literal of the statement's own lists, or a count.
         expect(outer.flat().filter((c) => !/^(CASE WHEN )?count\(/.test(c))).toEqual(['codes.gap', 'limits.answer', 'limits.read', 'limits.most AS rows_it_takes']);
-        expect(statements.map((q) => q.slice(q.lastIndexOf('GROUP BY')))).toEqual([
+        // The third is one row over every workspace.
+        expect(statements[2]).not.toContain('GROUP BY');
+        expect(statements.slice(0, 2).map((q) => q.slice(q.lastIndexOf('GROUP BY')))).toEqual([
             'GROUP BY codes.place, codes.gap ORDER BY codes.place',
             'GROUP BY limits.place, limits.answer, limits.read, limits.most ORDER BY limits.place',
         ]);
@@ -543,7 +551,9 @@ describe('file-store', () => {
             fs.writeFileSync(path.join(root, 'said'), said);
             fs.writeFileSync(path.join(root, 'docker'), `#!/usr/bin/env bash\ncat "${root}/said"\necho "KEY=GOOG1SECRET in a compose warning" >&2\nexit ${exit}\n`, { mode: 0o755 });
             const script = fs.readFileSync(FILE, 'utf8').replace(/^ {4}cd \/opt\/inflect$/m, `    cd "${root}"`);
-            const r = spawnSync('bash', ['-c', script, 'remote.sh', 'file-store'], { env: { NODE_ENV: 'test', PATH: `${root}:/usr/bin:/bin` }, encoding: 'utf8' });
+            // As a file, as on the VM: the script is longer than one argument may be.
+            fs.writeFileSync(path.join(root, 'remote.sh'), script);
+            const r = spawnSync('bash', [path.join(root, 'remote.sh'), 'file-store'], { env: { NODE_ENV: 'test', PATH: `${root}:/usr/bin:/bin` }, encoding: 'utf8' });
             return { status: r.status, out: r.stdout + r.stderr };
         } finally {
             fs.rmSync(root, { recursive: true, force: true });

@@ -27,7 +27,8 @@
  * A seller who may work the deal, or finance, HOLDS a queued intent for
  * review with a closed reason (an error in the accepted offer is routed to
  * finance this way, never fixed by editing the revision); only finance
- * RELEASES it back to the queue. Both name the version they read (409
+ * RELEASES it back to the queue, and not while an invoice ERP issued for it is
+ * unsettled (`invoice-erp-notices.ts`). Both name the version they read (409
  * `CRM_STALE_VERSION` with the latest) and a workspace-unique command id
  * (the same command again answers `replayed`).
  *
@@ -65,6 +66,15 @@ import { CRM_ACCOUNTING_WRITES_ACTIVE, CRM_INVOICE_DISPATCH_GRACE_MS } from '@/l
 import { CRM_ORDER_CREATION_ACTIVE } from '@/lib/crm/order-brake';
 import type { CrmInvoicePaymentState } from '@/lib/crm/invoice-status';
 import { invoiceStatusInTx, type CrmInvoiceStatusView } from './invoice-status-view';
+import { readOpenModuleDispatchHold } from '@/app-layer/automation/module-dispatch-hold';
+import {
+    assertNoOpenErpInvoice,
+    CRM_INVOICE_ERP_NOTICES_SHOWN,
+    erpNoticeFacts,
+    erpNoticeSelect,
+    toErpNoticeView,
+    type CrmInvoiceErpNoticeView,
+} from './invoice-erp-notice-view';
 import {
     ORDER_EXCLUSION_MESSAGE,
     orderExclusionInTx,
@@ -298,6 +308,14 @@ export interface CrmInvoiceIntentDetail {
     /** The attempts to issue it through an accounting connection, newest first (P07.3a). */
     attempts: CrmInvoiceAttemptView[];
     /**
+     * The invoices ERP issued for it while it could not take them, unsettled
+     * first, newest first. While one is unsettled nothing else issues an invoice
+     * for it. Amounts are finance's alone, as an issued invoice's are.
+     */
+    erpInvoices: CrmInvoiceErpNoticeView[];
+    /** The ERP invoice waiting in review was voided in ERP: it can only be dismissed. */
+    reviewVoidedInErp: boolean;
+    /**
      * Its invoice's standing (P07.3b): issued, delivered, what is unpaid and as
      * of when, void and disputed, each its own fact. The history behind them
      * is finance's alone (`history` is null for anybody else).
@@ -326,6 +344,8 @@ export interface CrmInvoiceIntentDetail {
         issue: boolean;
         /** Finance may reconcile the attempt whose outcome is unknown (P07.3a). */
         reconcile: boolean;
+        /** Finance may settle an invoice ERP issued for it that it could not take. */
+        settleErpInvoice: boolean;
         /** Finance may read the invoice's balance from its book (P07.3b: a LINKED intent whose invoice a connection issued). */
         refreshBalance: boolean;
         /** Finance may record a balance check from its own books (P07.3b). */
@@ -702,10 +722,15 @@ export function toAttemptView(row: AttemptRow, now: Date = new Date()): CrmInvoi
  * queued intent whose issuer is not fixed yet, or one issuing through a
  * connection whose attempts all ended without an invoice (refused, not sent,
  * or reconciled as not issued). An attempt being sent or unknown blocks it
- * until it is reconciled.
+ * until it is reconciled, and an invoice ERP issued for it until that one is
+ * settled.
  */
-export function mayStartIssue(intent: Pick<IntentRow, 'status' | 'issuer'>, attempts: readonly CrmInvoiceAttemptView[]): boolean {
-    if (!CRM_ACCOUNTING_WRITES_ACTIVE) return false;
+export function mayStartIssue(
+    intent: Pick<IntentRow, 'status' | 'issuer'>,
+    attempts: readonly CrmInvoiceAttemptView[],
+    erpInvoiceOpen: boolean,
+): boolean {
+    if (!CRM_ACCOUNTING_WRITES_ACTIVE || erpInvoiceOpen) return false;
     const blocked = attempts.some((a) => a.effectiveState === 'DISPATCHING' || a.effectiveState === 'UNKNOWN' || a.effectiveState === 'ACCEPTED' || a.effectiveState === 'RESOLVED_LINKED');
     if (blocked) return false;
     if (intent.status === 'QUEUED') return intent.issuer === null;
@@ -1110,7 +1135,7 @@ export async function getCrmInvoiceIntent(ctx: RequestContext, intentId: string)
     await assertCrm(ctx, 'view', 'CrmInvoiceIntent', intentId);
     return runInTenantContext(ctx, async (db) => {
         const intent = await readVisibleIntent(db, ctx, intentId);
-        const [row, events, decision, deal, links, handoffRow, attemptRows, effectiveLink, order] = await Promise.all([
+        const [row, events, decision, deal, links, handoffRow, attemptRows, effectiveLink, order, erpNotices, reviewVoid] = await Promise.all([
             db.crmQuoteRevision.findFirst({
                 where: { id: intent.revisionId, tenantId: ctx.tenantId },
                 select: revisionWithQuoteSelect,
@@ -1150,12 +1175,27 @@ export async function getCrmInvoiceIntent(ctx: RequestContext, intentId: string)
                 select: { id: true, linkSource: true },
             }),
             readLiveOrderInTx(db, ctx.tenantId, intent.revisionId),
+            db.crmInvoiceErpNotice.findMany({
+                where: { tenantId: ctx.tenantId, intentId: intent.id },
+                orderBy: [{ settledAt: { sort: 'desc', nulls: 'first' } }, { receivedAt: 'desc' }, { id: 'desc' }],
+                take: CRM_INVOICE_ERP_NOTICES_SHOWN,
+                select: erpNoticeSelect,
+            }),
+            intent.status === 'IN_REVIEW'
+                ? db.crmInvoiceStatusFact.findFirst({
+                      where: { tenantId: ctx.tenantId, intentId: intent.id, factKind: 'VOIDED', link: { state: 'IN_REVIEW' } },
+                      select: { id: true },
+                  })
+                : null,
         ]);
         const finance = isCrmFinanceReviewer(ctx);
         const linked = intent.status === 'LINKED' && effectiveLink !== null;
         if (!row) throw notFound('Invoice intent not found.', { reason: 'CRM_INVOICE_INTENT_NOT_FOUND' });
         const now = new Date();
         const attempts = attemptRows.map((a) => toAttemptView(a, now));
+        const attemptOpen = attemptRows.some((a) => a.state === 'DISPATCHING' || a.state === 'UNKNOWN');
+        const erpInvoiceOpen = erpNotices.some((n) => n.settledAt === null);
+        const restoreHeld = finance && erpInvoiceOpen && (await readOpenModuleDispatchHold(db, ctx.tenantId, 'CRM')) !== null;
         const reconciliation = await reconcile(db, ctx, intent, row);
         const status = await invoiceStatusInTx(db, ctx, intent, effectiveLink?.id ?? null, finance, now);
         return {
@@ -1175,19 +1215,24 @@ export async function getCrmInvoiceIntent(ctx: RequestContext, intentId: string)
                 : null,
             links: links.map(toLinkView),
             attempts,
+            erpInvoices: erpNotices.map((n) =>
+                toErpNoticeView(n, erpNoticeFacts(n, intent, attemptOpen, effectiveLink?.linkSource ?? null, restoreHeld), finance)),
+            reviewVoidedInErp: reviewVoid !== null,
             status,
             order: order
                 ? { id: order.id, orderReference: salesOrderReference(order.orderNumber), status: order.status, confirmedAt: order.confirmedAt }
                 : null,
             can: {
                 hold: mayHold(ctx, intent, deal),
-                release: intent.status === 'HELD' && finance,
+                release: intent.status === 'HELD' && finance && !erpInvoiceOpen,
                 openQuote: deal !== null,
                 // A connection's intent takes its invoice from its attempts and ERP's from ERP, never a typed reference.
-                recordReference: finance && intent.issuer !== 'CONNECTION' && intent.issuer !== 'ERP' && CRM_INVOICE_REFERENCE_FROM.includes(intent.status),
+                recordReference: finance && intent.issuer !== 'CONNECTION' && intent.issuer !== 'ERP' && !erpInvoiceOpen
+                    && CRM_INVOICE_REFERENCE_FROM.includes(intent.status),
                 decideReview: finance && intent.status === 'IN_REVIEW',
-                issue: finance && reconciliation.state === 'RECONCILED' && mayStartIssue(intent, attempts),
+                issue: finance && reconciliation.state === 'RECONCILED' && mayStartIssue(intent, attempts, erpInvoiceOpen),
                 reconcile: finance && attempts.some((a) => a.effectiveState === 'UNKNOWN'),
+                settleErpInvoice: finance && erpInvoiceOpen,
                 refreshBalance: finance && linked && effectiveLink?.linkSource === 'PROVIDER',
                 recordBalance: finance && linked,
                 recordFact: finance && linked,
@@ -1325,6 +1370,9 @@ async function applyStep(ctx: RequestContext, intentId: string, step: StepInput)
         const intent = await readVisibleIntent(db, ctx, intentId);
         if (step.kind === 'RELEASED') {
             await assertCrmFinanceReviewer(ctx, 'CrmInvoiceIntent', intent.id);
+            // Back in the queue it could be issued again: not while ERP's invoice waits.
+            await db.$queryRawUnsafe('SELECT "id" FROM "CrmInvoiceIntent" WHERE "tenantId" = $1 AND "id" = $2 FOR UPDATE', ctx.tenantId, intent.id);
+            await assertNoOpenErpInvoice(db, ctx, intent.id);
         } else if (!isCrmFinanceReviewer(ctx)) {
             const deal = await readVisibleDeal(db, ctx, intent.dealId);
             await assertMayWorkDeal(ctx, deal);

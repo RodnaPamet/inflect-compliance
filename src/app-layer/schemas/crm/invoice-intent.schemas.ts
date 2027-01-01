@@ -8,6 +8,7 @@
 import { z } from 'zod';
 import type { CrmInvoiceIntentStatus } from '@prisma/client';
 import { CRM_INVOICE_BALANCE_CORRECTIONS, CRM_INVOICE_FACT_KINDS } from '@/lib/crm/invoice-status';
+import { CRM_ERP_NOTICE_SETTLE_CODES } from '@/lib/crm/invoice-erp-notice';
 
 const id = z.string().min(1).max(64);
 const commandKey = z.string().max(200);
@@ -114,6 +115,18 @@ export const CrmInvoiceReviewBody = z
         linkId: id,
         decision: z.enum(CRM_INVOICE_REVIEW_DECISION_VALUES),
         reasonCode: z.enum(CRM_INVOICE_REVIEW_REASON_VALUES),
+        note: z.string().max(4000).optional(),
+        expectedVersion: z.number().int().min(1),
+        /** Or the `Idempotency-Key` header. */
+        commandId: commandKey.optional(),
+    })
+    .strict();
+
+/** Settle an ERP invoice the entry could not take (`OTHER` needs a note). */
+export const CrmInvoiceErpSettleBody = z
+    .object({
+        noticeId: id,
+        settleCode: z.enum(CRM_ERP_NOTICE_SETTLE_CODES),
         note: z.string().max(4000).optional(),
         expectedVersion: z.number().int().min(1),
         /** Or the `Idempotency-Key` header. */

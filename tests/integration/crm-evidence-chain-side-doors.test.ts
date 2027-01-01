@@ -131,7 +131,7 @@ function leaked(text: string): string[] {
     return [...words, ...fields, ...entry];
 }
 
-const KIND_OF_GAP: EvidenceRecordKind[] = ['UNKNOWN', 'SECOND_NUMBER', 'HANDED_OFF', 'REFUSED', 'ACCEPTED', 'LINKED', 'HANDED_OFF_ALTERED'];
+const KIND_OF_GAP: EvidenceRecordKind[] = ['UNKNOWN', 'SECOND_NUMBER', 'HANDED_OFF', 'REFUSED', 'ACCEPTED', 'LINKED', 'HANDED_OFF_ALTERED', 'ERP_ALSO_ISSUED'];
 
 beforeAll(async () => {
     w = await openCrmFinanceWorkspace(prisma, 'evdoor');
