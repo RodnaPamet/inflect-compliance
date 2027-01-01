@@ -46,6 +46,7 @@ model ErpBankAccount {
   movements  ErpBankMovement[]
   feeds      ErpBankFeedConnection[]
 
+  @@unique([tenantId, id])
   @@index([tenantId, bookId, accountStatus])
   @@index([tenantId, bankIdentifierHash])
   @@index([tenantId, ledgerAccountId])
@@ -115,10 +116,11 @@ model ErpBankStatement {
   createdAt        DateTime @default(now())
 
   tenant      Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  account     ErpBankAccount          @relation(fields: [bankAccountId], references: [id], onDelete: NoAction)
+  account     ErpBankAccount          @relation(fields: [tenantId, bankAccountId], references: [tenantId, id], onDelete: NoAction)
   lines       ErpBankStatementLine[]
   checkpoints ErpBankFeedCheckpoint[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, bankAccountId, statementKey])
   @@unique([tenantId, bankAccountId, contentHash])
   @@index([bankAccountId])
@@ -172,8 +174,8 @@ model ErpBankStatementLine {
   createdAt             DateTime  @default(now())
 
   tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  statement ErpBankStatement @relation(fields: [statementId], references: [id], onDelete: NoAction)
-  movement  ErpBankMovement? @relation(fields: [movementId], references: [id], onDelete: NoAction)
+  statement ErpBankStatement @relation(fields: [tenantId, statementId], references: [tenantId, id], onDelete: NoAction)
+  movement  ErpBankMovement? @relation(fields: [tenantId, movementId], references: [tenantId, id], onDelete: NoAction)
 
   @@unique([statementId, lineNo])
   @@index([tenantId, bankAccountId, bookingDay])
@@ -209,10 +211,11 @@ model ErpBankMovement {
   createdAt             DateTime  @default(now())
 
   tenant  Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  account ErpBankAccount         @relation(fields: [bankAccountId], references: [id], onDelete: NoAction)
+  account ErpBankAccount         @relation(fields: [tenantId, bankAccountId], references: [tenantId, id], onDelete: NoAction)
   lines   ErpBankStatementLine[]
   matches ErpBankMatchMovement[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, firstLineId])
   @@index([bankAccountId])
   @@index([duplicateOfMovementId])
@@ -265,9 +268,10 @@ model ErpBankFeedConnection {
   createdAt         DateTime  @default(now())
 
   tenant      Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  account     ErpBankAccount          @relation(fields: [bankAccountId], references: [id], onDelete: NoAction)
+  account     ErpBankAccount          @relation(fields: [tenantId, bankAccountId], references: [tenantId, id], onDelete: NoAction)
   checkpoints ErpBankFeedCheckpoint[]
 
+  @@unique([tenantId, id])
   @@index([tenantId, bookId, createdAt])
   @@index([bankAccountId])
   @@schema("public")
@@ -298,8 +302,8 @@ model ErpBankFeedCheckpoint {
   createdAt        DateTime  @default(now())
 
   tenant     Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  connection ErpBankFeedConnection @relation(fields: [connectionId], references: [id], onDelete: NoAction)
-  statement  ErpBankStatement      @relation(fields: [statementId], references: [id], onDelete: NoAction)
+  connection ErpBankFeedConnection @relation(fields: [tenantId, connectionId], references: [tenantId, id], onDelete: NoAction)
+  statement  ErpBankStatement      @relation(fields: [tenantId, statementId], references: [tenantId, id], onDelete: NoAction)
 
   @@unique([connectionId, sequence])
   @@index([tenantId, connectionId])
@@ -368,6 +372,7 @@ model ErpBankMatch {
   movements ErpBankMatchMovement[]
   targets   ErpBankMatchTarget[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@index([tenantId, bookId, matchStatus, createdAt])
   @@index([tenantId, journalId])
@@ -392,8 +397,8 @@ model ErpBankMatchMovement {
   createdAt  DateTime @default(now())
 
   tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  match    ErpBankMatch    @relation(fields: [matchId], references: [id], onDelete: NoAction)
-  movement ErpBankMovement @relation(fields: [movementId], references: [id], onDelete: NoAction)
+  match    ErpBankMatch    @relation(fields: [tenantId, matchId], references: [tenantId, id], onDelete: NoAction)
+  movement ErpBankMovement @relation(fields: [tenantId, movementId], references: [tenantId, id], onDelete: NoAction)
 
   @@unique([matchId, movementId])
   @@index([tenantId, movementId])
@@ -427,7 +432,7 @@ model ErpBankMatchTarget {
   createdAt      DateTime @default(now())
 
   tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  match  ErpBankMatch @relation(fields: [matchId], references: [id], onDelete: NoAction)
+  match  ErpBankMatch @relation(fields: [tenantId, matchId], references: [tenantId, id], onDelete: NoAction)
 
   @@unique([matchId, position])
   @@index([tenantId, openItemId])
