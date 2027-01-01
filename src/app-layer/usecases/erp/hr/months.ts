@@ -23,7 +23,7 @@ import { dateAsDay, dayAsDate, ERP_DEFAULT_TIME_ZONE, isPeriodCode, periodBounds
 import { ERP_TIME_APPROVAL_ACTIVE } from '@/lib/erp/hr/brakes';
 import {
     adjustedLines, ERP_PAY_CODES, monthBlockers, monthTimeLines,
-    type AdjustedMonthLine, type ErpPayCodeName, type MonthBlocker, type MonthEmployment,
+    type AdjustedMonthLine, type ErpPayCodeName, type MonthBlocker, type MonthEmployment, type MonthWarning,
 } from '@/lib/erp/hr/months';
 import type { MonthBlockerView, MonthLineView, MonthView, ReopenCause } from '@/lib/erp/hr/wire';
 import { erpPageSize, erpStaleVersion } from '../policy';
@@ -45,8 +45,8 @@ const approvalSelect = {
 } satisfies Prisma.ErpTimeMonthApprovalSelect;
 type ApprovalRow = Prisma.ErpTimeMonthApprovalGetPayload<{ select: typeof approvalSelect }>;
 
-/** A month in the list: its state without the lines, blockers or preview. */
-export type MonthSummary = Omit<MonthView, 'blockers' | 'lines'>;
+/** A month in the list: its state without the lines, blockers, warnings or preview. */
+export type MonthSummary = Omit<MonthView, 'blockers' | 'warnings' | 'lines'>;
 
 /** One line with what its employment needs to be shown, or kept from view. */
 interface NamedLine extends AdjustedMonthLine {
@@ -235,6 +235,34 @@ function blockerViews(ctx: RequestContext, preview: Preview): MonthBlockerView[]
     ];
 }
 
+/**
+ * Whose start has passed by the month's end and who cannot be in it yet. The
+ * month's time and its hash know nothing of them, so a restricted one, who
+ * holds nothing either, is not mentioned to anybody but payroll.
+ */
+async function warningsInTx(db: PrismaTx, ctx: RequestContext, bookId: string, month: PeriodBounds): Promise<MonthWarning[]> {
+    const today = todayIn(ERP_DEFAULT_TIME_ZONE, new Date());
+    const passed = { lte: dayAsDate(month.endsOn), lt: dayAsDate(today) };
+    const waiting = await db.erpEmployment.findMany({
+        where: {
+            tenantId: ctx.tenantId, bookId, status: 'PREPARING', ...(holdsPayrollView(ctx) ? {} : { restrictedAt: null }),
+            OR: [{ registeredStartOn: passed }, { registeredStartOn: null, scheduledStartOn: passed }],
+        },
+        select: { id: true, employmentNumber: true, scheduledStartOn: true, registeredStartOn: true, endedOn: true },
+        orderBy: { employmentNumber: 'asc' }, take: MONTH_EMPLOYMENTS_MAX + 1,
+    });
+    if (waiting.length > MONTH_EMPLOYMENTS_MAX) refuseTooLarge();
+    return waiting.flatMap((e) => {
+        const start = e.registeredStartOn ?? e.scheduledStartOn;
+        // Ended before it began: they were never to be in it.
+        if (e.endedOn !== null && e.endedOn < start) return [];
+        return [{
+            code: e.registeredStartOn === null ? 'HIRE_NOT_REGISTERED' as const : 'HIRE_COPY_NOT_GIVEN' as const,
+            employmentId: e.id, employmentNumber: e.employmentNumber, day: dateAsDay(start),
+        }];
+    });
+}
+
 function summaryOf(ctx: RequestContext, bookId: string, month: PeriodBounds, last: ApprovalRow | null, names: Map<string, string>): MonthSummary {
     const live = last?.approvalStatus === 'APPROVED';
     return {
@@ -256,14 +284,16 @@ const seesAll = (ctx: RequestContext, preview: Preview) => holdsPayrollView(ctx)
 async function monthViewInTx(db: PrismaTx, ctx: RequestContext, bookId: string, month: PeriodBounds): Promise<MonthView> {
     const last = await lastApprovalInTx(db, ctx.tenantId, bookId, month.periodCode);
     const summary = summaryOf(ctx, bookId, month, last, await memberNamesInTx(db, ctx.tenantId, [last?.approvedByUserId ?? null]));
+    const warnings = await warningsInTx(db, ctx, bookId, month);
     if (last?.approvalStatus === 'APPROVED') {
-        return { ...summary, blockers: [], lines: await lineViewsInTx(db, ctx, await storedLinesInTx(db, ctx.tenantId, last.id)) };
+        return { ...summary, blockers: [], warnings, lines: await lineViewsInTx(db, ctx, await storedLinesInTx(db, ctx.tenantId, last.id)) };
     }
     const preview = await previewInTx(db, ctx.tenantId, bookId, month, last);
     return {
         ...summary,
         contentHash: preview.lines.length > 0 ? preview.contentHash : null,
         blockers: blockerViews(ctx, preview),
+        warnings,
         lines: await lineViewsInTx(db, ctx, preview.lines),
         can: { ...summary.can, approve: summary.can.approve && preview.blockers.length === 0 && preview.lines.length > 0 && seesAll(ctx, preview) },
     };
@@ -316,7 +346,7 @@ export async function getTimeMonth(ctx: RequestContext, period: string, query: {
         const names = await memberNamesInTx(db, ctx.tenantId, [written.approvedByUserId]);
         const summary = summaryOf(ctx, bookId, month, written, names);
         return {
-            ...summary, contentHash: written.contentHash, blockers: [],
+            ...summary, contentHash: written.contentHash, blockers: [], warnings: [],
             lines: await lineViewsInTx(db, ctx, await storedLinesInTx(db, ctx.tenantId, written.id)),
             // An earlier approval is a record; the month's own read decides what can be done now.
             can: { ...summary.can, approve: false },

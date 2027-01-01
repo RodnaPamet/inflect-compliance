@@ -161,7 +161,7 @@ const BOOK = { id: 'b1', code: 'MAIN', entityLabel: 'Acme Ltd', archived: false 
 function filing(over: Partial<CalendarRowWire> = {}): CalendarRowWire {
     return {
         service: 'CIT_ANNUAL_RETURN', datasetKind: 'ANNUAL_RETURN', periodLabel: '2025', position: 'IN_SCOPE', dueDay: '2026-06-30', moved: false, filing: null, packet: null,
-        taxPackage: null, attempt: null, ownerUserId: null, correctionDueDay: null, settled: false, overdue: false, nextStep: 'PREPARE_PACKET', ...over,
+        taxPackage: null, attempt: null, ownerUserId: null, correctionDueDay: null, settled: false, changedSinceFiled: false, overdue: false, nextStep: 'PREPARE_PACKET', ...over,
     } as unknown as CalendarRowWire;
 }
 
@@ -279,7 +279,27 @@ describe('the calendar of a year', () => {
         expect(document.querySelectorAll('[id^="erp-filings-step-"]')).toHaveLength(0);
     });
 
+    it('says a filed month changed since, leads to where that is seen, and does not count it as late', async () => {
+        renderFilings([filing({ service: 'VIES_RETURN', datasetKind: null, periodLabel: '2026-04', settled: true, changedSinceFiled: true, nextStep: 'CHECK_CHANGED' })]);
+        const table = screen.getByTestId('erp-filings-calendar-table');
+        expect(table).toHaveTextContent('Changed since it was filed');
+        expect(table).toHaveTextContent('Check whether it needs to be filed again');
+        expect(screen.getByTestId('erp-filings-kpi-overdue')).not.toHaveTextContent('1');
+        await press('erp-filings-step-VIES_RETURN-2026-04');
+        expect(mockPush).toHaveBeenCalledWith('/t/acme/erp/tax?book=b1&period=2026-04&view=returns');
+    });
+
+    it('says on an accepted packet that something was posted since, and on any other nothing', () => {
+        const accepted = { packetStatus: 'APPROVED', settledOutcome: 'ACCEPTED' };
+        const { unmount } = renderPacket(packet(accepted, { correct: true }, { changedSinceFiled: true }));
+        expect(byId('erp-packet-changed')).toHaveTextContent('Check whether it needs to be filed again');
+        unmount();
+        renderPacket(packet(accepted, {}, { changedSinceFiled: false }));
+        expect(byId('erp-packet-changed')).toBeNull();
+    });
+
     it('never calls a filing done or not owed late', () => {
+        expect(calendarStanding(filing({ changedSinceFiled: true, overdue: true }))).toBe('OVERDUE');
         expect(calendarStanding(filing({ settled: true, overdue: true }))).toBe('DONE');
         expect(calendarStanding(filing({ position: 'OUT_OF_SCOPE', overdue: true }))).toBe('NOT_OWED');
         expect(calendarStanding(filing({ position: 'UNDECIDED' }))).toBe('TO_DECIDE');
