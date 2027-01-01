@@ -11,10 +11,11 @@
  */
 import type { listErpSalesDocuments, getErpSalesDocumentPage } from '@/app-layer/usecases/erp/sales-documents';
 import type { Wire } from './ledger-ui';
+import { BILL_CURRENCIES } from './bills-ui';
 import { minorAsText } from './ledger';
 import {
-    ERP_VAT_GROUNDS, EU_COUNTRIES, groundBuyerProblem, issueDaysAllowed, lineNetMinor, priceSale, quantityMicro, unitPriceMicro,
-    type ErpVatGround, type GroundBuyerProblem, type PricedSale, type SaleLine,
+    ERP_VAT_GROUNDS, EU_COUNTRIES, eurRateMicro, groundBuyerProblem, issueDaysAllowed, lineNetMinor, needsEurRate, priceSale, quantityMicro, saleInEuro,
+    unitPriceMicro, type ErpVatGround, type GroundBuyerProblem, type PricedSale, type SaleLine, type SaleRate,
 } from './pricing';
 import { basisPointsInput, decimalInput } from './purchasing-ui';
 import { isOtherMemberStateVat, vatPrefixOfCountry } from './vat/ruleset';
@@ -77,6 +78,37 @@ export function addDays(day: string, n: number): string {
 /** What an invoice of that day is issued in: the lev until the end of 2025, the euro since. */
 export const currencyOn = (day: string): 'BGN' | 'EUR' => (day < '2026-01-01' ? 'BGN' : 'EUR');
 
+/** What an invoice may be issued in since 2026: the euro, or another currency with the euro rate beside it. Never the lev. */
+export const INVOICE_CURRENCIES: readonly string[] = BILL_CURRENCIES.filter((c) => c !== 'BGN');
+
+/** A euro rate as it is typed or taken: how many units of the currency one euro is, and the day of that rate. */
+export interface RateDraft {
+    readonly eurRate: string;
+    readonly eurRateDay: string;
+    readonly eurRateSource: 'ECB' | 'TYPED';
+}
+
+export const NO_RATE: RateDraft = { eurRate: '', eurRateDay: '', eurRateSource: 'TYPED' };
+
+/** How old a rate may be at the tax point, in days; the server holds the same. */
+export const RATE_DAYS_BEFORE = 31;
+
+/** The rate as the API takes it, or what is still wrong with it. */
+export function rateOf(rate: RateDraft, taxPointDay: string): { rate: SaleRate } | { missing: 'eurRate' | 'eurRateDay' } {
+    const eurRate = decimalInput(rate.eurRate);
+    if (eurRateMicro(eurRate) === null) return { missing: 'eurRate' };
+    const day = rate.eurRateDay;
+    if (!day || day > taxPointDay || day < addDays(taxPointDay, -RATE_DAYS_BEFORE)) return { missing: 'eurRateDay' };
+    return { rate: { eurRate, eurRateDay: day, eurRateSource: rate.eurRateSource } };
+}
+
+/** What a document in another currency comes to in euro; null for one in euro or lev, and until its rate can be read. */
+export function euroTotals(lines: readonly Pick<SaleLine, 'netMinor' | 'vatRateBp'>[], currency: string, eurRate: string | null): PricedSale | null {
+    if (!needsEurRate(currency) || !eurRate) return null;
+    const rate = decimalInput(eurRate);
+    return eurRateMicro(rate) === null || lines.length === 0 ? null : saleInEuro(lines, rate);
+}
+
 export function invoiceMoney(minor: number, currency: string, locale: string): string {
     return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(Number(minorAsText(minor)));
 }
@@ -122,6 +154,14 @@ export function customerOfDocument(doc: Pick<InvoiceDocument, 'customerId' | 'bu
 
 const holdsEuVatNumber = (c: InvoiceCustomer): boolean =>
     c.vatNumber !== null && isOtherMemberStateVat(`${vatPrefixOfCountry(c.vatNumber.slice(0, 2))}${c.vatNumber.slice(2)}`);
+
+/**
+ * A business outside the EU whose record holds no tax number. The invoice may
+ * be issued, but the place of the service rests on the customer being a
+ * business, and the record has nowhere to say where the proof is kept.
+ */
+export const businessProofKeptApart = (c: InvoiceCustomer | null): boolean =>
+    c !== null && c.isBusiness && c.hasAddress !== null && c.vatNumber === null && placeGround(c.countryCode) === 'SERVICE_OUTSIDE_EU';
 
 /** Why the lines' grounds do not fit this customer, as the server judges it; null when they do. */
 export function customerProblem(lines: readonly SaleLine[], c: InvoiceCustomer): GroundBuyerProblem | null {
@@ -242,11 +282,14 @@ export function lineAmount(line: InvoiceLineDraft): number | null {
 }
 
 /** The totals of the lines whose figures can be read, as the server prices them. */
-export function draftTotals(lines: readonly InvoiceLineDraft[], ctx: VatContext): PricedSale {
-    return priceSale(lines.flatMap((l) => {
+export const draftTotals = (lines: readonly InvoiceLineDraft[], ctx: VatContext): PricedSale => priceSale(readableLines(lines, ctx));
+
+/** The lines whose figures can be read so far. */
+export function readableLines(lines: readonly InvoiceLineDraft[], ctx: VatContext): SaleLine[] {
+    return lines.flatMap((l) => {
         const netMinor = lineAmount(l);
         return netMinor === null ? [] : [{ label: l.label, netMinor, vatRateBp: Number(vatOf(l, ctx).rate) }];
-    }));
+    });
 }
 
 /** An invoice's lines to correct, as they were written. A line without its quantity counts as one. */
@@ -288,7 +331,7 @@ export function dueDayOf(days: DocumentDays, today: string, kind: InvoiceKind = 
     return issue ? addDays(issue, DUE_AFTER_DAYS) : '';
 }
 
-export type InvoiceMissing = LineMissing | 'customer' | 'taxPointDay' | 'issueDay' | 'issueDayRange' | 'dueDay' | 'dueDayEarly' | 'total' | 'noteReason' | 'noteLine' | 'noteBefore';
+export type InvoiceMissing = LineMissing | 'customer' | 'taxPointDay' | 'issueDay' | 'issueDayRange' | 'dueDay' | 'dueDayEarly' | 'eurRate' | 'eurRateDay' | 'total' | 'noteReason' | 'noteLine' | 'noteBefore';
 
 /** Which form field a missing part belongs to. */
 export function fieldOfMissing(missing: InvoiceMissing): string {
@@ -327,6 +370,9 @@ export interface InvoiceDraft extends DocumentDays {
     readonly paymentChannel: InvoiceChannel;
     readonly advance: boolean;
     readonly lines: readonly InvoiceLineDraft[];
+    /** Another currency than the day's own, with its euro rate. */
+    readonly currency?: string;
+    readonly rate?: RateDraft;
 }
 
 export interface InvoiceBody {
@@ -339,12 +385,19 @@ export interface InvoiceBody {
     readonly paymentChannel: InvoiceChannel;
     readonly advance: boolean;
     readonly payToIban?: string;
+    readonly currency?: string;
+    readonly eurRate?: string;
+    readonly eurRateDay?: string;
+    readonly eurRateSource?: SaleRate['eurRateSource'];
 }
 
 export function invoiceBody(draft: InvoiceDraft, opts: { bookId: string; today: string; registered: boolean; payToIban: string | null }): Built<InvoiceBody> {
     if (!draft.customer) return { ok: false, missing: 'customer' };
     const wrongDay = daysProblem(draft, opts.today, 'INVOICE');
     if (wrongDay) return { ok: false, missing: wrongDay };
+    const foreign = draft.currency !== undefined && needsEurRate(draft.currency);
+    const rate = foreign ? rateOf(draft.rate ?? NO_RATE, draft.taxPointDay) : null;
+    if (rate && 'missing' in rate) return { ok: false, missing: rate.missing };
     const lines = builtLines(draft.lines, { customer: draft.customer, registered: opts.registered });
     if (!lines.ok) return lines;
     return {
@@ -353,6 +406,7 @@ export function invoiceBody(draft: InvoiceDraft, opts: { bookId: string; today: 
             bookId: opts.bookId, customerId: draft.customer.id, lines: lines.body, taxPointDay: draft.taxPointDay,
             issueDay: issueDayOf(draft, opts.today), dueDay: dueDayOf(draft, opts.today), paymentChannel: draft.paymentChannel, advance: draft.advance,
             ...(opts.payToIban && draft.paymentChannel === 'BANK_TRANSFER' ? { payToIban: opts.payToIban } : {}),
+            ...(rate ? { currency: draft.currency, ...rate.rate } : {}),
         },
     };
 }
@@ -453,6 +507,7 @@ export function postBody(draft: PostDraft, doc: Pick<InvoiceDocument, 'version' 
 export function placeToFix(reason: string | null): 'setup' | 'customer' | null {
     switch (reason) {
         case 'ERP_SALES_SELLER_DETAILS':
+        case 'ERP_INVOICE_IBAN_MISSING':
         case 'ERP_NO_ROUTE':
         case 'ERP_POLICY_MISSING':
         case 'ERP_SERIES_MISSING':
@@ -473,10 +528,12 @@ const PLAIN_REFUSALS: ReadonlySet<string> = new Set([
     'ERP_SALES_NOTE_TARGET', 'ERP_SALES_NOTE_CURRENCY', 'ERP_SALES_CREDIT_EXCEEDS', 'ERP_SALES_DOCUMENT_STATE', 'ERP_SALES_CORRECT_BY_NOTE',
     'ERP_STALE_VERSION', 'ERP_ACCOUNT_UNKNOWN', 'ERP_ACCOUNT_NOT_POSTABLE', 'ERP_POSTING_ACCOUNT_ROLE', 'ERP_POSTING_VAT_ACCOUNT_MISSING',
     'ERP_POSTING_ACCRUAL_ACCOUNT_MISSING', 'ERP_CASH_BOX_ACCOUNT', 'ERP_CONTROL_ACCOUNT_PROTECTED', 'ERP_POSTING_PAUSED', 'ERP_SOURCE_PAYLOAD_CHANGED',
+    'ERP_INVOICE_IBAN_MISSING', 'ERP_INVOICE_RATE_NEEDED', 'ERP_INVOICE_RATE_NOT_PUBLISHED', 'ERP_SOURCE_CURRENCY', 'ERP_SALES_PRIVATE_BUYER_ABROAD',
+    'ERP_SALES_GOODS_ABROAD', 'ERP_SALES_CASH_OR_CARD',
 ]);
 const FIELDS_WORDED: ReadonlySet<string> = new Set([
     'lines', 'taxPointDay', 'issueDay', 'dueDay', 'payToIban', 'paymentChannel', 'noteReason', 'receivableAccount', 'revenueAccount', 'vatAccount', 'accrualAccount',
-    'recognitionDay',
+    'recognitionDay', 'currency', 'eurRate', 'eurRateDay',
 ]);
 const LINE_PROBLEMS: ReadonlySet<string> = new Set(['QUANTITY', 'UNIT', 'UNIT_PRICE', 'DISCOUNT', 'NET_DIFFERS', 'GROUND_MISSING', 'GROUND_NOT_EXPECTED']);
 const GROUND_PROBLEMS: ReadonlySet<string> = new Set([

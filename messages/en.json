@@ -49888,7 +49888,7 @@
           "addressMissing": "This customer has no address yet, and an invoice must show it.",
           "monthNotOpen": "The month of the issue day is not open in the books.",
           "taxPointDesc": "The day the service was finished, or an advance was received. It decides the VAT month.",
-          "issueDayDesc": "The same day, or up to five days after it.",
+          "issueDayDesc": "The same day, or up to five days after it. From 1 July 2028 an invoice may take ten.",
           "dueDayDesc": "The last day for the customer to pay.",
           "paymentDesc": "Cash and card are not offered: they need a fiscal receipt, which Inflect does not print.",
           "ibanDesc": "The account printed on the invoice.",
@@ -49903,7 +49903,10 @@
           "lineAmountWaiting": "The amount appears once the quantity and the price are filled in.",
           "rate": "{rate} %",
           "noVat": "0 % (no VAT)",
-          "groundDesc": "Printed on the invoice. The one that fits this customer is listed first."
+          "groundDesc": "Printed on the invoice. The one that fits this customer is listed first.",
+          "rateHint": "The base and the VAT are also printed in euro by this rate. Use the last one published when the VAT became due, usually on the tax event day.",
+          "ibanRule": "Your company’s bank account is printed on the invoice. From 1 July 2028 every invoice and note must show it.",
+          "businessProof": "No tax number of this customer is written down. VAT is left out here only for a business, so keep the proof that it is one with the contract. Inflect does not check it."
         },
         "totals": {
           "net": "Net at {rate} %",
@@ -49934,7 +49937,7 @@
           "customer": "Choose the customer.",
           "taxPointDay": "Give the day of the tax event.",
           "issueDay": "Give the issue day.",
-          "issueDayRange": "The issue day must be the tax event day or up to five days after it.",
+          "issueDayRange": "The issue day must be the tax event day or up to five days after it. From 1 July 2028 an invoice may take ten; a note always has five.",
           "dueDay": "Give the last day for payment.",
           "dueDayEarly": "The due day cannot be before the issue day.",
           "label": "Describe what was sold.",
@@ -49947,7 +49950,9 @@
           "total": "The total must be more than zero.",
           "noteReason": "Choose the reason. It is printed on the note.",
           "noteLine": "The amount must be more than zero. Remove the lines that do not change.",
-          "noteBefore": "A note cannot be dated before the invoice it corrects."
+          "noteBefore": "A note cannot be dated before the invoice it corrects.",
+          "eurRate": "Give how many units of the currency one euro was, for example 1.0825.",
+          "eurRateDay": "Give the day of the rate: the tax event day, or up to 31 days before it."
         },
         "note": {
           "title": "Correct invoice {number}",
@@ -50075,7 +50080,10 @@
           "revenueAccount": "Choose another income account.",
           "vatAccount": "Choose another VAT account.",
           "accrualAccount": "Choose another account to keep the amount on until the income day.",
-          "recognitionDay": "The income day was not accepted. Check it."
+          "recognitionDay": "The income day was not accepted. Check it.",
+          "currency": "An invoice cannot be issued in this currency. Choose another one.",
+          "eurRate": "The exchange rate was not accepted. Check it.",
+          "eurRateDay": "The day of the rate must be the tax event day, or up to 31 days before it."
         },
         "lineRefused": {
           "QUANTITY": "A quantity was not accepted. Use a number above zero with up to six decimals.",
@@ -50089,9 +50097,9 @@
         "groundProblem": {
           "REGISTRATION": "The reason for no VAT does not match your company’s VAT registration. Choose another reason.",
           "GROUND_FOR_ANOTHER_COUNTRY": "The reason for no VAT does not fit the country of this customer. Choose the one that names it.",
-          "BUYER_NOT_A_BUSINESS": "This reason is only for customers that are businesses, and this customer is a private person.",
+          "BUYER_NOT_A_BUSINESS": "Sales to private people abroad are not covered yet, because their country’s VAT may be due. Issue this one elsewhere, with your accountant’s advice.",
           "EU_VAT_NUMBER_MISSING": "For a business in the EU the invoice must show its EU VAT number. Add it to the customer first.",
-          "GOODS_ABROAD": "Only services to businesses abroad can be invoiced here for now. Goods sold abroad are not covered yet: issue this one elsewhere, with your accountant’s advice."
+          "GOODS_ABROAD": "Goods sold abroad are not covered yet: they need proof of transport or an export declaration. Issue this one elsewhere, with your accountant’s advice."
         },
         "refusal": {
           "ERP_SALES_SELLER_DETAILS": "Add your company’s address and bank account first: the invoice prints them.",
@@ -50103,7 +50111,7 @@
           "ERP_SERIES_MISSING": "No invoice numbering is set up. Finish the accounting set-up first.",
           "ERP_SERIES_EXHAUSTED": "The invoice numbers have run out. Ask your accountant to start a new series.",
           "ERP_SALES_VAT_NOT_REGISTERED": "Your company is not registered for VAT on this day, so every line must be at 0 %.",
-          "ERP_SALES_ISSUE_DAY": "The issue day must be the tax event day or up to five days after it.",
+          "ERP_SALES_ISSUE_DAY": "The issue day must be the tax event day or up to five days after it. From 1 July 2028 an invoice may take ten; a note always has five.",
           "ERP_BOOK_ARCHIVED": "These books are archived and take no new documents.",
           "ERP_NO_ROUTE": "It is not set who issues the company’s invoices. Finish the accounting set-up first.",
           "ERP_SOURCE_NOT_NATIVE": "The accounting set-up says invoices are issued in another program. Issue this one there, or change the set-up.",
@@ -50125,7 +50133,14 @@
           "ERP_CASH_BOX_ACCOUNT": "One of the accounts belongs to a cash box and cannot be used here. Choose another one.",
           "ERP_CONTROL_ACCOUNT_PROTECTED": "One of the accounts is kept by the program itself and cannot be used here. Choose another one.",
           "ERP_POSTING_PAUSED": "Ledger entries are paused for now. Nothing was entered. Try again later.",
-          "ERP_SOURCE_PAYLOAD_CHANGED": "This document was already entered with other accounts. Close the window to see the entry."
+          "ERP_SOURCE_PAYLOAD_CHANGED": "This document was already entered with other accounts. Close the window to see the entry.",
+          "ERP_INVOICE_IBAN_MISSING": "Add your company’s bank account first: from 1 July 2028 every invoice and note must show it.",
+          "ERP_INVOICE_RATE_NEEDED": "Give the euro rate: how many units of the invoice’s currency one euro was.",
+          "ERP_INVOICE_RATE_NOT_PUBLISHED": "This is not the rate the European Central Bank published on that day. Take the offered one, or type yours.",
+          "ERP_SOURCE_CURRENCY": "This sale is in a currency that cannot be invoiced on that day.",
+          "ERP_SALES_PRIVATE_BUYER_ABROAD": "Sales to private people abroad are not covered yet, because their country’s VAT may be due. Issue this one elsewhere, with your accountant’s advice.",
+          "ERP_SALES_GOODS_ABROAD": "Goods sold abroad are not covered yet: they need proof of transport or an export declaration. Issue this one elsewhere, with your accountant’s advice.",
+          "ERP_SALES_CASH_OR_CARD": "Cash and card payments need a fiscal receipt, which Inflect does not print. Choose another way of paying."
         }
       },
       "bills": {

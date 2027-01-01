@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * The European Central Bank's rate for a bill in another currency: the last
- * one published by the day the tax became due. It is only offered; taking it
- * fills the two fields, which the approver may still change.
+ * The European Central Bank's rate for a bill or an invoice in another
+ * currency: the last one published by the day the tax became due. It is only
+ * offered; taking it fills the two fields, which a person may still change.
  */
 import { useState } from 'react';
 import { formatDate } from '@inflect/ui/lib/format-date';
@@ -11,12 +11,13 @@ import { Button } from '@/components/ui/button';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { rateProposalPath, RATES_PATH, type RateProposalWire, type RateReadWire } from '@/lib/erp/checks/checks-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
-import { useDocAct } from '../../_shared/use-doc-act';
-import { useErpT } from '../../_shared/use-erp-ui';
+import { useDocAct } from './use-doc-act';
+import { useErpT } from './use-erp-ui';
 
 const REFUSALS = { ERP_ECB_RATES_OFF: 'erp.rates.refusal.off', ERP_ECB_RATES_JUST_READ: 'erp.rates.refusal.justRead' } as const;
 
-export function RateProposal({ currency, day, taken, onTake }: {
+export function RateProposal({ id, currency, day, taken, onTake }: {
+    id: string;
     currency: string;
     day: string;
     /** The proposal is what the fields hold. */
@@ -37,7 +38,7 @@ export function RateProposal({ currency, day, taken, onTake }: {
     };
     if (!proposal && !can.read) return null;
     return (
-        <div className="space-y-tight md:col-span-3" id="erp-bill-rate-proposal">
+        <div className="space-y-tight md:col-span-3" id={`${id}-proposal`}>
             {proposal ? (
                 <p className="text-sm text-content-default">
                     {t('erp.rates.proposal', { rate: proposal.unitsPerEuro, currency, day: formatDate(proposal.rateDay) })}{' '}
@@ -48,19 +49,19 @@ export function RateProposal({ currency, day, taken, onTake }: {
             )}
             <div className="flex flex-wrap items-center gap-compact">
                 {proposal && proposal.standing !== 'READ_AGAIN' && (
-                    <Button variant="secondary" size="sm" id="erp-bill-rate-take" disabled={taken} onClick={() => onTake(proposal)}>
+                    <Button variant="secondary" size="sm" id={`${id}-take`} disabled={taken} onClick={() => onTake(proposal)}>
                         {t(taken ? 'erp.rates.taken' : 'erp.rates.take')}
                     </Button>
                 )}
                 {can.read && (!proposal || proposal.standing === 'READ_AGAIN' || proposal.standing === 'DAY_MISSING') && (
-                    <Button variant="secondary" size="sm" id="erp-bill-rate-read" loading={act.saving} onClick={() => void fetchRates()}>
+                    <Button variant="secondary" size="sm" id={`${id}-read`} loading={act.saving} onClick={() => void fetchRates()}>
                         {t('erp.rates.read')}
                     </Button>
                 )}
             </div>
             <p className="text-xs text-content-muted">{t('erp.rates.note')}</p>
             {(act.error ?? failed) && (
-                <InlineNotice variant="error" id="erp-bill-rate-refused">
+                <InlineNotice variant="error" id={`${id}-refused`}>
                     {act.error ?? failed}
                 </InlineNotice>
             )}

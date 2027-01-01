@@ -494,6 +494,31 @@ describe('ERP on hold after a restore', () => {
         });
     });
 
+    it('asks a lost invoice in another currency for the rate it printed, and sends it back', async () => {
+        withBook();
+        renderRestore(held(), [LOST], { ...DOC, sources: DOC.sources.map((s) => ({ ...s, currency: 'USD' })) } as LostDocumentWire);
+        await openLost();
+        await press('erp-restore-again');
+        choose('erp-restore-crm-customer', 'acc-1');
+        type('erp-restore-line-1-label', 'Consulting');
+        type('erp-restore-line-1-quantity', '10');
+        type('erp-restore-line-1-unit', 'h');
+        type('erp-restore-line-1-unitPrice', '10');
+        choose('erp-restore-due', '2026-06-23');
+        choose('erp-restore-channel', 'BANK_TRANSFER');
+        choose('erp-restore-iban', 'BG18RZBB91550123456789');
+        choose('erp-restore-receivable', '411');
+        choose('erp-restore-revenue', '703');
+        choose('erp-restore-vat', '4532');
+        expect(isOff('erp-restore-again-dialog-confirm')).toBe(true);
+        expect(screen.queryByTestId('erp-restore-currency')).toBeNull();
+        type('erp-restore-eurRate', '1,25');
+        choose('erp-restore-eurRateDay', '2026-06-09');
+        fetchMock.mockReturnValue(respond(200, {}));
+        await press('erp-restore-again-dialog-confirm');
+        expect((sent().body as { document: Record<string, unknown> }).document).toMatchObject({ eurRate: '1.25', eurRateDay: '2026-06-09', eurRateSource: 'TYPED' });
+    });
+
     it('takes the amounts alone for an invoice that printed no quantity', async () => {
         withBook();
         renderRestore(held());

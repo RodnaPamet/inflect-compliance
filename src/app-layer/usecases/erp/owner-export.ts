@@ -156,14 +156,16 @@ export async function readErpExportPage(db: PrismaTx, scope: ModuleExportScope, 
                 select: {
                     id: true, bookId: true, kind: true, status: true, advance: true, relatesToDocumentId: true, documentNumber: true, taxPointDay: true,
                     issueDay: true, dueDay: true, currency: true, customerId: true, sellerJson: true, buyerJson: true, linesJson: true, netMinor: true,
-                    vatMinor: true, grossMinor: true, contentHash: true, journalId: true, issuedAt: true, createdAt: true,
+                    vatMinor: true, grossMinor: true, eurRate: true, eurRateDay: true, eurRateSource: true, contentHash: true, journalId: true, issuedAt: true,
+                    createdAt: true,
                 },
             });
             return page(rows, take, ({ netMinor, vatMinor, grossMinor, sellerJson, buyerJson, linesJson, ...r }) => ({
                 ...r, seller: sellerJson, buyer: buyerJson,
                 lines: storedSaleLines(linesJson).map((l) => ({ label: l.label, vatRateBp: l.vatRateBp, net: minorAsText(l.netMinor) })),
                 net: minorAsText(netMinor), vat: minorAsText(vatMinor), gross: minorAsText(grossMinor),
-                taxPointDay: day(r.taxPointDay), issueDay: day(r.issueDay), dueDay: day(r.dueDay), issuedAt: iso(r.issuedAt), createdAt: iso(r.createdAt),
+                taxPointDay: day(r.taxPointDay), issueDay: day(r.issueDay), dueDay: day(r.dueDay), eurRateDay: day(r.eurRateDay), issuedAt: iso(r.issuedAt),
+                createdAt: iso(r.createdAt),
             }));
         }
         case 'supplier-bills': {

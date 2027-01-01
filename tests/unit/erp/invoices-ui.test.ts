@@ -12,12 +12,12 @@ import { ErpSalesNoteBody, ErpWrittenInvoiceBody } from '@/app-layer/schemas/erp
 import { periodBounds } from '@/lib/erp/books';
 import { ERP_GROUND_TEXT } from '@/lib/erp/ground-text';
 import {
-    accountChoice, addDays, currencyOn, customerOfRow, customerSearchPath, dayIsOpen, draftProblem, draftTotals, dueDayOf, emptyLine, groundChoices,
-    HOLD_CODES, INVOICE_CHANNELS, INVOICE_KINDS, INVOICE_STATUSES, invoiceBody, invoiceListPath, invoiceRefusalKey, issueDayOf, lineAmount, linesOfDocument,
-    NOTE_REASONS, noteBody, placeToFix, postBody, saleLineOf, vatOf, vatRegisteredOn, VOID_CODES,
+    accountChoice, addDays, businessProofKeptApart, currencyOn, customerOfRow, customerSearchPath, dayIsOpen, draftProblem, draftTotals, dueDayOf, emptyLine, euroTotals, groundChoices,
+    HOLD_CODES, INVOICE_CHANNELS, INVOICE_CURRENCIES, INVOICE_KINDS, INVOICE_STATUSES, invoiceBody, invoiceListPath, invoiceRefusalKey, issueDayOf, lineAmount, linesOfDocument,
+    NO_RATE, NOTE_REASONS, noteBody, placeToFix, postBody, rateOf, saleLineOf, vatOf, vatRegisteredOn, VOID_CODES,
     type InvoiceCustomer, type InvoiceDocument, type InvoiceDraft, type InvoiceLineDraft,
 } from '@/lib/erp/invoices-ui';
-import { ERP_VAT_GROUNDS, groundBuyerProblem, lineDetailProblem, priceSale } from '@/lib/erp/pricing';
+import { ERP_VAT_GROUNDS, groundBuyerProblem, lineDetailProblem, priceSale, saleInEuro } from '@/lib/erp/pricing';
 import { ERP_NOTE_REASONS, ERP_PAYMENT_CHANNELS, ERP_VOID_CODES } from '@/lib/erp/sales';
 
 const HOME: InvoiceCustomer = { id: 'c1', legalName: 'Клиент ООД', countryCode: 'BG', isBusiness: true, vatNumber: null, hasAddress: true };
@@ -148,6 +148,53 @@ describe('the invoice sent', () => {
     });
 });
 
+describe('an invoice in another currency', () => {
+    const RATE = { eurRate: '1,0389', eurRateDay: '2027-01-12', eurRateSource: 'ECB' as const };
+
+    it('offers the euro and the others, never the lev', () => {
+        expect(INVOICE_CURRENCIES).toContain('EUR');
+        expect(INVOICE_CURRENCIES).toContain('USD');
+        expect(INVOICE_CURRENCIES).not.toContain('BGN');
+    });
+
+    it('takes a rate of the tax point or of up to 31 days before it', () => {
+        expect(rateOf(RATE, '2027-01-12')).toEqual({ rate: { eurRate: '1.0389', eurRateDay: '2027-01-12', eurRateSource: 'ECB' } });
+        expect(rateOf({ ...RATE, eurRateDay: '2026-12-12' }, '2027-01-12')).toHaveProperty('rate');
+        expect(rateOf({ ...RATE, eurRateDay: '2026-12-11' }, '2027-01-12')).toEqual({ missing: 'eurRateDay' });
+        expect(rateOf({ ...RATE, eurRateDay: '2027-01-13' }, '2027-01-12')).toEqual({ missing: 'eurRateDay' });
+        expect(rateOf({ ...RATE, eurRateDay: '' }, '2027-01-12')).toEqual({ missing: 'eurRateDay' });
+        for (const eurRate of ['', '0', 'ten', '1,1234567']) expect(rateOf({ ...RATE, eurRate }, '2027-01-12')).toEqual({ missing: 'eurRate' });
+    });
+
+    it('is sent with its rate, as the route takes it, and not without one', () => {
+        const built = invoiceBody(draft({ customer: SWISS, currency: 'USD', rate: RATE }), OPTS);
+        if (!built.ok) throw new Error(built.missing);
+        expect(built.body).toMatchObject({ currency: 'USD', eurRate: '1.0389', eurRateDay: '2027-01-12', eurRateSource: 'ECB' });
+        expect(ErpWrittenInvoiceBody.safeParse({ ...built.body, commandId: '6b5cf4ba-1c8c-4cb5-9d2c-0f6a86b6f9aa' }).success).toBe(true);
+        expect(invoiceBody(draft({ currency: 'USD', rate: NO_RATE }), OPTS)).toEqual({ ok: false, missing: 'eurRate' });
+        expect(invoiceBody(draft({ currency: 'USD' }), OPTS)).toEqual({ ok: false, missing: 'eurRate' });
+        const euro = invoiceBody(draft({ currency: 'EUR', rate: RATE }), OPTS);
+        if (!euro.ok) throw new Error(euro.missing);
+        for (const key of ['currency', 'eurRate', 'eurRateDay', 'eurRateSource']) expect(euro.body).not.toHaveProperty(key);
+    });
+
+    it('comes to the euro the server declares, and to nothing until the rate reads', () => {
+        const lines = [{ netMinor: 40_000, vatRateBp: 2000 }, { netMinor: 333, vatRateBp: 900 }];
+        expect(euroTotals(lines, 'USD', '1,0389')).toEqual(saleInEuro(lines, '1.0389'));
+        for (const [currency, rate] of [['EUR', '1.0389'], ['BGN', '1.95583'], ['USD', null], ['USD', ''], ['USD', 'x']] as const) expect(euroTotals(lines, currency, rate)).toBeNull();
+        expect(euroTotals([], 'USD', '1.0389')).toBeNull();
+    });
+});
+
+describe('the proof that a customer abroad is a business', () => {
+    it('is asked of a business outside the EU whose record holds no tax number, and of nobody else', () => {
+        expect(businessProofKeptApart(SWISS)).toBe(true);
+        for (const c of [null, HOME, GERMAN, { ...GERMAN, vatNumber: null }, { ...SWISS, vatNumber: 'CHE123' }, { ...SWISS, isBusiness: false }, { ...SWISS, hasAddress: null }]) {
+            expect(businessProofKeptApart(c)).toBe(false);
+        }
+    });
+});
+
 describe('a note', () => {
     const INVOICE = {
         customerId: 'c1', taxPointDay: '2027-01-12', currency: 'EUR',
@@ -224,7 +271,7 @@ describe('the sentences', () => {
             .filter((r) => !['ERP_FIELD_INVALID', 'ERP_LINE_DETAILS', 'ERP_SALES_GROUND', 'ERP_SALES_WOULD_BE_HELD'].includes(r));
         expect(reasons.length).toBeGreaterThan(20);
         for (const r of reasons) said(invoiceRefusalKey(r, null));
-        for (const field of ['lines', 'taxPointDay', 'issueDay', 'dueDay', 'payToIban', 'paymentChannel', 'noteReason', 'receivableAccount', 'revenueAccount', 'vatAccount', 'accrualAccount', 'recognitionDay']) {
+        for (const field of ['lines', 'taxPointDay', 'issueDay', 'dueDay', 'payToIban', 'paymentChannel', 'noteReason', 'receivableAccount', 'revenueAccount', 'vatAccount', 'accrualAccount', 'recognitionDay', 'currency', 'eurRate', 'eurRateDay']) {
             said(invoiceRefusalKey('ERP_FIELD_INVALID', { field }));
         }
         for (const problem of ['QUANTITY', 'UNIT', 'UNIT_PRICE', 'DISCOUNT', 'NET_DIFFERS', 'GROUND_MISSING', 'GROUND_NOT_EXPECTED']) said(invoiceRefusalKey('ERP_LINE_DETAILS', { problem }));
@@ -246,6 +293,6 @@ describe('the sentences', () => {
         expect(invoiceRefusalKey('ERP_SOMETHING_NEW', null)).toBeNull();
         expect(invoiceRefusalKey('ERP_FIELD_INVALID', { field: 'constructor' })).toBeNull();
         expect(invoiceRefusalKey(null, null)).toBeNull();
-        expect([placeToFix('ERP_SALES_SELLER_DETAILS'), placeToFix('ERP_NO_ROUTE'), placeToFix('ERP_SALES_BUYER_ADDRESS'), placeToFix('ERP_SALES_ISSUE_DAY')]).toEqual(['setup', 'setup', 'customer', null]);
+        expect([placeToFix('ERP_SALES_SELLER_DETAILS'), placeToFix('ERP_NO_ROUTE'), placeToFix('ERP_SALES_BUYER_ADDRESS'), placeToFix('ERP_SALES_ISSUE_DAY'), placeToFix('ERP_INVOICE_IBAN_MISSING')]).toEqual(['setup', 'setup', 'customer', null, 'setup']);
     });
 });
