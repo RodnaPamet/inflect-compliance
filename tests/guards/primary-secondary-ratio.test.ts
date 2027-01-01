@@ -933,7 +933,9 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // 2027-01-01 — Inflect Business P31, receivables: 399 -> 400. One is earned:
 // "Review reminders", the page's one header act. Its dialogs commit through the
 // shared `ActModal`, and every other button of the page is secondary.
-const MAX_PRIMARY_COUNT = 400;
+// 2027-01-01 — Inflect Business P31, mandates: 400 -> 401. One is earned: "Mandate"
+// with its plus, the header act of the page that records who may file.
+const MAX_PRIMARY_COUNT = 401;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
