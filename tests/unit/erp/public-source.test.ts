@@ -14,9 +14,9 @@ const DE = { country: 'DE', number: '123456789' };
 const BG = { country: 'BG', number: '200000613' };
 beforeEach(() => fetched.mockReset());
 
-// Releasing one is the owner's decision (U33), and this expectation moves with it.
-it('ships with both look-ups off', () => {
-    expect([ERP_VIES_LOOKUP_ACTIVE, ERP_ECB_RATES_ACTIVE]).toEqual([false, false]);
+// The owner released both on 2027-01-01 (U33). Stopping one again moves this expectation with it.
+it('ships with both look-ups on', () => {
+    expect([ERP_VIES_LOOKUP_ACTIVE, ERP_ECB_RATES_ACTIVE]).toEqual([true, true]);
 });
 
 
