@@ -201,12 +201,15 @@ export function marginSql(ctx: Ctx, run: MarginToRun): Prisma.Sql {
         byGroup AS (
             SELECT "group", ${raw(SUMMED_COLUMNS)}, row_number() OVER (ORDER BY sum("revenue") DESC, "group" NULLS LAST) AS "rank"
               FROM groupCells GROUP BY "group" OFFSET 0),
+        -- 8c: how many products sold lines in each group, so its drill-down says what it lists of them.
+        groupItems AS (SELECT "group", count(DISTINCT "code")::int AS "items" FROM costed GROUP BY "group" OFFSET 0),
         shownGroups AS (
-            SELECT g."rank", jsonb_build_object('group', g."group", 'all', ${raw(figureJson('g'))},
+            SELECT g."rank", jsonb_build_object('group', g."group", 'items', gi."items", 'all', ${raw(figureJson('g'))},
                    'periods', jsonb_agg(${raw(figureJson('c', `'startOn', c."p"::text, `))} ORDER BY c."p")) AS "json"
               FROM byGroup g JOIN groupCells c ON (${raw(groupKey('c'))}) = (${raw(groupKey('g'))})
+                   JOIN groupItems gi ON (${raw(groupKey('gi'))}) = (${raw(groupKey('g'))})
              WHERE g."rank" <= ${MARGIN_GROUPS_SHOWN}
-             GROUP BY g."rank", g."group", g."lines", g."revenueLines", g."costedLines", g."purchaseCostedLines", g."quantity", g."revenue", g."cost"),
+             GROUP BY g."rank", g."group", gi."items", g."lines", g."revenueLines", g."costedLines", g."purchaseCostedLines", g."quantity", g."revenue", g."cost"),
         others AS (SELECT count(*)::int AS "groups", ${raw(SUMMED_COLUMNS)} FROM byGroup WHERE "rank" > ${MARGIN_GROUPS_SHOWN}),
         whole AS (SELECT ${raw(SUMMED_COLUMNS)}, count(*)::int AS "items" FROM items),
         figures AS (

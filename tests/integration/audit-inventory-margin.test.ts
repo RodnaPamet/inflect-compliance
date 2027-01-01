@@ -133,6 +133,41 @@ describe('a margin worked by hand', () => {
 });
 
 /**
+ * A product group opened (8c), worked by hand over the example and D, which sold for 20 (cost 10)
+ * in G1 in January and for 30 (cost 15) in G2 in February. G1 has the lines of A and D, G2 those
+ * of B and D, so each has two products; D is listed under G2, where it was last sold.
+ */
+describe('a margin by product group', () => {
+    const D: readonly Line[] = [
+        { itemCode: 'D', onDate: '2025-01-12', quantity: '1', amount: '20', costAmount: '10', productGroup: 'G1' },
+        { itemCode: 'D', onDate: '2025-02-12', quantity: '1', amount: '30', costAmount: '15', productGroup: 'G2' },
+    ];
+    const inGroup = async (runId: string, group: string) => {
+        const page = await listMarginResults(ctxOf(), runId, { outcome: 'LISTED', group });
+        return { codes: page.rows.map(({ code }) => code), listed: page.listed };
+    };
+
+    it('counts the products of each group, and lists each product under the group it was last sold in', async () => {
+        const run = await make(await sales([...EXAMPLE, ...D]), { purchases: { datasetId: await purchases(BOUGHT), includesVat: false, vatRate: null } });
+        expect(run.figures.groups.map(({ group, items, all: g }) => [group, items, g.revenue, g.margin])).toEqual([
+            ['G1', 2, '84', '34'],
+            ['G2', 2, '60', '25'],
+            [null, 1, '9', null],
+        ]);
+        expect(run.figures.groups[0]!.periods.map(({ startOn, revenue, margin }) => [startOn, revenue, margin])).toEqual([
+            ['2025-01-01', '60', '26'],
+            ['2025-02-01', '24', '8'],
+        ]);
+        expect(await inGroup(run.id, '=G1')).toEqual({ codes: ['A'], listed: 1 });
+        expect(await inGroup(run.id, '=G2')).toEqual({ codes: ['D', 'B'], listed: 2 });
+        expect(await inGroup(run.id, '-')).toEqual({ codes: ['C'], listed: 1 });
+        expect(await inGroup(run.id, '=G3')).toEqual({ codes: [], listed: 0 });
+        // A group is a name, not a pattern.
+        expect(await inGroup(run.id, '=G%')).toEqual({ codes: [], listed: 0 });
+    });
+});
+
+/**
  * The exceptions, worked by hand, at 5% and 10 points. L sold for 10 what cost 12: a loss of 2,
  * and a line below its cost. T made 3 on 100, 2 short of 5. E made exactly 5 on 100, which is not
  * less. Z made nothing on 10, 0.5 short. M made 5 on 20, but one of its two lines sold for 10

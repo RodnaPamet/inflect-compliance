@@ -143,9 +143,16 @@ export class AuditInventoryRunRepository {
     // ─── What it found ───
 
     /** The rows of one outcome after this one, the largest first. `decided`: only those with a decision, or only those without. */
-    static async results(db: PrismaTx, ctx: Ctx, runId: string, outcome: string, after: number, most: number, decided?: boolean): Promise<StoredResult[]> {
+    /** `group`: of a margin, only the products listed under that product group, null for those that name none. */
+    static async results(db: PrismaTx, ctx: Ctx, runId: string, outcome: string, after: number, most: number, decided?: boolean, group?: string | null): Promise<StoredResult[]> {
         const decisions = decided === undefined ? {} : { decisions: decided ? { some: {} } : { none: {} } };
-        return db.auditInventoryResult.findMany({ where: { tenantId: ctx.tenantId, runId, outcome, rank: { gt: after }, ...decisions }, orderBy: { rank: 'asc' }, take: most });
+        const inGroup = group === undefined ? {} : { productGroup: group };
+        return db.auditInventoryResult.findMany({ where: { tenantId: ctx.tenantId, runId, outcome, rank: { gt: after }, ...decisions, ...inGroup }, orderBy: { rank: 'asc' }, take: most });
+    }
+
+    /** How many rows of one outcome a margin lists under one product group (8c). */
+    static async countInGroup(db: PrismaTx, ctx: Ctx, runId: string, outcome: string, group: string | null): Promise<number> {
+        return db.auditInventoryResult.count({ where: { tenantId: ctx.tenantId, runId, outcome, productGroup: group } });
     }
 
     /** Every row of a run, of every outcome: of a comparison, a row for each line of its count. */
