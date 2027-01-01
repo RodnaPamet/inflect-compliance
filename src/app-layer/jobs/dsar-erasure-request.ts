@@ -13,6 +13,9 @@
  *
  *   REQUEST_NOT_FOUND       no such row.
  *   NOT_AN_ERASURE          an EXPORT request.
+ *   NOT_AN_ACCOUNT          a request about an employee or a CRM contact
+ *                           (F4): the erasure deletes an account, and they
+ *                           have none. Such a request is fulfilled by hand.
  *   ALREADY_COMPLETED       COMPLETED.
  *   REQUEST_REJECTED        REJECTED.
  *   REQUEST_CANCELED        CANCELED: the subject withdrew it.
@@ -80,6 +83,8 @@ import { ConflictError } from '@/lib/errors/types';
 export interface ErasureRequestRow {
     id: string;
     userId: string | null;
+    /** `DataSubjectKind`: only an ACCOUNT request can be erased here. */
+    subjectKind: string;
     type: string;
     status: string;
     verifiedAt: Date | null;
@@ -105,6 +110,7 @@ export const ERASURE_PREFLIGHT_VALID_HOURS = 24;
 export type ErasureRequestRefusalReason =
     | 'REQUEST_NOT_FOUND'
     | 'NOT_AN_ERASURE'
+    | 'NOT_AN_ACCOUNT'
     | 'ALREADY_COMPLETED'
     | 'REQUEST_REJECTED'
     | 'REQUEST_CANCELED'
@@ -152,6 +158,7 @@ export function erasureRequestRefusal(
 ): ErasureRequestRefusal | null {
     if (!request) return { reason: 'REQUEST_NOT_FOUND' };
     if (request.type !== 'ERASURE') return { reason: 'NOT_AN_ERASURE' };
+    if (request.subjectKind !== 'ACCOUNT') return { reason: 'NOT_AN_ACCOUNT' };
     if (request.status === 'COMPLETED' || request.completedAt !== null) return { reason: 'ALREADY_COMPLETED' };
     if (request.status === 'REJECTED') return { reason: 'REQUEST_REJECTED' };
     if (request.status === 'CANCELED') return { reason: 'REQUEST_CANCELED' };
@@ -181,7 +188,7 @@ export interface ErasureRequestWriteDb {
     };
 }
 
-const REQUEST_SQL = `SELECT "id", "userId", "type"::text AS "type", "status"::text AS "status", "verifiedAt", "completedAt",
+const REQUEST_SQL = `SELECT "id", "userId", "subjectKind"::text AS "subjectKind", "type"::text AS "type", "status"::text AS "status", "verifiedAt", "completedAt",
        "erasurePreflightAt"
   FROM "DataSubjectRequest"
  WHERE "id" = $1`;
@@ -192,10 +199,11 @@ export async function readErasureRequest(db: ErasureRequestDb, requestId: string
     return rows[0] ?? null;
 }
 
-const DUE_SQL = `SELECT "id", "userId", "type"::text AS "type", "status"::text AS "status", "verifiedAt", "completedAt",
+const DUE_SQL = `SELECT "id", "userId", "subjectKind"::text AS "subjectKind", "type"::text AS "type", "status"::text AS "status", "verifiedAt", "completedAt",
        "erasurePreflightAt"
   FROM "DataSubjectRequest"
  WHERE "type" = 'ERASURE'
+   AND "subjectKind" = 'ACCOUNT'
    AND "status" IN ('VERIFIED', 'IN_PROGRESS')
    AND "verifiedAt" IS NOT NULL
    AND "verifiedAt" <= $1

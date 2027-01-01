@@ -201,7 +201,7 @@ describeFn('an administrator’s platform-wide acts follow the person’s agreem
         it('may still have a request recorded and handled here', async () => {
             const w = await workplace('ADDED_WITHOUT_THEIR_ACT');
 
-            const recorded = await recordDsarRequest(w.ctx, { userId: w.person.id, type: 'EXPORT' });
+            const recorded = await recordDsarRequest(w.ctx, { subject: { kind: 'ACCOUNT', userId: w.person.id }, type: 'EXPORT' });
 
             expect((await listDsarRequests(w.ctx)).map((r) => r.id)).toContain(recorded.id);
             expect((await transitionDsarRequest(w.ctx, recorded.id, { to: 'VERIFIED' })).status).toBe('VERIFIED');
@@ -345,7 +345,7 @@ describeFn('an administrator’s platform-wide acts follow the person’s agreem
     // an open request out of the register that has to answer it.
     it('keeps a request recorded before the migration in the register that took it', async () => {
         const w = await workplace('ACCEPTED_AN_INVITATION');
-        const old = await recordDsarRequest(w.ctx, { userId: w.person.id, type: 'EXPORT' });
+        const old = await recordDsarRequest(w.ctx, { subject: { kind: 'ACCOUNT', userId: w.person.id }, type: 'EXPORT' });
         await prisma.dataSubjectRequest.update({ where: { id: old.id }, data: { recordedInTenantId: null } });
 
         const sql = readFileSync(

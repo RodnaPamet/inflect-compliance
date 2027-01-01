@@ -1650,5 +1650,7 @@
   "{0}: a paused run is resumed by a person, never by an API key, an agent or a job.": "{0}: изпълнение на пауза се продължава от човек, никога от API ключ, агент или задание.",
   "{0}: the reviewer must be an active member of this workspace.": "{0}: проверяващият трябва да е активен член на това работно пространство.",
   "{0}{1} tasks must have a control, or a link to a control or asset.": "Задачите от тип {0}{1} трябва да имат контрол или връзка към контрол или актив.",
-  "{0}{1} tasks must have a control, or a link to a control or framework requirement.": "Задачите от тип {0}{1} трябва да имат контрол или връзка към контрол или изискване на рамка."
+  "{0}{1} tasks must have a control, or a link to a control or framework requirement.": "Задачите от тип {0}{1} трябва да имат контрол или връзка към контрол или изискване на рамка.",
+  "No employee of this workspace with that id.": "Няма служител на това работно пространство с този идентификатор.",
+  "No CRM contact of this workspace with that id.": "Няма контакт от CRM в това работно пространство с този идентификатор."
 }

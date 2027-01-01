@@ -18,6 +18,24 @@ anything reach it.
 | 3 — Erasure pipeline | The irreversible cascade, plus the `IMMUTABLE_AUDIT_LOG` trigger narrowing that permits pseudonymization. | **cascade + trigger shipped; reachable only through an operator command** |
 | 4 — Admin UI + rollout | `/admin/dsar-requests` (`admin.compliance_dsar`), monitoring, production rollout. | open |
 
+**A request names one of three kinds of person** (F4 step 1,
+`DataSubjectRequest.subjectKind`). `ACCOUNT` names a `User` (`userId`), as
+every request did before, and reaches every workspace the account belongs to.
+`EMPLOYEE` names an HR directory `Employee` (`employeeId`, a foreign key that
+sets itself NULL if the record is deleted), and `CRM_CONTACT` a CRM person
+(`crmPersonId`, a plain id: Platform keeps no key into a module's table). Both
+belong to the workspace that recorded them, which alone sees them: the usecase's
+`scopedToTenantMembers()` and the row policy say so together. The CHECK
+`DataSubjectRequest_subject_shape` holds each kind to its one id, and the
+trigger `dsar_subject_fixed` keeps the subject the request was recorded for (an
+id may only go to NULL) and refuses an employee of another workspace. A CRM
+contact is recorded through CRM's declared step
+(`src/lib/modules/crm/data-subjects.ts`), only for a contact the handler may
+open, and the register shows its name only to a reader who may open it. The
+erasure deletes an account, so it refuses any other kind (`NOT_AN_ACCOUNT`):
+such a request is fulfilled by hand until the export and its own erasure are
+built.
+
 **Stage 3's `eraseUser` EXECUTES — and only an operator reaches it.** The
 function in `src/app-layer/jobs/dsar-erasure.ts` performs the real cascade
 against the client it is given: it is no longer a stub that throws. It is

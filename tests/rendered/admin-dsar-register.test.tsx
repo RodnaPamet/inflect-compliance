@@ -14,10 +14,26 @@ jest.mock('next/navigation', () => ({
     useSearchParams: () => new URLSearchParams(),
 }));
 
+// Which kinds of person the form offers follows the handler's own reads.
+const mockPermissions: { personnel?: { view: boolean }; crm?: { view: boolean } } = {};
 jest.mock('@/lib/tenant-context-provider', () => {
     const href = (path: string) => `/t/acme${path.startsWith('/') ? path : `/${path}`}`;
-    return { useTenantHref: () => href, useTenantApiUrl: () => (p: string) => `/api/t/acme${p}` };
+    return {
+        useTenantHref: () => href,
+        useTenantApiUrl: () => (p: string) => `/api/t/acme${p}`,
+        useTenantContext: () => ({ appPermissions: mockPermissions }),
+    };
 });
+
+// The employee and CRM pickers search over the network; a plain select stands in.
+jest.mock('@/components/ui/async-combobox', () => ({
+    AsyncCombobox: ({ id, onChange }: { id: string; onChange: (v: { value: string } | null) => void }) => (
+        <select id={id} data-testid="async-subject-picker" onChange={(e) => onChange(e.target.value ? { value: e.target.value } : null)}>
+            <option value="">—</option>
+            <option value="emp-1">Ana</option>
+        </select>
+    ),
+}));
 
 // The member picker reads a roster over the network; a plain select stands in.
 jest.mock('@/components/ui/user-combobox', () => ({
@@ -38,7 +54,7 @@ const req = (over: Partial<DsarRow> = {}): DsarRow => ({
     id: 'r-1',
     type: 'EXPORT',
     status: 'RECEIVED',
-    subject: { id: 'u-1', email: 'ada@acme.test', name: 'Ada Lovelace' },
+    subject: { kind: 'ACCOUNT', id: 'u-1', email: 'ada@acme.test', name: 'Ada Lovelace' },
     requestedAt: '2026-10-01T00:00:00.000Z',
     verifiedAt: null,
     completedAt: null,
@@ -67,6 +83,8 @@ function renderRegister(rows: DsarRow[], canManage = true) {
 
 beforeEach(() => {
     window.history.replaceState({}, '', '/t/acme/admin/dsar-requests');
+    delete mockPermissions.personnel;
+    delete mockPermissions.crm;
 });
 
 describe('recording a request', () => {
@@ -80,7 +98,42 @@ describe('recording a request', () => {
         fireEvent.click(document.getElementById('dsar-record-submit') as HTMLElement);
 
         await waitFor(() => expect(screen.getByTestId('dsar-subject-r-new')).toBeInTheDocument());
-        expect(calls[0]).toEqual({ method: 'POST', body: { userId: 'u-1', type: 'ERASURE', notes: 'By email' } });
+        expect(calls[0]).toEqual({
+            method: 'POST',
+            body: { subject: { kind: 'ACCOUNT', userId: 'u-1' }, type: 'ERASURE', notes: 'By email' },
+        });
+    });
+
+    it('asks whom the request is about only where the handler may read another kind', async () => {
+        stubFetch(() => ({ status: 201, body: req() }));
+        renderRegister([]);
+        fireEvent.click(document.getElementById('dsar-record-btn') as HTMLElement);
+        await screen.findByTestId('subject-picker');
+        expect(document.getElementById('dsar-record-kind-EMPLOYEE')).toBeNull();
+        expect(document.getElementById('dsar-record-kind-CRM_CONTACT')).toBeNull();
+    });
+
+    it('records a request about an employee, and shows it with its kind', async () => {
+        mockPermissions.personnel = { view: true };
+        stubFetch(() => ({
+            status: 201,
+            body: req({ id: 'r-emp', subject: { kind: 'EMPLOYEE', id: 'emp-1', email: null, name: 'Ana' } }),
+        }));
+        renderRegister([]);
+        fireEvent.click(document.getElementById('dsar-record-btn') as HTMLElement);
+        expect(document.getElementById('dsar-record-kind-CRM_CONTACT')).toBeNull();
+        fireEvent.click(await screen.findByLabelText(dsar.kind.EMPLOYEE));
+        fireEvent.change(await screen.findByTestId('async-subject-picker'), { target: { value: 'emp-1' } });
+        fireEvent.click(document.getElementById('dsar-record-submit') as HTMLElement);
+
+        await waitFor(() => expect(screen.getByTestId('dsar-subject-r-emp')).toHaveTextContent(`Ana· ${dsar.kind.EMPLOYEE}`));
+        expect(calls[0].body.subject).toEqual({ kind: 'EMPLOYEE', employeeId: 'emp-1' });
+    });
+
+    it('shows a CRM contact the reader may not open by its kind, never by id', async () => {
+        renderRegister([req({ id: 'r-c', subject: { kind: 'CRM_CONTACT', id: 'p-9', email: null, name: null } })]);
+        expect(screen.getByTestId('dsar-subject-r-c')).toHaveTextContent(dsar.kind.CRM_CONTACT);
+        expect(screen.getByTestId('dsar-subject-r-c')).not.toHaveTextContent('p-9');
     });
 
     it('cannot be submitted without a subject', async () => {

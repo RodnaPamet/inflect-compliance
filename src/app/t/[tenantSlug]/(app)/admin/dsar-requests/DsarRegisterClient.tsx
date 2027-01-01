@@ -13,7 +13,7 @@
  * table the server checks, so the page never offers a move the server refuses.
  * A rejection needs one of the server's fixed reasons, offered as a choice.
  */
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Plus, UserFocus } from '@inflect/ui/components/ui/icons/glyphs';
 import { formatDate } from '@inflect/ui/lib/format-date';
@@ -32,20 +32,27 @@ import { FormField } from '@/components/ui/form-field';
 import { Textarea } from '@/components/ui/textarea';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { UserCombobox } from '@/components/ui/user-combobox';
+import { AsyncCombobox, type AsyncOption } from '@/components/ui/async-combobox';
 import { useToast } from '@/components/ui/hooks';
 import { apiRefusalMessage } from '@/lib/api-error';
 import { DSAR_REGISTER_CAP, DSAR_REJECTION_REASONS, type DsarRejectionReason } from '@/lib/dsar';
 import { DSAR_TRANSITIONS } from '@/app-layer/domain/dsar-status';
-import { useTenantHref } from '@/lib/tenant-context-provider';
+import { useTenantContext, useTenantHref } from '@/lib/tenant-context-provider';
 
 import { buildDsarFilters, DSAR_FILTER_KEYS, type DsarFilterLabels } from './filter-defs';
+
+/** Whom a request is about (F4). */
+export type SubjectKind = 'ACCOUNT' | 'EMPLOYEE' | 'CRM_CONTACT';
 
 export interface DsarRow {
     id: string;
     type: 'EXPORT' | 'ERASURE';
     status: 'RECEIVED' | 'VERIFIED' | 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED' | 'CANCELED';
-    /** Null once the subject is erased (#5940); the register never lists such a row. */
-    subject: { id: string; email: string | null; name: string | null } | null;
+    /**
+     * Null once the subject is erased (#5940) or the record it named is gone.
+     * A CRM contact's name is null where the reader may not open the record.
+     */
+    subject: { kind: SubjectKind; id: string; email: string | null; name: string | null } | null;
     requestedAt: string;
     verifiedAt: string | null;
     completedAt: string | null;
@@ -81,7 +88,12 @@ async function refusalOf(res: Response, fallback: string): Promise<string> {
     return apiRefusalMessage(body, fallback);
 }
 
-const subjectLabel = (s: DsarRow['subject']) => (s ? s.name ?? s.email ?? s.id : '—');
+/**
+ * The name the register shows. A CRM contact the reader may not open has no
+ * name here, and reads as its kind; anything else that lost its name, by id.
+ */
+const subjectLabel = (s: DsarRow['subject'], kindLabel: (k: SubjectKind) => string) =>
+    s ? s.name ?? s.email ?? (s.kind === 'CRM_CONTACT' ? kindLabel(s.kind) : s.id) : '—';
 
 /** The filter labels, each key spelled here so the i18n guard can bind it. */
 function useDsarFilterLabels(): DsarFilterLabels {
@@ -121,6 +133,7 @@ export function DsarRegisterClient(props: Props) {
 
 function DsarRegisterInner({ tenantSlug, initial, canManage, title, truncated = false }: Props) {
     const t = useTranslations('admin');
+    const kindLabel = useCallback((k: SubjectKind) => t(`dsar.kind.${k}`), [t]);
     const labels = useDsarFilterLabels();
     const tenantHref = useTenantHref();
     const toast = useToast();
@@ -149,10 +162,13 @@ function DsarRegisterInner({ tenantSlug, initial, canManage, title, truncated = 
                 {
                     id: 'subject',
                     header: t('dsar.col.subject'),
-                    accessorFn: (r) => subjectLabel(r.subject),
+                    accessorFn: (r) => subjectLabel(r.subject, kindLabel),
                     cell: ({ row }) => (
                         <span className="text-sm" data-testid={`dsar-subject-${row.original.id}`}>
-                            {subjectLabel(row.original.subject)}
+                            {subjectLabel(row.original.subject, kindLabel)}
+                            {row.original.subject && row.original.subject.kind !== 'ACCOUNT' && (
+                                <span className="ml-compact text-content-muted">· {kindLabel(row.original.subject.kind)}</span>
+                            )}
                         </span>
                     ),
                 },
@@ -193,7 +209,7 @@ function DsarRegisterInner({ tenantSlug, initial, canManage, title, truncated = 
                     ),
                 },
             ]),
-        [t],
+        [t, kindLabel],
     );
 
     const open = rows.find((r) => r.id === openId) ?? null;
@@ -285,21 +301,54 @@ function RecordRequestModal({
     onRecorded: (row: DsarRow) => void;
 }) {
     const tRecord = useTranslations('admin');
-    const [userId, setUserId] = useState<string | null>(null);
+    const { appPermissions } = useTenantContext();
+    // A kind is offered where the handler may read its records; the server
+    // asks again (the employee and CRM lists refuse anybody else).
+    const kinds: SubjectKind[] = [
+        'ACCOUNT',
+        ...(appPermissions.personnel?.view ? (['EMPLOYEE'] as const) : []),
+        ...(appPermissions.crm?.view ? (['CRM_CONTACT'] as const) : []),
+    ];
+    const [kind, setKind] = useState<SubjectKind>('ACCOUNT');
+    const [subjectId, setSubjectId] = useState<string | null>(null);
+    const userId = kind === 'ACCOUNT' ? subjectId : null;
     const [type, setType] = useState<DsarRow['type']>('EXPORT');
     const [notes, setNotes] = useState('');
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
+    const subject =
+        subjectId === null
+            ? null
+            : kind === 'ACCOUNT'
+              ? { kind, userId: subjectId }
+              : kind === 'EMPLOYEE'
+                ? { kind, employeeId: subjectId }
+                : { kind, crmPersonId: subjectId };
+
+    async function searchEmployees(q: string, signal: AbortSignal): Promise<AsyncOption[]> {
+        const res = await fetch(`/api/t/${tenantSlug}/personnel?q=${encodeURIComponent(q)}`, { signal });
+        if (!res.ok) return [];
+        const body = (await res.json()) as { employees: { id: string; fullName: string; workEmail: string | null }[] };
+        return body.employees.slice(0, 50).map((e) => ({ value: e.id, label: e.workEmail ? `${e.fullName} (${e.workEmail})` : e.fullName }));
+    }
+
+    async function searchContacts(q: string, signal: AbortSignal): Promise<AsyncOption[]> {
+        const res = await fetch(`/api/t/${tenantSlug}/crm/people?q=${encodeURIComponent(q)}`, { signal });
+        if (!res.ok) return [];
+        const body = (await res.json()) as { items: { id: string; fullName: string }[] };
+        return body.items.map((p) => ({ value: p.id, label: p.fullName }));
+    }
+
     async function submit() {
-        if (!userId) return;
+        if (!subject) return;
         setSaving(true);
         setError(null);
         try {
             const res = await fetch(`/api/t/${tenantSlug}/admin/dsar-requests`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId, type, notes: notes.trim() || null }),
+                body: JSON.stringify({ subject, type, notes: notes.trim() || null }),
             });
             if (!res.ok) {
                 setError(await refusalOf(res, tRecord('dsar.record.failed')));
@@ -319,14 +368,45 @@ function RecordRequestModal({
             <Modal.Body>
                 <div className="space-y-default">
                     {error && <InlineNotice variant="error" icon={null}><span data-testid="dsar-record-error">{error}</span></InlineNotice>}
+                    {kinds.length > 1 && (
+                        <FormField label={tRecord('dsar.record.kind')} required>
+                            <RadioGroup
+                                value={kind}
+                                onValueChange={(v) => {
+                                    setKind(v as SubjectKind);
+                                    setSubjectId(null);
+                                }}
+                                aria-label={tRecord('dsar.record.kind')}
+                                className="space-y-1.5"
+                            >
+                                {kinds.map((value) => (
+                                    <label key={value} htmlFor={`dsar-record-kind-${value}`} className="flex items-center gap-compact text-sm">
+                                        <RadioGroupItem id={`dsar-record-kind-${value}`} value={value} size="sm" />
+                                        {tRecord(`dsar.kind.${value}`)}
+                                    </label>
+                                ))}
+                            </RadioGroup>
+                        </FormField>
+                    )}
                     <FormField label={tRecord('dsar.record.subject')} required>
-                        <UserCombobox
-                            tenantSlug={tenantSlug}
-                            id="dsar-record-subject"
-                            selectedId={userId}
-                            onChange={(id) => setUserId(id)}
-                            placeholder={tRecord('dsar.record.subjectPlaceholder')}
-                        />
+                        {kind === 'ACCOUNT' ? (
+                            <UserCombobox
+                                tenantSlug={tenantSlug}
+                                id="dsar-record-subject"
+                                selectedId={userId}
+                                onChange={(id) => setSubjectId(id)}
+                                placeholder={tRecord('dsar.record.subjectPlaceholder')}
+                            />
+                        ) : (
+                            <AsyncCombobox
+                                key={kind}
+                                id="dsar-record-subject"
+                                value={subjectId}
+                                onChange={(option) => setSubjectId(option ? String(option.value) : null)}
+                                onSearch={kind === 'EMPLOYEE' ? searchEmployees : searchContacts}
+                                placeholder={tRecord(kind === 'EMPLOYEE' ? 'dsar.record.employeePlaceholder' : 'dsar.record.contactPlaceholder')}
+                            />
+                        )}
                     </FormField>
                     <FormField label={tRecord('dsar.record.type')} required>
                         <RadioGroup
@@ -356,7 +436,7 @@ function RecordRequestModal({
                     type="button"
                     variant="primary"
                     onClick={() => void submit()}
-                    disabled={saving || !userId}
+                    disabled={saving || !subject}
                     loading={saving}
                     id="dsar-record-submit"
                 >
@@ -423,10 +503,10 @@ function RequestSheet({
     );
 
     return (
-        <Sheet open={row !== null} onOpenChange={(v) => { if (!v) onClose(); }} size="md" title={row ? subjectLabel(row.subject) : tSheet('dsar.detail.title')}>
+        <Sheet open={row !== null} onOpenChange={(v) => { if (!v) onClose(); }} size="md" title={row ? subjectLabel(row.subject, (k) => tSheet(`dsar.kind.${k}`)) : tSheet('dsar.detail.title')}>
             {row && (
                 <>
-                    <Sheet.Header title={subjectLabel(row.subject)} />
+                    <Sheet.Header title={subjectLabel(row.subject, (k) => tSheet(`dsar.kind.${k}`))} />
                     <Sheet.Body>
                         <div className="space-y-section" data-testid="dsar-request-sheet">
                             <dl className="space-y-tight text-sm">

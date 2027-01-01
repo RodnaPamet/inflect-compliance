@@ -2281,6 +2281,18 @@ enum DataSubjectRequestType {
   @@schema("public")
 }
 
+/// Whom a data subject request is about (F4). ACCOUNT names a `User`, as every
+/// request did before; EMPLOYEE an HR directory `Employee` of the workspace
+/// that recorded it, and CRM_CONTACT a CRM person of that workspace, neither
+/// of whom need ever have signed in. Only ACCOUNT reaches every workspace.
+enum DataSubjectKind {
+  ACCOUNT
+  EMPLOYEE
+  CRM_CONTACT
+
+  @@schema("public")
+}
+
 /// DSAR workflow state. RECEIVED → VERIFIED (email click, or an admin
 /// recording out-of-band verification) → IN_PROGRESS → COMPLETED, or
 /// → REJECTED (see rejectionReason), or → CANCELED.

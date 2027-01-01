@@ -10,7 +10,11 @@
 const db: any = {
     dataSubjectRequest: { findMany: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
     tenantMembership: { findFirst: jest.fn() },
+    employee: { findFirst: jest.fn() },
 };
+
+const contactHook = { findContactToRecord: jest.fn(), describeContacts: jest.fn() };
+jest.mock('@/app-layer/usecases/data-subject-hooks', () => ({ dataSubjectContactHook: () => contactHook }));
 
 jest.mock('@/lib/db-context', () => ({
     runInTenantContext: jest.fn(async (_ctx: unknown, fn: (d: unknown) => unknown) => fn(db)),
@@ -53,7 +57,10 @@ function raw(over: Record<string, unknown> = {}) {
         completedAt: null,
         rejectionReason: null,
         fulfilmentNotes: null,
+        subjectKind: 'ACCOUNT',
+        crmPersonId: null,
         user: { id: 'u-sub', email: 'sub@example.com', name: 'Sub' },
+        employee: null,
         handledBy: null,
         ...over,
     };
@@ -74,6 +81,8 @@ const SCOPE = {
             recordedInTenantId: 'tenant-1',
             user: { tenantMemberships: { some: { tenantId: 'tenant-1', status: 'ACTIVE' } } },
         },
+        // An employee or a CRM contact (F4): the recording workspace's alone.
+        { subjectKind: { not: 'ACCOUNT' }, recordedInTenantId: 'tenant-1' },
     ],
 };
 
@@ -113,20 +122,20 @@ describe('listDsarRequests', () => {
         const rows = await listDsarRequests(viewer);
         expect(rows[0].subject).toBeNull();
         expect(rows[0].handledBy).toEqual({ id: 'h-1', name: 'Handler' });
-        expect(rows[1].subject).toEqual({ id: 'u-sub', email: 'sub@example.com', name: 'Sub' });
+        expect(rows[1].subject).toEqual({ kind: 'ACCOUNT', id: 'u-sub', email: 'sub@example.com', name: 'Sub' });
         expect(rows[1].handledBy).toBeNull();
     });
 });
 
 describe('recordDsarRequest', () => {
     it('refuses a caller who can only view', async () => {
-        await expect(recordDsarRequest(viewer, { userId: 'u-sub', type: 'EXPORT' })).rejects.toMatchObject({ status: 403 });
+        await expect(recordDsarRequest(viewer, { subject: { kind: 'ACCOUNT', userId: 'u-sub' }, type: 'EXPORT' })).rejects.toMatchObject({ status: 403 });
         expect(db.tenantMembership.findFirst).not.toHaveBeenCalled();
     });
 
     it('refuses a subject who is not an ACTIVE member of this tenant, writing nothing', async () => {
         db.tenantMembership.findFirst.mockResolvedValue(null);
-        await expect(recordDsarRequest(manager, { userId: 'u-x', type: 'ERASURE' })).rejects.toMatchObject({ status: 404 });
+        await expect(recordDsarRequest(manager, { subject: { kind: 'ACCOUNT', userId: 'u-x' }, type: 'ERASURE' })).rejects.toMatchObject({ status: 404 });
         expect(db.tenantMembership.findFirst.mock.calls[0][0].where).toEqual({
             tenantId: 'tenant-1',
             userId: 'u-x',
@@ -140,7 +149,7 @@ describe('recordDsarRequest', () => {
         db.tenantMembership.findFirst.mockResolvedValue({ id: 'm-1' });
         db.dataSubjectRequest.create.mockImplementation(async (args: any) => raw({ ...args.data, id: 'dsar-9' }));
         const row = await recordDsarRequest(manager, {
-            userId: 'u-sub',
+            subject: { kind: 'ACCOUNT', userId: 'u-sub' },
             type: 'ERASURE',
             notes: 'Arrived by post <script>alert(1)</script>',
         });
@@ -164,8 +173,8 @@ describe('recordDsarRequest', () => {
     it('stores no notes when none, or null, are given', async () => {
         db.tenantMembership.findFirst.mockResolvedValue({ id: 'm-1' });
         db.dataSubjectRequest.create.mockImplementation(async (args: any) => raw(args.data));
-        await recordDsarRequest(manager, { userId: 'u-sub', type: 'EXPORT' });
-        await recordDsarRequest(manager, { userId: 'u-sub', type: 'EXPORT', notes: null });
+        await recordDsarRequest(manager, { subject: { kind: 'ACCOUNT', userId: 'u-sub' }, type: 'EXPORT' });
+        await recordDsarRequest(manager, { subject: { kind: 'ACCOUNT', userId: 'u-sub' }, type: 'EXPORT', notes: null });
         expect(db.dataSubjectRequest.create.mock.calls[0][0].data.fulfilmentNotes).toBeNull();
         expect(db.dataSubjectRequest.create.mock.calls[1][0].data.fulfilmentNotes).toBeNull();
     });
@@ -254,5 +263,72 @@ describe('transitionDsarRequest', () => {
         await transitionDsarRequest(manager, 'dsar-1', { to: 'CANCELED' });
         expect(mockLog.mock.calls[0][2].action).toBe(DSAR_AUDIT_ACTIONS.CANCELED);
         expect(mockLog.mock.calls[0][2].detailsJson.targetUserId).toBe('u-sub');
+    });
+});
+
+describe('a request about an employee or a CRM contact (F4)', () => {
+    it('records an employee of this workspace, and names them by id in the audit row', async () => {
+        db.employee.findFirst.mockResolvedValue({ id: 'emp-1' });
+        db.dataSubjectRequest.create.mockImplementation(async (args: any) =>
+            raw({ ...args.data, id: 'dsar-e', user: null, employee: { id: 'emp-1', fullName: 'Ana', workEmail: 'ana@example.com' } }),
+        );
+        const row = await recordDsarRequest(manager, { subject: { kind: 'EMPLOYEE', employeeId: 'emp-1' }, type: 'EXPORT' });
+        expect(db.employee.findFirst.mock.calls[0][0].where).toEqual({ id: 'emp-1', tenantId: 'tenant-1' });
+        expect(db.dataSubjectRequest.create.mock.calls[0][0].data).toMatchObject({
+            subjectKind: 'EMPLOYEE',
+            employeeId: 'emp-1',
+            recordedInTenantId: 'tenant-1',
+        });
+        expect(db.dataSubjectRequest.create.mock.calls[0][0].data.userId).toBeUndefined();
+        expect(row.subject).toEqual({ kind: 'EMPLOYEE', id: 'emp-1', email: 'ana@example.com', name: 'Ana' });
+        const details = mockLog.mock.calls[0][2].detailsJson;
+        expect(details).toMatchObject({ subjectKind: 'EMPLOYEE', targetEmployeeId: 'emp-1' });
+        expect(JSON.stringify(details)).not.toContain('Ana');
+        expect(JSON.stringify(details)).not.toContain('ana@example.com');
+    });
+
+    it('refuses an employee the workspace does not hold, before any write', async () => {
+        db.employee.findFirst.mockResolvedValue(null);
+        await expect(
+            recordDsarRequest(manager, { subject: { kind: 'EMPLOYEE', employeeId: 'emp-x' }, type: 'EXPORT' }),
+        ).rejects.toMatchObject({ status: 404 });
+        expect(db.dataSubjectRequest.create).not.toHaveBeenCalled();
+    });
+
+    it('records a CRM contact only through CRM, as the handler sees it', async () => {
+        contactHook.findContactToRecord.mockResolvedValue({ id: 'p-1', name: 'Petar' });
+        db.dataSubjectRequest.create.mockImplementation(async (args: any) => raw({ ...args.data, id: 'dsar-c', user: null }));
+        const row = await recordDsarRequest(manager, { subject: { kind: 'CRM_CONTACT', crmPersonId: 'p-1' }, type: 'ERASURE' });
+        expect(contactHook.findContactToRecord).toHaveBeenCalledWith(db, manager, 'p-1');
+        expect(db.dataSubjectRequest.create.mock.calls[0][0].data).toMatchObject({ subjectKind: 'CRM_CONTACT', crmPersonId: 'p-1' });
+        expect(row.subject).toEqual({ kind: 'CRM_CONTACT', id: 'p-1', email: null, name: 'Petar' });
+        expect(mockLog.mock.calls[0][2].detailsJson).toMatchObject({ targetCrmPersonId: 'p-1' });
+    });
+
+    it('refuses a CRM contact the handler may not open, before any write', async () => {
+        contactHook.findContactToRecord.mockResolvedValue(null);
+        await expect(
+            recordDsarRequest(manager, { subject: { kind: 'CRM_CONTACT', crmPersonId: 'p-private' }, type: 'EXPORT' }),
+        ).rejects.toMatchObject({ status: 404 });
+        expect(db.dataSubjectRequest.create).not.toHaveBeenCalled();
+    });
+
+    it('shows a CRM contact by name only where CRM says the reader may see it', async () => {
+        db.dataSubjectRequest.findMany.mockResolvedValue([
+            raw({ id: 'dsar-c1', subjectKind: 'CRM_CONTACT', crmPersonId: 'p-1', user: null }),
+            raw({ id: 'dsar-c2', subjectKind: 'CRM_CONTACT', crmPersonId: 'p-2', user: null }),
+        ]);
+        contactHook.describeContacts.mockResolvedValue(
+            new Map([
+                ['p-1', { id: 'p-1', name: 'Petar' }],
+                ['p-2', { id: 'p-2', name: null }],
+            ]),
+        );
+        const rows = await listDsarRequests(viewer);
+        expect(contactHook.describeContacts).toHaveBeenCalledWith(db, viewer, ['p-1', 'p-2']);
+        expect(rows.map((r) => r.subject)).toEqual([
+            { kind: 'CRM_CONTACT', id: 'p-1', email: null, name: 'Petar' },
+            { kind: 'CRM_CONTACT', id: 'p-2', email: null, name: null },
+        ]);
     });
 });

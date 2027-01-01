@@ -10125,7 +10125,10 @@
         "submit": "Record request",
         "cancel": "Cancel",
         "failed": "The request was not recorded.",
-        "recorded": "Request recorded"
+        "recorded": "Request recorded",
+        "kind": "Who the request is about",
+        "employeePlaceholder": "Choose an employee",
+        "contactPlaceholder": "Choose a CRM contact"
       },
       "detail": {
         "title": "Request",
@@ -10150,6 +10153,11 @@
         "last_owner": "The person is the last Owner of a workspace",
         "outstanding_balance": "An outstanding balance is owed",
         "legal_hold": "The data is under a legal hold"
+      },
+      "kind": {
+        "ACCOUNT": "A member",
+        "EMPLOYEE": "An employee",
+        "CRM_CONTACT": "A CRM contact"
       }
     },
     "writeLadder": {

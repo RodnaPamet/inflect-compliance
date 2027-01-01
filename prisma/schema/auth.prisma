@@ -3276,10 +3276,25 @@ model DataSubjectRequest {
   /// the requests recorded there. A plain id, no foreign key: the request
   /// outlives the workspace.
   recordedInTenantId String?
+  /// Whom the request is about. ACCOUNT reads `userId`; EMPLOYEE `employeeId`
+  /// and CRM_CONTACT `crmPersonId`, each of the workspace in
+  /// `recordedInTenantId`, which such a request always names (CHECK
+  /// `DataSubjectRequest_subject_shape`). Fixed when recorded (trigger).
+  subjectKind        DataSubjectKind          @default(ACCOUNT)
+  /// The HR directory's employee an EMPLOYEE request is about. SET NULL if
+  /// the record is ever deleted, so the request survives as evidence.
+  employeeId         String?
+  employee           Employee?                @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  /// The CRM person a CRM_CONTACT request is about. A plain id, no foreign
+  /// key: Platform keeps no key into a module's table
+  /// (`module-schema-relations`), and the register outlives the module.
+  crmPersonId        String?
   createdAt          DateTime                 @default(now())
   updatedAt          DateTime                 @updatedAt
 
   @@index([userId])
+  @@index([employeeId])
+  @@index([recordedInTenantId, subjectKind])
   @@index([status, requestedAt])
   @@schema("public")
 }

@@ -39,14 +39,18 @@
  * agreement.ts` states the rule for the other acts that reach a person
  * beyond the workspace.
  *
+ * A request about an EMPLOYEE or a CRM_CONTACT (F4) is the recording
+ * workspace's alone: neither has an account that reaches another workspace,
+ * and the workspace that recorded it is the one that holds their records.
+ *
  * `tests/integration/dsar-register-isolation.test.ts` (this filter) and
  * `dsar-rls.test.ts` (the policy) hold it with two real workspaces.
  *
  * @module app-layer/usecases/dsar-register
  */
-import type { Prisma, DataSubjectRequestStatus, DataSubjectRequestType } from '@prisma/client';
+import type { DataSubjectKind, Prisma, DataSubjectRequestStatus, DataSubjectRequestType } from '@prisma/client';
 import type { RequestContext } from '../types';
-import { runInTenantContext } from '@/lib/db-context';
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { notFound, badRequest, forbidden } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { logEvent } from '../events/audit';
@@ -57,6 +61,7 @@ import {
     requiresReason,
     type DsarStatus,
 } from '../domain/dsar-status';
+import { dataSubjectContactHook } from './data-subject-hooks';
 
 /**
  * The isolation predicate. Restricts a DSAR query to subjects who are ACTIVE
@@ -76,6 +81,8 @@ function scopedToTenantMembers(tenantId: string): Prisma.DataSubjectRequestWhere
         OR: [
             member({ acceptedAt: { not: null } }),
             { recordedInTenantId: tenantId, ...member({}) },
+            // An employee or a CRM contact: the recording workspace's alone.
+            { subjectKind: { not: 'ACCOUNT' }, recordedInTenantId: tenantId },
         ],
     };
 }
@@ -87,12 +94,25 @@ function sanitizeOptional(v: string | null | undefined): string | null | undefin
     return sanitizePlainText(v);
 }
 
+/** How the register shows the person a request is about. */
+export interface DsarSubject {
+    kind: DataSubjectKind;
+    id: string;
+    /** An account's or an employee's address; never a CRM contact's. */
+    email: string | null;
+    /** Null where the reader may not see the record it names (a private CRM contact). */
+    name: string | null;
+}
+
 export interface DsarRegisterRow {
     id: string;
     type: DataSubjectRequestType;
     status: DataSubjectRequestStatus;
-    /** Null once the subject is erased (#5940). This module never lists such a row. */
-    subject: { id: string; email: string | null; name: string | null } | null;
+    /**
+     * Null once the subject is erased (#5940), or once the record it named is
+     * gone. This module never lists an erased account's row.
+     */
+    subject: DsarSubject | null;
     requestedAt: Date;
     verifiedAt: Date | null;
     completedAt: Date | null;
@@ -110,18 +130,46 @@ const ROW_SELECT = {
     completedAt: true,
     rejectionReason: true,
     fulfilmentNotes: true,
+    subjectKind: true,
+    crmPersonId: true,
     user: { select: { id: true, email: true, name: true } },
+    employee: { select: { id: true, fullName: true, workEmail: true } },
     handledBy: { select: { id: true, name: true } },
 } satisfies Prisma.DataSubjectRequestSelect;
 
 type RawRow = Prisma.DataSubjectRequestGetPayload<{ select: typeof ROW_SELECT }>;
 
-function toRow(r: RawRow): DsarRegisterRow {
+type Contacts = Map<string, { id: string; name: string | null }>;
+
+function subjectOf(r: RawRow, contacts: Contacts): DsarSubject | null {
+    switch (r.subjectKind) {
+        case 'ACCOUNT':
+            return r.user ? { kind: 'ACCOUNT', id: r.user.id, email: r.user.email, name: r.user.name } : null;
+        case 'EMPLOYEE':
+            return r.employee
+                ? { kind: 'EMPLOYEE', id: r.employee.id, email: r.employee.workEmail, name: r.employee.fullName }
+                : null;
+        case 'CRM_CONTACT': {
+            if (!r.crmPersonId) return null;
+            const contact = contacts.get(r.crmPersonId);
+            return { kind: 'CRM_CONTACT', id: r.crmPersonId, email: null, name: contact?.name ?? null };
+        }
+    }
+}
+
+/** The names of the CRM contacts among `rows`, where the reader may see them. */
+async function contactsOf(db: PrismaTx, ctx: RequestContext, rows: readonly RawRow[]): Promise<Contacts> {
+    const ids = [...new Set(rows.flatMap((r) => (r.subjectKind === 'CRM_CONTACT' && r.crmPersonId ? [r.crmPersonId] : [])))];
+    if (ids.length === 0) return new Map();
+    return dataSubjectContactHook().describeContacts(db, ctx, ids);
+}
+
+function toRow(r: RawRow, contacts: Contacts): DsarRegisterRow {
     return {
         id: r.id,
         type: r.type,
         status: r.status,
-        subject: r.user ? { id: r.user.id, email: r.user.email, name: r.user.name } : null,
+        subject: subjectOf(r, contacts),
         requestedAt: r.requestedAt,
         verifiedAt: r.verifiedAt,
         completedAt: r.completedAt,
@@ -151,37 +199,71 @@ export async function listDsarRequests(
             // One past the cap, so a caller can tell a full register from a cut one.
             take: DSAR_REGISTER_CAP + 1,
         });
-        return rows.map(toRow);
+        const contacts = await contactsOf(db, ctx, rows);
+        return rows.map((r) => toRow(r, contacts));
     });
 }
+
+/** Whom a request is recorded for (F4): an account, an employee, a CRM contact. */
+export type DsarSubjectInput =
+    | { kind: 'ACCOUNT'; userId: string }
+    | { kind: 'EMPLOYEE'; employeeId: string }
+    | { kind: 'CRM_CONTACT'; crmPersonId: string };
 
 /**
  * Record a request that arrived out-of-band (email, post, support ticket).
  *
- * The subject MUST be an active member of the acting tenant — staff cannot
- * file a request against a user they have no relationship with.
+ * The subject is one of the acting workspace's own: an ACTIVE member, an
+ * employee of its HR directory, or a CRM contact the handler may open. Staff
+ * cannot file a request against a person they have no relationship with.
  */
 export async function recordDsarRequest(
     ctx: RequestContext,
-    input: { userId: string; type: DataSubjectRequestType; notes?: string | null },
+    input: { subject: DsarSubjectInput; type: DataSubjectRequestType; notes?: string | null },
 ): Promise<DsarRegisterRow> {
     if (!ctx.appPermissions?.admin?.compliance_dsar_manage) {
         throw forbidden('Not permitted to manage the data-subject-request register.');
     }
+    const { subject } = input;
 
     return runInTenantContext(ctx, async (db) => {
-        const membership = await db.tenantMembership.findFirst({
-            where: { tenantId: ctx.tenantId, userId: input.userId, status: 'ACTIVE' },
-            select: { id: true },
-        });
-        if (!membership) {
-            throw notFound('No active member of this tenant with that id.');
+        let contacts: Contacts = new Map();
+        let target: Prisma.DataSubjectRequestUncheckedCreateInput;
+        let audited: Record<string, string>;
+        switch (subject.kind) {
+            case 'ACCOUNT': {
+                const membership = await db.tenantMembership.findFirst({
+                    where: { tenantId: ctx.tenantId, userId: subject.userId, status: 'ACTIVE' },
+                    select: { id: true },
+                });
+                if (!membership) throw notFound('No active member of this tenant with that id.');
+                target = { subjectKind: 'ACCOUNT', userId: subject.userId, type: input.type };
+                audited = { targetUserId: subject.userId };
+                break;
+            }
+            case 'EMPLOYEE': {
+                const employee = await db.employee.findFirst({
+                    where: { id: subject.employeeId, tenantId: ctx.tenantId },
+                    select: { id: true },
+                });
+                if (!employee) throw notFound('No employee of this workspace with that id.');
+                target = { subjectKind: 'EMPLOYEE', employeeId: employee.id, type: input.type };
+                audited = { targetEmployeeId: employee.id };
+                break;
+            }
+            case 'CRM_CONTACT': {
+                const contact = await dataSubjectContactHook().findContactToRecord(db, ctx, subject.crmPersonId);
+                if (!contact) throw notFound('No CRM contact of this workspace with that id.');
+                contacts = new Map([[contact.id, contact]]);
+                target = { subjectKind: 'CRM_CONTACT', crmPersonId: contact.id, type: input.type };
+                audited = { targetCrmPersonId: contact.id };
+                break;
+            }
         }
 
         const created = await db.dataSubjectRequest.create({
             data: {
-                userId: input.userId,
-                type: input.type,
+                ...target,
                 status: 'RECEIVED',
                 fulfilmentNotes: sanitizeOptional(input.notes) ?? null,
                 recordedInTenantId: ctx.tenantId,
@@ -195,12 +277,13 @@ export async function recordDsarRequest(
             entityId: created.id,
             detailsJson: {
                 category: 'access',
-                targetUserId: input.userId,
+                subjectKind: subject.kind,
+                ...audited,
                 summary: `${input.type} request recorded for manual fulfilment`,
             },
         });
 
-        return toRow(created);
+        return toRow(created, contacts);
     });
 }
 
@@ -232,7 +315,7 @@ export async function transitionDsarRequest(
         // from another tenant would be transitionable.
         const existing = await db.dataSubjectRequest.findFirst({
             where: { id, ...scopedToTenantMembers(ctx.tenantId) },
-            select: { id: true, status: true, userId: true },
+            select: { id: true, status: true, userId: true, subjectKind: true, employeeId: true, crmPersonId: true },
         });
         if (!existing) throw notFound('Data-subject request not found.');
 
@@ -257,6 +340,7 @@ export async function transitionDsarRequest(
             },
             select: ROW_SELECT,
         });
+        const contacts = await contactsOf(db, ctx, [updated]);
 
         const action =
             input.to === 'COMPLETED'
@@ -275,7 +359,10 @@ export async function transitionDsarRequest(
             entityId: id,
             detailsJson: {
                 category: 'access',
-                targetUserId: existing.userId,
+                subjectKind: existing.subjectKind,
+                ...(existing.userId ? { targetUserId: existing.userId } : {}),
+                ...(existing.employeeId ? { targetEmployeeId: existing.employeeId } : {}),
+                ...(existing.crmPersonId ? { targetCrmPersonId: existing.crmPersonId } : {}),
                 fromStatus: existing.status,
                 toStatus: input.to,
                 ...(input.reason ? { reason: input.reason } : {}),
@@ -283,6 +370,6 @@ export async function transitionDsarRequest(
             },
         });
 
-        return toRow(updated);
+        return toRow(updated, contacts);
     });
 }
