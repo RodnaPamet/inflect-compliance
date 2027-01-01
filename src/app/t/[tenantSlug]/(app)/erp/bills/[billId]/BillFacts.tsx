@@ -9,6 +9,7 @@ import { inEuro, needsRate, type BillWire } from '@/lib/erp/bills-ui';
 import { storedBillLines } from '@/lib/erp/pricing';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Facts, SheetSection } from '../../_shared/RecordSheet';
+import { documentVatRows } from '../../_shared/VatCheckLine';
 import { useErpT, useMemberName } from '../../_shared/use-erp-ui';
 import { salesMoneyText } from '../../sales-orders/sales-orders-ui';
 
@@ -42,7 +43,9 @@ export function BillFacts({ bill, canPost }: { bill: BillWire; canPost: boolean 
     if (euro !== null) rows.push([t('erp.bills.review.inEuro'), salesMoneyText(euro, 'EUR', locale)]);
     if (needsRate(currency) && bill.eurRate) {
         rows.push([t('erp.bills.detail.rate'), t('erp.bills.detail.rateValue', { rate: bill.eurRate, currency, day: bill.eurRateDay ? formatDate(bill.eurRateDay) : '—' })]);
+        rows.push([t('erp.rates.source'), t(`erp.rates.from.${bill.eurRateSource === 'ECB' ? 'ECB' : 'TYPED'}`)]);
     }
+    rows.push(...documentVatRows(t, bill.vatCheck ?? null, 'approval'));
     rows.push(
         [t('erp.bills.field.iban'), bill.payeeIbanTail ? `…${bill.payeeIbanTail}` : null],
         [t('erp.bills.field.expenseAccountCode'), bill.expenseAccountCode],

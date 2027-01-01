@@ -28,6 +28,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { NextRequest } from 'next/server';
 import { PrismaClient, Role } from '@prisma/client';
+import { withoutNamedAddresses } from '../helpers/erp-public-sources';
 import { prismaTestClient } from '../helpers/db';
 import { lockPeriodForTest } from '../helpers/erp-close';
 import { repoRelativeFiles, REPO_ROOT } from '../helpers/repo-files';
@@ -538,7 +539,7 @@ describe('the boundaries', () => {
             if (/(organizationModuleGrant|tenantModuleOptOut)\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\b/.test(src)) findings.push(`grant ${f}`);
             if (!browserSide && /\bfetch\(/.test(src)) findings.push(`fetch ${f}`);
             // An XML namespace is a name at www.w3.org, never an address the code reads.
-            if ([...src.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)].some(([, host]) => host !== 'www.w3.org')) findings.push(`url ${f}`);
+            if ([...withoutNamedAddresses(f, src).matchAll(/https?:\/\/([a-z0-9.-]+)/gi)].some(([, host]) => host !== 'www.w3.org')) findings.push(`url ${f}`);
             if (/\b(video|youtube|vimeo|ffmpeg|webrtc)\b/i.test(src)) findings.push(`video ${f}`);
         }
         expect(findings).toEqual([]);

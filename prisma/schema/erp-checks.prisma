@@ -1,0 +1,121 @@
+// ERP's checks against public sources and its duty records (Inflect Business
+// P30): a counterparty's VAT number asked of VIES, the European Central Bank's
+// daily reference rates, and what a person recorded about a duty with a date.
+//
+// The checks and the duty records are evidence of a book's accounts: the
+// tenant purge retains them with the book, so they name a party, a
+// registration and a person by plain id. The rates are public figures, the
+// same for everybody, and belong to no workspace.
+
+/// One question about a VAT number and its answer. Written before the question
+/// leaves, settled once. An answer that is not a plain yes or no is UNKNOWN.
+model ErpVatNumberCheck {
+  id                   String    @id @default(cuid())
+  tenantId             String
+  /// Plain id of the book whose number asked.
+  bookId               String
+  /// `CUSTOMER` or `SUPPLIER`, and its plain id.
+  partyKind            String
+  partyId              String
+  registrationId       String
+  /// The number asked about, as VIES writes it (`EL`, `XI`).
+  viesCountryCode      String
+  checkedNumber        String
+  /// The book's own number, when it has one: the answer then carries a consultation number.
+  requesterCountryCode String?
+  requesterNumber      String?
+  /// `VIES` when Inflect asked, `TYPED` when a person asked on VIES's own page and wrote down what it said.
+  checkSource          String
+  /// `VALID`, `INVALID` or `UNKNOWN`. Null while the question is out.
+  outcome              String?
+  /// Why the answer is unknown: VIES's own code, or one of ours.
+  serviceCode          String?
+  /// VIES's request identifier, the proof that the question was asked.
+  consultationNumber   String?
+  /// The day of the answer, by VIES's own date or as typed.
+  answeredOn           DateTime? @db.Date
+  /// What VIES returned, word for word (it names the trader).
+  viesAnswerText       String?
+  /// SHA-256 of that answer.
+  answerHash           String?
+  /// Whether the name VIES gave is another than the record's. Null when it gave none.
+  nameDiffers          Boolean?
+  requestedByUserId    String
+  requestedAt          DateTime  @default(now())
+  settledAt            DateTime?
+  commandId            String
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, viesCountryCode, checkedNumber, requestedAt])
+  @@index([tenantId, partyKind, partyId, requestedAt])
+  @@schema("public")
+}
+
+/// One reading of the published rates: the whole file, whoever asked for it.
+model ErpReferenceRateRead {
+  id          String    @id @default(cuid())
+  /// `ECB`.
+  publisher   String
+  requestedAt DateTime  @default(now())
+  settledAt   DateTime?
+  /// `READ` or `FAILED`. Null while it runs.
+  outcome     String?
+  failureCode String?
+  earliestDay DateTime? @db.Date
+  latestDay   DateTime? @db.Date
+  rateCount   Int       @default(0)
+  contentHash String?
+
+  rates ErpReferenceRate[]
+
+  @@index([publisher, requestedAt])
+  @@schema("public")
+}
+
+/// One published rate: how many units of a currency one euro was on a day. The first reading stands.
+model ErpReferenceRate {
+  id           String   @id @default(cuid())
+  publisher    String
+  currency     String
+  rateDay      DateTime @db.Date
+  /// As published, decimal text.
+  unitsPerEuro String
+  readId       String
+
+  read ErpReferenceRateRead @relation(fields: [readId], references: [id], onDelete: Restrict)
+
+  @@unique([publisher, currency, rateDay])
+  @@index([readId])
+  @@schema("public")
+}
+
+/// What a person recorded about one duty of a book for one period. Written
+/// once: a correction is the next record, and the newest one stands.
+model ErpDutyRecord {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  bookId             String
+  /// A code of the duty catalogue (`src/lib/erp/duties/catalogue.ts`).
+  dutyCode           String
+  /// `YYYY-MM`, `YYYY-Qn`, `YYYY`, or the day something happened.
+  periodLabel        String
+  recordNo           Int
+  /// `OPEN` (something happened), `DONE`, `NOT_OWED`, or `WITHDRAWN` (the record before it was wrong).
+  dutyState          String
+  /// The authority's own number for a filing, or the payment's reference.
+  authorityReference String?
+  doneOn             DateTime? @db.Date
+  recordedByUserId   String
+  createdAt          DateTime  @default(now())
+  commandId          String
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  book   ErpBook @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, dutyCode, periodLabel, recordNo])
+  @@schema("public")
+}
