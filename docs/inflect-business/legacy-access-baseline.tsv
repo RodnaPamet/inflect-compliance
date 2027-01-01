@@ -154,6 +154,9 @@ page	audits/nis2-gap/external	-	ADMIT	ADMIT	REFUSE
 page	audits/nis2-gap/external/[assessmentId]	-	ADMIT	ADMIT	REFUSE
 page	audits/nis2-gap/respond/[assignmentId]	-	ADMIT	ADMIT	REFUSE
 page	audits/packs/[packId]	-	ADMIT	ADMIT	ADMIT
+page	audits/profitability	-	REFUSE	REFUSE	ADMIT
+page	audits/profitability/[runId]	-	REFUSE	REFUSE	ADMIT
+page	audits/profitability/new	-	REFUSE	REFUSE	ADMIT
 page	audits/readiness	-	ADMIT	ADMIT	ADMIT
 page	audits/requests	-	ADMIT	ADMIT	ADMIT
 page	audits/requests/[requestId]	-	ADMIT	ADMIT	ADMIT

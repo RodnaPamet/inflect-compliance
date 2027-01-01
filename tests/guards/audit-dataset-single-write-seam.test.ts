@@ -32,6 +32,7 @@ const VALUATION = 'src/app-layer/repositories/AuditInventoryValuationSql.ts';
 const AGEING = 'src/app-layer/repositories/AuditInventoryAgeingSql.ts';
 const COMPARISON = 'src/app-layer/repositories/AuditInventoryComparisonSql.ts';
 const CUTOFF = 'src/app-layer/repositories/AuditInventoryCutoffSql.ts';
+const MARGIN = 'src/app-layer/repositories/AuditInventoryMarginSql.ts';
 const CUTOFFS = 'src/app-layer/repositories/AuditInventoryCutoffRepository.ts';
 const FOLLOW_UPS = 'src/app-layer/repositories/AuditInventoryExceptionLinkRepository.ts';
 const LEDGER = 'src/app-layer/repositories/AuditInventoryLedgerRepository.ts';
@@ -46,11 +47,11 @@ const BY_RELATION = /\b(?:datasets|auditDatasets|auditDatasetMappings|stockRows|
 const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }).map((abs) => ({ rel: repoRelative(abs), code: codeOf(readFileSync(abs, 'utf8')) }));
 const datasetFiles = sources.filter(({ rel }) => /audit-?(?:dataset|inventory)|audits\/(?:datasets|inventory)/i.test(rel));
 const codeOfFile = (path: string) => sources.find(({ rel }) => rel === path)!.code;
-const [repository, summaries, reads, ledger, counts, judgement, valuation, runs, ageing, comparison, cutoff, cutoffs, followUps] = [REPOSITORY, SUMMARIES, READS, LEDGER, COUNTS, JUDGEMENT, VALUATION, RUNS, AGEING, COMPARISON, CUTOFF, CUTOFFS, FOLLOW_UPS].map(codeOfFile) as [string, string, string, string, string, string, string, string, string, string, string, string, string];
+const [repository, summaries, reads, ledger, counts, judgement, valuation, runs, ageing, comparison, cutoff, cutoffs, followUps, margin] = [REPOSITORY, SUMMARIES, READS, LEDGER, COUNTS, JUDGEMENT, VALUATION, RUNS, AGEING, COMPARISON, CUTOFF, CUTOFFS, FOLLOW_UPS, MARGIN].map(codeOfFile) as [string, string, string, string, string, string, string, string, string, string, string, string, string, string];
 
 describe('the tables of imported client data', () => {
-    it('are touched by seven repositories and nothing else', () => {
-        expect(sources.filter(({ code }) => TOUCHES.test(code)).map(({ rel }) => rel).sort()).toEqual([REPOSITORY, SUMMARIES, READS, VALUATION, AGEING, COMPARISON, CUTOFF].sort());
+    it('are touched by eight repositories and nothing else', () => {
+        expect(sources.filter(({ code }) => TOUCHES.test(code)).map(({ rel }) => rel).sort()).toEqual([REPOSITORY, SUMMARIES, READS, VALUATION, AGEING, COMPARISON, CUTOFF, MARGIN].sort());
     });
 
     it('are only read by the inventory work, which asks each time that the import is complete', () => {
@@ -120,6 +121,16 @@ describe('the tables of imported client data', () => {
         expect(cutoff).not.toMatch(/"AuditDataset(?:Item|Stock|Sales|Cost|Price)(?:Row)?"/);
         // Every use of the lines goes through that condition.
         expect(cutoff.match(/\$\{movementRows\(ctx, [^)]*\)\}/g)).toHaveLength(4);
+    });
+
+    it('are read by a margin through one condition, that each file is complete and there', () => {
+        // It writes nothing and runs nothing: the run repository keeps what it finds.
+        expect(margin).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|TRUNCATE|MERGE)\b|\$(?:execute|query)Raw|\bdb\b/);
+        // The lines of the sales and of the purchases, of one kind each, through the one condition.
+        expect(margin.match(/DATASET_KIND_SPECS\[kind\]\.table/g)).toHaveLength(1);
+        expect(margin).toMatch(/"\$\{DATASET_KIND_SPECS\[kind\]\.table\}"`\)\} r WHERE [^`]*d\."datasetKind" = \$\{kind\} AND d\."status" = 'COMPLETE' AND d\."linesRemovedAt" IS NULL/);
+        expect(margin).not.toMatch(/"AuditDataset(?:Item|Stock|Movement|Sales|Cost|Price)(?:Row)?"/);
+        expect(margin.match(/\$\{rowsOf\(ctx, '(?:SALES_LINES|PURCHASE_COSTS)', [^)]*\)\}/g)).toHaveLength(2);
     });
 
     it('have the cut-off tests beside them, added by one repository, of which a test is only set aside and a check only added', () => {

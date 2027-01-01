@@ -725,7 +725,7 @@ it('the audit trail names no item, amount, person or word', async () => {
 
 it('nothing is added to a finished run, for every role: no row, no file', async () => {
     const { run } = await example();
-    const row = await prisma.auditInventoryResult.findFirstOrThrow({ where: { runId: run.id, outcome: 'ABOVE_SELLING_PRICE' } });
+    const { periods: _periods, ...row } = await prisma.auditInventoryResult.findFirstOrThrow({ where: { runId: run.id, outcome: 'ABOVE_SELLING_PRICE' } });
     const source = await prisma.auditInventoryRunSource.findFirstOrThrow({ where: { runId: run.id } });
     await expect(prisma.auditInventoryResult.create({ data: { ...row, rank: 2 } })).rejects.toThrow(/INVENTORY_RUN_IS_WHOLE/);
     await expect(prisma.auditInventoryRunSource.create({ data: { ...source, role: 'PURCHASES' } })).rejects.toThrow(/INVENTORY_RUN_IS_WHOLE/);
@@ -752,7 +752,7 @@ it('no run, source or row is changed, for every role; the app’s own only sets 
     const { id: _r, number: _n, commandKey: _c, setAsideAt: _1, setAsideByUserId: _2, setAsideCode: _3, setAsideNote: _4, ...same } = stored;
     const again = (wrong: object) => prisma.auditInventoryRun.create({ data: { ...same, parameters: {}, figures: {}, number: 9, commandKey: randomUUID(), ...wrong } });
     for (const wrong of [{ procedure: 'ELSE' }, { currency: null }, { number: 0 }, { formulaVersion: 0 }, { setAsideAt: new Date() }]) await expect(again(wrong)).rejects.toThrow(/AuditInventoryRun_/);
-    const row = await prisma.auditInventoryResult.findFirstOrThrow({ where: { runId: run.id, outcome: 'ABOVE_SELLING_PRICE' } });
+    const { periods: _periods, ...row } = await prisma.auditInventoryResult.findFirstOrThrow({ where: { runId: run.id, outcome: 'ABOVE_SELLING_PRICE' } });
     for (const wrong of [{ outcome: 'NOT_MOVED' }, { rank: 0 }, { rank: 10_001 }, { excess: null }, { excess: '-1' }]) await expect(prisma.auditInventoryResult.create({ data: { ...row, rank: 2, ...wrong } })).rejects.toThrow(/AuditInventoryResult_/);
     const live = await make(run.list.datasetId, { selling: run.parameters.selling });
     await decide(live);

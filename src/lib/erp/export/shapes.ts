@@ -1068,7 +1068,7 @@ export const CUTOVER_DRILL = {
 } satisfies Prisma.ErpCutoverDrillSelect;
 
 export const CUTOVER = {
-    id: true, bookId: true, cutoverNo: true, cutoverDay: true, cutoverStatus: true, formerSystemLabel: true, withCrm: true, certificateId: true,
+    id: true, bookId: true, cutoverNo: true, cutoverDay: true, cutoverStatus: true, formerSystemLabel: true, withCrm: true, setupKind: true, certificateId: true,
     freezeJson: true, freezeHash: true, frozenByUserId: true, frozenAt: true, endedByUserId: true, endedAt: true, endedCode: true, createdByUserId: true,
     createdAt: true,
     domains: {

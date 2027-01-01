@@ -29,6 +29,7 @@ import { cn } from '@inflect/ui/lib/cn';
 import { countHref } from '../../inventory/counts/_components/count-ui';
 import { valuationHref } from '../../inventory/valuation/_components/valuation-ui';
 import { ageingHref } from '../../inventory/ageing/_components/ageing-ui';
+import { marginHref } from '../../profitability/_components/margin-ui';
 import { comparisonHref } from '../../inventory/comparison/_components/comparison-ui';
 import { cutoffHref } from '../../inventory/cut-off/_components/cutoff-ui';
 import { datasetHref, datasetPath, datasetsHref, importHref, pollWhileRunning, pollWhileSummarised, refusedBecause, statusVariant, useDatasetWords } from '../_components/dataset-ui';
@@ -46,6 +47,7 @@ const USED_BY: Record<DatasetUse['kind'], { href: (tenantSlug: string, id: strin
     VALUATION: { href: (tenantSlug, id) => valuationHref(tenantSlug, id), said: 'usedByValuation' },
     AGEING: { href: (tenantSlug, id) => ageingHref(tenantSlug, id), said: 'usedByAgeing' },
     COUNT_COMPARISON: { href: (tenantSlug, id) => comparisonHref(tenantSlug, id), said: 'usedByComparison' },
+    MARGIN: { href: (tenantSlug, id) => marginHref(tenantSlug, id), said: 'usedByMargin' },
     CUT_OFF: { href: cutoffHref, said: 'usedByCutoff' },
 };
 

@@ -1520,6 +1520,16 @@ new tenant-membership creation path).
   CTE for one row, and the warnings read of an ageing scanned the list once per movement, 119 s at
   100,000 items. What the page says cannot be done and what the procedure refuses are one code
   on the same data (`audit-inventory-unavailable.test.ts`), a blank column as a missing one.
+  **A margin is a run of the same machinery** (8a, #6262;
+  `docs/implementation-notes/2027-01-01-audit-profitability-margin.md`): procedure `MARGIN`, its
+  `stockDatasetId` the SALES file, a purchase-costs file a `PURCHASES` source, written by
+  `AuditInventoryMarginSql.ts` and read at `/audits/profitability`. Its rules are
+  `lib/audit-inventory/margin.ts`'s and `tests/helpers/margin-reference.ts` walks them plainly
+  against the SQL. A line's cost is its own, else the same product's purchases in the SAME period
+  (their value over their quantity, one unit or none), never an earlier period's (owner decision
+  2027-01-01); a margin is given only where every line has a revenue and a cost, and otherwise is
+  null with the counts, never a zero. Revenue is without VAT, divided once per line. Readiness is
+  `marginReadiness` (`NO_SALES`, `NO_COST`), the same codes the usecase refuses with.
   Every sign-out goes through `useSignOut` or
   `SignOutForm`, which ask while anything waits; the lint rule
   `local/sign-out-single-seam` holds that.
@@ -8618,6 +8628,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   - A workspace is marked a REHEARSAL before its first book and never unmarked.
     Its numbers start with `TEST`, its papers are watermarked, and SEND is
     refused. Real records never go into it.
+  - A cutover has a set-up kind, fixed when it is planned (trigger). BY_HAND is
+    the shorter checklist of a company that brings no records over and uploads
+    its own files: SALES and FILINGS only, no former system, no CRM (usecase,
+    CHECK and trigger). It leaves lines out and nothing else: the freeze, the
+    signatures, the accountant's review of the rules and a second person's
+    approval of each return are the full move's. Never move one of those into it.
   - A migration pack is frozen once signed (trigger): a mistake is a new pack,
     never an edited row. A row ends LOADED, HELD or SET_ASIDE, and a second
     person accepts once the records read back equal what was signed. Amounts in
@@ -9120,8 +9136,8 @@ stands for that PR only — not as a precedent.
   `WorkItemRepository` export and, more generally, any two exported
   classes in the repositories layer that share one object identity —
   so a compatibility shim cannot quietly restore the two-names state.
-  The `Issue*` re-exports in `IssueRepository.ts` are the one remaining
-  alias set, listed there as a downward ratchet.
+  Its allowed-alias list is empty: the last `Issue*` re-exports were
+  deleted with `IssueRepository.ts`, which nothing imported.
 - **A task that will change a record on completion is pointed at it with that
   record's permission.** Completing a task closes its finding, stamps a
   `CONTROL_GAP`'s control, or moves a reminder's policy or evidence review date,

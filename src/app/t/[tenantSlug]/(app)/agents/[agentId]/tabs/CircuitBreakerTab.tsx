@@ -941,9 +941,8 @@ export function CircuitBreakerTab({
 }
 
 /**
- * One key/value pair. Hand-rolled `<dl>` rather than `<MetadataBar>`, which has
- * zero call sites repo-wide — the shape here matches `LeaverPassesClient` and
- * `EvidenceDetailSheet`.
+ * One key/value pair, as a hand-rolled `<dl>`: the shape here matches
+ * `LeaverPassesClient` and `EvidenceDetailSheet`.
  */
 function Fact({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
     return (

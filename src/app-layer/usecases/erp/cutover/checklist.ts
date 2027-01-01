@@ -32,7 +32,7 @@ import {
 import { readUnsettledErpEffectsInTx } from './unsettled-effects';
 
 /** What a cutover's lines are made from. */
-export type ChecklistCutover = Pick<CutoverRow, 'id' | 'bookId' | 'cutoverNo' | 'cutoverDay' | 'formerSystemLabel' | 'withCrm' | 'createdByUserId' | 'domains'>;
+export type ChecklistCutover = Pick<CutoverRow, 'id' | 'bookId' | 'cutoverNo' | 'cutoverDay' | 'formerSystemLabel' | 'withCrm' | 'setupKind' | 'createdByUserId' | 'domains'>;
 
 // ─── What the records say ─────────────────────────────────────────────────
 
@@ -99,8 +99,8 @@ export async function readSystemLinesInTx(db: PrismaTx, ctx: RequestContext, boo
 async function linesOfInTx(db: PrismaTx, tenantId: string, book: CutoverBook, cutover: Omit<ChecklistCutover, 'domains'>, areas: readonly ErpArea[]): Promise<CutoverLine[]> {
     const filed = await db.erpFilingObligation.findMany({ where: { tenantId, bookId: book.id }, distinct: ['service'], select: { service: true }, orderBy: { service: 'asc' }, take: 20 });
     const authorities = await db.erpNapAuthority.findMany({ where: { tenantId, taxpayerId: book.taxpayerId, status: 'ACTIVE' }, select: { services: true }, orderBy: { id: 'asc' }, take: 50 });
-    const services = cutoverServices(areas, { vatRegistered: book.vatNumber !== null, named: [...filed.map((f) => f.service), ...authorities.flatMap((a) => a.services)] });
-    return cutoverLines({ areas, withCrm: cutover.withCrm, formerSystem: cutover.formerSystemLabel !== null, services });
+    const services = cutoverServices(areas, { vatRegistered: book.vatNumber !== null, named: [...filed.map((f) => f.service), ...authorities.flatMap((a) => a.services)] }, cutover.setupKind);
+    return cutoverLines({ areas, withCrm: cutover.withCrm, formerSystem: cutover.formerSystemLabel !== null, services, setupKind: cutover.setupKind });
 }
 
 // ─── The lines and their tasks ────────────────────────────────────────────

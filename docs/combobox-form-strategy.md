@@ -171,7 +171,7 @@ These remain on native `<select>` by design. The ratchet in `tests/guards/epic55
 
 ## Out of scope
 
-- **Filter bars** — `FilterBar` / `CompactFilterBar` are superseded by Epic 53's `FilterToolbar` + `FilterSelect`. Use those for list-page filtering. `CompactFilterBar` has been removed; the loading-state skeletons are token-migrated (`SkeletonFilterBar` in `src/components/ui/skeleton.tsx`) and no longer reference the legacy components. The orphaned `src/components/filters/FilterBar.tsx` file has no remaining importers — see Future work.
+- **Filter bars** — `FilterBar` / `CompactFilterBar` are superseded by Epic 53's `FilterToolbar` + `FilterSelect`. Use those for list-page filtering. `CompactFilterBar` has been removed; the loading-state skeletons are token-migrated (`SkeletonFilterBar` in `src/components/ui/skeleton.tsx`) and no longer reference the legacy components. The orphaned `FilterBar.tsx` has been removed too.
 - **Onboarding wizard** — `OnboardingWizard` industry/size selects. Legacy one-time flow; not a CRUD surface.
 
 ---
@@ -193,9 +193,3 @@ These remain on native `<select>` by design. The ratchet in `tests/guards/epic55
 - **`tests/unit/epic55-form-primitives.test.ts`**, **`epic55-field-wrapper.test.ts`** — lock the primitive API shape.
 - **`tests/rendered/combobox-behaviour.test.tsx`** (with the other `tests/rendered/combobox*.test.tsx`) — what a page can count on from `<Combobox>`: opening, keys, choice, order, search, creating, names.
 - **`tests/unit/epic55-framework-picker-migration.test.ts`**, **`epic55-user-combobox.test.ts`**, **`epic55-enum-picker-migration.test.ts`** — lock each migration's contract.
-
-## Future work
-
-- **Delete the orphaned `src/components/filters/FilterBar.tsx`.** It is
-  superseded by Epic 53's `FilterToolbar` and has no remaining importers;
-  the file can be removed in a cleanup PR.
