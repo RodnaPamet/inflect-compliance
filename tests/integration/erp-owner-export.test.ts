@@ -102,7 +102,7 @@ test('every kind reads, with amounts, quantities and days as text, and no other 
             currency: 'EUR', linesJson: JSON.stringify([{ vatRateBp: 2000, netMinor: 10050 }]), netMinor: 10050, vatMinor: 2010, grossMinor: 12060, expenseAccountCode: '602',
             fileStorageKey: `statutory/${w.T1}/bill.pdf`, fileSha256: 'a'.repeat(64), commandHash: 'b'.repeat(64), sizeBytes: 100, mimeType: 'application/pdf', ocrProvider: 'SYNTHETIC', uploadedByUserId: w.user.clerk,
             captureFlags: [], reviewFlags: [], correctedFields: [], decidedByUserId: w.user.owner, decidedAt: new Date('2026-03-02T00:00:00.000Z'),
-            payeeIbanHash: 'hash-of-an-account', payeeIbanTail: '4711', readingJson: JSON.stringify({ iban: 'BG80BNBG96611020344711' }),
+            payeeIbanHash: 'hash-of-an-account', payeeIbanTail: 'QXZQ', readingJson: JSON.stringify({ iban: 'BG80BNBG9661102034QXZQ' }),
         }],
         ['ErpStockMovement', { tenantId: w.T1, kind: 'RECEIPT', sourceKind: 'DIRECT', warehouseCode: 'MAIN', movementNumber: 7, lineCount: 1, commandHash: 'c'.repeat(64) }],
     ]);
@@ -124,7 +124,8 @@ test('every kind reads, with amounts, quantities and days as text, and no other 
         expect(lines).toHaveLength(j.lineCount as number);
         expect(lines.reduce((s, l) => s + Math.round(Number(l.debit) * 100), 0)).toBe(lines.reduce((s, l) => s + Math.round(Number(l.credit) * 100), 0));
     }
-    expect(JSON.stringify(by)).not.toMatch(/4711|hash-of-an-account/);
+    // The account's last characters are capital letters, which no generated id holds: four digits once turned up inside a random id.
+    expect(JSON.stringify(by)).not.toMatch(/QXZQ|BNBG9661|hash-of-an-account/);
     const theirs = await exportModuleRecordsPage(await w.ctxOf(w.T2, 'owner2'), 'erp', 'journals', null);
     expect(theirs).toMatchObject({ rows: [], nextCursor: null });
 });

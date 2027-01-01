@@ -225,6 +225,7 @@ page	erp/close/[runId]	-	REFUSE	REFUSE	REFUSE
 page	erp/customers	-	REFUSE	REFUSE	REFUSE
 page	erp/cutover	-	REFUSE	REFUSE	REFUSE
 page	erp/cutover/[cutoverId]	-	REFUSE	REFUSE	REFUSE
+page	erp/deadlines	-	REFUSE	REFUSE	REFUSE
 page	erp/filings	-	REFUSE	REFUSE	REFUSE
 page	erp/filings/corporate-tax	-	REFUSE	REFUSE	REFUSE
 page	erp/filings/packets/[packetId]	-	REFUSE	REFUSE	REFUSE
@@ -1520,6 +1521,10 @@ api	erp/cutovers/[cutoverId]/items/[itemId]/answer	POST	REFUSE	REFUSE	REFUSE
 api	erp/cutovers/[cutoverId]/refresh	POST	REFUSE	REFUSE	REFUSE
 api	erp/cutovers/[cutoverId]/sign	POST	REFUSE	REFUSE	REFUSE
 api	erp/cutovers/[cutoverId]/unfreeze	POST	REFUSE	REFUSE	REFUSE
+api	erp/deadlines	GET	REFUSE	REFUSE	REFUSE
+api	erp/deadlines/records	GET	REFUSE	REFUSE	REFUSE
+api	erp/deadlines/records	POST	REFUSE	REFUSE	REFUSE
+api	erp/deadlines/tasks	POST	REFUSE	REFUSE	REFUSE
 api	erp/dimension-values/[valueId]	PATCH	REFUSE	REFUSE	REFUSE
 api	erp/disputes/[disputeId]/resolve	POST	REFUSE	REFUSE	REFUSE
 api	erp/drills/[drillId]/review	POST	REFUSE	REFUSE	REFUSE
@@ -1851,6 +1856,8 @@ api	erp/purchasing/supplier-terms/[termId]	PATCH	REFUSE	REFUSE	REFUSE
 api	erp/record-mappings	GET	REFUSE	REFUSE	REFUSE
 api	erp/record-mappings	POST	REFUSE	REFUSE	REFUSE
 api	erp/record-mappings/[mappingId]/unlink	POST	REFUSE	REFUSE	REFUSE
+api	erp/reference-rates	GET	REFUSE	REFUSE	REFUSE
+api	erp/reference-rates	POST	REFUSE	REFUSE	REFUSE
 api	erp/registrations/[registrationId]/end	POST	REFUSE	REFUSE	REFUSE
 api	erp/rehearsal	GET	REFUSE	REFUSE	REFUSE
 api	erp/rehearsal	POST	REFUSE	REFUSE	REFUSE
@@ -1941,6 +1948,9 @@ api	erp/tax/rules/reviews	POST	REFUSE	REFUSE	REFUSE
 api	erp/tax/sources	GET	REFUSE	REFUSE	REFUSE
 api	erp/units	GET	REFUSE	REFUSE	REFUSE
 api	erp/units	POST	REFUSE	REFUSE	REFUSE
+api	erp/vat-checks	GET	REFUSE	REFUSE	REFUSE
+api	erp/vat-checks	POST	REFUSE	REFUSE	REFUSE
+api	erp/vat-checks/typed	POST	REFUSE	REFUSE	REFUSE
 api	evidence	GET	ADMIT	ADMIT	ADMIT
 api	evidence	POST	ADMIT	ADMIT	ADMIT
 api	evidence/[id]	GET	ADMIT	ADMIT	ADMIT

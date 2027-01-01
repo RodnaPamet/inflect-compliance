@@ -1,240 +1,139 @@
-// FilterOperator — first-party (formerly re-exported from an upstream utility shim).
-type FilterOperator = 'IS' | 'IS_NOT' | 'IS_ONE_OF' | 'IS_NOT_ONE_OF';
-import { LucideIcon } from "lucide-react";
-import { ComponentType, ReactNode, SVGProps } from "react";
-
 /**
- * What a filter may use as its icon.
- *
- * EXPORTED since #3358. It was declared here and used by `Filter` and
- * `FilterOption` but never exported, so a page author had no name for the type
- * their icon had to satisfy — and `FilterDefInput` narrowed it to `LucideIcon`,
- * which combined with the no-lucide guard (no NEW lucide import
- * sites; retired in #5772) meant a new list page could not express a filter icon at all.
- *
- * The RENDERER always accepted all three: `filter-list.tsx` branches on
- * `isReactNode(filter.icon)` at three sites and element-constructs otherwise.
- * So widening the input is not a new capability, it is removing a narrowing
- * that never matched what the component could draw.
+ * The shapes the filter bar works with, and the two small formats a filter is
+ * stored in. Nothing here needs React at run time: node tests load this file.
  */
-type FilterIcon =
-  | LucideIcon
-  | ReactNode
-  | ComponentType<SVGProps<SVGSVGElement>>;
 
-export type { FilterIcon, FilterOperator };
+import type { ReactNode } from "react";
 
-/**
- * Reset behavior of a filter when the user clears all filters or returns to
- * a list page's "default" view.
- *
- * - `clearable` (default): removed on `clearAllFilters` / "Reset" — the normal case.
- * - `sticky`: survives `clearAllFilters`; used for view modes a user has opted
- *   into (e.g. "archived shown") that the product wants to keep between resets.
- * - `resetsToDefault`: removed from URL state, but the UI should re-apply a
- *   documented default value. Distinct from `clearable` so page authors can
- *   distinguish "no filter" from "default filter".
- */
+import type { Icon } from "../icons/icon-type";
+
+/** A Lucide icon or any other SVG component, or a node that is already drawn. */
+export type FilterIcon = Icon | ReactNode;
+
+export type FilterOperator = "IS" | "IS_NOT" | "IS_ONE_OF" | "IS_NOT_ONE_OF";
+
+/** What "clear" means for a filter. Pages set it; no component reads it yet. */
 export type FilterResetBehavior = "clearable" | "sticky" | "resetsToDefault";
 
-export type Filter = {
-  key: string;
-  icon: FilterIcon;
-  label: string;
-  /** Said after the number of chosen values. Left out, the bar says "3 values". */
-  labelPlural?: string;
-  /** Optional short help text for accessible descriptions / tooltips. */
-  description?: string;
-  /** Optional group label for sectioning filters in dropdowns (e.g. "Attributes", "Timeline"). */
-  group?: string;
-  /** How `clearAllFilters` and "Reset" treat this filter. Default: `clearable`. */
-  resetBehavior?: FilterResetBehavior;
-  options: FilterOption[] | null;
-  /** When set to `range`, `FilterSelect` renders min/max inputs instead of option list. */
-  type?: "default" | "range";
-  /** Format a bound in storage units (e.g. cents) for display. */
-  formatRangeBound?: (n: number) => string;
-  /** Parse typed input into storage units. Return NaN if invalid. */
-  parseRangeInput?: (raw: string) => number;
-  /**
-   * For `type: "range"`: divide stored values by this for the number input (e.g. `100` when storage is cents).
-   * Defaults to `1` (storage shown as-is).
-   */
-  rangeDisplayScale?: number;
-  /**
-   * `step` on the min/max number inputs. Defaults to `1` when `rangeDisplayScale` is 1, else `0.01`.
-   */
-  rangeNumberStep?: number;
-  /** Full pill label for active range token (used by `Filter.List`). */
-  formatRangePillLabel?: (token: string) => string;
-  hideInFilterDropdown?: boolean; // Hide in Filter.Select dropdown
-  shouldFilter?: boolean; // Disable filtering for this filter
-  separatorAfter?: boolean; // Add a separator after the filter in Filter.Select dropdown
-  multiple?: boolean; // Allow multiple selection of values
-  hideMultipleIcons?: boolean; // Hide multiple "stacked icons" view for the filter (fallback to icon display)
-  singleSelect?: boolean; // Force single-select behavior even if multiSelect is enabled globally
-  hideOperator?: boolean; // Hide the operator dropdown (is/is not) even when multiple is enabled
-  getOptionIcon?: (
-    value: FilterOption["value"],
-    props: { key: Filter["key"]; option?: FilterOption },
-  ) => FilterIcon | null;
-  getOptionLabel?: (
-    value: FilterOption["value"],
-    props: { key: Filter["key"]; option?: FilterOption },
-  ) => string | null;
-  getOptionPermalink?: (value: FilterOption["value"]) => string | null;
-};
+export interface FilterOption {
+    /** What the address and the server get. */
+    value: string | number;
+    /** What the lists of options show. */
+    label: string;
+    /** A shorter name for the pill, where `label` carries more than a pill has room for. */
+    displayLabel?: string;
+    icon?: FilterIcon;
+    /** Shown at the end of the option's row, a count for example. */
+    right?: ReactNode;
+    /** More words the option is found by, such as its stored text beside a translated label. */
+    keywords?: string[];
+}
 
-export type FilterOption = {
-  value: string | number;
-  /** The human-facing label — what users see in the dropdown/pill. */
-  label: string;
-  /**
-   * Optional display override for the active pill. Falls back to `label` when
-   * omitted. Use when the pill should read differently from the picker row
-   * (e.g. picker: "ACME Inc. — admin@acme.com", pill: "ACME Inc.").
-   */
-  displayLabel?: string;
-  /**
-   * More text the option is found by, never shown. A label shown in the
-   * reader's language passes the text it was stored as (#5996).
-   */
-  keywords?: string[];
-  right?: ReactNode;
-  icon?: FilterIcon;
-  hideDuringSearch?: boolean;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- arbitrary per-option metadata bag; shape varies by filter type
-  data?: Record<string, any>;
-  permalink?: string;
-};
+export interface Filter {
+    key: string;
+    icon: FilterIcon;
+    label: string;
+    /** Said after the number of chosen values. Without it the pill says "3 values". */
+    labelPlural?: string;
+    /** `null`: they are still being loaded. An empty list: any typed text is a value. */
+    options: FilterOption[] | null;
+    /** A `range` has two bounds instead of options, stored as a range token. */
+    type?: "default" | "range";
+    /** Several values can be on at once. */
+    multiple?: boolean;
+    /** Only one value at a time, also where `multiple` is set. */
+    singleSelect?: boolean;
+    /** `false` where the options are narrowed elsewhere, so that all of them show. */
+    shouldFilter?: boolean;
+    /** Draws a line under the filter in the picker. */
+    separatorAfter?: boolean;
+    /** False: only the page itself turns it on, say by a press on a chart, and the picker does not offer it. */
+    offered?: boolean;
+    /** The pill's text for a value, where the options have none for it. */
+    getOptionLabel?: (value: FilterOption["value"], about: { key: string; option?: FilterOption }) => string;
 
-/**
- * The set of primitive value shapes that can round-trip through a URL param.
- * Any filter value encoded to the URL must flatten to one of these — complex
- * values must provide their own `encode`/`decode` pair.
- */
+    // Set by pages, read by no component.
+    description?: string;
+    group?: string;
+    resetBehavior?: FilterResetBehavior;
+
+    // Only for a `range`.
+    /** One bound as the pill shows it. */
+    formatRangeBound?: (bound: number) => string;
+    /** The whole pill, from the token. */
+    formatRangePillLabel?: (token: string) => string;
+    /** How many stored units one shown unit is: 100 shows a stored 550 as 5.5. */
+    rangeDisplayScale?: number;
+    /** How far an arrow key moves a bound, in shown units. */
+    rangeNumberStep?: number;
+    /** Reads a typed bound as a stored one, instead of the scale. */
+    parseRangeInput?: (typed: string) => number;
+}
+
+/** A filter that is on, with its values. */
+export interface ActiveFilter {
+    key: string;
+    values: FilterOption["value"][];
+    operator: FilterOperator;
+}
+
+export interface LegacyActiveFilterSingular {
+    key: string;
+    value: FilterOption["value"];
+}
+
+export interface LegacyActiveFilterPlural {
+    key: string;
+    values: FilterOption["value"][];
+}
+
+export type ActiveFilterInput = ActiveFilter | LegacyActiveFilterSingular | LegacyActiveFilterPlural;
+
+/** An active filter whose key and values are known to the compiler. */
+export interface TypedActiveFilter<K extends string, V extends PersistableFilterValue> {
+    key: K;
+    values: V[];
+    operator: FilterOperator;
+}
+
+/** An option whose value is known to the compiler. */
+export type TypedFilterOption<V extends FilterOption["value"]> = Omit<FilterOption, "value"> & { value: V };
+
+/** What can be kept in an address. */
 export type PersistableFilterValue = string | number | boolean;
 
-/**
- * Encode a filter value into its URL-safe string form and back.
- *
- * Scalar filters (enum/status, entity-ref ID) use the identity codec.
- * Range filters use `encodeRangeToken` / `parseRangeToken`.
- * Future boolean/date filters should export their own codec here rather than
- * each page re-implementing parse logic.
- */
+/** Writes a value into an address and reads it back; `null` is a text that stands for none. */
 export interface FilterValueCodec<V> {
-  /** Persisted URL form. */
-  encode: (value: V) => string;
-  /** Parse URL form back into the typed value. `null` signals unparseable. */
-  decode: (raw: string) => V | null;
+    encode: (value: V) => string;
+    decode: (raw: string) => V | null;
 }
 
-/**
- * A strongly typed option, where the underlying value is narrowed to `V`
- * instead of `any`. Existing components consume the loose `FilterOption`;
- * page authors building new filters should prefer `TypedFilterOption<V>`
- * and let the adapter coerce to `FilterOption` at the component boundary.
- */
-export type TypedFilterOption<V> = Omit<FilterOption, "value"> & {
-  value: V;
-};
-
-export type ActiveFilter = {
-  key: Filter["key"];
-  values: FilterOption["value"][];
-  operator: FilterOperator;
-};
-
-/**
- * Strongly typed active-filter form, parameterised by the filter key literal
- * `K` and the value type `V`. Use inside generic helpers / hooks that want to
- * statically assert which filter they're dealing with.
- */
-export type TypedActiveFilter<K extends string, V> = {
-  key: K;
-  values: V[];
-  operator: FilterOperator;
-};
-
-export type LegacyActiveFilterSingular = {
-  key: Filter["key"];
-  value: FilterOption["value"];
-};
-
-export type LegacyActiveFilterPlural = {
-  key: Filter["key"];
-  values: FilterOption["value"][];
-};
-
-export type ActiveFilterInput =
-  | ActiveFilter
-  | LegacyActiveFilterSingular
-  | LegacyActiveFilterPlural;
-
-/**
- * Normalize active filter to the new format with operator support
- * Handles backward compatibility with legacy formats:
- * - { key, value } → { key, values: [value], operator: 'IS' }
- * - { key, values } → { key, values, operator: 'IS' or 'IS_ONE_OF' }
- * - { key, values, operator } → unchanged (already correct)
- */
-export function normalizeActiveFilter(filter: ActiveFilterInput): ActiveFilter {
-  if ("operator" in filter && filter.operator && Array.isArray(filter.values)) {
-    return filter as ActiveFilter;
-  }
-
-  if ("value" in filter && !("values" in filter)) {
-    return {
-      key: filter.key,
-      operator: "IS" as FilterOperator,
-      values: [filter.value],
-    };
-  }
-
-  if (
-    "values" in filter && Array.isArray((filter as LegacyActiveFilterPlural).values) &&
-    (!("operator" in filter) || !filter.operator)
-  ) {
-    const values = (filter as LegacyActiveFilterPlural).values;
-    return {
-      key: filter.key,
-      operator: values.length > 1 ? "IS_ONE_OF" : "IS",
-      values: values,
-    };
-  }
-
-  return {
-    key: filter.key,
-    operator: "IS",
-    values: [],
-  };
+/** One shape for the three an active filter may arrive in. */
+export function normalizeActiveFilter(input: ActiveFilterInput): ActiveFilter {
+    if ("values" in input && input.values) {
+        if ("operator" in input && input.operator) return input;
+        return { key: input.key, values: input.values, operator: input.values.length > 1 ? "IS_ONE_OF" : "IS" };
+    }
+    const values = "value" in input && input.value !== undefined ? [input.value] : [];
+    return { key: input.key, values, operator: "IS" };
 }
 
-export function parseRangeToken(token: string | undefined | null): {
-  min?: number;
-  max?: number;
-} {
-  if (token == null || token === "|") {
-    return {};
-  }
-  const [a, b] = token.split("|");
-  const min = a === "" ? undefined : Number(a);
-  const max = b === "" ? undefined : Number(b);
-  return {
-    ...(Number.isFinite(min) ? { min } : {}),
-    ...(Number.isFinite(max) ? { max } : {}),
-  };
+function boundIn(side: string | undefined): number | undefined {
+    if (!side?.trim()) return undefined;
+    const bound = Number(side);
+    return Number.isFinite(bound) ? bound : undefined;
 }
 
-export function encodeRangeToken(
-  min?: number | null,
-  max?: number | null,
-): string {
-  const l = min == null || !Number.isFinite(min) ? "" : String(Math.trunc(min));
-  const r = max == null || !Number.isFinite(max) ? "" : String(Math.trunc(max));
-  if (!l && !r) {
-    return "|";
-  }
-  return `${l}|${r}`;
+/** The bounds in `"min|max"`. A side that is empty or no number is left out. */
+export function parseRangeToken(token?: string | null): { min?: number; max?: number } {
+    const [first, second] = (token ?? "").split("|");
+    const min = boundIn(first);
+    const max = boundIn(second);
+    return { ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }) };
+}
+
+/** `"min|max"` in whole numbers, `"|"` for no bound at all. */
+export function encodeRangeToken(min?: number, max?: number): string {
+    const side = (bound?: number) => (bound === undefined ? "" : String(Math.trunc(bound)));
+    return `${side(min)}|${side(max)}`;
 }

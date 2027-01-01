@@ -24,6 +24,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { NextRequest } from 'next/server';
 import { PrismaClient } from '@prisma/client';
+import { withoutNamedAddresses } from '../helpers/erp-public-sources';
 import { prismaTestClient } from '../helpers/db';
 import { repoRelativeFiles } from '../helpers/repo-files';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
@@ -700,7 +701,7 @@ describe('НАП: payment, shop and outlet are classified before a number is giv
             const text = fs.readFileSync(path.join(process.cwd(), f), 'utf8');
             const browserSide = text.includes("'use client'") || /-ui\.ts$/.test(f);
             // An XML namespace is a name at www.w3.org, never an address the code reads.
-            expect({ f, net: !browserSide && /\bfetch\(|https?:\/\/(?!localhost|www\.w3\.org\/)/.test(text) }).toEqual({ f, net: false });
+            expect({ f, net: !browserSide && /\bfetch\(|https?:\/\/(?!localhost|www\.w3\.org\/)/.test(withoutNamedAddresses(f, text)) }).toEqual({ f, net: false });
         }
     });
 });

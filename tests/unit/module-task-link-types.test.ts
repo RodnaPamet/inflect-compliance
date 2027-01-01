@@ -20,6 +20,7 @@ const MODULE_OWNED = [
     'CUTOVER_ITEM',
     'DEAL',
     'EMPLOYMENT',
+    'FILING_DUTY',
     'PAYMENT_BATCH',
     'PURCHASE_ORDER',
     'REORDER_PROPOSAL',

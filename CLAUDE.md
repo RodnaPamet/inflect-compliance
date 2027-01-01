@@ -8676,6 +8676,23 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   Evidence on such a task refuses a sick note or an ЕГН in its words, on every
   writer and on a linked record too (`assertPaperEvidenceNamesNobody`); the file
   itself is never read. Dates owed to an authority are not on it.
+- **ERP's checks and deadlines (P30)** (`erp-checks.prisma`, `src/lib/erp/{checks,duties}`,
+  `usecases/erp/{vat-checks,reference-rates,duties}.ts`). Both look-ups ship off as
+  constants (`checks/lookup-brake.ts`): turning one on is the owner's decision (U33).
+  - An answer of VIES counts only when it is a plain yes or no about the number
+    asked. Everything else is UNKNOWN, never INVALID, and no answer blocks or changes
+    a document. Two VAT numbers leave, nothing else; the bank gets the same request
+    whoever asks.
+  - A document's check is read at its own moment from the checks, which never change.
+    A rate is proposed with its day and taken by a person; the bill keeps its source.
+  - A duty is done only on a recorded result, never on a closed task. Filing and
+    paying are separate duties. Where a register of ERP has a line, it answers;
+    where it has none, a person does.
+  - A date whose text or moving rule nobody read whole says so (`doubts`). A new duty
+    needs its text, address and grade.
+  - Payroll's, medical and restricted records give everybody without the key the same
+    answer for every month. `PRIVATE_DUTIES` follow the medical key in the list, the
+    history, the record, the task and the audit row.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,
