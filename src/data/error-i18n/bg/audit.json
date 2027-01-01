@@ -334,5 +334,6 @@
   "You do not have permission to view the audit log of this organization": "Нямате право да преглеждате одитния дневник на тази организация",
   "limit must be an integer from 1 to {0}": "limit трябва да е цяло число от 1 до {0}",
   "periodLabel must be YYYY-MM or YYYY-Qn": "periodLabel трябва да е във формат YYYY-MM или YYYY-Qn",
-  "{0} {1} not found in this tenant": "Елементът {0} {1} не е намерен в това работно пространство"
+  "{0} {1} not found in this tenant": "Елементът {0} {1} не е намерен в това работно пространство",
+  "Only a margin lists its products by product group.": "Само маржът изброява продуктите си по продуктови групи."
 }

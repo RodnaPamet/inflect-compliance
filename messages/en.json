@@ -29781,6 +29781,28 @@
       "show": "Show them",
       "then": "When it was given: negative {negative}, sold below cost {below}, thin {thin}, sharp moves {sharp}; decided {decided}.",
       "changed": "{item}: {decision}, {name}, {at}"
+    },
+    "trends": {
+      "title": "Trends",
+      "intro": "The margin rate of each period, for all the sales and for the product groups you choose. A period without a whole margin is left as a gap, never drawn as nothing.",
+      "groups": "Product groups on the chart",
+      "groupsHint": "Up to {max} at once.",
+      "noGroupChosen": "All the sales only",
+      "all": "All sales",
+      "noSales": "nothing sold",
+      "onePeriod": "A trend needs two periods or more, and these sales cover one.",
+      "chartSaid": "Margin rate by period for all the sales{count, plural, =0 {} one { and one product group} other { and # product groups}}. The periods table below gives the same figures.",
+      "openGroup": "Open a group to see its trend, its periods and the products listed under it.",
+      "group": {
+        "description": "The figures of every line sold in this group.",
+        "notShown": "This calculation does not keep this group by itself.",
+        "trend": "Margin rate by period",
+        "chartSaid": "Margin rate by period for {name} and for all the sales. The periods table below gives the group's figures.",
+        "products": "Products listed in this group",
+        "listedIn": "{listed, plural, =0 {None of the listed products was} one {One listed product was} other {{count} listed products were}} last sold in this group.",
+        "soldIn": "{items, plural, one {One product} other {{count} products}} sold in it.",
+        "byLast": "A product is listed under the group it was last sold in, while the group's figures add up every line sold in it."
+      }
     }
   },
   "auditInventoryAgeing": {
