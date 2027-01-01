@@ -437,7 +437,7 @@
  "packages/ui/src/components/ui/charts/areas.tsx": {
   "classification": "MIXED",
   "derivation": "audited",
-  "reason": "Upgraded GENERIC->MIXED by the mechanical pass (brand-as-text): areas.tsx:102 text-brand-default. Audited note: Generic visx area-series renderer driven entirely by ChartContext. No domain vocabulary, no UI copy, no storage. The `text-brand-*` defaults are NOT brand-as-text findings: they set `color` so that the SVG `fill`/`stroke` resolve via `currentColor` — a non-text paint, which the rule explicitly permits (see notes)."
+  "reason": "Upgraded GENERIC->MIXED by the mechanical pass (brand-as-text): the default colours `text-brand-default` and `text-brand-emphasis`. Generic area-series renderer driven entirely by ChartContext. No domain vocabulary, no UI copy, no storage. The `text-brand-*` defaults are NOT brand-as-text findings: they set `color` so that the SVG `fill`/`stroke` and the gradient stops resolve via `currentColor`, a non-text paint, which the rule explicitly permits (see notes)."
  },
  "packages/ui/src/components/ui/charts/bar-field-3d.tsx": {
   "classification": "GENERIC",
@@ -462,7 +462,7 @@
  "packages/ui/src/components/ui/charts/chart-context.ts": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Two React contexts plus their accessor hooks. The two English strings are thrown `Error` messages ('No chart context'), not JSX text, aria-*, title, or a copy parameter default, so they are not `copy` under the stated rule."
+  "reason": "Two React contexts plus their accessor hooks. The two English strings are thrown `Error` messages ('No chart context: ...'), not JSX text, aria-*, title, or a copy parameter default, so they are not `copy` under the stated rule."
  },
  "src/components/ui/charts/chart-frame.tsx": {
   "classification": "MIXED",
@@ -537,12 +537,12 @@
  "packages/ui/src/components/ui/charts/time-series-chart.tsx": {
   "classification": "MIXED",
   "derivation": "audited",
-  "reason": "The slice's generic interactive time-series host: context providers, scales, hover capture, tooltip wrapper. Its default empty state reads its text through next-intl (#5312) and its head matter is product-neutral (Islestone #7). It stays MIXED for the mechanical pass alone: the hover dot's default `text-brand-emphasis` (`fill=\"currentColor\"`) trips brand-as-text, the same non-text fill case as areas.tsx and bars.tsx."
+  "reason": "The slice's generic interactive time-series host: context providers, scales, hover capture, tooltip layer. Its default empty state reads its text through next-intl (#5312) and it carries no domain vocabulary. It stays MIXED for the mechanical pass alone: the hover dot's default `text-brand-emphasis` (`fill=currentColor`) trips brand-as-text, the same non-text fill case as areas.tsx and bars.tsx."
  },
  "packages/ui/src/components/ui/charts/tooltip-sync.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "27-line context provider holding a single hovered-Date state. Nothing but React."
+  "reason": "Small context provider holding a single hovered-Date state. Nothing but React."
  },
  "packages/ui/src/components/ui/charts/types.ts": {
   "classification": "GENERIC",
@@ -557,7 +557,7 @@
  "packages/ui/src/components/ui/charts/use-tooltip.ts": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Internal hook wrapping @visx/tooltip with RAF throttling, bisector nearest-point lookup and cross-chart sync. No copy, no domain vocabulary, no storage, no domain imports."
+  "reason": "Internal hook that keeps the hovered date of a chart, its own or the one shared through ChartTooltipSync, and derives the tooltip from it: nearest datum to the pointer, at most one pick per animation frame. No copy, no domain vocabulary, no storage, no domain imports."
  },
  "packages/ui/src/components/ui/charts/utils.ts": {
   "classification": "GENERIC",
@@ -567,12 +567,12 @@
  "packages/ui/src/components/ui/charts/x-axis.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Token-backed visx AxisBottom plus optional grid lines, tick density delegated to layout.ts. All colours are design-system CSS vars (--border-default, --content-muted, --content-emphasis); no brand token, no copy, no domain terms."
+  "reason": "Token-backed visx AxisBottom plus optional grid lines, tick density and tick choice delegated to layout.ts. All colours are design-system CSS vars (--border-default, --border-subtle, --content-muted, --content-emphasis); no brand token, no copy, no domain terms."
  },
  "packages/ui/src/components/ui/charts/y-axis.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Token-backed visx AxisLeft with label-width measurement feeding the left margin back into ChartContext. Same clean token vocabulary as x-axis.tsx; no copy, no domain terms."
+  "reason": "Token-backed visx AxisLeft plus optional grid lines, with label-width measurement feeding the left margin back into ChartContext. Same clean token vocabulary as x-axis.tsx; no copy, no domain terms."
  },
  "src/components/ui/checkbox.tsx": {
   "classification": "GENERIC",
@@ -1049,215 +1049,20 @@
   "derivation": "audited",
   "reason": "Tooltip + aria-label wrapper over <Button size=\"icon\">; the `label` prop supplies both, so no copy is owned. Coupling is docstring examples only."
  },
- "packages/ui/src/components/ui/icons/anthropic.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG brand logo (Anthropic). One path, fill=currentColor, className passthrough. No copy, no props beyond SVGProps."
- },
- "packages/ui/src/components/ui/icons/arrow-up-right-2.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG arrow glyph, SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/bing.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG brand logo with a hardcoded hex fill (#008373); no copy, props, or imports."
- },
- "packages/ui/src/components/ui/icons/continents/af.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG map outline (Africa), SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/continents/as.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG map outline (Asia), SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/continents/eu.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG map outline (Europe), SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/continents/index.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Six relative re-exports plus a Figma-community attribution comment. No domain vocabulary, no brand from the list."
- },
- "packages/ui/src/components/ui/icons/continents/na.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG map outline (North America), SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/continents/oc.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG map outline (Oceania), SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/continents/sa.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG map outline (South America), SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/copy.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG copy glyph, className-only prop. (File name is the UI verb 'copy', not the coupling class.)"
- },
- "packages/ui/src/components/ui/icons/crown-small.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG crown glyph, SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/default-domains/amazon.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG third-party logo; only import is @inflect/ui/lib/cn, only prop is className."
- },
- "packages/ui/src/components/ui/icons/default-domains/chatgpt.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG third-party logo; only import is @inflect/ui/lib/cn, only prop is className."
- },
- "packages/ui/src/components/ui/icons/default-domains/figma.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG third-party logo; only import is @inflect/ui/lib/cn, only prop is className."
- },
- "packages/ui/src/components/ui/icons/default-domains/github-enhanced.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG third-party logo; only import is @inflect/ui/lib/cn, only prop is className."
- },
- "packages/ui/src/components/ui/icons/default-domains/google-enhanced.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG third-party logo; only import is @inflect/ui/lib/cn, only prop is className."
- },
- "packages/ui/src/components/ui/icons/default-domains/spotify.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG third-party logo; only import is @inflect/ui/lib/cn, only prop is className."
- },
- "src/components/ui/icons/dub-analytics.tsx": {
-  "classification": "MIXED",
-  "derivation": "audited",
-  "reason": "The artwork is two plain stroked bars with fill/stroke=currentColor — fully generic. The only coupling is the exported symbol carrying the brand Dub; a rename makes the file vendorable as-is."
- },
- "src/components/ui/icons/dub-api.tsx": {
-  "classification": "MIXED",
-  "derivation": "audited",
-  "reason": "Artwork is a generic angle-brackets/code glyph, fill=currentColor. Only coupling is the brand in the exported symbol name; removable by rename."
- },
- "src/components/ui/icons/dub-crafted-shield.tsx": {
-  "classification": "MIXED",
-  "derivation": "audited",
-  "reason": "A gold conic-gradient shield with a white tick, drawn via clipPath + foreignObject + a drop-shadow filter. No wordmark, no text, no Dub-specific geometry — the artwork is a generic 'verified' badge. Only coupling is the brand in the exported symbol."
- },
- "src/components/ui/icons/dub-links.tsx": {
-  "classification": "MIXED",
-  "derivation": "audited",
-  "reason": "Artwork is a three-way stroked split (one vertical, two diagonals), currentColor. Only coupling is the brand in the exported symbol name; removable by rename."
- },
- "src/components/ui/icons/dub-partners.tsx": {
-  "classification": "MIXED",
-  "derivation": "audited",
-  "reason": "Artwork is four plain <circle> elements at the compass points, fill=currentColor. Only coupling is the brand in the exported symbol name."
- },
- "src/components/ui/icons/dub-product-icon.tsx": {
-  "classification": "COUPLED",
-  "derivation": "audited",
-  "reason": "The file's point is the upstream product's own four-product taxonomy: an `icons` record keyed links/analytics/partners/api, each with a fixed palette chip class, plus a `DubProduct` type exported from it. The generic part is an eight-line badge wrapper; everything that gives the file a reason to exist is the Dub product list, so a second product would write its own map rather than vendor this."
- },
- "packages/ui/src/components/ui/icons/expanding-arrow.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Two inline SVG arrows in a hover-swap wrapper; imports @inflect/ui/lib/cn only, className-only prop, no text."
- },
- "packages/ui/src/components/ui/icons/facebook.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG brand logo. It has a defaulted prop (`fill = \"#1977f3\"`) but that is a colour default, not a copy parameter, so rule 1 does not fire."
- },
- "packages/ui/src/components/ui/icons/file-pen.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG glyph, SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/github.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG brand logo, className-only prop."
- },
- "packages/ui/src/components/ui/icons/go.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG language logo, SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/google.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG brand logo (four hardcoded hex paths), className-only prop."
- },
  "src/components/ui/icons/icon-type.ts": {
   "classification": "GENERIC",
   "derivation": "audited",
   "reason": "The `Icon` type alone (a Lucide icon or one of ours), moved out of the barrel for projectZ #336 so a primitive can name it without importing every icon. Two type-only imports, `lucide-react` and `react`; no copy, no domain import, nothing that renders."
  },
  "src/components/ui/icons/index.tsx": {
-  "classification": "MIXED",
-  "derivation": "audited",
-  "reason": "A barrel of relative re-exports plus a re-export of the `Icon` type from `icon-type.ts` — generic in shape. #3133 deleted the comment naming the brand Dub. What remains is the re-export block that lifts six brand-named modules and the upstream pricing-plan map into the shared public API, so this stays MIXED on a re-export rather than on prose; deleting those lines when the coupled files go leaves a clean barrel."
- },
- "packages/ui/src/components/ui/icons/instagram.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Pure SVG brand logo, SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/ios-app-store.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG badge glyph, className-only prop, no text nodes."
- },
- "packages/ui/src/components/ui/icons/linkedin.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG brand logo. Uses `cn(\"text-[#0077b5]\", className)` — an arbitrary third-party hex as text colour, which is not the `--brand-*` design token rule 4 names, so no brand-as-text finding."
- },
- "packages/ui/src/components/ui/icons/loading-circle.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Spinner SVG with a long JSDoc explaining the track/indicator token choice. The doc is about theming mechanics, not domain examples; classes are semantic tokens (`fill-content-muted text-border-default`); `aria-hidden=\"true\"` carries no human-readable copy."
- },
- "packages/ui/src/components/ui/icons/loading-dots.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Three animated dots, inline style only, no props, no text, no imports."
+  "reason": "A barrel of relative re-exports plus the `Icon` type from `icon-type.ts`: the spinner, the sort arrows and the glyph set. The six brand-named modules and the pricing-plan map that kept it MIXED are deleted (#3133 had taken out the comment naming the brand)."
  },
  "packages/ui/src/components/ui/icons/loading-spinner.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Twelve-bar spinner with a long JSDoc about animate-pulse and currentColor. The doc discusses Tailwind/vendoring, not domain examples; imports @inflect/ui/lib/cn only."
- },
- "packages/ui/src/components/ui/icons/lock-small.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG glyph, SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/magic.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG sparkle glyph, className-only prop."
- },
- "packages/ui/src/components/ui/icons/markdown-icon.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG glyph, SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/matrix-lines.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG decorative line grid, SVGProps passthrough only. ('Matrix' here is the geometric pattern, not a risk matrix — no domain prop or text.)"
+  "reason": "One lucide icon that turns, sized by the caller and coloured by the text around it. No copy, no storage key, no brand and no domain word; imports lucide-react and @inflect/ui/lib/cn."
  },
  "packages/ui/src/components/ui/icons/glyphs/arrow-left.tsx": {
   "classification": "GENERIC",
@@ -1789,145 +1594,10 @@
   "derivation": "mechanical",
   "reason": "lucide-react icon under the product's local name (#5772): no copy, no storage key, no brand-as-text, no domain import"
  },
- "packages/ui/src/components/ui/icons/openai.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG brand logo, className passthrough."
- },
- "packages/ui/src/components/ui/icons/payment-platforms/card-amex.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG card logo, SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/payment-platforms/card-discover.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG card logo with a useId-scoped inner-shadow filter; no props beyond SVGProps, no text."
- },
- "packages/ui/src/components/ui/icons/payment-platforms/card-mastercard.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG card logo, SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/payment-platforms/card-visa.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG card logo, SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/payment-platforms/paypal.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG brand logo; imports @inflect/ui/lib/cn, className-only prop."
- },
- "packages/ui/src/components/ui/icons/payment-platforms/stablecoin.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG coin glyph with layered SVG filters; imports @inflect/ui/lib/cn, className-only prop."
- },
- "packages/ui/src/components/ui/icons/payment-platforms/stripe-icon.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG brand logo. `cn(\"text-[#543AFD]\", props.className)` is an arbitrary third-party hex, not a `--brand-*` token, so rule 4 does not fire."
- },
- "packages/ui/src/components/ui/icons/payment-platforms/stripe-link.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG brand logo, className-only prop."
- },
- "packages/ui/src/components/ui/icons/photo.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG image glyph, className-only prop."
- },
- "packages/ui/src/components/ui/icons/php.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG language logo, SVGProps passthrough only."
- },
- "src/components/ui/icons/plan-feature-icons.tsx": {
-  "classification": "COUPLED",
-  "derivation": "audited",
-  "reason": "The entire export is a slug-to-icon map for the upstream product's pricing-plan features — link-shortener and partner-program vocabulary, not GRC vocabulary. There is no generic residue: remove the keys and nothing is left. A second product needs its own map, not a cleaned version of this one. Not consumed anywhere outside src/components/ui/icons/ today."
- },
- "packages/ui/src/components/ui/icons/product-hunt.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG brand logo; `text-[#FF6055]` is an arbitrary third-party hex, not a `--brand-*` token."
- },
- "packages/ui/src/components/ui/icons/python.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG language logo; the only classNames are the decorative `snake snake1`/`snake snake2`. No copy or props."
- },
- "packages/ui/src/components/ui/icons/raycast.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG brand logo, SVGProps passthrough only. (Not re-exported from index.tsx and referenced nowhere else in src — dead, but dead is not coupled.)"
- },
- "packages/ui/src/components/ui/icons/reddit.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG brand logo, className-only prop."
- },
- "packages/ui/src/components/ui/icons/ruby.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG language logo, SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/slack.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG brand logo, SVGProps passthrough only."
- },
  "packages/ui/src/components/ui/icons/sort-order.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Two morphing chevrons driven by an `order: \"asc\" | \"desc\" | null` prop — a table-sort UI prop, not a domain prop. Imports @inflect/ui/lib/cn and motion/react; the comment explains a framer-motion mount bug, no domain example. Uses the semantic token `text-content-emphasis`."
- },
- "packages/ui/src/components/ui/icons/success.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG tick-in-circle glyph, className-only prop."
- },
- "packages/ui/src/components/ui/icons/tick.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG tick glyph, className-only prop."
- },
- "packages/ui/src/components/ui/icons/tiktok.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG brand logo, SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/twitter.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG brand logo; imports @inflect/ui/lib/cn, className-only prop."
- },
- "packages/ui/src/components/ui/icons/typescript.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG language logo, SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/unsplash.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG brand logo, className-only prop."
- },
- "packages/ui/src/components/ui/icons/veriff.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG third-party vendor logo (Veriff, an identity-verification provider). It is a logo asset, not a domain widget: no props, no copy, no imports beyond react. Veriff is not one of the four brands rule 2 names."
- },
- "packages/ui/src/components/ui/icons/verified-badge.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG badge with drop-shadow/inner-shadow filters, SVGProps passthrough only."
- },
- "packages/ui/src/components/ui/icons/youtube.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Pure SVG brand logo; `text-[#ff0000]` and inline `fill: \"#ff0000\"` are arbitrary third-party hexes, not `--brand-*` tokens."
+  "reason": "Two triangles whose weight follows an `order: \"asc\" | \"desc\" | null` prop, a table's sort and nothing of a domain. Imports @inflect/ui/lib/cn only and uses the semantic token `text-content-emphasis`."
  },
  "src/components/ui/initials-avatar.tsx": {
   "classification": "GENERIC",
