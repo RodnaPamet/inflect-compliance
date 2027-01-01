@@ -29570,10 +29570,10 @@
       "vatHint": "These sales include VAT. It is taken out of every line before it is added up.",
       "purchases": "Purchase costs",
       "purchasesHint": "Used only for the lines whose sales give no cost, and only purchases of the same product in the same period.",
-      "noPurchases": "Do not use purchase costs",
+      "withoutPurchases": "Do not use purchase costs",
       "purchasesIncludeVat": "These purchase costs include VAT",
       "purchasesVatRate": "VAT rate the purchase costs include (%)",
-      "noCostOnLines": "These sales give no cost on any line, so the cost of every line comes from purchases.",
+      "costFromPurchasesOnly": "These sales give no cost on any line, so the cost of every line comes from purchases.",
       "make": "Work it out",
       "making": "Working it out…",
       "stop": "Stop waiting",
@@ -29603,7 +29603,7 @@
       "product": "Product",
       "partial": "The sales cover part of it",
       "otherGroups": "{count, plural, one {# more group} other {# more groups}}, together",
-      "noMargin": {
+      "marginNotGiven": {
         "COST_INCOMPLETE": "Not given: some lines have no cost",
         "REVENUE_INCOMPLETE": "Not given: some lines have no revenue",
         "NO_REVENUE": "No rate: no revenue"

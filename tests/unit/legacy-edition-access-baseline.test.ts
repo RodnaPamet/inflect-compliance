@@ -197,6 +197,10 @@ describe('what the baseline says about the legacy profiles', () => {
                     'page:audits/inventory/comparison',
                     'page:audits/inventory/comparison/new',
                     'page:audits/inventory/comparison/[runId]',
+                    // Infleqt Audit 8a: the margin.
+                    'page:audits/profitability',
+                    'page:audits/profitability/new',
+                    'page:audits/profitability/[runId]',
                     // Infleqt Audit 7e: the cut-off test.
                     'page:audits/inventory/cut-off',
                     'page:audits/inventory/cut-off/new',

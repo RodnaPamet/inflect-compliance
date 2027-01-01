@@ -923,7 +923,10 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // lost, the one next step of a move, bring a set of records, open a trial
 // month, take its certificate, and record an exercise. Dialog commits go
 // through the shared `ActModal`.
-const MAX_PRIMARY_COUNT = 394;
+// 2027-01-01 — Infleqt Audit 8a, margin per product and period: 394 -> 395. One is
+// earned: "Work it out", the one commit of the form that makes a margin. The list's
+// header button and the set-aside dialog's commit are secondary.
+const MAX_PRIMARY_COUNT = 395;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

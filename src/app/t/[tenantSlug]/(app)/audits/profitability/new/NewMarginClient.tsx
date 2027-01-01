@@ -155,7 +155,7 @@ export function NewMarginClient({ tenantSlug, initialAuditId, initialSalesId }: 
                         <FormSection title={t('form.purchases')} description={t('form.purchasesHint')}>
                             {needsPurchases && (
                                 <InlineNotice variant="info" id="margin-no-cost">
-                                    {t('form.noCostOnLines')}
+                                    {t('form.costFromPurchasesOnly')}
                                 </InlineNotice>
                             )}
                             <FormField label={t('form.purchases')} error={wrong.purchases}>
@@ -163,7 +163,7 @@ export function NewMarginClient({ tenantSlug, initialAuditId, initialSalesId }: 
                                     id="margin-purchases"
                                     label={t('form.purchases')}
                                     value={purchasesId}
-                                    ways={[...(needsPurchases ? [] : [{ value: NONE, label: t('form.noPurchases') }]), ...purchaseFiles.map(({ datasetId, label, periodStart, periodEnd }) => ({ value: datasetId, label, hint: coverage(periodStart, periodEnd) }))]}
+                                    ways={[...(needsPurchases ? [] : [{ value: NONE, label: t('form.withoutPurchases') }]), ...purchaseFiles.map(({ datasetId, label, periodStart, periodEnd }) => ({ value: datasetId, label, hint: coverage(periodStart, periodEnd) }))]}
                                     onChange={(next) => (answer('purchases'), setPurchasesId(next))}
                                 />
                             </FormField>

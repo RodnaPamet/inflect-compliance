@@ -13,8 +13,24 @@ import { toRunBasics, type RunBasics } from './audit-inventory-runs';
 
 const text = (amount: { toFixed(): string } | null) => amount && amount.toFixed();
 
-export const marginFiguresOf = (run: StoredRun) => run.figures as unknown as MarginFigures;
-export const marginParametersOf = (run: StoredRun) => run.parameters as unknown as MarginParameters;
+/** What a margin run stored has, asked of it rather than assumed: another procedure's run has other members. */
+const has = (value: unknown, keys: readonly string[]): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value) && keys.every((key) => key in value);
+const isFigures = (value: unknown): value is MarginFigures => has(value, ['all', 'periods', 'groups', 'otherGroups', 'listed']);
+const isParameters = (value: unknown): value is MarginParameters => has(value, ['period', 'groups', 'vatRate', 'purchases']);
+const isCells = (value: unknown): value is MarginCell[] => Array.isArray(value) && value.every((cell) => has(cell, ['startOn', 'lines', 'revenue', 'cost', 'margin']));
+
+export function marginFiguresOf(run: StoredRun): MarginFigures {
+    if (!isFigures(run.figures)) throw new Error('These are not the figures of a margin');
+    return run.figures;
+}
+export function marginParametersOf(run: StoredRun): MarginParameters {
+    if (!isParameters(run.parameters)) throw new Error('These are not the settings of a margin');
+    return run.parameters;
+}
+function periodsOf(row: StoredResult): MarginCell[] {
+    if (!isCells(row.periods)) throw new Error('These are not the periods of a margin');
+    return row.periods;
+}
 
 export interface MarginRunSummary extends RunBasics {
     procedure: 'MARGIN';
@@ -87,6 +103,6 @@ export function toMarginRows(rows: readonly StoredResult[]): MarginResultRow[] {
         revenueLines: row.revenueLines!,
         costedLines: row.costedLines!,
         purchaseCostedLines: row.purchaseCostedLines!,
-        periods: row.periods as unknown as MarginCell[],
+        periods: periodsOf(row),
     }));
 }

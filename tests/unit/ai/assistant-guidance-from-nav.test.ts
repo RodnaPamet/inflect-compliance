@@ -144,7 +144,7 @@ describe('the assistant route table is a projection of the real nav', () => {
     });
 
     it('leaves out exactly the entries only an audit firm has', () => {
-        expect(auditEditionRoutes()).toEqual(['/audits/inventory']);
+        expect(auditEditionRoutes()).toEqual(['/audits/inventory', '/audits/profitability']);
         for (const route of auditEditionRoutes()) {
             expect(isKnownAssistantRoute(route)).toBe(false);
         }

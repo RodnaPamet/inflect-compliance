@@ -34,7 +34,7 @@ export function useMarginWords() {
             /** Margin as a part of revenue, or why there is none. */
             percent: (figure: Pick<MarginFigure, 'lines' | 'revenueLines' | 'costedLines' | 'revenue' | 'margin'>) => {
                 const { percent, why } = marginPercent(figure);
-                return percent === null ? t(`run.noMargin.${why!}`) : `${inTenths.format(percent as unknown as number)}%`;
+                return percent === null ? t(`run.marginNotGiven.${why!}`) : `${inTenths.format(Number(percent))}%`;
             },
             /** A period by its first day: the month, the quarter or the year. */
             periodName: (startOn: string, period: MarginPeriod) => {

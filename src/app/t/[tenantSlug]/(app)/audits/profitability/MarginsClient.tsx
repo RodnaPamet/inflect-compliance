@@ -96,7 +96,7 @@ export function MarginsClient({ tenantSlug, initialAuditId }: { tenantSlug: stri
                 description: t('description'),
                 actions:
                     mayMake && runs!.length > 0 ? (
-                        <Link href={newMarginHref(tenantSlug, auditId)} className={buttonVariants({ variant: 'primary', size: 'sm' })} id="margin-new">
+                        <Link href={newMarginHref(tenantSlug, auditId)} className={buttonVariants({ variant: 'secondary', size: 'sm' })} id="margin-new">
                             <Plus className="size-4 shrink-0" aria-hidden="true" />
                             {t('newAction')}
                         </Link>
