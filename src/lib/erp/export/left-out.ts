@@ -17,7 +17,9 @@ export const MODELS_LEFT_OUT: Readonly<Record<string, string>> = {
     ErpTaxApproverSetting: 'Whether a second person approves here. Who approved is in each package.',
     ErpCorrectionApprovalRule: 'Whether a second person approves a correction here. Who posted one is in its journal.',
     ErpPurchasingPolicy: 'The tolerances a bill is matched with here. Those a match used are in the match.',
-    ErpCostEvent: 'Movements that wait to be valued. The movements are in `stock`.',
+    ErpCostEvent: 'Movements that wait to be valued. The movements are in `stock`, and what each was valued at in `stock-value`.',
+    ErpCostingState: 'How far the valuing of the stock has come. What was valued is in `stock-value`.',
+    ErpStockExportPart: 'A working copy while the files of an audit export are built, emptied once they are stored.',
     ErpImportBatch: 'What an import did with each line. The records it made are in the export.',
 };
 
@@ -55,4 +57,6 @@ export const COLUMNS_LEFT_OUT: Readonly<Record<string, Readonly<Record<string, s
     ErpStockMovementLine: { balanceKey: BALANCE },
     ErpStockBalance: { balanceKey: BALANCE },
     ErpStockReservation: { balanceKey: BALANCE },
+    ErpStockExport: { progressJson: 'How far its files are built, and what was read when it was opened. Both are in its manifest.' },
+    ErpStockExportFile: { fileStorageKey: IN_THE_STORE },
 };

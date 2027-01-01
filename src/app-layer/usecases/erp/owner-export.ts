@@ -107,6 +107,21 @@ async function readBills(db: PrismaTx, { where, take }: Asked): Promise<Row[]> {
     }));
 }
 
+/** A file of a stock export for an auditor. Only an approved one is handed out, as on its page in ERP. */
+async function readStockExportFiles(db: PrismaTx, { where, take }: Asked): Promise<Row[]> {
+    const { stockEvidenceFileName } = await import('./costing/exports');
+    const files = await db.erpStockExportFile.findMany({
+        where,
+        select: { ...shapes.STOCK_EXPORT_FILE, export: { select: { exportStatus: true, progressJson: true } } },
+        orderBy: BY_ID,
+        take,
+    });
+    return files.map(({ export: of, ...file }) => ({
+        ...file,
+        storedFile: of.exportStatus === 'APPROVED' ? { fileName: stockEvidenceFileName(of, file.exportFileName), byteCount: file.byteLength, check: 'CLEAN' } : null,
+    }));
+}
+
 /** The sorts of record in each kind, in the order they are read. */
 export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
     members: [{ record: 'member', read: readMembers }],
@@ -140,7 +155,11 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
         { record: 'reorder-rule', read: (db, q) => db.erpReorderRule.findMany({ where: q.where, select: shapes.REORDER_RULE, orderBy: BY_ID, take: q.take }) },
         { record: 'reorder-proposal', read: (db, q) => db.erpReorderProposal.findMany({ where: q.where, select: shapes.REORDER_PROPOSAL, orderBy: BY_ID, take: q.take }) },
     ],
-    'supplier-bills': [{ record: 'supplier-bill', read: readBills }],
+    documents: [
+        { record: 'supplier-bill', read: readBills },
+        { record: 'stock-export', read: (db, q) => db.erpStockExport.findMany({ where: q.where, select: shapes.STOCK_EXPORT, orderBy: BY_ID, take: q.take }), few: true },
+        { record: 'stock-export-file', read: readStockExportFiles, few: true },
+    ],
     stock: [
         wide('warehouse', (db, q) => db.erpWarehouse.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpWarehouse.findMany({ where: q.where, select: shapes.WAREHOUSE, orderBy: BY_ID, take: q.take })),
         { record: 'lot', read: (db, q) => db.erpStockLot.findMany({ where: q.where, select: shapes.LOT, orderBy: BY_ID, take: q.take }) },
@@ -151,6 +170,18 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
         { record: 'stock-activation', read: (db, q) => db.erpStockActivation.findMany({ where: q.where, select: shapes.STOCK_ACTIVATION, orderBy: BY_ID, take: q.take }) },
         { record: 'stock-correction', read: (db, q) => db.erpStockCorrection.findMany({ where: q.where, select: shapes.STOCK_CORRECTION, orderBy: BY_ID, take: q.take }) },
         wide('stock-transfer', (db, q) => db.erpStockTransfer.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpStockTransfer.findMany({ where: q.where, select: shapes.STOCK_TRANSFER, orderBy: BY_ID, take: q.take })),
+    ],
+    'stock-value': [
+        { record: 'cost-class', read: (db, q) => db.erpCostClass.findMany({ where: q.where, select: shapes.COST_CLASS, orderBy: BY_ID, take: q.take }) },
+        { record: 'item-cost-class', read: (db, q) => db.erpItemCostClass.findMany({ where: q.where, select: shapes.ITEM_COST_CLASS, orderBy: BY_ID, take: q.take }) },
+        { record: 'warehouse-book', read: (db, q) => db.erpWarehouseBook.findMany({ where: q.where, select: shapes.WAREHOUSE_BOOK, orderBy: BY_ID, take: q.take }) },
+        { record: 'cost-policy', read: (db, q) => db.erpCostPolicy.findMany({ where: q.where, select: shapes.COST_POLICY, orderBy: BY_ID, take: q.take }) },
+        { record: 'value-pool', read: (db, q) => db.erpValuePool.findMany({ where: q.where, select: shapes.VALUE_POOL, orderBy: BY_ID, take: q.take }) },
+        wide('value-entry', (db, q) => db.erpValueEntry.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpValueEntry.findMany({ where: q.where, select: shapes.VALUE_ENTRY, orderBy: BY_ID, take: q.take })),
+        { record: 'cost-layer', read: (db, q) => db.erpCostLayer.findMany({ where: q.where, select: shapes.COST_LAYER, orderBy: BY_ID, take: q.take }) },
+        { record: 'cost-hold', read: (db, q) => db.erpCostHold.findMany({ where: q.where, select: shapes.COST_HOLD, orderBy: BY_ID, take: q.take }) },
+        wide('cost-adjustment', (db, q) => db.erpCostAdjustment.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpCostAdjustment.findMany({ where: q.where, select: shapes.COST_ADJUSTMENT, orderBy: BY_ID, take: q.take })),
+        { record: 'value-batch', read: (db, q) => db.erpValueBatch.findMany({ where: q.where, select: shapes.VALUE_BATCH, orderBy: BY_ID, take: q.take }) },
     ],
     assets: [
         { record: 'asset-class', read: (db, q) => db.erpAssetClass.findMany({ where: q.where, select: shapes.ASSET_CLASS, orderBy: BY_ID, take: q.take }) },
@@ -304,15 +335,22 @@ export async function readErpExportPage(db: PrismaTx, scope: ModuleExportScope, 
     return { rows, nextCursor: null };
 }
 
-/** The file one supplier's bill came as, for the Platform's door to hand out; its hash is checked as it is read. */
-export async function findErpExportFile(db: PrismaTx, scope: ModuleExportScope, billId: string): Promise<{ read: () => Promise<ModuleExportedBytes> } | null> {
+/**
+ * One file of `documents`, for the Platform's door to hand out: what a supplier's bill came as, or a
+ * file of an approved stock export. Its hash is checked as it is read.
+ */
+export async function findErpExportFile(db: PrismaTx, scope: ModuleExportScope, fileId: string): Promise<{ read: () => Promise<ModuleExportedBytes> } | null> {
     const { findSupplierBillFile } = await import('./supplier-bills');
-    const file = await findSupplierBillFile(db, scope.tenantId, billId);
-    if (!file) return null;
-    return {
-        read: async () => {
-            const { bytes, fileName } = await file.read();
-            return { kind: 'stream', body: Readable.from([bytes]), byteCount: bytes.length, fileName };
-        },
-    };
+    const bill = await findSupplierBillFile(db, scope.tenantId, fileId);
+    if (bill) {
+        return {
+            read: async () => {
+                const { bytes, fileName } = await bill.read();
+                return { kind: 'stream', body: Readable.from([bytes]), byteCount: bytes.length, fileName };
+            },
+        };
+    }
+    const { findStockEvidenceFile } = await import('./costing/exports');
+    const evidence = await findStockEvidenceFile(db, scope.tenantId, fileId);
+    return evidence && { read: async () => ({ kind: 'stream', ...(await evidence.read()) }) };
 }

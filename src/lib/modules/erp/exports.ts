@@ -8,6 +8,7 @@
  *
  * ERP keeps some seventy sorts of record. A kind is an area of them, and each row names its
  * sort (`record`), so an owner chooses among areas a page of ERP shows and not among tables.
+ * `documents` holds the records that have files: a supplier's bill, and a stock export for an auditor.
  * What a sort holds is in `src/lib/erp/export/shapes.ts`, and every model and column that is
  * in none of them is in `src/lib/erp/export/left-out.ts` with the reason why.
  */
@@ -22,8 +23,9 @@ export const ERP_EXPORT_KINDS = [
     'books',
     'sales',
     'purchasing',
-    'supplier-bills',
+    'documents',
     'stock',
+    'stock-value',
     'assets',
     'tax',
     'filings',
@@ -68,11 +70,11 @@ export const ERP_EXPORTER: ModuleExporter = {
         return readErpExportPage(db, scope, kind, cursor, take);
     },
     files: {
-        kind: 'supplier-bills' satisfies ErpExportKind,
+        kind: 'documents' satisfies ErpExportKind,
         isOpen: async () => true,
-        find: async (db, scope, billId) => {
+        find: async (db, scope, fileId) => {
             const { findErpExportFile } = await import('@/app-layer/usecases/erp/owner-export');
-            return findErpExportFile(db, scope, billId);
+            return findErpExportFile(db, scope, fileId);
         },
     },
 };

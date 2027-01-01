@@ -903,10 +903,16 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // 2026-12-31 — CRM, an invoice ERP also issued: 373 -> 374. The last button of the
 // window where finance says which invoice stands, which `modal-action-order` asks
 // for. The button that opens it is secondary.
-// 2026-12-31 — paying for modules by card (8.7b): 374 -> 375. One is earned: "Go to
+// 2026-12-31 — Inflect Business P26, stock value and stock check: 374 -> 380.
+// Six primaries are earned, one per surface. Stock value: the changes list's
+// one create, the one commit of the page's shared form dialog, and the
+// approval in the sheet of a change and in the sheet of a policy. Stock check:
+// "Export", the one create of the exports view, and the commit of the one
+// dialog shell its acts use. "Value stock" and the setup's adds are secondary.
+// 2026-12-31 — paying for modules by card (8.7b): 380 -> 381. One is earned: "Go to
 // payment", the one commit of the dialog that chooses the seats. "Buy by card" and
 // "Manage payment" on the page are secondary.
-const MAX_PRIMARY_COUNT = 375;
+const MAX_PRIMARY_COUNT = 381;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

@@ -381,7 +381,7 @@ describe('the records that need more access', () => {
         expect(screen.getByTestId('module-export-withheld')).toHaveTextContent(records.withheldAsk);
         expect(screen.queryByTestId('module-export-own-access')).toBeNull();
         fireEvent.click(screen.getByTestId('module-export-ERP-download'));
-        expect(await screen.findByTestId('module-export-done-ERP')).toHaveTextContent('In one file, without the records that need more access: 11 records.');
+        expect(await screen.findByTestId('module-export-done-ERP')).toHaveTextContent('In one file, without the records that need more access: 12 records.');
         const kinds = ERP_EXPORT_KINDS.filter((kind) => !(kind in ERP_EXPORT_NEEDS));
         expect(asked).toEqual(kinds);
         const blob = (createObjectURL.mock.calls[0] as unknown as [Blob])[0];
@@ -390,7 +390,7 @@ describe('the records that need more access', () => {
             reader.onload = () => resolve(String(reader.result));
             reader.readAsText(blob);
         });
-        expect(JSON.parse(text.slice(0, text.indexOf('\n')))).toMatchObject({ rowCount: 11, kinds, withheld: withheld.map((w) => w.kind) });
+        expect(JSON.parse(text.slice(0, text.indexOf('\n')))).toMatchObject({ rowCount: kinds.length, kinds, withheld: withheld.map((w) => w.kind) });
         click.mockRestore();
     });
 

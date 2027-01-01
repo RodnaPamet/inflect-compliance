@@ -27,7 +27,7 @@ export function useBlockerRef() {
         const [head, ...rest] = ref.split(' ');
         if (code === 'ITEM_PENDING') return `${t(`erp.close.pendingCode.${closeCodeKey(ERP_CLOSE_PENDING_CODES, head)}`)} ${rest.join(' ')}`.trim();
         if (code === 'NOT_REMEASURED') return `${t(`erp.close.balanceKind.${closeCodeKey(CLOSE_BALANCE_KINDS, head)}`)} ${rest.join(' ')}`.trim();
-        if (['DRAFT_JOURNAL', 'BANK_MATCH_NOT_APPROVED', 'BANK_UNMATCH_NOT_APPROVED'].includes(code) && /^\d{4}-\d{2}-\d{2}$/.test(ref)) return formatDate(ref);
+        if (['DRAFT_JOURNAL', 'BANK_MATCH_NOT_APPROVED', 'BANK_UNMATCH_NOT_APPROVED', 'STOCK_NOT_POSTED'].includes(code) && /^\d{4}-\d{2}-\d{2}$/.test(ref)) return formatDate(ref);
         if (code === 'ADJUSTMENT_NOT_DECIDED') return t('erp.close.entries.name', { no: ref });
         return ref;
     };

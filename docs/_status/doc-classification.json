@@ -338,6 +338,9 @@
         "docs/inflect-business/acceptance-cases.md": {
             "class": "living"
         },
+        "docs/inflect-business/audit-evidence-format.md": {
+            "class": "authoritative"
+        },
         "docs/inflect-business/bulgaria-roadmap.md": {
             "class": "historical"
         },

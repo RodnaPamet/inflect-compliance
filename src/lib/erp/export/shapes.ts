@@ -339,6 +339,87 @@ export const STOCK_TRANSFER = {
     },
 } satisfies Prisma.ErpStockTransferSelect;
 
+// ─── stock-value: what the stock is worth, and how that came about ───
+
+export const COST_CLASS = {
+    id: true, code: true, label: true, active: true, createdByUserId: true, createdAt: true,
+} satisfies Prisma.ErpCostClassSelect;
+
+export const ITEM_COST_CLASS = {
+    id: true, itemId: true, costClassId: true, assignedByUserId: true, createdAt: true,
+} satisfies Prisma.ErpItemCostClassSelect;
+
+export const WAREHOUSE_BOOK = {
+    id: true, warehouseId: true, warehouseCode: true, bookId: true, startAfterNumber: true, openingDay: true, openingCount: true,
+    assignedByUserId: true, createdAt: true,
+} satisfies Prisma.ErpWarehouseBookSelect;
+
+export const COST_POLICY = {
+    id: true, bookId: true, costClassId: true, revision: true, effectiveFrom: true, costMethod: true, inventoryAccount: true,
+    costOfSalesAccount: true, receivedAccount: true, gainAccount: true, lossAccount: true, writeDownAccount: true, contentHash: true,
+    policyStatus: true, preparedByUserId: true, decidedByUserId: true, decidedAt: true, approvedAlone: true, closedCode: true, createdAt: true,
+} satisfies Prisma.ErpCostPolicySelect;
+
+export const VALUE_POOL = {
+    id: true, bookId: true, warehouseId: true, itemId: true, policyId: true, costMethod: true, quantity: true, valueMinor: true,
+    writtenDownMinor: true, lastEntryNo: true, lastEntryDay: true, layerCount: true, createdAt: true,
+} satisfies Prisma.ErpValuePoolSelect;
+
+export const VALUE_ENTRY = {
+    id: true, bookId: true, entryNo: true, poolId: true, warehouseId: true, itemId: true, policyId: true, effect: true, quantityDelta: true,
+    valueDeltaMinor: true, writtenDownDelta: true, quantityAfter: true, valueAfterMinor: true, entryDay: true, occurredDay: true, late: true,
+    movementLineId: true, movementNumber: true, undoesEntryId: true, purchaseOrderLineId: true, salesOrderLineId: true, transferLineId: true,
+    billMatchLineId: true, adjustmentLineId: true, batchId: true, createdAt: true,
+    lines: {
+        select: { id: true, entryId: true, lineNo: true, accountRole: true, accountCode: true, amountMinor: true },
+        orderBy: { lineNo: 'asc' },
+    },
+    moves: {
+        select: { id: true, layerId: true, entryId: true, quantityDelta: true, valueDeltaMinor: true },
+        orderBy: { id: 'asc' },
+    },
+} satisfies Prisma.ErpValueEntrySelect;
+
+export const COST_LAYER = {
+    id: true, poolId: true, layerNo: true, originEntryId: true, purchaseOrderLineId: true, acquiredDay: true, quantity: true, valueMinor: true,
+    createdAt: true,
+} satisfies Prisma.ErpCostLayerSelect;
+
+export const COST_HOLD = {
+    id: true, bookId: true, warehouseId: true, itemId: true, movementLineId: true, movementNumber: true, lineNo: true, quantity: true,
+    occurredDay: true, holdCode: true, statedLineId: true, clearedByEntryId: true, createdAt: true,
+} satisfies Prisma.ErpCostHoldSelect;
+
+export const COST_ADJUSTMENT = {
+    id: true, bookId: true, adjustmentNo: true, adjustmentKind: true, shareBasis: true, adjustmentDay: true, amountMinor: true, otherAccount: true,
+    causeCode: true, evidenceReference: true, evidenceSha256: true, contentHash: true, adjustmentStatus: true, preparedByUserId: true,
+    decidedByUserId: true, decidedAt: true, approvedAlone: true, closedCode: true, createdAt: true,
+    lines: {
+        select: { id: true, adjustmentId: true, lineNo: true, targetKind: true, targetId: true, amountMinor: true },
+        orderBy: { lineNo: 'asc' },
+    },
+} satisfies Prisma.ErpCostAdjustmentSelect;
+
+export const VALUE_BATCH = {
+    id: true, bookId: true, batchNo: true, entryDay: true, entryCount: true, fromEntryNo: true, toEntryNo: true, totalsJson: true, contentHash: true,
+    attempt: true, batchStatus: true, journalId: true, startedByUserId: true, postedAt: true, createdAt: true,
+} satisfies Prisma.ErpValueBatchSelect;
+
+// ─── documents, beside the suppliers' bills: what an auditor was given about the stock ───
+
+/** With its manifest as the text that was hashed. */
+export const STOCK_EXPORT = {
+    id: true, bookId: true, exportNumber: true, seriesId: true, revision: true, startsOn: true, endsOn: true, warehouseIds: true, auditRef: true,
+    clientRef: true, requestRef: true, throughEntryNo: true, ledgerThroughNo: true, manifestText: true, manifestSha256: true, changesJson: true,
+    exportStatus: true, preparedByUserId: true, approvedByUserId: true, approvedAt: true, approvedAlone: true, closedByUserId: true, closedAt: true,
+    closedCode: true, createdAt: true,
+} satisfies Prisma.ErpStockExportSelect;
+
+export const STOCK_EXPORT_FILE = {
+    id: true, exportId: true, fileKind: true, exportFileName: true, rowCount: true, controlsJson: true, contentSha256: true, byteLength: true,
+    createdAt: true,
+} satisfies Prisma.ErpStockExportFileSelect;
+
 // ─── assets ───
 
 export const ASSET_CLASS = {
@@ -927,10 +1008,10 @@ export const SALARY_INSTRUCTION = {
 
 /** The columns that hold a date without a time. The guard holds the list against the schema's `@db.Date`. */
 export const DATE_ONLY: ReadonlySet<string> = new Set([
-    'accrualOn', 'acquiredOn', 'actualStartOn', 'allocationDay', 'alternativeRegimeFrom', 'alternativeRegimeTo', 'asOfDay', 'bookingDay',
+    'accrualOn', 'acquiredDay', 'acquiredOn', 'actualStartOn', 'adjustmentDay', 'allocationDay', 'alternativeRegimeFrom', 'alternativeRegimeTo', 'asOfDay', 'bookingDay',
     'columnDay', 'correctBy', 'correctionDueDay', 'countDay', 'deadline', 'disposedOn', 'documentDate', 'documentDay', 'dueDay', 'dueOn',
     'effectiveFrom', 'effectiveOn', 'effectiveTo', 'employeeCopyOn', 'endedOn', 'endsOn', 'entryDate', 'entryDay', 'entryOn',
-    'executionDay', 'expectedDay', 'expiryDay', 'filedOn', 'inServiceOn', 'issueDay', 'occurredOn', 'orderedDay', 'outcomeDay', 'payOn',
+    'executionDay', 'expectedDay', 'expiryDay', 'filedOn', 'inServiceOn', 'issueDay', 'lastEntryDay', 'occurredDay', 'occurredOn', 'openingDay', 'orderedDay', 'outcomeDay', 'payOn',
     'paymentOn', 'periodFrom', 'periodTo', 'presentedOn', 'protocolOn', 'receivedOn', 'refileDueDay', 'registeredStartOn', 'remediateBy',
     'reversesOn', 'scheduledStartOn', 'signedOn', 'startsOn', 'submitBy', 'taxPointDay', 'termEndsOn', 'unmatchDay', 'validFrom', 'validTo',
     'valueDay', 'voucherDay', 'withholdingOn', 'workedOn',

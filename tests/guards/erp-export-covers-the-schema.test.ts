@@ -91,6 +91,7 @@ const STAY_FEW: Readonly<Record<string, string>> = {
     'ErpPaymentBatch.approvals': 'who approved it',
     'ErpPaymentBatch.dispatches': 'one for each time it was handed over',
     'ErpPaymentInstruction.notices': 'what the bank said of one payment',
+    'ErpValueEntry.lines': 'one for each account an entry moves',
     'ErpStatementSet.packages': 'one for each time it was published',
     'ErpStatementSet.signoffs': 'who signed it',
     'ErpTaxPackage.events': 'the steps of one package',

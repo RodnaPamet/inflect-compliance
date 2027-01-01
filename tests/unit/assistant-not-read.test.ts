@@ -65,6 +65,15 @@ describe('what stands nowhere is named as the answer writes it', () => {
         expect(notReadIn(answer, read({ texts: ['Move ENG-99 to 3 Feb 2027, 640 hours'] }))).toEqual([]);
     });
 
+    it('takes of a record’s moments their days, in every time zone, and never their hours', () => {
+        const moments = [new Date('2027-01-01T05:04:46.700Z'), new Date('2026-11-14T22:30:00.000Z')];
+        const said = (answer: string) => notReadIn(answer, { results: [], texts: [], moments });
+        // At five in the morning, and at five in the afternoon, "5,000" was once taken for the hour.
+        expect(said('Above 5,000 lev the bank is asked, and 17 people may.')).toEqual(['5,000', '17']);
+        expect(said('It was written on 1 January 2027 and changed on 14 November 2026, which is 15 November 2026 in Sofia, and not on 16 November 2026.')).toEqual(['16 November 2026']);
+        expect(notReadIn('It is 47 days old.', { results: [], texts: [], moments, today: '2026-12-31' })).toEqual([]);
+    });
+
     it('takes what a tool was asked for as read: nothing between two days is an answer about both', () => {
         const asked = { args: { dueFrom: '2027-03-01', dueTo: '2027-03-31', key: 'ENG-500' }, data: { items: [] } };
         expect(notReadIn('Nothing is due from 1 to 31 March 2027, and there is no ENG-500.', read({ results: [LIST, asked] }))).toEqual([]);

@@ -54,7 +54,7 @@ export interface SaftReadinessItem<Code extends string = SaftGapCode> {
 /** Every refusal a build would end in for want of something the company can supply. */
 export const SAFT_GAP_CODES = [
     'PERIOD_NOT_LOCKED', 'PROFILE_MISSING', 'VAT_NUMBER_MISSING', 'ACCOUNT_UNMAPPED', 'VAT_TREATMENT_UNMAPPED', 'UNIT_UNMAPPED', 'ITEM_UNMAPPED', 'ASSET_CLASS_UNMAPPED',
-    'CUSTOMER_DETAILS_MISSING', 'SUPPLIER_DETAILS_MISSING', 'PARTY_NUMBER', 'VAT_DECISION_MISSING', 'STOCK_SOURCE_MISSING',
+    'CUSTOMER_DETAILS_MISSING', 'SUPPLIER_DETAILS_MISSING', 'PARTY_NUMBER', 'VAT_DECISION_MISSING', 'STOCK_SOURCE_MISSING', 'STOCK_KIND_UNKNOWN',
 ] as const;
 export type SaftGapCode = (typeof SAFT_GAP_CODES)[number];
 

@@ -37,6 +37,10 @@ const transferLines: Under = async (db, tenantId, ids) =>
     (await db.erpStockTransferLine.groupBy({ by: ['transferId'], where: { tenantId, transferId: { in: ids } }, _count: true })).map((g) => [g.transferId, g._count]);
 const exceptions: Under = async (db, tenantId, ids) =>
     (await db.erpStockException.groupBy({ by: ['transferId'], where: { tenantId, transferId: { in: ids } }, _count: true })).map((g) => [g.transferId, g._count]);
+const layerMoves: Under = async (db, tenantId, ids) =>
+    (await db.erpCostLayerMove.groupBy({ by: ['entryId'], where: { tenantId, entryId: { in: ids } }, _count: true })).map((g) => [g.entryId, g._count]);
+const adjustedLines: Under = async (db, tenantId, ids) =>
+    (await db.erpCostAdjustmentLine.groupBy({ by: ['adjustmentId'], where: { tenantId, adjustmentId: { in: ids } }, _count: true })).map((g) => [g.adjustmentId, g._count]);
 const schedules: Under = async (db, tenantId, ids) =>
     (await db.fixedAssetSchedule.groupBy({ by: ['assetId'], where: { tenantId, assetId: { in: ids } }, _count: true })).map((g) => [g.assetId, g._count]);
 const depreciationLines: Under = async (db, tenantId, ids) =>
@@ -64,6 +68,8 @@ export const ROWS_OF = {
     warehouse: [bins],
     'stock-movement': [movementLines],
     'stock-transfer': [transferLines, exceptions],
+    'value-entry': [layerMoves],
+    'cost-adjustment': [adjustedLines],
     'fixed-asset': [schedules],
     'depreciation-run': [depreciationLines],
     'bank-match': [matchedMovements, matchedTargets],

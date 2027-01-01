@@ -163,8 +163,9 @@ export async function answersShown(db: PrismaTx, ctx: RequestContext, answers: r
     const nowhereOf = ({ workItem, draft, sources: of }: AnswerProposal): string[] => {
         const open = [{ sourceModel: 'WorkItem' as const, sourceId: workItem.id }, ...of].map(sourceKey).filter((key) => records.has(key));
         return notReadIn(draft, {
-            results: open.flatMap((key) => days.get(key) ?? []),
+            results: [],
             texts: open.flatMap((key) => [texts.get(key) ?? '', records.get(key)!.title, records.get(key)!.key ?? '']),
+            moments: open.flatMap((key) => days.get(key) ?? []),
         });
     };
     return answers.map((answer) => ({

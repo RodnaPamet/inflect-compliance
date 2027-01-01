@@ -66,8 +66,8 @@ async function kill(worker: WorkerProcess, id: string) {
     await until('its connections are gone', async () => (await inUse()) === 0);
     await lapse(id);
 }
-/** How it ended, or nothing when it only goes on failing. */
-const endOf = (worker: WorkerProcess) => Promise.race([worker.ended, new Promise((resolve) => setTimeout(resolve, 60_000).unref())]);
+/** How it ended, or what it had said when a minute had passed. */
+const endOf = (worker: WorkerProcess) => Promise.race([worker.ended, new Promise((resolve) => setTimeout(() => resolve(worker.said), 60_000).unref())]);
 const WELL = { code: 0, signal: null };
 async function finish(tenantId: string, id: string) {
     expect(await endOf(workers.start(tenantId, id))).toEqual(WELL);

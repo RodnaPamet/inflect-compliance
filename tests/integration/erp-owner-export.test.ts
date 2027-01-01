@@ -114,7 +114,7 @@ afterAll(async () => {
 describe('while the plan runs', () => {
     it('says what the Owner cannot take away yet, and what access each kind needs', async () => {
         const forBare = await readModuleExportStatus(await ctxOf(bare), 'erp');
-        expect(forBare).toMatchObject({ open: true, contract: 'inflect-erp-export/1', kinds: ERP_EXPORT_KINDS, filesKind: 'supplier-bills', withheld: WITHHELD, ownAccess: { held: [] } });
+        expect(forBare).toMatchObject({ open: true, contract: 'inflect-erp-export/1', kinds: ERP_EXPORT_KINDS, filesKind: 'documents', withheld: WITHHELD, ownAccess: { held: [] } });
         const forBoss = await readModuleExportStatus(await ctxOf(boss), 'erp');
         expect(forBoss).toMatchObject({ open: true, withheld: [], ownAccess: { held: RESTRICTED_PERMISSION_KEYS } });
         // Another Owner holds the bank's and the treasury's, and payroll stays closed to them.
@@ -138,7 +138,7 @@ describe('while the plan runs', () => {
             'books/book': 1,
             'books/account': await prisma.erpAccount.count(mine),
             'books/journal': await prisma.erpJournal.count(mine),
-            'supplier-bills/supplier-bill': 1,
+            'documents/supplier-bill': 1,
             'bank/bank-account': 1,
             'payments/payee': (await prisma.erpPayee.count(mine)) - (await prisma.erpPayee.count(employees)),
             'payroll-payments/payee': await prisma.erpPayee.count(employees),
@@ -207,7 +207,7 @@ describe('while the plan runs', () => {
     });
 
     it('hands out a bill’s file as it came', async () => {
-        const [bill] = await taken(bare, 'supplier-bills');
+        const [bill] = await taken(bare, 'documents');
         expect(bill).toMatchObject({ id: billId, storedFile: { fileName: `supplier-bill-${billId}.txt`, byteCount: FILE.length, check: 'CLEAN' } });
         const res = await get(bare, `?file=${billId}`);
         expect(res.status).toBe(200);

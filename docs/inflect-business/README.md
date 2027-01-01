@@ -25,6 +25,7 @@ dependency in either direction.
 | [module-shared-tables.json](module-shared-tables.json) | Every Platform or shared table each module's code reads or writes directly, with the reason and the service call that would replace it in a split (D17) |
 | [journeys.md](journeys.md) | The two published lead-to-invoice journeys, the standalone CRM journeys used as acceptance references, and the video exclusion |
 | [acceptance-cases.md](acceptance-cases.md) | Acceptance cases and rollback owners for both legacy profiles, CRM only, ERP only and the bundle |
+| [audit-evidence-format.md](audit-evidence-format.md) | The stock evidence export for an auditor (P26.3): the five CSV files, the manifest, the controls and how a reader checks a set |
 | [nap-responsibilities.md](nap-responsibilities.md) | Taxpayer, issuer, filer and outlet kept apart; each direct-submission claim classified by evidence |
 | [bulgaria-roadmap.md](bulgaria-roadmap.md) | Research of 30 December 2026, not reviewed by an accountant: what Bulgarian law asks of a VAT-registered company with employees, which state services software may file to, and a plan for running such a company from Inflect Business. A historical record, not kept up to date |
 | [sales-metrics.md](sales-metrics.md) | CRM's sales metric dictionary (P11.1): owner, scope, time basis, denominator, exclusions and freshness of the six report figures, held to the code by a test |
