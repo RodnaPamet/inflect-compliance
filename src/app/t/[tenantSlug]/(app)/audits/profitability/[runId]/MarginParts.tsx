@@ -140,8 +140,8 @@ export function Products({ run, of }: { run: MarginRunView; of?: { group: string
                 <p className="text-sm text-content-muted">{t('run.productsListed', { listed: number(run.figures.listed) })}</p>
             ) : (
                 <p className="text-sm text-content-muted" id="margin-group-listed">
-                    {first.data && t('trends.group.listedIn', { listed: first.data.listed, count: number(first.data.listed) })}{' '}
-                    {of.items !== undefined && t('trends.group.soldIn', { items: of.items, count: number(of.items) })} {t('trends.group.byLast')}
+                    {first.data && t('trends.group.listedIn', { count: number(first.data.listed) })}{' '}
+                    {of.items !== undefined && t('trends.group.soldIn', { count: number(of.items) })} {t('trends.group.byLast')}
                 </p>
             )}
             <DataTable

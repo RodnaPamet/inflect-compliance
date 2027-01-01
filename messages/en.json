@@ -29799,8 +29799,8 @@
         "trend": "Margin rate by period",
         "chartSaid": "Margin rate by period for {name} and for all the sales. The periods table below gives the group's figures.",
         "products": "Products listed in this group",
-        "listedIn": "{listed, plural, =0 {None of the listed products was} one {One listed product was} other {{count} listed products were}} last sold in this group.",
-        "soldIn": "{items, plural, one {One product} other {{count} products}} sold in it.",
+        "listedIn": "Listed products last sold in this group: {count}.",
+        "soldIn": "Products sold in it: {count}.",
         "byLast": "A product is listed under the group it was last sold in, while the group's figures add up every line sold in it."
       }
     }
