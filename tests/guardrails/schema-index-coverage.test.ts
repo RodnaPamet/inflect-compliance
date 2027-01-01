@@ -1078,6 +1078,13 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'bookId, optional billId/status, ORDER BY number, take 101): a small company issues tens a month, and the leading ' +
         'columns of [tenantId, bookId, protocolDay] narrow it to the book; a bill\'s own is read by [tenantId, billId] and a ' +
         'replay by the unique [tenantId, commandId].',
+    ErpVatNumberCheck:
+        'usecases/erp/vat-checks.ts reads one number\'s checks newest first (equality on tenantId, viesCountryCode and checkedNumber, ORDER BY ' +
+        'requestedAt, take 50), served by [tenantId, viesCountryCode, checkedNumber, requestedAt], and one party\'s (tenantId, partyKind, partyId, ' +
+        'ORDER BY requestedAt, take 51) by [tenantId, partyKind, partyId, requestedAt]; replays read the unique [tenantId, commandId].',
+    ErpDutyRecord:
+        'usecases/erp/duties.ts reads one book\'s newest record per duty and period (tenantId, bookId, DISTINCT ON dutyCode and periodLabel, ' +
+        'ORDER BY them and recordNo, take 1000) and one duty\'s history, both served by the unique [tenantId, bookId, dutyCode, periodLabel, recordNo].',
     ErpAllocation:
         'usecases/erp/open-items.ts reads one book\'s allocations of a set of open items (equality on tenantId and bookId, ' +
         'debitItemId/creditItemId IN, take 2000), served by [tenantId, debitItemId] and [tenantId, creditItemId]; replays read ' +

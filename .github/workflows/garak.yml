@@ -309,7 +309,7 @@ jobs:
         if: steps.key.outputs.present == 'true'
         env:
           NODE_ENV: production
-          NODE_OPTIONS: "--max-old-space-size=10240"
+          NODE_OPTIONS: "--max-old-space-size=9216"
         # The worker runs from the ESM bundle production runs, never under
         # tsx: @flue/runtime exports `./node` under the `import` condition
         # only (agent-evals.yml, run 43380027909).

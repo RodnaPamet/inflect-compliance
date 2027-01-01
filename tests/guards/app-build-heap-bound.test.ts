@@ -3,7 +3,7 @@
  * at least the one the production image builds with.
  *
  * The production image (`Dockerfile`) and `ci.yml`'s builds set
- * an explicit `--max-old-space-size`. The nightly load test and both DAST workflows
+ * `--max-old-space-size`. Once, the nightly load test and both DAST workflows
  * set nothing, so their builds ran on Node's default heap of about 4 GB. In
  * late October 2026 the build outgrew it: those nightlies died at "Build app"
  * with "JavaScript heap out of memory", and the DAST matrix lost a different

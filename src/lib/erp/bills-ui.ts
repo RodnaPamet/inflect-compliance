@@ -12,7 +12,8 @@ import type { Wire } from './ledger-ui';
 import { eurRateMicro, inEuroMinor, priceSale, storedBillLines, vatOf, type PricedSale } from './pricing';
 import { ERP_PROTOCOL_VOID_CODES, PROTOCOL_RATE_BP } from './protocols';
 
-export type BillWire = Wire<ErpSupplierBillDetail>;
+/** `vatCheck` comes with one bill alone: a list does not read it. */
+export type BillWire = Omit<Wire<ErpSupplierBillDetail>, 'vatCheck'> & { readonly vatCheck?: Wire<ErpSupplierBillDetail>['vatCheck'] };
 export type ProtocolWire = Wire<ErpSelfChargeProtocolView>;
 
 export const BILL_PAGE_SIZE = 50;
@@ -126,6 +127,8 @@ export interface BillDraft {
     currency: string;
     eurRate: string;
     eurRateDay: string;
+    /** ECB while the rate is the published one as it was taken; typing either field makes it a typed one. */
+    eurRateSource: 'ECB' | 'TYPED';
     lines: BillDraftLine[];
     total: string;
     iban: string;
@@ -157,6 +160,7 @@ export function draftOf(bill: Pick<BillWire, 'reading' | 'supplier'>, expenseAcc
         currency: read.currency.value ?? 'EUR',
         eurRate: '',
         eurRateDay: '',
+        eurRateSource: 'TYPED',
         lines: lines.length > 0 ? lines : [{ key: 'first', vatRateBp: abroad ? 0 : 2000, net: '' }],
         total: typed(read.totalGrossMinor.value),
         iban: '',
@@ -235,7 +239,7 @@ export function approvalBody(draft: BillDraft, expectedVersion: number, acknowle
         documentDay: draft.documentDay,
         dueDay: draft.dueDay,
         currency: draft.currency,
-        ...(needsRate(draft.currency) ? { eurRate: amountText(draft.eurRate), eurRateDay: draft.eurRateDay } : {}),
+        ...(needsRate(draft.currency) ? { eurRate: amountText(draft.eurRate), eurRateDay: draft.eurRateDay, eurRateSource: draft.eurRateSource } : {}),
         lines: draft.lines.map((l) => ({ vatRateBp: l.vatRateBp, net: amountText(l.net) })),
         total: amountText(draft.total),
         iban: draft.iban.replace(/\s+/g, '').toUpperCase() || null,

@@ -241,7 +241,11 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         //
         // Updated 2026-12-29: one entry added for `evaluation-switches.yml:read`,
         // the dispatch-only read of the three evaluation switches. 61 keys, +5/-0.
-        keyOrderSha: 'df75fe78f63f6f1df40cdde28be10722634408c108ce45e6851ef283d77a476f',
+        //
+        // Updated 2027-01-01: `ci.yml:queue-tested` added after
+        // `ci.yml:collector-image`, the push-only job that lets main skip the
+        // jobs the merge queue already passed. 63 keys, +5/-0.
+        keyOrderSha: 'debdc5c2fd5556b3521ea603059451a3ae04ca213cb5b3594046e06db47006e7',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,

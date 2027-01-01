@@ -715,7 +715,9 @@ const HIGH_MULTIPLICITY = 5;
 // assistant, which nothing used, and the source read for it left too. Measured.
 // 1074 -> 1072 on 2027-01-01. Two source files nothing imported were removed,
 // and the guard reads that named them went with them. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1072;
+// 1072 -> 1054 on 2026-12-31. The filter picker and its pills were written anew.
+// What they do is asserted by rendering them, and the source reads went. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1054;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
@@ -863,7 +865,8 @@ const AMBIGUOUS_NEEDLE_BASELINE = 1072;
 // positions. Measured.
 // 142 -> 141 on 2026-12-26. One of the ZIP import's source scans, as above. Measured.
 // 141 -> 140 on 2027-01-01. The same one, which had eight. Measured.
-const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 140;
+// 140 -> 138 on 2026-12-31. Two of the filter picker's, as above. Measured.
+const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 138;
 
 /**
  * RAISED 1444 -> 1449 on 2026-09-06, and the reason is recorded because a rise
@@ -1382,7 +1385,8 @@ const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 140;
 // The ZIP import's source scans, as above. Measured on 2026-12-26.
 // 1355 -> 1354 on 2026-12-27 (#6731). `p2-tests-ui-hardening` reads the
 // unlinking of evidence in its own handler's block. Measured.
-const UNANALYSABLE_READ_BASELINE = 1348;
+// 1348 -> 1346 on 2026-12-31. Two of the filter picker's reads, as above. Measured.
+const UNANALYSABLE_READ_BASELINE = 1346;
 
 /**
  * Floor on the share of whole-file reads whose needle is recovered.
