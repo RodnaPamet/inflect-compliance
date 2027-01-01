@@ -153,6 +153,7 @@ model ErpStatementSet {
   signoffs ErpStatementSignature[]
   packages ErpPublicationPackage[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@unique([tenantId, bookId, fiscalYear, revision])
   @@index([tenantId, bookId, setStatus])
@@ -175,7 +176,7 @@ model ErpStatementSignature {
   createdAt         DateTime @default(now())
 
   tenant       Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  statementSet ErpStatementSet @relation(fields: [setId], references: [id], onDelete: Cascade)
+  statementSet ErpStatementSet @relation(fields: [tenantId, setId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([setId, signerRole])
   @@index([tenantId])
@@ -209,7 +210,7 @@ model ErpPublicationPackage {
   createdAt         DateTime  @default(now())
 
   tenant       Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  statementSet ErpStatementSet @relation(fields: [setId], references: [id], onDelete: Cascade)
+  statementSet ErpStatementSet @relation(fields: [tenantId, setId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([tenantId, commandId])
   @@unique([tenantId, bookId, fiscalYear, packageNo])

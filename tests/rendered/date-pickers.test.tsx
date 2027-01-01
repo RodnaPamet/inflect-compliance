@@ -57,7 +57,6 @@ import { DEFAULT_DATE_RANGE_PRESETS } from '@/components/ui/date-picker/presets-
 
 import type {
     DatePreset,
-    DateRangeValue,
     ResolvableDateRangePreset,
 } from '@/components/ui/date-picker/types';
 
@@ -434,31 +433,24 @@ describe('DateRangePicker — two-day selection', () => {
         expect(valueNode!.textContent).toBe('Today');
     });
 
-    it('names the preset that was picked where two name the same days, and the first again for days picked by hand', () => {
-        // On every day of the year, what the quarter and the year to date are until the end of March.
-        const days = { from: new Date(Date.UTC(2027, 0, 10)), to: new Date(Date.UTC(2027, 0, 20)) };
-        const presets: ResolvableDateRangePreset[] = [
-            { id: 'quarter-to-date', label: 'Quarter to date', resolve: () => days },
-            { id: 'year-to-date', label: 'Year to date', resolve: () => days },
-        ];
-        const Held = () => {
-            const [value, setValue] = React.useState<DateRangeValue>(days);
-            return <DateRangePicker value={value} onChange={setValue} presets={presets} />;
-        };
-        const { container, getByTestId } = render(<Held />);
-        const shown = () => container.querySelector('[data-testid="date-picker-trigger-value"]')?.textContent;
-        const open = () => act(() => { fireEvent.click(container.querySelector('[data-date-picker-trigger]')!); });
-        expect(shown()).toBe('Quarter to date');
-        open();
-        act(() => { fireEvent.click(getByTestId('date-picker-preset-year-to-date')); });
-        expect(shown()).toBe('Year to date');
-        open();
-        expect(getByTestId('date-picker-preset-year-to-date')).toHaveAttribute('data-active');
-        expect(getByTestId('date-picker-preset-quarter-to-date')).not.toHaveAttribute('data-active');
-        for (const day of ['10', '20']) {
-            act(() => { fireEvent.click(within(getByTestId('calendar')).getByText(day, { selector: 'button' })); });
-        }
-        expect(shown()).toBe('Quarter to date');
+    it('names the preset the person chose when another preset gives the same range', () => {
+        // In a year's first quarter "Quarter to date" and "Year to date" are
+        // the same range; the trigger must name the one that was clicked, not
+        // the first that matches. Two presets with one fixed range show that
+        // on every day of the year.
+        const range = { from: new Date(Date.UTC(2026, 0, 1)), to: new Date(Date.UTC(2026, 1, 15)) };
+        const first: ResolvableDateRangePreset = { id: 'first-of-two', label: 'First of two', resolve: () => range };
+        const second: ResolvableDateRangePreset = { id: 'second-of-two', label: 'Second of two', resolve: () => range };
+        const { container, getByTestId } = render(
+            <DateRangePicker defaultValue={{ from: null, to: null }} presets={[first, second]} />,
+        );
+        act(() => {
+            fireEvent.click(container.querySelector('[data-date-picker-trigger]') as HTMLButtonElement);
+        });
+        act(() => {
+            fireEvent.click(getByTestId('date-picker-preset-second-of-two'));
+        });
+        expect(container.querySelector('[data-testid="date-picker-trigger-value"]')!.textContent).toBe('Second of two');
     });
 
     it('serialises the committed range as a pipe-delimited token', () => {

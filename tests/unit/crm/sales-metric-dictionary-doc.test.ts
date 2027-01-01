@@ -41,6 +41,7 @@ function prose(d: CrmSalesMetricDefinition): Record<string, string[]> {
         Freshness: [d.freshness],
         'Per currency': [d.perCurrency ? 'yes' : 'no'],
         Cash: [d.cash],
+        Amounts: [d.amounts],
         Reopening: [d.reopening],
         'Late events': [d.lateEvents],
         Records: [d.records],

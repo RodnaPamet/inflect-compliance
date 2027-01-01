@@ -331,6 +331,7 @@ describe('the offer', () => {
         expect(before.current).toMatchObject({ netMinor: 400_000, taxMinor: 80_000, grossMinor: 480_000, currency: 'EUR', status: 'ACCEPTED' });
         expect(before.finance).toEqual({
             intent: null,
+            invoice: null,
             offer: { allowed: true, refusal: null },
             orderPolicy: 'DIRECT',
             order: null,

@@ -231,6 +231,12 @@ describe('the first questions', () => {
         for (const path of ['/controls', '/crmx', '/erp/bank']) expect(startersOn(path)).toEqual([]);
     });
 
+    it('offer what customers owe to finance alone, who may read it', () => {
+        const holds = (key: string) => key !== 'crm.finance_review';
+        const offered = moduleStartersOn('/crm/reports', null, moduleAssistantsFor(['CRM'], holds), holds)!.starters.map((s) => s.key);
+        expect(offered).toEqual(['reportsSummary']);
+    });
+
     it('every page of the module has some, for a person who may open it', () => {
         for (const page of CRM_MANIFEST.pages) expect({ page, some: startersOn(`/${page.replace(/\[\w+\]/g, 'x')}`).length > 0 }).toEqual({ page, some: true });
         expect(moduleAssistantsFor(['CRM'], () => false)).toEqual([]);

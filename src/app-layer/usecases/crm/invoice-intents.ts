@@ -63,6 +63,7 @@ import { singleLineText } from '@/lib/crm/invoice-reference';
 import { effectiveAttemptState, type CrmInvoiceAttemptStateValue } from '@/lib/crm/accounting/issue';
 import { CRM_ACCOUNTING_WRITES_ACTIVE, CRM_INVOICE_DISPATCH_GRACE_MS } from '@/lib/crm/accounting/issue-policy';
 import { CRM_ORDER_CREATION_ACTIVE } from '@/lib/crm/order-brake';
+import type { CrmInvoicePaymentState } from '@/lib/crm/invoice-status';
 import { invoiceStatusInTx, type CrmInvoiceStatusView } from './invoice-status-view';
 import {
     ORDER_EXCLUSION_MESSAGE,
@@ -407,9 +408,24 @@ export interface CrmInvoiceIntentCommandResult {
     replayed: boolean;
 }
 
+/**
+ * The issued invoice of a quote as its page shows it, to finance as to
+ * anybody else: paid, partly paid or unpaid and as of when, and whether it was
+ * voided, never an amount.
+ */
+export interface CrmQuoteInvoiceView {
+    payment: CrmInvoicePaymentState;
+    /** The time the reading states, and whether that is more than a day ago. */
+    asOf: Date | null;
+    stale: boolean;
+    voided: boolean;
+}
+
 /** What the quote page shows of its accepted revision's place in the finance queue. */
 export interface CrmQuoteFinanceView {
     intent: Pick<CrmInvoiceIntentView, 'id' | 'revisionId' | 'status' | 'holdReasonCode' | 'version' | 'offeredAt' | 'grossMinor' | 'currency'> | null;
+    /** Null until finance holds an issued invoice for it. */
+    invoice: CrmQuoteInvoiceView | null;
     /** Whether the caller may offer the current revision now, and if not, why. */
     offer: { allowed: boolean; refusal: CrmInvoiceIntentExclusion | 'ALREADY_OFFERED' | null };
     /** P10.1: the workspace's order policy, and the current revision's order that is not cancelled, if any. */
@@ -1180,6 +1196,18 @@ export async function getCrmInvoiceIntent(ctx: RequestContext, intentId: string)
     });
 }
 
+async function quoteInvoiceInTx(db: PrismaTx, ctx: RequestContext, intent: IntentRow): Promise<CrmQuoteInvoiceView | null> {
+    if (intent.status !== 'LINKED' && intent.status !== 'IN_REVIEW') return null;
+    const link = await db.crmInvoiceLink.findFirst({
+        where: { tenantId: ctx.tenantId, intentId: intent.id, state: 'EFFECTIVE' },
+        select: { id: true },
+    });
+    const { dimensions } = await invoiceStatusInTx(db, ctx, intent, link?.id ?? null, false);
+    if (dimensions.issued !== 'ISSUED') return null;
+    const { state, asOf, stale } = dimensions.payment;
+    return { payment: state, asOf, stale, voided: dimensions.void.state === 'VOID' };
+}
+
 /**
  * The quote page's view of its accepted revision in the finance queue: the
  * intent if it has one, and whether the caller may offer the current
@@ -1220,6 +1248,7 @@ export async function quoteFinanceViewInTx(
                 grossMinor: intent.grossMinor,
                 currency: intent.currency,
             },
+            invoice: await quoteInvoiceInTx(db, ctx, intent),
             offer: { allowed: false, refusal: 'ALREADY_OFFERED' },
             orderPolicy,
             order,
@@ -1229,7 +1258,7 @@ export async function quoteFinanceViewInTx(
     const code = exclusionOf(ctx, current, deal)
         ?? (current.status === 'ACCEPTED' ? await orderExclusionInTx(db, ctx.tenantId, current.id) : null)
         ?? (mayWorkDeal(ctx, deal) ? null : 'NOT_YOURS');
-    return { intent: null, offer: { allowed: code === null, refusal: code }, orderPolicy, order, orderOpen };
+    return { intent: null, invoice: null, offer: { allowed: code === null, refusal: code }, orderPolicy, order, orderOpen };
 }
 
 // ─── Hold and release ───────────────────────────────────────────────────────

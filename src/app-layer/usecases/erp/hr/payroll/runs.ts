@@ -117,7 +117,7 @@ async function insertRunInTx(db: PrismaTx, ctx: RequestContext, asked: Asked, p:
             inputsHash, resultsHash: runResultsHash(inputsHash, p.slips, totals),
             peopleCount: p.slips.length, isolatedCount: p.slips.filter((s) => s.figures === null).length,
             totalsJson: totals as unknown as Prisma.InputJsonValue, preparedByUserId: actorId(ctx), commandId: asked.commandId, runNote: asked.note,
-            payslips: { createMany: { data: p.slips.map((s) => slipData(tenantId, s)) } },
+            payslips: { createMany: { data: p.slips.map((s) => slipData(s)) } },
         },
         select: { id: true },
     });

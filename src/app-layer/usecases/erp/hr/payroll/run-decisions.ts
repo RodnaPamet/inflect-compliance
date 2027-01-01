@@ -164,7 +164,7 @@ export async function approveErpPayRun(ctx: RequestContext, runId: string, input
                     createMany: {
                         data: runLiabilities(content.totals).map((l) => {
                             const dueOn = liabilityDueOn(l.liability, dates);
-                            return { tenantId: ctx.tenantId, ...l, dueOn: dueOn === null ? null : dayAsDate(dueOn) };
+                            return { ...l, dueOn: dueOn === null ? null : dayAsDate(dueOn) };
                         }),
                     },
                 },

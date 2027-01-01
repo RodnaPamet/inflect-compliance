@@ -26,6 +26,7 @@ import {
     liveObservations,
     paymentDimension,
     paymentStateOf,
+    withoutAmounts,
     type InvoiceBalanceObservationFacts,
     type InvoiceStatusFactFacts,
 } from '@/lib/crm/invoice-status';
@@ -91,6 +92,24 @@ describe('the issued dimension', () => {
             now: NOW,
         });
         expect(d).toMatchObject({ issued: 'IN_PROGRESS', payment: { state: 'NOT_OBSERVED' }, void: { state: 'NOT_VOID' } });
+    });
+});
+
+describe('what somebody other than finance is given', () => {
+    it.each([
+        ['UNPAID', 480_000, false],
+        ['PARTIAL', 180_000, false],
+        ['PAID', 0, false],
+        ['PARTIAL', 180_000, true],
+    ] as const)('keeps %s with its time, source and age, and no amount', (state, unpaidMinor, stale) => {
+        const now = stale ? new Date(NOW.getTime() + 2 * CRM_INVOICE_BALANCE_STALE_MS) : NOW;
+        const full = invoiceDimensions({ intentStatus: 'LINKED', effectiveLinkId: LINK, observations: [obs('o1', { unpaidMinor })], facts: [fact('f1', 'DELIVERED')], now });
+        const given = withoutAmounts(full);
+        expect(given).toStrictEqual({ ...full, payment: { ...full.payment, amountMinor: null, unpaidMinor: null, settledMinor: null } });
+        expect(given.payment).toMatchObject({ state, stale, asOf: at('2026-12-14T09:00:00.000Z'), source: 'CONNECTION_READ' });
+        expect(JSON.stringify(given)).not.toMatch(/\b(480000|180000|300000)\b/);
+        // The reading itself is left as it was: finance reads the same object elsewhere.
+        expect(full.payment.unpaidMinor).toBe(unpaidMinor);
     });
 });
 
