@@ -42,7 +42,7 @@ import {
     approveErpSupplierBill, captureErpSupplierBill, readErpSupplierBillFile, rejectErpSupplierBill,
 } from '@/app-layer/usecases/erp/supplier-bills';
 import { postErpSalesDocument, postErpSupplierBill } from '@/app-layer/usecases/erp/document-posting';
-import { allocateErpOpenItems, getErpAging, raiseErpOpenItemDispute, runErpDueReminders } from '@/app-layer/usecases/erp/open-items';
+import { allocateErpOpenItems, getErpAging, raiseErpOpenItemDispute } from '@/app-layer/usecases/erp/open-items';
 import { getErpSubledgerReconciliation, getErpTrialBalance } from '@/app-layer/usecases/erp/ledger-reports';
 import { clearTestSink, testSinkAttempts, testSinkMessages, ERP_REMINDER_DELIVERY_ACTIVE } from '@/lib/erp/reminder-sink';
 import { ERP_MANIFEST } from '@/lib/modules/erp/manifest';
@@ -50,6 +50,7 @@ import * as salesRoute from '@/app/api/t/[tenantSlug]/erp/sales-documents/route'
 import * as salesDocRoute from '@/app/api/t/[tenantSlug]/erp/sales-documents/[documentId]/document/route';
 import * as billsRoute from '@/app/api/t/[tenantSlug]/erp/supplier-bills/route';
 import * as agingRoute from '@/app/api/t/[tenantSlug]/erp/books/[bookId]/aging/route';
+import { readAndSendReminders } from '../helpers/erp-reminders';
 import * as remindersRoute from '@/app/api/t/[tenantSlug]/erp/books/[bookId]/due-reminders/route';
 import * as accountsRoute from '@/app/api/t/[tenantSlug]/crm/accounts/route';
 import * as controlsRoute from '@/app/api/t/[tenantSlug]/controls/route';
@@ -393,8 +394,8 @@ describe('the challenge: an issued number is reused', () => {
 
         // Reminders asked by two sessions at once, then again: one row per stage, one message.
         clearTestSink();
-        await Promise.all([runErpDueReminders(clerk, bookId, { asOfDay: '2026-05-02' }), runErpDueReminders(owner, bookId, { asOfDay: '2026-05-02' })]);
-        await runErpDueReminders(controller, bookId, { asOfDay: '2026-05-03' });
+        await Promise.all([readAndSendReminders(clerk, bookId, { asOfDay: '2026-05-02' }), readAndSendReminders(owner, bookId, { asOfDay: '2026-05-02' })]);
+        await readAndSendReminders(controller, bookId, { asOfDay: '2026-05-03' });
         const reminders = await prisma.erpDueReminder.findMany({ where: { tenantId: w.T1, openItemId: items[0].id } });
         expect(reminders).toHaveLength(1);
         expect(testSinkMessages().filter((m) => m.documentRef === doc.documentNumber)).toHaveLength(1);
@@ -403,7 +404,7 @@ describe('the challenge: an issued number is reused', () => {
         expect(ERP_REMINDER_DELIVERY_ACTIVE).toBe(false);
     });
 
-    test('a reminder queued before a payment, a dispute or a part credit is withdrawn, never sent stating what is no longer owed; a changed amount is sent anew', async () => {
+    test('a reminder queued before a payment, a dispute or a part credit is withdrawn, never sent stating what is no longer owed; a changed amount is read and sent anew', async () => {
         const book = await openBook('REMIND', '200000403');
         const clerk = await w.ctxOf(w.T1, 'clerk');
         const owner = await w.ctxOf(w.T1, 'owner');
@@ -419,7 +420,7 @@ describe('the challenge: an issued number is reused', () => {
         // The run queues four overdue reminders and the channel fails before any is sent.
         clearTestSink();
         mockSink.failNext = true;
-        await expect(runErpDueReminders(clerk, book, { asOfDay: '2026-05-02' })).rejects.toThrow(/simulated channel outage/);
+        await expect(readAndSendReminders(clerk, book, { asOfDay: '2026-05-02' })).rejects.toThrow(/simulated channel outage/);
         const queued = await prisma.erpDueReminder.findMany({ where: { tenantId: w.T1, bookId: book } });
         expect(queued.map((r) => [r.deliveryStatus, r.outstandingMinor])).toEqual(Array(4).fill(['QUEUED', 48000]));
 
@@ -437,8 +438,10 @@ describe('the challenge: an issued number is reused', () => {
         await raiseErpOpenItemDispute(clerk, disputed.item, { amount: '100.00', disputeCode: 'PRICE', commandId: cmd() });
         await credit(reduced.id, FOUR_UNITS.slice(0, 1), reduced.item, '120.00');
 
-        const run = await runErpDueReminders(owner, book, { asOfDay: '2026-05-02' });
-        expect(run).toMatchObject({ sent: 2, withdrawn: 3, replaced: 1 });
+        const run = await readAndSendReminders(owner, book, { asOfDay: '2026-05-02' });
+        expect(run).toMatchObject({ written: 0, sent: 1, withdrawn: 3, changed: 1 });
+        // The changed amount is due again at the same stage, for somebody to read before it goes.
+        expect(await readAndSendReminders(owner, book, { asOfDay: '2026-05-02' })).toMatchObject({ written: 1, sent: 1, withdrawn: 0 });
         const rows = await prisma.erpDueReminder.findMany({ where: { tenantId: w.T1, bookId: book }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
         const byItem = new Map(rows.slice(0, 4).map((r) => [r.openItemId, r]));
         // The changed amount alone is replaced: another reminder at the same stage states what is owed now.
@@ -452,7 +455,7 @@ describe('the challenge: an issued number is reused', () => {
         const told = () => testSinkMessages().filter((m) => posted.some((p) => p.number === m.documentRef));
         expect(told().map((m) => [m.documentRef, m.outstandingMinor])).toEqual([[untouched.number, 48000], [reduced.number, 36000]]);
         // A second run that day sends nothing again, and one stage still holds one live reminder.
-        expect(await runErpDueReminders(owner, book, { asOfDay: '2026-05-02' })).toMatchObject({ written: 0, sent: 0, withdrawn: 0, replaced: 0 });
+        expect(await readAndSendReminders(owner, book, { asOfDay: '2026-05-02' })).toMatchObject({ written: 0, sent: 0, withdrawn: 0, changed: 0 });
         const live = rows[4];
         await expect(prisma.erpDueReminder.create({
             data: {
@@ -464,7 +467,7 @@ describe('the challenge: an issued number is reused', () => {
         // A withdrawn reminder never changes; the next stage states what is owed then.
         await expect(prisma.erpDueReminder.update({ where: { id: byItem.get(settled.item)!.id }, data: { deliveryStatus: 'SENT', deliveryRef: 'x', deliveredAt: new Date(), withdrawnReason: null, withdrawnAt: null } }))
             .rejects.toThrow(/ERP_REMINDER_FIXED/);
-        await runErpDueReminders(owner, book, { asOfDay: '2026-06-01' });
+        await readAndSendReminders(owner, book, { asOfDay: '2026-06-01' });
         expect(told().map((m) => [m.documentRef, m.outstandingMinor]).sort()).toEqual([[reduced.number, 36000], [reduced.number, 36000], [untouched.number, 48000], [untouched.number, 48000]].sort());
     });
 
@@ -580,7 +583,7 @@ describe('boundaries', () => {
             ...invoiceInput(s.id), lines: [{ label: 'Service', netMinor: 10000, vatRateBp: 2000, quantity: '1', unit: 'pc', unitPrice: '100' }],
         });
         expect(viaKey).toMatchObject({ status: 403, reason: 'ERP_PERSON_REQUIRED' });
-        expect((await call(remindersRoute.POST, 'POST', on(`/erp/books/${bookId}/due-reminders`), w.T1, { asOfDay: '2026-05-02' }, { bookId })).reason).toBe('ERP_PERSON_REQUIRED');
+        expect((await call(remindersRoute.POST, 'POST', on(`/erp/books/${bookId}/due-reminders`), w.T1, { asOfDay: '2026-05-02', reminders: [] }, { bookId })).reason).toBe('ERP_PERSON_REQUIRED');
         expect(await prisma.erpSalesDocument.count({ where: { tenantId: w.T1, routedSourceId: s.id } })).toBe(0);
 
         // ERP off: the routes are not there, the usecases refuse, and ERP declares no job or search,
@@ -591,7 +594,7 @@ describe('boundaries', () => {
         expect((await call(agingRoute.GET, 'GET', off(`/erp/books/${bookId}/aging?counterparty=CUSTOMER`), w.T3, undefined, { bookId })).status).toBe(404);
         const owner3 = await w.ctxOf(w.T3, 'owner3');
         expect(await reasonOf(listErpSalesDocuments(owner3))).toMatch(/MODULE_NOT_GRANTED|MODULE_NOT_HELD/);
-        expect(await reasonOf(runErpDueReminders(owner3, bookId, { asOfDay: '2026-05-02' }))).toMatch(/MODULE_NOT_GRANTED|MODULE_NOT_HELD/);
+        expect(await reasonOf(readAndSendReminders(owner3, bookId, { asOfDay: '2026-05-02' }))).toMatch(/MODULE_NOT_GRANTED|MODULE_NOT_HELD/);
         // One answers a CRM invoice request, P27's two watchers read and open a task: none issues or sends.
         expect(ERP_MANIFEST.jobs).toEqual(['erp-crm-request-answer', 'erp-unconfirmed-effect-watch', 'erp-authority-check']);
         // The palette's search reads items, orders, accounts and assets alone (tests/unit/erp/search-reads.test.ts).
@@ -619,7 +622,7 @@ describe('boundaries', () => {
         try {
             const demoted = await w.ctxOf(w.T1, 'clerk');
             expect(await reasonOf(issueErpSalesInvoice(demoted, invoiceInput(s.id)))).toBe('ERP_ACCOUNTING_MANAGE_REQUIRED');
-            expect(await reasonOf(runErpDueReminders(demoted, bookId, { asOfDay: '2026-05-02' }))).toBe('ERP_ACCOUNTING_MANAGE_REQUIRED');
+            expect(await reasonOf(readAndSendReminders(demoted, bookId, { asOfDay: '2026-05-02' }))).toBe('ERP_ACCOUNTING_MANAGE_REQUIRED');
             expect((await listErpSalesDocuments(demoted, { bookId })).items.length).toBeGreaterThan(0);
         } finally {
             await prisma.tenantMembership.updateMany({ where: { tenantId: w.T1, userId: w.user.clerk }, data: { role: 'EDITOR' } });

@@ -265,6 +265,7 @@ page	erp/purchasing/bill-matches	-	REFUSE	REFUSE	REFUSE
 page	erp/purchasing/reorder	-	REFUSE	REFUSE	REFUSE
 page	erp/purchasing/reorder/rules	-	REFUSE	REFUSE	REFUSE
 page	erp/purchasing/supplier-terms	-	REFUSE	REFUSE	REFUSE
+page	erp/receivables	-	REFUSE	REFUSE	REFUSE
 page	erp/sales-orders	-	REFUSE	REFUSE	REFUSE
 page	erp/sales-orders/deliveries	-	REFUSE	REFUSE	REFUSE
 page	erp/sales-orders/outlets	-	REFUSE	REFUSE	REFUSE
@@ -1407,6 +1408,7 @@ api	erp/books/[bookId]/close/runs/[runId]/items/[itemCode]/sign	POST	REFUSE	REFU
 api	erp/books/[bookId]/close/runs/[runId]/lock	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/close/runs/[runId]/refresh	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/close/runs/[runId]/snapshots/[snapshotNo]	GET	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/collection	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/cutovers	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/cutovers	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/depreciation	GET	REFUSE	REFUSE	REFUSE
@@ -1418,6 +1420,7 @@ api	erp/books/[bookId]/dimension-values	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/dimension-values	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/drills	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/drills	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/due-reminders	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/due-reminders	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/financial-statements/catalogue	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/financial-statements/comparatives	GET	REFUSE	REFUSE	REFUSE
@@ -1754,6 +1757,8 @@ api	erp/journals/[journalId]	GET	REFUSE	REFUSE	REFUSE
 api	erp/journals/[journalId]/discard	POST	REFUSE	REFUSE	REFUSE
 api	erp/journals/[journalId]/post	POST	REFUSE	REFUSE	REFUSE
 api	erp/journals/[journalId]/reversal	POST	REFUSE	REFUSE	REFUSE
+api	erp/late-interest-rates	GET	REFUSE	REFUSE	REFUSE
+api	erp/late-interest-rates	POST	REFUSE	REFUSE	REFUSE
 api	erp/lost-effects	GET	REFUSE	REFUSE	REFUSE
 api	erp/lost-effects	POST	REFUSE	REFUSE	REFUSE
 api	erp/lost-effects/[effectId]/recover-document	GET	REFUSE	REFUSE	REFUSE
@@ -1778,6 +1783,7 @@ api	erp/nap-authorities	POST	REFUSE	REFUSE	REFUSE
 api	erp/nap-authorities/[authorityId]/activate	POST	REFUSE	REFUSE	REFUSE
 api	erp/nap-authorities/[authorityId]/check	POST	REFUSE	REFUSE	REFUSE
 api	erp/nap-authorities/[authorityId]/revoke	POST	REFUSE	REFUSE	REFUSE
+api	erp/open-items/[openItemId]/collection	GET	REFUSE	REFUSE	REFUSE
 api	erp/open-items/[openItemId]/disputes	POST	REFUSE	REFUSE	REFUSE
 api	erp/outlets	GET	REFUSE	REFUSE	REFUSE
 api	erp/outlets	POST	REFUSE	REFUSE	REFUSE

@@ -45,6 +45,8 @@ const NAMED_ADDRESSES: Readonly<Record<string, readonly string[]>> = {
     'src/lib/erp/checks/vies-client.ts': ['https://ec.europa.eu/taxation_customs/vies/'],
     'src/lib/erp/checks/ecb-client.ts': ['https://www.ecb.europa.eu/stats/eurofxref/'],
     'src/lib/erp/checks/checks-ui.ts': ['https://ec.europa.eu/taxation_customs/vies/'],
+    // Where the rates of late interest were read: a link for a person, never asked (P31).
+    'src/lib/erp/late-interest.ts': ['https://www.ecb.europa.eu/stats/policy_and_exchange_rates/'],
     'src/lib/erp/duties/catalogue.ts': ['https://dv.parliament.bg/', 'https://www.noi.bg/', 'https://www.mlsp.government.bg/', 'https://www.registryagency.bg/'],
 };
 

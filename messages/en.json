@@ -24020,6 +24020,7 @@
       "ERP_ALLOCATION_REVERSED": "Open item match reversed",
       "ERP_DISPUTE_RAISED": "Open item disputed",
       "ERP_DISPUTE_RESOLVED": "Open item dispute resolved",
+      "ERP_LATE_INTEREST_RATE_RECORDED": "Half-year interest rate recorded",
       "ERP_DUE_REMINDERS_QUEUED": "Due reminders queued",
       "ERP_DUE_REMINDERS_WITHDRAWN": "Due reminders withdrawn",
       "ERP_EMPLOYMENT_OPENED": "Employment opened",
@@ -24895,6 +24896,7 @@
       "erp_crm_mapping": "ERP mapping to a CRM record",
       "erp_customer": "ERP customer",
       "erp_import_batch": "ERP import",
+      "erp_late_interest_rate": "Late interest rate",
       "erp_item": "ERP item",
       "erp_record": "ERP record",
       "erp_supplier": "ERP supplier",
@@ -35530,6 +35532,7 @@
         "customers": "Customers",
         "suppliers": "Suppliers",
         "books": "Company books",
+        "receivables": "Receivables",
         "deadlines": "Deadlines"
       },
       "overview": {
@@ -50502,6 +50505,208 @@
         "refusal": {
           "off": "Getting the bank's rates is switched off. Type the rate and its day.",
           "justRead": "The rates were asked for a moment ago. Wait two minutes."
+        }
+      },
+      "receivables": {
+        "title": "Receivables",
+        "description": "What customers owe, how late it is, and the reminders about it. As of {day}.",
+        "notice": "The interest and the EUR 40 are what Bulgarian law lets a business claim from another for a late payment. Inflect only works them out: it puts them in no journal and on no invoice. No accountant has checked these rules yet.",
+        "rateMissing": "The rate of the European Central Bank is missing for: {halfYears}. Invoices late in that time show no interest until somebody records it.",
+        "withoutDueDay": "{count, plural, one {# document has} other {# documents have}} no due date, so nothing here counts it as late.",
+        "truncated": "Only the {shown} oldest of {count} overdue documents are listed. Choose a customer or an age to see the rest.",
+        "tooLarge": "This book holds more customer documents than can be read at once, so nothing is shown instead of a part of it.",
+        "loadFailed": "What customers owe could not be read. Try again.",
+        "searchPlaceholder": "Search receivables…",
+        "resourceSingular": "receivable",
+        "resourcePlural": "receivables",
+        "emptyTitle": "Nobody is late",
+        "emptyDesc": "No customer document in this book is past its due date.",
+        "emptyMatchingTitle": "Nothing matches",
+        "emptyMatchingDesc": "No overdue document matches the filters. Remove one to see more.",
+        "withoutReference": "Document without a number",
+        "daysLate": "{count, plural, one {# day late} other {# days late}}",
+        "ofWhichDisputed": "{amount} of it disputed",
+        "ofWhichInterest": "{amount} of it interest",
+        "neverReminded": "Not reminded",
+        "filters": {
+          "bookDesc": "The company book",
+          "customer": "Customer",
+          "customerDesc": "Who owes it",
+          "band": "How late",
+          "bandDesc": "Days after the due date"
+        },
+        "band": {
+          "NOT_DUE": "Not due yet",
+          "DAYS_1_30": "1 to 30 days late",
+          "DAYS_31_60": "31 to 60 days late",
+          "DAYS_61_90": "61 to 90 days late",
+          "OVER_90": "Over 90 days late"
+        },
+        "totals": {
+          "label": "Owed in {currency}",
+          "total": "Total in {currency}",
+          "disputed": "Disputed",
+          "credit": "Paid and not yet matched"
+        },
+        "half": {
+          "1": "First half of {year}",
+          "2": "Second half of {year}"
+        },
+        "col": {
+          "document": "Document",
+          "due": "Due date",
+          "owed": "Owed",
+          "charge": "Interest and cost",
+          "reminder": "Last reminder"
+        },
+        "stage": {
+          "DUE_SOON": "Due soon",
+          "OVERDUE": "Overdue",
+          "OVERDUE_30": "Overdue by 30 days or more"
+        },
+        "reminderStatus": {
+          "SENT": "Sent to the test box",
+          "QUEUED": "Waiting",
+          "WITHDRAWN": "Withdrawn"
+        },
+        "withdrawn": {
+          "SETTLED": "It was withdrawn because the document was paid.",
+          "DISPUTED": "It was withdrawn because the customer disputes the document.",
+          "AMOUNT_CHANGED": "It was withdrawn because the amount owed had changed."
+        },
+        "outcome": {
+          "NOT_IN_EURO": "Not in euro",
+          "RATE_MISSING": "Rate missing",
+          "NOT_A_BUSINESS": "Not a business",
+          "NO_DUE_DAY": "No due date"
+        },
+        "why": {
+          "NOT_LATE": "The document is not late, so there is no interest.",
+          "NOT_IN_EURO": "The document is not in euro. Inflect works out the interest only on amounts in euro.",
+          "RATE_MISSING": "There is no figure, because the rate is missing for: {halfYears}.",
+          "NOT_A_BUSINESS": "The customer is recorded as a person. This rule is only for debts between businesses.",
+          "NO_DUE_DAY": "The document has no due date, so the days of delay cannot be counted."
+        },
+        "fact": {
+          "entryDay": "Issued",
+          "dueDay": "Due date",
+          "late": "Delay",
+          "amount": "Amount",
+          "owed": "Still owed"
+        },
+        "interest": {
+          "title": "Interest for the delay",
+          "hint": "Amount owed × rate × days ÷ 360, for each half-year. The day of payment is counted.",
+          "rate": "{main} main rate and 8 points: {yearly} a year.",
+          "source": "Where the rate is from",
+          "part": "{from} to {to}: {owed} × {rate} × {days} ÷ 360",
+          "notCalculated": "{count, plural, one {# day} other {# days}} of delay before 2026 are not counted here.",
+          "total": "Interest",
+          "cost": "Cost of collecting",
+          "together": "Together",
+          "none": "No figure"
+        },
+        "dispute": {
+          "title": "Dispute",
+          "none": "The customer has not disputed this document.",
+          "open": "{amount} disputed since {day}. Reason: {reason}. No reminder is due while it is open.",
+          "raise": "Record a dispute",
+          "raiseHint": "The customer does not agree with the document. No reminder is due for it until the dispute ends.",
+          "amount": "Amount disputed, {currency}",
+          "reason": "Reason",
+          "resolve": "Close the dispute",
+          "resolveHint": "This records how it ended and changes no amount. A credit note is issued from the invoice.",
+          "outcome": "How it ended",
+          "code": {
+            "PRICE": "Price",
+            "QUANTITY": "Quantity",
+            "NOT_DELIVERED": "Not delivered",
+            "QUALITY": "Quality",
+            "DUPLICATE": "Invoiced twice",
+            "OTHER": "Another reason"
+          },
+          "resolution": {
+            "UPHELD": "The customer was right",
+            "WITHDRAWN": "The customer withdrew it",
+            "CREDITED": "A credit note settles it"
+          }
+        },
+        "reminders": {
+          "title": "Reminders",
+          "hint": "Each stage is reminded about once.",
+          "none": "No reminder about this document yet.",
+          "line": "{day}, for {amount}.",
+          "charges": "It names {interest} interest and {cost} cost.",
+          "readBy": "Read before sending by {person}.",
+          "notRead": "Made before reminders were read one by one."
+        },
+        "statement": {
+          "title": "Customer statement",
+          "from": "From",
+          "to": "To",
+          "order": "Choose a first day that is not after the last one.",
+          "empty": "Nothing happened with this customer in that time.",
+          "opening": "Owed at the start",
+          "movement": "Change",
+          "closing": "Owed at the end",
+          "disputed": "Disputed now",
+          "stillOwed": "{amount} still owed"
+        },
+        "rates": {
+          "title": "Interest rates",
+          "description": "The main rate of the European Central Bank for each half-year.",
+          "list": "Rate by half-year",
+          "hint": "The yearly interest is this rate and {points} points more. The rate is the one on 1 January or 1 July.",
+          "main": "Main rate {rate}",
+          "carried": "Comes with Inflect, read on {day}.",
+          "recordedBy": "Recorded by {person} on {day}.",
+          "correct": "Correct",
+          "record": "Record the rate",
+          "recordTitle": "Rate for: {halfYear}",
+          "recordHint": "Read the rate of the main refinancing operations on the bank’s page and type it here. Inflect fetches nothing.",
+          "openPage": "Open the page of the European Central Bank",
+          "value": "Main rate, percent",
+          "valueHint": "Without the {points} points: Inflect adds them.",
+          "valueError": "Type a percent with at most two decimals, such as 2.15.",
+          "source": "Address of the page",
+          "sourceHint": "The page of the European Central Bank where you read it.",
+          "done": "The rate is recorded: {halfYear}."
+        },
+        "review": {
+          "action": "Review reminders",
+          "title": "Review reminders",
+          "description": "Read each one and tick what may go. As of {day}.",
+          "emailOff": "No e-mail is sent to customers yet. A ticked reminder goes only to a test box inside Inflect and is recorded as sent there.",
+          "withCharges": "Name the interest and the EUR 40 in the text",
+          "chargesHint": "The ticks are cleared where the text changes. Whether you claim them is your decision.",
+          "language": "Language of the text",
+          "bg": "Bulgarian",
+          "en": "English",
+          "tick": "I have read it: {customer}, {document}, {stage}",
+          "send": "Send {count, plural, one {# reminder} other {# reminders}}",
+          "finish": "Finish sending",
+          "waiting": "{count, plural, one {# reminder was} other {# reminders were}} read earlier and did not finish sending. The next sending finishes it.",
+          "changed": "{count, plural, one {# reminder} other {# reminders}} changed after you read it and did not go. Read the new text.",
+          "changedSince": "{count, plural, one {# document} other {# documents}} changed since that day and left out.",
+          "truncated": "More reminders are due than one sending takes. Open this again after you send these.",
+          "empty": "No reminder is due today.",
+          "done": "{count, plural, one {# reminder} other {# reminders}} sent to the test box.",
+          "nothingLeft": "There was nothing more to send."
+        },
+        "leftOut": {
+          "NOT_LATE": "It is not late, so there is no interest to name.",
+          "NOT_IN_EURO": "The interest is not named: the document is not in euro.",
+          "RATE_MISSING": "The interest is not named: the rate of a half-year is missing.",
+          "NOT_A_BUSINESS": "The interest is not named: the customer is a person.",
+          "NO_DUE_DAY": "The interest is not named: there is no due date.",
+          "BEFORE_2026": "The interest is not named: part of the delay is before 2026.",
+          "QUEUED_EARLIER": "This one was made earlier and goes as it is, without the interest."
+        },
+        "refusal": {
+          "disputeOpen": "This document already has an open dispute.",
+          "disputeResolved": "This dispute is already closed.",
+          "stale": "Somebody changed the dispute meanwhile. Look at it again and repeat.",
+          "rateKnown": "Inflect already has the rate of this half-year."
         }
       },
       "deadlines": {
