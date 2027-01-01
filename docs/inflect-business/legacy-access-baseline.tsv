@@ -171,6 +171,7 @@ page	calendar	-	ADMIT	ADMIT	ADMIT
 page	clauses	-	ADMIT	ADMIT	ADMIT
 page	client	-	REFUSE	REFUSE	ADMIT
 page	client/requests/[requestId]	-	REFUSE	REFUSE	ADMIT
+page	company-papers	-	ADMIT	ADMIT	REFUSE
 page	controls	-	ADMIT	ADMIT	ADMIT
 page	controls/[controlId]	-	ADMIT	ADMIT	ADMIT
 page	controls/[controlId]/tests/[planId]	-	ADMIT	ADMIT	ADMIT
@@ -1068,6 +1069,11 @@ api	comments	GET	ADMIT	ADMIT	ADMIT
 api	comments	POST	ADMIT	ADMIT	ADMIT
 api	comments/[id]	PATCH	ADMIT	ADMIT	ADMIT
 api	comments/[id]	DELETE	ADMIT	ADMIT	ADMIT
+api	company-papers	GET	ADMIT	ADMIT	REFUSE
+api	company-papers	POST	ADMIT	ADMIT	REFUSE
+api	company-papers/[paperKey]/standing	PUT	ADMIT	ADMIT	REFUSE
+api	company-papers/archive	POST	ADMIT	ADMIT	REFUSE
+api	company-papers/export	GET	ADMIT	ADMIT	REFUSE
 api	content-translations	POST	ADMIT	ADMIT	ADMIT
 api	controls	GET	ADMIT	ADMIT	ADMIT
 api	controls	POST	ADMIT	ADMIT	ADMIT

@@ -8649,6 +8649,19 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   - There is no brake of its own: the hold stops a workspace, a freeze stops an
     area, and the earlier phases' brakes still apply. A cutover turns on no
     bank, filing or payment channel (U08, U10, U11, U12, U17 stay open).
+- **The company papers list is tasks and evidence, never a record type (P38)**
+  (`lib/company-papers/`, `usecases/company-papers*.ts`, page `/company-papers`,
+  the compliance product's: refused in EXPLICIT mode and in an audit firm). A
+  round is a `Task` whose `createKey` is `company-paper:<paper>:<n>`, which no
+  request can write. Finishing one opens the next in the same transaction
+  (`reconcileTaskSource`), and a leaver's papers go to the longest-standing Owner
+  in the transaction that ends the membership (`stopLeaverAccessInTx`); the daily
+  `company-papers-sweep` finds what reached nobody and rings for what is late or
+  has no task or date. Nothing it shows may read as the law being met
+  (`tests/unit/company-papers/wording.test.ts`), and no lawyer has reviewed it.
+  Evidence on such a task refuses a sick note or an ЕГН in its words, on every
+  writer and on a linked record too (`assertPaperEvidenceNamesNobody`); the file
+  itself is never read. Dates owed to an authority are not on it.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

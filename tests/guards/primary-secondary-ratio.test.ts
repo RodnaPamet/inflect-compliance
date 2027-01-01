@@ -927,7 +927,11 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // earned: "Work it out", the one commit of the form that makes a margin, and the
 // set-aside dialog's commit, which `modal-action-order` asks for. The list's header
 // button is secondary.
-const MAX_PRIMARY_COUNT = 396;
+//
+// 2027-01-01 — the company papers list (Inflect Business P38): 396 -> 398. The
+// commit of each of its two dialogs: setting up the list, and recording that a
+// paper does not apply. Every opener on the page is secondary or a link.
+const MAX_PRIMARY_COUNT = 398;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

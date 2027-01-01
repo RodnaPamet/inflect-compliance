@@ -429,7 +429,8 @@
       "tasks": "Tasks",
       "tests": "Tests",
       "vendors": "Vendors",
-      "vulnerabilities": "Vulnerabilities"
+      "vulnerabilities": "Vulnerabilities",
+      "companyPapers": "Company papers"
     },
     "retry": "Retry",
     "skeleton": {
@@ -12988,7 +12989,8 @@
       "restore": "Restore",
       "colDeletedAt": "Deleted",
       "colDeletedBy": "Deleted by",
-      "deletedByUnknown": "Unknown"
+      "deletedByUnknown": "Unknown",
+      "companyPapers": "Company papers"
     },
     "kpi": {
       "total": "Total tasks",
@@ -22689,7 +22691,10 @@
       "CLIENT_DATA_STOPPED": "Client data import stopped",
       "MODULE_AI_NEAR_LIMIT": "Most of the AI for {module} is used",
       "SCIM_KEYS_AND_LINKS_STOPPED": "Your directory ended a membership, and keys or links stopped",
-      "MODULE_SKILL_PAUSED": "One kind of AI proposal in {module} is paused"
+      "MODULE_SKILL_PAUSED": "One kind of AI proposal in {module} is paused",
+      "COMPANY_PAPER_OVERDUE": "A company paper is overdue",
+      "COMPANY_PAPERS_YOURS": "Company papers are now yours",
+      "COMPANY_PAPERS_NOT_WATCHED": "Company papers nothing reminds you of"
     }
   },
   "auditCodes": {
@@ -24314,7 +24319,11 @@
       "ERP_CASH_VOUCHER_REJECTED": "Cash voucher rejected",
       "ERP_CASH_COUNTED": "Cash box counted",
       "ERP_CASH_COUNT_ACCEPTED": "Cash count accepted",
-      "ERP_CASH_RECOUNT_ASKED": "Recount of a cash box asked for"
+      "ERP_CASH_RECOUNT_ASKED": "Recount of a cash box asked for",
+      "COMPANY_PAPERS_STARTED": "Company papers set up",
+      "COMPANY_PAPERS_ARCHIVED": "Company papers archived",
+      "COMPANY_PAPERS_EXPORTED": "Company papers downloaded",
+      "COMPANY_PAPER_STANDING_CHANGED": "Company paper: applies or not"
     },
     "entity": {
       "access_review": "Access review",
@@ -26815,7 +26824,10 @@
       "CLIENT_DATA_STOPPED": "An import you started was stopped by a colleague and nothing of the file was imported. Open it to see who stopped it.",
       "MODULE_AI_NEAR_LIMIT": "{module} has used 80 percent or more of the AI that the plan includes this month. Once it is used up, no new agent run, draft or suggestion starts until {date}. Everything else goes on.",
       "SCIM_KEYS_AND_LINKS_STOPPED": "{who} was deactivated in this workspace by your identity provider (SCIM). Keys and links they had made that stopped for good: {number}. If a system still uses one of the keys, create a new one for it.",
-      "MODULE_SKILL_PAUSED": "People here refused most of what one AI skill of {module} proposed, so it proposes nothing new for now. What already waits can still be decided. Admin, AI features shows which skill it is, and you can let it propose again there."
+      "MODULE_SKILL_PAUSED": "People here refused most of what one AI skill of {module} proposed, so it proposes nothing new for now. What already waits can still be decided. Admin, AI features shows which skill it is, and you can let it propose again there.",
+      "COMPANY_PAPER_OVERDUE": "{label} was due on {date} and is not done.",
+      "COMPANY_PAPERS_YOURS": "You now look after this many company papers: {number}.",
+      "COMPANY_PAPERS_NOT_WATCHED": "This many company papers have no open task or no date: {number}."
     }
   },
   "agentMetrics": {
@@ -58938,6 +58950,236 @@
       "kept": "Normally kept ({count})",
       "keptBody": "These serve the workspace, a supplier or another system. They need nothing from you unless you want to stop one.",
       "confirmDevices": "Every device that reports with this token stops reporting at once. This cannot be undone."
+    }
+  },
+  "companyPapers": {
+    "title": "Company papers",
+    "description": "The papers a company with employees in Bulgaria keeps about its workplace, personal data and yearly checks. Each is a task that comes back when it is due.",
+    "notProof": "A finished task shows what was done. It does not prove that the law is met.",
+    "notReviewed": "No lawyer has checked this list yet. Ask yours whether anything is missing or does not apply to you.",
+    "loadFailed": "The list could not be read. Try again.",
+    "saveFailed": "That was not saved. Try again.",
+    "truncated": "The list keeps a long history, and the oldest rounds are not shown.",
+    "loadingAria": "Loading the company papers",
+    "dash": "—",
+    "task": {
+      "evidence": "What to attach:",
+      "source": "Source:",
+      "notProof": "Finishing this task records what you did. It does not prove that the law is met. No lawyer has checked this text.",
+      "archived": "The company papers list was archived.",
+      "notice": "This is one of the company papers: {title}. Attach what was done here. Do not attach sick notes or anything with a personal number. We check the name and the note of a file, never what is inside it.",
+      "open": "See all company papers"
+    },
+    "groups": {
+      "WORKPLACE": "Workplace",
+      "PRIVACY": "Personal data",
+      "YEARLY": "Yearly checks"
+    },
+    "states": {
+      "OVERDUE": "Overdue",
+      "DUE_SOON": "Due soon",
+      "ON_TIME": "On schedule",
+      "NOT_APPLICABLE": "Does not apply",
+      "NO_DATE": "No due date",
+      "NO_TASK": "No open task"
+    },
+    "grades": {
+      "LAW": "read in the act",
+      "SECONDARY": "read elsewhere, check it"
+    },
+    "columns": {
+      "paper": "Paper",
+      "state": "State",
+      "due": "Due",
+      "owner": "Owner",
+      "last": "Last done"
+    },
+    "noOwner": "Nobody",
+    "ownerProblem": {
+      "LEFT": "{name} (left)",
+      "CANNOT_FINISH": "{name} (role cannot finish tasks)"
+    },
+    "notRunning": "The list is not running, so nothing will remind you of these papers.",
+    "neverDone": "Not yet",
+    "doneWithEvidence": "{date}, {count, plural, one {# piece of evidence} other {# pieces of evidence}}",
+    "doneNoEvidence": "{date}, no evidence",
+    "doneHidden": "{date}",
+    "evidenceHidden": "not visible to you",
+    "belowPeople": "Asked from {count} people on",
+    "resource": "paper",
+    "resources": "papers",
+    "summary": {
+      "label": "What needs attention",
+      "overdue": "Overdue",
+      "dueSoon": "Due in 30 days",
+      "withoutOwner": "Without an owner",
+      "noEvidence": "Done without evidence"
+    },
+    "notWatched": "{count, plural, one {# paper has} other {# papers have}} no open task or no date. Nothing will warn you of a delay.",
+    "openMissing": "Open the missing ones",
+    "empty": {
+      "title": "No company papers yet",
+      "body": "Set up the whole list at once. Each paper gets a task with an owner, a date and the law it comes from.",
+      "readOnly": "Nobody has set up the list. Ask somebody whose role can create and assign tasks."
+    },
+    "start": {
+      "action": "Set up the list",
+      "title": "Set up the company papers",
+      "description": "Opens a task for each paper, {count} in all. You can change any owner or date afterwards.",
+      "missingTitle": "Open the missing papers",
+      "owner": "Who looks after them",
+      "ownerHint": "Somebody whose role can edit tasks.",
+      "ownerPlaceholder": "Choose a person",
+      "people": "How many people work in the company",
+      "peopleHint": "Papers asked only of larger companies are marked as not applying, with a date to check again.",
+      "peopleInvalid": "Write a whole number from 1 up.",
+      "ownerRequired": "Choose who looks after them.",
+      "confirm": "Set up the list",
+      "cancel": "Cancel",
+      "done": "{count, plural, one {# paper was opened.} other {# papers were opened.}}",
+      "nothing": "Every paper already has an open task."
+    },
+    "exportAction": "Download as a file",
+    "archive": {
+      "action": "Archive list",
+      "title": "Archive the company papers?",
+      "description": "Every open task of the list is cancelled and nothing will remind you of these papers. What was finished and all evidence stay. You can set up the list again later.",
+      "confirm": "Archive list",
+      "done": "The list was archived. The evidence is kept."
+    },
+    "sheet": {
+      "what": "What to do",
+      "evidence": "What to attach",
+      "keepOut": "Never a sick note, and nothing with a personal number.",
+      "renewal": "When it comes back",
+      "renewLaw": "{months} months after it is done, as the act asks.",
+      "renewSuggested": "{months} months after it is done. The period is our suggestion: we found none in the act.",
+      "sources": "Where it comes from",
+      "readOn": "{grade}, {date}",
+      "edition": "copy up to {edition}",
+      "history": "What was done before",
+      "nothingBefore": "Nothing has been finished yet.",
+      "late": "late",
+      "cancelled": "Cancelled",
+      "openTask": "Open the task",
+      "openPaper": "Open a task for it",
+      "currentDue": "Due {date}",
+      "checkAgain": "Check again on {date}"
+    },
+    "standing": {
+      "markNot": "Does not apply to us",
+      "markApplies": "It applies to us",
+      "notTitle": "This paper does not apply",
+      "notDescription": "It stays on the list, so that somebody asks again.",
+      "appliesTitle": "This paper applies",
+      "appliesDescription": "Choose the day it has to be done by.",
+      "reason": "Why",
+      "reasonPlaceholder": "We process no personal data for customers",
+      "checkOn": "Ask again on",
+      "dueOn": "Due on",
+      "save": "Save",
+      "cancel": "Cancel",
+      "saved": "The paper was updated."
+    },
+    "export": {
+      "paper": "Paper",
+      "group": "Group",
+      "state": "State",
+      "due": "Due",
+      "owner": "Owner",
+      "done": "Last done",
+      "evidence": "Evidence on it",
+      "why": "Why it does not apply",
+      "source": "Source, and how it was read",
+      "link": "Link",
+      "note": "Note"
+    },
+    "papers": {
+      "riskAssessment": {
+        "title": "Workplace risk assessment",
+        "what": "Assess the risks at each place people work, home offices included, and write down what was decided. Look at it again when something changes: a new office, new equipment, a new kind of work.",
+        "evidence": "The dated assessment, signed by whoever made it."
+      },
+      "safetyInstruction": {
+        "title": "Safety briefing log",
+        "what": "Brief everybody on safe work and have them sign the log: when they start, and again at least once a year. People who work from home are briefed too. Some dangerous work asks for a briefing every three months.",
+        "evidence": "A page of the log for the period, with the personal numbers covered."
+      },
+      "safetyOfficer": {
+        "title": "Person responsible for health and safety",
+        "what": "Name one or more people, or a contracted service, who organise health and safety at work.",
+        "evidence": "The order that names them, or the contract with the service."
+      },
+      "occupationalHealth": {
+        "title": "Occupational health service",
+        "what": "Have a contract with a registered occupational health service and keep what it writes for the company as a whole.",
+        "evidence": "The contract and the yearly summary. Nobody’s own medical papers."
+      },
+      "workingConditionsGroup": {
+        "title": "Working conditions group",
+        "what": "From 5 people on, a company sets up a group on working conditions; above 50, a committee.",
+        "evidence": "The record that sets up the group, and its last minutes."
+      },
+      "workRules": {
+        "title": "Internal work rules",
+        "what": "Keep the internal work rules up to date, together with the pay rules and the job descriptions people were given.",
+        "evidence": "The rules in force, and how staff were told about them."
+      },
+      "remoteWorkers": {
+        "title": "Written information for remote workers",
+        "what": "If a system hands out and records remote work, tell each remote worker in writing what data about their work it collects and keeps. Inflect can be such a system.",
+        "evidence": "The text people were given and the date."
+      },
+      "processingRecord": {
+        "title": "Record of processing personal data",
+        "what": "List what personal data the company uses, for what, who gets it and how long it is kept. A small company needs this too when it processes data regularly, as payroll does.",
+        "evidence": "The record as it stands today."
+      },
+      "privacyNotices": {
+        "title": "Privacy notices",
+        "what": "Tell staff, job applicants, customers and website visitors what you do with their data when you collect it.",
+        "evidence": "Each notice in use, with its date."
+      },
+      "processorContracts": {
+        "title": "Contracts with those who process data for you",
+        "what": "Have a written contract on personal data with every company that handles it for you: accountant, payroll, hosting, e-mail.",
+        "evidence": "A list of those companies, and the contract with each."
+      },
+      "processorDuties": {
+        "title": "Your own duties when you process data for customers",
+        "what": "If customers give you personal data to process, keep a separate record of that work and a written contract with each customer. If nobody does, mark this as not applicable.",
+        "evidence": "The record, and the contract template used with customers."
+      },
+      "attendanceRules": {
+        "title": "Rules for attendance and access records",
+        "what": "If the company records working time or access to premises and systems, write down what is recorded, why and who sees it, and tell staff.",
+        "evidence": "The rules, and how staff were told."
+      },
+      "personalNumberLogin": {
+        "title": "No personal number as the only login",
+        "what": "Check that none of your online services lets somebody in, or recognises them, by a personal number (ЕГН) alone.",
+        "evidence": "A short note: which services were checked, when and by whom."
+      },
+      "applicantsData": {
+        "title": "Delete job applicants’ data",
+        "what": "Delete the data of people you did not hire within 6 months, unless they agreed that you keep it longer. Return original papers.",
+        "evidence": "A note of what was deleted and when, without naming anybody."
+      },
+      "beneficialOwners": {
+        "title": "Check the beneficial owners",
+        "what": "Check that the people who really own or control the company are still those in the Commercial Register. When they are not the registered partners, a change is filed within 7 days.",
+        "evidence": "A register extract from the day of the check, with a line on what was found."
+      },
+      "marketingRefusals": {
+        "title": "Check refusals before marketing",
+        "what": "Before each campaign, check company e-mail addresses against the consumer authority’s list of those who refuse marketing. For calls, keep proof that the person agreed beforehand.",
+        "evidence": "The list you exported for the check, with its date and result."
+      },
+      "whistleblowing": {
+        "title": "Internal channel for reporting wrongdoing",
+        "what": "From 50 people on, a private employer sets up a channel for reports and names who handles them. Below that, check once a year whether the number has been reached. Some sectors need one whatever their size.",
+        "evidence": "The rules of the channel and who was named, or a note of how many people work here."
+      }
     }
   }
 }

@@ -40,6 +40,7 @@ jest.mock('@/lib/tenant-context-provider', () => ({
     }),
     usePermissions: () => ({}),
     useCurrentUserId: () => CURRENT_USER,
+    useStoredEdition: () => undefined,
 }));
 
 jest.mock('next-intl', () => {

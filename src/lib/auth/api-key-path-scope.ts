@@ -78,6 +78,8 @@ export const API_KEY_PATH_RESOURCES: Readonly<Record<string, string>> = {
     incidents: 'incidents',
     issues: 'tasks',
     tasks: 'tasks',
+    // The company papers list (Inflect Business P38) is a view of tasks, under their keys.
+    'company-papers': 'tasks',
     'loss-events': 'risks',
     'risk-appetite': 'risks',
     'risk-matrix-config': 'risks',

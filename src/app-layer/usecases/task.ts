@@ -44,7 +44,9 @@ import {
 } from './task-reviewer-eligibility';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { CONFINED_ROLES } from '@/lib/roles';
+import { parsePaperKey } from '@/lib/company-papers/standing';
 import { refuseModuleTaskWrite } from './task-module';
+import { assertLinkedPaperEvidenceNamesNobody, assertPaperEvidenceNamesNobody } from './company-papers-evidence';
 import { LEGACY_TASK_TYPE_PAGE, pageOfRecordKind } from '@/lib/modules/legacy-surfaces';
 import { assertHoldsRecordKind, assertReachesPages } from '@/lib/server/module-policy-surface.server';
 
@@ -400,6 +402,9 @@ export async function getTask(ctx: RequestContext, taskId: string) {
             ...task,
             reviewerCanSignOff,
             sla: getSlaStatus(task.severity, task.createdAt, task.status),
+            // Which company paper this is a round of (Inflect Business P38), so
+            // the page can say what belongs on it. Null for any other task.
+            companyPaper: parsePaperKey(task.createKey)?.paper ?? null,
         };
     });
 }
@@ -1784,6 +1789,7 @@ export async function addTaskLink(ctx: RequestContext, taskId: string, entityTyp
         const task = await assertTaskInTenant(db, ctx, taskId);
         await assertLinkTargetInTenant(db, ctx, entityType, entityId);
         assertMayLinkCompletionTarget(ctx, task, entityType);
+        if (entityType === 'EVIDENCE') await assertLinkedPaperEvidenceNamesNobody(db, ctx, taskId, entityId);
         const link = await TaskLinkRepository.link(db, ctx, taskId, entityType, entityId, relation);
         await logEvent(db, ctx, {
             action: 'TASK_LINKED',
@@ -1883,6 +1889,7 @@ export async function linkTaskEvidence(
     const note = data.note ? sanitizePlainText(data.note) : null;
     const result = await runInTenantContext(ctx, async (db) => {
         await assertTaskInTenant(db, ctx, taskId);
+        await assertPaperEvidenceNamesNobody(db, ctx, taskId, [data.url, note]);
         const evidence = await db.evidence.create({
             data: {
                 tenantId: ctx.tenantId,
