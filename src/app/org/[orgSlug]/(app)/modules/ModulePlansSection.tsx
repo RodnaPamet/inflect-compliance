@@ -24,6 +24,7 @@
  * module only where its switch, further down, is on.
  */
 import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
@@ -36,10 +37,12 @@ import type { OrgModuleSeatSummary } from '@/app-layer/usecases/module-seats';
 import type { ModuleOfferPlanView, OrganizationModulePlansView } from '@/app-layer/usecases/module-subscriptions';
 import type { ModuleOfferId } from '@/lib/billing/module-plans';
 import { useOrgApiUrl } from '@/lib/org-context-provider';
-import { BuySeatsModal } from './BuySeatsModal';
 import { ACCESS_BADGE, PHASE_BADGE, goToStripe } from './modules-ui';
 import { ModuleOfferRow } from './ModuleOfferRow';
 import { StartTrialModal } from './StartTrialModal';
+
+/** The dialog to buy seats, loaded when it is first opened: it brings the seat counter along, and the page opens without it. */
+const BuySeatsModal = dynamic(() => import('./BuySeatsModal').then((m) => m.BuySeatsModal), { ssr: false });
 
 export function ModulePlansSection({
     plans,
