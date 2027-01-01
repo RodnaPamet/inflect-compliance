@@ -4,8 +4,9 @@
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Heading } from '@/components/ui/typography';
-import { draftTotals, type VatContext } from '@/lib/erp/invoices-ui';
+import { draftTotals, readableLines, type VatContext } from '@/lib/erp/invoices-ui';
 import { useErpT } from '../_shared/use-erp-ui';
+import { EuroTotals } from './EuroTotals';
 import { WithProblem, type useFormProblem, type useLineDrafts } from './form-parts';
 import { InvoiceTotals } from './InvoiceTotals';
 import { LineFields } from './LineFields';
@@ -13,11 +14,13 @@ import { LineFields } from './LineFields';
 /** The most lines one document takes. */
 const LINES_MAX = 200;
 
-export function LinesEditor({ id, drafts, vat, currency, problem }: {
+export function LinesEditor({ id, drafts, vat, currency, eurRate = null, problem }: {
     id: string;
     drafts: ReturnType<typeof useLineDrafts>;
     vat: VatContext;
     currency: string;
+    /** The units of that currency per euro, where it is neither euro nor lev. */
+    eurRate?: string | null;
     problem: ReturnType<typeof useFormProblem>;
 }) {
     const t = useErpT();
@@ -51,6 +54,7 @@ export function LinesEditor({ id, drafts, vat, currency, problem }: {
             <WithProblem problem={problem.at('total')}>
                 <InvoiceTotals id={`${id}-totals`} sale={draftTotals(drafts.lines, vat)} currency={currency} />
             </WithProblem>
+            <EuroTotals id={`${id}-euro`} lines={readableLines(drafts.lines, vat)} currency={currency} eurRate={eurRate} />
         </section>
     );
 }

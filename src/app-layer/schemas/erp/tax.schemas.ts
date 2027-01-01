@@ -115,6 +115,7 @@ export const ErpTaxEntryBody = z
             .optional(),
         evidenceCodes: z.array(code).max(10).optional(),
         supportRef: ref.optional(),
+        numberProofRef: ref.optional(),
         protocolNumber: z.string().min(1).max(20).optional(),
         protocolDay: day.optional(),
         taxPointDay: day.optional(),

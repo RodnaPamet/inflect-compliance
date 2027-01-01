@@ -366,7 +366,7 @@ describe('the filing register', () => {
         // A service to a German company belongs in the statement, so it is due.
         await openErpFiscalPeriod(clerk, registered, { periodCode: '2026-12' });
         await decideErpTaxSource(clerk, {
-            bookId: registered, commandId: `f-${SUITE}`, sourceKind: 'MANUAL', decision: 'INCLUDE', evidenceCodes: ['CONTRACT'], supportRef: 'C-1',
+            bookId: registered, commandId: `f-${SUITE}`, sourceKind: 'MANUAL', decision: 'INCLUDE', evidenceCodes: ['CONTRACT'], supportRef: 'C-1', numberProofRef: 'VIES 1',
             manual: {
                 register: 'SALES', documentCode: '01', documentNumber: '0000000001', documentDay: '2026-12-01', taxPointDay: '2026-12-01',
                 counterparty: { vatNumber: 'DE123456789', legalName: 'Kunde GmbH', countryCode: 'DE' }, lines: [{ taxCode: 'OUT_EU_SERVICE', baseMinor: 10000, vatMinor: 0 }],

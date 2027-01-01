@@ -131,12 +131,12 @@ export const EU_COUNTRIES: ReadonlySet<string> = new Set([
 export type GroundBuyerProblem =
     /** The ground is for a buyer elsewhere. */
     | 'GROUND_FOR_ANOTHER_COUNTRY'
-    /** A service is taxed where a business is established; a private person's is not. */
+    /** A sale to a private person abroad, which the product does not cover yet. */
     | 'BUYER_NOT_A_BUSINESS'
     /** A business in the EU is named by its VAT number of that state. */
     | 'EU_VAT_NUMBER_MISSING'
-    /** A buyer abroad is invoiced for services to a business only. */
-    | 'ABROAD_NOT_SUPPORTED';
+    /** Goods, or anything else that is not a service supplied where the buyer is: not covered yet. */
+    | 'GOODS_ABROAD';
 
 /** Whether the lines' grounds fit who and where the buyer is. `euVatNumber` says the buyer holds one of its own state. */
 export function groundBuyerProblem(
@@ -147,10 +147,10 @@ export function groundBuyerProblem(
     for (const l of lines) {
         const crossesBorder = l.ground === 'SERVICE_TO_EU' || l.ground === 'SERVICE_OUTSIDE_EU';
         if (crossesBorder && l.ground !== place) return 'GROUND_FOR_ANOTHER_COUNTRY';
-        if (!crossesBorder && place !== null && l.ground !== 'NOT_REGISTERED') return 'ABROAD_NOT_SUPPORTED';
     }
     if (place === null || lines.every((l) => l.ground === 'NOT_REGISTERED')) return null;
     if (!buyer.isBusiness) return 'BUYER_NOT_A_BUSINESS';
+    if (lines.some((l) => l.ground !== place && l.ground !== 'NOT_REGISTERED')) return 'GOODS_ABROAD';
     return place === 'SERVICE_TO_EU' && !buyer.euVatNumber ? 'EU_VAT_NUMBER_MISSING' : null;
 }
 
@@ -161,6 +161,12 @@ export const TEN_DAY_INVOICES_FROM = '2028-07-01';
 export function issueDaysAllowed(taxPointDay: string, kind: 'INVOICE' | 'DEBIT_NOTE' | 'CREDIT_NOTE' = 'INVOICE'): number {
     return kind === 'INVOICE' && taxPointDay >= TEN_DAY_INVOICES_FROM ? 10 : 5;
 }
+
+/** The first day on which a document names the seller's bank accounts (ЗДДС чл. 114 ал. 1 т. 16, ДВ 110/2026). */
+export const IBAN_REQUIRED_FROM = '2028-07-01';
+
+/** Whether a document issued on that day names the account to pay into. */
+export const ibanRequired = (issueDay: string): boolean => issueDay >= IBAN_REQUIRED_FROM;
 
 /** A protocol is issued within fifteen days of the tax becoming due (ЗДДС чл. 117 ал. 3). */
 export const PROTOCOL_DAYS_ALLOWED = 15;
@@ -193,6 +199,25 @@ export function euroPerUnit(eurRate: string): string {
     const text = nano.toString().padStart(10, '0');
     return `${text.slice(0, -9)}.${text.slice(-9)}`.replace(/\.?0+$/, '');
 }
+
+/** What one euro is in the document's currency, the day it is of, and where it was taken from. All three or none. */
+export interface SaleRate {
+    readonly eurRate: string;
+    readonly eurRateDay: string;
+    readonly eurRateSource: 'ECB' | 'TYPED';
+}
+
+/**
+ * A sale of another currency in euro: each line's net converted, its VAT taken
+ * from that, and the totals the sums. The print, the tax registers and the
+ * ledger's VAT line all read this, so the three never differ by a cent.
+ */
+export function saleInEuro(lines: readonly Pick<SaleLine, 'netMinor' | 'vatRateBp'>[], eurRate: string): PricedSale {
+    return priceSale(lines.map((l) => ({ label: '', netMinor: inEuroMinor(l.netMinor, eurRate), vatRateBp: l.vatRateBp })));
+}
+
+/** The lev and the euro are never converted: a document of theirs states no rate. */
+export const needsEurRate = (currency: string): boolean => currency !== 'EUR' && currency !== 'BGN';
 
 export interface StoredBillLine {
     readonly vatRateBp: number;

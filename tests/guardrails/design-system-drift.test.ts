@@ -959,7 +959,7 @@ const MIGRATED_PAGES = [
     'erp/_parties/VatCheckModal.tsx',
     'erp/_parties/VatChecks.tsx',
     'erp/_shared/VatCheckLine.tsx',
-    'erp/bills/[billId]/RateProposal.tsx',
+    'erp/_shared/RateProposal.tsx',
     'erp/cutover/CutoverClient.tsx',
     'erp/cutover/LostEffectSheet.tsx',
     'erp/cutover/MoveView.tsx',
