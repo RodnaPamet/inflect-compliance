@@ -419,6 +419,8 @@ export interface MonthView {
     readonly reopenCause: ReopenCause | null;
     readonly reopenedAt: string | null;
     readonly blockers: MonthBlockerView[];
+    /** What an approver should know, and which stops nothing. Read now, for an approved month too. */
+    readonly warnings: MonthBlockerView[];
     /** What is approved, or what approving now would write. */
     readonly lines: MonthLineView[];
     readonly can: { readonly approve: boolean; readonly reopen: boolean };

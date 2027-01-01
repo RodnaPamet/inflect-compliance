@@ -8309,7 +8309,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `ErpLeaveEntry` ledger feed `ErpTimeMonthApproval`: a month is approved only
   after its last day, by somebody shown every line, against the content hash
   they read, and reopened only by a recorded act whose next revision pays the
-  difference. Take `lockTimeMonthsInTx` before `lockEmploymentInTx`, both
+  difference. Somebody whose start has passed by the month's end and whose hire
+  is not registered is named as a warning, outside the content hash; a
+  restricted one only to `erp.payroll_view`, with no unnamed line. Take `lockTimeMonthsInTx` before `lockEmploymentInTx`, both
   FIRST in the transaction. Every update bumps `version` by exactly one
   (triggers). Kept 50 years (U21): a DSAR erasure RESTRICTS
   (`src/lib/modules/erp/erasure.ts`), one way, and drops the account link; the
@@ -8386,6 +8388,16 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
     whose view key it does not ask. A month the bank moved money in closes only
     through its run (`erp_period_holds_bank_items`, a function and trigger of
     their own: never fold them into `erp_period_needs_close_run`).
+  - A reading may carry `warnings` (`withWarnings`): what somebody should know
+    that holds nothing, such as a VIES statement not prepared
+    (`erp/tax-standing.ts`) or a pay run that left somebody out. It is kept out
+    of the watermark and of what a freeze hashes, so it moves no signature;
+    the reading stored with a signature holds it.
+  - A bill claimed straight in a later month explains its own month's VAT
+    movement only through `claimedLaterMinor`
+    (`src/lib/erp/vat/claimed-later.ts`): the claimed part, and only while the
+    bill stands in the books for exactly its tax or its claim. Never explain a
+    posting because an entry exists for it.
   - A month with any pay run in ERP that was not discarded is read from its
     runs (`sources/payroll.ts`), by accrual date, and takes no stated balance
     (409 `ERP_CLOSE_PAYROLL_IN_ERP`); a month with none keeps it, and waits
@@ -8459,6 +8471,11 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   - The rulesets are NOT_REVIEWED: approval, attempt and handoff need the
     LATEST review of the exact version and hash to be an approval. Changing a
     rule changes its hash, and so asks for a new review.
+  - The calendar says `changedSinceFiled` of an accepted month and never that a
+    correction is owed: a VAT return by the documents it names, a VIES statement
+    by its rows, a SAF-T file by whether anything was posted in the month, or
+    before it, after the file was prepared. Never compare an answered file by
+    its source hash: one new name in the master records marks the whole year.
   - A correction is a new revision on a basis worked out again at every step.
     A WRITTEN_NOTICE packet gets no attempt. The purge keeps every table.
 - **ERP's payments and cash** (P21, `erp-treasury.prisma`, `src/lib/erp/{payments,payment-file,payment-brake,cash-forecast}.ts`,

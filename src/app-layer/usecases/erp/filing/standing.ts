@@ -45,6 +45,39 @@ export async function scopeSpansInTx(db: PrismaTx, ctx: RequestContext, bookId: 
     }));
 }
 
+export interface AcceptedFile {
+    readonly id: string;
+    readonly filingService: string;
+    readonly periodLabel: string;
+    /** Something was posted in the month, or before it, after the file was prepared. */
+    readonly booksChanged: boolean;
+}
+
+/**
+ * The newest SAF-T file НАП accepted for each month, and whether the books
+ * moved on since. A file lists the month's entries and opens with what came
+ * before them, and an entry is never rewritten, so one posted later is not in
+ * it. A new name or code in the master records says nothing here: they change
+ * every file ever sent, and none of what it says of its month.
+ */
+export async function acceptedMonthlyFilesInTx(db: PrismaTx, tenantId: string, bookId: string, months: readonly string[]): Promise<AcceptedFile[]> {
+    const files = await db.erpFilingPacket.findMany({
+        where: { tenantId, bookId, filingService: 'SAF_T', datasetKind: 'MONTHLY', periodLabel: { in: [...months] }, settledOutcome: 'ACCEPTED' },
+        orderBy: { revision: 'desc' }, distinct: ['periodLabel'], take: months.length, select: { id: true, filingService: true, periodLabel: true },
+    });
+    if (files.length === 0) return [];
+    const moved = await db.$queryRaw<{ id: string }[]>`
+        WITH "posted" AS MATERIALIZED (
+            SELECT date_trunc('month', j."entryDate") AS "month", max(j."postedAt") AS "last"
+              FROM "ErpJournal" j WHERE j."tenantId" = ${tenantId} AND j."bookId" = ${bookId} AND j."status" = 'POSTED'
+             GROUP BY 1)
+        SELECT p."id" FROM "ErpFilingPacket" p
+         WHERE p."tenantId" = ${tenantId} AND p."id" = ANY(${files.map((f) => f.id)})
+           AND EXISTS (SELECT 1 FROM "posted" WHERE "posted"."month" <= to_date(p."periodLabel", 'YYYY-MM') AND "posted"."last" > p."createdAt")`;
+    const changed = new Set(moved.map((m) => m.id));
+    return files.map((f) => ({ ...f, booksChanged: changed.has(f.id) }));
+}
+
 const keyOf = (service: string, periodLabel: string) => `${service}|${periodLabel}`;
 
 /** How the named periods stand: the packet that decides, the last attempt, and what to do next. */

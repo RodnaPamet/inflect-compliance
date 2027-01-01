@@ -45,6 +45,11 @@ export function closeReading<C extends ErpCloseItemCode>(
     return { code, applies, agrees, watermark: contentHashOf({ code, applies, figures, blockers, facts }), figures, blockers };
 }
 
+/** The same reading with what it only warns of; one with nothing to say stays as it was. */
+export function withWarnings<R extends object>(reading: R, warnings: readonly CloseBlocker[]): R & Pick<CloseSourceReading, 'warnings'> {
+    return warnings.length === 0 ? reading : { ...reading, warnings };
+}
+
 /**
  * The status a line has once its source is read again. A signature holds only
  * for the watermark it names; a stale line stays stale until a person signs

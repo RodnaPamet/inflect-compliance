@@ -51,7 +51,7 @@ export interface EmployInput {
     readonly startOn: string;
     readonly accountUserId?: string | null;
     /** `PREPARING` stops before the record, `READY_TO_START` before the first day. */
-    readonly until?: 'PREPARING' | 'READY_TO_START' | 'ACTIVE';
+    readonly until?: 'PREPARING' | 'READY_TO_START' | 'ACTIVE' | 'REGISTERED';
     readonly annualLeaveDays?: number;
     readonly workDays?: number[];
     readonly startMinute?: number;
@@ -170,13 +170,15 @@ export async function openHrWorkspace(prisma: PrismaClient, label: string, opts:
                 },
                 { employeeCopyOn: asDate(signedOn), employeeCopyByUserId: system },
             ];
+            // Registered, and the person still has no copy of the record.
+            if (until === 'REGISTERED') steps.pop();
             for (const data of steps) {
                 await prisma.erpEmploymentSubmission.update({ where: { id: s.id }, data: { ...data, version: { increment: 1 } } });
             }
             await prisma.erpEmploymentEvent.update({ where: { id: event.id }, data: { status: 'REGISTERED', version: 2 } });
             await prisma.erpEmployment.update({
                 where: { id: e.id },
-                data: { status: 'READY_TO_START', registeredStartOn: asDate(startOn), version: { increment: 1 } },
+                data: { ...(until === 'REGISTERED' ? {} : { status: 'READY_TO_START' as const }), registeredStartOn: asDate(startOn), version: { increment: 1 } },
             });
             if (until === 'ACTIVE') {
                 await prisma.erpEmployment.update({

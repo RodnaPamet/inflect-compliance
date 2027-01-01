@@ -3,7 +3,7 @@
  * code and a reference, another approves, and only the latest closed month
  * reopens. The first close stays as it was: its run, its snapshots and every
  * filed or approved declaration are kept, and the answer lists what now has
- * to be corrected.
+ * to be corrected, or checked.
  */
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
@@ -13,6 +13,7 @@ import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/typ
 import { isPeriodCode } from '@/lib/erp/books';
 import { ERP_REOPENING_CODES } from '@/lib/erp/close/codes';
 import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPageSize, erpStaleVersion, isErpRecordId, recordErpDenial } from '../policy';
+import { acceptedMonthlyFilesInTx } from '../filing/standing';
 import { invalidateStatementsInTx } from '../statements/invalidate';
 import { asJson, cleanPeriodCode, cleanTaxRef, frozenPackagesInTx, invalidateDraftsInTx, lockTaxBook, oneOf, readTaxBook } from '../tax-support';
 import { assertVersion, commandReused } from './support';
@@ -35,6 +36,8 @@ export interface ReopeningEffects {
     readonly packagesToCorrect: ReadonlyArray<{ readonly id: string; readonly taxService: string; readonly packageStatus: string }>;
     readonly statementsInvalidated: readonly string[];
     readonly statementsToCorrect: readonly string[];
+    /** SAF-T files НАП accepted for the month. Whether one is sent again shows once the month is closed. Absent on an older reopening. */
+    readonly filesToCheck?: ReadonlyArray<{ readonly id: string; readonly filingService: string }>;
 }
 
 function reopeningView(row: ReopeningRow) {
@@ -127,10 +130,11 @@ async function reopenInTx(db: PrismaTx, ctx: RequestContext, row: ReopeningRow, 
     const kept = await frozenPackagesInTx(db, ctx.tenantId, bookId, periodCode);
     const packagesInvalidated = await invalidateDraftsInTx(db, ctx, bookId, { periodCode }, now);
     const statements = await invalidateStatementsInTx(db, ctx, bookId, { periodCode, why: 'PERIOD_REOPENED', reopeningId: row.id }, now);
+    const filesToCheck = (await acceptedMonthlyFilesInTx(db, ctx.tenantId, bookId, [periodCode])).map((f) => ({ id: f.id, filingService: f.filingService }));
     const effects: ReopeningEffects = {
         packagesInvalidated,
         packagesToCorrect: kept.map((p) => ({ id: p.id, taxService: p.taxService, packageStatus: p.packageStatus })),
-        statementsInvalidated: statements.invalidated, statementsToCorrect: statements.toCorrect,
+        statementsInvalidated: statements.invalidated, statementsToCorrect: statements.toCorrect, filesToCheck,
     };
     const approved = await db.erpPeriodReopening.update({
         where: { id: row.id },
@@ -148,7 +152,7 @@ async function reopenInTx(db: PrismaTx, ctx: RequestContext, row: ReopeningRow, 
         action: 'ERP_PERIOD_REOPENED', entityType: 'ErpPeriodReopening', entityId: row.id,
         detailsJson: reopeningAudit('erp_period_reopened', approved, {
             requestedByUserId: row.requestedByUserId, approvedAlone, packagesInvalidated, packagesToCorrect: kept.map((p) => p.id),
-            statementsInvalidated: statements.invalidated, statementsToCorrect: statements.toCorrect,
+            statementsInvalidated: statements.invalidated, statementsToCorrect: statements.toCorrect, filesToCheck: filesToCheck.map((f) => f.id),
         }),
     });
     return { ...reopeningView(approved), replayed: false };
