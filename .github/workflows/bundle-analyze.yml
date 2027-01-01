@@ -103,7 +103,7 @@ jobs:
           # heap-bumped tsc) — V8 grows lazily, so this only lets the analyzer
           # climb past the 6144 wall to the ~6.5 GB it actually needs; it fits a
           # 16 GB large runner comfortably and the standard runner's RAM too.
-          NODE_OPTIONS: '--max-old-space-size=8192'
+          NODE_OPTIONS: '--max-old-space-size=9216'
           # `npm run analyze` → `npm run build`, which runs
           # `scripts/validate-env.ts` before `next build`. That script hard-
           # checks `DATABASE_URL` (it predates SKIP_ENV_VALIDATION and does not
