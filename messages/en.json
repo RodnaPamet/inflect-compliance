@@ -50377,9 +50377,9 @@
           "task": "Task"
         },
         "authority": {
-          "NAP": "НАП (revenue)",
-          "NOI": "НОИ (social security)",
-          "NSI": "НСИ (statistics)",
+          "NAP": "NRA (revenue)",
+          "NOI": "NSSI (social security)",
+          "NSI": "NSI (statistics)",
           "EMPLOYMENT_REGISTER": "Employment Register",
           "COMMERCIAL_REGISTER": "Commercial Register"
         },

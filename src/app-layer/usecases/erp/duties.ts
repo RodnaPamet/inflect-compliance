@@ -31,6 +31,7 @@ import { addCalendarDays } from '@/lib/working-days';
 import { createModuleTaskInTx, listModuleTasksInTx, moduleTaskFingerprint, moduleTasksChanged, type ModuleTaskRow } from '../task-module';
 import { getErpFilingCalendar, type FilingCalendarRow } from './filing/register';
 import { taskAudiencesOf } from '@/lib/modules/task-audiences';
+import { CONFINED_ROLES } from '@/lib/roles';
 import { holdsHrKey, holdsMedicalView, holdsPayrollView, openEmploymentWhere, refuseHr } from './hr/policy';
 import { assertErp, assertErpCommandId, assertErpPerson, holdsErpKey, isErpPerson } from './policy';
 import { cleanTaxRef, lockTaxBook, oneOf, readTaxBook, sofiaDay } from './tax-support';
@@ -517,7 +518,7 @@ export async function openErpDutyTask(ctx: RequestContext, input: { bookId: stri
         const [there] = await listModuleTasksInTx(db, ctx, 'ERP', { createKeys: [key] }, { take: 1 });
         if (there) return { task: there, opened: false };
         const assigneeUserId = input.assigneeUserId ?? (ctx.userId as string);
-        const member = await db.tenantMembership.findFirst({ where: { tenantId: ctx.tenantId, userId: assigneeUserId, status: 'ACTIVE', role: { notIn: ['EXTERNAL_AUDITOR', 'CLIENT', 'PROJECT_GUEST'] } }, select: { userId: true } });
+        const member = await db.tenantMembership.findFirst({ where: { tenantId: ctx.tenantId, userId: assigneeUserId, status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } }, select: { userId: true } });
         if (!member) throw badRequest('The task goes to an active member of the workspace.', { reason: 'ERP_FIELD_INVALID', field: 'assigneeUserId' });
         const made = await createModuleTaskInTx(db, ctx, 'ERP', {
             title: `${TASK_TITLES[code]} (${book.code}, ${period})`, assigneeUserId, deadline: { kind: 'DATE', on: occurrence.dueDay, timeZone: 'Europe/Sofia' },
