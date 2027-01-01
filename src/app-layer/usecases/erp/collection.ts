@@ -92,7 +92,7 @@ export async function lateChargesInTx(
         list.push({ day: arrived < matched ? arrived : matched, amountMinor: a.amountMinor });
         payments.set(a.debitItemId, list);
     }
-    return new Map(items.map((i) => {
+    return new Map(items.map((i): [string, ErpLateCharge] => {
         if (i.dueDay === null) return [i.id, { outcome: 'NO_DUE_DAY', interest: null, costMinor: null }];
         if (!customers.get(i.counterpartyId)?.business) return [i.id, { outcome: 'NOT_A_BUSINESS', interest: null, costMinor: null }];
         const interest = lateInterest({ owedMinor: i.signedMinor, payments: payments.get(i.id) ?? [], currency: i.currency, dueDay: i.dueDay, asOfDay, rates });
@@ -215,13 +215,13 @@ export async function getErpCollectionItem(ctx: RequestContext, openItemId: stri
             where: { tenantId: ctx.tenantId, openItemId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: REMINDERS_MAX, select: REMINDER_SELECT,
         });
         const dispute = item.openDisputeId === null ? null : await db.erpOpenItemDispute.findFirst({
-            where: { tenantId: ctx.tenantId, id: item.openDisputeId }, select: { id: true, amountMinor: true, disputeCode: true, raisedAt: true },
+            where: { tenantId: ctx.tenantId, id: item.openDisputeId }, select: { id: true, amountMinor: true, disputeCode: true, raisedAt: true, version: true },
         });
         return {
             id: item.id, bookId: row.bookId, asOfDay, documentRef: item.documentRef, customer: customers.get(item.counterpartyId) ?? null,
             entryDay: item.entryDay, dueDay: item.dueDay, daysLate: item.dueDay === null || item.owedMinor <= 0 ? 0 : Math.max(0, daysBetween(item.dueDay, asOfDay)),
             currency: item.currency, amount: minorAsText(item.signedMinor), owed: minorAsText(item.owedMinor),
-            dispute: dispute ? { id: dispute.id, amount: minorAsText(dispute.amountMinor), code: dispute.disputeCode, raisedAt: dispute.raisedAt } : null,
+            dispute: dispute ? { id: dispute.id, amount: minorAsText(dispute.amountMinor), code: dispute.disputeCode, raisedAt: dispute.raisedAt, version: dispute.version } : null,
             charge: {
                 ...chargeView(charge),
                 daysNotCalculated: charge.interest?.daysNotCalculated ?? 0,
@@ -235,6 +235,7 @@ export async function getErpCollectionItem(ctx: RequestContext, openItemId: stri
                 asOfDay: dateAsDay(r.asOfDay), at: r.deliveredAt ?? r.createdAt, reviewedByUserId: r.reviewedByUserId,
                 interest: moneyOrNull(r.lateInterestMinor), cost: moneyOrNull(r.collectionCostMinor),
             })),
+            can: { dispute: isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage') },
         };
     });
 }

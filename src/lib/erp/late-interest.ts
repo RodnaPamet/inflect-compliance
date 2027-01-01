@@ -185,12 +185,12 @@ export function lateInterest(input: LateInterestInput): LateInterest {
         }
         const yearly = main + LATE_INTEREST_POINTS * 100;
         // Cents x days x hundredths of a percent, over 100 x 100 x 360.
-        const top = parts.reduce((sum, p) => sum + BigInt(p.owedMinor) * BigInt(p.days), 0n) * BigInt(yearly);
-        const under = 10_000n * BigInt(LATE_INTEREST_YEAR_DAYS);
+        const top = parts.reduce((sum, p) => sum + BigInt(p.owedMinor) * BigInt(p.days), BigInt(0)) * BigInt(yearly);
+        const under = BigInt(10_000) * BigInt(LATE_INTEREST_YEAR_DAYS);
         segments.push({
             halfYear: half, fromDay: parts[0].fromDay, toDay: parts[parts.length - 1].toDay, days,
             mainRate: hundredthsText(main), yearlyRate: hundredthsText(yearly), source: rate.source, parts,
-            amountMinor: Number((top * 2n + under) / (under * 2n)),
+            amountMinor: Number((top + top + under) / (under + under)),
         });
     }
     return {

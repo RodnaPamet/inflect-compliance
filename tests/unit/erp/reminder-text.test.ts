@@ -13,7 +13,10 @@ describe('a payment reminder', () => {
         expect(t.bg.subject).toBe('Просрочено плащане: документ 0000000007');
         expect(t.bg.body).toContain('изтече на 30.04.2026 г. Към 30.05.2026 г. не сме получили 120\u00a0000,00\u00a0евро.');
         expect(t.en.body).toContain('was due on 30 April 2026. As of 30 May 2026 we have not received EUR\u00a0120,000.00.');
-        for (const body of [t.bg.body, t.en.body]) expect(body).toMatch(/Купувач ООД[^]*Продавач ООД$/);
+        for (const body of [t.bg.body, t.en.body]) {
+            expect(body.includes(FACTS.customerName)).toBe(true);
+            expect(body.endsWith(FACTS.issuerName)).toBe(true);
+        }
     });
 
     test('says nothing of interest unless it was asked for', () => {

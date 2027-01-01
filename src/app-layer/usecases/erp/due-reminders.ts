@@ -92,7 +92,7 @@ async function dueRemindersInTx(db: PrismaTx, ctx: RequestContext, bookId: strin
         select: { id: true, openItemId: true, reminderStage: true, deliveryStatus: true, reviewHash: true, outstandingMinor: true },
     });
     const earlierOf = new Map(earlier.map((r) => [`${r.openItemId}|${r.reminderStage}`, r]));
-    const open = candidates.flatMap((c) => {
+    const open = candidates.flatMap((c): Array<(typeof candidates)[number] & { before: (typeof earlier)[number] | null }> => {
         const before = earlierOf.get(`${c.item.id}|${c.stage}`);
         if (!before) return [{ ...c, before: null }];
         return before.deliveryStatus === 'QUEUED' && before.reviewHash === null ? [{ ...c, before }] : [];

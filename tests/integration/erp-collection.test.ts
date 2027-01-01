@@ -24,7 +24,7 @@ import { bindErpSource, createErpIssuerRoute } from '@/app-layer/usecases/erp/ro
 import { addErpTaxRegistration, createErpCustomer } from '@/app-layer/usecases/erp/master-records';
 import { issueErpSalesInvoice, issueErpSalesNote } from '@/app-layer/usecases/erp/sales-documents';
 import { postErpSalesDocument } from '@/app-layer/usecases/erp/document-posting';
-import { allocateErpOpenItems, raiseErpOpenItemDispute } from '@/app-layer/usecases/erp/open-items';
+import { allocateErpOpenItems, raiseErpOpenItemDispute, resolveErpOpenItemDispute } from '@/app-layer/usecases/erp/open-items';
 import { getErpCollection, getErpCollectionItem } from '@/app-layer/usecases/erp/collection';
 import { previewErpDueReminders, sendErpDueReminders } from '@/app-layer/usecases/erp/due-reminders';
 import { listErpLateInterestRates, recordErpLateInterestRate } from '@/app-layer/usecases/erp/late-interest-rates';
@@ -142,6 +142,10 @@ describe('who owes what', () => {
         });
         expect(view.items.find((i) => i.id === old.id)).toMatchObject({ daysLate: 71, band: 'DAYS_61_90' });
         expect(view.items.find((i) => i.id === contested.id)).toMatchObject({ disputed: '1200.00', openDisputeId: expect.any(String) });
+        // One document names its dispute by the version that closes it; a reader is offered no dispute.
+        const disputed = await getErpCollectionItem(clerk, contested.id, { asOfDay: '2026-05-30' });
+        expect(disputed).toMatchObject({ dispute: { amount: '1200.00', code: 'NOT_DELIVERED', version: expect.any(Number) }, can: { dispute: true } });
+        expect((await getErpCollectionItem(await w.ctxOf(w.T1, 'reader'), contested.id, { asOfDay: '2026-05-30' })).can).toEqual({ dispute: false });
         // What is disputed stands apart from the bands.
         expect(view.totals).toEqual([{
             currency: 'EUR', disputed: '1200.00', total: '4800.00',
@@ -154,6 +158,8 @@ describe('who owes what', () => {
         expect(band.items.map((i) => i.id)).toEqual([old.id]);
         expect(band.can).toEqual({ remind: true, recordRate: true });
         expect(await journals()).toBe(before);
+        await resolveErpOpenItemDispute(clerk, disputed.dispute!.id, { expectedVersion: disputed.dispute!.version, resolutionCode: 'WITHDRAWN' });
+        expect((await getErpCollectionItem(clerk, contested.id, { asOfDay: '2026-05-30' })).dispute).toBeNull();
         expect(await reasonOf(getErpCollection(clerk, bookId, { band: 'NOT_DUE' }))).toBe('ERP_FIELD_INVALID');
         expect(await reasonOf(getErpCollection(clerk, bookId, { asOfDay: '2999-01-01' }))).toBe('ERP_FIELD_INVALID');
     });

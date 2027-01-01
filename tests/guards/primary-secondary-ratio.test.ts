@@ -930,7 +930,10 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // 2027-01-01 — Infleqt Audit 8b, the exceptions of a margin: 396 -> 399. Three are
 // earned, as an ageing's are: the save of the one decision form beside the list, and
 // the conclusion's two acts, review and conclude, shown one at a time.
-const MAX_PRIMARY_COUNT = 399;
+// 2027-01-01 — Inflect Business P31, receivables: 399 -> 400. One is earned:
+// "Review reminders", the page's one header act. Its dialogs commit through the
+// shared `ActModal`, and every other button of the page is secondary.
+const MAX_PRIMARY_COUNT = 400;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
