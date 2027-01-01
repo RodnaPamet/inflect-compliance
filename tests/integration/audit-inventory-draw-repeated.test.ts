@@ -1,7 +1,9 @@
 /**
  * A draw repeated from the client's own file (Infleqt Audit 7b): the file goes in
  * through the real importer, a sample is drawn, and then the same lines are found
- * from the raw text of the file and nothing but what the count's page is told.
+ * from the raw text of the file and nothing but what the count's page is told. By value
+ * with a start in each step, at random from the seed, and (7H) a count of version 1 drawn
+ * from one start, as the build before each step had its own start wrote it.
  */
 import { createHash, randomUUID } from 'crypto';
 import { Readable } from 'stream';
@@ -21,6 +23,9 @@ import { summariseDataset } from '@/app-layer/services/audit-dataset-summary';
 import { startImport } from '@/app-layer/usecases/audit-dataset-import';
 import { deleteAuditDataset } from '@/app-layer/usecases/audit-datasets';
 import { getInventoryCount, setInventoryCountAside, startInventoryCount, type CountView } from '@/app-layer/usecases/audit-inventory-counts';
+import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
+import { AuditInventoryCountRepository } from '@/app-layer/repositories/AuditInventoryCountRepository';
+import { AuditInventoryReadRepository } from '@/app-layer/repositories/AuditInventoryReadRepository';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(120_000);
@@ -87,9 +92,9 @@ const times = (a: string, b: string) => (millionths(a) * millionths(b) + BigInt(
 
 interface Unit { code: string; place: string; line: number; quantity: bigint; value: bigint; units: Set<string>; whole: boolean }
 
-/** The page's steps, done by hand on the raw file. */
-function repeated(count: CountView): { units: Unit[]; certain: string[]; drawn: Array<[name: string, hits: number]>; first: string } {
-    const { reading, byPlace, interval, seed } = count.draw!;
+/** The file's lines read as the page says, and added up by item and place: what any draw is made from. */
+function unitsOfFile(count: CountView): Unit[] {
+    const { reading, byPlace } = count.draw!;
     const columnOf = (field: string) => reading!.columns.find((one) => one.field === field)!;
     const rows = FILE.split('\r\n').map((line) => line.split(';'));
     for (const { column, header } of reading!.columns) expect(rows[reading!.headerLine - 1]![column - 1]).toBe(header);
@@ -106,7 +111,13 @@ function repeated(count: CountView): { units: Unit[]; certain: string[]; drawn: 
         unit.units.add(cell('unit').toLowerCase().replace(/[. ]/g, ''));
         units.set(`${code}\n${place}`, unit);
     });
-    const kept = [...units.values()].filter(({ units: said, quantity, value }) => said.size === 1 && quantity > BigInt(0) && value > BigInt(0));
+    return [...units.values()];
+}
+
+/** The page's steps, done by hand on the raw file. */
+function repeated(count: CountView): { units: Unit[]; certain: string[]; drawn: Array<[name: string, hits: number]>; first: string } {
+    const { interval, seed } = count.draw!;
+    const kept = unitsOfFile(count).filter(({ units: said, quantity, value }) => said.size === 1 && quantity > BigInt(0) && value > BigInt(0));
     const J = millionths(interval!);
     const rest = kept.filter(({ value }) => value < J);
     const end = rest.reduce((sum, { value }) => sum + value, BigInt(0));
@@ -126,7 +137,8 @@ function repeated(count: CountView): { units: Unit[]; certain: string[]; drawn: 
     return { units: kept, certain: kept.filter(({ value }) => value >= J).map(({ code, place }) => `${code}@${place}`), drawn, first: (Number(hits[0]!) / 1e6).toFixed(2) };
 }
 
-it('the raw file and what the page says of the draw are enough to draw the same lines, also after the list was deleted', async () => {
+/** The client's file through the real importer, as a complete and summarised stock list. */
+async function imported(): Promise<string> {
     const column = (n: number, header: string) => ({ column: n, header });
     const { id } = await startImport(
         ctxOf(A),
@@ -138,9 +150,18 @@ it('the raw file and what the page says of the draw are enough to draw the same 
     );
     expect(await runDatasetImport({ tenantId: A, datasetId: id })).toMatchObject({ status: 'COMPLETE' });
     expect(await summariseDataset({ tenantId: A, datasetId: id })).toEqual({ status: 'READY' });
+    return id;
+}
+
+const started = (draw: object, label = 'Year end') =>
+    startInventoryCount(ctxOf(A), StartInventoryCountSchema.parse({ auditId: at[A]!.audit, label, countedOn: '2025-12-31', countMoment: 'END_OF_DAY', commandKey: randomUUID(), draw }));
+const nameOf = ({ code, place }: { code: string | null; place: string }) => `${code}@${place}`;
+
+it('the raw file and what the page says of the draw are enough to draw the same lines, also after the list was deleted', async () => {
+    const id = await imported();
     // Steps of 150, and 251.14 is left to them: the first is whole, so its hit always draws a line.
     const draw = { method: 'VALUE', datasetId: id, tolerable: '450', certainty: 95 };
-    const count = await startInventoryCount(ctxOf(A), StartInventoryCountSchema.parse({ auditId: at[A]!.audit, label: 'Year end', countedOn: '2025-12-31', countMoment: 'END_OF_DAY', commandKey: randomUUID(), draw }));
+    const count = await started(draw);
 
     expect(count.draw!.reading).toEqual({
         sheet: null, headerLine: 3, firstLine: null, lastLine: 13, leftOutAbove: 0, leftOutBelow: 1,
@@ -157,7 +178,7 @@ it('the raw file and what the page says of the draw are enough to draw the same 
     expect(same.units.length).toBe(count.draw!.populationUnits);
     expect(same.units.reduce((sum, { value }) => sum + value, BigInt(0))).toBe(millionths(count.draw!.populationValue!));
     const drawn = (basis: string) => count.lines.filter((line) => line.basis === basis);
-    const name = ({ code, place }: { code: string | null; place: string }) => `${code}@${place}`;
+    const name = nameOf;
     expect(same.certain).toEqual(['К 1@Север', 'К 3@Север']);
     expect(same.certain).toEqual(drawn('CERTAIN').map(name));
     expect(same.drawn).toEqual(drawn('DRAWN').map((line) => [name(line), line.secondHitAt === null ? 1 : 2]));
@@ -167,4 +188,56 @@ it('the raw file and what the page says of the draw are enough to draw the same 
     await setInventoryCountAside(ctxOf(A), count.id, { setAside: { code: 'WRONG_LIST', note: null }, expectedVersion: 1 });
     await deleteAuditDataset(ctxOf(A), id);
     expect((await getInventoryCount(ctxOf(A), count.id)).draw).toEqual(count.draw);
+});
+
+it('a draw at random: the seed the page shows and the raw file give the same lines (7H)', async () => {
+    const id = await imported();
+    const count = await started({ method: 'RANDOM', datasetId: id, asked: 3, sizeReason: 'Three of the list' });
+    const { seed } = count.draw!;
+    expect(seed).toMatch(/^[0-9a-f]{32}$/);
+    // By hand: every item in one unit and more than nothing of it, ordered by SHA-256 of the seed, its code and its
+    // place, one to a line; the first three. К 1 lies in two places, so it is two items; К 5 is in two units and
+    // К 6 below zero, so neither can be drawn.
+    const hash = ({ code, place }: Unit) => createHash('sha256').update(`${seed}\n${code}\n${place}`, 'utf8').digest('hex');
+    const drawable = unitsOfFile(count).filter(({ units, quantity }) => units.size === 1 && quantity > BigInt(0));
+    expect(drawable.map(nameOf).sort()).toEqual(['К 1@Север', 'К 1@Юг', 'К 2@Север', 'К 3@Север', 'К 4@Юг', 'К 7@Юг']);
+    const byHand = [...drawable].sort((a, b) => (hash(a) < hash(b) ? -1 : 1)).slice(0, 3).map(nameOf);
+    expect(count.lines.map(nameOf).sort()).toEqual([...byHand].sort());
+});
+
+it('a count of version 1, drawn from one start, is drawn again from the raw file and what its page says (7H)', async () => {
+    const id = await imported();
+    const now = await started({ method: 'VALUE', datasetId: id, tolerable: '450', certainty: 95 });
+    const inTenant = <T>(work: (db: PrismaTx) => Promise<T>) => runInTenantContext(ctxOf(A), work);
+    // As the build before each step had a start of its own wrote it: one start, 37.00, and every step after it.
+    const old = await inTenant((db) => AuditInventoryReadRepository.drawByValue(db, { tenantId: A }, { datasetId: id, byPlace: true, places: [] }, { interval: now.draw!.interval! }, { start: '37.00' }));
+    const { id: oldId } = await inTenant((db) =>
+        AuditInventoryCountRepository.add(
+            db,
+            ctxOf(A),
+            {
+                auditId: at[A]!.audit, number: 2, label: 'Before', places: [], byPlace: true, method: 'VALUE', methodVersion: 1, countedOn: new Date('2025-12-31'), countMoment: 'END_OF_DAY', commandKey: randomUUID(),
+                datasetId: id, datasetHash: now.list!.contentHash, listDay: new Date('2025-12-31'), currency: 'EUR', sizeBasis: 'FROM_MISSTATEMENT', tolerable: '450', certainty: 95, factor: '3.00',
+                populationUnits: old.units, populationValue: old.value, leftOut: old.leftOut as unknown as object[], steps: old.rounds as unknown as object[], interval: old.interval, startAt: old.startAt,
+            },
+            old.lines.map((line) => ({ basis: line.basis, itemCode: line.code, place: line.place, unit: line.unit, bookQuantity: line.quantity, bookValue: line.value, inList: 'YES', listLineNo: line.line, hitAt: line.hitAt, runningTo: line.runningTo })),
+        ),
+    );
+    const count = await getInventoryCount(ctxOf(A), oldId);
+    expect(count.draw).toMatchObject({ methodVersion: 1, seed: null, startAt: '37.00' });
+
+    // By hand, from the raw file: the items worth less than a step, in the order of the file, their values added up
+    // as they come; the start and each step after it draws the item whose running total first reaches it.
+    const J = millionths(count.draw!.interval!);
+    const rest = unitsOfFile(count).filter(({ units, quantity, value }) => units.size === 1 && quantity > BigInt(0) && value > BigInt(0) && value < J);
+    let [hit, running] = [millionths(count.draw!.startAt!), BigInt(0)];
+    const byHand: string[] = [];
+    for (const unit of rest) {
+        running += unit.value;
+        if (hit > running) continue;
+        byHand.push(nameOf(unit));
+        hit += J;
+    }
+    expect(byHand.length).toBeGreaterThan(0);
+    expect(count.lines.filter(({ basis }) => basis === 'DRAWN').map(nameOf)).toEqual(byHand);
 });
