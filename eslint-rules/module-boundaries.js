@@ -263,7 +263,6 @@ const PLATFORM_APP_LAYER = [
     { path: 'src/app-layer/types', reason: 'RequestContext and the shared app-layer types.' },
     { path: 'src/app-layer/context', reason: 'getTenantCtx / getLegacyCtx: every route builds its context here, and the module gate sits in it.' },
     { path: 'src/app-layer/context-system', reason: 'The tenant system context for jobs (#4400).' },
-    { path: 'src/app-layer/execute', reason: 'executeInTenant / executeInLegacy: context plus tenant binding.' },
     { path: 'src/app-layer/request-context-kind', reason: 'Which kind of principal a context carries.' },
     { path: 'src/app-layer/policies/common', reason: 'assertCanRead / assertCanWrite / assertCanAdmin, the shared policy floor.' },
     { path: 'src/app-layer/policies/person-only.policies', reason: "Platform's refusal of an API key or an agent where only the signed-in person may act (`NOT_A_PERSON`); a module's inbox is a person's, as Platform's bell is." },

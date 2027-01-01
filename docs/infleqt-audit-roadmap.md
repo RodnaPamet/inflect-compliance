@@ -755,7 +755,7 @@ with a warning
 | Sub | What |
 | --- | --- |
 | 8a | Margin per product and period from sales and cost snapshots. Built: a `MARGIN` run over a file of sales, by month, quarter or year; revenue without VAT; each line's own cost or, where the auditor chose purchase costs, the same product's average purchase cost in the same period; a margin only where every line has a revenue and a cost; the 10,000 products with the largest revenue kept with their periods, every period and product group added up (`docs/implementation-notes/2027-01-01-audit-profitability-margin.md`). |
-| 8b | Exceptions: negative or thin margin, selling below cost, margin moving sharply between periods. |
+| 8b | Exceptions: negative or thin margin, selling below cost, margin moving sharply between periods. Built: four outcomes of a margin run, each product over the whole run but the sharp move, between two periods one after the other; thresholds of the auditor's kept with the run (5% and 10 points offered); the shortfall as what a decision speaks of; decisions, conclusion, review and follow-ups through the inventory work's seams (`docs/implementation-notes/2027-01-01-audit-profitability-exceptions.md`). |
 | 8c | Trends and drill-down by product group, with charts. |
 | 8d | Comparison between audits of the same client, year on year. |
 | 8e | Export to Excel and a PDF section for the audit report. |

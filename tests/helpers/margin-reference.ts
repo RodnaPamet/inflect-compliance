@@ -37,6 +37,9 @@ function divide(n: bigint, d: bigint): bigint {
 export interface PlainItem extends Omit<MarginCell, 'startOn'> {
     code: string;
     periods: MarginCell[];
+    /** Its sales (not returns) below their own cost: how many, and by how much in millionths. */
+    belowLines: number;
+    belowBy: bigint;
 }
 
 /** Each product, the largest revenue first, then by code in byte order, with every period it sold in. */
@@ -56,7 +59,7 @@ export function marginPlainly(sales: readonly PlainSale[], bought: readonly Plai
         }
         averages.set(key, at);
     }
-    const cells = new Map<string, Map<string, { lines: number; revenueLines: number; costedLines: number; purchaseCostedLines: number; quantity: bigint; revenue: bigint; cost: bigint }>>();
+    const cells = new Map<string, Map<string, { lines: number; revenueLines: number; costedLines: number; purchaseCostedLines: number; quantity: bigint; revenue: bigint; cost: bigint; belowLines: number; belowBy: bigint }>>();
     for (const line of sales) {
         const p = periodStartOf(line.onDate, options.period);
         const value = lineValue(line.amount ?? null, line.quantity, line.unitPrice ?? null);
@@ -77,7 +80,11 @@ export function marginPlainly(sales: readonly PlainSale[], bought: readonly Plai
             fromPurchases = true;
         }
         const of = cells.get(line.itemCode) ?? new Map();
-        const cell = of.get(p) ?? { lines: 0, revenueLines: 0, costedLines: 0, purchaseCostedLines: 0, quantity: ZERO, revenue: ZERO, cost: ZERO };
+        const cell = of.get(p) ?? { lines: 0, revenueLines: 0, costedLines: 0, purchaseCostedLines: 0, quantity: ZERO, revenue: ZERO, cost: ZERO, belowLines: 0, belowBy: ZERO };
+        if (toMillionths(line.quantity) > ZERO && revenue !== null && cost !== null && revenue < cost) {
+            cell.belowLines += 1;
+            cell.belowBy += cost - revenue;
+        }
         cell.lines += 1;
         cell.quantity += toMillionths(line.quantity);
         if (revenue !== null) {
@@ -104,7 +111,10 @@ export function marginPlainly(sales: readonly PlainSale[], bought: readonly Plai
     });
     const items = [...cells].map(([code, of]) => {
         const sum = { lines: 0, revenueLines: 0, costedLines: 0, purchaseCostedLines: 0, quantity: ZERO, revenue: ZERO, cost: ZERO };
+        let [belowLines, belowBy] = [0, ZERO];
         for (const c of of.values()) {
+            belowLines += c.belowLines;
+            belowBy += c.belowBy;
             sum.lines += c.lines;
             sum.revenueLines += c.revenueLines;
             sum.costedLines += c.costedLines;
@@ -113,8 +123,59 @@ export function marginPlainly(sales: readonly PlainSale[], bought: readonly Plai
             sum.revenue += c.revenue;
             sum.cost += c.cost;
         }
-        return { code, revenue: sum.revenue, item: { code, ...figure(sum), periods: [...of].sort(([a], [b]) => (a < b ? -1 : 1)).map(([startOn, c]) => ({ startOn, ...figure(c) })) } };
+        return { code, revenue: sum.revenue, item: { code, ...figure(sum), periods: [...of].sort(([a], [b]) => (a < b ? -1 : 1)).map(([startOn, c]) => ({ startOn, ...figure(c) })), belowLines, belowBy } };
     });
     items.sort((a, b) => (a.revenue === b.revenue ? (Buffer.compare(Buffer.from(a.code), Buffer.from(b.code))) : a.revenue > b.revenue ? -1 : 1));
     return items.map(({ item }) => item);
+}
+
+export interface PlainException {
+    code: string;
+    shortfall: string;
+    belowCostLines: number | null;
+    movedFromOn: string | null;
+    movedToOn: string | null;
+}
+
+const abs = (n: bigint) => (n < ZERO ? -n : n);
+const MILLION = BigInt(1_000_000);
+const HUNDRED = BigInt(100);
+
+/**
+ * What a margin finds of the products `marginPlainly` gives, the slow way: a loss, lines below
+ * their own cost, a thin margin, and the largest sharp move between two periods one after the
+ * other of `spans` (their first days, in order). Each the largest shortfall first, then by code.
+ */
+export function exceptionsPlainly(items: readonly PlainItem[], spans: readonly string[], thresholds: { thinPercent: string; sharpPoints: string }): Record<'NEGATIVE' | 'BELOW_COST' | 'THIN' | 'SHARP_MOVE', PlainException[]> {
+    const [thin, sharp] = [toMillionths(thresholds.thinPercent), toMillionths(thresholds.sharpPoints)];
+    const found = { NEGATIVE: [] as PlainException[], BELOW_COST: [] as PlainException[], THIN: [] as PlainException[], SHARP_MOVE: [] as PlainException[] };
+    const none = { belowCostLines: null, movedFromOn: null, movedToOn: null };
+    for (const item of items) {
+        if (item.margin !== null) {
+            const [r, m] = [toMillionths(item.revenue), toMillionths(item.margin)];
+            if (m < ZERO) found.NEGATIVE.push({ code: item.code, shortfall: fromMillionths(-m), ...none });
+            else if (r > ZERO && m * HUNDRED * MILLION < thin * r) found.THIN.push({ code: item.code, shortfall: fromMillionths(divide(thin * r - m * HUNDRED * MILLION, HUNDRED * MILLION)), ...none });
+        }
+        if (item.belowLines > 0) found.BELOW_COST.push({ code: item.code, shortfall: fromMillionths(item.belowBy), ...none, belowCostLines: item.belowLines });
+        const cellAt = new Map(item.periods.map((cell) => [cell.startOn, cell]));
+        let best: null | { fromOn: string; toOn: string; n: bigint; d: bigint; shortfall: bigint } = null;
+        for (let i = 1; i < spans.length; i++) {
+            const [before, after] = [cellAt.get(spans[i - 1]!), cellAt.get(spans[i]!)];
+            if (!before || !after || before.margin === null || after.margin === null) continue;
+            const [r1, m1, r2, m2] = [toMillionths(before.revenue), toMillionths(before.margin), toMillionths(after.revenue), toMillionths(after.margin)];
+            if (r1 <= ZERO || r2 <= ZERO) continue;
+            const n = abs(m2 * r1 - m1 * r2);
+            if (n * HUNDRED * MILLION < sharp * r1 * r2) continue;
+            const d = r1 * r2;
+            // The largest move, the earlier pair on a tie: n/d against best.n/best.d.
+            if (best === null || n * best.d > best.n * d) best = { fromOn: spans[i - 1]!, toOn: spans[i]!, n, d, shortfall: m2 - divide(m1 * r2, r1) };
+        }
+        if (best) found.SHARP_MOVE.push({ code: item.code, shortfall: fromMillionths(best.shortfall), belowCostLines: null, movedFromOn: best.fromOn, movedToOn: best.toOn });
+    }
+    const order = (a: PlainException, b: PlainException) => {
+        const [x, y] = [abs(toMillionths(a.shortfall)), abs(toMillionths(b.shortfall))];
+        return x === y ? Buffer.compare(Buffer.from(a.code), Buffer.from(b.code)) : x > y ? -1 : 1;
+    };
+    for (const list of Object.values(found)) list.sort(order);
+    return found;
 }

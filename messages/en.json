@@ -29596,7 +29596,15 @@
         "LOST": "The answer did not arrive. Asking again, with the same request."
       },
       "gaveUp": "This took too long. Nothing was lost: try again in a few minutes.",
-      "stopped": "You stopped waiting. If the margin was made, it is in the list."
+      "stopped": "You stopped waiting. If the margin was made, it is in the list.",
+      "exceptions": "Exceptions",
+      "exceptionsHint": "What makes a margin thin and a move sharp. A negative margin and a sale below cost are always found.",
+      "thinPercent": "Thin below (% of revenue)",
+      "thinHint": "A margin of nothing or more, but less than this share of revenue.",
+      "sharpPoints": "Sharp move (percentage points)",
+      "sharpHint": "A margin rate that moves by this much or more between two periods one after the other.",
+      "thinWrong": "Give a percent above nothing and below 100, with up to two decimals.",
+      "sharpWrong": "Give points above nothing and below 1,000, with up to two decimals."
     },
     "run": {
       "figures": "The whole",
@@ -29665,7 +29673,127 @@
       "CODE_NEEDED": "Say why.",
       "NOTE_NEEDED": "Say why this margin is set aside.",
       "NOT_FOUND": "This margin is not there any more.",
-      "OTHER": "That did not work. Try again."
+      "OTHER": "That did not work. Try again.",
+      "RUN_SET_ASIDE": "This margin was set aside, so nothing more can be recorded in it.",
+      "NOT_FIELDWORK": "Only somebody doing fieldwork on this audit can decide here.",
+      "EXPLAINED_NEEDED": "Say how much is explained.",
+      "EXPLAINED_TOO_MUCH": "This explains more than the whole shortfall.",
+      "AMOUNT_INVALID": "Give an amount, such as 12.50.",
+      "NOTHING_TO_DECIDE": "There is nothing to decide about this product.",
+      "DECISION_CHANGED": "Somebody decided about this product since you opened it. Read their decision first.",
+      "DECISIONS_MAX": "A product holds up to {max} decisions.",
+      "CONCLUSION_NEEDED": "Write what you conclude.",
+      "RESULTS_CHANGED": "Something was decided since you read the page. Read it again before you conclude.",
+      "CONCLUSION_CHANGED": "Somebody concluded since you read the page. Read it first.",
+      "SIGN_OFFS_MAX": "A margin holds up to {max} conclusions and reviews.",
+      "NOT_CONCLUDED": "Nobody has concluded yet, so there is nothing to review.",
+      "OWN_CONCLUSION": "You cannot review your own conclusion.",
+      "CONCLUSION_OUT_OF_DATE": "This conclusion was given before the last change, so it cannot be reviewed.",
+      "ALREADY_REVIEWED": "This conclusion has already been reviewed.",
+      "COMMAND_KEY_REUSED": "This was sent before with other content. Reload the page and try again.",
+      "OUTCOME_UNKNOWN": "A margin has no such list.",
+      "NOTHING_DECIDED": "Nothing is decided about the products a margin only lists."
+    },
+    "found": {
+      "title": "What the margin found",
+      "thresholds": "A margin below {thin}% of revenue is thin, and a move of {sharp} points or more between two periods is sharp.",
+      "shortfall": "Shortfall {amount}",
+      "show": "Show them",
+      "notWorkedOut": "This margin was made before the exceptions were worked out. Make it again to see them.",
+      "said": {
+        "BELOW_COST": "{count, plural, one {# line} other {# lines}} of {all} sold below their own cost.",
+        "SHARP_MOVE": "From {from} to {to}: {before} to {after}.",
+        "rate": "Margin {percent} of revenue."
+      }
+    },
+    "outcome": {
+      "NEGATIVE": "Negative margin",
+      "BELOW_COST": "Sold below cost",
+      "THIN": "Thin margin",
+      "SHARP_MOVE": "Sharp move"
+    },
+    "outcomeHint": {
+      "NEGATIVE": "Products that cost more than they sold for, over the whole run.",
+      "BELOW_COST": "Products with sales (not returns) below their own cost, whatever the whole says.",
+      "THIN": "Products with a margin of nothing or more, but less than the thin share of revenue.",
+      "SHARP_MOVE": "Products whose margin rate moved sharply between two periods one after the other; the largest move of each."
+    },
+    "shortfallSaid": {
+      "NEGATIVE": "The loss is {amount}.",
+      "BELOW_COST": "Those lines fell short of their cost by {amount}.",
+      "THIN": "The margin falls short of the thin share by {amount}.",
+      "SHARP_MOVE": "Against the earlier period's rate, the later one made {amount}."
+    },
+    "exceptions": {
+      "title": "Exception by exception",
+      "show": "Show",
+      "group": "{outcome} ({count})",
+      "which": "Which",
+      "decided": {
+        "ALL": "All",
+        "no": "Not decided",
+        "yes": "Decided"
+      },
+      "cut": "{listed} of {all} products are shown here, the largest shortfall first. The figures above are of all of them.",
+      "what": "What was found",
+      "shortfall": "Shortfall",
+      "decision": "Decision",
+      "undecided": "Not decided",
+      "partExplained": "{decision}: {explained} of {all}",
+      "none": {
+        "ALL": "No product was found here.",
+        "yes": "No product here has a decision yet.",
+        "no": "Every product listed here has a decision."
+      },
+      "moreFailed": "These could not be read. Try again."
+    },
+    "decision": {
+      "ERROR": "A misstatement",
+      "PROMOTION_OR_DISCOUNT": "A promotion or discount",
+      "CLEARANCE": "Stock cleared on purpose",
+      "COST_TIMING": "Costs in another period",
+      "COST_ALLOCATION": "How costs were shared out",
+      "OTHER": "Another reason"
+    },
+    "decisionHint": {
+      "ERROR": "The whole shortfall is an error in the client's figures.",
+      "PROMOTION_OR_DISCOUNT": "The client sold at a lower price on purpose, and you saw why.",
+      "CLEARANCE": "Old or damaged goods sold off below cost.",
+      "COST_TIMING": "A cost was booked in another period than the sales it belongs to.",
+      "COST_ALLOCATION": "Costs were shared out between products in a way that explains it.",
+      "OTHER": "Say why in your note."
+    },
+    "decide": {
+      "whatIsIt": "The shortfall is {amount}. What is it?",
+      "howMuch": "How much of the shortfall is explained",
+      "howMuchHint": "All of it, or a part. The rest stays as a misstatement.",
+      "all": "All, {amount}",
+      "part": "A part",
+      "inAmount": "How much, {currency}",
+      "noteHint": "What you saw, and where. Your note is kept with the decision.",
+      "explained": "{explained} of {all} is explained",
+      "left": "Left as a misstatement: {amount}.",
+      "decidedWhile": "{name} has just decided about this product: {decision}. Save yours only if you judge otherwise.",
+      "typedStays": "What you typed stays here until you close the product."
+    },
+    "item": {
+      "gone": "This product could not be read. Close it and try again.",
+      "decide": "Your decision",
+      "leaveTitle": "Discard this decision?",
+      "leaveText": "What you typed for this product is not saved.",
+      "leaveConfirm": "Discard decision"
+    },
+    "conclusion": {
+      "noneYet": "Nobody has concluded from this margin.",
+      "yoursHint": "What you conclude about the client's margins, in your own words. The program concludes nothing.",
+      "open": {
+        "undecided": "{outcome}: {count} not decided.",
+        "withoutCost": "Lines without a cost: {lines}. Their products have no margin.",
+        "notListed": "Not listed one by one: {items}."
+      },
+      "show": "Show them",
+      "then": "When it was given: negative {negative}, sold below cost {below}, thin {thin}, sharp moves {sharp}; decided {decided}.",
+      "changed": "{item}: {decision}, {name}, {at}"
     }
   },
   "auditInventoryAgeing": {

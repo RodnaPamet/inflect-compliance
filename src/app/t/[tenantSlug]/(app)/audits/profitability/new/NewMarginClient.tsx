@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TextLink } from '@/components/ui/text-link';
 import type { MarginRunView, MarginRunsView } from '@/app-layer/usecases/audit-inventory-margin';
-import { MARGIN_PERIODS, type MarginPeriod } from '@/lib/audit-inventory/margin';
+import { MARGIN_PERIODS, MARGIN_SHARP_DEFAULT, MARGIN_THIN_DEFAULT, type MarginPeriod } from '@/lib/audit-inventory/margin';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { extractMutationError } from '@/lib/mutations';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
@@ -36,7 +36,15 @@ const rateOf = (typed: string) => {
     return /^(?:0|[1-9]\d?)(?:\.\d{1,2})?$/.test(rate) ? rate : null;
 };
 
-type Field = 'sales' | 'vatRate' | 'purchases' | 'purchasesVatRate';
+type Field = 'sales' | 'vatRate' | 'purchases' | 'purchasesVatRate' | 'thinPercent' | 'sharpPoints';
+
+/** A threshold as the server takes it: above nothing, up to two decimals, a point for a comma. */
+const thresholdOf = (typed: string, pattern: RegExp): string | null => {
+    const value = typed.trim().replace(',', '.');
+    return pattern.test(value) && Number(value) > 0 ? value : null;
+};
+const THIN = /^(?:0|[1-9]\d?)(?:\.\d{1,2})?$/;
+const SHARP = /^(?:0|[1-9]\d{0,2})(?:\.\d{1,2})?$/;
 
 export function NewMarginClient({ tenantSlug, initialAuditId, initialSalesId }: { tenantSlug: string; initialAuditId?: string; initialSalesId?: string }) {
     const words = useMarginWords();
@@ -54,6 +62,8 @@ export function NewMarginClient({ tenantSlug, initialAuditId, initialSalesId }: 
     const [purchasesId, setPurchasesId] = useState<string>(NONE);
     const [purchasesVat, setPurchasesVat] = useState(false);
     const [purchasesVatRate, setPurchasesVatRate] = useState('');
+    const [thinPercent, setThinPercent] = useState(MARGIN_THIN_DEFAULT);
+    const [sharpPoints, setSharpPoints] = useState(MARGIN_SHARP_DEFAULT);
     const [wrong, setWrong] = useState<Partial<Record<Field, string>>>({});
     const [said, setSaid] = useState<{ text: string; isError: boolean } | null>(null);
 
@@ -71,6 +81,8 @@ export function NewMarginClient({ tenantSlug, initialAuditId, initialSalesId }: 
         if (needsVat && rateOf(vatRate) === null) found.vatRate = t('refused.VAT_RATE_NEEDED');
         if (needsPurchases && !purchases) found.purchases = t('refused.NO_COST');
         if (purchases && purchasesVat && rateOf(purchasesVatRate) === null) found.purchasesVatRate = t('refused.VAT_RATE_NEEDED');
+        if (thresholdOf(thinPercent, THIN) === null) found.thinPercent = t('form.thinWrong');
+        if (thresholdOf(sharpPoints, SHARP) === null) found.sharpPoints = t('form.sharpWrong');
         return found;
     }
 
@@ -90,6 +102,8 @@ export function NewMarginClient({ tenantSlug, initialAuditId, initialSalesId }: 
             groups: null,
             vatRate: needsVat ? rateOf(vatRate) : null,
             purchases: purchases ? { datasetId: purchases.datasetId, includesVat: purchasesVat, vatRate: purchasesVat ? rateOf(purchasesVatRate) : null } : null,
+            thinPercent: thresholdOf(thinPercent, THIN),
+            sharpPoints: thresholdOf(sharpPoints, SHARP),
         });
         if ('run' in outcome) return push(marginHref(tenantSlug, outcome.run.id));
         if ('stopped' in outcome) return setSaid({ text: t(outcome.stopped === 'GAVE_UP' ? 'form.gaveUp' : 'form.stopped'), isError: false });
@@ -180,6 +194,16 @@ export function NewMarginClient({ tenantSlug, initialAuditId, initialSalesId }: 
                                     )}
                                 </div>
                             )}
+                        </FormSection>
+                        <FormSection title={t('form.exceptions')} description={t('form.exceptionsHint')}>
+                            <div className="grid grid-cols-1 gap-default md:grid-cols-2">
+                                <FormField label={t('form.thinPercent')} description={t('form.thinHint')} error={wrong.thinPercent} required>
+                                    <Input id="margin-thinPercent" inputMode="decimal" maxLength={5} autoComplete="off" value={thinPercent} onChange={(e) => (answer('thinPercent'), setThinPercent(e.target.value))} />
+                                </FormField>
+                                <FormField label={t('form.sharpPoints')} description={t('form.sharpHint')} error={wrong.sharpPoints} required>
+                                    <Input id="margin-sharpPoints" inputMode="decimal" maxLength={6} autoComplete="off" value={sharpPoints} onChange={(e) => (answer('sharpPoints'), setSharpPoints(e.target.value))} />
+                                </FormField>
+                            </div>
                         </FormSection>
                     </fieldset>
                     {said && (

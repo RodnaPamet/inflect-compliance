@@ -2,6 +2,7 @@
 import type { MarginResultsPageView, MarginRunView } from '@/app-layer/usecases/audit-inventory-margin';
 
 const figure = { lines: 1, revenueLines: 1, costedLines: 1, purchaseCostedLines: 0, quantity: '3', revenue: '30', cost: '20', margin: '10' };
+const NONE = { items: 0, amount: '0.00', explained: '0.00' };
 const AT = '2026-01-12T09:00:00.000Z';
 
 export const marginView = (over: Partial<MarginRunView> = {}): MarginRunView => ({
@@ -15,10 +16,12 @@ export const marginView = (over: Partial<MarginRunView> = {}): MarginRunView => 
         groups: [{ group: 'G1', all: figure, periods: [{ ...figure, startOn: '2025-01-01' }] }],
         otherGroups: null, listed: 1,
     },
-    warnings: [], audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false, requestsReopened: [], newer: null, formulasChanged: false, can: { record: true }, ...over,
+    warnings: [], decided: { NEGATIVE: NONE, BELOW_COST: NONE, THIN: NONE, SHARP_MOVE: NONE },
+    audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false, requestsReopened: [], newer: null, formulasChanged: false,
+    conclusions: [], conclusionOutOfDate: false, changedSince: null, lastSignOff: 0, standsOn: 'x', can: { record: true, review: false, export: true }, ...over,
 });
 
 export const marginPage = (): MarginResultsPageView => ({
-    rows: [{ outcome: 'LISTED', rank: 1, code: 'B', name: 'Kettle', group: 'G1', unit: 'pcs', ...figure, periods: [{ ...figure, startOn: '2025-01-01' }] }],
+    rows: [{ outcome: 'LISTED', rank: 1, code: 'B', name: 'Kettle', group: 'G1', unit: 'pcs', ...figure, periods: [{ ...figure, startOn: '2025-01-01' }], shortfall: null, belowCostLines: null, movedFromOn: null, movedToOn: null, decisions: [], left: null, canDecide: false }],
     nextAfter: null, listed: 1,
 });

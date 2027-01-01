@@ -102,28 +102,13 @@ describe('task repository seam', () => {
     });
 
     /**
-     * Aliases that exist today and are NOT part of this change.
+     * Class aliases across the repositories layer that are allowed to stay.
      *
-     * `src/app-layer/repositories/IssueRepository.ts` re-exports four
-     * task classes under `Issue*` names. Unlike the re-export B3-5 deleted,
-     * that file is load-bearing for the `/issues` API surface and is
-     * asserted by `tests/unit/issue-guardrails.test.ts`, so removing it is
-     * a separate decision from this one.
-     *
-     * This is a DOWNWARD ratchet: entries come off as the `Issue*` naming
-     * is retired, and nothing new goes on. A `WorkItemRepository` alias is
-     * deliberately absent — re-adding it fails this test.
+     * Empty: the last ones, the `Issue*` re-exports of `IssueRepository.ts`,
+     * had no importer and were deleted. Nothing goes back on; a
+     * `WorkItemRepository` or `Issue*` alias fails this test.
      */
-    const KNOWN_ALIASES: Record<string, string> = {
-        'IssueRepository === TaskRepository':
-            'IssueRepository.ts backs the /issues API surface; retiring the Issue* naming is tracked separately.',
-        'IssueLinkRepository === TaskLinkRepository':
-            'Same file as IssueRepository — retired together with the Issue* naming.',
-        'IssueCommentRepository === TaskCommentRepository':
-            'Same file as IssueRepository — retired together with the Issue* naming.',
-        'IssueWatcherRepository === TaskWatcherRepository':
-            'Same file as IssueRepository — retired together with the Issue* naming.',
-    };
+    const KNOWN_ALIASES: Record<string, string> = {};
 
     it('introduces no NEW class aliasing across the repositories layer', () => {
         // Group every exported *function/class* value by object identity.

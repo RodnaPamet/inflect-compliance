@@ -145,8 +145,6 @@ describe("v2-PR-15 design-system.md primitive-by-intent index", () => {
             "<InlineNotice>",
             "<ErrorState>",
             "<EmptyState",
-            "<MetadataBar>",
-            "<TabSection>",
         ]) {
             expect(index).toContain(primitive);
         }

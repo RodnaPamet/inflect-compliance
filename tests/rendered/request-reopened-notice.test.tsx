@@ -51,7 +51,7 @@ const PAGES: ReadonlyArray<[name: string, answers: (requestsReopened: ReopenedUn
     ['a valuation', (requestsReopened, may) => ({ [RUN]: runView({ requestsReopened, can: { record: may, review: false, export: may } }) }), <ValuationClient key="v" tenantSlug="acme" runId="r-1" />],
     ['slow-moving stock', (requestsReopened, may) => ({ [RUN]: ageingView({ requestsReopened, can: { record: may, review: false, export: may } }) }), <AgeingClient key="a" tenantSlug="acme" runId="r-1" />],
     ['a comparison', (requestsReopened, may) => ({ [RUN]: comparisonView({ requestsReopened, can: { record: may, review: false, export: may } }) }), <ComparisonClient key="m" tenantSlug="acme" runId="r-1" />],
-    ['a margin', (requestsReopened, may) => ({ [RUN]: marginView({ requestsReopened, can: { record: may } }), [marginResultsPath('r-1')]: marginPage() }), <MarginClient key="g" tenantSlug="acme" runId="r-1" />],
+    ['a margin', (requestsReopened, may) => ({ [RUN]: marginView({ requestsReopened, can: { record: may, review: false, export: may } }), [marginResultsPath('r-1')]: marginPage() }), <MarginClient key="g" tenantSlug="acme" runId="r-1" />],
     ['a cut-off test', (requestsReopened, may) => ({ '/audits/inventory/cut-off/t-1': cutoffView({ requestsReopened, can: { record: may, review: false, setAside: may } }), '/audits/inventory/cut-off/t-1/documents': cutoffPage() }), <CutoffClient key="t" tenantSlug="acme" testId="t-1" />],
 ];
 const words = () => (mockLocale === 'en' ? en : bg).auditDatasets.reopened;

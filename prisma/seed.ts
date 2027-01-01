@@ -419,8 +419,8 @@ async function main() {
         // ORIGINAL content authored for Inflect. The topic coverage was
         // informed by the public JupiterOne security-policy-templates
         // domain list (CC-BY-SA-4.0) used ONLY as a subject checklist — no
-        // text was copied; these are independent originals, consistent with
-        // the "ORIGINAL content" stance in src/data/policy-templates.ts. See
+        // text was copied; these are independent originals, like every
+        // template above. See
         // docs/implementation-notes/2026-06-26-policy-template-expansion.md.
         { title: 'Asset Management Policy', category: 'Operations', tags: 'asset,inventory', contentText: `# Asset Management Policy
 

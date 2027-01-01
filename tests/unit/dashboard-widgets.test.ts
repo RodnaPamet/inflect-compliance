@@ -26,7 +26,7 @@ const readWidget = (file: string): string =>
 const readSrc = (rel: string): string =>
     codeOf(fs.readFileSync(path.resolve(__dirname, '../..', rel), 'utf-8'));
 
-// i18n: StatusBreakdown's "No data" title flows through next-intl now.
+// i18n: the widgets' "No data" titles flow through next-intl.
 const EN_CHART = JSON.parse(
     fs.readFileSync(path.resolve(__dirname, '../../messages/en.json'), 'utf-8'),
 ).common.chart;
@@ -39,7 +39,6 @@ describe('Dashboard Widget Exports', () => {
         'DonutChart.tsx',
         'TrendCard.tsx',
         'ProgressCard.tsx',
-        'StatusBreakdown.tsx',
     ];
 
     test.each(widgetFiles)('%s exists and is non-empty', (file) => {
@@ -72,12 +71,6 @@ describe('Dashboard Widget Exports', () => {
         expect(content).toContain('export default function ProgressCard');
         expect(content).toContain('export interface ProgressCardProps');
     });
-
-    test('StatusBreakdown exports default component and StatusItem type', () => {
-        const content = readWidget('StatusBreakdown.tsx');
-        expect(content).toContain('export default function StatusBreakdown');
-        expect(content).toContain('export interface StatusItem');
-    });
 });
 
 // ─── Empty / Zero / Null State Handling ───
@@ -99,7 +92,7 @@ describe('Widget Empty State Handling', () => {
     test('DonutChart handles empty segments (total === 0)', () => {
         const content = readWidget('DonutChart.tsx');
         expect(content).toContain('total === 0');
-        // The empty disc's label flows through next-intl (#5996), as StatusBreakdown's does.
+        // The empty disc's label flows through next-intl (#5996).
         expect(content).toContain("t('noData')");
         expect(EN_CHART.noData).toBe('No data');
     });
@@ -115,13 +108,6 @@ describe('Widget Empty State Handling', () => {
     test('ProgressCard handles max === 0 (no division by zero)', () => {
         const content = readWidget('ProgressCard.tsx');
         expect(content).toContain('max > 0');
-    });
-
-    test('StatusBreakdown handles zero total gracefully', () => {
-        const content = readWidget('StatusBreakdown.tsx');
-        expect(content).toContain('total > 0');
-        expect(content).toContain("t('noData')");
-        expect(EN_CHART.noData).toBe('No data');
     });
 
     test('DonutChart avoids division by zero for flat range', () => {
@@ -145,7 +131,7 @@ describe('Widget Design System Compliance', () => {
         // render `<Card>` directly, or delegate to a higher-order
         // wrapper (`<MetricCard>` for KpiCard) that composes the
         // primitive on their behalf.
-        for (const file of ['KpiCard.tsx', 'ProgressCard.tsx', 'StatusBreakdown.tsx']) {
+        for (const file of ['KpiCard.tsx', 'ProgressCard.tsx']) {
             const content = readWidget(file);
             expect(content).toMatch(/cardVariants\(|<Card\b|<MetricCard\b/);
         }
@@ -168,7 +154,7 @@ describe('Widget Design System Compliance', () => {
     });
 
     test('card-style widgets support className prop for customization', () => {
-        for (const file of ['KpiCard.tsx', 'DonutChart.tsx', 'ProgressCard.tsx', 'StatusBreakdown.tsx']) {
+        for (const file of ['KpiCard.tsx', 'DonutChart.tsx', 'ProgressCard.tsx']) {
             const content = readWidget(file);
             expect(content).toContain("className?: string");
             expect(content).toContain("className = ''");
@@ -176,7 +162,7 @@ describe('Widget Design System Compliance', () => {
     });
 
     test('card-style widgets support id prop for testing', () => {
-        for (const file of ['KpiCard.tsx', 'DonutChart.tsx', 'ProgressCard.tsx', 'StatusBreakdown.tsx']) {
+        for (const file of ['KpiCard.tsx', 'DonutChart.tsx', 'ProgressCard.tsx']) {
             const content = readWidget(file);
             expect(content).toContain("id?: string");
         }
@@ -260,13 +246,6 @@ describe('Widget Prop Contracts', () => {
         const content = readWidget('ProgressCard.tsx');
         expect(content).toContain('segments?: ProgressSegment[]');
         expect(content).toContain('export interface ProgressSegment');
-    });
-
-    test('StatusBreakdown items have label, value, color', () => {
-        const content = readWidget('StatusBreakdown.tsx');
-        expect(content).toContain('label: string');
-        expect(content).toContain('value: number');
-        expect(content).toContain('color: string');
     });
 
     test('KpiCard has delta indicator support', () => {
