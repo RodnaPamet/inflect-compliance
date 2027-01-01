@@ -61,7 +61,7 @@ async function readOnlyInBooks(db: PrismaTx, ctx: RequestContext, account: ErpBa
         where: {
             tenantId: ctx.tenantId, accountId: account.ledgerAccountId, lineCurrency: account.currency,
             journal: {
-                status: 'POSTED', kind: { not: 'OPENING' }, entryDate: { gte: dayAsDate(firstDay), lte: dayAsDate(day) }, source: { isNot: { sourceSystem: 'ERP_BANK' } },
+                bookId: account.bookId, status: 'POSTED', kind: { not: 'OPENING' }, entryDate: { gte: dayAsDate(firstDay), lte: dayAsDate(day) }, source: { isNot: { sourceSystem: 'ERP_BANK' } },
                 OR: [{ reversesJournalId: null }, { reverses: { source: { isNot: { sourceSystem: 'ERP_BANK' } } } }],
             },
         },
