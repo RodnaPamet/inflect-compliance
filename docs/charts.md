@@ -65,7 +65,7 @@ Rules:
 - **Leave axes off** if the chart is a compact sparkline — reach for
   `MiniAreaChart` instead unless you actually need hover/tooltip.
 - **Empty-state handling is built in.** Pass a custom `emptyState` when
-  the default "No data available" is too loud for the surface (e.g.
+  the default "No data for this range" is too loud for the surface (e.g.
   sparklines inside cards should use a soft baseline instead).
 
 ## `MiniAreaChart`
@@ -309,9 +309,9 @@ the same path: new primitive + guard entry + doc row.
 ## Where to look first
 
 - Barrel: `src/components/ui/charts/index.ts`
-- Canonical chart: `src/components/ui/charts/time-series-chart.tsx`
-- Shared layout helpers: `src/components/ui/charts/layout.ts`
-- Public types: `src/components/ui/charts/types.ts`
+- Canonical chart: `packages/ui/src/components/ui/charts/time-series-chart.tsx`
+- Shared layout helpers: `packages/ui/src/components/ui/charts/layout.ts`
+- Public types: `packages/ui/src/components/ui/charts/types.ts`
 - Single-value progress: `src/components/ui/progress-bar.tsx`
 - Multi-segment breakdown: `src/components/ui/status-breakdown.tsx`
 - Guidance tests: `tests/unit/chart-layout-helpers.test.ts`,

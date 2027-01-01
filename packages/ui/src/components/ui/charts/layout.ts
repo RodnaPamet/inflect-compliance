@@ -24,6 +24,7 @@ import { formatDateCompact } from '../../../lib/format-date';
 import type {
     ChartMargin,
     ChartPadding,
+    ChartXScale,
     Data,
     Datum,
     Series,
@@ -258,49 +259,54 @@ export function pickYAxisTickCount(height: number): number {
     return height < 350 ? 3 : 4;
 }
 
-// ─── Whole-factor helper (pure math, kept for x-axis tick selection) ──
+// ─── X-axis label selection ──────────────────────────────────────────
 
-/**
- * All positive whole factors of a non-negative integer. Used by the
- * x-axis to pick an even every-nth tick step without dropping the
- * final label. Unit-tested in `tests/unit/chart-layout-helpers.test.ts`.
- */
+/** The whole factors of a positive integer in rising order; none for any other number. */
 export function getFactors(n: number): number[] {
-    if (!Number.isFinite(n) || n < 0) return [];
-    const out: number[] = [];
-    for (let i = 1; i <= n; i++) {
-        if (n % i === 0) out.push(i);
+    if (!Number.isFinite(n)) return [];
+    const upToRoot: number[] = [];
+    for (let factor = 1; factor * factor <= n; factor++) {
+        if (n % factor === 0) upToRoot.push(factor);
     }
-    return out;
+    // Each factor up to the root has a partner above it. A square's root is its own.
+    const partners = upToRoot.map((factor) => n / factor).reverse();
+    return [...new Set([...upToRoot, ...partners])];
 }
 
 /**
- * Pick an evenly-spaced subset of dates from the chart's data array
- * so that at most `maxTicks` land on the x-axis. When the dataset is
- * smaller than `2 * maxTicks`, falls back to just the first + last
- * datum so the endpoints always label.
+ * Pick the dates that carry an x-axis label: every nth datum, `maxTicks` of
+ * them at most.
+ *
+ * The last datum is always among them, because the end of a trend is what
+ * people read first. The first one joins it when the points divide evenly,
+ * and up to twice the narrowest spacing is spent on making them do so.
  */
 export function pickXAxisTickValues<T extends Datum>(
     data: Data<T>,
     maxTicks: number,
 ): Date[] {
-    const first = data[0];
-    if (first === undefined) return [];
-    if (data.length === 1) return [first.date];
+    const dates = data.map(({ date }) => date);
+    if (dates.length < 3) return dates;
+    if (maxTicks < 1) return [];
 
-    const tickInterval =
-        getFactors(data.length).find((f) => (data.length + 1) / f <= maxTicks) ??
-        1;
+    const last = dates.length - 1;
+    // With room for one label the step is wider than the data: only the last fits.
+    const narrowest = maxTicks < 2 ? dates.length : Math.ceil(last / (maxTicks - 1));
+    const even = getFactors(last).find((step) => step >= narrowest && step <= narrowest * 2);
+    const step = even ?? narrowest;
 
-    const twoTicks = data.length / tickInterval < 2;
+    return dates.filter((_, index) => (last - index) % step === 0);
+}
 
-    return data
-        .filter((_, idx, { length }) =>
-            twoTicks
-                ? idx === 0 || idx === length - 1
-                : (idx + 1) % tickInterval === 0,
-        )
-        .map(({ date }) => date);
+// ─── Position on the x-axis ──────────────────────────────────────────
+
+/**
+ * Where a datum's date stands in the plot: its point on a UTC scale, the
+ * middle of its band on a band scale.
+ */
+export function dateToX(xScale: ChartXScale, date: Date): number {
+    const x = xScale(date) ?? 0;
+    return 'bandwidth' in xScale ? x + xScale.bandwidth() / 2 : x;
 }
 
 // ─── Default formatters ──────────────────────────────────────────────
