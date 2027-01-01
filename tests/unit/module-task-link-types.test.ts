@@ -18,6 +18,7 @@ const MODULE_OWNED = [
     'ACCOUNT',
     'CLOSE_ITEM',
     'CUTOVER_ITEM',
+    'FILING_DUTY',
     'DEAL',
     'EMPLOYMENT',
     'PAYMENT_BATCH',

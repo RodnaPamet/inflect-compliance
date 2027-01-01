@@ -27,8 +27,10 @@ import { salesMoneyText } from '../../sales-orders/sales-orders-ui';
 import { DayField } from '../../tax/fields';
 import { APPROVE_REFUSALS, fieldOf } from '../refusals';
 import { BillAmounts } from './BillAmounts';
+import { RateProposal } from './RateProposal';
 
 const CURRENCIES = BILL_CURRENCIES.map((c) => ({ value: c, label: c }));
+const NO_RATE = { eurRate: '', eurRateDay: '', eurRateSource: 'TYPED' } as const;
 /** What the server calls a field this form names differently. */
 const FIELD_ALIAS: Record<string, BillFieldName> = { acknowledgedFlags: 'flags' };
 const FIELDS: readonly BillFieldName[] = ['billNumber', 'documentDay', 'dueDay', 'currency', 'eurRate', 'eurRateDay', 'lines', 'total', 'iban', 'expenseAccountCode', 'flags'];
@@ -105,7 +107,14 @@ export function BillReviewForm({ bill, accounts, onDone, onStale }: {
                     id="erp-bill-day"
                     label={t('erp.bills.field.documentDay')}
                     value={draft.documentDay}
-                    onChange={(documentDay) => change({ documentDay, ...(draft.dueDayChosen ? {} : { dueDay: dueDayBy(documentDay, bill.supplier?.paymentTermsDays) }) })}
+                    onChange={(documentDay) =>
+                        change({
+                            documentDay,
+                            ...(draft.dueDayChosen ? {} : { dueDay: dueDayBy(documentDay, bill.supplier?.paymentTermsDays) }),
+                            // A rate taken for another day is not this day's.
+                            ...(draft.eurRateSource === 'ECB' ? NO_RATE : {}),
+                        })
+                    }
                 />
                 <DayField
                     id="erp-bill-due"
@@ -115,13 +124,19 @@ export function BillReviewForm({ bill, accounts, onDone, onStale }: {
                     before={draft.documentDay || undefined}
                     onChange={(dueDay) => change({ dueDay, dueDayChosen: true })}
                 />
-                <SelectField id="erp-bill-currency" label={t('erp.bills.field.currency')} options={CURRENCIES} value={draft.currency} onChange={(currency) => currency && change({ currency })} required search />
+                <SelectField id="erp-bill-currency" label={t('erp.bills.field.currency')} options={CURRENCIES} value={draft.currency} onChange={(currency) => currency && change({ currency, ...(currency === draft.currency ? {} : NO_RATE) })} required search />
                 {needsRate(draft.currency) && (
                     <>
                         <FormField label={t('erp.bills.field.eurRate', { currency: draft.currency })} required hint={t('erp.bills.review.rateHint')} error={errorOf('eurRate')}>
-                            <Input id="erp-bill-rate" inputMode="decimal" value={draft.eurRate} onChange={(e) => change({ eurRate: e.target.value })} />
+                            <Input id="erp-bill-rate" inputMode="decimal" value={draft.eurRate} onChange={(e) => change({ eurRate: e.target.value, eurRateSource: 'TYPED' })} />
                         </FormField>
-                        <DayField id="erp-bill-rate-day" label={t('erp.bills.field.eurRateDay')} value={draft.eurRateDay} onChange={(eurRateDay) => change({ eurRateDay })} />
+                        <DayField id="erp-bill-rate-day" label={t('erp.bills.field.eurRateDay')} value={draft.eurRateDay} onChange={(eurRateDay) => change({ eurRateDay, eurRateSource: 'TYPED' })} />
+                        <RateProposal
+                            currency={draft.currency}
+                            day={draft.eurRateDay || draft.documentDay}
+                            taken={draft.eurRateSource === 'ECB'}
+                            onTake={(rate) => change({ eurRate: rate.unitsPerEuro, eurRateDay: rate.rateDay, eurRateSource: 'ECB' })}
+                        />
                     </>
                 )}
             </div>

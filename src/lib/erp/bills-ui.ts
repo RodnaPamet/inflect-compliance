@@ -126,6 +126,8 @@ export interface BillDraft {
     currency: string;
     eurRate: string;
     eurRateDay: string;
+    /** ECB while the rate is the published one as it was taken; typing either field makes it a typed one. */
+    eurRateSource: 'ECB' | 'TYPED';
     lines: BillDraftLine[];
     total: string;
     iban: string;
@@ -157,6 +159,7 @@ export function draftOf(bill: Pick<BillWire, 'reading' | 'supplier'>, expenseAcc
         currency: read.currency.value ?? 'EUR',
         eurRate: '',
         eurRateDay: '',
+        eurRateSource: 'TYPED',
         lines: lines.length > 0 ? lines : [{ key: 'first', vatRateBp: abroad ? 0 : 2000, net: '' }],
         total: typed(read.totalGrossMinor.value),
         iban: '',
@@ -235,7 +238,7 @@ export function approvalBody(draft: BillDraft, expectedVersion: number, acknowle
         documentDay: draft.documentDay,
         dueDay: draft.dueDay,
         currency: draft.currency,
-        ...(needsRate(draft.currency) ? { eurRate: amountText(draft.eurRate), eurRateDay: draft.eurRateDay } : {}),
+        ...(needsRate(draft.currency) ? { eurRate: amountText(draft.eurRate), eurRateDay: draft.eurRateDay, eurRateSource: draft.eurRateSource } : {}),
         lines: draft.lines.map((l) => ({ vatRateBp: l.vatRateBp, net: amountText(l.net) })),
         total: amountText(draft.total),
         iban: draft.iban.replace(/\s+/g, '').toUpperCase() || null,
