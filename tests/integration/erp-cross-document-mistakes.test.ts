@@ -501,6 +501,25 @@ describe('a month that is filed and not closed yet', () => {
         expect(complaintsOf(await closeOf(b, '2026-02'))).toEqual(['VAT.VAT_MOVEMENT -1200']);
     });
 
+    it('a moved bill does not cover another one of the same tax that was taken back and is still in a return', async () => {
+        let reported = '';
+        const b = await filedFebruary('CDG', '200000980', async (book) => {
+            reported = (await t.bill(book, seller, '0000000471', '2026-02-20', 8_000)).id;
+            await t.classify(book, 'SUPPLIER_BILL', reported, 'IN_DOM_20');
+        });
+        const february = async () => complaintsOf(await closeOf(b, '2026-02'));
+        const posted = await prisma.erpJournal.findFirstOrThrow({ where: { bookId: b.bookId, source: { sourceId: reported } } });
+        const back = await reverseErpJournal(await t.as('clerk'), posted.id, { commandId: t.cmd(), entryDate: '2026-02-25' });
+        await postErpJournal(await t.as('controller'), back.id, { expectedVersion: back.version });
+        await moveOn(b, (await t.bill(b, seller, '0000000472', '2026-02-20', 8_000)).id, 'FULL');
+        expect(await february()).toEqual(['VAT.VAT_MOVEMENT -1600']);
+        // Left out of February too, it is the return that is out of date.
+        await asLate(await t.classify(b, 'SUPPLIER_BILL', reported, '', {
+            decision: 'EXCLUDE', exclusionCode: 'BOOKKEEPING_ONLY', periodCode: '2026-02', supportRef: 'MEMO 1', lines: undefined,
+        }), 'WRITTEN_NOTICE');
+        expect(await february()).toEqual(['VAT_RETURN_OUTDATED']);
+    });
+
     it('NOT CAUGHT: a late bill taken back while the next month still claims its tax', async () => {
         const b = await filedFebruary('CDC', '200000945');
         const late = await t.bill(b, seller, '0000000461', '2026-02-24', 8_000);
@@ -569,6 +588,20 @@ describe('a month that is filed and not closed yet', () => {
         await claimInMarch(b, late.id, 'PARTIAL');
         expect(complaintsOf([await vat()])).toEqual(['VAT.VAT_MOVEMENT 960']);
         expect(notClaimedOf(await vat())).toEqual([]);
+    });
+
+    it('a bill the ledger took at another rate than its return is said for what stays on the account', async () => {
+        const b = await filedFebruary('CDF', '200000973');
+        const foreign = await t.bill(b, seller, '0000000531', '2026-02-24', 10_000, 2000, { currency: 'USD', rate: '0.93', post: false });
+        await postErpSupplierBill(await t.as('clerk'), foreign.id, { payableAccount: '401', vatAccount: '4531', rate: '0.92', expectedVersion: foreign.version });
+        await recordTwoFifths(b);
+        // 18.60 of tax, of which March claims 7.44. The account took 18.40.
+        await moveOn(b, foreign.id, 'PARTIAL');
+        expect(notClaimedOf(await vatOf(b, '2026-02'))).toEqual(['0000000531 1096 of 1']);
+        await moveOn(b, foreign.id, 'NONE');
+        expect(notClaimedOf(await vatOf(b, '2026-02'))).toEqual(['0000000531 1840 of 1']);
+        await moveOn(b, foreign.id, 'FULL');
+        expect(await vatOf(b, '2026-02')).not.toHaveProperty('warnings');
     });
 
     it('a month signed and locked with that warning stays as it was locked', async () => {

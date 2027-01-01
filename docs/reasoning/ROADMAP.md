@@ -464,8 +464,8 @@ behind Business P03–P26 and the audit snapshot receiver. Then that was true of
     bill back and entering it again under a number the supplier did not give it, because no journal and no closing entry may
     touch a VAT account. So the tax stays on the account until somebody does that, or until ERP has a way to take posted tax
     that is not deducted to the cost. If the year's share of partial credit is recorded again, the amount moves with it. The
-    yearly correction of partial credit is not in it. A supplier's credit note moved with no claim is not named: it leaves
-    the account the other way, as tax owed back.
+    yearly correction of partial credit is not in it. The amount is counted bill by bill, so it may differ from the return
+    by up to half a cent for each bill with a partial credit.
   - **A late bill taken back while the later month still claims its tax is not told apart.** February's close says nothing,
     and it is right: nothing stands in February. March's return lists the 16.00 as a correction of an earlier month, for a
     person to sign, as it lists every late claim. It does not say that the bill is gone. March's close agrees with what was

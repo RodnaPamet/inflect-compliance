@@ -139,7 +139,8 @@ async function taxNotClaimed(db: PrismaTx, scope: CloseScope, movedBills: string
         const onAccount = stands.get(entry.sourceId) ?? BigInt(0);
         if (taxMinor === null || onAccount <= BigInt(0)) return [];
         if (creditMinor === null) return [{ ref: entry.documentNumber, minor: null }];
-        const minor = taxMinor - creditMinor < onAccount ? taxMinor - creditMinor : onAccount;
+        // At another rate the ledger may have taken less than the tax the return tells of.
+        const minor = (taxMinor < onAccount ? taxMinor : onAccount) - creditMinor;
         return minor > BigInt(0) ? [{ ref: entry.documentNumber, minor }] : [];
     });
     const sum = left.reduce<bigint | null>((total, l) => (total === null || l.minor === null ? null : total + l.minor), BigInt(0));

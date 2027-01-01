@@ -55,7 +55,7 @@ shut it.
 ### The warning
 
 - **Which bills.** A supplier bill a second person moved, whose tax stands on a VAT account of the month that is being
-  closed. The tax less what the return that reports it takes as credit, and never more than what stands there.
+  closed. What stands there, as far as it is the bill's tax, less what the return that reports it takes as credit.
 - **Which month.** The one the bill stands in. The month that claims it says nothing of it.
 - **Several bills are one line**: their numbers, how many, and one sum. If one of them is not known, no sum is given.
 - **When it goes.** When the tax is claimed in full, or the bill is taken back, in whichever month. A bill posted as a cost never raises it.
@@ -68,6 +68,11 @@ a second person, it did not, and the close said EUR -16.00 although the books we
 `claimedLater` did not see each other's bills. `claimedLaterMinor` is now told what the moved bills added, and a bill taken
 back is met by that too. Only as far as it goes: a moved bill with EUR 4.00 of tax leaves EUR -12.00. A moved bill that is
 itself taken back meets nothing.
+
+The two meet by their sums. A moved bill that has nothing to do with the one taken back meets it too, and that hides
+nothing: the bill taken back is then in no return and not in the books, and the moved one is in both. One taken back and still in a
+return is not met, and the month says EUR -16.00 beside an equal moved bill. Left out of its own month's return
+later, it makes that return out of date.
 
 ### What is still not told apart
 
@@ -94,7 +99,10 @@ to be built now.
   sentence for it.
 - **The amount follows the year's share.** If that is recorded again, the amount changes with it. The yearly correction of
   partial credit is not in it.
-- **A supplier's credit note is not named.** Moved with no claim, it leaves the account with the other sign.
+- **The amount is counted bill by bill.** The return takes the year's share of the sum of all its bills, so the two may differ
+  by up to half a cent for each bill with a partial credit. Four bills with EUR 0.21 of tax each: the warning says EUR 0.52, and the return leaves EUR 0.50.
+- **A supplier's credit note cannot be one of them.** A bill in ERP has no amount below zero. A credit note is typed by
+  hand for the return and posts nothing.
 - **Nothing else names the tax.** March's return calls the bill matched when none of its tax is claimed. When a part is, a
   person signs for EUR 6.40 as the correction of an earlier month, and the EUR 9.60 is not shown.
 - **In the repair that was not built, the books need not match the claim exactly for a moved bill.** A second person

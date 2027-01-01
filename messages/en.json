@@ -46455,7 +46455,7 @@
           "BANK_TRANSACTIONS_OPEN": "Some bank transactions are not in the books of this month yet. Match them, with a day in the month.",
           "BANK_OTHER_CURRENCY": "This bank account holds entries in a currency it is not kept in. Reverse them and post them again."
         },
-        "vatClaimNotKnown": "VAT on a bill moved to a later month may be claimed in no month. How much is not known until the year's share of partial credit is recorded.",
+        "vatClaimNotKnown": "Part of the VAT on bills moved to a later month may be claimed in no month. How much is not known until the year's share of partial credit is recorded.",
         "blockerNamed": "Concerns: {names}",
         "blockerNamedMore": "Concerns: {names} and {more} more",
         "blockerCount": "Records: {count}",
