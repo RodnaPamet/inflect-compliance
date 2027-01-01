@@ -279,6 +279,9 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpTaxPackageEvent',
     'ErpTaxBridgeSignoff',
     'ErpSelfChargeProtocol',
+    // P30: what was known of a counterparty's VAT number, and what was recorded about a duty. Evidence of the same books.
+    'ErpVatNumberCheck',
+    'ErpDutyRecord',
     // P18: the fixed-asset register and its depreciation, the month closes and
     // reopenings, and the annual statements with what was signed and prepared
     // for publication. Each references only this tombstone and one another.

@@ -246,7 +246,7 @@ export const figuresOf = (run: StoredRun) => run.figures as unknown as Valuation
 export const parametersOf = (run: StoredRun) => run.parameters as unknown as ValuationParameters;
 
 /** The difference a row is about; the columns of the outcomes are its own. Null: there is nothing to decide. */
-export function differenceOf(row: Pick<StoredResult, 'outcome' | 'excess' | 'purchaseExcess' | 'multiplied' | 'value' | 'atListDay' | 'listQuantity' | 'signs'>): string | null {
+export function differenceOf(row: Pick<StoredResult, 'outcome' | 'excess' | 'purchaseExcess' | 'multiplied' | 'value' | 'atListDay' | 'listQuantity' | 'signs' | 'shortfall'>): string | null {
     switch (row.outcome) {
         // A count on another day: in quantity. Goods nobody saw are a whole error, which no decision explains.
         case 'SHORTAGE':
@@ -267,6 +267,14 @@ export function differenceOf(row: Pick<StoredResult, 'outcome' | 'excess' | 'pur
             return text(row.purchaseExcess);
         case 'DOES_NOT_MULTIPLY':
             return text(row.multiplied);
+        // A margin exception speaks of its shortfall (owner decision, 1 January 2027); a move's has a sign.
+        case 'NEGATIVE':
+        case 'BELOW_COST':
+        case 'THIN':
+        case 'SHARP_MOVE': {
+            const shortfall = text(row.shortfall);
+            return shortfall === null || toMillionths(shortfall) === ZERO ? null : shortfall;
+        }
         default:
             return null;
     }

@@ -490,6 +490,9 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'contentJson is a copy of PageContent\'s, taken by the same store path (storePageContent, held to one caller by ' +
         'pm-page-version-write-seam) from the projection it has just validated; no usecase writes text into it, and a ' +
         'restore validates it against the page schema again (Islestone module A27a).',
+    ErpVatNumberCheck:
+        'viesAnswerText is VIES\'s answer word for word, whose SHA-256 the row keeps (Inflect Business P30). Nobody types it, and a ' +
+        'sanitiser would change the proof. The screen reads the trader\'s name and address out of it and shows them as plain text.',
     ErpFilingPacketPart:
         'filingPartBase64 is one piece of the exact bytes of a tax filing as the server built it (Inflect Business P19), ' +
         'whose SHA-256 the packet names. Nobody supplies it, and a sanitiser would change the bytes that were approved. ' +

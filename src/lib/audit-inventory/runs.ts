@@ -3,6 +3,7 @@
  */
 import { AGEING_DECISION_CODES } from './ageing';
 import { COMPARISON_DECISION_CODES } from './count-comparison';
+import { MARGIN_DECISION_CODES } from './margin';
 
 export const RUN_PROCEDURES = ['VALUATION', 'AGEING', 'COUNT_COMPARISON', 'MARGIN'] as const;
 export type RunProcedure = (typeof RUN_PROCEDURES)[number];
@@ -38,9 +39,9 @@ export type RunSetAsideCode = (typeof RUN_SET_ASIDE_CODES)[number];
  */
 export const VALUATION_DECISION_CODES = ['ERROR', 'PRICE_NOT_TYPICAL', 'OTHER_COSTS', 'WRITTEN_DOWN_ELSEWHERE', 'UNIT_DIFFERENCE', 'OTHER'] as const;
 /** Each procedure offers its own (`ageing.ts` has the ageing's); a decision about a row is refused a code of another. */
-export const DECISION_CODES_OF: Readonly<Record<RunProcedure, readonly string[]>> = { VALUATION: VALUATION_DECISION_CODES, AGEING: AGEING_DECISION_CODES, COUNT_COMPARISON: COMPARISON_DECISION_CODES, MARGIN: [] };
-export type RunDecisionCode = (typeof VALUATION_DECISION_CODES)[number] | (typeof AGEING_DECISION_CODES)[number] | (typeof COMPARISON_DECISION_CODES)[number];
-export const RUN_DECISION_CODES = [...new Set([...VALUATION_DECISION_CODES, ...AGEING_DECISION_CODES, ...COMPARISON_DECISION_CODES])] as unknown as readonly [RunDecisionCode, ...RunDecisionCode[]];
+export const DECISION_CODES_OF: Readonly<Record<RunProcedure, readonly string[]>> = { VALUATION: VALUATION_DECISION_CODES, AGEING: AGEING_DECISION_CODES, COUNT_COMPARISON: COMPARISON_DECISION_CODES, MARGIN: MARGIN_DECISION_CODES };
+export type RunDecisionCode = (typeof VALUATION_DECISION_CODES)[number] | (typeof AGEING_DECISION_CODES)[number] | (typeof COMPARISON_DECISION_CODES)[number] | (typeof MARGIN_DECISION_CODES)[number];
+export const RUN_DECISION_CODES = [...new Set([...VALUATION_DECISION_CODES, ...AGEING_DECISION_CODES, ...COMPARISON_DECISION_CODES, ...MARGIN_DECISION_CODES])] as unknown as readonly [RunDecisionCode, ...RunDecisionCode[]];
 
 export const CALCULATION_WAITS_FOR = ['ANOTHER_CALCULATION', 'CLIENT_DATA', 'QUIET_HOURS', 'HOUR_IS_FULL'] as const;
 /** What a calculation that did not start waits for. `CLIENT_DATA`: an import, or the adding up of one. */

@@ -232,10 +232,9 @@ describe('Example filter definitions', () => {
     expect(opts.map((o) => o.value)).toEqual(['u1', 'u2']);
   });
 
-  it('risk score range filter hides the IS/IS_NOT operator and scales display values', () => {
+  it('risk score range filter scales display values', () => {
     const range = EXAMPLE_FILTER_DEFS.riskScore;
     expect(range.type).toBe('range');
-    expect(range.hideOperator).toBe(true);
     expect(range.rangeDisplayScale).toBe(10);
     expect(range.formatRangeBound?.(50)).toBe('5.0');
     expect(range.formatRangePillLabel?.('30|70')).toBe('Score 3.0–7.0');

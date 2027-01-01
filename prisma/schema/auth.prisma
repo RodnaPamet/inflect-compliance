@@ -633,6 +633,8 @@ model Tenant {
   erpCutoverSignatures            ErpCutoverSignature[]
   erpNumberFloors                 ErpNumberFloor[]
   erpLostEffects                  ErpLostEffect[]
+  erpVatNumberChecks              ErpVatNumberCheck[]
+  erpDutyRecords                  ErpDutyRecord[]
   crmPeople                       CrmPerson[]
   crmAccountPeople                CrmAccountPerson[]
   crmIdentifiers                  CrmIdentifier[]

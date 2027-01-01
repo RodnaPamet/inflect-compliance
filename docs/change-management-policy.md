@@ -22,6 +22,11 @@ This is the pipeline as it runs on 2026-12-29:
    `Ratchets` and `Change class` (`ci.yml`'s required-set notes record why it is
    that set). This
    is the last gate a person or a check can hold a change at.
+   The push to `main` that follows a merge carries the very commit the queue
+   tested, so `ci.yml` does not run `Lint`, `Typecheck`, the Test shards,
+   `Ratchets`, `Flue runtime` and the coverage gate on it again when the queue's
+   run passed each of them (`queue-tested`). A push the queue did not pass, the
+   daily run and a manual run still run everything.
 2. **Publish.** `.github/workflows/ghcr-publish.yml` runs on the push to `main`,
    builds the image, Trivy-scans it, and only on a passing scan pushes it to
    GHCR as `:latest` and `:sha-<short>`. A failed scan leaves the previous
