@@ -29,6 +29,8 @@ export interface WhatWasRead {
     readonly results: readonly unknown[];
     /** Every other text the answer may repeat: the question, the conversation, the page. */
     readonly texts: readonly string[];
+    /** When what was read was written, changed or is due: each says its day, and no hour. A record made at 05:04 says no 5. */
+    readonly moments?: readonly Date[];
     /** The reader's day, `YYYY-MM-DD`. */
     readonly today?: string;
 }
@@ -74,6 +76,12 @@ function daysOfStamp(value: string): string[] {
     return Number(hour) < 12 ? [dayAt(at - DAY_MS)] : [dayAt(at + DAY_MS)];
 }
 
+/** The days a moment may be, wherever the reader is. */
+function daysOfMoment(at: Date): string[] {
+    const stamp = at.toISOString();
+    return [stamp.slice(0, 10), ...daysOfStamp(stamp)];
+}
+
 /** Today, and the days a person calls yesterday and tomorrow. */
 function daysAround(today: string | undefined): string[] {
     const at = Date.parse(`${today}T00:00:00Z`);
@@ -109,11 +117,12 @@ export function notReadIn(answer: string, read: WhatWasRead): string[] {
     const found = read.results.map(valuesOf);
     const records = Math.max(SMALL_NUMBER, found.reduce((sum, f) => sum + f.records, 0));
     const values = [...new Set([...found.flatMap((f) => f.values), ...read.texts])].filter(mayHoldFigures);
-    const grounds = new LooseGrounds([...values, ...values.flatMap(daysOfStamp), ...daysAround(read.today)]);
+    const days = (read.moments ?? []).flatMap(daysOfMoment);
+    const grounds = new LooseGrounds([...values, ...values.flatMap(daysOfStamp), ...days, ...daysAround(read.today)]);
     const keys = values.flatMap((v) => [...normal(v).matchAll(KEYS_IN)]);
     const [prefixes, keyNumbers] = [new Set(keys.map((k) => k[1]!)), new Set(keys.map((k) => plain(k[2]!)))];
     const figures = values.map(Number).filter(Number.isFinite);
-    const between = daysFrom(read.today, values);
+    const between = daysFrom(read.today, [...values, ...days]);
 
     const stands = (said: Said): boolean => {
         if (grounds.hold(said)) return true;
