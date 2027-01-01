@@ -30,9 +30,15 @@ const usage = (why: string): never => {
 
 function makeEnv(): void {
     mkdirSync(FOLDER, { recursive: true, mode: 0o700 });
-    if (existsSync(ENV_FILE)) return console.info('.security-copy/env stands already; remove the folder to begin anew.');
     const values = settingsOfCopy(() => randomBytes(32).toString('hex'));
-    writeFileSync(ENV_FILE, `${Object.entries(values).map(([name, value]) => `${name}=${value}`).join('\n')}\n`, { mode: 0o600 });
+    const text = `${Object.entries(values).map(([name, value]) => `${name}=${value}`).join('\n')}\n`;
+    try {
+        // `wx`: made only if it is not there, in one step, so two starts never write over each other's secrets.
+        writeFileSync(ENV_FILE, text, { mode: 0o600, flag: 'wx' });
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        return console.info('.security-copy/env stands already; remove the folder to begin anew.');
+    }
     console.info('.security-copy/env written. The people of the copy sign in with its SEED_PASSWORD.');
 }
 

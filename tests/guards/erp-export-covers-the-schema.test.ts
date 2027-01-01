@@ -133,7 +133,8 @@ describe('ERP’s owner export against the schema', () => {
     });
 
     it('exports no column that holds a secret, a token or a key of the store', () => {
-        expect(coverage.columnsLike(/token|secret|credential|storageKey|pathKey|activationCode|seal$/i)).toEqual([]);
+        expect(coverage.columnsLike(/token|secret|credential|storageKey|pathKey|activationCode/i)).toEqual([]);
+        expect(coverage.columnsLike(/seal$/i)).toEqual([]);
     });
 
     it('writes a date without a time as a date, and the two instants of that name as instants', () => {
