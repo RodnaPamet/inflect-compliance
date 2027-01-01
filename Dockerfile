@@ -54,7 +54,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # Dockerfile build had no heap bump, so the GHCR image publish (main-only)
 # started failing and prod stopped receiving new images. Match CI headroom
 # (runners have 16 GB) for both the Next build and the worker bundle.
-ENV NODE_OPTIONS="--max-old-space-size=8192"
+# 10240 since 2027-01-01: the build had grown to within a few hundred MB of
+# 8192 and failed now and then (see the note on ci.yml's `build` step).
+ENV NODE_OPTIONS="--max-old-space-size=10240"
 # `.next/trace` is Next.js's BUILD-time telemetry trace, ~83 MB on this
 # project. Nothing reads it at runtime — there is no reference to it anywhere
 # in src/, scripts/ or deploy/.

@@ -1810,7 +1810,16 @@ jobs:
           # system-wide `free -m`. That cannot distinguish "one process holds 14.5 GB"
           # from "the compile holds 9 GB and something else holds 5 GB", and those have
           # opposite fixes. Stop proposing levers until the curve says which it is.
-          NODE_OPTIONS: "--max-old-space-size=8192"
+          #
+          # ── 2027-01-01: 10240 ─────────────────────────────────────────────────
+          # The build was at its heap limit. In ten builds of that day the process
+          # peaked at 8577-8878 MB with 8192 MB of old space, and two aborted with
+          # "JavaScript heap out of memory" at about 7.4 GB live: `Build` on main
+          # (run 53168117518) and `E2E bundle` (run 53175580080). Here the cap IS the
+          # constraint, which the measurements above were not about. The peak gate
+          # below is unchanged at 12288 MB used, and still fails a build that grows
+          # into the runner's memory.
+          NODE_OPTIONS: "--max-old-space-size=10240"
           NODE_ENV: production
 
       # The worker/scheduler bundle. Until 2026-08-25 this ran in exactly ONE
@@ -2182,8 +2191,9 @@ jobs:
           # the "BOTH jobs changed together" principle above. See the long note on
           # `build` for the measurements. This job has ~2.3 GB more headroom than
           # `Build` and was not itself at risk.
-          # 8192 — matched to `build` per the "BOTH jobs changed together" principle.
-          NODE_OPTIONS: "--max-old-space-size=8192"
+          # 10240 since 2027-01-01, with `build`, per the "BOTH jobs changed together"
+          # principle: this job aborted at 8192 that day. See the note on `build`.
+          NODE_OPTIONS: "--max-old-space-size=10240"
           NODE_ENV: production
           NEXT_TEST_MODE: "1"
           # NEXT_PUBLIC_* is inlined at BUILD time, so it must be set on
@@ -2753,6 +2763,8 @@ jobs:
             npx next build --webpack
           fi
         env:
+          # The same heap as `build`: the fallback compiles the same application.
+          NODE_OPTIONS: "--max-old-space-size=10240"
           NODE_ENV: production
 
       - name: Start app (background)

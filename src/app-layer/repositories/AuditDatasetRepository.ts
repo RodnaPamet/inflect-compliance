@@ -255,6 +255,25 @@ export class AuditDatasetRepository {
         return db.auditDataset.findFirst({ where: { id, tenantId: ctx.tenantId, status: 'COMPLETE' }, select: { linesRemovedAt: true } });
     }
 
+    /** Of these, the complete ones whose request somebody has decided about, with its last decision. The caller compares the days. */
+    static async decidedSinceImport(db: PrismaTx, ctx: Ctx, ids: readonly string[]) {
+        return db.auditDataset.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: [...ids] }, status: 'COMPLETE', request: { decidedAt: { not: null } } },
+            take: ids.length,
+            select: { id: true, label: true, createdAt: true, sourceFileSha256: true, request: { select: { id: true, number: true, title: true, status: true, decidedAt: true, cancelledAt: true } } },
+        });
+    }
+
+    /** What the client put on these requests after a moment. */
+    static async itemsSentSince(db: PrismaTx, ctx: Ctx, requestIds: readonly string[], since: Date, limit: number): Promise<Array<{ requestId: string; createdAt: Date; sha256: string | null }>> {
+        const items = await db.auditEvidenceRequestClientItem.findMany({
+            where: { tenantId: ctx.tenantId, requestId: { in: [...requestIds] }, createdAt: { gt: since } },
+            take: limit,
+            select: { requestId: true, createdAt: true, fileRecord: { select: { sha256: true } } },
+        });
+        return items.map(({ requestId, createdAt, fileRecord }) => ({ requestId, createdAt, sha256: fileRecord?.sha256 ?? null }));
+    }
+
     /** What was stated of an earlier try, which another one starts from. */
     static async getChoices(db: PrismaTx, ctx: Ctx, id: string) {
         return db.auditDataset.findFirst({ where: { id, tenantId: ctx.tenantId, audit: { deletedAt: null } }, select: DATASET_CHOICES_SELECT });
