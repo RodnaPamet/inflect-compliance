@@ -30,6 +30,7 @@ import { approveErpSupplierBill, captureErpSupplierBill, getErpSupplierBill, lis
 import { postErpSupplierBill } from '@/app-layer/usecases/erp/document-posting';
 import { listErpTaxSources } from '@/app-layer/usecases/erp/tax-sources';
 import { readErpTaxFile } from '@/app-layer/usecases/erp/tax-packages';
+import { recordErpVatCheck } from '@/app-layer/usecases/erp/vat-checks';
 import { getErpTaxRules } from '@/app-layer/usecases/erp/tax-rules';
 
 const prisma: PrismaClient = prismaTestClient();
@@ -91,6 +92,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
     await w.tearDown([
+        (q) => prisma.erpVatNumberCheck.deleteMany(q),
         (q) => prisma.erpSaftParty.deleteMany(q),
         (q) => prisma.erpSaftProfile.deleteMany(q),
         ...t.tables(),
@@ -121,18 +123,18 @@ describe('an invoice says what the VAT Act lists', () => {
         expect(pdf.fileName).toBe('invoice-0000000001-bg.pdf');
     });
 
-    it('refuses a line that does not add up, a ground that does not fit, and a sale it would have to hold', async () => {
+    it('refuses a line that does not add up, a ground that does not fit, and a sale it does not cover', async () => {
         const zero = (ground?: SaleLine['ground']) => [line('50', { vatRateBp: 0, ...(ground ? { ground } : {}) })];
         expect(await reasonOf(write(atHome, [line('100', { netMinor: 1 })]))).toBe('ERP_LINE_DETAILS');
         expect(await reasonOf(write(inGermany, zero()))).toBe('ERP_LINE_DETAILS');
         expect(await reasonOf(write(inGermany, zero('SERVICE_OUTSIDE_EU')))).toBe('ERP_SALES_GROUND');
-        expect(await reasonOf(write(inGermany, [line('50')]))).toBe('ERP_SALES_GROUND');
+        expect(await reasonOf(write(inGermany, [line('50')]))).toBe('ERP_SALES_GOODS_ABROAD');
         expect(await reasonOf(write(atHome, zero('NOT_REGISTERED')))).toBe('ERP_SALES_GROUND');
-        expect(await reasonOf(write(atHome, [line('100')], { paymentChannel: 'CARD' }))).toBe('ERP_SALES_WOULD_BE_HELD');
+        expect(await reasonOf(write(atHome, [line('100')], { paymentChannel: 'CARD' }))).toBe('ERP_SALES_CASH_OR_CARD');
         expect(await reasonOf(write(atHome, [line('100')], { issueDay: '2027-02-04' }))).toBe('ERP_SALES_ISSUE_DAY');
         expect(await reasonOf(write(atHome, [line('100')], { payToIban: 'BG00XXXX00000000000000' }))).toBe('ERP_FIELD_INVALID');
         const person = await createErpCustomer(await t.as('clerk'), { legalName: 'Private Person', countryCode: 'DE', partyKind: 'PERSON' });
-        expect(await reasonOf(write(person.id, zero('SERVICE_TO_EU')))).toBe('ERP_SALES_GROUND');
+        expect(await reasonOf(write(person.id, zero('SERVICE_TO_EU')))).toBe('ERP_SALES_PRIVATE_BUYER_ABROAD');
         expect(await prisma.erpSalesDocument.count({ where: { tenantId: w.T1, bookId: book.bookId } })).toBe(1);
     });
 
@@ -207,6 +209,12 @@ describe('the month\'s return', () => {
             ['0000000001', 'OUT_DOM_20'], ['0000000002', 'OUT_EU_SERVICE'], ['0000000003', 'OUT_OUTSIDE_BG'], ['0000000004', 'OUT_EU_SERVICE'], ['BG-1', 'IN_DOM_20'], ['US-1', 'IN_SERVICE_RC'],
         ]);
         expect(bySubject.get('US-1')).toMatchObject({ currency: 'EUR', netMinor: 10000, sentIn: { currency: 'USD', netMinor: 10834 }, protocol: { documentNumber: '0000000002' } });
+
+        // What VIES answered about the German number is written down before its services are included.
+        const { id: registrationId } = await prisma.erpTaxRegistration.findFirstOrThrow({ where: { tenantId: w.T1, customerId: inGermany }, select: { id: true } });
+        await recordErpVatCheck(await t.as('clerk'), {
+            registrationId, bookId: book.bookId, outcome: 'VALID', consultationNumber: 'WAPIAAAAW1', answeredOn: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10), commandId: t.cmd(),
+        });
 
         for (const r of rows) {
             const abroad = r.register === 'SALES' && r.vatMinor === 0;

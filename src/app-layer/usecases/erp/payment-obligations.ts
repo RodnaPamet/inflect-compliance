@@ -28,6 +28,8 @@ import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dateAsDay, dayAsDate, isCalendarDay } from '@/lib/erp/books';
 import { CURRENCY_CODE, minorAsText, parseAmountMinor } from '@/lib/erp/ledger';
+import { DECLARATION_PAYMENT_SOURCE, monthOfPaymentKey } from '@/lib/erp/declarations/payments';
+import { isNapPaymentCode, NAP_PAYMENT_CURRENCY, napCodeForSource, type NapPaymentCode } from '@/lib/erp/nap-payments';
 import { ERP_LINE_RESERVING, ERP_OBLIGATION_KINDS, ERP_OBLIGATION_STATUSES, type ErpLineState, type ErpObligationKind, type ErpPayeeKind } from '@/lib/erp/payments';
 import { isUnique, lockErpBook, readBankBook } from './bank-accounts';
 import { lockPayrollInTx } from './hr/payroll/gate';
@@ -49,7 +51,7 @@ export type ErpObligationStatus = (typeof ERP_OBLIGATION_STATUSES)[number];
 
 export const obligationSelect = {
     id: true, bookId: true, obligationKind: true, obligationSource: true, sourceKey: true, sourceRevision: true, obligationLabel: true, payeeId: true,
-    ledgerAccountId: true, amountMinor: true, currency: true, dueDay: true, filingId: true, obligationStatus: true, createdByUserId: true, decidedByUserId: true,
+    ledgerAccountId: true, amountMinor: true, currency: true, dueDay: true, filingId: true, napPaymentCode: true, obligationStatus: true, createdByUserId: true, decidedByUserId: true,
     decidedAt: true, withdrawnByUserId: true, withdrawnAt: true, commandHash: true, version: true, createdAt: true,
 } satisfies Prisma.ErpPaymentObligationSelect;
 export type ErpPaymentObligationRow = Prisma.ErpPaymentObligationGetPayload<{ select: typeof obligationSelect }>;
@@ -65,7 +67,19 @@ export interface ErpPaymentObligationInput {
     currency: string;
     dueDay: string;
     filingId?: string;
+    /** Which of НАП's accounts it is paid to. A tax in euro only. */
+    napPaymentCode?: string;
     commandId: string;
+}
+
+/** The code a typed amount names, or null. НАП takes euro only, so a code on another currency is refused by name. */
+function napCodeOf(input: ErpPaymentObligationInput): NapPaymentCode | null {
+    const code = input.napPaymentCode;
+    if (code === undefined) return null;
+    if (input.obligationKind !== 'TAX') invalid('napPaymentCode', 'Only a tax has a payment code of the revenue agency.');
+    if (!isNapPaymentCode(code)) return invalid('napPaymentCode', 'That is not a payment code of the revenue agency we know.');
+    if (input.currency !== NAP_PAYMENT_CURRENCY) invalid('currency', 'The revenue agency takes payments in euro only.', 'ERP_NAP_PAYMENT_NOT_IN_EURO');
+    return code;
 }
 
 function invalid(field: string, message: string, reason = 'ERP_FIELD_INVALID'): never {
@@ -158,6 +172,41 @@ export async function paidOutsideInTx(
     return found;
 }
 
+/** What a person types at the bank or in НАП's portal to pay a tax, beside the amount and its day. */
+export interface ErpNapPaymentFacts {
+    /** Null is "no code recorded": an older amount, or one whose code nobody verified. */
+    readonly code: NapPaymentCode | null;
+    /** The company's ЕИК. */
+    readonly taxpayerId: string;
+    /** The filing the amount is of, where it names one. */
+    readonly document: { readonly service: string; readonly periodLabel: string } | null;
+}
+
+/**
+ * The facts of every amount here that goes to НАП: a tax, and what a payroll
+ * declaration states for so few people that it is kept as payroll's. That one
+ * stores no code, so its code is read from what it is for.
+ */
+async function napPaymentsOfInTx(db: PrismaTx, ctx: RequestContext, rows: readonly ErpPaymentObligationRow[]): Promise<Map<string, ErpNapPaymentFacts>> {
+    const due = rows.filter((r) => r.obligationKind === 'TAX' || r.obligationSource === DECLARATION_PAYMENT_SOURCE);
+    if (due.length === 0) return new Map();
+    const bookIds = [...new Set(due.map((r) => r.bookId))];
+    const filingIds = [...new Set(due.flatMap((r) => (r.filingId === null ? [] : [r.filingId])))];
+    const books = await db.erpBook.findMany({ where: { tenantId: ctx.tenantId, id: { in: bookIds } }, select: { id: true, taxpayerId: true }, take: bookIds.length });
+    const filings = filingIds.length === 0 ? [] : await db.erpFilingObligation.findMany({
+        where: { tenantId: ctx.tenantId, id: { in: filingIds } }, select: { id: true, service: true, periodLabel: true }, take: filingIds.length,
+    });
+    return new Map(due.flatMap((r) => {
+        const book = books.find((b) => b.id === r.bookId);
+        if (!book) return [];
+        const month = r.obligationSource === DECLARATION_PAYMENT_SOURCE ? monthOfPaymentKey(r.sourceKey) : null;
+        const filing = filings.find((f) => f.id === r.filingId);
+        const code = r.obligationKind === 'PAYROLL' && month ? napCodeForSource(month.liability) : isNapPaymentCode(r.napPaymentCode) ? r.napPaymentCode : null;
+        const document = month ? { service: 'SOCIAL_INSURANCE_DECLARATION', periodLabel: month.periodLabel } : filing ? { service: filing.service, periodLabel: filing.periodLabel } : null;
+        return [[r.id, { code, taxpayerId: book.taxpayerId, document }] as const];
+    }));
+}
+
 export async function obligationViews(db: PrismaTx, ctx: RequestContext, rows: readonly ErpPaymentObligationRow[]) {
     if (rows.length === 0) return [];
     const payroll = mayReadPayrollPayments(ctx);
@@ -172,6 +221,7 @@ export async function obligationViews(db: PrismaTx, ctx: RequestContext, rows: r
         }),
         await db.erpAccount.findMany({ where: { tenantId: ctx.tenantId, id: { in: accountIds } }, select: { id: true, code: true, label: true }, take: accountIds.length }),
     ];
+    const toNap = await napPaymentsOfInTx(db, ctx, rows.filter((r) => payroll || r.obligationKind !== 'PAYROLL'));
     const payeeOf = new Map(payees.map((p) => [p.id, p]));
     const accountOf = new Map(accounts.map((a) => [a.id, a]));
     const person = isErpPerson(ctx) && ctx.appPermissions?.erp?.treasury_view === true;
@@ -191,7 +241,7 @@ export async function obligationViews(db: PrismaTx, ctx: RequestContext, rows: r
             label: shown ? o.obligationLabel : null, redacted: !shown,
             payee: payee ? { id: payee.id, payeeKind: payee.payeeKind as ErpPayeeKind, legalName: payee.payeeLegalName, ibanTail: payee.payeeAccountTail, status: payee.payeeStatus } : null,
             ledgerAccount: { id: o.ledgerAccountId, code: account?.code ?? null, label: account?.label ?? null },
-            amount: figure(o.amountMinor), currency: o.currency, dueDay: shown ? dateAsDay(o.dueDay) : null, filingId: o.filingId, status: o.obligationStatus as ErpObligationStatus,
+            amount: figure(o.amountMinor), currency: o.currency, dueDay: shown ? dateAsDay(o.dueDay) : null, filingId: o.filingId, napPayment: toNap.get(o.id) ?? null, status: o.obligationStatus as ErpObligationStatus,
             /** What payments hold or have settled, what of that is settled, and what is still to pay. */
             inPayments: figure(reserved + paid), paid: figure(paid), remaining: figure(remainingOf(o)), paidOutside: outside.get(o.id) ?? null,
             createdByUserId: o.createdByUserId, createdAt: o.createdAt.toISOString(), decidedByUserId: o.decidedByUserId, decidedAt: o.decidedAt?.toISOString() ?? null,
@@ -270,6 +320,8 @@ export interface SourcedObligation {
     readonly ledgerAccountId: string;
     readonly amountMinor: number;
     readonly dueDay: Date;
+    /** НАП's payment code of a tax; null when nobody verified one. An amount kept as payroll's stores none. */
+    readonly napPaymentCode: NapPaymentCode | null;
     readonly commandId: string;
     readonly commandHash: string;
 }
@@ -284,6 +336,7 @@ export async function proposeSourcedObligationInTx(db: PrismaTx, ctx: RequestCon
         data: {
             tenantId: ctx.tenantId, bookId: o.bookId, obligationKind: o.obligationKind, obligationSource: o.source, sourceKey: o.sourceKey, sourceRevision: o.sourceRevision,
             obligationLabel: o.label, payeeId: o.payeeId, ledgerAccountId: o.ledgerAccountId, amountMinor: o.amountMinor, currency: 'EUR', dueDay: o.dueDay,
+            napPaymentCode: o.obligationKind === 'TAX' ? o.napPaymentCode : null,
             createdByUserId: ctx.userId as string, commandId: o.commandId, commandHash: o.commandHash,
         },
         select: obligationSelect,
@@ -309,9 +362,12 @@ export async function createErpPaymentObligation(ctx: RequestContext, bookId: st
     if (typeof input.currency !== 'string' || !CURRENCY_CODE.test(input.currency)) invalid('currency', 'A currency is three capital letters.');
     if (!isCalendarDay(input.dueDay)) invalid('dueDay', 'A day is YYYY-MM-DD.');
     if (input.filingId !== undefined && input.obligationKind !== 'TAX') invalid('filingId', 'Only a tax belongs to a filing.');
+    const napPaymentCode = napCodeOf(input);
     const commandHash = erpFingerprint({
         by: ctx.userId ?? null, bookId, obligationKind: input.obligationKind, sourceKey: input.sourceKey, sourceRevision: input.sourceRevision, label, payeeId: input.payeeId,
         ledgerAccountId: input.ledgerAccountId, amountMinor, currency: input.currency, dueDay: input.dueDay, filingId: input.filingId ?? null,
+        // Added only when given, so that a command sent before the code existed still replays.
+        ...(napPaymentCode === null ? {} : { napPaymentCode }),
     });
     const write = () => runInTenantContext(ctx, async (db) => {
         const book = await readBankBook(db, ctx, bookId);
@@ -348,7 +404,7 @@ export async function createErpPaymentObligation(ctx: RequestContext, bookId: st
             data: {
                 tenantId: ctx.tenantId, bookId: book.id, obligationKind: input.obligationKind, obligationSource: MANUAL_PAYMENT_SOURCE, sourceKey: input.sourceKey, sourceRevision: input.sourceRevision,
                 obligationLabel: label, payeeId: payee.id, ledgerAccountId: input.ledgerAccountId, amountMinor, currency: input.currency, dueDay: dayAsDate(input.dueDay),
-                filingId: input.filingId ?? null, createdByUserId: ctx.userId as string, commandId, commandHash,
+                filingId: input.filingId ?? null, napPaymentCode, createdByUserId: ctx.userId as string, commandId, commandHash,
             },
             select: obligationSelect,
         });

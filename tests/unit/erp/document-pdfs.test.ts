@@ -46,6 +46,23 @@ it('a note names its invoice and its reason, and a voided document says so', () 
     expect(m.notes.some((n) => n.includes('IBAN'))).toBe(false);
 });
 
+it('a sale in another currency says its tax base, its VAT and its rate in euro', () => {
+    const m = salesPdfModel(input({ currency: 'USD', eurRate: '1.1', eurRateDay: '2027-01-28', eurRateSource: 'ECB' }));
+    expect(m.totals.at(-1)?.amount).toBe(`15${NBSP}264,00${NBSP}USD`);
+    expect(m.rates.slice(2)).toEqual([
+        `Преизчислено в евро: 1 EUR = 1,1 USD (28.01.2027${NBSP}г., по ЕЦБ)`,
+        `Данъчна основа при 20%: 11${NBSP}222,73${NBSP}EUR, ДДС 2${NBSP}244,55${NBSP}EUR`,
+        `Данъчна основа при 0%: 409,09${NBSP}EUR, ДДС 0,00${NBSP}EUR`,
+    ]);
+    expect(salesPdfModel(input()).rates).toHaveLength(2);
+});
+
+it('from 1 July 2028 a credit note names the account too', () => {
+    const note = { kind: 'CREDIT_NOTE', relatesToNumber: '0000000001', noteReason: 'DISCOUNT', dueDay: null } as const;
+    expect(salesPdfModel(input({ ...note, issueDay: '2028-07-01' })).notes.some((n) => n.includes('IBAN'))).toBe(true);
+    expect(salesPdfModel(input({ ...note, issueDay: '2028-06-30' })).notes.some((n) => n.includes('IBAN'))).toBe(false);
+});
+
 it('a document of the first layout prints without what it never stated', () => {
     const plain = content.lines.map(({ label, netMinor, vatRateBp }) => ({ label, netMinor, vatRateBp }));
     const m = salesPdfModel(input({ advance: true, lines: plain, seller: { entityLabel: 'A', taxpayerId: '1', vatNumber: null }, buyer: { ...content.buyer, countryCode: 'DE', address: undefined } }));

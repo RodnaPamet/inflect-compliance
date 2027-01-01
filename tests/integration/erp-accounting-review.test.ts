@@ -483,7 +483,7 @@ describe('the purge keeps every statutory record', () => {
         await bindErpSource(clerk, source(bookId, { sourceRef: 'SO-P', documentDay: '2026-02-03' }));
         await createErpFiling(owner, { bookId, service: 'VAT_RETURN', periodLabel: '2026-02', deadline: '2026-03-14' });
         const req = await requestNapAuthority(owner, {
-            taxpayerId: '123456789', representativeRef: 'MANDATE-2026/9', services: ['VAT_RETURN'], secretRef: 'vault://hsm-1/nap/signer',
+            taxpayerId: '123456789', representativeRef: 'MANDATE-2026/9', services: ['VAT_RETURN'], credentialKind: 'KEP', secretRef: 'vault://hsm-1/nap/signer',
             delegationEvidenceRef: 'DOC-2026-0009', validFrom: dayOffset(-1), validTo: dayOffset(200),
         });
         await activateNapAuthority(admin, req.authority.id, { activationCode: req.activationCode, expectedVersion: 1 });

@@ -61,7 +61,7 @@ const incoming = () => `1600-${++numbers}`;
 
 async function authorityFor(taxpayerId: string, services: ErpPacketService[]) {
     const { authority, activationCode } = await requestNapAuthority(await t.as('owner'), {
-        taxpayerId, representativeRef: 'REP-1', services, secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: day(-1), validTo: day(30),
+        taxpayerId, representativeRef: 'REP-1', services, credentialKind: 'KEP', secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: day(-1), validTo: day(30),
     } as Parameters<typeof requestNapAuthority>[1]);
     return activateNapAuthority(await t.as('controller'), authority.id, { activationCode, expectedVersion: 1 });
 }
@@ -548,7 +548,7 @@ describe('the register', () => {
     it('takes an authority from the first hour of its first day in Sofia', async () => {
         const r = await ready();
         const { authority, activationCode } = await requestNapAuthority(await t.as('owner'), {
-            taxpayerId: r.taxpayerId, representativeRef: 'REP-1', services: ['SAF_T'], secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: '2027-06-15', validTo: '2027-07-15',
+            taxpayerId: r.taxpayerId, representativeRef: 'REP-1', services: ['SAF_T'], credentialKind: 'KEP', secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: '2027-06-15', validTo: '2027-07-15',
         } as Parameters<typeof requestNapAuthority>[1]);
         const live = await activateNapAuthority(await t.as('controller'), authority.id, { activationCode, expectedVersion: 1 });
         const at = (iso: string) => prepareErpFilingAttempt(r.owner, { ...r.input, authorityId: live.id, commandId: t.cmd() }, new Date(iso));

@@ -8430,6 +8430,16 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   is approved only with its euro rate. A ruleset is a new version per year:
   changing `BG_VAT_RULESET_2026` or `_2027` changes its hash, and so asks for a
   new accountant's review.
+  `SalesContent` is built in two places, `contentOf` and the reader in
+  `renderErpSalesDocument`: a new printed member goes in both, and only when
+  present, or stored documents read as altered. Goods and private persons
+  abroad, cash and cards are refused by name before a number is used (P31,
+  `docs/implementation-notes/2027-01-01-erp-sell-abroad-and-collect.md`), and
+  an EU customer VIES does not confirm waits for named proof. Late interest
+  (`src/lib/erp/late-interest.ts`) is information: never posted, never invoiced,
+  never used for late tax, and a missing half-year rate gives no figure. A
+  reminder is sent only with the `reviewHash` of the text a person read. НАП's
+  bank accounts are never stored, and a tax payment is never proof of a filing.
 - **ERP's fixed assets, month close and annual statements (P18)**
   (`src/app-layer/usecases/erp/{assets,close,statements}`, pure rules in
   `src/lib/erp/{assets,close,statements}`). Every write is a person's, takes the

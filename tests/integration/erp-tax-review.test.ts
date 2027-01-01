@@ -53,7 +53,7 @@ function typed(
     const { deduction = null, evidence, ...manual } = over;
     return {
         sourceId: undefined, lines: undefined, subject: 'Синтетична доставка', supportRef: `Memo ${++docNo}`,
-        ...(evidence ? { evidenceCodes: evidence } : {}),
+        ...(evidence ? { evidenceCodes: evidence } : {}), ...(taxCode === 'OUT_EU_SERVICE' ? { numberProofRef: 'VIES 1' } : {}),
         manual: {
             register: taxCode.startsWith('OUT') ? 'SALES' : 'PURCHASES', documentCode: code, documentNumber: String(9_000_000 + ++docNo).padStart(10, '0'),
             documentDay: day, taxPointDay: day, counterparty: { legalName: 'Партньор ООД', countryCode: 'BG', vatNumber: 'BG123456789' },

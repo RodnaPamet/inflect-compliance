@@ -15,12 +15,16 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { Input } from '@/components/ui/input';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { lostEffectPath, SALE_CHANNELS, SALE_NOTE_REASONS, SALE_VAT_RATES, saleLinesOf, type LostDocumentWire, type SaleLineInput } from '@/lib/erp/cutover/cutover-ui';
-import { currencyOn, emptyLine, saleLineOf, vatRegisteredOn, type InvoiceLineDraft, type PolicyWire, type VatContext } from '@/lib/erp/invoices-ui';
+import {
+    currencyOn, emptyLine, NO_RATE, rateOf, saleLineOf, vatRegisteredOn, type InvoiceLineDraft, type PolicyWire, type RateDraft, type VatContext,
+} from '@/lib/erp/invoices-ui';
+import { needsEurRate } from '@/lib/erp/pricing';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { ERP_LOST_DOCUMENT_KINDS, ERP_LOST_DOCUMENT_VOIDS, type ErpLostDocumentKind } from '@/lib/erp/restore-hold';
 import { ActModal } from '../_shared/ActModal';
 import { accountOption, useCloseAccounts } from '../close/[runId]/use-close-accounts';
 import { ChoiceField, DayField } from '../close/fields';
+import { CurrencyFields } from '../invoices/CurrencyFields';
 import { useFormProblem, useLineDrafts } from '../invoices/form-parts';
 import { LinesEditor } from '../invoices/LinesEditor';
 import { RecordPicker } from '../sales-orders/RecordPicker';
@@ -144,6 +148,8 @@ export function RecordAgainModal({
     const [noteReason, setNoteReason] = useState('');
     const [outlet, setOutlet] = useState('');
     const [advance, setAdvance] = useState(false);
+    const [typedCurrency, setTypedCurrency] = useState('EUR');
+    const [rate, setRate] = useState<RateDraft>(NO_RATE);
     const [accounts, setAccounts] = useState<Accounts>({ receivable: '', revenue: '', vat: '', accrual: '' });
 
     const writes = !postingOnly && !doc.onlyVoidLost;
@@ -163,6 +169,12 @@ export function RecordAgainModal({
     // The document says what VAT it carried and why; who the customer is suggests nothing here.
     const seller: VatContext = { customer: null, registered: vatRegisteredOn(book.data?.policies, soldOn) ?? true };
 
+    // An invoice written here says its own currency; any other document has its sale's or its invoice's.
+    const typesCurrency = isInvoice && doc.written && currencyOn(soldOn) === 'EUR';
+    const currency = typesCurrency ? typedCurrency : source?.currency ?? doc.invoice?.currency ?? currencyOn(soldOn);
+    const printedRate = isInvoice && needsEurRate(currency) ? rateOf(rate, soldOn) : null;
+    const rated = printedRate === null || 'rate' in printedRate;
+
     const body = form === 'FULL' ? fullLinesOf(drafts.lines, seller) : saleLinesOf(lines);
     const taxed = body?.some((l) => l.vatRateBp > 0 && l.netMinor !== 0) ?? true;
     const vat = !writes ? 'maybe' : taxed ? 'needed' : 'no';
@@ -171,7 +183,7 @@ export function RecordAgainModal({
     const customerId = source?.fromCrm ? doc.crmCustomers.find((c) => c.crmAccountId === crmAccountId)?.customerId ?? '' : customer?.value ?? '';
     const written =
         !writes ||
-        (body !== null && channel !== '' && missing === null &&
+        (body !== null && rated && channel !== '' && missing === null &&
             (isInvoice ? (doc.written ? taxPointDay !== '' : source !== null) && customerId !== '' && dueDay !== '' : isNote && noteReason !== '' && taxPointDay !== '' && (kind === 'CREDIT_NOTE' || dueDay !== '')));
     const postable = !posts || (accounts.receivable !== '' && accounts.revenue !== '' && (vat !== 'needed' || accounts.vat !== '') && (accrual !== 'needed' || accounts.accrual !== ''));
     const ready = written && postable && (postingOnly || !doc.onlyVoidLost || voidCode !== null);
@@ -184,6 +196,7 @@ export function RecordAgainModal({
               ? {
                     kind, ...(doc.written ? { taxPointDay } : { routedSourceId: sourceId }), customerId, dueDay, ...shared,
                     ...(source?.fromCrm ? { crmAccountId } : {}), ...(advance ? { advance: true } : {}), ...(payToIban ? { payToIban } : {}),
+                    ...(typesCurrency && needsEurRate(currency) ? { currency } : {}), ...(printedRate && 'rate' in printedRate ? printedRate.rate : {}),
                 }
               : { kind, invoiceId: doc.invoice?.id ?? '', noteReason, taxPointDay, ...shared, ...(kind === 'DEBIT_NOTE' ? { dueDay } : {}) };
         const posting = posts
@@ -293,6 +306,17 @@ export function RecordAgainModal({
             )}
             {writes && missing === null && kind !== '' && (
                 <>
+                    {isInvoice && (
+                        <CurrencyFields
+                            id="erp-restore"
+                            currency={currency}
+                            onCurrency={typesCurrency ? setTypedCurrency : undefined}
+                            rate={rate}
+                            onRate={setRate}
+                            taxPointDay={soldOn}
+                            problemAt={() => null}
+                        />
+                    )}
                     <ChoiceField
                         id="erp-restore-line-form"
                         label={t('erp.cutover.again.form')}
@@ -301,7 +325,7 @@ export function RecordAgainModal({
                         onChange={(value) => setForm(value as LineForm)}
                     />
                     {form === 'FULL' ? (
-                        <LinesEditor id="erp-restore" drafts={drafts} vat={seller} currency={source?.currency ?? doc.invoice?.currency ?? currencyOn(soldOn)} problem={lineProblem} />
+                        <LinesEditor id="erp-restore" drafts={drafts} vat={seller} currency={currency} eurRate={isInvoice ? rate.eurRate : null} problem={lineProblem} />
                     ) : (
                         <LineFields lines={lines} onChange={setLines} />
                     )}

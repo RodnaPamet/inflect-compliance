@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import { NAP_AUTHORITY_SERVICES } from '@/lib/erp/nap-authority';
+import { NAP_CREDENTIAL_KINDS } from '@/lib/erp/nap-credential';
 import { filingYearKnown } from '@/lib/erp/filing/contract';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -50,6 +51,7 @@ export const ErpNapAuthorityRequestBody = z
         taxpayerId: z.string().max(20),
         representativeRef: z.string().max(200),
         services: z.array(authorityService).min(1).max(NAP_AUTHORITY_SERVICES.length),
+        credentialKind: z.enum(NAP_CREDENTIAL_KINDS),
         secretRef: z.string().max(300),
         delegationEvidenceRef: z.string().max(300),
         validFrom: day,

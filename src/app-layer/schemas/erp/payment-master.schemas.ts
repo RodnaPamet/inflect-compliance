@@ -4,6 +4,7 @@
  * Amounts are decimal text.
  */
 import { z } from 'zod';
+import { NAP_PAYMENT_CODES } from '@/lib/erp/nap-payments';
 import {
     ERP_OBLIGATION_KINDS, ERP_OBLIGATION_STATUSES, ERP_PAYEE_KINDS, ERP_PAYEE_REJECT_CODES, ERP_PAYEE_RETIRE_CODES, ERP_PAYEE_STATUSES, ERP_PAYEE_VERIFY_METHODS,
 } from '@/lib/erp/payments';
@@ -47,7 +48,7 @@ export const ErpPaymentLimitWithdrawBody = z.object({ expectedVersion: version }
 export const ErpPaymentObligationBody = z
     .object({
         obligationKind: z.enum(ERP_OBLIGATION_KINDS), sourceKey: z.string().min(1).max(80), sourceRevision: z.number().int().min(1).max(100_000), label: z.string().min(1).max(140),
-        payeeId: id, ledgerAccountId: id, amount, currency: z.string().length(3), dueDay: day, filingId: id.optional(), commandId,
+        payeeId: id, ledgerAccountId: id, amount, currency: z.string().length(3), dueDay: day, filingId: id.optional(), napPaymentCode: z.enum(NAP_PAYMENT_CODES).optional(), commandId,
     })
     .strict();
 export const ErpPaymentObligationsQuery = z

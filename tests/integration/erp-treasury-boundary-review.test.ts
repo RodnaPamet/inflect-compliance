@@ -144,6 +144,7 @@ function asks(ids: Ids): Ask[] {
     const lines = [{ openItemId: ids.openItemId, payeeId: ids.payeeId, amount: '1.00', remittance: 'Invoice' }];
     const table: Array<[string, string, unknown?, string?]> = [
         ['books/[bookId]/payable-items', 'GET', undefined, 'kind=SUPPLIER&currency=EUR'],
+        ['books/[bookId]/payable-returns', 'GET'],
         ['books/[bookId]/payment-accounts', 'GET'],
         ['books/[bookId]/payment-batches', 'GET'],
         ['books/[bookId]/payment-batches', 'POST', { batchKind: 'SUPPLIER', bankAccountId: ids.bankAccountId, executionDay: payDay(), lines, commandId: cmd() }],
@@ -452,7 +453,7 @@ describe('НАП: an accepted declaration releases no money', () => {
             const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
             const owner = await b.owner();
             const asked = await requestNapAuthority(owner, {
-                taxpayerId: '123456781', representativeRef: 'MANDATE-1', services: ['SOCIAL_INSURANCE_DECLARATION'], secretRef: 'vault://synthetic/none', delegationEvidenceRef: 'DOC-1', validFrom: day(-1), validTo: day(300),
+                taxpayerId: '123456781', representativeRef: 'MANDATE-1', services: ['SOCIAL_INSURANCE_DECLARATION'], credentialKind: 'KEP', secretRef: 'vault://synthetic/none', delegationEvidenceRef: 'DOC-1', validFrom: day(-1), validTo: day(300),
             });
             const authority = await activateNapAuthority(await b.controller(), asked.authority.id, { activationCode: asked.activationCode, expectedVersion: 1 });
             const filing = await createErpFiling(owner, { bookId: b.bookId, service: 'SOCIAL_INSURANCE_DECLARATION', periodLabel: '2026-11', deadline: '2026-12-28' });

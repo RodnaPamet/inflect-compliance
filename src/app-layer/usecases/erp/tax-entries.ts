@@ -17,6 +17,7 @@ import { dateAsDay, dayAsDate, isCalendarDay, periodBounds, periodOfDay } from '
 import {
     classifyDocument, ERP_TAX_BLOCK_CODES, takesProtocol, VOIDED_LINES, type Classified, type LineChoice,
 } from '@/lib/erp/vat/classify';
+import { viesNumberOfText } from '@/lib/erp/checks/vies-answer';
 import { unencodable } from '@/lib/erp/vat/cp1251';
 import { taxDeadline } from '@/lib/erp/vat/deadline';
 import { contentHashOf } from '@/lib/erp/vat/hash';
@@ -35,6 +36,7 @@ import {
 } from './tax-support';
 import { onePersonAllowedInTx } from './tax-approver';
 import { readTaxSourceInTx, type TaxDocumentKind, type TaxSource } from './tax-sources';
+import { vatStandingInTx, type ErpVatStanding } from './vat-checks';
 
 const LIVE = ['INCLUDED', 'BLOCKED', 'EXCLUDED'];
 const DEFAULT_SUBJECT = 'Стоки и услуги';
@@ -70,6 +72,8 @@ export interface ErpTaxEntryInput {
     lines?: ErpTaxLineInput[];
     evidenceCodes?: string[];
     supportRef?: string;
+    /** Where other proof of a buyer's status is kept, for an EU number VIES does not confirm (Reg. 282/2011 art. 18). */
+    numberProofRef?: string;
     /** The self-charge protocol's own number and day. */
     protocolNumber?: string;
     protocolDay?: string;
@@ -84,7 +88,7 @@ const entrySelect = {
     documentDay: true, taxPointDay: true, originPeriodCode: true, periodCode: true, currency: true, counterpartyJson: true, subject: true,
     linesJson: true, evidenceCode: true, supportRef: true, originalEntryId: true, supersedesEntryId: true, rulesetVersion: true, entryStatus: true,
     holdCode: true, blockCode: true, exclusionCode: true, correctionBasis: true, decidedByUserId: true, decidedAlone: true, decidedAt: true, contentHash: true,
-    commandHash: true, createdByUserId: true, version: true, createdAt: true,
+    commandHash: true, createdByUserId: true, version: true, createdAt: true, numberStanding: true, numberProofRef: true,
 } as const;
 type EntryRow = Prisma.ErpTaxEntryGetPayload<{ select: typeof entrySelect }>;
 
@@ -126,6 +130,36 @@ interface Draft {
     blockCode: string | null;
     exclusionCode: string | null;
     relatesToDocumentId: string | null;
+    /** Present only where a line rests on the buyer's EU number, so every other decision keeps the hash it had. */
+    numberStanding?: NumberStanding;
+    numberProofRef?: string;
+}
+
+/** The codes that hold only while the buyer is a business with that number (ЗДДС чл. 21 ал. 2). */
+const RESTS_ON_NUMBER: readonly string[] = ['OUT_EU_SERVICE'];
+type NumberStanding = 'VALID' | 'INVALID' | 'UNKNOWN' | 'NONE';
+
+export function numberStandingOf(standing: Pick<ErpVatStanding, 'state' | 'unanswered'>): NumberStanding {
+    if (standing.state !== 'UNCHECKED') return standing.state;
+    return standing.unanswered ? 'UNKNOWN' : 'NONE';
+}
+
+/**
+ * A service reported as made to an EU business rests on a number VIES
+ * confirms, or on other proof a person names. Without either it stays
+ * undecided: in no box, and not in VIES. The document itself is not touched.
+ */
+async function withNumberStanding(db: PrismaTx, ctx: RequestContext, draft: Draft, input: ErpTaxEntryInput): Promise<Draft> {
+    if (draft.register !== 'SALES' || draft.blockCode !== null || !draft.lines.some((l) => RESTS_ON_NUMBER.includes(l.taxCode ?? ''))) return draft;
+    const number = viesNumberOfText(draft.counterparty.vatNumber);
+    const numberStanding = number ? numberStandingOf((await vatStandingInTx(db, ctx.tenantId, number, null)).now) : 'NONE';
+    const proof = input.numberProofRef ? cleanTaxRef(input.numberProofRef, 'numberProofRef') : null;
+    if (numberStanding !== 'VALID' && proof === null) {
+        throw new ConflictError('VIES has not confirmed the customer\'s VAT number. Check it, or name where other proof of the business is kept.', {
+            reason: 'ERP_TAX_EU_NUMBER_NOT_CONFIRMED', standing: numberStanding,
+        });
+    }
+    return { ...draft, numberStanding, ...(proof === null ? {} : { numberProofRef: proof }) };
 }
 
 function cleanDay(value: unknown, field: string): string {
@@ -199,7 +233,7 @@ async function draftOfDocument(db: PrismaTx, ctx: RequestContext, input: ErpTaxE
         documentCode: draft.documentCode, taxPointDay: draft.taxPointDay, counterparty: draft.counterparty, lines: source.lines, choices,
         evidenceCodes: draft.evidenceCode?.split('+') ?? [], supportRef: draft.supportRef,
     }));
-    return { ...draft, ...settled };
+    return withNumberStanding(db, ctx, { ...draft, ...settled }, input);
 }
 
 /** The bill's own protocol, or the one a person names that was issued elsewhere. */
@@ -296,7 +330,8 @@ function periodWanted(draft: Draft, asked: string | undefined): string {
 function auditDetails(event: string, e: EntryRow, more: Record<string, unknown> = {}): AuditEventDetails {
     return {
         category: 'custom', event, bookId: e.bookId, sourceKind: e.sourceKind, sourceId: e.sourceId, periodCode: e.periodCode,
-        entryStatus: e.entryStatus, holdCode: e.holdCode, blockCode: e.blockCode, exclusionCode: e.exclusionCode, contentHash: e.contentHash, ...more,
+        entryStatus: e.entryStatus, holdCode: e.holdCode, blockCode: e.blockCode, exclusionCode: e.exclusionCode, contentHash: e.contentHash,
+        ...(e.numberStanding ? { numberStanding: e.numberStanding, numberProof: e.numberProofRef !== null } : {}), ...more,
     };
 }
 
@@ -337,7 +372,7 @@ export async function decideErpTaxSource(ctx: RequestContext, input: ErpTaxEntry
         if (input.sourceKind !== 'MANUAL') {
             draft = await draftOfDocument(db, ctx, input);
         } else if (manualReplaces && input.decision === 'EXCLUDE') {
-            const v = taxEntryView(manualReplaces);
+            const { numberStanding: _standing, numberProofRef: _proof, ...v } = taxEntryView(manualReplaces);
             draft = {
                 ...v, register: v.register as Draft['register'], evidenceCode: manualReplaces.evidenceCode, lines: [],
                 blockCode: null, relatesToDocumentId: null,
@@ -346,7 +381,7 @@ export async function decideErpTaxSource(ctx: RequestContext, input: ErpTaxEntry
         } else {
             if (input.decision !== 'INCLUDE') throw badRequest('A new manual record is one to include.', { reason: 'ERP_FIELD_INVALID', field: 'decision' });
             const day = input.manual?.register === 'PURCHASES' ? input.manual.taxPointDay : input.manual?.documentDay;
-            draft = draftOfManual(rulesOfPeriod(periodOfDay(cleanDay(day, 'documentDay'))).ruleset, input);
+            draft = await withNumberStanding(db, ctx, draftOfManual(rulesOfPeriod(periodOfDay(cleanDay(day, 'documentDay'))).ruleset, input), input);
         }
         const periodCode = periodWanted(draft, input.periodCode ?? manualReplaces?.periodCode);
         const { ruleset } = rulesOfPeriod(periodCode);
@@ -387,7 +422,8 @@ export async function decideErpTaxSource(ctx: RequestContext, input: ErpTaxEntry
                 documentDay: dayAsDate(stored.documentDay), taxPointDay: dayAsDate(stored.taxPointDay), originPeriodCode: stored.originPeriodCode, periodCode,
                 currency: periodBounds(periodCode).currency, counterpartyJson: asJson(stored.counterparty), subject: stored.subject,
                 linesJson: asJson(stored.lines), evidenceCode: stored.evidenceCode, supportRef: stored.supportRef, blockCode: stored.blockCode,
-                exclusionCode: stored.exclusionCode, originalEntryId: original?.id ?? null, supersedesEntryId: live?.id ?? null, rulesetVersion: ruleset.version,
+                exclusionCode: stored.exclusionCode, numberStanding: stored.numberStanding ?? null, numberProofRef: stored.numberProofRef ?? null,
+                originalEntryId: original?.id ?? null, supersedesEntryId: live?.id ?? null, rulesetVersion: ruleset.version,
                 entryStatus, holdCode, contentHash, commandId, commandHash, createdByUserId: ctx.userId as string,
             },
             select: entrySelect,

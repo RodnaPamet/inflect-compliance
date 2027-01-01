@@ -12,7 +12,7 @@ import { REHEARSAL_MARK } from '@/lib/erp/cutover/test-mark';
 import type { TableColumn } from '@/lib/pdf/types';
 import { CONTENT_WIDTH } from '@/lib/pdf/pdfKitFactory';
 import { ERP_GROUND_TEXT } from '../ground-text';
-import { isDetailed, priceSale, type ErpVatGround } from '../pricing';
+import { ibanRequired, isDetailed, priceSale, saleInEuro, type ErpVatGround } from '../pricing';
 import type { SalesContent } from '../sales';
 import { printedAmount, printedDay, printedDecimal, printedIban, printedPercent, type DocumentLocale } from './format';
 import { renderTwoPartyPdf, type PrintedParty, type TwoPartyDocument } from './two-party-pdf';
@@ -27,7 +27,7 @@ const WORDS = {
         columns: { label: 'Стока или услуга', quantity: 'Количество', unit: 'Мярка', unitPrice: 'Ед. цена без ДДС', discount: 'Отстъпка', rate: 'ДДС', net: 'Стойност без ДДС' },
         rate: (rate: string, net: string, vat: string) => `Данъчна основа при ${rate}: ${net}, ДДС ${vat}`,
         net: 'Данъчна основа', tax: 'ДДС', total: 'Обща сума', noVat: 'Основание за неначисляване на ДДС', line: 'ред', pay: 'Плащане по банков път', payTo: 'Банкова сметка (IBAN)',
-        void: 'АНУЛИРАНА', digest: 'Контролна сума', page: (p: number, n: number) => `стр. ${p} от ${n}`,
+        inEuro: 'Преизчислено в евро', ratePublished: 'по ЕЦБ', void: 'АНУЛИРАНА', digest: 'Контролна сума', page: (p: number, n: number) => `стр. ${p} от ${n}`,
     },
     en: {
         title: { INVOICE: 'INVOICE', DEBIT_NOTE: 'DEBIT NOTE', CREDIT_NOTE: 'CREDIT NOTE' },
@@ -38,7 +38,7 @@ const WORDS = {
         columns: { label: 'Goods or services', quantity: 'Quantity', unit: 'Unit', unitPrice: 'Unit price excl. VAT', discount: 'Discount', rate: 'VAT', net: 'Amount excl. VAT' },
         rate: (rate: string, net: string, vat: string) => `Taxable amount at ${rate}: ${net}, VAT ${vat}`,
         net: 'Taxable amount', tax: 'VAT', total: 'Total', noVat: 'Ground for charging no VAT', line: 'line', pay: 'Payment by bank transfer', payTo: 'Bank account (IBAN)',
-        void: 'CANCELLED', digest: 'Checksum', page: (p: number, n: number) => `page ${p} of ${n}`,
+        inEuro: 'Converted to euro', ratePublished: 'published by the ECB', void: 'CANCELLED', digest: 'Checksum', page: (p: number, n: number) => `page ${p} of ${n}`,
     },
 } as const;
 
@@ -83,6 +83,19 @@ function groundNotes(input: SalesPdfInput): string[] {
     });
 }
 
+/** A document in another currency also says its tax base and its VAT in euro, per rate, and the rate with its day. */
+function euroRows(input: SalesPdfInput): string[] {
+    const { content: c, locale } = input;
+    if (!c.eurRate || !c.eurRateDay) return [];
+    const w = WORDS[locale];
+    const euro = (minor: number) => printedAmount(minor, 'EUR', locale);
+    const day = [printedDay(c.eurRateDay, locale), c.eurRateSource === 'ECB' ? w.ratePublished : null].filter(Boolean).join(', ');
+    return [
+        `${w.inEuro}: 1 EUR = ${printedDecimal(c.eurRate, locale)} ${c.currency} (${day})`,
+        ...saleInEuro(c.lines, c.eurRate).byRate.map((r) => w.rate(printedPercent(r.vatRateBp, locale), euro(r.netMinor), euro(r.vatMinor))),
+    ];
+}
+
 /** The words and figures of the PDF. Pure. */
 export function salesPdfModel(input: SalesPdfInput): TwoPartyDocument {
     const { content: c, locale } = input;
@@ -119,7 +132,10 @@ export function salesPdfModel(input: SalesPdfInput): TwoPartyDocument {
             no: String(i + 1), label: l.label, quantity: printedDecimal(l.quantity ?? '', locale), unit: l.unit ?? '', unitPrice: printedDecimal(l.unitPrice ?? '', locale, 2),
             discount: l.discountBp ? printedPercent(l.discountBp, locale) : '', rate: printedPercent(l.vatRateBp, locale), net: amount(l.netMinor),
         })),
-        rates: priced.byRate.map((r) => w.rate(printedPercent(r.vatRateBp, locale), amount(r.netMinor), amount(r.vatMinor))),
+        rates: [
+            ...priced.byRate.map((r) => w.rate(printedPercent(r.vatRateBp, locale), amount(r.netMinor), amount(r.vatMinor))),
+            ...euroRows(input),
+        ],
         totals: [
             { label: w.net, amount: amount(priced.netMinor), strong: false },
             { label: w.tax, amount: amount(priced.vatMinor), strong: false },
@@ -128,7 +144,7 @@ export function salesPdfModel(input: SalesPdfInput): TwoPartyDocument {
         notes: [
             ...groundNotes(input),
             ...(c.paymentChannel === 'BANK_TRANSFER' ? [w.pay] : []),
-            ...(c.seller.iban && c.kind !== 'CREDIT_NOTE' ? [`${w.payTo}: ${printedIban(c.seller.iban)}`] : []),
+            ...(c.seller.iban && (c.kind !== 'CREDIT_NOTE' || ibanRequired(c.issueDay)) ? [`${w.payTo}: ${printedIban(c.seller.iban)}`] : []),
         ],
         digest: `${w.digest}: ${input.contentHash}`, pageOf: w.page,
     };

@@ -115,7 +115,7 @@ async function returnNamesItsMonth(packageId: string): Promise<boolean> {
 
 async function authorityFor(book: AssetBook, services: string[]): Promise<{ id: string }> {
     const { authority, activationCode } = await requestNapAuthority(await t.as('owner'), {
-        taxpayerId: book.taxpayerId, representativeRef: 'REP-1', services, secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: dayFromNow(-1), validTo: dayFromNow(30),
+        taxpayerId: book.taxpayerId, representativeRef: 'REP-1', services, credentialKind: 'KEP', secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: dayFromNow(-1), validTo: dayFromNow(30),
     } as Parameters<typeof requestNapAuthority>[1]);
     return activateNapAuthority(await t.as('controller'), authority.id, { activationCode, expectedVersion: 1 });
 }
@@ -172,6 +172,7 @@ const tamper = (act: (tx: Prisma.TransactionClient) => Promise<unknown>) => pris
 const typedSale = (book: AssetBook, day: string, documentNumber: string, line: { taxCode: string; baseMinor: number; vatMinor: number }, counterparty: { legalName: string; countryCode: string; vatNumber: string }, documentCode: '01' | '03' = '01') =>
     t.classify(book, 'MANUAL', '', '', {
         sourceId: undefined, lines: undefined, subject: 'Синтетична доставка', supportRef: `Memo ${documentNumber}`, evidenceCodes: line.taxCode.startsWith('OUT_EU') ? ['CONTRACT'] : [],
+        ...(line.taxCode === 'OUT_EU_SERVICE' ? { numberProofRef: 'VIES 1' } : {}),
         manual: { register: 'SALES', documentCode, documentNumber, documentDay: day, taxPointDay: day, counterparty, lines: [{ ...line, deduction: null }] },
     });
 const asLate = async (held: Moved, correctionBasis: 'DISCOVERY_PERIOD' | 'WRITTEN_NOTICE' | 'REPLACE_BEFORE_DEADLINE', periodCode?: string, now?: Date) =>

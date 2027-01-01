@@ -91,7 +91,7 @@ jest.mock('@/components/ui/tooltip', () => ({
 }));
 
 import { PartySheetChecks } from '../helpers/erp-checks-screens';
-import { RateProposal } from '@/app/t/[tenantSlug]/(app)/erp/bills/[billId]/RateProposal';
+import { RateProposal } from '@/app/t/[tenantSlug]/(app)/erp/_shared/RateProposal';
 import { DeadlinesClient } from '@/app/t/[tenantSlug]/(app)/erp/deadlines/DeadlinesClient';
 import { documentVatRows } from '@/app/t/[tenantSlug]/(app)/erp/_shared/VatCheckLine';
 import { useErpT } from '@/app/t/[tenantSlug]/(app)/erp/_shared/use-erp-ui';
@@ -178,7 +178,7 @@ describe('the published rate of a bill', () => {
     const show = (over: Record<string, unknown>, taken = false) => {
         const onTake = jest.fn();
         mockSwrStore.set(rateProposalPath('USD', '2027-01-01'), { proposal, readAt: null, can: { read: false }, ...over });
-        render(<RateProposal currency="USD" day="2027-01-01" taken={taken} onTake={onTake} />);
+        render(<RateProposal id="erp-bill-rate" currency="USD" day="2027-01-01" taken={taken} onTake={onTake} />);
         return onTake;
     };
     it('is offered with the day it was published, and taken by a click', async () => {

@@ -34,7 +34,7 @@ import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay, isCalendarDay } from '@/lib/erp/books';
 import { ERP_BILL_MATCH_HOLDS } from '@/lib/erp/bill-match';
 import { isRateText, normaliseAccountCode } from '@/lib/erp/ledger';
-import { euroPerUnit } from '@/lib/erp/pricing';
+import { euroPerUnit, saleInEuro, type SaleLine } from '@/lib/erp/pricing';
 import {
     billPostingPlan,
     salesPostingPlan,
@@ -179,7 +179,7 @@ export async function postErpSalesDocument(ctx: RequestContext, documentId: stri
             where: { id: documentId, tenantId: ctx.tenantId },
             select: {
                 id: true, bookId: true, kind: true, status: true, advance: true, taxPointDay: true, issueDay: true, documentNumber: true,
-                customerId: true, currency: true, netMinor: true, vatMinor: true, grossMinor: true, journalId: true, version: true,
+                customerId: true, currency: true, netMinor: true, vatMinor: true, grossMinor: true, linesJson: true, eurRate: true, journalId: true, version: true,
             },
         });
         if (!d) throw notFound('Sales document not found.');
@@ -199,8 +199,14 @@ export async function postErpSalesDocument(ctx: RequestContext, documentId: stri
         throw erpStaleVersion('sales document', await getErpSalesDocument(ctx, documentId));
     }
     const taxPointDay = dateAsDay(doc.taxPointDay);
+    // A document that states its rate is booked at it: the buyer, the return and the books read one figure.
+    const docRate = doc.eurRate ? euroPerUnit(doc.eurRate) : null;
+    if (docRate && rate !== undefined && rate !== docRate) {
+        throw badRequest('The document states its own rate, and is booked at it.', { reason: 'ERP_FIELD_INVALID', field: 'rate' });
+    }
+    const inEuro = doc.eurRate && docRate ? { vatMinor: saleInEuro(doc.linesJson as unknown as SaleLine[], doc.eurRate).vatMinor, rate: docRate } : undefined;
     const planned = salesPostingPlan(
-        { kind: doc.kind, advance: doc.advance, taxPointDay, documentNumber: doc.documentNumber, customerId: doc.customerId, currency: doc.currency, netMinor: doc.netMinor, vatMinor: doc.vatMinor, grossMinor: doc.grossMinor },
+        { kind: doc.kind, advance: doc.advance, taxPointDay, documentNumber: doc.documentNumber, customerId: doc.customerId, currency: doc.currency, netMinor: doc.netMinor, vatMinor: doc.vatMinor, grossMinor: doc.grossMinor, ...(inEuro ? { inEuro } : {}) },
         { receivable, revenue, vat, accrual },
         input.recognitionDay ?? taxPointDay,
         rate,

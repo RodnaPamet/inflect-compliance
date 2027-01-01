@@ -91,7 +91,8 @@ export function VatChecks({ registration, bookId, today, read, onChanged }: {
     );
 }
 
-function AskVies({ id, registrationId, bookId, onDone }: { id: string; registrationId: string; bookId: string; onDone: () => void }) {
+/** Asks VIES about one number. Used wherever a decision rests on the answer. */
+export function AskVies({ id, registrationId, bookId, onDone }: { id: string; registrationId: string; bookId: string; onDone: () => void }) {
     const t = useErpT();
     const act = useDocAct('vat-check', REFUSALS);
     const ask = async () => {

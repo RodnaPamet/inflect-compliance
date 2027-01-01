@@ -27,7 +27,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dateAsDay, dayAsDate, EURO_CHANGEOVER_DATE, isCalendarDay, periodOfDay } from '@/lib/erp/books';
-import { ERP_VAT_GROUNDS, lineDetailProblem, type ErpVatGround } from '@/lib/erp/pricing';
+import { ERP_VAT_GROUNDS, lineDetailProblem, needsEurRate, type ErpVatGround } from '@/lib/erp/pricing';
 import {
     contractFor,
     correctsExternalDocument,
@@ -259,8 +259,11 @@ export async function bindErpSourceInTx(db: PrismaTx, ctx: RequestContext, input
         throw badRequest('This source kind arrives through another contract version.', { reason: 'ERP_CONTRACT_UNSUPPORTED', field: 'contractVersion' });
     }
     if (!isCalendarDay(input.documentDay)) throw badRequest('The document day is YYYY-MM-DD.', { reason: 'ERP_FIELD_INVALID', field: 'documentDay' });
-    if (input.currency !== currencyOfDay(input.documentDay)) {
-        throw badRequest('The currency is the legal tender of the document day.', { reason: 'ERP_SOURCE_CURRENCY', field: 'currency' });
+    // Another currency is stated at a rate per euro when the invoice is issued, so from 2026 on.
+    const tender = currencyOfDay(input.documentDay);
+    const foreign = tender === 'EUR' && /^[A-Z]{3}$/.test(input.currency) && needsEurRate(input.currency);
+    if (input.currency !== tender && !foreign) {
+        throw badRequest('The currency is the euro or, before 2026, the lev. From 2026 a source may also be in another currency, which is never the lev.', { reason: 'ERP_SOURCE_CURRENCY', field: 'currency' });
     }
     const lines = cleanLines(input.lines);
     const priced = priceSale(lines);
