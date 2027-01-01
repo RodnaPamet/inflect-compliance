@@ -385,10 +385,11 @@ describeFn('an answer an agent drafts, with what it rests on', () => {
             expect(await nowhere(`Within 30 days, so by 15 March 2027, as ${prefix}-99999 says.`)).toEqual(['30', '15 March 2027', `${prefix}-99999`]);
 
             // A figure of a text that is not named has nobody to vouch for it.
-            const other = await world.item('Large refunds', { description: 'Above 5000lev the bank is asked.' });
-            const large = 'Above 5,000 lev the bank is asked.';
-            expect(await nowhere(large)).toEqual(['5,000']);
-            const named = from('WorkItem', other, 'Above 5000lev the bank is asked.');
+            // No "5,000": that may be a 5 as well, and a record made in the hour after 5 o'clock, morning or afternoon, holds one.
+            const other = await world.item('Large refunds', { description: 'Above 45000lev the bank is asked.' });
+            const large = 'Above 45,000 lev the bank is asked.';
+            expect(await nowhere(large)).toEqual(['45,000']);
+            const named = from('WorkItem', other, 'Above 45000lev the bank is asked.');
             expect(await nowhere(large, [rule(), named])).toEqual([]);
 
             // What the question says, the key of a text's record, the day a comment was written, and a count.
