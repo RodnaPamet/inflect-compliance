@@ -319,6 +319,9 @@ const EXEMPTIONS: Record<string, string> = {
     // Infleqt Audit 8a — one margin: its periods, groups and products.
     'audits/profitability/[runId]/MarginClient.tsx':
         'detail-page section',
+    // Infleqt Audit 8b — one margin: its exceptions.
+    'audits/profitability/[runId]/MarginExceptions.tsx':
+        'detail-page section',
     'audits/inventory/comparison/[runId]/ComparisonRows.tsx':
         'detail-page section',
     'audits/inventory/cut-off/[testId]/CutoffClient.tsx':

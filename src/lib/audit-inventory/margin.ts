@@ -220,7 +220,8 @@ export function marginMove(before: { revenue: string; margin: string | null }, a
     if (before.margin === null || after.margin === null) return null;
     const [r1, m1, r2, m2] = [toMillionths(before.revenue), toMillionths(before.margin), toMillionths(after.revenue), toMillionths(after.margin)];
     if (r1 <= ZERO || r2 <= ZERO) return null;
+    const points = toMillionths(sharpPoints);
     // |m2/r2 − m1/r1| × 100 ≥ points, without dividing: |m2·r1 − m1·r2| × 100 × 10⁶ ≥ points × r1 × r2.
-    const sharp = abs(m2 * r1 - m1 * r2) * HUNDRED * MILLION >= toMillionths(sharpPoints) * r1 * r2;
+    const sharp = abs(m2 * r1 - m1 * r2) * HUNDRED * MILLION >= points * r1 * r2;
     return { sharp, shortfall: fromMillionths(m2 - dividedMillionths(m1 * r2, r1 * MILLION)) };
 }

@@ -154,6 +154,7 @@ const PRIMARY_BUDGET: Record<string, number> = {
     "src/app/t/[tenantSlug]/(app)/audits/inventory/valuation/[runId]/ConclusionSection.tsx": 2,
     // Infleqt Audit 7d — the same two, and never together.
     "src/app/t/[tenantSlug]/(app)/audits/inventory/ageing/[runId]/AgeingConclusion.tsx": 2,
+    "src/app/t/[tenantSlug]/(app)/audits/profitability/[runId]/MarginConclusion.tsx": 2,
     // Infleqt Audit 7e — the same two, and never together.
     "src/app/t/[tenantSlug]/(app)/audits/inventory/comparison/[runId]/ComparisonConclusion.tsx": 2,
     "src/app/t/[tenantSlug]/(app)/audits/inventory/cut-off/[testId]/CutoffConclusion.tsx": 2,
