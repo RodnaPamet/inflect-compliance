@@ -61,11 +61,11 @@ export function RunChecklist({
                                 )}
                             </div>
                             {working && reading?.applies && reading.blockers.length > 0 && (
-                                <BlockerList blockers={reading.blockers} bookId={run.bookId} periodCode={run.periodCode} onTab={onTab} />
+                                <BlockerList blockers={reading.blockers} bookId={run.bookId} periodCode={run.periodCode} currency={run.currency} onTab={onTab} />
                             )}
                             {working && reading?.applies && (reading.warnings ?? []).length > 0 && (
                                 <InlineNotice variant="warning" title={t('erp.close.warnings')}>
-                                    <BlockerList blockers={reading.warnings ?? []} bookId={run.bookId} periodCode={run.periodCode} onTab={onTab} />
+                                    <BlockerList blockers={reading.warnings ?? []} bookId={run.bookId} periodCode={run.periodCode} currency={run.currency} onTab={onTab} />
                                 </InlineNotice>
                             )}
                             {working && standing === 'HELD' && reading?.blockers.length === 0 && (
