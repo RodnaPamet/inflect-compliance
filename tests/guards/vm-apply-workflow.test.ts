@@ -227,7 +227,7 @@ describe('the action list is the same in the workflow and the script', () => {
 });
 
 describe('every write is preceded by its preflight, in the same run', () => {
-    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'retire-tei-rerank', 'dsar-erase-preflight', 'dsar-erase', 'audit-firm-preflight', 'audit-firm', 'prune-images', 'postgres-refresh-preflight', 'postgres-refresh', 'audit-entity-index-preflight', 'audit-entity-index', 'continuous-backup-preflight', 'continuous-backup-on', 'continuous-backup-off', 'knowledge-backfill-preflight', 'knowledge-backfill', 'files-copy-preflight', 'files-copy', 'files-bucket-on-preflight', 'files-bucket-on', 'files-bucket-off', 'files-rows-preflight', 'files-rows', 'files-remove-local-preflight', 'files-remove-local'];
+    const REMOTE_ACTIONS = ['retire-lab-containers', 'recreate-legacy-mcp-proving', 'retire-legacy-mcp-proving', 'retire-capacity-recorder', 'refresh-env-prod-example', 'retire-tei-embed', 'retire-tei-rerank', 'dsar-erase-preflight', 'dsar-erase', 'audit-firm-preflight', 'audit-firm', 'erp-on-preflight', 'erp-on', 'prune-images', 'postgres-refresh-preflight', 'postgres-refresh', 'audit-entity-index-preflight', 'audit-entity-index', 'continuous-backup-preflight', 'continuous-backup-on', 'continuous-backup-off', 'knowledge-backfill-preflight', 'knowledge-backfill', 'files-copy-preflight', 'files-copy', 'files-bucket-on-preflight', 'files-bucket-on', 'files-bucket-off', 'files-rows-preflight', 'files-rows', 'files-remove-local-preflight', 'files-remove-local'];
     const isPreflight = (a: string) => a === 'preflight' || a.endsWith('-preflight');
 
     it('a preflight action never writes', () => {
@@ -374,9 +374,9 @@ describe('the DSAR erasure runs the one due request, with fixed arguments, prefl
         expect(branch('dsar-erase')).toEqual(['dsar_erase_present', 'dsar_erase --due --check', 'dsar_erase --due --confirm']);
         // `--confirm` is written nowhere else in remote.sh, and the stamping
         // form (`--due` alone) only in the preflight.
-        // (the audit firm's and the knowledge backfill's own `--confirm` are held with their actions, the
+        // (the audit firm's, the ERP switch's and the knowledge backfill's own `--confirm` are held with their actions, the
         // files' in files-bucket-switch.test.ts).
-        expect(code(REMOTE_SH).filter((l) => l.includes('--confirm') && !l.includes('dist/files-to-bucket.mjs'))).toEqual(['    dsar_erase --due --confirm', '    audit_firm --confirm', '    knowledge_backfill --confirm']);
+        expect(code(REMOTE_SH).filter((l) => l.includes('--confirm') && !l.includes('dist/files-to-bucket.mjs'))).toEqual(['    dsar_erase --due --confirm', '    audit_firm --confirm', '    erp_on --confirm', '    knowledge_backfill --confirm']);
         expect(code(REMOTE_SH).filter((l) => l.trim() === 'dsar_erase --due')).toHaveLength(1);
     });
 
@@ -654,18 +654,18 @@ describe('the scripts it runs print shape, never content', () => {
         // word is not a call).
         const unquoted = (l: string) => l.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
         const calls = lines.filter((l) => l.trim() !== DEFINITION && /(^|[\s;&|(!{])compose\s/.test(unquoted(l)));
-        expect(calls.length).toBe(16);
-        // Six exceptions: the DSAR erasure command (#5940), whose own lines are
+        expect(calls.length).toBe(17);
+        // Seven exceptions: the DSAR erasure command (#5940), whose own lines are
         // the report and which `dsar_lines` keeps by their prefix; the audit
-        // firm, the knowledge backfill and the files programs, kept by
-        // `audit_firm_lines`, `backfill_lines` and `files_lines` the same way; and two questions that print nothing at
+        // firm, the ERP switch, the knowledge backfill and the files programs, kept by
+        // `audit_firm_lines`, `erp_on_lines`, `backfill_lines` and `files_lines` the same way; and two questions that print nothing at
         // all: whether the app is ready, and which store a container writes to.
         const DSAR_RUN = 'compose -f docker-compose.prod.yml exec -T app node dist/dsar-erase.mjs "$@" 2>&1 | dsar_lines';
         const FILES_RUN = 'compose -f docker-compose.prod.yml run --rm --no-deps --pull never -T --interactive=false --label com.centurylinklabs.watchtower.enable=false --entrypoint node worker "$@" 2>&1 | files_lines || {';
         const STORE_ASKED = `if compose -f docker-compose.prod.yml exec -T "$service" sh -c '[ "$STORAGE_PROVIDER" = s3 ]' </dev/null >/dev/null 2>&1; then n=$((n + 1)); fi`;
         const readiness = calls.map((l) => l.trim()).filter((l) => /^if compose -f docker-compose\.prod\.yml exec -T app node -e '[^']*api\/readyz[^']*' "\$1" >\/dev\/null 2>&1; then$/.test(l));
         expect(readiness).toHaveLength(1);
-        const own = [DSAR_RUN, AUDIT_FIRM_RUN, BACKFILL_RUN, FILES_RUN, STORE_ASKED, ...readiness];
+        const own = [DSAR_RUN, AUDIT_FIRM_RUN, ERP_ON_RUN, BACKFILL_RUN, FILES_RUN, STORE_ASKED, ...readiness];
         expect(calls.map((l) => l.trim()).filter((l) => own.includes(l)).sort()).toEqual([...own].sort());
         expect(calls.filter((l) => !own.includes(l.trim()) && !/\bcompose\s[^|]*2>&1 \| shape\b/.test(l))).toEqual([]);
     });
@@ -2036,6 +2036,37 @@ describe('the audit firm actions', () => {
         const ok = filter('[audit-firm] organization x: edition COMPLIANCE\nError: connect postgres://u:sekret@db/x\n');
         expect(ok.status).toBe(0);
         expect(ok.stdout.split('\n').filter(Boolean)).toEqual(['[audit-firm] organization x: edition COMPLIANCE', '  [1 line(s) withheld: this log is public]']);
+        const none = filter('Error: Cannot find module sekret\n');
+        expect(none.status).toBe(1);
+        expect(none.stdout).not.toContain('sekret');
+    });
+});
+
+const ERP_ON_RUN = 'compose -f docker-compose.prod.yml exec -T app node dist/erp-on.mjs "$@" 2>&1 | erp_on_lines';
+
+describe('the ERP switch actions', () => {
+    const branch = (action: string): string[] => {
+        const lines = code(REMOTE_SH);
+        const start = lines.findIndex((l) => l === `${action})`);
+        const end = lines.findIndex((l, i) => i > start && l.trim() === ';;');
+        return start < 0 ? [] : lines.slice(start + 1, end).map((l) => l.trim());
+    };
+
+    it('the preflight only reports, and the write reports first and changes only if that passed', () => {
+        expect(branch('erp-on-preflight')).toEqual(['erp_on']);
+        expect(branch('erp-on')).toEqual(['erp_on', 'erp_on --confirm']);
+        expect(shellFunction(REMOTE_SH, 'erp_on').split('\n').slice(1, -1).map((l) => l.trim())).toEqual([ERP_ON_RUN]);
+        const calls = allCallExpressionsOf(read('scripts/build-worker.mjs'), 'build').filter((c) => c.includes("outfile: 'dist/erp-on.mjs'"));
+        expect(calls).toHaveLength(1);
+        expect(calls[0]).toContain("entryPoints: ['scripts/erp-on-main.ts'],");
+    });
+
+    it('keeps the command\'s own lines, withholds the rest, and fails with no report at all', () => {
+        const filter = (input: string) =>
+            spawnSync('bash', ['-c', `${shellFunction(REMOTE_SH, 'erp_on_lines')}\nerp_on_lines`], { input, encoding: 'utf8' });
+        const ok = filter('[erp-on] workspace x: ERP open no\nError: connect postgres://u:sekret@db/x\n');
+        expect(ok.status).toBe(0);
+        expect(ok.stdout.split('\n').filter(Boolean)).toEqual(['[erp-on] workspace x: ERP open no', '  [1 line(s) withheld: this log is public]']);
         const none = filter('Error: Cannot find module sekret\n');
         expect(none.status).toBe(1);
         expect(none.stdout).not.toContain('sekret');
