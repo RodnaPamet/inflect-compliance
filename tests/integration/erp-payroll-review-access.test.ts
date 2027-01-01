@@ -20,7 +20,7 @@ import { prismaTestClient } from '../helpers/db';
 import { deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
 import { asDate, openHrWorkspace, type HrWorkspace } from '../helpers/erp-hr-fixtures';
 import { session } from '../helpers/erp-hr-routes';
-import { PAYROLL_CODES, monthDays, openPayrollShop, reasonOf, type PaidPerson } from '../helpers/erp-payroll-fixtures';
+import { PAYROLL_CODES, amountsIn, monthDays, openPayrollShop, reasonOf, type PaidPerson } from '../helpers/erp-payroll-fixtures';
 import { PAYROLL_ROUTES, loadPayrollHandlers, payrollRouteName, type PayrollRoute, type PayrollRouteKey } from '../helpers/erp-payroll-routes';
 import { PayrollTeam, ask, askHr, done, loadReviewHandlers, said, type Asked, type RunReceipt } from '../helpers/erp-payroll-review';
 import type { OrgContext, RequestContext } from '@/app-layer/types';
@@ -66,7 +66,10 @@ const ALSO_ASKS: Readonly<Record<string, string>> = {
 };
 const OWN = ['GET own-payslips', 'GET own-payslips/[payslipId]'];
 /** What nobody refused may be told: the names, and a month's pay of each. */
-const SECRETS = ['Quilla Gate', 'Bruno Gate', 'Celia Gate', '1435.56', '143556', '1988.11', '198811', '1850.00', '2500.00'];
+const NAMES = ['Quilla Gate', 'Bruno Gate', 'Celia Gate'];
+const PAY = [1435_56, 1988_11, 1850_00, 2500_00];
+/** Which of them an answer tells. A refusal carries its request's id, whose hex digits may hold an amount's by chance. */
+const told = (text: string) => [...NAMES.filter((name) => text.includes(name)), ...amountsIn(text, PAY)];
 
 let team: PayrollTeam;
 let off: HrWorkspace;
@@ -123,7 +126,7 @@ async function sweep(as: string, slug = team.slug, headers?: Record<string, stri
     for (const r of PAYROLL_ROUTES) {
         const a = await at(as, slug, r, headers);
         got[nameOf(r)] = said(a);
-        if (a.status >= 400) for (const secret of SECRETS) expect([nameOf(r), a.text.includes(secret)]).toEqual([nameOf(r), false]);
+        if (a.status >= 400) expect([nameOf(r), told(a.text)]).toEqual([nameOf(r), []]);
     }
     expect(await rowsOf(slug)).toBe(before);
     return got;
@@ -400,7 +403,7 @@ describe('callers that are not a person of this workspace', () => {
                 : await at(foreignBoss, foreign.tenantId, r);
             const emptyList = ['GET books', 'GET runs'].includes(nameOf(r)) && a.status === 200;
             if (!emptyList) expect([nameOf(r), a.status]).toEqual([nameOf(r), 404]);
-            for (const secret of [...SECRETS, team.bookId, ids.runId]) expect([nameOf(r), a.text.includes(secret)]).toEqual([nameOf(r), false]);
+            expect([nameOf(r), told(a.text), a.text.includes(team.bookId), a.text.includes(ids.runId)]).toEqual([nameOf(r), [], false, false]);
         }
         expect(await rowsOf(team.slug)).toBe(before);
     });
@@ -432,7 +435,7 @@ describe('one\'s own payslips', () => {
         for (const [as, other] of [[worker, ids.payslipId], [worker, celias], [boss, brunoSlip], [boss, celias]]) {
             const a = await open(as, other);
             expect(said(a)).toBe('404 ERP_PAYSLIP_NOT_FOUND');
-            for (const secret of SECRETS) expect(a.text).not.toContain(secret);
+            expect(told(a.text)).toEqual([]);
         }
         // An own payslip carries no account number, and nothing of how the run was approved.
         const own = (await open(worker, brunoSlip)).text;

@@ -2543,8 +2543,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
     area, and the earlier phases' brakes still apply. A cutover turns on no
     bank, filing or payment channel (U08, U10, U11, U12, U17 stay open).
 - **ERP's checks and deadlines (P30)** (`erp-checks.prisma`, `src/lib/erp/{checks,duties}`,
-  `usecases/erp/{vat-checks,reference-rates,duties}.ts`). Both look-ups ship off as
-  constants (`checks/lookup-brake.ts`): turning one on is the owner's decision (U33).
+  `usecases/erp/{vat-checks,reference-rates,duties}.ts`). Both look-ups are on
+  by the owner's decision of 2027-01-01 (U33); their brakes are constants
+  (`checks/lookup-brake.ts`), and setting one back to `false` is the rollback.
   - An answer of VIES counts only when it is a plain yes or no about the number
     asked. Everything else is UNKNOWN, never INVALID, and no answer blocks or changes
     a document. Two VAT numbers leave, nothing else; the bank gets the same request
