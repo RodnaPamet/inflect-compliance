@@ -27,6 +27,8 @@ import type {
 } from '@/app-layer/usecases/crm/invoice-status-view';
 import type { CrmInvoiceAttemptView } from '@/app-layer/usecases/crm/invoice-intents';
 import type { CrmEvidenceChainView } from '@/app-layer/usecases/crm/invoice-evidence-chain';
+import type { CrmInvoiceErpNoticeView } from '@/app-layer/usecases/crm/invoice-erp-notice-view';
+import type { CrmErpNoticeSettleCode } from '@/lib/crm/invoice-erp-notice';
 import { parseYMD } from '@/components/ui/date-picker/date-utils';
 import {
     CRM_INVOICE_FACT_CODES,
@@ -41,6 +43,7 @@ import type { Wire } from '../quotes/quote-ui';
 export type IntentWire = Wire<CrmInvoiceIntentView>;
 export type IntentDetailWire = Wire<CrmInvoiceIntentDetail>;
 export type LinkWire = Wire<CrmInvoiceLinkView>;
+export type ErpInvoiceWire = Wire<CrmInvoiceErpNoticeView>;
 export type HandoffPreviewWire = Wire<CrmInvoiceHandoffPreview>;
 export type HandoffWire = Wire<CrmInvoiceHandoffView>;
 export type HandoffDetailWire = Wire<CrmInvoiceHandoffDetail>;
@@ -297,6 +300,19 @@ export function reviewBody(
         ok: true,
         body: { linkId: link.id, decision: draft.decision, reasonCode: draft.reasonCode, ...(note ? { note } : {}), expectedVersion, commandId },
     };
+}
+
+/** An ERP invoice's settling as the API takes it, or the key of what is missing. `OTHER` needs a note. */
+export function erpSettleBody(
+    draft: { settleCode: CrmErpNoticeSettleCode | null; note: string },
+    invoice: Pick<ErpInvoiceWire, 'id' | 'options'>,
+    expectedVersion: number,
+    commandId: string,
+): { ok: true; body: Record<string, unknown> } | { ok: false; missing: 'decision' | 'note' } {
+    if (!draft.settleCode || !invoice.options.includes(draft.settleCode)) return { ok: false, missing: 'decision' };
+    const note = draft.note.trim();
+    if (draft.settleCode === 'OTHER' && !note) return { ok: false, missing: 'note' };
+    return { ok: true, body: { noticeId: invoice.id, settleCode: draft.settleCode, ...(note ? { note } : {}), expectedVersion, commandId } };
 }
 
 // ─── Issuing through an accounting connection (P07.3c) ──────────────────────

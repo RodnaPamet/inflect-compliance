@@ -39,7 +39,7 @@ fixtures.)
 **C2. Timed gates measure noise here.** "Five warmups, 30 runs, p95 −20%" on graphs of tens of nodes is measurement
 noise. Only Inkquisitor's CLAUDE.md forbids a verdict resting on a wall clock, and it keeps load gates in time (300 ms at
 p95); Inflect's only explains why one such budget was removed. *Correction:* gates use counted work — queries,
-comparisons, facts sent, model calls — and timing is reported, never gated. The owner has not been asked to accept this;
+comparisons, facts sent, model calls — and timing is reported, never gated. The owner accepted this on 31 December 2026;
 Inflect's two completion packages of 25 December 2026 record how long each answer takes.
 
 **C3. "Exact" is overclaimed.** The join is exact only once the relation it joins on is fixed. Inkquisitor's "related

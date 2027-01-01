@@ -350,6 +350,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     // P07.3b — a balance check's and an invoice fact's notes go through `quoteText` too.
     CrmInvoiceBalanceObservation: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
     CrmInvoiceStatusFact: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
+    // The note settling an invoice ERP also issued goes through `quoteText` too.
+    CrmInvoiceErpNotice: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
     // P08.2 — a synced conversation's subject, and each message's subject,
     // body and addresses, are whatever the sender wrote: sanitised as plain
     // text by `cleanText` / `cleanAddress` in mail-sync.ts, the one writer.

@@ -11,7 +11,7 @@
  * finance queue is theirs and an entry is read by finance even after its
  * account was made private.
  *
- * SIXTEEN READS, whatever the population, sent in two batches (ten for steps 1
+ * SEVENTEEN READS, whatever the population, sent in two batches (eleven for steps 1
  * and 2, six for step 3), and five more for the rows when it lists a gap (step
  * 4). A relation load inside one of them is not counted here; the chain suite
  * holds that the statements do not grow with the population:
@@ -25,7 +25,9 @@
  *     the ISSUING entries with no such attempt, each with its latest one
  *     (a relation load on `[tenantId, intentId, attemptNumber]`, which reads
  *     those entries' attempts and keeps the last: one a person started each);
- *     its references IN_REVIEW; and the LINKED entries' effective references
+ *     its references IN_REVIEW; the invoices ERP issued for an entry that could
+ *     not take them and that nobody settled (`[tenantId, settledAt,
+ *     receivedAt]`); and the LINKED entries' effective references
  *     recorded before the 7-day line that carry no record at all or carry a
  *     correction or retraction (the database filters through the reference's
  *     `balanceObservations` / `statusFacts`, each on its `[tenantId, linkId]`
@@ -107,6 +109,8 @@ export type CrmEvidenceGapView = CrmEvidenceGap & {
     lastUnread: boolean;
     /** The accepted quote's sales order that is not cancelled (`SO-0001`), when that is what it waits for. */
     orderReference: string | null;
+    /** ERP_ALSO_ISSUED: the invoices ERP issued for the entry that nobody has settled, oldest first; else empty. */
+    erpInvoices: Array<{ documentNumber: string; issueDay: string }>;
     /** The caller may take the step themselves; otherwise the deal's owner or a sales manager does. */
     mayAct: boolean;
 };
@@ -294,7 +298,7 @@ async function readEvidenceChain(ctx: RequestContext, options: CrmEvidenceChainO
     const cutoff = recordLinkCutoff(now);
 
     return runInTenantContext(ctx, async (db) => {
-        const [byStatus, openOffers, orderPolicy, inFlight, handedOff, attempts, issuing, reviewLinks, recordLinks, offerRows] = await Promise.all([
+        const [byStatus, openOffers, orderPolicy, inFlight, handedOff, attempts, issuing, reviewLinks, recordLinks, offerRows, erpNotices] = await Promise.all([
             db.crmInvoiceIntent.groupBy({
                 by: ['status'],
                 where: { tenantId: ctx.tenantId, status: { in: [...CRM_EVIDENCE_CHAIN_STATUSES] } },
@@ -363,6 +367,12 @@ async function readEvidenceChain(ctx: RequestContext, options: CrmEvidenceChainO
                 take: caps.offers + 1,
                 select: offerSelect,
             }),
+            db.crmInvoiceErpNotice.findMany({
+                where: { tenantId: ctx.tenantId, settledAt: null },
+                orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }],
+                take: caps.erpInvoices + 1,
+                select: { intentId: true, receivedAt: true, documentNumber: true, issueDay: true },
+            }),
         ]);
         const offerRead = capped(offerRows, caps.offers);
         const offers: EvidenceChainOfferRow[] = offerRead.rows.map((row) => ({
@@ -377,10 +387,11 @@ async function readEvidenceChain(ctx: RequestContext, options: CrmEvidenceChainO
         const attemptRead = capped(attempts, caps.attempts);
         const reviewRead = capped(reviewLinks, caps.reviewLinks);
         const recordRead = capped(recordLinks, caps.recordLinks);
+        const erpRead = capped(erpNotices, caps.erpInvoices);
         const inFlightRead = capped(inFlight, caps.reconcile);
         const revisionIds = [...new Set(inFlightRead.rows.map((i) => i.revisionId))].sort();
         const recordLinkIds = recordRead.rows.map((l) => l.id);
-        const named = [...new Set([...attemptRead.rows, ...reviewRead.rows, ...recordRead.rows].map((r) => r.intentId))].sort();
+        const named = [...new Set([...attemptRead.rows, ...erpRead.rows, ...reviewRead.rows, ...recordRead.rows].map((r) => r.intentId))].sort();
 
         const [events, intents, observations, facts, revisions, documents] = await Promise.all([
             db.crmInvoiceIntentEvent.findMany({
@@ -448,6 +459,7 @@ async function readEvidenceChain(ctx: RequestContext, options: CrmEvidenceChainO
                 issuing.map(({ attempts: latest, ...intent }) => ({ intent, latestAttempt: latest[0] ?? null })),
                 caps.issuing,
             ),
+            erpInvoices: erpRead,
             reviewLinks: reviewRead,
             recordLinks: recordRead,
             observations: capped(observations.map(toObservation), caps.observations),
@@ -474,6 +486,7 @@ async function readEvidenceChain(ctx: RequestContext, options: CrmEvidenceChainO
 
         const listed = [...new Set(verdict.gaps.map((g) => g.intentId).filter((id): id is string => id !== null))].sort();
         const entries = listed.length > 0 ? await describeEntries(db, ctx, now, caps, listed) : null;
+        const erpByIntent = groupBy(erpRead.rows, (n) => n.intentId);
         const offerByQuote = new Map(offerRead.rows.map((row) => [row.quote.id, row]));
         const describe = (g: CrmEvidenceGap): Omit<CrmEvidenceGapView, keyof CrmEvidenceGap | 'quoteReference'> => {
             const offer = g.quoteId === null ? undefined : offerByQuote.get(g.quoteId);
@@ -485,12 +498,16 @@ async function readEvidenceChain(ctx: RequestContext, options: CrmEvidenceChainO
                     issuerConnection: null,
                     last: null,
                     lastUnread: false,
+                    erpInvoices: [],
                     orderReference: g.next === 'CONFIRM_ORDER' && order ? salesOrderReference(order.orderNumber) : null,
                     mayAct: mayWorkDeal(ctx, offer.quote.deal),
                 };
             }
             // Finance alone reads the chain, and every entry's step is finance's.
-            return { ...entries!.get(g.intentId!)!, orderReference: null, mayAct: true };
+            const erpInvoices = g.code === 'ERP_ALSO_ISSUED'
+                ? (erpByIntent.get(g.intentId!) ?? []).map(({ documentNumber, issueDay }) => ({ documentNumber, issueDay }))
+                : [];
+            return { ...entries!.get(g.intentId!)!, orderReference: null, erpInvoices, mayAct: true };
         };
         return { ...verdict, gaps: verdict.gaps.map((g) => ({ ...g, quoteReference: quoteReference(g.quoteNumber), ...describe(g) })) };
     });

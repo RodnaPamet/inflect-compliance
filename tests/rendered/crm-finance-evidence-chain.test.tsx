@@ -77,6 +77,7 @@ const ROW = {
     last: null,
     lastUnread: false,
     orderReference: null,
+    erpInvoices: [] as Array<{ documentNumber: string; issueDay: string }>,
     mayAct: true,
 } as const;
 
@@ -86,7 +87,7 @@ const COMPLETE: Extract<EvidenceChainWire, { status: 'COMPLETE' }> = {
     assessed: 6,
     openOffers: 0,
     thresholds: { handoffLinkDays: 14, issueRetryDays: 14, linkRecordDays: 7, acceptedOfferDays: 14 },
-    counts: { ATTEMPT_UNRESOLVED: 1, IN_REVIEW_OPEN: 0, HANDED_OFF_NO_LINK: 2, ISSUING_NO_INVOICE: 1, ACCEPTED_NOT_OFFERED: 0, LINKED_NO_RECORD: 1, REVISION_NOT_RECONCILED: 0 },
+    counts: { ATTEMPT_UNRESOLVED: 1, ERP_ALSO_ISSUED: 0, IN_REVIEW_OPEN: 0, HANDED_OFF_NO_LINK: 2, ISSUING_NO_INVOICE: 1, ACCEPTED_NOT_OFFERED: 0, LINKED_NO_RECORD: 1, REVISION_NOT_RECONCILED: 0 },
     gaps: [
         { ...ROW, next: 'RECONCILE_ATTEMPT', intentId: 'i-att', quoteNumber: 4, quoteReference: 'Q-0004', revisionNumber: 1, status: 'ISSUING', code: 'ATTEMPT_UNRESOLVED', since: '2027-02-28T12:00:00.000Z', ageDays: 1 },
         { ...ROW, next: 'ATTACH_INVOICE', intentId: 'i-h1', quoteNumber: 1, quoteReference: 'Q-0001', revisionNumber: 2, status: 'HANDED_OFF', code: 'HANDED_OFF_NO_LINK', since: '2027-02-01T12:00:00.000Z', ageDays: 28 },
@@ -99,7 +100,7 @@ const NO_GAPS: typeof COMPLETE = {
     ...COMPLETE,
     assessed: 3,
     gaps: [],
-    counts: { ATTEMPT_UNRESOLVED: 0, IN_REVIEW_OPEN: 0, HANDED_OFF_NO_LINK: 0, ISSUING_NO_INVOICE: 0, ACCEPTED_NOT_OFFERED: 0, LINKED_NO_RECORD: 0, REVISION_NOT_RECONCILED: 0 },
+    counts: { ATTEMPT_UNRESOLVED: 0, ERP_ALSO_ISSUED: 0, IN_REVIEW_OPEN: 0, HANDED_OFF_NO_LINK: 0, ISSUING_NO_INVOICE: 0, ACCEPTED_NOT_OFFERED: 0, LINKED_NO_RECORD: 0, REVISION_NOT_RECONCILED: 0 },
 };
 /** The same answer, with only the oldest 200 entries under way compared. */
 const partial = (of: typeof COMPLETE): EvidenceChainWire => ({ ...of, status: 'PARTIAL', reconcileCut: { cap: 200 }, offersCut: null });
@@ -128,7 +129,7 @@ describe('the evidence chain sheet', () => {
         expect(sheet()).not.toHaveTextContent(/no accepted quote is waiting/i);
         expect(sheet()).toHaveTextContent('no accepted quote that belongs on this list is missing from finance');
         expect(document.getElementById('crm-finance-evidence-chain-left-out')).toHaveTextContent(
-            'Not listed: quotes on lost deals, quotes whose only sales order was cancelled, quotes at private accounts, and entries still in the finance queue or held there.',
+            'Not listed: quotes on lost deals, quotes whose only sales order was cancelled, quotes at private accounts, and entries still in the finance queue or held there, unless ERP also issued an invoice for one.',
         );
     });
 
@@ -188,7 +189,7 @@ describe('the evidence chain sheet', () => {
         const { onOpenIntent } = show({
             ...COMPLETE,
             assessed: 4,
-            counts: { ATTEMPT_UNRESOLVED: 0, IN_REVIEW_OPEN: 0, HANDED_OFF_NO_LINK: 1, ISSUING_NO_INVOICE: 0, ACCEPTED_NOT_OFFERED: 0, LINKED_NO_RECORD: 0, REVISION_NOT_RECONCILED: 2 },
+            counts: { ATTEMPT_UNRESOLVED: 0, ERP_ALSO_ISSUED: 0, IN_REVIEW_OPEN: 0, HANDED_OFF_NO_LINK: 1, ISSUING_NO_INVOICE: 0, ACCEPTED_NOT_OFFERED: 0, LINKED_NO_RECORD: 0, REVISION_NOT_RECONCILED: 2 },
             gaps: [
                 { ...ROW, next: 'ATTACH_INVOICE', intentId: 'i-h1', quoteNumber: 1, quoteReference: 'Q-0001', revisionNumber: 2, status: 'HANDED_OFF', code: 'HANDED_OFF_NO_LINK', since: '2027-02-01T12:00:00.000Z', ageDays: 28 },
                 { ...ROW, next: 'COMPARE_WITH_QUOTE', intentId: 'i-h1', quoteNumber: 1, quoteReference: 'Q-0001', revisionNumber: 2, status: 'HANDED_OFF', code: 'REVISION_NOT_RECONCILED', since: NOW, ageDays: 0 },
@@ -326,6 +327,24 @@ describe('the evidence chain sheet', () => {
             `Пример Трейд ООД${byHand}Last confirmed: Voided, 20 Feb 2027${next}`,
             `Пример Трейд ООД${byHand}Last confirmed: too many records to read here; open the entry to see it${next}`,
         ]);
+    });
+});
+
+describe('an invoice ERP also issued', () => {
+    it('is named on its row with its number and day, and says to settle it', async () => {
+        show({
+            ...NO_GAPS,
+            counts: { ...NO_GAPS.counts, ERP_ALSO_ISSUED: 1 },
+            gaps: [{
+                ...ROW, next: 'SETTLE_ERP_INVOICE', erpInvoices: [{ documentNumber: '0000000042', issueDay: '2027-02-27' }],
+                intentId: 'i-erp', quoteNumber: 9, quoteReference: 'Q-0009', revisionNumber: 1, status: 'HELD', code: 'ERP_ALSO_ISSUED', since: '2027-02-28T12:00:00.000Z', ageDays: 1,
+            }],
+        });
+        expect(within(sheet()).getByRole('heading', { level: 3 })).toHaveTextContent('ERP also issued an invoice (1)');
+        const row = within(sheet()).getByTestId('crm-finance-evidence-chain-detail');
+        expect(row).toHaveTextContent('ERP invoice 0000000042 of 2027-02-27');
+        expect(row).toHaveTextContent('Next: open the entry and settle ERP’s invoice: choose which invoice stands, or void it in ERP.');
+        expect(await axe(document.body)).toHaveNoViolations();
     });
 });
 

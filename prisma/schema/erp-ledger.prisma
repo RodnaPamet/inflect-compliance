@@ -42,12 +42,13 @@ model ErpAccount {
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
 
-  book     ErpBook          @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  parent   ErpAccount?      @relation("ErpAccountTree", fields: [parentId], references: [id], onDelete: NoAction)
+  book     ErpBook          @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
+  parent   ErpAccount?      @relation("ErpAccountTree", fields: [tenantId, parentId], references: [tenantId, id], onDelete: NoAction)
   children ErpAccount[]     @relation("ErpAccountTree")
   lines    ErpJournalLine[]
   tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@unique([tenantId, id])
   @@unique([bookId, code])
   @@index([tenantId, bookId, code])
   @@index([parentId])
@@ -71,12 +72,13 @@ model ErpDimensionValue {
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
-  book            ErpBook          @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  book            ErpBook          @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
   tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   costCenterLines ErpJournalLine[] @relation("ErpLineCostCenter")
   projectLines    ErpJournalLine[] @relation("ErpLineProject")
   departmentLines ErpJournalLine[] @relation("ErpLineDepartment")
 
+  @@unique([tenantId, id])
   @@unique([bookId, dimension, code])
   @@index([tenantId, bookId, dimension])
   @@schema("public")
@@ -131,11 +133,11 @@ model ErpJournal {
   version           Int              @default(1)
   createdAt         DateTime         @default(now())
 
-  book        ErpBook          @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  period      ErpFiscalPeriod  @relation(fields: [periodId], references: [id], onDelete: Cascade)
-  reverses    ErpJournal?      @relation("ErpJournalReversal", fields: [reversesJournalId], references: [id], onDelete: NoAction)
+  book        ErpBook          @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
+  period      ErpFiscalPeriod  @relation(fields: [tenantId, periodId], references: [tenantId, id], onDelete: Cascade)
+  reverses    ErpJournal?      @relation("ErpJournalReversal", fields: [tenantId, reversesJournalId], references: [tenantId, id], onDelete: NoAction)
   reversals   ErpJournal[]     @relation("ErpJournalReversal")
-  corrects    ErpJournal?      @relation("ErpJournalCorrection", fields: [correctsJournalId], references: [id], onDelete: NoAction)
+  corrects    ErpJournal?      @relation("ErpJournalCorrection", fields: [tenantId, correctsJournalId], references: [tenantId, id], onDelete: NoAction)
   corrections ErpJournal[]     @relation("ErpJournalCorrection")
   lines       ErpJournalLine[]
   source      ErpSourceEvent?
@@ -143,6 +145,7 @@ model ErpJournal {
   payRun      ErpPayRun?
   tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@unique([tenantId, id])
   @@unique([bookId, commandKey])
   @@index([tenantId, bookId, status, entryDate])
   @@index([periodId])
@@ -181,14 +184,15 @@ model ErpJournalLine {
   memo             String?
   createdAt        DateTime             @default(now())
 
-  journal    ErpJournal         @relation(fields: [journalId], references: [id], onDelete: Cascade)
-  account    ErpAccount         @relation(fields: [accountId], references: [id], onDelete: NoAction)
-  costCenter ErpDimensionValue? @relation("ErpLineCostCenter", fields: [costCenterId], references: [id], onDelete: NoAction)
-  project    ErpDimensionValue? @relation("ErpLineProject", fields: [projectId], references: [id], onDelete: NoAction)
-  department ErpDimensionValue? @relation("ErpLineDepartment", fields: [departmentId], references: [id], onDelete: NoAction)
+  journal    ErpJournal         @relation(fields: [tenantId, journalId], references: [tenantId, id], onDelete: Cascade)
+  account    ErpAccount         @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: NoAction)
+  costCenter ErpDimensionValue? @relation("ErpLineCostCenter", fields: [tenantId, costCenterId], references: [tenantId, id], onDelete: NoAction)
+  project    ErpDimensionValue? @relation("ErpLineProject", fields: [tenantId, projectId], references: [tenantId, id], onDelete: NoAction)
+  department ErpDimensionValue? @relation("ErpLineDepartment", fields: [tenantId, departmentId], references: [tenantId, id], onDelete: NoAction)
   openItem   ErpOpenItem?
   tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@unique([tenantId, id])
   @@unique([journalId, lineNo])
   @@index([tenantId, accountId])
   @@index([costCenterId])
@@ -222,9 +226,10 @@ model ErpSourceEvent {
   createdByUserId String?
   createdAt       DateTime         @default(now())
 
-  journal ErpJournal @relation(fields: [journalId], references: [id], onDelete: Cascade)
+  journal ErpJournal @relation(fields: [tenantId, journalId], references: [tenantId, id], onDelete: Cascade)
   tenant  Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@unique([tenantId, journalId])
   @@unique([bookId, eventId])
   @@unique([bookId, sourceSystem, documentType, sourceId, revision, effectType])
   @@index([tenantId, bookId, createdAt])
@@ -250,10 +255,11 @@ model ErpOpenItem {
   entryDate        DateTime            @db.Date
   createdAt        DateTime            @default(now())
 
-  journal ErpJournal     @relation(fields: [journalId], references: [id], onDelete: Cascade)
-  line    ErpJournalLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+  journal ErpJournal     @relation(fields: [tenantId, journalId], references: [tenantId, id], onDelete: Cascade)
+  line    ErpJournalLine @relation(fields: [tenantId, lineId], references: [tenantId, id], onDelete: Cascade)
   tenant  Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@unique([tenantId, lineId])
   @@index([tenantId, bookId, accountId])
   @@index([journalId])
   @@schema("public")

@@ -67,6 +67,7 @@ model ErpCloseRun {
   snapshots   ErpCloseSnapshot[]
   adjustments ErpCloseAdjustment[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@unique([tenantId, bookId, periodCode, revision])
   @@index([tenantId, periodId])
@@ -88,7 +89,7 @@ model ErpCloseSnapshot {
   createdAt       DateTime @default(now())
 
   tenant   Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  closeRun ErpCloseRun @relation(fields: [closeRunId], references: [id], onDelete: Cascade)
+  closeRun ErpCloseRun @relation(fields: [tenantId, closeRunId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([closeRunId, snapshotNo])
   @@index([tenantId])
@@ -116,7 +117,7 @@ model ErpCloseItem {
   createdAt         DateTime  @default(now())
 
   tenant   Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  closeRun ErpCloseRun @relation(fields: [closeRunId], references: [id], onDelete: Cascade)
+  closeRun ErpCloseRun @relation(fields: [tenantId, closeRunId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([closeRunId, itemCode])
   @@index([tenantId])
@@ -193,7 +194,7 @@ model ErpCloseAdjustment {
   createdAt         DateTime  @default(now())
 
   tenant   Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  closeRun ErpCloseRun @relation(fields: [closeRunId], references: [id], onDelete: Cascade)
+  closeRun ErpCloseRun @relation(fields: [tenantId, closeRunId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([tenantId, commandId])
   @@unique([closeRunId, adjustmentNo])

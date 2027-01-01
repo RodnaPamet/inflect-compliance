@@ -33,6 +33,10 @@ describe('the dictionary', () => {
         expect(CRM_SALES_METRIC_DICTIONARY.outstanding_invoices.cash).toBe('SETTLED_ONLY');
     });
 
+    it('gives the amounts of issued invoices to finance alone, and every other figure’s to whoever reads it', () => {
+        expect(CRM_SALES_METRIC_IDS.filter((id) => CRM_SALES_METRIC_DICTIONARY[id].amounts === 'FINANCE_ONLY')).toStrictEqual(['outstanding_invoices']);
+    });
+
     it('groups every money figure per currency and gives a rate or a median its denominator', () => {
         for (const id of CRM_SALES_METRIC_IDS) {
             const d = CRM_SALES_METRIC_DICTIONARY[id];

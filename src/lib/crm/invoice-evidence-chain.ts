@@ -10,9 +10,9 @@
  * by row; both empty is NOT_ASSESSED, never "no gaps":
  *  - `assessed`: every intent whose chain has begun, HANDED_OFF, ISSUING,
  *    LINKED and IN_REVIEW. QUEUED and HELD entries are outside it: they were
- *    sent to finance, and the finance queue itself is their record. That holds
- *    for an entry held because ERP issued its invoice with other figures too
- *    (`ERP_FIGURES_DIFFER`): the queue names the reason, and a person decides.
+ *    sent to finance, and the finance queue itself is their record. One kind of
+ *    HELD entry joins it: one for which ERP issued an invoice nobody has settled
+ *    (`ERP_ALSO_ISSUED`), because that invoice exists already.
  *  - `openOffers`: every accepted quote at a TEAM account that has no entry at
  *    all, on a deal not lost. Left out because somebody ended them: a lost
  *    deal, and a quote whose only sales order was cancelled. A private
@@ -26,6 +26,13 @@
  *  - ATTEMPT_UNRESOLVED: an issue attempt whose outcome is unknown, read now
  *    (`effectiveAttemptState`: UNKNOWN, or still being sent past the grace
  *    period). A gap at once: nobody knows whether the book holds an invoice.
+ *  - ERP_ALSO_ISSUED (owner decision, 2026-12-31): ERP issued an invoice for an
+ *    entry that could not take it (it was being issued through a connection, in
+ *    review, or held other figures), and nobody has settled which one stands. A
+ *    gap at once, whatever the entry's status is now, until finance settles it
+ *    or ERP voids the invoice; its age is shown. Until then nothing else issues
+ *    or names an invoice for the entry, so any gap of the same entry that would
+ *    say to do so names this step instead.
  *  - LINKED_NO_RECORD: linked to an invoice at least
  *    `CRM_EVIDENCE_LINK_RECORD_DAYS` (7) days ago, measured from the EFFECTIVE
  *    reference's `recordedAt`, with no live balance observation and no live
@@ -73,6 +80,8 @@
  *    with its latest attempt. An entry leaves the set when finance issues it.
  *  - `reviewLinks`: the workspace's references IN_REVIEW. An IN_REVIEW entry
  *    is a gap only through one of them.
+ *  - `erpInvoices`: the workspace's invoices ERP issued for an entry that could
+ *    not take them, unsettled. One leaves the set when it is settled.
  *  - `recordLinks`: the EFFECTIVE references of LINKED entries recorded at or
  *    before now − 7 days that EITHER carry no balance observation and no
  *    status fact at all, OR carry a correction (an observation naming one it
@@ -84,7 +93,7 @@
  *    with the exclusion the finance queue's offer would answer now. A quote
  *    leaves the set when it is offered. The database looks past the accepted
  *    quotes that have an entry; none of them is read.
- *  - `intents`: the entries the attempts, review links and record links name,
+ *  - `intents`: the entries the attempts, review links, ERP invoices and record links name,
  *    for display (number, revision, status).
  *  - `reconcile`: the in-flight entries (HANDED_OFF, ISSUING, IN_REVIEW),
  *    capped at `EVIDENCE_RECONCILE_MAX`, each with the state `reconcileWith`
@@ -175,13 +184,14 @@ export const EVIDENCE_RECONCILE_MAX = 200;
 export const CRM_EVIDENCE_OFFERS_MAX = 200;
 
 /**
- * The gaps, in the order the sheet groups them: an attempt nobody resolved,
- * then a missing or undecided invoice reference, then a quote finance never
+ * The gaps, in the order the sheet groups them: an attempt nobody resolved, an
+ * invoice ERP issued as well, then a missing or undecided invoice reference, then a quote finance never
  * received, then an invoice with nothing recorded. Overdue follow-up TASKS are
  * not here: CRM's sales report counts them (`overdue_tasks`, Business P11).
  */
 export const CRM_EVIDENCE_GAP_CODES = [
     'ATTEMPT_UNRESOLVED',
+    'ERP_ALSO_ISSUED',
     'IN_REVIEW_OPEN',
     'HANDED_OFF_NO_LINK',
     'ISSUING_NO_INVOICE',
@@ -194,6 +204,7 @@ export type CrmEvidenceGapCode = (typeof CRM_EVIDENCE_GAP_CODES)[number];
 /** What to do next about a gap: a closed list, each worded by the sheet. */
 export const CRM_EVIDENCE_NEXT_STEPS = [
     'RECONCILE_ATTEMPT',
+    'SETTLE_ERP_INVOICE',
     'DECIDE_REVIEW',
     'ATTACH_INVOICE',
     'ISSUE_AGAIN',
@@ -209,6 +220,7 @@ export type CrmEvidenceNextStep = (typeof CRM_EVIDENCE_NEXT_STEPS)[number];
 /** The step an entry's gap waits for; an accepted quote's depends on what stops it. */
 const ENTRY_STEP: Record<Exclude<CrmEvidenceGapCode, 'ACCEPTED_NOT_OFFERED'>, CrmEvidenceNextStep> = {
     ATTEMPT_UNRESOLVED: 'RECONCILE_ATTEMPT',
+    ERP_ALSO_ISSUED: 'SETTLE_ERP_INVOICE',
     IN_REVIEW_OPEN: 'DECIDE_REVIEW',
     HANDED_OFF_NO_LINK: 'ATTACH_INVOICE',
     ISSUING_NO_INVOICE: 'ISSUE_AGAIN',
@@ -249,6 +261,7 @@ export const CRM_EVIDENCE_CHAIN_READ_CAPS = {
     events: 2000,
     attempts: 2000,
     issuing: 2000,
+    erpInvoices: 2000,
     reviewLinks: 2000,
     recordLinks: 2000,
     observations: 20_000,
@@ -298,6 +311,12 @@ export interface EvidenceChainAttemptRow {
     dispatchedAt: Date;
 }
 
+/** An invoice ERP issued for an entry that could not take it, unsettled. */
+export interface EvidenceChainErpInvoiceRow {
+    intentId: string;
+    receivedAt: Date;
+}
+
 /** An ISSUING entry with no attempt open, and its latest attempt (null when none was read). */
 export interface EvidenceChainIssuingRow {
     intent: EvidenceChainIntentRow;
@@ -344,6 +363,8 @@ export interface EvidenceChainInput {
     attempts: EvidenceChainRead<EvidenceChainAttemptRow>;
     /** ISSUING entries with no attempt in DISPATCHING or UNKNOWN, each with its latest attempt. */
     issuing: EvidenceChainRead<EvidenceChainIssuingRow>;
+    /** The workspace's unsettled ERP invoices. */
+    erpInvoices: EvidenceChainRead<EvidenceChainErpInvoiceRow>;
     /** The workspace's references IN_REVIEW. */
     reviewLinks: EvidenceChainRead<EvidenceChainLinkRow>;
     /** LINKED entries' effective references that could be a LINKED_NO_RECORD gap. */
@@ -356,7 +377,7 @@ export interface EvidenceChainInput {
     openOffers: number;
     /** Those recorded at or before now − 14 days, oldest first. */
     offers: EvidenceChainRead<EvidenceChainOfferRow>;
-    /** The entries the attempts, review links and record links name (read by id, so never cut). */
+    /** The entries the attempts, ERP invoices, review links and record links name (read by id, so never cut). */
     intents: readonly EvidenceChainIntentRow[];
     /** Grace for an attempt still being sent; the issue policy's by default. */
     graceMs?: number;
@@ -386,7 +407,7 @@ export interface CrmEvidenceGap {
 /** What a verdict that lists gaps carries. */
 export interface CrmEvidenceChainFindings {
     now: string;
-    /** Entries in the chain (HANDED_OFF, ISSUING, LINKED, IN_REVIEW), counted. */
+    /** Entries in the chain (HANDED_OFF, ISSUING, LINKED, IN_REVIEW), counted, and the held ones with an unsettled ERP invoice. */
     assessed: number;
     /** Accepted quotes with no finance entry, whatever their age, counted. */
     openOffers: number;
@@ -508,6 +529,7 @@ export function evidenceChainVerdict(input: EvidenceChainInput): CrmEvidenceChai
         events: input.events,
         attempts: input.attempts,
         issuing: input.issuing,
+        erpInvoices: input.erpInvoices,
         reviewLinks: input.reviewLinks,
         recordLinks: input.recordLinks,
         observations: input.observations,
@@ -518,7 +540,9 @@ export function evidenceChainVerdict(input: EvidenceChainInput): CrmEvidenceChai
     const cutReads = (Object.keys(CRM_EVIDENCE_CHAIN_READ_CAPS) as CrmEvidenceChainReadName[]).filter((r) => reads[r].cut);
     if (cutReads.some((r) => !OWN_CODE_ONLY.has(r))) return { status: 'INCOMPLETE', now: nowIso, cutReads, caps: input.caps, gaps: [] };
 
-    const assessed = CRM_EVIDENCE_CHAIN_STATUSES.reduce((sum, s) => sum + (input.counts[s] ?? 0), 0);
+    const erpInvoices = groupBy(input.erpInvoices.rows, (n) => n.intentId);
+    const heldWithErpInvoice = new Set(input.intents.filter((i) => i.status === 'HELD' && erpInvoices.has(i.id)).map((i) => i.id)).size;
+    const assessed = CRM_EVIDENCE_CHAIN_STATUSES.reduce((sum, s) => sum + (input.counts[s] ?? 0), heldWithErpInvoice);
     if (assessed === 0 && input.openOffers === 0) return { status: 'NOT_ASSESSED', now: nowIso, reason: 'NO_INTENTS_IN_CHAIN' };
 
     const graceMs = input.graceMs ?? CRM_INVOICE_DISPATCH_GRACE_MS;
@@ -544,9 +568,14 @@ export function evidenceChainVerdict(input: EvidenceChainInput): CrmEvidenceChai
             revisionNumber: intent.revisionNumber,
             status: intent.status,
             code,
-            next: code === 'ISSUING_NO_INVOICE' && mismatched.has(intent.id) ? 'COMPARE_WITH_QUOTE' : ENTRY_STEP[code],
+            next: nextStep(intent.id, code),
             ...clock(since),
         });
+    };
+    // While ERP's invoice is unsettled nothing else is issued or named, so that comes before either.
+    const nextStep = (intentId: string, code: Exclude<CrmEvidenceGapCode, 'ACCEPTED_NOT_OFFERED'>): CrmEvidenceNextStep => {
+        if ((code === 'ISSUING_NO_INVOICE' || code === 'HANDED_OFF_NO_LINK') && erpInvoices.has(intentId)) return 'SETTLE_ERP_INVOICE';
+        return code === 'ISSUING_NO_INVOICE' && mismatched.has(intentId) ? 'COMPARE_WITH_QUOTE' : ENTRY_STEP[code];
     };
 
     // ATTEMPT_UNRESOLVED: the earliest unknown attempt of each entry.
@@ -557,6 +586,12 @@ export function evidenceChainVerdict(input: EvidenceChainInput): CrmEvidenceChai
     for (const [intentId, attempts] of unresolved) {
         const intent = inChain(intentId);
         if (intent) gap(intent, 'ATTEMPT_UNRESOLVED', earliest(attempts, (a) => a.dispatchedAt)!.dispatchedAt);
+    }
+
+    // ERP_ALSO_ISSUED: the earliest unsettled ERP invoice of each entry, whatever its status.
+    for (const [intentId, notices] of erpInvoices) {
+        const intent = intentById.get(intentId);
+        if (intent) gap(intent, 'ERP_ALSO_ISSUED', earliest(notices, (n) => n.receivedAt)!.receivedAt);
     }
 
     // IN_REVIEW_OPEN: the earliest reference in review of each entry.

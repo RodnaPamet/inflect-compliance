@@ -337,6 +337,10 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'The accepted revision\'s content hash an instruction was handed off on (Inflect Business P07.1): an ' +
         'identifier, never the content. Plaintext because the row trigger compares it with the intent\'s own hash ' +
         'by equality, and the download refuses a revision whose hash no longer matches it.',
+    'CrmInvoiceErpNotice.contentDigest':
+        'The SHA-256 of ERP\'s answer about an invoice it issued: an identifier, never the content, CHECKed to ' +
+        'lowercase hex. Plaintext because a repeated answer is compared with it by equality, and the same document ' +
+        'told differently is refused.',
     'CrmInvoiceLink.reviewReasonCode':
         'Why an invoice reference waits in review (Inflect Business P07.1): a code from a closed list ' +
         '(REFERENCE_DIFFERS, REFERENCE_ON_ANOTHER_INTENT) that a CHECK pins, never free text; the note beside it ' +

@@ -60,6 +60,7 @@ on:
                     - knowledge-index
                     - evidence-gap-prevalence
                     - evidence-chain-prevalence
+                    - nis-pairing-effect
                     - workspace-purge
                     - pm-without-subscription
                     - audit-domain
