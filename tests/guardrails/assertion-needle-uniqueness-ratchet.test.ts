@@ -711,8 +711,8 @@ const HIGH_MULTIPLICITY = 5;
 // 1080 -> 1075 on 2026-12-27 (#6855). A dialog and a sheet write their title in
 // one place, `OverlayTitle`, so `modal-primitive`, `responsive-modal-sheet` and
 // `sheet-popover` find `<Dialog.Title` and `<Drawer.Title` there once. Measured.
-// 1075 -> 1074 on 2026-12-31. The small shared UI files were written anew, and one
-// of them now names what its test looks for in one place only. Measured.
+// 1075 -> 1074 on 2027-01-01. The filter picker no longer offers to ask an
+// assistant, which nothing used, and the source read for it left too. Measured.
 // 1074 -> 1056 on 2026-12-31. The filter picker and its pills were written anew.
 // What they do is asserted by rendering them, and the source reads went. Measured.
 // 1056 -> 1046 the same day: the source scan of the combobox went with the code it
@@ -864,7 +864,7 @@ const AMBIGUOUS_NEEDLE_BASELINE = 1046;
 // 143 -> 142 on 2026-12-22: the `bulk-asset` needle above had seven satisfying
 // positions. Measured.
 // 142 -> 141 on 2026-12-26. One of the ZIP import's source scans, as above. Measured.
-// 141 -> 140 on 2026-12-31. The same one, which had five or more. Measured.
+// 141 -> 140 on 2027-01-01. The same one, which had eight. Measured.
 // 140 -> 138 on 2026-12-31. Two of the filter picker's, as above. Measured.
 const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 138;
 
