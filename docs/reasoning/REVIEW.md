@@ -102,7 +102,8 @@ Confirmed: two deep calls a night, 100 facts a call, 10-fact minimum, 4,000-fact
 - **F1 Past state cannot be reconstructed.** `EvidenceControlLink` rows are hard-deleted (`EvidenceRepository.ts:721-731`,
   audited as `entityId: 'batch'`), mapping strength is overwritten in place by the importer
   (`mapping-set-importer.ts:433-454`), and "mapping revisions" are not a versioned concept. "Support at a past time A" is
-  infeasible; only **A = now, B = a future instant** is faithful.
+  infeasible; only **A = now, B = a future instant** is faithful. True when written. Since 31 December 2026 the database
+  records each change, so a past date can be answered from the day the record began, and not before.
 - **F2 Requirement coverage has no evidence term.** DIRECT and inherited statuses and `coveragePercent` are link
   existence (`inherited-coverage.ts:107-111`, `framework/coverage.ts:127`). "Evidence loss → requirement impact" is a
   **new advisory policy**, not a view of coverage, and needs an owner decision before any surface.

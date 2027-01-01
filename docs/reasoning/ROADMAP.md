@@ -70,8 +70,11 @@
   below); the mapping reports, which count nothing, already join the two.
   The `VM check` workflow has a counts-only check of what would move, `nis-pairing-effect`; it waits for the owner's
   approval of a run and has not been run.
-- **No history.** Evidence↔control links are hard-deleted; mapping strength is overwritten in place by the importer;
-  mapping-set versions are labels, not snapshots. A past state cannot be reconstructed.
+- **History, from its start date on** (31 December 2026). Links between evidence, controls and requirements are still
+  hard-deleted, and the importer still overwrites a mapping's strength in place. The database now records each change
+  beside them, by trigger: `CoverageHistoryEvent` for a workspace and `RequirementMappingRevision` for the mappings, as
+  ids, states and dates. A state before `CoverageHistoryCapture.startedAt` cannot be reconstructed. Mapping-set versions
+  are still labels, not snapshots, and the record does not hold what a framework's requirements were.
 - **Overlapping features.** Evidence expiry monitor (30/7/1-day windows, accepts `now`), retention notifications,
   the readiness report's `missingEvidence`, control health's freshness gate.
 - **Not built.** A released snapshot manifest, and the snapshot contract between modules (a client's file has a receiver since
@@ -278,10 +281,19 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
   mappings may exist beyond it. An empty result reads as nothing to trace or compare, never as a percentage
   (`docs/implementation-notes/2026-12-18-mapping-depth-routes.md`).
 
+- **Coverage on two dates** (built 31 December 2026; owner decision of the same day: build history and keep it for the
+  life of the workspace). `?action=history&from=&to=` on the framework route compares two days on or after the day the
+  record began: the figures of each, and for each requirement the controls, evidence and mappings that changed. It asks
+  the product's own rules at each date and has none of its own. A day before the record is refused with a reason, a day
+  on which nothing reached the framework reads "Not assessed", and a read at its limit gives no comparison. Evidence is
+  left out for a reader without `evidence.view`, and controls are not named to one without `controls.view`. A replay of
+  seeded random writes holds the record to the live tables and the live figures at every moment
+  (`tests/integration/coverage-over-time.test.ts`; `docs/implementation-notes/2026-12-31-coverage-history.md`).
+  Three things were chosen for the owner, who may change each: the panel is off by default (Admin → Security), everyone
+  who can see the framework can see it, and a day ends at midnight UTC.
+
 ### Parked behind owner decisions
 
-- **Historical comparison (past A).** Needs history for links and mapping strength. The owner decided on 31 December to
-  build it. It is not built yet.
 - **F2 · reviewer-time study.** The panel is built (Done, above); whether it saves review work is not measured.
   That needs real reviewers on real tenants, counted in tasks and classifications, not minutes alone. The material for
   a first step is prepared (25 December 2026): 20 made-up cases, a moderator script, a blank scoring sheet and the
@@ -302,7 +314,7 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 | May the two counts of real gaps run in production? | Yes, both. The owner approves each run | Both ran on 31 December ("What the counts found", below) |
 | Should approving evidence again move its review date (F2-10)? | No. The date stays set by hand | Nothing to build: it works that way |
 | Should coverage follow NIS2's mappings? | Yes, both copies of NIS2 count. First the owner sees the figures before and after. Nothing changes for a customer until the owner says yes | Not in this change |
-| Is history worth a schema change? | Yes. It is kept for the life of the workspace | Not in this change |
+| Is history worth a schema change? | Yes. It is kept for the life of the workspace | Yes. The comparison of two days is built too, and is off by default |
 | Which workspaces get the pilot? | None yet. After the counts the owner chose to wait for customers | Nothing to build |
 | An Editor and a Reader can open ERP's books, and see there what customers owe. Should that change? | No. The user guide says how to give a seller a custom role without ERP | Nothing to build |
 | Six repairs were found by F4's first slice. Are they built? | Yes, all six | Yes, in the change that carries this line (1 January 2027) |
@@ -329,7 +341,7 @@ the owner has not agreed, and may still say no.**
 |---|---|---|---|
 | A time and memory gate: 20 per cent faster, five warmups, 30 runs | Counted work: reads and statements. Times are recorded, never a gate | Timing a graph of tens of rows measures noise | Yes, 31 December 2026 |
 | 180 review questions written by hand, 60 for development and 120 held out | Seeded random workspaces checked against the real sweeps, with a held-out range | The sweeps are the rule; a hand answer tests one reading of it | Yes, 31 December 2026 |
-| Comparing any two dates, over frozen mapping revisions | Today against a later date | Links are deleted and strengths overwritten, so a past state cannot be rebuilt | Not asked about the replacement. Asked about history on 31 December 2026: it is to be built |
+| Comparing any two dates, over frozen mapping revisions | Today against a later date | Links are deleted and strengths overwritten, so a past state cannot be rebuilt | Not asked about the replacement. Asked about history on 31 December 2026, and built: any two days from the day the record began |
 | A frozen dataset with one held-out run to pick a method | Fixed rules | Nothing is tuned, so there is nothing to pick | Not asked |
 | PASS only with an independent review | PASS given by the builder | None: it was wrong. Decided again on 25 December | Nobody agreed to it |
 | A source revision on every result, checked before use | The time each answer was worked out | Nothing is stored; each request reads and authorizes again | Not asked |
@@ -632,12 +644,13 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 | The evidence-gap panel, repaired (F2, #6776), off by default | — | — |
 | The invoice evidence chain, repaired (F3, #6781) | F3, order 1: show a test that a request reopened after its import is missed today, then say it on the page | **Customers:** the owner waits for them before choosing CRM pilot workspaces and where the panel is switched on |
 | Every scenario F0, F1, F2 and C4 named (FC1, #6794) | Work out coverage with both copies of NIS2 counted, beside today's figures, and show the owner | **Customers:** run `evidence-gap-prevalence` and `evidence-chain-prevalence` again once a real workspace uses CRM or holds more evidence |
-| Accepted quotes that never reached finance (FC2) | Keep history for evidence links and mapping strength (decided on 31 December) | **The owner:** say yes to the NIS2 figures before any customer sees them |
+| Accepted quotes that never reached finance (FC2) | — | **The owner:** say yes to the NIS2 figures before any customer sees them |
 | Sellers see an invoice's payment state and no amount (F5.H) | Tell the assistant's rules and the sales brief template what `FINANCE_ONLY` means. The answer carries the code today, and the rules do not explain it. Their text is tied to a paid evaluation, so it goes with the next one | — |
 | An invoice ERP also issued is named, and blocks a second one until it is settled (F5) | — | — |
 | The offline half of F3 (FC2), compared with the product's own count; what the product does itself is removed | — | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study, and after it real workspaces to measure review time on; a finance reviewer for F5; an owner with an operator for F6; a controller, a tax lead and a payroll reviewer for F4's fixtures |
 | The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2) | — | **Other work:** F3 on an audit firm that uses the product; real refusals in F5 on a real accounting provider |
 | F4's first slice, run, and the six gaps it found, repaired | — | — |
+| History of links and mapping strength, and coverage on two dates, off by default | — | **The owner:** keep or change three defaults: the panel is off, everyone who sees the framework sees it, a day ends at midnight UTC |
 | A help guide for the evidence chain | — | — |
 | The evidence chain's side doors, tested: search, the sales, pipeline and migration reports and exports, the owner's export and CRM's agent read tools return no gap code, no next step and no entry the asker may not open (`tests/integration/crm-evidence-chain-side-doors.test.ts`) | — | — |
 | A counts-only production check of the evidence chain and of cut reads, `evidence-chain-prevalence`, compared with the chain's own answer by a test. It does not count `REVISION_NOT_RECONCILED`. It ran on 31 December and found no workspace with CRM | — | — |
