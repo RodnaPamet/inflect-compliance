@@ -14,11 +14,13 @@ import { contentHashOf } from '@/lib/erp/vat/hash';
 import type { TaxCounterparty } from '@/lib/erp/vat/registers';
 import { vatPrefixOfCountry } from '@/lib/erp/vat/ruleset';
 import type { PeriodCounts } from '@/lib/erp/vat/package';
-import { inEuroMinor, type SaleLine } from '@/lib/erp/pricing';
+import { restsOnNumber, viesNumberOfText, type ViesNumber } from '@/lib/erp/checks/vies-answer';
+import { inEuroMinor, saleInEuro, type SaleLine } from '@/lib/erp/pricing';
 import { PROTOCOL_TAX_CODE } from '@/lib/erp/protocols';
 import { assertErp, holdsErpKey, isErpPerson, isErpRecordId } from './policy';
 import { liveProtocolsInTx, type ErpSelfChargeProtocolView } from './self-charge-protocols';
 import { cleanPeriodCode, frozenPackagesInTx, readTaxBook } from './tax-support';
+import { vatStandingsInTx } from './vat-checks';
 
 /** The most documents one period's return reads. One more is refused, never cut. */
 export const TAX_SOURCES_MAX = 5000;
@@ -45,8 +47,10 @@ export interface TaxSource {
     readonly netMinor: number;
     readonly vatMinor: number;
     readonly relatesToDocumentId: string | null;
-    /** A foreign bill as it was sent, before its figures were turned into euro. */
+    /** A bill or a sale in another currency as it was sent, before its figures were turned into euro. */
     readonly sentIn: { readonly currency: string; readonly netMinor: number; readonly eurRate: string } | null;
+    /** The customer of a sale, whose record keeps the checks of its VAT number. */
+    readonly customerId: string | null;
     /** The protocol by which the book charged itself the bill's tax. */
     readonly protocol: Pick<ErpSelfChargeProtocolView, 'id' | 'documentNumber' | 'protocolDay' | 'taxPointDay' | 'groundCode'> | null;
 }
@@ -55,7 +59,7 @@ const SALES_CODE = { INVOICE: '01', DEBIT_NOTE: '02', CREDIT_NOTE: '03' } as con
 
 const salesSelect = {
     id: true, kind: true, status: true, documentNumber: true, taxPointDay: true, issueDay: true, currency: true, buyerJson: true,
-    linesJson: true, netMinor: true, vatMinor: true, contentHash: true, relatesToDocumentId: true,
+    linesJson: true, netMinor: true, vatMinor: true, contentHash: true, relatesToDocumentId: true, eurRate: true, customerId: true,
 } as const;
 type SalesRow = Prisma.ErpSalesDocumentGetPayload<{ select: typeof salesSelect }>;
 
@@ -77,6 +81,18 @@ function euPrefixed(vatNumber: string | null): string | null {
     return vatNumber === null ? null : `${vatPrefixOfCountry(vatNumber.slice(0, 2))}${vatNumber.slice(2)}`;
 }
 
+/** A sale in another currency in euro at the rate it was issued with; without a rate it stays as it is, and no return reads it as euro. */
+function saleInReportedCurrency(d: SalesRow, stored: readonly SaleLine[]) {
+    const { eurRate } = d;
+    const lines: DocumentLine[] = stored.map((l) => ({ netMinor: l.netMinor, vatRateBp: l.vatRateBp, ...(l.ground ? { ground: l.ground } : {}) }));
+    if (!eurRate) return { currency: d.currency, netMinor: d.netMinor, vatMinor: d.vatMinor, lines, sentIn: null };
+    const { netMinor, vatMinor } = saleInEuro(stored, eurRate);
+    return {
+        currency: 'EUR', netMinor, vatMinor, lines: lines.map((l) => ({ ...l, netMinor: inEuroMinor(l.netMinor, eurRate) })),
+        sentIn: { currency: d.currency, netMinor: d.netMinor, eurRate },
+    };
+}
+
 function salesSource(d: SalesRow): TaxSource {
     const buyer = d.buyerJson as unknown as FrozenBuyer;
     const lines = d.linesJson as unknown as SaleLine[];
@@ -85,11 +101,9 @@ function salesSource(d: SalesRow): TaxSource {
         sourceKind: 'SALES_DOCUMENT', sourceId: d.id, sourceHash: contentHashOf({ contentHash: d.contentHash, status: d.status }),
         register: 'SALES', voided: d.status === 'VOIDED', sign: d.kind === 'CREDIT_NOTE' ? -1 : 1, documentCode: SALES_CODE[d.kind],
         documentNumber: d.documentNumber ?? '', documentDay: issueDay, taxPointDay: dateAsDay(d.taxPointDay), naturalPeriodCode: periodOfDay(issueDay),
-        currency: d.currency,
         // The identifier the document was issued with, whatever the customer's record says today.
         counterparty: { vatNumber: euPrefixed(buyer.vatNumber ?? null), companyNumber: buyer.companyNumber ?? null, legalName: buyer.legalName, countryCode: buyer.countryCode },
-        subject: lines[0]?.label ?? null, lines: lines.map((l) => ({ netMinor: l.netMinor, vatRateBp: l.vatRateBp, ...(l.ground ? { ground: l.ground } : {}) })),
-        netMinor: d.netMinor, vatMinor: d.vatMinor, relatesToDocumentId: d.relatesToDocumentId, sentIn: null, protocol: null,
+        subject: lines[0]?.label ?? null, ...saleInReportedCurrency(d, lines), relatesToDocumentId: d.relatesToDocumentId, customerId: d.customerId, protocol: null,
     };
 }
 
@@ -132,7 +146,7 @@ function billSource(b: BillRow, supplier: SupplierFacts, protocol: ErpSelfCharge
             vatNumber: vat ? euPrefixed(`${vat.countryCode}${vat.registrationNumber}`) : null, companyNumber: company?.registrationNumber ?? null,
             legalName: supplier.legalName, countryCode: supplier.countryCode,
         },
-        subject: protocol?.supplyLabel ?? null, ...inReportedCurrency(b, lines), relatesToDocumentId: null,
+        subject: protocol?.supplyLabel ?? null, ...inReportedCurrency(b, lines), relatesToDocumentId: null, customerId: null,
         protocol: protocol && {
             id: protocol.id, documentNumber: protocol.documentNumber, protocolDay: protocol.protocolDay, taxPointDay: protocol.taxPointDay, groundCode: protocol.groundCode,
         },
@@ -257,6 +271,13 @@ export async function periodCountsInTx(db: PrismaTx, tenantId: string, bookId: s
     };
 }
 
+function restedNumber(s: TaxSource): ViesNumber | null {
+    const number = s.register === 'SALES' && !s.voided ? viesNumberOfText(s.counterparty.vatNumber) : null;
+    return number && restsOnNumber(number) ? number : null;
+}
+
+const numberStandingWord = (state: 'VALID' | 'INVALID' | 'UNKNOWN' | 'UNCHECKED' | undefined) => (state === undefined || state === 'UNCHECKED' ? 'NONE' : state);
+
 /** The period's documents with the decision about each, for the page that decides them. */
 export async function listErpTaxSources(ctx: RequestContext, input: { bookId: string; periodCode: string }) {
     await assertErp(ctx, 'view', 'ErpTaxEntry', input.bookId);
@@ -265,6 +286,7 @@ export async function listErpTaxSources(ctx: RequestContext, input: { bookId: st
         const book = await readTaxBook(db, ctx, input.bookId);
         const sources = await periodSourcesInTx(db, ctx.tenantId, book.id, periodCode);
         const { live, held } = await decisionsOf(db, ctx.tenantId, book.id, sources);
+        const standings = await vatStandingsInTx(db, ctx.tenantId, sources.flatMap((s) => restedNumber(s) ?? []));
         const rows = sources.flatMap((s) => {
             const key = `${s.sourceKind}:${s.sourceId}`;
             const entry = live.get(key) ?? null;
@@ -272,8 +294,11 @@ export async function listErpTaxSources(ctx: RequestContext, input: { bookId: st
             const unresolved = unresolvedWhy(s, entry ?? undefined);
             // An earlier filed period shows only what it missed.
             if (s.naturalPeriodCode !== periodCode && unresolved === null && waiting === null) return [];
+            const number = restedNumber(s);
             return [{
                 ...s, unresolved,
+                // How the number a sale to the EU rests on stands now; null when it rests on none.
+                numberStanding: number && numberStandingWord(standings.get(`${number.country}${number.number}`)),
                 entry: entry && { id: entry.id, entryStatus: entry.entryStatus, periodCode: entry.periodCode, blockCode: entry.blockCode, exclusionCode: entry.exclusionCode },
                 heldEntryId: waiting?.id ?? null,
                 suggestions: s.lines.map((l) => (s.protocol ? PROTOCOL_TAX_CODE[s.protocol.groundCode] : suggestedCode(s.register, l.vatRateBp, l.ground))),

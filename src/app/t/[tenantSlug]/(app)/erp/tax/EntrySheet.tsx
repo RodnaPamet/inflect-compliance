@@ -67,6 +67,12 @@ export function EntrySheet({
               { label: t('erp.tax.entry.reportedIn'), value: entry.periodCode },
               { label: t('erp.tax.entry.belongsTo'), value: entry.originPeriodCode },
               { label: t('erp.tax.supportRef'), value: entry.supportRef ?? '—' },
+              ...(entry.numberStanding
+                  ? [
+                        { label: t('erp.tax.number.atDecision'), value: t(`erp.tax.number.standing.${entry.numberStanding}`) },
+                        { label: t('erp.tax.number.proof'), value: entry.numberProofRef ?? '—' },
+                    ]
+                  : []),
               {
                   label: t('erp.tax.classify.evidence'),
                   value: entry.evidenceCodes.map((c) => t(`erp.tax.evidence.${c}`)).join(', ') || '—',

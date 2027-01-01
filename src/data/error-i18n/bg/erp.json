@@ -1709,6 +1709,7 @@
   "Unknown time zone.": "Непозната часова зона.",
   "Unknown unmatch code.": "Непозната причина за разваляне.",
   "VIES answers about VAT numbers of the EU only, written as their country writes them.": "VIES отговаря само за ДДС номера от ЕС, изписани както ги пише държавата им.",
+  "VIES has not confirmed the customer's VAT number. Check it, or name where other proof of the business is kept.": "VIES не е потвърдил ДДС номера на клиента. Проверете го или посочете къде се пази друго доказателство, че е фирма.",
   "Validity dates are YYYY-MM-DD.": "Датите на валидност са във формат ГГГГ-ММ-ДД.",
   "Valuing stock is paused.": "Остойностяването е спряно временно.",
   "Void the later shift of that day first: its overtime was counted after this one.": "Първо анулирайте по-късната смяна за този ден: извънредният ѝ труд е изчислен след тази.",

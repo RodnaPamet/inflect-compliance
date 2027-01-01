@@ -43978,7 +43978,8 @@
           "moment": "Choose the day and the time.",
           "noticeHash": "The checksum has 64 characters, digits and the letters a to f.",
           "incomingNumber": "Write the incoming number as the NRA gave it.",
-          "rejectionCodes": "Write at least one error code."
+          "rejectionCodes": "Write at least one error code.",
+          "numberProof": "Name where the proof that the customer is a business is kept, or check its VAT number first."
         },
         "leaveOut": {
           "title": "Leave {number} out?",
@@ -44273,7 +44274,8 @@
           "ERP_NAP_AUTHORITY_REVOKED": "This authorisation was withdrawn. Choose another.",
           "ERP_FILING_NOT_OPEN": "This filing was already handed off or closed. Close this window and read the return again.",
           "ERP_TAX_APPROVER_OWNER_ONLY": "Only the workspace owner decides whether a second person is needed.",
-          "ERP_TAX_PROTOCOL_DIFFERS": "This bill has a protocol with another number. Close this window and open the document again to use it."
+          "ERP_TAX_PROTOCOL_DIFFERS": "This bill has a protocol with another number. Close this window and open the document again to use it.",
+          "ERP_TAX_EU_NUMBER_NOT_CONFIRMED": "VIES has not confirmed the customer’s VAT number. Check it, or name where other proof of the business is kept."
         },
         "approver": {
           "two": "Second person needed",
@@ -44295,6 +44297,22 @@
             "description": "From now on, whoever prepares or signs a return cannot approve it. Records already approved by one person stay approved and marked.",
             "confirm": "Ask for a second person"
           }
+        },
+        "number": {
+          "title": "The customer's VAT number",
+          "heading": "The customer's VAT number {number}",
+          "standing": {
+            "VALID": "Valid in VIES",
+            "INVALID": "Not valid in VIES",
+            "UNKNOWN": "VIES gave no answer",
+            "NONE": "Not checked in VIES"
+          },
+          "notConfirmed": "VIES has not confirmed this number. A service to a customer in the EU is reported without VAT only when the customer is a business. Check the number, or name where other proof is kept. Until then the document stays undecided.",
+          "openRecord": "Open the customer and its checks",
+          "proof": "Where other proof is kept",
+          "proofHint": "For example the number of a certificate from the tax authority of the customer’s country. Needed only when VIES does not confirm the number.",
+          "openInList": "VIES has not confirmed the VAT number.",
+          "atDecision": "VAT number when decided"
         }
       },
       "taxPackage": {

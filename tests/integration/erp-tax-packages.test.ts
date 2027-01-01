@@ -197,7 +197,7 @@ describe('VIES', () => {
         const typed = { sourceId: undefined, lines: undefined, subject: 'Консултация', manual: line, supportRef: 'Contract 9' };
         const unproved = await t.classify(book, 'MANUAL', '', 'OUT_EU_SERVICE', typed);
         expect(unproved).toMatchObject({ entryStatus: 'BLOCKED', blockCode: 'EVIDENCE_MISSING' });
-        const e = await t.classify(book, 'MANUAL', '', 'OUT_EU_SERVICE', { ...typed, sourceId: unproved.sourceId, evidenceCodes: ['CONTRACT'] });
+        const e = await t.classify(book, 'MANUAL', '', 'OUT_EU_SERVICE', { ...typed, sourceId: unproved.sourceId, evidenceCodes: ['CONTRACT'], numberProofRef: 'VIES 1' });
         expect(e.entryStatus).toBe('INCLUDED');
         const vies = await t.generate(book, 'VIES_RETURN', '2026-09');
         expect(vies.blockerCount).toBe(0);
