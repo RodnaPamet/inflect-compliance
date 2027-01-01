@@ -75,12 +75,18 @@ export interface FrozenPackage {
     readonly approvedAt: Date | null;
 }
 
-/** The book's packages whose figures are frozen, optionally of one period. */
+/**
+ * The book's packages whose figures are frozen, optionally of one period. The
+ * order is total: an audit file hashes these ids in the order it reads them, so
+ * a month's VAT return and VIES statement, both at revision 1, must never swap
+ * places. The service comes after the revision, not before it, because every
+ * month that already had one order keeps it, and so keeps its stored hash.
+ */
 export async function frozenPackagesInTx(db: PrismaTx, tenantId: string, bookId: string, periodCode?: string): Promise<FrozenPackage[]> {
     return db.erpTaxPackage.findMany({
         where: { tenantId, bookId, packageStatus: { in: [...FROZEN_PACKAGE_STATUSES] }, ...(periodCode ? { periodCode } : {}) },
         select: { id: true, periodCode: true, taxService: true, packageStatus: true, approvedAt: true },
-        orderBy: [{ periodCode: 'asc' }, { revision: 'asc' }],
+        orderBy: [{ periodCode: 'asc' }, { revision: 'asc' }, { taxService: 'asc' }, { id: 'asc' }],
         take: 1000,
     });
 }
