@@ -66,6 +66,17 @@ export interface CloseBlocker {
     readonly count?: number;
 }
 
+/** Something that explains a source beside its figures and holds nothing back. */
+export interface CloseExplained {
+    readonly code: string;
+    readonly ref?: string;
+    readonly count: number;
+    /** Canonical decimal text, in the item's own unit. */
+    readonly quantity?: string;
+    /** Signed minor units as text. */
+    readonly amountMinor?: string;
+}
+
 export interface CloseSourceReading {
     readonly code: ErpCloseSourceCode;
     /** Whether the month holds anything of this source. */
@@ -76,8 +87,16 @@ export interface CloseSourceReading {
     readonly watermark: string;
     readonly figures: readonly CloseFigure[];
     readonly blockers: readonly CloseBlocker[];
+    /**
+     * What somebody should know that does not hold the month. Left out of the
+     * watermark and of what a freeze keeps, so it moves no signature. A signed
+     * line keeps the whole reading it was signed on, warnings included.
+     */
+    readonly warnings?: readonly CloseBlocker[];
     /** Set on a payroll line read from ERP's own pay runs, whose balance nobody states. */
     readonly readFrom?: 'PAY_RUNS';
+    /** The first of what explains it; each carries how many there are. */
+    readonly explained?: readonly CloseExplained[];
 }
 
 /** The source system fixed-asset journals are posted under. */

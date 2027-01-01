@@ -6795,8 +6795,33 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   marks an intent nobody took LINKED with issuer `ERP`, once per ERP document
   (command id `erp-issued/<documentId>`, asked under the row lock); one handed
   off or linked goes IN_REVIEW (`ISSUED_BY_ERP`) whatever its figures, other
-  figures HOLD a queued one, and a void is a VOIDED fact. It never overwrites a reference or replays an answer
+  figures HOLD a queued one, and a void is a VOIDED fact, also about its invoice
+  waiting in review, which is then only dismissed (409
+  `CRM_INVOICE_REVIEW_VOIDED`, and the link trigger). It never overwrites a reference or replays an answer
   missed while CRM was not held.
+  An invoice ERP issued for an entry that could not take it (ISSUING, IN_REVIEW,
+  held, or queued with other figures; owner decision 2026-12-31) is a
+  `CrmInvoiceErpNotice` row beside it, one per ERP document, and while one is
+  unsettled NOTHING ELSE ISSUES an invoice for the entry: a new attempt, a
+  release from hold and a typed reference are 409 `CRM_INVOICE_ERP_ALSO_ISSUED`
+  naming it (`assertNoOpenErpInvoice`, asked under the entry's row lock; the
+  triggers `crm_invoice_{attempt,intent,link}_erp_notice` hold it for every
+  writer). A new path to an invoice asks the same. Reconciling an open attempt,
+  deciding a review and recovering a lost attempt stay possible (recovery takes
+  an ISSUING entry; a HELD one is settled and released first). ERP voiding it
+  settles it; otherwise finance does (`settleCrmInvoiceErpNotice`,
+  `crm/finance/intents/[intentId]/also-issued`, version, command id, encrypted
+  note): ERP_INVOICE_STANDS records it as its answer would have (the entry's own
+  figures, no open attempt, no invoice of a book's, and never while CRM is held
+  after a restore: a LINKED entry can no longer record its lost attempt, so the
+  hold would never pass), LINKED_INVOICE_STANDS keeps
+  the entry's own, OTHER needs a reason and only lifts the block
+  (`src/lib/crm/invoice-erp-notice.ts` is the one rule, for the refusal and the
+  sheet's `options`). A row is settled once (trigger) and never deleted
+  (`app_user` has no DELETE). Only finance reads its amount. CRM never asks
+  whether the workspace holds ERP. Answers from before the table are audit rows
+  alone (`CRM_INVOICE_ERP_ISSUED_NOT_APPLIED`), and block nothing: ERP answers
+  when it issues and when it voids, never again; `evidence-chain-prevalence` counts them.
   The screens (P06.3c) are `crm/quotes/[quoteId]`, reached from the deal
   sheet's quote list (a quote opens from its deal, never from the rail):
   the offer (buyer, seller, the stored lines and totals per tax rate, the
@@ -7065,8 +7090,18 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   the row is the intent's, about one of its links, a correction or retraction
   names a row of the same invoice; no DELETE for `app_user`), and the notes
   are encrypted (`observationNote`, `factNote`) and in no audit row. The
-  intent's detail carries the dimensions for every reader of the intent and
-  the history for finance only. Only a count of the book's closing operations
+  intent's detail carries the dimensions for every reader of the intent, and
+  the AMOUNTS and the history for finance only (owner decision, 2026-12-31):
+  `withoutAmounts` takes what is unpaid and settled away in `invoiceStatusInTx`
+  for anybody `isCrmFinanceReviewer` refuses, an API key included (an agent run
+  on a finance reviewer's own authority reads what they read), who reads
+  paid, partly paid or unpaid with its time and source
+  (`status.amounts: 'FINANCE_ONLY'`). The quote's finance card
+  (`finance.invoice`) carries that state alone, for every reader. A new read of
+  an observation asks the same, and joins the sweep in
+  `crm-evidence-chain-side-doors.test.ts`. ERP's own receivables are not covered:
+  `erp_accounting.view` opens them, and an Editor holds it. Only a count of the
+  book's closing operations
   is kept, never what each one means: units, offsets, reversals and
   timestamp semantics are an accountant's question (CRM.md). Nothing here
   issues, voids or sends anything in a book.
@@ -7099,7 +7134,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `ISSUING_NO_INVOICE` (14 days since the latest attempt settled with no
   invoice, refused, unsent or reconciled as not issued, and none open: the
   issuer is fixed, so nothing else can reach that entry), `ATTEMPT_UNRESOLVED`
-  (at once) and `IN_REVIEW_OPEN`; and over `ACCEPTED_NOT_OFFERED`: every
+  (at once), `ERP_ALSO_ISSUED` (at once: an unsettled `CrmInvoiceErpNotice`,
+  which also brings in a HELD entry) and `IN_REVIEW_OPEN`; and over `ACCEPTED_NOT_OFFERED`: every
   accepted current revision at a TEAM account, on a deal not lost, with no
   intent 14 days after its acceptance was RECORDED (`statusChangedAt`),
   WHATEVER stops it. The queue's own exclusion (`exclusionOf`,
@@ -7780,7 +7816,10 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   one is named. A period is `from`/`to` (days in the caller's own zone) or
   `days` (1 to 366, default 90) ending today, so a saved relative period
   stays relative. Finance reads every issued invoice, anybody else those of
-  deals they see. Nothing is stored: every figure is rebuilt from source rows
+  deals they see, and there counts by payment state and no amount: the
+  outstanding and settled totals and each record's are null
+  (`amounts: 'FINANCE_ONLY'`, in the dictionary and on the answer), and the CSV
+  has no such column; `currencies` still names the currencies of those invoices. Nothing is stored: every figure is rebuilt from source rows
   on each read. An export (at most 10,000 rows, `toCsv`) is audited
   `CRM_METRIC_RECORDS_EXPORTED` with the metric and the row count.
   The screen (P11.2) is `crm/reports`, a CRM rail destination (MAIN, no
@@ -8271,7 +8310,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `ErpLeaveEntry` ledger feed `ErpTimeMonthApproval`: a month is approved only
   after its last day, by somebody shown every line, against the content hash
   they read, and reopened only by a recorded act whose next revision pays the
-  difference. Take `lockTimeMonthsInTx` before `lockEmploymentInTx`, both
+  difference. Somebody whose start has passed by the month's end and whose hire
+  is not registered is named as a warning, outside the content hash; a
+  restricted one only to `erp.payroll_view`, with no unnamed line. Take `lockTimeMonthsInTx` before `lockEmploymentInTx`, both
   FIRST in the transaction. Every update bumps `version` by exactly one
   (triggers). Kept 50 years (U21): a DSAR erasure RESTRICTS
   (`src/lib/modules/erp/erasure.ts`), one way, and drops the account link; the
@@ -8348,6 +8389,16 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
     whose view key it does not ask. A month the bank moved money in closes only
     through its run (`erp_period_holds_bank_items`, a function and trigger of
     their own: never fold them into `erp_period_needs_close_run`).
+  - A reading may carry `warnings` (`withWarnings`): what somebody should know
+    that holds nothing, such as a VIES statement not prepared
+    (`erp/tax-standing.ts`) or a pay run that left somebody out. It is kept out
+    of the watermark and of what a freeze hashes, so it moves no signature;
+    the reading stored with a signature holds it.
+  - A bill claimed straight in a later month explains its own month's VAT
+    movement only through `claimedLaterMinor`
+    (`src/lib/erp/vat/claimed-later.ts`): the claimed part, and only while the
+    bill stands in the books for exactly its tax or its claim. Never explain a
+    posting because an entry exists for it.
   - A month with any pay run in ERP that was not discarded is read from its
     runs (`sources/payroll.ts`), by accrual date, and takes no stated balance
     (409 `ERP_CLOSE_PAYROLL_IN_ERP`); a month with none keeps it, and waits
@@ -8421,6 +8472,11 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   - The rulesets are NOT_REVIEWED: approval, attempt and handoff need the
     LATEST review of the exact version and hash to be an approval. Changing a
     rule changes its hash, and so asks for a new review.
+  - The calendar says `changedSinceFiled` of an accepted month and never that a
+    correction is owed: a VAT return by the documents it names, a VIES statement
+    by its rows, a SAF-T file by whether anything was posted in the month, or
+    before it, after the file was prepared. Never compare an answered file by
+    its source hash: one new name in the master records marks the whole year.
   - A correction is a new revision on a basis worked out again at every step.
     A WRITTEN_NOTICE packet gets no attempt. The purge keeps every table.
 - **ERP's payments and cash** (P21, `erp-treasury.prisma`, `src/lib/erp/{payments,payment-file,payment-brake,cash-forecast}.ts`,
@@ -8478,6 +8534,36 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   and its releases. Locks: `lockTimeMonthsInTx`, `lockPayrollInTx`, then
   `lockErpBook`. The purge keeps every table (50 years, U21). The rules are not
   read by an accountant (U10).
+- **ERP's stock costing and Audit export (P26)** (`erp-costing.prisma`,
+  `src/app-layer/usecases/erp/costing/`, pure rules in `src/lib/erp/costing/`;
+  notes `docs/implementation-notes/2026-12-24-erp-stock-*.md`). A person starts
+  the valuing (`run.ts`); every write takes the book's lock first.
+  - A value entry is append-only and history is never re-costed. A late cost, a
+    price difference or a count is a NEW entry, in the first open day when its
+    own month is closed (`late`). Never move an earlier entry.
+  - What cannot be valued is a HOLD, never a zero. A cost a person states is an
+    `ErpCostAdjustment` another person approves.
+  - A stock-cost journal is posted through `postErpSourceEvent`, a day at a
+    time, and is never reversed by hand (`ERP_JOURNAL_KEPT_BY_STOCK`): stock is
+    corrected in stock. A transfer between two companies' warehouses is refused.
+  - The close reads live stock figures from the month of the first warehouse's
+    opening day (`close/sources/inventory.ts`), and the trigger
+    `erp_period_stock_costed` refuses a month with stock not valued or not
+    posted, for every writer. It is P26's own: do not fold it into
+    `erp_period_needs_close_run`.
+  - The Audit export is `inflect-business.audit-evidence/1`
+    (`docs/inflect-business/audit-evidence-format.md`): a manifest and five
+    CSVs, pinned to an entry number, approved by a second person against the
+    manifest's hash after the stored bytes are read back. A finished set never
+    changes; an edit makes a new REVISION naming what changed, and a withdrawn
+    one keeps its hash. `verifyStockExport` decides from the bytes alone.
+    ERP never calls Audit and Audit never writes back: no import either way.
+    It shares no code, key or record with SAF-T or the N-18 annex.
+  - When a finishing commit's answer is lost, delete only files no record names
+    (`exports-build.ts`), and nothing while that is unknown.
+  - Values take `erp_accounting.view`, never a warehouse key.
+    `ERP_STOCK_COSTING_ACTIVE` and `ERP_STOCK_EXPORT_ACTIVE`
+    (`costing-brake.ts`) stop new work; released sets stay readable.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

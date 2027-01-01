@@ -900,7 +900,16 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // 2026-12-31 — Infleqt Audit 7f follow-ups: 372 -> 373. The one window that raises a
 // finding or asks the client from inventory exceptions has its own Save, the one primary act
 // in it; the tables that open it add none.
-const MAX_PRIMARY_COUNT = 373;
+// 2026-12-31 — CRM, an invoice ERP also issued: 373 -> 374. The last button of the
+// window where finance says which invoice stands, which `modal-action-order` asks
+// for. The button that opens it is secondary.
+// 2026-12-31 — Inflect Business P26, stock value and stock check: 374 -> 380.
+// Six primaries are earned, one per surface. Stock value: the changes list's
+// one create, the one commit of the page's shared form dialog, and the
+// approval in the sheet of a change and in the sheet of a policy. Stock check:
+// "Export", the one create of the exports view, and the commit of the one
+// dialog shell its acts use. "Value stock" and the setup's adds are secondary.
+const MAX_PRIMARY_COUNT = 380;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

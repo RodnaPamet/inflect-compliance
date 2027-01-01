@@ -23,6 +23,11 @@ import { openPayoutShop, type PayoutShop } from './erp-payroll-payments';
 export const JULY = '2026-07';
 export const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 export const cmd = () => randomUUID();
+/**
+ * НАП's leave to correct a month after 30 April of the next year. With it, what
+ * these suites file on a real clock does not start to be refused on a day in 2027.
+ */
+export const PERMISSION = 'SYN-PERMISSION';
 export type Kind = 'CONTRIBUTIONS' | 'TAX';
 export type Service = 'NAP_D1' | 'NAP_D6';
 export interface Tried { readonly id: string; readonly version: number; readonly service: string; readonly status: string }
@@ -74,7 +79,7 @@ export async function openFilingShop(prisma: PrismaClient, label: string, names:
 
     const s: FilingShop = {
         w, people, authorityId,
-        prepare: (declarationKind = 'CONTRIBUTIONS', more = {}, by = clerk) => prepareDeclaration(by, { bookId, declarationKind, periodLabel: JULY, commandId: cmd(), ...more }),
+        prepare: (declarationKind = 'CONTRIBUTIONS', more = {}, by = clerk) => prepareDeclaration(by, { bookId, declarationKind, periodLabel: JULY, permissionReference: PERMISSION, commandId: cmd(), ...more }),
         async approved(d) {
             const sent = await submitDeclaration(clerk, d.id, { expectedVersion: d.version });
             return approveDeclaration(approver, d.id, { expectedVersion: sent.version, contentHash: sent.contentHash, acceptedWarnings: sent.warningCodes });

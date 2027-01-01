@@ -180,6 +180,8 @@ const SERVES_UNSCANNED_BY_DESIGN: Record<string, string> = {
         'SERVES the zips the PM module\'s own export job wrote (8.3a): JSON lines made from the database, never a file somebody uploaded, whose bytes an export does not hold. The person holds pm.export and each fetch is recorded first. tests/guards/pm-file-servable-seam.test.ts holds that it reads no stored file.',
     'src/app-layer/usecases/risk-report.ts':
         'SERVES a report the generator itself just produced — system-authored bytes, never user-uploaded. The argument holds today; it is listed here rather than as non-serving so that an edit which reads a user-uploaded attachment INTO a report has to come past this line.',
+    'src/app-layer/usecases/erp/costing/exports-records.ts':
+        'SERVES the CSV files and the manifest of a stock export (P26.3), which this product wrote from its own records and nobody uploaded, so there is no FileRecord and no scan verdict to read. Text cells are neutralised against formulas, and the bytes are held against their recorded SHA-256 before and while they are sent. The same reader compares two revisions, where only row keys, counts and controls leave.',
 };
 
 describe('R5-P1 (4b) every storage read is gated or declared non-serving', () => {

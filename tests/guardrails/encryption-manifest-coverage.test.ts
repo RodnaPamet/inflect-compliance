@@ -209,6 +209,18 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ErpFilingPacket.contentHash':
         'The hex SHA-256 of a filing packet\'s canonical content and files (Inflect Business P19), never the content: ' +
         'recomputed by every read of a file and compared by equality with the hash a person approved, so it must be plaintext.',
+    'ErpCostPolicy.contentHash':
+        'The hex SHA-256 of a costing policy\'s canonical content (Inflect Business P26), never the content: ' +
+        'frozen by the decision trigger, and compared by equality when a second person approves it.',
+    'ErpCostAdjustment.contentHash':
+        'The hex SHA-256 of a stock value adjustment\'s canonical lines (Inflect Business P26), never the content: ' +
+        'frozen by the decision trigger, and compared by equality when a second person approves it.',
+    'ErpValueBatch.contentHash':
+        'The hex SHA-256 of a day\'s value entries (Inflect Business P26), never the content: ' +
+        'kept beside the entry numbers it covers so that a posting is checked against them by equality.',
+    'ErpStockExportFile.contentSha256':
+        'The hex SHA-256 of one exported file\'s bytes (Inflect Business P26), never the content: ' +
+        'stated in the manifest an auditor checks, and recomputed by every download and compared by equality.',
     'ErpAccountingPolicy.contentHash':
         'The hex SHA-256 of an accounting policy revision\'s canonical content (Inflect Business P14.2), ' +
         'never the content: frozen at insert by the policy trigger, and compared by equality when a ' +
@@ -322,6 +334,10 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
         'The accepted revision\'s content hash an instruction was handed off on (Inflect Business P07.1): an ' +
         'identifier, never the content. Plaintext because the row trigger compares it with the intent\'s own hash ' +
         'by equality, and the download refuses a revision whose hash no longer matches it.',
+    'CrmInvoiceErpNotice.contentDigest':
+        'The SHA-256 of ERP\'s answer about an invoice it issued: an identifier, never the content, CHECKed to ' +
+        'lowercase hex. Plaintext because a repeated answer is compared with it by equality, and the same document ' +
+        'told differently is refused.',
     'CrmInvoiceLink.reviewReasonCode':
         'Why an invoice reference waits in review (Inflect Business P07.1): a code from a closed list ' +
         '(REFERENCE_DIFFERS, REFERENCE_ON_ANOTHER_INTENT) that a CHECK pins, never free text; the note beside it ' +

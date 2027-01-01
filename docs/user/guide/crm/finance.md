@@ -23,6 +23,14 @@ There is no switch for it. It is there wherever your workspace has {{ui:modules.
 
 An API key cannot open it. Other people do not see the button, and the page tells them it is for finance reviewers.
 
+## Who sees what a customer paid
+
+In CRM, how much of an invoice is paid, and how much is still owed, is shown to finance reviewers only. If your workspace also keeps its books in ERP, everybody who can open those books sees there what customers owe. The built-in Editor and Reader roles can open them.
+
+Everybody else who can see the deal sees whether the invoice is **{{ui:modules.crm.finance.standing.payment.PAID}}**, **{{ui:modules.crm.finance.standing.payment.PARTIAL}}** or **{{ui:modules.crm.finance.standing.payment.UNPAID}}**, and when that was read. They see it on the quote's page, under **{{ui:modules.crm.quotes.finance.title}}**, and in **{{ui:modules.crm.reports.metric.outstanding_invoices.title}}** in the sales report, where invoices are counted by state. The screen says **{{ui:modules.crm.common.financeSeesAmounts}}** where an amount would be. The total of the quote itself is still shown, because it is the seller's own figure.
+
+If a seller should not see what customers owe in ERP either, give them a [custom role](../admin/roles.md) that leaves out everything under **{{ui:admin.resourceLabels.erp_accounting}}**. Do the same for **{{ui:admin.resourceLabels.erp_inventory}}** if they have no work in ERP at all.
+
 ## What it is for
 
 After a customer accepts a quote, several things should follow: finance receives it, an invoice is issued, its number is attached, and somebody records whether it was delivered or paid. The evidence chain finds where that stopped.
@@ -40,6 +48,7 @@ A row on this list means that **something in the record is missing, undecided or
 | Group | Listed when | What to do next |
 | --- | --- | --- |
 | **{{ui:modules.crm.finance.evidenceChain.code.ATTEMPT_UNRESOLVED.title}}** | At once. The invoice was sent to the accounting book, and it is not known whether the book created it | Look in the accounting book, then use **{{ui:modules.crm.finance.reconcile.action}}** in the entry. Until you do, nothing else can issue or attach an invoice for the entry |
+| **{{ui:modules.crm.finance.evidenceChain.code.ERP_ALSO_ISSUED.title}}** | At once. ERP issued an invoice for the entry while the entry could not take it. The row names the invoice | Open the entry and settle it, as described below. Until you do, no other invoice can be issued for the entry |
 | **{{ui:modules.crm.finance.evidenceChain.code.IN_REVIEW_OPEN.title}}** | At once. An invoice number waits for a decision, for example because another number is already attached, or the same number is on another entry | Open the entry, click **{{ui:modules.crm.finance.review.action}}** and say which number is right |
 | **{{ui:modules.crm.finance.evidenceChain.code.HANDED_OFF_NO_LINK.title}}** | 14 days after the entry was handed off to your invoicing system | Click **{{ui:modules.crm.finance.attach.action}}** in the entry. If there is no invoice yet, issue it in your invoicing system first |
 | **{{ui:modules.crm.finance.evidenceChain.code.ISSUING_NO_INVOICE.title}}** | 14 days after an attempt that made no invoice, when nobody has tried again | Click **{{ui:modules.crm.finance.issue.action}}** in the entry. If the entry is also listed under **{{ui:modules.crm.finance.evidenceChain.code.REVISION_NOT_RECONCILED.title}}**, look at that first: it cannot be issued until they agree |
@@ -56,7 +65,7 @@ The 14 days for an accepted quote run from the day somebody **recorded** the acc
 - quotes on lost deals
 - quotes whose only sales order was cancelled
 - quotes at private accounts
-- entries still waiting in the finance queue, or held there
+- entries still waiting in the finance queue, or held there, unless ERP also issued an invoice for one
 
 So an empty list does not say that the queue is empty.
 
@@ -66,6 +75,29 @@ So an empty list does not say that the queue is empty.
 - Click **{{ui:modules.crm.finance.evidenceChain.openQuote}}** on an accepted quote to go to its page.
 
 Nothing in the panel changes a record, sends a message or issues an invoice. You act in the entry or on the quote's page.
+
+## When ERP also issued an invoice
+
+This can happen in a workspace that has both {{ui:modules.names.CRM}} and ERP. ERP issues an invoice for an entry while the entry is being issued through an accounting connection, waits for a decision, or has another amount. The customer could then get two invoices.
+
+The entry shows **{{ui:modules.crm.finance.evidenceChain.code.ERP_ALSO_ISSUED.title}}**, with the invoice's number and day. Finance reviewers see its amount too. While the notice is there, nobody can issue the invoice through the connection, release the entry from hold or attach a number. You can still reconcile an attempt whose outcome is not known, and decide a number that waits for review.
+
+There are two ways to end it:
+
+- **The ERP invoice should not exist.** Void it in ERP. The notice settles by itself, and there is nothing to choose in CRM.
+- **You decide which invoice stands.** Click **{{ui:modules.crm.finance.erpInvoice.action}}** on the notice and choose:
+
+| Choice | What it does |
+| --- | --- |
+| **{{ui:modules.crm.finance.erpInvoice.option.ERP_INVOICE_STANDS}}** | ERP's invoice becomes the entry's invoice. If the entry was already handed off or has a number, it first waits for a decision |
+| **{{ui:modules.crm.finance.erpInvoice.option.LINKED_INVOICE_STANDS}}** | The entry keeps the invoice it has. CRM does not void ERP's invoice, so somebody has to do that in ERP |
+| **{{ui:modules.crm.finance.erpInvoice.option.OTHER}}** | Removes the block and nothing else. You have to write why. Another invoice can then be issued, so check first that the customer will not get two |
+
+You see only the choices that are possible now. ERP's invoice cannot stand while its amount is different, while an attempt's outcome is unknown, when the accounting book already issued the entry's invoice, or while {{ui:modules.names.CRM}} is held after a restore.
+
+If ERP voids its invoice while the number waits for a decision, the entry says so. You can then only dismiss that number.
+
+ERP invoices from before this notice existed have none, and ERP does not report them again. So nothing on this page names them. The audit log has them, as **{{ui:auditCodes.action.CRM_INVOICE_ERP_ISSUED_NOT_APPLIED}}**.
 
 ## What happens next
 

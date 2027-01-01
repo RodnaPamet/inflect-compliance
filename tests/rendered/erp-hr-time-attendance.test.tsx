@@ -77,6 +77,7 @@ function month(over: Partial<MonthView> = {}): MonthView {
         reopenCause: null,
         reopenedAt: null,
         blockers: [],
+        warnings: [],
         lines: [line()],
         can: { approve: true, reopen: false },
         ...over,
@@ -367,6 +368,25 @@ describe('the month for payroll', () => {
         expect(items[0].textContent).toMatch(/E-0001: A working day has no shift and no absence\..*9.*15/);
         expect(items[1].textContent).toContain('Something else needs settling');
         expect(byId('hr-month-approve')).toBeNull();
+    });
+
+    it('says who was to start and is not in the month, still offers approval, and says it again when asked', () => {
+        api.stored.set(
+            MONTH,
+            month({
+                warnings: [
+                    { employmentId: 'e-9', employmentNumber: 'E-0009', code: 'HIRE_NOT_REGISTERED', day: '2027-02-10' },
+                    { employmentId: 'e-8', employmentNumber: 'E-0008', code: 'HIRE_COPY_NOT_GIVEN', day: '2027-02-03' },
+                ],
+            }),
+        );
+        open('months');
+        const items = within(screen.getByTestId('hr-month-warnings-list')).getAllByRole('listitem');
+        expect(items[0].textContent).toMatch(/E-0009: The hire is not in the employment register yet\..*10/);
+        expect(items[1].textContent).toMatch(/E-0008: .*has not been given their copy/);
+        expect(screen.queryByTestId('hr-month-blockers')).toBeNull();
+        click('hr-month-approve');
+        expect(screen.getByRole('dialog').textContent).toContain('It leaves out whoever was to start by the end of the month');
     });
 
     it('offers no approval when nothing is in the way but the server says no', () => {

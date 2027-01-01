@@ -112,7 +112,8 @@ function sourceOf(entry: TaxEntryFacts): BridgeEntryFact['source'] {
     return entry.sourceKind === 'MANUAL' ? null : { kind: entry.sourceKind, id: entry.sourceId };
 }
 
-function bridgeFact(ruleset: ErpTaxRuleset, entry: TaxEntryFacts, coefficientBp: number): BridgeEntryFact {
+/** One entry's tax, as the bridge and the close count it. */
+export function bridgeFact(ruleset: ErpTaxRuleset, entry: TaxEntryFacts, coefficientBp: number): BridgeEntryFact {
     const fact = { output: 0, full: 0, partial: 0, none: 0, adjustment: 0, selfCharged: false };
     for (const line of entry.lines) {
         const rule = taxCodeOn(ruleset, line.taxCode, entry.taxPointDay);

@@ -42,7 +42,7 @@ async function sums(
     db: PrismaTx, tenantId: string, bookId: string, journal: Prisma.ErpJournalWhereInput, line: Prisma.ErpJournalLineWhereInput = {},
 ): Promise<Map<string, Sums>> {
     const groups = await db.erpJournalLine.groupBy({
-        by: ['accountId'], where: { tenantId, bookId, ...line, journal: { status: 'POSTED', ...journal } },
+        by: ['accountId'], where: { tenantId, bookId, ...line, journal: { bookId, status: 'POSTED', ...journal } },
         _sum: { debitMinor: true, creditMinor: true }, orderBy: { accountId: 'asc' },
     });
     return new Map(groups.map((g) => [g.accountId, { debit: BigInt(g._sum.debitMinor ?? 0), credit: BigInt(g._sum.creditMinor ?? 0) }]));

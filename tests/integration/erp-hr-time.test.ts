@@ -26,6 +26,7 @@ jest.mock('@/lib/erp/hr/brakes', () => ({
 }));
 
 import { approveShifts, confirmShifts, listShifts, planShifts, recordShift, voidShift, type RecordShiftInput } from '@/app-layer/usecases/erp/hr/shifts';
+import { terminateEmployment } from '@/app-layer/usecases/erp/hr/employments';
 import { approveTimeMonth, getTimeMonth, listTimeMonths, readApprovedTimeForPayroll, reopenTimeMonth } from '@/app-layer/usecases/erp/hr/months';
 import { ErpShiftRecordBody } from '@/app-layer/schemas/erp/hr-time.schemas';
 
@@ -570,6 +571,50 @@ describe('the month', () => {
         await approveAsPreviewed(s.payroll);
         const pay = await readApprovedTimeForPayroll(s.payroll, { bookId: s.ws.bookId, periodCode: NOVEMBER });
         expect(new Set(pay.lines.map((l) => l.employmentId))).toEqual(new Set([kept, hidden.id]));
+    });
+
+    it('warns of a hire whose record is not registered, in the months they were to be in, without holding one', async () => {
+        const s = await scene('unregistered');
+        const kept = (await s.ws.employ({ employeeId: await s.ws.addEmployee(NAME), startOn: '2026-11-27' })).id;
+        await work(s, kept, ['2026-11-27', '2026-11-30']);
+        const waiting = async (startOn: string) => s.ws.employ({ employeeId: await s.ws.addEmployee('Waiting Synthetic'), startOn, until: 'PREPARING' });
+        const [named, , hidden] = [await waiting('2026-11-30'), await waiting('2026-12-01'), await waiting('2026-11-16')];
+        const before = await getTimeMonth(s.hr, NOVEMBER);
+        expect(before.warnings.map((w) => [w.code, w.employmentId, w.day])).toEqual([
+            ['HIRE_NOT_REGISTERED', named.id, '2026-11-30'], ['HIRE_NOT_REGISTERED', hidden.id, '2026-11-16'],
+        ]);
+        await prisma.erpEmployment.update({
+            where: { id: hidden.id }, data: { restrictedAt: new Date(), restrictionBasis: 'DSAR_ERASURE', version: { increment: 1 } },
+        });
+        // Nothing waits for a restricted hire here, so nobody but payroll is told that there is one.
+        const m = await getTimeMonth(s.hr, NOVEMBER);
+        expect(m.warnings).toEqual([{ code: 'HIRE_NOT_REGISTERED', employmentId: named.id, employmentNumber: named.employmentNumber, day: '2026-11-30' }]);
+        expect(JSON.stringify(m)).not.toMatch(new RegExp(`${hidden.employmentNumber}|${hidden.id}`));
+        expect((await getTimeMonth(s.payroll, NOVEMBER)).warnings.map((w) => w.employmentId)).toEqual([named.id, hidden.id]);
+        // It is no part of what is approved: the hash is the same with them and without them.
+        expect([m.blockers, m.contentHash]).toEqual([[], before.contentHash]);
+        expect((await approveAsPreviewed(s.second)).state).toBe('APPROVED');
+    });
+
+    it('no longer warns of a registered hire whose employment ended before it began', async () => {
+        const s = await scene('never-came');
+        const hire = await s.ws.employ({ employeeId: await s.ws.addEmployee('Never Came Synthetic'), startOn: '2026-11-30', until: 'REGISTERED' });
+        const codes = async () => (await getTimeMonth(s.hr, NOVEMBER)).warnings.map((w) => w.code);
+        expect(await codes()).toEqual(['HIRE_COPY_NOT_GIVEN']);
+        const { version } = await prisma.erpEmployment.findUniqueOrThrow({ where: { id: hire.id } });
+        const ended = await terminateEmployment(s.hr, hire.id, { occurredOn: '2026-11-28', effectiveOn: '2026-11-28', terminationGround: 'MUTUAL_AGREEMENT', expectedVersion: version });
+        expect([ended.status, ended.endedOn]).toEqual(['PREPARING', '2026-11-28']);
+        expect(await codes()).toEqual([]);
+    });
+
+    it('warns of a hire only once their start has passed', async () => {
+        const s = await scene('start-ahead');
+        const starts = [-1, 0, 1].map(todayPlus);
+        const hires = [];
+        for (const startOn of starts) hires.push((await s.ws.employ({ employeeId: await s.ws.addEmployee('Waiting Synthetic'), startOn, until: 'PREPARING' })).id);
+        const warned = new Set<string>();
+        for (const month of new Set(starts.map((d) => d.slice(0, 7)))) for (const w of (await getTimeMonth(s.hr, month)).warnings) warned.add(w.employmentId as string);
+        expect([...warned]).toEqual([hires[0]]);
     });
 
     it('shows another workspace nothing, and a workspace without ERP no door', async () => {

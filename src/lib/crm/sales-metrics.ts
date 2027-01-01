@@ -7,7 +7,7 @@
  * shapes, the period and the arithmetic, and the report screens read the same
  * codes.
  *
- * Four rules every figure keeps:
+ * Five rules every figure keeps:
  *  - MONEY IS PER CURRENCY. A total is a list of one total per currency, EUR
  *    first, never converted.
  *  - MISSING IS NOT ZERO. A rate or a median over nothing is NOT_ASSESSED,
@@ -19,12 +19,16 @@
  *  - A FIGURE IS ITS RECORDS. Each figure is computed from one where clause
  *    and its drill-down lists the records of exactly that clause, so a
  *    headline never counts a record its drill-down would not show.
+ *  - WHAT A CUSTOMER PAID IS FINANCE'S. Anybody else reads how many issued
+ *    invoices are paid, partly paid and unpaid, and no amount
+ *    (`amounts: 'FINANCE_ONLY'`).
  */
 import { endOfLocalDay, localDateOf, parseLocalDate, startOfLocalDay } from '@/lib/tasks/deadline';
+import type { CrmInvoiceAmounts, CrmInvoicePaymentState } from './invoice-status';
 import { formatMinorAsDecimal } from './money';
 
 /** The version of the dictionary below; a change to a definition raises it. */
-export const CRM_SALES_METRIC_DICTIONARY_VERSION = 1;
+export const CRM_SALES_METRIC_DICTIONARY_VERSION = 2;
 
 export const CRM_SALES_METRIC_IDS = [
     'open_value',
@@ -76,6 +80,11 @@ export type CrmSalesMetricDenominator = 'CLOSED_DEALS' | 'OPEN_DEALS' | 'OPEN_TA
 export type CrmSalesMetricFreshness = 'LIVE' | 'OBSERVED';
 /** Whether any part of the figure is money received. */
 export type CrmSalesMetricCash = 'NEVER' | 'SETTLED_ONLY';
+/**
+ * Who is given its amounts: everybody who reads the figure, or finance alone,
+ * with the others reading counts by payment state.
+ */
+export type CrmSalesMetricAmounts = 'EVERY_READER' | 'FINANCE_ONLY';
 /** What a reopened deal, task or invoice does to the figure. */
 export type CrmSalesMetricReopening =
     | 'COUNTED_WHILE_OPEN'
@@ -122,6 +131,7 @@ export interface CrmSalesMetricDefinition {
     /** Money in it is grouped per currency. */
     perCurrency: boolean;
     cash: CrmSalesMetricCash;
+    amounts: CrmSalesMetricAmounts;
     reopening: CrmSalesMetricReopening;
     lateEvents: CrmSalesMetricLateEvents;
     records: CrmSalesMetricRecords;
@@ -145,6 +155,7 @@ export const CRM_SALES_METRIC_DICTIONARY: Readonly<Record<CrmSalesMetricId, CrmS
         freshness: 'LIVE',
         perCurrency: true,
         cash: 'NEVER',
+        amounts: 'EVERY_READER',
         reopening: 'COUNTED_WHILE_OPEN',
         lateEvents: 'READ_NOW',
         records: 'DEALS',
@@ -161,6 +172,7 @@ export const CRM_SALES_METRIC_DICTIONARY: Readonly<Record<CrmSalesMetricId, CrmS
         freshness: 'LIVE',
         perCurrency: true,
         cash: 'NEVER',
+        amounts: 'EVERY_READER',
         reopening: 'LEAVES_UNTIL_CLOSED_AGAIN',
         lateEvents: 'CLOSE_TIME_IS_THE_MOVE',
         records: 'DEALS',
@@ -177,6 +189,7 @@ export const CRM_SALES_METRIC_DICTIONARY: Readonly<Record<CrmSalesMetricId, CrmS
         freshness: 'LIVE',
         perCurrency: false,
         cash: 'NEVER',
+        amounts: 'EVERY_READER',
         reopening: 'AGE_RESTARTS',
         lateEvents: 'READ_NOW',
         records: 'DEALS',
@@ -193,6 +206,7 @@ export const CRM_SALES_METRIC_DICTIONARY: Readonly<Record<CrmSalesMetricId, CrmS
         freshness: 'LIVE',
         perCurrency: false,
         cash: 'NEVER',
+        amounts: 'EVERY_READER',
         reopening: 'COUNTED_WHILE_OPEN',
         lateEvents: 'READ_NOW',
         records: 'TASKS',
@@ -209,6 +223,7 @@ export const CRM_SALES_METRIC_DICTIONARY: Readonly<Record<CrmSalesMetricId, CrmS
         freshness: 'LIVE',
         perCurrency: true,
         cash: 'NEVER',
+        amounts: 'EVERY_READER',
         reopening: 'ACCEPTANCE_IS_FINAL',
         lateEvents: 'COUNTED_WHEN_RECORDED',
         records: 'ACCEPTANCES',
@@ -225,6 +240,7 @@ export const CRM_SALES_METRIC_DICTIONARY: Readonly<Record<CrmSalesMetricId, CrmS
         freshness: 'OBSERVED',
         perCurrency: true,
         cash: 'SETTLED_ONLY',
+        amounts: 'FINANCE_ONLY',
         reopening: 'LATEST_READING_DECIDES',
         lateEvents: 'SOURCE_TIME_DECIDES',
         records: 'INVOICES',
@@ -436,14 +452,21 @@ export interface CrmOutstandingInvoicesMetric {
     reason?: CrmMetricUnavailableReason;
     /** Issued invoices read (voided included). */
     issued: number;
+    /** `FINANCE_ONLY`: the reader is not finance, so every total below is null, never an empty list. */
+    amounts: CrmInvoiceAmounts;
+    /** The currencies of the invoices read, EUR first: codes for the currency filter, given to every reader. */
+    currencies: string[];
     /** Unpaid, from current readings of invoices still unpaid or part paid. */
-    outstanding: CrmMetricMoneyTotal[];
+    outstanding: CrmMetricMoneyTotal[] | null;
     /** Settled, from current readings: the only money received in the report. */
-    settled: CrmMetricMoneyTotal[];
+    settled: CrmMetricMoneyTotal[] | null;
+    /** Invoices whose current reading says nothing, part or all of it is paid. */
+    unpaid: number;
+    partlyPaid: number;
     paid: number;
     voided: number;
     /** Issued invoices with no balance reading at all: their gross, owed or not, is unknown. */
-    notObserved: { count: number; gross: CrmMetricMoneyTotal[] };
+    notObserved: { count: number; gross: CrmMetricMoneyTotal[] | null };
     /** Issued invoices whose latest reading is older than a day. */
     stale: { count: number; oldestAsOf: Date | null };
     freshness: CrmMetricFreshness;
@@ -470,7 +493,7 @@ export type CrmInvoiceMetricStanding = 'OUTSTANDING' | 'PAID' | 'VOID' | 'NOT_OB
 /** The standing of an issued invoice from its void and payment readings. */
 export function invoiceStandingOf(dim: {
     void: { state: 'VOID' | 'NOT_VOID' };
-    payment: { state: 'NOT_OBSERVED' | 'UNPAID' | 'PARTIAL' | 'PAID'; stale: boolean };
+    payment: { state: CrmInvoicePaymentState; stale: boolean };
 }): CrmInvoiceMetricStanding {
     if (dim.void.state === 'VOID') return 'VOID';
     if (dim.payment.state === 'NOT_OBSERVED') return 'NOT_OBSERVED';

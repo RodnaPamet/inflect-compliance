@@ -13,7 +13,7 @@
  *   4. Every code the server can return is a sentence in English and Bulgarian.
  */
 import * as React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 jest.mock('next-intl', () => {
     const en = jest.requireActual('../../messages/en.json') as Record<string, unknown>;
@@ -148,6 +148,7 @@ import {
     type CloseRunWire,
     type ErpCloseView,
 } from '@/lib/erp/close/close-ui';
+import { SnapshotSheet } from '@/app/t/[tenantSlug]/(app)/erp/close/[runId]/SnapshotSheet';
 import { ERP_CLOSE_ADJUSTMENT_KINDS, ERP_CLOSE_PENDING_CODES, ERP_REOPENING_CODES } from '@/lib/erp/close/codes';
 import { ERP_CLOSE_SOURCES, ERP_CLOSE_STEPS } from '@/lib/erp/close/contract';
 
@@ -412,6 +413,17 @@ describe('the requests to reopen', () => {
         expect(byId('erp-close-decide-alone')).toBeNull();
     });
 
+    it('names the accepted SAF-T file of the month with a way to it, and says nothing of one an older reopening did not look for', async () => {
+        const none = { packagesInvalidated: [], packagesToCorrect: [], statementsInvalidated: [], statementsToCorrect: [] };
+        const { unmount } = await open(request({ reopeningStatus: 'APPROVED', effects: { ...none, filesToCheck: [{ id: 'f1', filingService: 'SAF_T' }] } } as Partial<CloseReopeningRow>), READER);
+        const effects = byId('erp-close-reopening-effects') as HTMLElement;
+        expect(effects).toHaveTextContent('to be checked once the month is closed again: 1');
+        expect(within(effects).getByRole('link', { name: 'SAF-T file' })).toHaveAttribute('href', '/t/acme/erp/filings/packets/f1');
+        unmount();
+        await open(request({ reopeningStatus: 'APPROVED', effects: none } as Partial<CloseReopeningRow>), READER);
+        expect(byId('erp-close-reopening-effects')).not.toHaveTextContent('SAF-T');
+    });
+
     it('marks one that one person asked for and approved', async () => {
         await open(request({ reopeningStatus: 'APPROVED', requestedByUserId: 'u-ana', decidedByUserId: 'u-ana', decidedAt: '2026-03-06T08:00:00.000Z', approvedAlone: true }), READER);
         expect(document.body.textContent).toMatch(/Approved by one person/);
@@ -438,6 +450,21 @@ describe('one close', () => {
         expect(screen.getByTestId('erp-close-blocker-generic').textContent).not.toMatch(/SOMETHING_NEW/);
         expect(byId('erp-close-sign-UNPOSTED')).toBeNull();
         expect(byId('erp-close-run-lock')).toBeNull();
+    });
+
+    it('says what a line only warns of, leads to it, and still lets the line be signed', () => {
+        const vat = item('VAT');
+        const warned = { ...vat, reading: { ...vat.reading, warnings: [{ code: 'VIES_NOT_PREPARED' }] } } as CloseItemWire;
+        const { unmount } = renderRun({ items: [warned] });
+        const line = screen.getByTestId('erp-close-item-VAT');
+        expect(line).toHaveTextContent('This does not stop the close');
+        expect(within(line).getByTestId('erp-close-blocker-VIES_NOT_PREPARED')).toHaveTextContent('no VIES statement is prepared');
+        expect(within(line).getByRole('link')).toHaveAttribute('href', '/t/acme/erp/tax?book=b1&period=2026-02');
+        expect(byId('erp-close-sign-VAT')).not.toBeNull();
+        unmount();
+        // A locked month shows what it was locked with, and is not nagged about it.
+        renderRun({ closeStatus: 'LOCKED', items: [warned] });
+        expect(screen.queryByTestId('erp-close-blocker-VIES_NOT_PREPARED')).toBeNull();
     });
 
     it('signs a line that agrees with the version of that line', async () => {
@@ -746,6 +773,28 @@ describe('closing entries', () => {
     });
 });
 
+describe('the stock of a closing month', () => {
+    const FIGURE = { figure: 'ACCOUNT_BALANCE', accountCode: '304', currency: 'EUR', ledgerMinor: '500000', sourceMinor: '500000', differenceMinor: '0' };
+    const EXPLAINED = [{ code: 'STOCK_VALUED_LATER' as const, ref: 'SOF BOLT-8', count: 1, quantity: '2', amountMinor: '2000' }];
+
+    it('keeps the explanation with the frozen figures', () => {
+        const frozen = { currency: 'EUR', resultBeforeTaxMinor: '0', unresolved: [], trialBalance: [], sources: [{ code: 'INVENTORY', figures: [FIGURE], explained: EXPLAINED }, { code: 'BANK', figures: [] }] };
+        mockSwrStore.set('/erp/books/b1/close/runs/r1/snapshots/1', { differences: [], frozen });
+        render(<SnapshotSheet run={run(FROZEN)} snapshotNo={1} onClose={jest.fn()} />);
+        expect(screen.getByTestId('erp-close-snapshot-source-INVENTORY').textContent).toMatch(/SOF BOLT-8.*20\.00/);
+        expect(screen.queryByTestId('erp-close-snapshot-source-BANK')).toBeNull();
+    });
+
+    it('explains goods valued later and links to the stock check of the month', () => {
+        const stock = item('INVENTORY', {}, [], [FIGURE]);
+        const reading = { ...stock.reading, explained: EXPLAINED };
+        renderRun({ items: [{ ...stock, reading } as CloseItemWire, signed('RECEIVABLES')] });
+        expect(byId('erp-close-stock-check')?.getAttribute('href')).toBe('/t/acme/erp/stock-reconciliation?book=b1&period=2026-02');
+        expect(screen.getByTestId('erp-close-explained-INVENTORY').textContent).toMatch(/SOF BOLT-8.*20\.00/);
+        expect(screen.queryByTestId('erp-close-explained-RECEIVABLES')).toBeNull();
+    });
+});
+
 describe('the words', () => {
     const catalogue = (locale: string) =>
         (JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8')) as { modules: { erp: { close: Record<string, unknown> } } }).modules.erp.close;
@@ -811,7 +860,7 @@ describe('the words', () => {
         // Raised and caught inside the reversal pass; it never leaves the server.
         const inside = ['ERP_CLOSE_REVERSED_BY_HAND'];
         expect(reasons.filter((r) => !inside.includes(r) && !(CLOSE_REFUSALS as readonly string[]).includes(r))).toEqual([]);
-        const read = serverText(new RegExp(`^${USECASES}/(sources/|steps)|^src/app-layer/usecases/erp/assets/close-source`));
+        const read = serverText(new RegExp(`^${USECASES}/(sources/|steps)|^src/app-layer/usecases/erp/(assets/close-source|tax-standing)`));
         const blockers = codes(read, /(?:\{ code: |blockersOf\(|named\()'([A-Z]+_[A-Z_]+)'/g);
         expect(blockers.sort()).toEqual([...CLOSE_BLOCKERS].sort());
     });

@@ -194,6 +194,23 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpSickDocument: 'tests/integration/erp-declaration-tables-isolation.test.ts',
     ErpNoiMandate: 'tests/integration/erp-declaration-tables-isolation.test.ts',
     ErpNoiCertificate: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpCostClass: 'tests/integration/erp-costing-tables-isolation.test.ts',
+    ErpItemCostClass: 'tests/integration/erp-costing-tables-isolation.test.ts',
+    ErpWarehouseBook: 'tests/integration/erp-costing-tables-isolation.test.ts',
+    ErpCostPolicy: 'tests/integration/erp-costing-tables-isolation.test.ts',
+    ErpCostingState: 'tests/integration/erp-costing-tables-isolation.test.ts',
+    ErpValuePool: 'tests/integration/erp-costing-tables-isolation.test.ts',
+    ErpValueEntry: 'tests/integration/erp-costing-tables-isolation.test.ts',
+    ErpValueEntryLine: 'tests/integration/erp-costing-tables-isolation.test.ts',
+    ErpCostLayer: 'tests/integration/erp-costing-tables-isolation.test.ts',
+    ErpCostLayerMove: 'tests/integration/erp-costing-tables-isolation.test.ts',
+    ErpCostHold: 'tests/integration/erp-costing-tables-isolation.test.ts',
+    ErpCostAdjustment: 'tests/integration/erp-costing-tables-isolation.test.ts',
+    ErpCostAdjustmentLine: 'tests/integration/erp-costing-tables-isolation.test.ts',
+    ErpValueBatch: 'tests/integration/erp-costing-tables-isolation.test.ts',
+    ErpStockExport: 'tests/integration/erp-costing-tables-isolation.test.ts',
+    ErpStockExportFile: 'tests/integration/erp-costing-tables-isolation.test.ts',
+    ErpStockExportPart: 'tests/integration/erp-costing-tables-isolation.test.ts',
     // Vector store Phase 1.7 — both tables, one file, against the real tables
     // with pgvector loaded and RLS live: B's nearest-neighbour query, key
     // listing, chunk read, write and delete never reach A's rows, the
@@ -569,6 +586,9 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // balance or fact of A's invoices.
     CrmInvoiceBalanceObservation: 'tests/integration/crm-invoice-status.test.ts',
     CrmInvoiceStatusFact: 'tests/integration/crm-invoice-status.test.ts',
+    // Another workspace holding CRM neither reads nor settles an invoice ERP
+    // issued for an entry of A's.
+    CrmInvoiceErpNotice: 'tests/integration/crm-erp-invoice-also-issued.test.ts',
     // P05.3 — a task reminder: another workspace holding the same module
     // reads none, settles none and writes none for a task it does not hold.
     TaskReminder: 'tests/integration/task-reminders.test.ts',

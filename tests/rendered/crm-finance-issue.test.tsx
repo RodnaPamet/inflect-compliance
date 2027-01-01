@@ -14,6 +14,8 @@
  *      never a zero), delivery, void and dispute; reads the balance from the
  *      book; records and corrects a balance check; and offers only the fact
  *      kinds the server would take.
+ *   4. An invoice ERP also issued is named, with its amount only when the
+ *      server sent one, and settled by one of the server's choices.
  */
 import * as React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
@@ -128,6 +130,7 @@ import {
     type AttemptWire,
     type CandidatesWire,
     type ConnectionWire,
+    type ErpInvoiceWire,
     type FactWire,
     type IntentDetailWire,
     type IntentWire,
@@ -248,8 +251,9 @@ function link(over: Partial<LinkWire> = {}): LinkWire {
 
 const NO_FACT = { factId: null, code: null, occurredAt: null };
 
-function status(over: { dimensions?: Partial<StatusWire['dimensions']>; history?: StatusWire['history'] } = {}): StatusWire {
+function status(over: { amounts?: StatusWire['amounts']; dimensions?: Partial<StatusWire['dimensions']>; history?: StatusWire['history'] } = {}): StatusWire {
     return {
+        amounts: over.amounts ?? 'SHOWN',
         dimensions: {
             issued: 'NOT_ISSUED',
             delivery: { state: 'NOT_RECORDED', ...NO_FACT },
@@ -285,6 +289,7 @@ const NOTHING = {
     refreshBalance: false,
     recordBalance: false,
     recordFact: false,
+    settleErpInvoice: false,
 };
 
 function detail(over: Partial<IntentDetailWire> = {}): IntentDetailWire {
@@ -304,6 +309,8 @@ function detail(over: Partial<IntentDetailWire> = {}): IntentDetailWire {
         handoff: null,
         links: [],
         attempts: [],
+        erpInvoices: [],
+        reviewVoidedInErp: false,
         status: status(),
         can: NOTHING,
         ...over,
@@ -599,6 +606,21 @@ describe('the invoice’s standing', () => {
         expect(document.getElementById('crm-finance-fact-retract-f1')).toBeInTheDocument();
     });
 
+    it('shows somebody other than finance the state and who sees the amounts, never a dash for a figure', () => {
+        const finance = standing();
+        const payment = { ...finance.status.dimensions.payment, amountMinor: null, unpaidMinor: null, settledMinor: null };
+        renderSheet({
+            ...finance,
+            status: status({ amounts: 'FINANCE_ONLY', dimensions: { ...finance.status.dimensions, payment }, history: null }),
+            can: NOTHING,
+        });
+        const text = document.getElementById('crm-finance-standing-payment')!.textContent!;
+        expect(text).toContain('Partly paid');
+        expect(text).toContain('Out of date');
+        expect(text).toContain('Only finance sees the amounts.');
+        expect(text).not.toMatch(/€|—|unpaid of|record a fresh check/);
+    });
+
     it('says no balance was read yet, never a zero, before anything was observed', () => {
         renderSheet(detail({ intent: LINKED, links: [link()], status: status({ dimensions: { issued: 'ISSUED' } }) }));
         expect(document.getElementById('crm-finance-standing-payment')!.textContent).toBe('No balance observed yet');
@@ -667,5 +689,75 @@ describe('the invoice’s standing', () => {
         const d = standing();
         renderSheet({ ...d, can: { ...d.can, recordFact: false } });
         expect(document.getElementById('crm-finance-fact-record')).toBeNull();
+    });
+});
+
+// ─── An invoice ERP also issued ─────────────────────────────────────────────
+
+function erpInvoice(over: Partial<ErpInvoiceWire> = {}): ErpInvoiceWire {
+    return {
+        id: 'n1', documentNumber: '0000000042', issueDay: '2026-12-13', currency: 'EUR', grossMinor: 480_000, sameFigures: true,
+        receivedAt: '2026-12-13T10:00:00.000Z', intentStatus: 'ISSUING', settleCode: null, settledAt: null, settledByUserId: null, note: null,
+        options: ['ERP_INVOICE_STANDS', 'OTHER'], ...over,
+    };
+}
+
+describe('an invoice ERP also issued', () => {
+    const notice = () => document.getElementById('crm-finance-erp-invoice-n1')!;
+    const waiting = (invoice = erpInvoice()) => detail({ intent: ISSUING, erpInvoices: [invoice], can: { ...NOTHING, settleErpInvoice: true } });
+    const choose = (id: string) => act(async () => { fireEvent.click(document.getElementById(id)!); });
+
+    it('is named with its day and amount, says nothing else can be issued, and offers only the server’s choices', async () => {
+        renderSheet(waiting(erpInvoice({ sameFigures: false, options: ['OTHER'] })));
+        expect(notice()).toHaveTextContent('ERP also issued an invoice');
+        expect(notice()).toHaveTextContent(`ERP invoice 0000000042 of 2026-12-13 · ${eur(480_000)}`);
+        expect(notice()).toHaveTextContent('No other invoice can be issued for this entry until this one is settled.');
+        expect(notice()).toHaveTextContent('Its amount is not this entry’s amount.');
+        await click('crm-finance-erp-settle-n1');
+        expect(screen.getAllByRole('radio')).toHaveLength(1);
+        expect(document.getElementById('crm-finance-erp-void-hint')).toHaveTextContent('void it in ERP instead');
+        await click('crm-finance-erp-confirm');
+        expect(document.getElementById('crm-finance-erp-error')).toHaveTextContent('Choose which invoice stands.');
+        await choose('crm-finance-erp-decision-other');
+        await click('crm-finance-erp-confirm');
+        expect(document.getElementById('crm-finance-erp-error')).toHaveTextContent('Write why another invoice is safe.');
+        expect(sent()).toEqual([]);
+    });
+
+    it('sends a lost answer again under the same command id, and a new opening is a new command', async () => {
+        fetchMock.mockRejectedValueOnce(new TypeError('network down'));
+        fetchMock.mockImplementationOnce(async () => jsonResponse(200, { outcome: 'LINKED', replayed: true }));
+        fetchMock.mockImplementationOnce(async () => jsonResponse(409, { error: { code: 'CONFLICT', message: 'changed', details: { reason: 'CRM_STALE_VERSION' } } }));
+        const { onChanged } = renderSheet(waiting());
+        const send = async () => {
+            await click('crm-finance-erp-settle-n1');
+            await choose('crm-finance-erp-decision-erp_invoice_stands');
+            await click('crm-finance-erp-confirm');
+        };
+        await send();
+        expect(document.getElementById('crm-finance-erp-error')).toBeInTheDocument();
+        await click('crm-finance-erp-confirm');
+        expect(onChanged).toHaveBeenCalledTimes(1);
+        await send();
+        const [first, again, next] = sent();
+        expect(first).toEqual({ url: `${API}/also-issued`, body: { noticeId: 'n1', settleCode: 'ERP_INVOICE_STANDS', expectedVersion: 3, commandId: expect.any(String) } });
+        expect(again.body).toEqual(first.body);
+        expect(next.body.commandId).not.toBe(first.body.commandId);
+        // The entry changed since: it is read again, and the person decides again.
+        expect(document.getElementById('crm-finance-erp-error')).toHaveTextContent('changed');
+        expect(mockRereads.filter((p) => p === DETAIL_PATH)).toHaveLength(2);
+    });
+
+    it('shows a seller the number and day with no amount and no button, and a settled one as history', () => {
+        renderSheet(detail({
+            intent: ISSUING,
+            erpInvoices: [
+                erpInvoice({ currency: null, grossMinor: null, sameFigures: null, options: [] }),
+                erpInvoice({ id: 'n2', documentNumber: '0000000043', settleCode: 'ERP_VOIDED', settledAt: '2026-12-14T09:00:00.000Z', options: [] }),
+            ],
+        }));
+        expect(notice()).toHaveTextContent('ERP invoice 0000000042 of 2026-12-13No other invoice');
+        expect(document.getElementById('crm-finance-erp-settle-n1')).toBeNull();
+        expect(document.getElementById('crm-finance-erp-settled')).toHaveTextContent('Settled: ERP voided it');
     });
 });

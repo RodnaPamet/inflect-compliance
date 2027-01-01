@@ -55,17 +55,17 @@ export const filingYearOf = (value: string | null | undefined, today: string): s
 export const CALENDAR_SERVICES = ['VAT_RETURN', 'VIES_RETURN', 'CIT_ANNUAL_RETURN', 'SAF_T'] as const satisfies ReadonlyArray<CalendarRowWire['service']>;
 
 /** How a filing of the year stands, in the order a person looks for it. */
-export const CALENDAR_STANDINGS = ['OVERDUE', 'TO_DECIDE', 'OPEN', 'DONE', 'NOT_OWED'] as const;
+export const CALENDAR_STANDINGS = ['OVERDUE', 'CHANGED', 'TO_DECIDE', 'OPEN', 'DONE', 'NOT_OWED'] as const;
 export type CalendarStanding = (typeof CALENDAR_STANDINGS)[number];
-export function calendarStanding(row: Pick<CalendarRowWire, 'overdue' | 'position' | 'settled' | 'filing'>): CalendarStanding {
+export function calendarStanding(row: Pick<CalendarRowWire, 'overdue' | 'position' | 'settled' | 'changedSinceFiled' | 'filing'>): CalendarStanding {
     // Marked not required, but decided since that it is owed: the register is what is out of date.
     if (row.position === 'OUT_OF_SCOPE' || (row.filing?.status === 'NOT_REQUIRED' && row.settled)) return 'NOT_OWED';
-    if (row.settled) return 'DONE';
+    if (row.settled) return row.changedSinceFiled ? 'CHANGED' : 'DONE';
     if (row.overdue) return 'OVERDUE';
     return row.position === 'UNDECIDED' ? 'TO_DECIDE' : 'OPEN';
 }
 export const CALENDAR_STANDING_VARIANT: Readonly<Record<CalendarStanding, StatusBadgeVariant>> = {
-    OVERDUE: 'error', TO_DECIDE: 'warning', OPEN: 'info', DONE: 'success', NOT_OWED: 'neutral',
+    OVERDUE: 'error', CHANGED: 'warning', TO_DECIDE: 'warning', OPEN: 'info', DONE: 'success', NOT_OWED: 'neutral',
 };
 
 // ─── Paths of the API ─────────────────────────────────────────────────────

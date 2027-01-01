@@ -102,7 +102,7 @@ describe('an approved reopening', () => {
         const row = await request(c, '2026-01');
         const both = await Promise.all([approve(c, row.id), approve(c, row.id)]);
         expect(both.map((b) => b.replayed).sort()).toEqual([false, true]);
-        expect(both[0].effects).toEqual({ packagesInvalidated: [], packagesToCorrect: [], statementsInvalidated: [], statementsToCorrect: [] });
+        expect(both[0].effects).toEqual({ packagesInvalidated: [], packagesToCorrect: [], statementsInvalidated: [], statementsToCorrect: [], filesToCheck: [] });
         expect(await c.period('2026-01')).toMatchObject({ status: 'OPEN', version: 3 });
         expect(await getErpCloseRun(c.reader, c.bookId, first)).toMatchObject({ closeStatus: 'REOPENED', closedCode: 'ERROR_CORRECTION' });
         expect(await getErpCloseSnapshot(c.reader, c.bookId, first, 1)).toEqual(before);

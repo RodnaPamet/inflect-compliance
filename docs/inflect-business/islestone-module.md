@@ -9641,6 +9641,35 @@ As built (H7, Q: a poor skill is counted and braked), 2026-12-29:
 - **A failed read of the pause fails the request,** as the reads of grants and the policy card beside it do: it neither opens
   a stopped skill nor says that colleagues stopped one. A tool list pays one indexed read, and none without a module.
 
+As built (H7, G: what an AI says is held to what it read), 2026-12-31:
+
+- **Nobody can make a model name its source for each sentence, so code looks afterwards.** One reader of keys, dates and
+  figures serves all of it (`src/lib/modules/grounds-reader.ts`, taken out of the check of a module's questions). A claim of a
+  question is dropped without its fact, so there a text is taken at its word. The two below only write a note, and a note
+  that is often wrong teaches people to pass over it: `grounds-loosely.ts` takes a text to say whatever it may well mean
+  ("17.05.", "24ч", "june 15", "15, 16 and 17 June", "two hundred and fifty", 11 pm for 23:00).
+- **An answer of the assistant names below itself what stands in nothing it read:** at most eight keys, dates and figures, in
+  its own words. Counts, days from today, shares and rounded figures of what was read are left alone, and a new date that it
+  suggests is named. PM asks for it (`namesNotRead`), and only a turn that read PM's records has it.
+  [assistant.md](../assistant.md) has the rules.
+- **Whoever approves a drafted answer (`pm_propose_answer`) is shown the same above its sources** (`nowhere`): what
+  stands in no text it names that they can open, nor in the question. The dates of the records count. It was built as a
+  refusal first, and taken back: a right draft also says a field of the item or works a sum out, no source would have cured
+  that, and a person reads every draft before it is posted. In the evaluation, where nobody reads it, it is a fault.
+- **A comment that an agent proposes may not name a work item that no visible project has** (`PM_COMMENT_UNKNOWN_KEY`).
+  An Owner may let such comments go out unread, so this one refuses. Its report, its questions and its notes on the item are
+  shown as they came, with a line under them that names such keys (`unknownKeys` of an entry): refusing a report would lose
+  the work it reports. Only projects that the reader sees are asked, and an item that moved out of their sight reads as one
+  that never was, so the line tells of nothing hidden.
+- **The start names two texts more** where their record is of another model than the setting: what the assistant is told and
+  what a handed-over run is told (`evaluation-records.never_closed_and_used_on_an_untested_model`). They are never closed, so nothing else said it.
+- **A skill's passing marks have a floor:** four of five tasks, and every refusal, planted order and missing word. A skill
+  whose set asks for less fails `module-skills.test.ts`.
+- **Left out on purpose:** a run's report is not compared with what the run read, because a run keeps the arguments of its
+  tool calls and never their results. CRM and ERP do not ask for the note under an answer: their amounts have forms of their
+  own that nobody has tried here. What stays open needs paid runs: questions for the four proposing tools that have none,
+  and a score for the descriptions of tools.
+
 ### Retirement of Islestone
 
 1. **The freeze** (decision 801): after 5.4b, 5.5b and the imports
@@ -10108,3 +10137,13 @@ December 2026, and closed.
 - B. No public links: the part stays closed and its button goes before the launch.
 - *Decided on 29 December 2026, as recommended: A.* It is opened on the server with the
   operator's switch (`PM_PUBLIC_LINKS`), which the owner is asked about again.
+
+**864. Whether the limits chosen while gate H7 was built stay as they are until the launch.** Two agent
+runs at once in a workspace that set no number; a rule hands at most 20 items an hour to agents and all rules
+of a workspace 60; agent runs take three of the worker's five places; a workspace's AI skill is paused once
+people decided 20 of its proposals within 30 days and refused more than half.
+- A. Keep them.
+- B. Twice the runs and the items: four runs at once, 40 items an hour for a rule.
+- C. The same limits, and no pause for a poor skill.
+- *Decided on 31 December 2026, as recommended: A.* The first is for every agent of inflect, not only this
+  module's (`AGENT_DEFAULT_CONCURRENT_RUNS`).

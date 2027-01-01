@@ -4,10 +4,10 @@
  * `src/lib/crm/invoice-status.ts`; this reads the rows for one intent, inside
  * the caller's transaction. Writing them is `invoice-status.ts`.
  *
- * Every reader of the intent sees its dimensions (issued, delivered, what is
- * unpaid and as of when, void, disputed). The history behind them, with
- * finance's notes, is finance's alone: a seller reads whether the invoice is
- * paid, never the settlement record.
+ * Every reader of the intent sees its dimensions (issued, delivered, paid,
+ * partly paid or unpaid and as of when, void, disputed). How much is unpaid or
+ * settled, and the history behind it with finance's notes, are finance's
+ * alone: a seller reads whether the invoice is paid, never an amount.
  */
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
@@ -15,6 +15,8 @@ import type { PrismaTx } from '@/lib/db-context';
 import {
     CRM_INVOICE_BALANCE_STALE_MS,
     invoiceDimensions,
+    withoutAmounts,
+    type CrmInvoiceAmounts,
     type CrmInvoiceBalanceCorrection,
     type CrmInvoiceBalanceSource,
     type CrmInvoiceDimensions,
@@ -110,6 +112,8 @@ export interface CrmInvoiceStatusFactView {
 }
 
 export interface CrmInvoiceStatusView {
+    /** `FINANCE_ONLY`: the reader is not finance, so the payment carries its state and no amount. */
+    amounts: CrmInvoiceAmounts;
     dimensions: CrmInvoiceDimensions;
     /** When a balance reads stale. */
     staleAfterMs: number;
@@ -213,15 +217,15 @@ export async function readInvoiceStatusRows(
 }
 
 /**
- * The status of an intent's invoice: its dimensions for every reader, and the
- * history behind them for finance (`withHistory`).
+ * The status of an intent's invoice: its dimensions for every reader, and its
+ * amounts and the history behind them for finance (`finance`) alone.
  */
 export async function invoiceStatusInTx(
     db: PrismaTx,
     ctx: RequestContext,
     intent: { id: string; status: string },
     effectiveLinkId: string | null,
-    withHistory: boolean,
+    finance: boolean,
     now: Date = new Date(),
 ): Promise<CrmInvoiceStatusView> {
     const rows = await readInvoiceStatusRows(db, ctx, intent.id);
@@ -232,10 +236,13 @@ export async function invoiceStatusInTx(
         facts: rows.facts.map(toFactFacts),
         now,
     });
-    if (!withHistory) return { dimensions, staleAfterMs: CRM_INVOICE_BALANCE_STALE_MS, history: null };
+    if (!finance) {
+        return { amounts: 'FINANCE_ONLY', dimensions: withoutAmounts(dimensions), staleAfterMs: CRM_INVOICE_BALANCE_STALE_MS, history: null };
+    }
     const correctedBy = new Map(rows.observations.filter((o) => o.correctsObservationId).map((o) => [o.correctsObservationId!, o.id]));
     const retractedBy = new Map(rows.facts.filter((f) => f.retractsFactId).map((f) => [f.retractsFactId!, f.id]));
     return {
+        amounts: 'SHOWN',
         dimensions,
         staleAfterMs: CRM_INVOICE_BALANCE_STALE_MS,
         history: {

@@ -136,7 +136,8 @@ After the call, which is counted and has a row in the decision log whatever come
 
 ## What the check can tell, and what it cannot
 
-Code decides (`src/lib/modules/question-grounds.ts`), never a second model. Every id a claim
+Code decides (`src/lib/modules/question-grounds.ts`, whose reading of keys, dates and figures is
+`grounds-reader.ts`), never a second model. Every id a claim
 names was sent, and every number, date and key in the claim is one its own facts give, in
 any of the usual ways English and Bulgarian write it. One fault drops the whole answer.
 

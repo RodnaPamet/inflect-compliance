@@ -15,6 +15,9 @@
  *   - THE HIDDEN ENTRY: one whose account was made private after finance took
  *     it. Finance's sheet lists it and nobody else sees its deal, so its ids and
  *     its customer must appear nowhere else.
+ *   - WHAT A CUSTOMER PAID (owner decision, 31 December 2026): how much is
+ *     unpaid or settled on an invoice. Whether it is paid, partly paid or
+ *     unpaid is everybody's who sees the deal, and the last test asks for it.
  * A seller's own entries are theirs to open, so an entry's id is no leak: the
  * reports do name them, and that is asserted, so a door is known to have been
  * open when nothing came through.
@@ -36,7 +39,7 @@ import { NextRequest } from 'next/server';
 import { Role, type PrismaClient } from '@prisma/client';
 
 import { ageEvidenceRecord, makeEvidenceRecord, type EvidenceRecordKind } from '../helpers/crm-evidence-chain-records';
-import { command, openCrmFinanceWorkspace, type CrmFinanceWorkspace } from '../helpers/crm-finance-workspace';
+import { command, minutesAgo, openCrmFinanceWorkspace, type CrmFinanceWorkspace } from '../helpers/crm-finance-workspace';
 import { previewAndCommitHandoff } from '../helpers/crm-invoice-handoff';
 import { deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
@@ -51,6 +54,7 @@ import { MCP_MODULE_READ_TOOL_NAMES } from '@/lib/mcp/tool-catalogue';
 import { createCrmAccount, updateCrmAccount } from '@/app-layer/usecases/crm/accounts';
 import { createCrmDeal } from '@/app-layer/usecases/crm/deals';
 import { getCrmInvoiceIntent, offerCrmInvoiceIntents } from '@/app-layer/usecases/crm/invoice-intents';
+import { recordCrmInvoiceBalanceCheck } from '@/app-layer/usecases/crm/invoice-status';
 import { getCrmInvoiceEvidenceChain, type CrmEvidenceGapView } from '@/app-layer/usecases/crm/invoice-evidence-chain';
 import { POST as mcpPost } from '@/app/api/mcp/route';
 import * as chainRoute from '@/app/api/t/[tenantSlug]/crm/finance/evidence-chain/route';
@@ -60,6 +64,9 @@ import * as handoffsRoute from '@/app/api/t/[tenantSlug]/crm/finance/handoffs/ro
 import * as handoffRoute from '@/app/api/t/[tenantSlug]/crm/finance/handoffs/[batchId]/route';
 import * as handoffFileRoute from '@/app/api/t/[tenantSlug]/crm/finance/handoffs/[batchId]/download/route';
 import * as quoteRoute from '@/app/api/t/[tenantSlug]/crm/quotes/[quoteId]/route';
+import * as timelineRoute from '@/app/api/t/[tenantSlug]/crm/accounts/[accountId]/timeline/route';
+import * as accountRoute from '@/app/api/t/[tenantSlug]/crm/accounts/[accountId]/route';
+import * as notificationsRoute from '@/app/api/t/[tenantSlug]/notifications/route';
 import * as crmSearchRoute from '@/app/api/t/[tenantSlug]/crm/search/route';
 import * as searchRoute from '@/app/api/t/[tenantSlug]/search/route';
 import * as dealsRoute from '@/app/api/t/[tenantSlug]/crm/deals/route';
@@ -124,7 +131,7 @@ function leaked(text: string): string[] {
     return [...words, ...fields, ...entry];
 }
 
-const KIND_OF_GAP: EvidenceRecordKind[] = ['UNKNOWN', 'SECOND_NUMBER', 'HANDED_OFF', 'REFUSED', 'ACCEPTED', 'LINKED', 'HANDED_OFF_ALTERED'];
+const KIND_OF_GAP: EvidenceRecordKind[] = ['UNKNOWN', 'SECOND_NUMBER', 'HANDED_OFF', 'REFUSED', 'ACCEPTED', 'LINKED', 'HANDED_OFF_ALTERED', 'ERP_ALSO_ISSUED'];
 
 beforeAll(async () => {
     w = await openCrmFinanceWorkspace(prisma, 'evdoor');
@@ -262,6 +269,16 @@ it('the owner’s export of CRM’s records carries none of it, though the owner
     expect(await sweep('owner', ownerExportDoors(), 200)).toContain('Пример Трейд ООД');
 });
 
+/** The agent's call of one CRM tool, and what it answered. */
+async function callAgentTool(name: string, args: Record<string, unknown>): Promise<string> {
+    const res = await mcpPost(new NextRequest('http://localhost/api/mcp', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${key.agent}` },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    }), { params: Promise.resolve({}) } as never);
+    return JSON.parse(await res.text()).result.content[0].text;
+}
+
 it('an agent: its key is refused the chain at REST, and none of CRM’s agent tools returns any of it', async () => {
     await sweep('agentKey', financeDoors(), 403);
 
@@ -294,6 +311,72 @@ it('an agent: its key is refused the chain at REST, and none of CRM’s agent to
     }
     expect(leaked(answers)).toEqual([]);
     expect(answers).toContain(shownEntry());
+});
+
+describe('what a customer paid', () => {
+    /** €7,900.00 with €2,345.67 unpaid, so €5,554.33 settled: figures nothing else in the workspace has. */
+    const AMOUNTS = /2[ ,.\u00a0]?345[.,]67|5[ ,.\u00a0]?554[.,]33|\b234567\b|\b555433\b/;
+    let intentId = '';
+    let quoteId = '';
+
+    beforeAll(async () => {
+        const record = await makeEvidenceRecord(prisma, w, 'LINKED');
+        intentId = 'intentId' in record ? record.intentId : '';
+        const finance = await w.financeCtx();
+        const read = await recordCrmInvoiceBalanceCheck(finance, intentId, { unpaid: '2345.67', sourceTimestamp: minutesAgo(1), commandId: command() });
+        // There is something to leak, and finance is given it.
+        expect(read.status.dimensions.payment).toMatchObject({ state: 'PARTIAL', unpaidMinor: 234_567, settledMinor: 555_433 });
+        const entry = await getCrmInvoiceIntent(finance, intentId);
+        expect(JSON.stringify(entry)).toMatch(AMOUNTS);
+        quoteId = entry.intent.quoteId;
+    });
+
+    const doors = (): Door[] => [
+        ['the entry', entryRoute, `crm/finance/intents/${intentId}`, { intentId }],
+        ['its quote', quoteRoute, `crm/quotes/${quoteId}`, { quoteId }],
+        ['its customer', accountRoute, `crm/accounts/${w.accountId}`, { accountId: w.accountId }],
+        ['its timeline', timelineRoute, `crm/accounts/${w.accountId}/timeline`, { accountId: w.accountId }],
+        ...openDoors(),
+    ];
+
+    it.each(['seller', 'key'] as const)('a %s is told the invoice is partly paid, and no door gives an amount', async (asker) => {
+        const said: Record<string, string> = {};
+        for (const door of doors()) {
+            const { status, text } = await ask(asker, door);
+            expect({ door: door[0], status, amount: AMOUNTS.exec(text)?.[0] ?? null }).toEqual({ door: door[0], status: 200, amount: null });
+            said[door[0]] = text;
+        }
+        expect(JSON.parse(said['the entry']).status).toMatchObject({ amounts: 'FINANCE_ONLY', dimensions: { payment: { state: 'PARTIAL', unpaidMinor: null, settledMinor: null } } });
+        expect(JSON.parse(said['its quote']).finance.invoice).toMatchObject({ payment: 'PARTIAL', stale: false, voided: false });
+        expect(JSON.parse(said['the sales report']).metrics.outstanding_invoices).toMatchObject({ amounts: 'FINANCE_ONLY', partlyPaid: 1, outstanding: null, settled: null });
+        expect(said['outstanding_invoices records']).toContain('"PARTIAL"');
+        expect(said['outstanding_invoices CSV'].split('\n')[0]).not.toMatch(/unpaid|settled/);
+        expect(said['outstanding_invoices CSV']).toContain('PARTIAL');
+        if (asker === 'key') {
+            for (const door of migrationDoors()) expect((await ask(asker, door)).text).not.toMatch(AMOUNTS);
+        } else {
+            const bell = await ask(asker, ['the bell', notificationsRoute, 'notifications']);
+            expect(bell.status).toBe(200);
+            expect(bell.text).not.toMatch(AMOUNTS);
+        }
+    });
+
+    it('an agent’s tools say it is partly paid, and no amount', async () => {
+        const figures = await callAgentTool('crm_get_sales_metrics', { days: 366 });
+        const records = await callAgentTool('crm_list_sales_metric_records', { metricId: 'outstanding_invoices', limit: 100 });
+        expect(`${figures}${records}`).not.toMatch(AMOUNTS);
+        expect(JSON.parse(figures).metrics.outstanding_invoices).toMatchObject({ amounts: 'FINANCE_ONLY', partlyPaid: 1 });
+        const page = JSON.parse(records) as { amounts: string; items: Array<{ intentId: string }> };
+        expect(page.amounts).toBe('FINANCE_ONLY');
+        expect(page.items.find((i) => i.intentId === intentId)).toMatchObject({ payment: 'PARTIAL', unpaid: null, settled: null });
+    });
+
+    it('the owner’s migration export carries no amount paid either', async () => {
+        for (const door of ownerExportDoors()) {
+            const { status, text } = await ask('owner', door);
+            expect({ door: door[0], status, amount: AMOUNTS.exec(text)?.[0] ?? null }).toEqual({ door: door[0], status: 200, amount: null });
+        }
+    });
 });
 
 it('only the chain’s route asks for the chain’s answer: no tool, search, report or export does', () => {

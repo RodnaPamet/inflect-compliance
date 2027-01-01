@@ -3,7 +3,8 @@
 > **Status: living design** — reviewed adversarially on 13 December 2026 against `b004f9de7f` (the plan was written
 > against `49bfc63303`; no cited coverage, evidence or mapping code moved between the two). Supersedes the unreviewed
 > "Tensor Logic implementation roadmap". Findings: [REVIEW.md](REVIEW.md), section "Inflect".
-> Gate results: [Review.csv](Review.csv). Brought up to date on 25 December 2026.
+> Gate results: [Review.csv](Review.csv). Brought up to date on 25 December 2026, with the owner's decisions of
+> 31 December, and on 1 January 2027 for F3 and F4.
 
 ## Current state (true today)
 
@@ -14,9 +15,9 @@
 | F0, fixtures | Built. A person still has to read the expected results. |
 | F1, the projection | Built, found wrong on 24 December, repaired. It agrees with both real sweeps. |
 | F2, the evidence-gap panel | Built, found wrong, repaired. Off by default. Nobody has measured whether it saves review time. The study is prepared, and nobody has done it. |
-| F3, audit | The half that needs no client data is built on made-up fixtures, and nothing in the product reaches it. What the rest waited for is mostly built since (31 December), so it can be planned again. |
-| F4, ERP and Bulgarian filings | Planned in three slices. Nothing is built or measured. What it reads is on main. |
-| F5, the invoice evidence chain | Built, found wrong, repaired. One of seven cases fails as written, and the owner decides it. |
+| F3, audit | Planned again in three small steps. The product counts stock against the book itself now, so half of the offline code is removed. The other half runs on made-up fixtures, and nothing in the product reaches it. |
+| F4, ERP and Bulgarian filings | The first slice is run: ERP named all six planned mistakes, and six gaps were found beside them. All six are repaired. No accountant or payroll person has read the fixtures. |
+| F5, the invoice evidence chain | Built, found wrong, repaired. One of seven cases failed as written. The owner decided it on 31 December, and it is repaired. A finance person still has to try it. |
 | F6, release per module | Rehearsed on CRM. Not released to a chosen pilot workspace. |
 | C4, say when a read was cut | Built. Three of its five gates had been passed wrongly; all three are repaired. |
 
@@ -24,8 +25,8 @@
   broken at least three times on main: a comparison from ISO 27001 said nothing was reached (F1-1); the panel could say
   "No evidence gap" when a review date was about to take the last evidence away (F2-1); and the evidence chain could
   say "No gaps" over an invoice that was refused and never tried again (F3-2). All three are repaired.
-- **What nobody knows.** How often a real workspace has an evidence gap, an invoice gap or a cut read. Every figure on
-  this page comes from fixtures. No compliance or finance person has used either feature, as far as is recorded.
+- **What nobody knows.** How often a real workspace has an evidence gap or an invoice gap. The production counts of
+  31 December found two workspaces with evidence and none with CRM. Every other figure on this page comes from fixtures. No compliance or finance person has used either feature, as far as is recorded.
 - **What merged last.** Two completion packages: FC1 (#6794) and FC2 (#6801).
   [Review.csv](Review.csv) names the merge commit of each row.
 - The last table on this page says what is done, what can be done now and what waits for whom.
@@ -64,8 +65,11 @@
 - **NIS2's mappings are named, not followed, beside coverage.** NIS2's two catalogue representations share no
   requirement code, so inherited coverage and the evidence-gap panel reach nothing through its mappings. Both say so
   when the workspace holds a control that one of those mappings starts from
-  (`src/app-layer/services/unaligned-mappings.ts`). Counting them would change inherited figures, which is the owner's
-  decision; the mapping reports, which count nothing, already join the two.
+  (`src/app-layer/services/unaligned-mappings.ts`). Counting them would change inherited figures. The owner
+  decided on 31 December that they shall count, after seeing the figures before and after ("What the owner decided",
+  below); the mapping reports, which count nothing, already join the two.
+  The `VM check` workflow has a counts-only check of what would move, `nis-pairing-effect`; it waits for the owner's
+  approval of a run and has not been run.
 - **No history.** Evidence↔control links are hard-deleted; mapping strength is overwritten in place by the importer;
   mapping-set versions are labels, not snapshots. A past state cannot be reconstructed.
 - **Overlapping features.** Evidence expiry monitor (30/7/1-day windows, accepts `now`), retention notifications,
@@ -149,7 +153,7 @@ that the text was corrected. The gate rows are in
 | F2-7 | A workspace with more than 5,000 approved evidence items never gets an answer, and nothing told an operator. | Partly: the log says so; the limit stands until it is met | F2 |
 | F2-8 | Long control names ran off a 360 px screen in three panels. | Fixed | F2 |
 | F2-9 | The help site mentioned neither the panel nor its switch. | Fixed | F2 |
-| F2-10 | The first wording of the re-review list offered a new review as a remedy, which moves no date (found while fixing F2-1). | Fixed; whether an approval should move the review date is the owner's to decide | F2 |
+| F2-10 | The first wording of the re-review list offered a new review as a remedy, which moves no date (found while fixing F2-1). | Fixed. The owner decided on 31 December that an approval does not move the review date | F2 |
 | F2-11 | A control that reached a requirement only through a mapping stood under the badge "Linked directly" when another control was linked to it. In the same way, one mapping spoke for a control that another mapping brought. | Fixed: each control's own route is in the answer, and a mapped control says so when the badge names another way | FC2 |
 | F2-12 | A workspace on NIS2 alone was told that what its other frameworks reach is not shown, though it held nothing there. | Fixed | FC2 |
 | F3-1 | More than 200 entries under way hid every gap on the evidence chain sheet, those with a complete read included. | Fixed | F3 |
@@ -204,7 +208,7 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 - *The 60 development and 120 held-out review questions of the original plan are dropped.* No such set was ever
   written. A question answered by hand tests one author's reading of the rule; the sweeps and the readiness report
   are the rule. The seeded tenants above take their place, with a held-out range of their own. This was a decision
-  of the engineering side; the owner has not been asked to accept it ("What was replaced", below).
+  of the engineering side; the owner accepted it on 31 December 2026 ("What was replaced", below).
 - *`reach` against a plain semi-join:* the SQL statement gives the same classes and the same requirements. On cost it
   is ahead: one read a tenant against about four, and 428 rows against 1,829 over the 60 tenants. (An earlier count
   took in every framework in the test database, which varies with what other suites leave there. The projection does read the whole framework
@@ -214,7 +218,7 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
   TypeScript, by the same functions coverage uses. The panel is one admin-only read. If the evidence-gap metrics show
   it slow, or INCOMPLETE on a real tenant, the semi-join is the first thing to try.
 - *Prevalence on production is not known.* The `VM check` workflow has a counts-only check for it,
-  `evidence-gap-prevalence`; it had not been run when this was written.
+  `evidence-gap-prevalence`. It ran on 31 December ("What the counts found", below): two workspaces, too few to say.
 
 **Rollback** · delete the service and the F2 panel, its one reader (the switch off first).
 
@@ -276,7 +280,8 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 
 ### Parked behind owner decisions
 
-- **Historical comparison (past A).** Needs history for links and mapping strength — a schema decision.
+- **Historical comparison (past A).** Needs history for links and mapping strength. The owner decided on 31 December to
+  build it. It is not built yet.
 - **F2 · reviewer-time study.** The panel is built (Done, above); whether it saves review work is not measured.
   That needs real reviewers on real tenants, counted in tasks and classifications, not minutes alone. The material for
   a first step is prepared (25 December 2026): 20 made-up cases, a moderator script, a blank scoring sheet and the
@@ -286,6 +291,35 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
   does not test the page, so review time on real workspaces still has to be measured after it. Made-up cases cannot say
   how often a real workspace has a gap either.
 
+### What the owner decided (31 December 2026)
+
+"Decided" is not "built". The last column says which.
+
+| Question | The owner's answer | Built? |
+|---|---|---|
+| May sellers see what a customer paid (F5.H)? | They see whether an invoice is paid, partly paid or unpaid. They never see an amount. Finance sees the amounts too | Yes, in the change that added this table |
+| ERP also issues an invoice for an entry: may it still be issued through the accounting connection? | No. Issuing there is blocked until finance settles it or ERP voids its invoice, and the screen names the ERP invoice | Yes, on 31 December, in the change after that one |
+| May the two counts of real gaps run in production? | Yes, both. The owner approves each run | Both ran on 31 December ("What the counts found", below) |
+| Should approving evidence again move its review date (F2-10)? | No. The date stays set by hand | Nothing to build: it works that way |
+| Should coverage follow NIS2's mappings? | Yes, both copies of NIS2 count. First the owner sees the figures before and after. Nothing changes for a customer until the owner says yes | Not in this change |
+| Is history worth a schema change? | Yes. It is kept for the life of the workspace | Not in this change |
+| Which workspaces get the pilot? | None yet. After the counts the owner chose to wait for customers | Nothing to build |
+| An Editor and a Reader can open ERP's books, and see there what customers owe. Should that change? | No. The user guide says how to give a seller a custom role without ERP | Nothing to build |
+| Six repairs were found by F4's first slice. Are they built? | Yes, all six | Yes, in the change that carries this line (1 January 2027) |
+| Are counted tests and seeded random tests accepted where they replaced human or live ones? | Yes, as final. Reviews by people stay open | Nothing to build |
+
+### What the counts found (31 December 2026)
+
+Both are `VM check` runs on production. They read counts only and change nothing.
+
+| Check | Run | What it found |
+|---|---|---|
+| `evidence-gap-prevalence` | 53005860443 | 2 workspaces have evidence, on 7 controls. No control would lose its evidence within 30 days, and none is due for review. No workspace has the panel on |
+| `evidence-chain-prevalence` | 53007844288 | NOT ASSESSED for every gap: no workspace holds CRM. For the panel's own reads, 6 workspaces were looked at and none was cut |
+
+Two workspaces are too few to say how common a gap is. Run both again once a real workspace uses CRM or holds more
+evidence.
+
 ### What was replaced, and who agreed
 
 The plan of 13 December is not the plan as first written, and it changed again while it was built. **"Not asked" means
@@ -293,9 +327,9 @@ the owner has not agreed, and may still say no.**
 
 | What the plan asked for | What replaced it | Why | Did the owner agree? |
 |---|---|---|---|
-| A time and memory gate: 20 per cent faster, five warmups, 30 runs | Counted work: reads and statements. Times are recorded, never a gate | Timing a graph of tens of rows measures noise | Not asked |
-| 180 review questions written by hand, 60 for development and 120 held out | Seeded random workspaces checked against the real sweeps, with a held-out range | The sweeps are the rule; a hand answer tests one reading of it | Not asked |
-| Comparing any two dates, over frozen mapping revisions | Today against a later date | Links are deleted and strengths overwritten, so a past state cannot be rebuilt | Not asked. Keeping history needs a schema change, which is the owner's |
+| A time and memory gate: 20 per cent faster, five warmups, 30 runs | Counted work: reads and statements. Times are recorded, never a gate | Timing a graph of tens of rows measures noise | Yes, 31 December 2026 |
+| 180 review questions written by hand, 60 for development and 120 held out | Seeded random workspaces checked against the real sweeps, with a held-out range | The sweeps are the rule; a hand answer tests one reading of it | Yes, 31 December 2026 |
+| Comparing any two dates, over frozen mapping revisions | Today against a later date | Links are deleted and strengths overwritten, so a past state cannot be rebuilt | Not asked about the replacement. Asked about history on 31 December 2026: it is to be built |
 | A frozen dataset with one held-out run to pick a method | Fixed rules | Nothing is tuned, so there is nothing to pick | Not asked |
 | PASS only with an independent review | PASS given by the builder | None: it was wrong. Decided again on 25 December | Nobody agreed to it |
 | A source revision on every result, checked before use | The time each answer was worked out | Nothing is stored; each request reads and authorizes again | Not asked |
@@ -309,140 +343,123 @@ the owner has not agreed, and may still say no.**
 ### F3–F6 re-plan (18 December 2026)
 
 Re-planned per phase against `origin/main` on 18 December 2026. The single "blocked" line this replaces held all four
-behind Business P03–P26 and the audit snapshot receiver; that was true of F3 and F4 and no longer of F5 or F6.
+behind Business P03–P26 and the audit snapshot receiver. Then that was true of F3 and F4 and no longer of F5 or F6. Since
+31 December it is true of none.
 
-#### F3 · Audit — the offline half is built, the live half can be planned again
+#### F3 · Audit: the product has its own count now, and half of the offline code is gone
 
-- **Offline half (built 25 December 2026, owner decision the same day), on fictional data only.** Two pure modules in
-  `src/lib/audit-snapshot-offline/`. `validate.ts` says whether a review may stand on an evidence set: the engagement is
-  under way, exactly one manifest is released, and its engagement, client, period, file hashes and totals agree. Every
-  reason it may not is named, from a closed list of sixteen. `difference.ts` compares the book with an independent
-  count: the units that differ at the book's unit cost, and separately what the line's value holds that units times
-  cost does not explain. A line nobody counted is UNKNOWN, never zero. Each result carries the snapshot's, the count's,
-  the working paper's and each document's revision.
-  **It computes on made-up fixtures and is not tax, audit or accounting advice.** No page, route, job, permission or
-  agent tool reaches it, which `tests/guards/audit-snapshot-offline-is-unreachable.test.ts` holds.
-- **What F3.H asked, on the fixtures** (`tests/unit/audit-snapshot-offline.test.ts`): six units in the book at EUR 60
-  against five counted gives one unit and EUR 60, with the snapshot unchanged. A file replaced after approval,
-  engagement ids swapped, evidence withdrawn after review and two released revisions are each refused by name. So are
-  two accepted revisions of one document.
-- **Live half, as it stood on 25 December: blocked.** The engagement exists: it is `AuditCycle`. What is missing is a released manifest and the
-  receiver that would take one (Audit roadmap Phase 6, client data intake, `docs/infleqt-audit-roadmap.md`), and the
-  stock count against the book (Phase 7). The cross-module snapshot contract exists only as prose
-  (`docs/inflect-business/module-contracts.md`, D7 and D8). The rest of what a review would read is built: evidence
-  requests, the CLIENT role, external auditor grants, and workpapers written by the registered auditor agent.
-- **Re-plan trigger.** Audit Phase 6 lands with a snapshot model and its contract in code. The offline modules then need
-  an owner and a review before anything imports them.
-- **Most of that has happened (checked 31 December 2026, by reading the code).** Audit Phase 6 is on main, hardening
-  included. A client's file becomes an `AuditDataset`: complete or not usable at all, dated, hashed, and its lines never edited. Phase 7 has built the stock
-  register, test counts against the book, valuation, ageing, and a count made on another day brought to the stock list's day; the
-  rest of it is under way (`docs/infleqt-audit-roadmap.md`). Its `judgeLine` (`src/lib/audit-inventory/results.ts`) and
-  valuation (`src/lib/audit-inventory/valuation.ts`) already do most of what `difference.ts` was written for. So the first step
-  of a new plan is to compare them on the same fixtures, and to remove `difference.ts` if it adds nothing. The checks in
-  `validate.ts` have no counterpart in the product.
-  **Still missing:** a released manifest and the snapshot contract between modules in code (it is still prose), and an
-  audit firm using the product. Nobody has written the new plan.
+- **What changed.** The audit module imports a client's file into an `AuditDataset`: complete or not usable at all, dated,
+  hashed, its lines never edited (Audit roadmap Phase 6). It counts stock against the book, values it, and tells its age
+  (Phase 7, `src/lib/audit-inventory/`). The offline code of 25 December was written while neither existed.
+- **Compared on 31 December 2026.** The same made-up lines went through the offline difference and through the product's
+  `judgeLine`: eight by hand and 20,000 at random. The script was not kept.
 
-#### F4 · ERP and Bulgarian filings: planned, nothing built
+  | | Offline | The product | Agree? |
+  |---|---|---|---|
+  | Units that differ | book less count | count less book, in millionths | Yes, every counted line, with the sign turned |
+  | Nobody counted | `UNKNOWN`, out of the total | `TO_COUNT`, no difference, no projection | Yes, every such line |
+  | Counted, none there | the whole line is missing | the same | Yes |
+  | Worth, when the line is units times cost | units times unit cost | the line's own value, shared by its units | Yes, to the cent |
+  | Worth, when it is not | the same, and the rest shown apart | the units' share of the line's own value | No, by exactly that share of the rest |
+  | A line with a book of no units | units at the unit cost | no amount | No, by design |
 
-- **Where it stands, 25 December 2026.** Everything F4 waited for in code is on main: the ledger, VAT and VIES returns,
-  the monthly close, assets and annual statements (Business P14–P18), bank matching (P20), employment records (P22),
-  payroll with the source figures of declarations 1 and 6 (P23, #6789), and since the same day corporate tax and SAF-T
-  (P19, #6788). An earlier version of this section said there was no `erp*.prisma` file, and a later one that SAF-T was
-  missing. Both were true when written and are not now. **Nothing of F4 is built or measured.** What follows is a plan,
-  written from reading the code. No scenario in it has been run for F4.
-- **Not known when this was written (checked 31 December 2026).** The product stores each declaration 1 and 6 as it was
-  prepared: its content is written once, and the attempts to file it and the answers are recorded beside it (P24, #6813, on
-  main since 25 December). Handing off is switched off. It also compares what was accepted with what payroll says now, by
-  liability and by person (`readDeclarationMonth`). So this is one more existing check for slice 1's baseline, not a comparison
-  to build. What slice 1 can ask is who sees it: somebody has to open that month, and neither the monthly close nor the
-  filing calendar reads it.
-- **The question.** Does a check across the ledger, the VAT ledger, payroll and SAF-T find a mismatch that the product's own
-  checks miss? If it does not, F4 ends with its first slice and no report is built.
+  The two rows that differ are two definitions, and neither is a bug. The product values goods at what they are carried at.
+- **Removed.** `difference.ts` and its tests. The worked example of F3.H, six at EUR 60 against five counted, is held in
+  `tests/unit/audit-inventory/results.test.ts` now. One refusal was not carried over: `EVIDENCE_NOT_IN_SET`, a count or a
+  working paper that names evidence outside the set. The product ties evidence to its record, so an unknown document
+  cannot be named, but nothing refuses one that belongs to the audit and not to the data the count stands on.
+- **Kept.** `src/lib/audit-snapshot-offline/validate.ts`, on made-up fixtures only. It says whether a review may stand on an
+  evidence set, and names every reason it may not. Nothing in the product reaches it, which
+  `tests/guards/audit-snapshot-offline-is-unreachable.test.ts` holds. Three of its questions have no answer in the product,
+  from reading the code: which of two different stock lists for one day counts; whether the file's request was reopened
+  after the import; and whether the rows add up to the total the client states.
+- **The plan from here**
+
+  | Order | What | Entry condition | Kill condition |
+  |---|---|---|---|
+  | 1 | Say it on the page when a dataset's request was reopened after the import, and on every count and run that stands on it. Reads only. Size S | A test shows it missed today | An audit of ordinary requests raises it wrongly; or the first firm says it never reopens an accepted request |
+  | 2 | One list per day is the one the audit stands on, chosen by a person. The others stay readable. Size S to M, one column | A real audit has two different lists for one day, or the finance reviewer asks for it | Two audits pass with one list each: then a sentence on the page is enough |
+  | 3 | The client's own totals, typed or in the file, asked at the import beside what was read. Size S | Step 7f of the audit roadmap is built, so that a difference can become a request | The balance in the accounts already catches every case tried |
+  | 4 | Delete `validate.ts`, its tests and its guard | 1 to 3 are built or killed | None: this is the end of F3 |
+
+  A signed manifest with revisions, as `validate.ts` imagines it, is not planned: no client sends one.
+- **What waits for people.** A finance reviewer reads (a) the rule that goods are valued at what they are carried at;
+  (b) whether a line with a book of no units should show an amount; (c) the worked examples of Phase 7, before a firm relies
+  on them; and (d) two findings that can overlap. Two desks at EUR 150 are carried at EUR 305 and one is there: the count
+  says 152.50 and the valuation 5.00, and the books are too high by 155.00, not 157.50. No page found adds them up. An audit
+  firm has to use the product before order 1 to 3 can be judged on real work.
+
+#### F4 · ERP and Bulgarian filings: the first slice is run, and the six repairs it called for are built
+
+- **The question.** Does a check across the ledger, the VAT returns, payroll and SAF-T find a mismatch that ERP's own checks
+  miss? **The answer: yes, five times, and a sixth time they objected to work that is right.** None needs a report of its
+  own. Each was repaired inside a check the product has.
+- **What was run.** Planned mistakes, one at a time, through the product's own usecases on a real database, and then
+  ordinary months in which nothing is wrong: `tests/integration/erp-cross-document-mistakes.test.ts` (VAT, VIES, SAF-T,
+  receipts, the mandate) and `tests/integration/erp-cross-document-payroll.test.ts` (payroll and declaration 1). The two
+  switches that keep a SAF-T file in ERP are opened inside the test only. In the product, sending is off and the validator
+  reads unresolved, so what is said below about an accepted SAF-T file cannot be seen yet.
+- **ERP named all six mistakes of F4.H before any repair.**
+
+  | Mistake | What names it |
+  |---|---|
+  | One cent between the ledger and the VAT return, an open item, SAF-T or payroll | `LEDGER_ONLY` before the return is approved; the close's VAT, receivables and payroll lines; `SALES_NET_DIFFERS`, and no file is written |
+  | Payroll not complete | `PAYROLL_MISSING`, `PAY_RUN_NOT_APPROVED`, `PAY_RUN_NOT_POSTED` in the close |
+  | A late credit note | Held with `PERIOD_FILED`; `VAT_UNDECIDED` in both closes; the next return is stopped |
+  | An expired mandate | `ERP_NAP_AUTHORITY_EXPIRED`, for VAT and for SAF-T |
+  | A receipt number used twice | `ERP_TAX_INCOMING_NUMBER_USED`, across both services |
+  | Acknowledged, then rejected | The filing calendar owes it again; for VAT the close says `VAT_RETURN_REJECTED` too |
+
+- **What nobody was told, and what the product says now.** The owner approved the repairs on 31 December 2026. They were
+  built the same day and corrected after an independent review.
+
+  | | What went wrong | What is said now, and where |
+  |---|---|---|
+  | 1 | February's bill, late and claimed straight in March, stopped February's close although nothing was wrong | Nothing. The close takes the part March claims as explained, while the books hold exactly the bill's tax or exactly the claim. What is not claimed, and a cent beside it, still differ |
+  | 2 | A VIES statement nobody prepared, or a filed one left short by a later EU supply | "Not prepared" or "changed since it was filed": the filing calendar, and a warning in the close. Only for a book registered for VAT |
+  | 3 | A document decided into a month already filed and closed, whose new return nobody prepares | "Changed since it was filed": the filing calendar |
+  | 4 | An accepted monthly SAF-T file, and then the month's books changed | "Changed since it was filed": the calendar and the file's page. Reopening the month names the file |
+  | 5 | An approved pay run that left somebody out, and a close that agreed without a word | The run's number, as a warning in the close. Not who, and not how many |
+  | 6 | A hire whose start has passed and whose register record is not registered | A warning in the time month and when it is approved. A restricted hire is named to payroll only |
+
+- **Repairs 2 to 6 only warn.** They hold no month, and there is no new page, no migration and no new setting. None says
+  that a correction is owed. A SAF-T file is compared by the journals posted since, never by its source hash: one new name in the master records
+  would mark every file made before.
+- **Ordinary months raise nothing.** A year in one book, with 12 VAT returns, 3 VIES statements and 12 monthly SAF-T files,
+  and three months of payroll, are prepared, filed and closed with no objection and no warning. Not in them: stock, foreign
+  currency, a partial tax credit, imports, assets, the yearly SAF-T file and the annual statements.
+- **One bug was repaired on the way.** A month's VAT return and VIES statement were read in the order their rows happened to
+  have, and a SAF-T file keeps a hash of their ids in that order. The service and the id decide the order now
+  (`frozenPackagesInTx`).
+- **Known limits.**
+  - A late bill of which only a part may be deducted still gets an objection for the rest, until a second person moves it to
+    the later month. That was so before.
+  - **Follow-up:** a bill a second person moved to another month is accepted whole, even if part of its tax is not claimed
+    there. That was so before too.
+  - A VIES statement approved and not filed yet, and then made short, is not marked. A return recorded as filed with no file
+    in the product cannot be compared. The yearly asset file and the files made on request are not covered.
+- **What waits for people.** The fixtures were built and run by an agent. No person has read them, so none counts as approved.
+  - *An accountant or a tax lead:* (1) is a bill claimed straight in a later month rightly taken as explained in its own, and
+    what should happen when only part of its tax may be deducted; (2) does "changed since it was filed" ever mean that a
+    correction is owed, for VAT, VIES or SAF-T, and by when; (3) should a missing VIES statement hold the month?
+  - *A payroll reviewer*, on the payroll fixtures as a separate set: (4) may the close say that a run left somebody out, in a
+    small group too; (5) should a hire not registered yet hold the time month?
+  - *A controller* reads the VAT, VIES and SAF-T fixtures.
 - **What already checks this, and must not be built again.**
 
   | Area | What it compares today | Where |
   |---|---|---|
-  | Monthly close | Undecided work; open items against control accounts; the VAT movement against the approved return, and whether that return is out of date; payroll journals against approved runs; bank balances | `readUnpostedInTx`, `readSubledgerInTx`, `readVatInTx`, `readPayrollSourceInTx` in `src/app-layer/usecases/erp/close/sources/` |
+  | Monthly close | Undecided work; open items against control accounts; the VAT movement against the approved return, and whether that return is out of date; whether a VIES statement is missing or changed; payroll journals against approved runs, and a run that left somebody out; bank balances | `readUnpostedInTx`, `readSubledgerInTx`, `readVatInTx`, `readPayrollSourceInTx` in `src/app-layer/usecases/erp/close/sources/` |
   | VAT and VIES | Every difference between the registers and the ledger, each signed off; late documents held for a second person | `buildBridge` and `buildVies` in `src/lib/erp/vat/`; `src/app-layer/usecases/erp/tax-entries.ts` |
   | Payroll | A run against its payslips, its journal and the figures of declarations 1 and 6; what was accepted in those declarations against payroll now | `reconcilePayRun` in `src/lib/erp/payroll/reconcile.ts`; `src/app-layer/usecases/erp/hr/payroll/approval-check.ts`; `readDeclarationMonth` in `src/app-layer/usecases/erp/hr/declarations/views.ts` |
   | SAF-T | The file against the ledger, the open items, sales and purchases, and the VAT return's boxes | `tieMonthInTx` and `tieYearInTx` in `src/app-layer/usecases/erp/saft/tie-outs.ts`; the separate validator in `src/lib/erp/saft/validator/` |
-  | Filings | One number per receipt; a receipt is not an acceptance; an expired mandate stops a filing | `src/app-layer/usecases/erp/filing/attempt-outcomes.ts`; `src/lib/erp/nap-authority.ts` |
-
-  Within one month these look close to complete. Each of the six F4.H scenarios is touched by a product test already, in
-  `erp-saft-month`, `erp-close-payroll`, `erp-tax-review`, `erp-filing-review` or `erp-filings` under
-  `tests/integration/`. So the room left is **between** modules and **after** something was filed.
-- **Three places that may be missed.** Found by reading. Each is a guess until slice 1 runs it.
-  1. *Filed, and then the books changed.* Reopening a month names the VAT and VIES packages to correct (`reopenInTx`), but
-     not the SAF-T or corporate tax packets (`ErpFilingPacket`). A packet with an answer reads as current without being
-     compared again (`getErpFilingPacket`). An accepted VAT package reads settled in the filing calendar even when a
-     document is added to its month later. The close does see that one, but only when somebody reads that month's close.
-  2. *A VIES statement nobody prepared.* The close reads the VAT return only. The calendar lists a VIES statement only once a
-     filing or a package exists (`getErpFilingCalendar`). A month with EU supplies and no statement is named by neither.
-  3. *A payroll month that is not whole.* The close asks whether an approved regular run exists. It does not name people the
-     run left out for a specialist (`isolatedCount`), or somebody employed in that month who was registered after the run
-     was approved. Preparing declaration 1 does name the people left out (P24); somebody registered later is named by neither.
-
-**Slice 1 · Can the existing checks be beaten? Tests only. Size S. First, and it can be done now.**
-
-- *Inputs.* The fixtures the ERP suites use (`tests/helpers/erp-saft-world.ts`, `erp-close.ts`, `erp-tax-fixture.ts`,
-  `erp-filing-fixture.ts`, `erp-payroll-fixtures.ts`), read through the product's own usecases.
-- *Scenarios.* The six of F4.H: a difference of one cent, an incomplete payroll source, a late credit note, an expired
-  mandate, a receipt used twice, and an acknowledgement followed by a rejection. Then the three above. Then a year of
-  ordinary changes, in which nothing is wrong. It includes a domestic credit note put into a month that has a VIES
-  statement. The VAT return of that month is prepared again; the VIES statement is still right as it stands.
-- *Baseline.* The checks in the table, unchanged. For each scenario, write down which check names it, by its code, and on
-  which page a person would see it.
-- *Stop rule.* If every scenario is named, F4 ends here and that is its result. A scenario that only a later slice could name
-  has to be shown missed first.
-- *Review.* A controller reads the VAT, VIES and SAF-T fixtures. A payroll reviewer reads the payroll ones, as a separate
-  set. An agent can build and run them. Neither set counts as approved before a person has read it.
-
-**Slice 2 · Does what was filed still match the books? A read-only report. Size S to M. Only if slice 1 shows a miss.**
-
-- *Inputs.* For one book and one year, each kind of package by its own comparison:
-  - A VAT return: its `ErpTaxPackage.entryIds` against the `ErpTaxEntry` rows INCLUDED in that month.
-  - A VIES statement: the rows `buildVies` gives for the month now, against the rows it gives for the entries the package
-    named, by customer number, period and amounts. Never its `entryIds` as they stand. A VIES package stores every included
-    entry of the month, domestic ones too (`generateErpTaxPackage`), so a new domestic document would mark a statement
-    whose rows did not change.
-  - A month with no VIES package: whether `buildVies` gives any row.
-
-  `ErpPeriodReopening` is read as well. Later, `ErpFilingPacket.sourceHash`
-  against the packet service's `readSourceHash`. VAT and VIES come first, because their filings can be recorded today. A
-  SAF-T packet cannot be handed off or settled while its validator reads unresolved and dispatch is off
-  (`src/lib/erp/filing/brake.ts`).
-- *Baseline.* The comparison the close already makes for one month (`returnIsCurrent`), run over every month of the year.
-  Anything cleverer has to beat that. It covers the VAT return only: no check today compares a filed VIES statement.
-- *Scenarios.* A credit note put into a filed month; one reported in the month it was found; a month reopened and closed again
-  with no change; a customer renamed; a month with one EU supply and no VIES statement; a domestic credit note put into a
-  month that has a VIES statement, where the VAT return differs until it is prepared again and the VIES statement never does.
-- *Stop rule.* One false alarm on the year of ordinary changes stops it. Two causes are likely. The first is
-  comparing a VIES statement by its entries, which the inputs above rule out. The second is the SAF-T hash: it covers every
-  party and account of the book, so renaming a customer today may mark last spring's file. If it does, the rebuilt content is
-  compared instead, or SAF-T is left out.
-- *Review.* A controller and a tax lead, on the fixtures and on every sentence the report prints.
-
-**Slice 3 · Is the payroll month whole? Counts only. Size S. Only if slice 1 shows a miss.**
-
-- *Inputs.* `employedInMonth` against the payslips in force for the month (`effectiveFiguresInTx` over `ErpPayRun` and
-  `ErpPayslip`), and the payslips marked ISOLATED.
-- *Baseline.* One question: does any approved run of the month have `isolatedCount` above zero? The slice has to find more
-  than that.
-- *Scenarios.* Somebody left out for a specialist; somebody registered after approval; a correction run; a month with nobody
-  employed; a group small enough that a count points at one person.
-- *Stop rule.* It stops if the baseline finds the same, or if any answer lets a reader work out who is meant. No name and no
-  amount is shown, and small groups are withheld as the close withholds them.
-- *Review.* The payroll reviewer approves these fixtures, separately from the controller's.
-- *Left out.* What was filed in declarations 1 and 6. The product stores it and compares it with payroll itself since P24
-  (#6813).
+  | Filings | One number per receipt; a receipt is not an acceptance; an expired mandate stops a filing; whether a month changed after it was filed | `src/app-layer/usecases/erp/tax-standing.ts`; `src/app-layer/usecases/erp/filing/standing.ts`; `src/app-layer/usecases/erp/filing/attempt-outcomes.ts`; `src/lib/erp/nap-authority.ts` |
 
 **What F4 must never do.** It never writes to the ledger, a tax entry, a package, a packet, an attempt or a statement. It
 never files, hands off or records a filing, and never changes a filing's status. It never says that a correction is owed or
-gives tax advice. Its strongest sentence is "this differs from the books now". Amounts are compared exactly, in minor
-units, with no tolerance. An unknown input stays unresolved, and a read that was cut lists nothing as whole. The SAF-T
-validator gate stays as it is, and F4 never marks a tax, payroll or SAF-T rule table as reviewed. A report from slice 2
-or 3 starts switched off, and only people who may already read those books can open it.
+gives tax advice. Its strongest sentence is "changed since it was filed". Amounts are compared exactly, in minor
+units, with no tolerance. An unknown input stays unresolved. The SAF-T validator gate stays as it is, and F4 never marks a
+tax, payroll or SAF-T rule table as reviewed.
 
 #### F5 · CRM handoff — mostly unblocked
 
@@ -493,7 +510,14 @@ or 3 starts switched off, and only people who may already read those books can o
   does not hide it: the queue's own exclusion code only chooses the next step shown. Left out, and said so on the sheet:
   quotes on lost deals, quotes whose only sales order was cancelled, quotes at private accounts, and entries still
   queued or held. At most 200 are read, oldest first; past that the verdict is PARTIAL and names the cut.
-- **What each row says (the same day).** The customer, who issues the invoice, the last thing confirmed about it, and one
+- **An invoice ERP also issued (31 December 2026, owner decision the same day).** When ERP issues an invoice for an entry
+  that cannot take it (it is being issued through the connection, is in review, or is held or queued with other
+  figures), CRM keeps it beside the entry (`CrmInvoiceErpNotice`) and names it. Until finance settles it, or ERP voids
+  it, the entry is not issued, not released from hold and takes no typed number; reconciling an unknown attempt stays
+  possible. A new gap, `ERP_ALSO_ISSUED`, lists it at once, for a held entry too. ERP answers that came before this
+  change are in the audit trail only and are not listed
+  (`docs/implementation-notes/2026-12-31-erp-also-issued-blocks-a-second-invoice.md`).
+- **What each row says (the same day as the accepted quotes).** The customer, who issues the invoice, the last thing confirmed about it, and one
   next step for every kind of gap. Overdue follow-up tasks are not on the sheet: the CRM sales report counts them
   (`overdue_tasks`, Business P11).
 - **Each answer is counted and timed**: `crm.evidence_chain.count` and `crm.evidence_chain.duration`, by outcome alone.
@@ -510,12 +534,11 @@ commit; no schema, permission or audit change. A workspace can also switch CRM o
 | CRM works with external books and ERP off | PASS | the same file, on a workspace granted CRM alone |
 | A suggestion never sends or issues anything | PASS | `crm-invoice-evidence-chain.test.ts`, "moves nothing" |
 | A seller sees no ledger, payroll, compliance evidence, audit workpaper or evidence chain | PASS, for a seller whose role holds CRM keys only | `crm-invoice-review.test.ts`, "shows a seller no ledger" |
-| A seller sees no payment detail | FAIL as written | a seller sees an invoice's unpaid and settled amounts, without their history; pinned by `crm-invoice-status.test.ts`, "a seller sees the dimensions without the history" |
+| A seller sees no payment detail | FAIL as written on 25 December: a seller saw an invoice's unpaid and settled amounts. PASS since 31 December, as the owner decided: the payment state, never an amount | `crm-evidence-chain-side-doors.test.ts`, "what a customer paid"; `crm-invoice-status.test.ts`; `crm-sales-metrics.test.ts` |
 
-Remaining risks. Whether sellers should see payment amounts is the owner's question; nothing was changed. A built-in
-Editor who sells also holds the ledger and evidence view keys, so in a workspace with ERP and compliance they see both;
-only a custom role narrows that. No real accounting provider can be written to yet, so the unknown and refused outcomes
-come from the synthetic book. The person test below has not been run.
+Remaining risks. A built-in Editor who sells also holds the ledger and evidence view keys, so in a workspace with ERP and
+compliance they see both, and in ERP's own books they can read what customers owe. Only a custom role narrows that.
+No real accounting provider can be written to yet, so the unknown and refused outcomes come from the synthetic book. The person test below has not been run.
 
 #### F6 · Per-module release — rehearsed on CRM, the release itself is the owner's
 
@@ -560,8 +583,10 @@ come from the synthetic book. The person test below has not been run.
 
   With both limits lowered to one, each run read PARTIAL, still listed every other gap, and had no mismatch.
 - **Missing.** Real customers' data has not been measured, and no workspace is recorded as a pilot for
-  either slice. F3's live half and F4 have nothing to release.
-- **Next.** Which workspaces get the CRM pilot is the owner's decision.
+  either slice. F3 has nothing to release. F4's repairs are part of ERP's own
+  pages and need no release of their own.
+- **Next.** Which workspaces get the CRM pilot is the owner's decision. On 31 December 2026, after the two counts, the
+  owner chose to wait for customers.
 
 #### Person tests — prepared, BLOCKED
 
@@ -572,7 +597,7 @@ until one has. **Status of both: BLOCKED (no participant).**
   the person's own language, first on a laptop and then on a phone:
   1. "Open the evidence chain. What is it telling you?" They should say that these are records with something missing, not
      errors.
-  2. For each of the seven gaps: "What would you do next, and who does it?" Write down the answer before they click.
+  2. For each of the eight gaps: "What would you do next, and who does it?" Write down the answer before they click.
      Compare it with the sheet's next step.
   3. "Which accepted quotes are not here?" They should find the sentence about lost deals, cancelled orders, private
      accounts and queued entries.
@@ -593,27 +618,29 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 | Piece | Size |
 |---|---|
 | F2, the reviewer study: the material is prepared; what is left is three people's time, and then a measurement on real workspaces | No code |
-| F3, the live half: Audit Phase 6 exists since December; it needs a new plan first | L |
-| F4, slice 1: the existing checks against the scenarios, tests only | S |
-| F4, slices 2 and 3, only if slice 1 shows something missed | S to M, and S |
-| F5, what is left: the owner's answer about sellers, the person test | S |
+| F3, orders 1 to 3 of its plan | S, S to M, and S |
+| F4, what is left: three people read the fixtures and answer five questions | No code |
+| F4, the follow-up: a bill a second person moved is accepted only as far as its tax is claimed | S |
+| F5, what is left: the person test | No code |
 | F6, turning both slices on for a pilot and counting what they flag | S to prepare, then some weeks of use |
 
-### Where it stands (25 December 2026; F3 and F4 corrected on 31 December)
+### Where it stands (25 December 2026; F3, F4 and the owner's decisions corrected on 1 January 2027)
 
 | Done | Can be done now, by anybody on the code | Blocked, and by whom |
 |---|---|---|
-| The framework comparison, repaired (F1, #6769) | F4, slice 1: run its scenarios through the checks the product has | **The owner:** accept or refuse the replacements marked "Not asked" above |
-| The evidence-gap panel, repaired (F2, #6776), off by default | Show finance when ERP issues an invoice for an entry that is already being issued elsewhere or is in review; today only the audit trail says so | **The owner:** may sellers see unpaid and settled amounts (F5.H) |
-| The invoice evidence chain, repaired (F3, #6781) | F3, the live half: compare `difference.ts` with the audit product's own count and valuation, then write a new plan | **The owner:** which workspaces get the CRM pilot, and where the panel is switched on |
-| Every scenario F0, F1, F2 and C4 named (FC1, #6794) | — | **The owner:** approve the two production runs that count gaps, `evidence-gap-prevalence` and `evidence-chain-prevalence` |
-| Accepted quotes that never reached finance (FC2) | — | **The owner:** should an approval move the review date (F2-10); should coverage follow NIS2's mappings; is history worth a schema change |
-| The offline half of F3 (FC2) | — | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study, and after it real workspaces to measure review time on; a finance reviewer for F5; an owner with an operator for F6; a controller, a tax lead and a payroll reviewer for F4's fixtures |
-| The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2) | — | **Other work:** F3 on a released manifest and an audit firm that uses the product; real refusals in F5 on a real accounting provider |
-| The plan for F4, written; nothing of it is built | — | — |
+| The framework comparison, repaired (F1, #6769) | F4's follow-up: a bill a second person moved is accepted only as far as its tax is claimed | **The owner:** accept or refuse the replacements still marked "Not asked" above |
+| The evidence-gap panel, repaired (F2, #6776), off by default | — | — |
+| The invoice evidence chain, repaired (F3, #6781) | F3, order 1: show a test that a request reopened after its import is missed today, then say it on the page | **Customers:** the owner waits for them before choosing CRM pilot workspaces and where the panel is switched on |
+| Every scenario F0, F1, F2 and C4 named (FC1, #6794) | Work out coverage with both copies of NIS2 counted, beside today's figures, and show the owner | **Customers:** run `evidence-gap-prevalence` and `evidence-chain-prevalence` again once a real workspace uses CRM or holds more evidence |
+| Accepted quotes that never reached finance (FC2) | Keep history for evidence links and mapping strength (decided on 31 December) | **The owner:** say yes to the NIS2 figures before any customer sees them |
+| Sellers see an invoice's payment state and no amount (F5.H) | Tell the assistant's rules and the sales brief template what `FINANCE_ONLY` means. The answer carries the code today, and the rules do not explain it. Their text is tied to a paid evaluation, so it goes with the next one | — |
+| An invoice ERP also issued is named, and blocks a second one until it is settled (F5) | — | — |
+| The offline half of F3 (FC2), compared with the product's own count; what the product does itself is removed | — | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study, and after it real workspaces to measure review time on; a finance reviewer for F5; an owner with an operator for F6; a controller, a tax lead and a payroll reviewer for F4's fixtures |
+| The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2) | — | **Other work:** F3 on an audit firm that uses the product; real refusals in F5 on a real accounting provider |
+| F4's first slice, run, and the six gaps it found, repaired | — | — |
 | A help guide for the evidence chain | — | — |
 | The evidence chain's side doors, tested: search, the sales, pipeline and migration reports and exports, the owner's export and CRM's agent read tools return no gap code, no next step and no entry the asker may not open (`tests/integration/crm-evidence-chain-side-doors.test.ts`) | — | — |
-| A counts-only production check of the evidence chain and of cut reads, `evidence-chain-prevalence`, compared with the chain's own answer by a test. It does not count `REVISION_NOT_RECONCILED`, and has not been run | — | — |
+| A counts-only production check of the evidence chain and of cut reads, `evidence-chain-prevalence`, compared with the chain's own answer by a test. It does not count `REVISION_NOT_RECONCILED`. It ran on 31 December and found no workspace with CRM | — | — |
 | The F2 study kit, prepared; no person has done the study | — | — |
 
 The programme covers three repositories. What each experiment measured, and why no shared library came of it, is in

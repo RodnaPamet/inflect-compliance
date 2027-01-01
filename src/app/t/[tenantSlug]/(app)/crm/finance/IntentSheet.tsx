@@ -22,6 +22,9 @@
  * (`can.issue`, `can.reconcile`, `can.refreshBalance`, `can.recordBalance`,
  * `can.recordFact`).
  *
+ * An invoice ERP issued for the entry while it could not take it is named above
+ * them, and blocks every other one until it is settled (`can.settleErpInvoice`).
+ *
  * The PDFs and the quote page open only for a reader who sees the deal
  * (`can.openQuote`): finance reads an entry whose account was made private
  * since, but not the private deal behind it.
@@ -59,10 +62,12 @@ import {
     shortDigest,
     type AttemptWire,
     type ConnectionWire,
+    type ErpInvoiceWire,
     type FactWire,
     type IntentDetailWire,
     type ObservationWire,
 } from './finance-ui';
+import { ErpInvoiceNotices } from './ErpInvoiceNotices';
 import { HoldIntentModal } from './HoldIntentModal';
 import { InvoiceAttempts } from './InvoiceAttempts';
 import { InvoiceFactModal } from './InvoiceFactModal';
@@ -72,8 +77,9 @@ import { ReconcileAttemptModal } from './ReconcileAttemptModal';
 import { ReferenceModal } from './ReferenceModal';
 import { ReleaseIntentModal } from './ReleaseIntentModal';
 import { ReviewDecisionModal } from './ReviewDecisionModal';
+import { SettleErpInvoiceModal } from './SettleErpInvoiceModal';
 
-type Dialog = 'hold' | 'release' | 'attach' | 'review' | 'issue' | 'reconcile' | 'balance' | 'fact';
+type Dialog = 'hold' | 'release' | 'attach' | 'review' | 'erp' | 'issue' | 'reconcile' | 'balance' | 'fact';
 type Outcome = { variant: 'success' | 'warning' | 'error'; key: string };
 
 const ISSUE_OUTCOME_VARIANT = { ISSUED: 'success', REFUSED: 'warning', NOT_SENT: 'warning', UNKNOWN: 'error' } as const;
@@ -104,6 +110,7 @@ export function IntentSheet({
     const [reconciling, setReconciling] = useState<AttemptWire | null>(null);
     const [correcting, setCorrecting] = useState<ObservationWire | null>(null);
     const [retracting, setRetracting] = useState<FactWire | null>(null);
+    const [settling, setSettling] = useState<ErpInvoiceWire | null>(null);
     // The books by name: read only when the entry has gone, or may go, through one.
     const needsBooks = !!data && (data.attempts.length > 0 || data.can.issue || data.intent.issuerConnectionId !== null);
     const books = useTenantSWR<{ connections: ConnectionWire[] }>(needsBooks ? BOOK_CONNECTIONS_PATH : null);
@@ -250,6 +257,15 @@ export function IntentSheet({
                                         </Button>
                                     )}
                                 </div>
+                                <ErpInvoiceNotices
+                                    invoices={data.erpInvoices}
+                                    canSettle={data.can.settleErpInvoice}
+                                    memberName={memberName}
+                                    onSettle={(i) => {
+                                        setSettling(i);
+                                        setDialog('erp');
+                                    }}
+                                />
                                 {attached && (
                                     <InlineNotice variant={attached === 'IN_REVIEW' ? 'warning' : 'success'} id="crm-finance-attach-outcome">
                                         {t(`crm.finance.attach.outcome.${attached}`)}
@@ -323,6 +339,11 @@ export function IntentSheet({
                                                 </p>
                                                 {l.reviewReasonCode && (
                                                     <p className="text-xs text-content-muted">{t(`crm.finance.reviewReason.${l.reviewReasonCode}`)}</p>
+                                                )}
+                                                {l.state === 'IN_REVIEW' && data.reviewVoidedInErp && (
+                                                    <p className="text-xs text-content-warning" id="crm-finance-reference-voided">
+                                                        {t('crm.finance.review.voidedInErp')}
+                                                    </p>
                                                 )}
                                                 {l.state === 'IN_REVIEW' && l.conflictingIntentId && (
                                                     <Button
@@ -536,10 +557,21 @@ export function IntentSheet({
                                 onClose={() => setDialog(null)}
                                 onDone={changed}
                             />
+                            {settling && (
+                                <SettleErpInvoiceModal
+                                    intent={intent}
+                                    invoice={data.erpInvoices.find((i) => i.id === settling.id) ?? settling}
+                                    open={dialog === 'erp'}
+                                    onClose={() => setDialog(null)}
+                                    onDone={changed}
+                                    onStale={() => void mutate()}
+                                />
+                            )}
                             {inReview && (
                                 <ReviewDecisionModal
                                     intent={intent}
                                     link={inReview}
+                                    voided={data.reviewVoidedInErp}
                                     open={dialog === 'review'}
                                     onClose={() => setDialog(null)}
                                     onDone={changed}

@@ -45,7 +45,7 @@ import { decideCrmQuoteRevision } from '@/app-layer/usecases/crm/quote-decisions
 import { getCrmInvoiceIntent, holdCrmInvoiceIntent, offerCrmInvoiceIntents, type CrmInvoiceIntentView } from '@/app-layer/usecases/crm/invoice-intents';
 import { previewCrmInvoiceHandoff } from '@/app-layer/usecases/crm/invoice-handoffs';
 import { decideCrmInvoiceReview, recordCrmInvoiceReference } from '@/app-layer/usecases/crm/invoice-links';
-import { CRM_INVOICE_ERP_ISSUER_NAME } from '@/app-layer/usecases/crm/invoice-issued';
+import { CRM_INVOICE_ERP_ISSUER_NAME } from '@/app-layer/usecases/crm/invoice-erp-notices';
 import { answerCrmInvoiceRequest } from '@/app-layer/usecases/erp/request-answers';
 import { createErpBook, decideErpAccountingPolicy, draftErpAccountingPolicy, openErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
 import { bindErpSource, createErpIssuerRoute } from '@/app-layer/usecases/erp/routing';
@@ -196,7 +196,7 @@ afterAll(async () => {
     await deleteAuditRowsForTenants(prisma, TENANTS);
     for (const model of [
         'moduleOutboxEvent', 'erpSalesDocument', 'erpCrmMapping', 'erpRoutedSource', 'erpIssuerRoute', 'erpAccountingPolicy', 'erpFiscalPeriod', 'erpCustomer', 'erpBook',
-        'crmInvoiceStatusFact', 'crmInvoiceIntentEvent', 'crmInvoiceLink', 'crmInvoiceHandoffRow', 'crmInvoiceHandoffBatch', 'crmInvoiceIntent',
+        'crmInvoiceStatusFact', 'crmInvoiceIntentEvent', 'crmInvoiceErpNotice', 'crmInvoiceLink', 'crmInvoiceHandoffRow', 'crmInvoiceHandoffBatch', 'crmInvoiceIntent',
         'crmQuoteDocument', 'fileRecord', 'crmQuoteDecision', 'crmQuoteLine', 'crmQuoteRevision', 'crmQuote', 'crmProduct', 'crmQuoteSettings',
         'crmStageChange', 'crmDeal', 'crmStage', 'crmPipeline', 'crmTimelineEvent', 'crmAccount',
     ] as const) {
@@ -292,6 +292,11 @@ describe('an invoice ERP issues for a request', () => {
         expect(detail.intent.holdReasonCode).toBe('ERP_FIGURES_DIFFER');
         expect(detail.events.at(-1)?.note).toBe(document.documentNumber);
         expect(await stored(differs.id)).toEqual(after);
+        // ERP's invoice is named beside the hold, and voiding it in ERP settles that.
+        expect(detail).toMatchObject({ erpInvoices: [{ documentNumber: document.documentNumber, sameFigures: false, settledAt: null }], can: { release: false } });
+        await voidErpSalesDocument(await ctxOf(BOTH, 'clerk'), document.id, { expectedVersion: 1, voidCode: 'ISSUED_IN_ERROR' });
+        expect(await outcomeOf((await answers(BOTH))[0])).toBe('CLEARED');
+        expect(await getCrmInvoiceIntent(finance, differs.id)).toMatchObject({ erpInvoices: [{ settleCode: 'ERP_VOIDED' }], can: { release: true } });
     });
 
     it('a void in ERP voids the linked invoice once, also when it is the first answer to arrive', async () => {
@@ -355,12 +360,13 @@ describe('an entry already taken', () => {
         const [message] = await answers(BOTH);
         expect(await outcomeOf(message)).toBe('IN_REVIEW');
         expect((await stored(intent.id)).links.map((l) => [l.externalReference, l.state])).toEqual([['OUT-1', 'EFFECTIVE'], [document.documentNumber, 'IN_REVIEW']]);
-        // A second invoice while one waits is not stacked on it; the trail names it.
+        // A second invoice while one waits is not stacked on it; it is recorded beside the entry.
         const second = { ...message, documentId: 'another-erp-document' };
         const { contentDigest: _d, voidedAt: _v, ...content } = second;
         const before = await stored(intent.id);
         expect(await outcomeOf({ ...second, contentDigest: crmInvoiceIssuedDigest(content) })).toBe('NOT_APPLIED');
         expect(await stored(intent.id)).toEqual({ ...before, audits: before.audits + 1 });
+        expect((await getCrmInvoiceIntent(finance, intent.id)).erpInvoices).toEqual([expect.objectContaining({ intentStatus: 'IN_REVIEW', settledAt: null })]);
     });
 });
 

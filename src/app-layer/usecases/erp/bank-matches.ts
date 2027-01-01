@@ -385,7 +385,7 @@ export async function readBankMatch(db: PrismaTx, ctx: RequestContext, matchId: 
 export async function ledgerBalances(db: PrismaTx, ctx: RequestContext, bookId: string, accountIds: readonly string[], currency: string): Promise<Map<string, number>> {
     if (accountIds.length === 0) return new Map();
     const groups = await db.erpJournalLine.groupBy({
-        by: ['accountId'], where: { tenantId: ctx.tenantId, bookId, accountId: { in: [...accountIds] }, journal: { status: 'POSTED', currency } },
+        by: ['accountId'], where: { tenantId: ctx.tenantId, bookId, accountId: { in: [...accountIds] }, journal: { bookId, status: 'POSTED', currency } },
         _sum: { debitMinor: true, creditMinor: true }, orderBy: { accountId: 'asc' },
     });
     return new Map(groups.map((g) => [g.accountId, (g._sum.debitMinor ?? 0) - (g._sum.creditMinor ?? 0)]));

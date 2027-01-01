@@ -55,7 +55,8 @@ afterAll(async () => {
     await prisma.$disconnect();
 });
 
-const prepare = (kind: 'CONTRIBUTIONS' | 'TAX' = 'CONTRIBUTIONS', commandId = cmd()) => prepareDeclaration(w.clerk, { bookId: w.bookId, declarationKind: kind, periodLabel: JULY, commandId });
+// НАП's leave to correct a month: without it these cases would be refused from 1 May 2027, as they run on a real clock.
+const prepare = (kind: 'CONTRIBUTIONS' | 'TAX' = 'CONTRIBUTIONS', commandId = cmd()) => prepareDeclaration(w.clerk, { bookId: w.bookId, declarationKind: kind, periodLabel: JULY, permissionReference: 'SYN-PERMISSION', commandId });
 async function approved(d: DeclarationReceipt): Promise<DeclarationReceipt> {
     const s = await submitDeclaration(w.clerk, d.id, { expectedVersion: d.version });
     return approveDeclaration(w.approver, d.id, { expectedVersion: s.version, contentHash: s.contentHash, acceptedWarnings: s.warningCodes });

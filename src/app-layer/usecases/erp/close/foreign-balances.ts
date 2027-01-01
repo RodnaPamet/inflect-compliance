@@ -77,7 +77,7 @@ export async function readForeignBalancesInTx(db: PrismaTx, scope: CloseScope): 
             by: ['lineCurrency'],
             where: {
                 tenantId, bookId, lineCurrency: { not: currency }, account: { controlKind: 'BANK' }, ...(debit ? { debitMinor: { gt: 0 } } : { creditMinor: { gt: 0 } }),
-                journal: { status: 'POSTED', currency, entryDate: { lte: scope.endsOn } },
+                journal: { bookId, status: 'POSTED', currency, entryDate: { lte: scope.endsOn } },
             },
             _sum: { amountMinor: true, debitMinor: true, creditMinor: true }, orderBy: { lineCurrency: 'asc' },
         });

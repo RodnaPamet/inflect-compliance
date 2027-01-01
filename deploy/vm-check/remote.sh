@@ -116,6 +116,13 @@
 #                        and per read of the chain, and for two reads of the
 #                        evidence-gap panel, how many workspaces are past half
 #                        its limit and past it. Counts only (ROADMAP.md, F5)
+#   nis-pairing-effect   what the figures of inherited coverage, and the coverage
+#                        percentage, would become if NIS2's two representations
+#                        both counted: today beside after, with the whole pairs
+#                        only and with the part-of ones, and how many workspaces
+#                        would see a change of what size. Read before the owner
+#                        decides; nothing in the product does this yet. Counts
+#                        only (ROADMAP.md, FC2)
 #   workspace-purge      whether the nightly purge empties deleted workspaces:
 #                        how many are within their 90 days and how many past
 #                        them, and each of the project module's tables that
@@ -1589,6 +1596,8 @@ evidence-chain-prevalence)
     # (reasoning roadmap, F5). The rules are the chain's own
     # (src/lib/crm/invoice-evidence-chain.ts), written a second time in SQL and
     # compared with it by tests/integration/evidence-chain-prevalence-check.test.ts.
+    # While the migration that made "CrmInvoiceErpNotice" is not live yet,
+    # ERP_ALSO_ISSUED reads NOT ASSESSED and the rest is answered.
     # REVISION_NOT_RECONCILED is not counted: it re-prices each quote and compares
     # the stored PDFs, which SQL cannot do. One row per gap code and one per read:
     # no workspace, customer, quote, invoice, id, date or amount is printed.
@@ -1598,6 +1607,14 @@ evidence-chain-prevalence)
     echo
     docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
         sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT to_regclass('public."CrmInvoiceErpNotice"') IS NOT NULL AS has_erp_notices \gset
+\if :has_erp_notices
+\set erp_notices '"CrmInvoiceErpNotice"'
+\set erp_statuses '{HANDED_OFF,ISSUING,LINKED,IN_REVIEW,HELD}'
+\else
+\set erp_notices '(SELECT NULL::text AS "tenantId", NULL::text AS "intentId", NULL::text AS "issuerDocumentId", NULL::timestamp AS "settledAt" WHERE false)'
+\set erp_statuses '{}'
+\endif
 SELECT codes.gap,
   count(DISTINCT e."tenantId") AS workspaces_judged,
   count(e.id) AS judged,
@@ -1607,12 +1624,13 @@ SELECT codes.gap,
     ELSE count(e.id) FILTER (WHERE e.listed)::text END AS would_be_listed
 FROM (VALUES
   (1, 'ATTEMPT_UNRESOLVED', '{HANDED_OFF,ISSUING,LINKED,IN_REVIEW}'::text[]),
-  (2, 'IN_REVIEW_OPEN', '{HANDED_OFF,ISSUING,LINKED,IN_REVIEW}'),
-  (3, 'HANDED_OFF_NO_LINK', '{HANDED_OFF}'),
-  (4, 'ISSUING_NO_INVOICE', '{ISSUING}'),
-  (5, 'ACCEPTED_NOT_OFFERED', '{ACCEPTED}'),
-  (6, 'LINKED_NO_RECORD', '{LINKED}'),
-  (7, 'REVISION_NOT_RECONCILED', '{HANDED_OFF,ISSUING,IN_REVIEW}')
+  (2, 'ERP_ALSO_ISSUED', :'erp_statuses'),
+  (3, 'IN_REVIEW_OPEN', '{HANDED_OFF,ISSUING,LINKED,IN_REVIEW}'),
+  (4, 'HANDED_OFF_NO_LINK', '{HANDED_OFF}'),
+  (5, 'ISSUING_NO_INVOICE', '{ISSUING}'),
+  (6, 'ACCEPTED_NOT_OFFERED', '{ACCEPTED}'),
+  (7, 'LINKED_NO_RECORD', '{LINKED}'),
+  (8, 'REVISION_NOT_RECONCILED', '{HANDED_OFF,ISSUING,IN_REVIEW}')
 ) codes(place, gap, statuses)
 LEFT JOIN (
   SELECT i."tenantId", i.id, i.status::text AS status, found.gap, found.listed
@@ -1621,6 +1639,7 @@ LEFT JOIN (
   CROSS JOIN LATERAL (VALUES
     ('ATTEMPT_UNRESOLVED', EXISTS (SELECT 1 FROM "CrmInvoiceAttempt" a WHERE a."tenantId" = i."tenantId" AND a."intentId" = i.id
       AND (a.state = 'UNKNOWN' OR (a.state = 'DISPATCHING' AND a."dispatchedAt" <= at.now - interval '120 seconds')))),
+    ('ERP_ALSO_ISSUED', EXISTS (SELECT 1 FROM :erp_notices n WHERE n."tenantId" = i."tenantId" AND n."intentId" = i.id AND n."settledAt" IS NULL)),
     ('IN_REVIEW_OPEN', EXISTS (SELECT 1 FROM "CrmInvoiceLink" l WHERE l."tenantId" = i."tenantId" AND l."intentId" = i.id AND l.state = 'IN_REVIEW')),
     ('HANDED_OFF_NO_LINK', NOT EXISTS (SELECT 1 FROM "CrmInvoiceLink" l WHERE l."tenantId" = i."tenantId" AND l."intentId" = i.id AND l.state = 'EFFECTIVE')
       AND COALESCE((SELECT min(v."createdAt") FROM "CrmInvoiceIntentEvent" v WHERE v."tenantId" = i."tenantId" AND v."intentId" = i.id AND v.kind = 'HANDED_OFF'),
@@ -1659,10 +1678,10 @@ SELECT limits.answer, limits.read, limits.most AS rows_it_takes,
   CASE WHEN count(w."tenantId") = 0 THEN 'NOT ASSESSED' ELSE count(*) FILTER (WHERE limits.most < n.found)::text END AS cut
 FROM (VALUES
   (1, 'evidence chain', 'handedOff', 2000), (2, 'evidence chain', 'events', 2000), (3, 'evidence chain', 'attempts', 2000),
-  (4, 'evidence chain', 'issuing', 2000), (5, 'evidence chain', 'reviewLinks', 2000), (6, 'evidence chain', 'recordLinks', 2000),
-  (7, 'evidence chain', 'observations', 20000), (8, 'evidence chain', 'facts', 20000),
-  (9, 'evidence chain', 'reconcile', 200), (10, 'evidence chain', 'offers', 200),
-  (11, 'evidence-gap panel', 'evidence', 5000), (12, 'evidence-gap panel', 'evidenceLinks', 10000)
+  (4, 'evidence chain', 'issuing', 2000), (5, 'evidence chain', 'erpInvoices', 2000), (6, 'evidence chain', 'reviewLinks', 2000), (7, 'evidence chain', 'recordLinks', 2000),
+  (8, 'evidence chain', 'observations', 20000), (9, 'evidence chain', 'facts', 20000),
+  (10, 'evidence chain', 'reconcile', 200), (11, 'evidence chain', 'offers', 200),
+  (12, 'evidence-gap panel', 'evidence', 5000), (13, 'evidence-gap panel', 'evidenceLinks', 10000)
 ) limits(place, answer, read, most)
 LEFT JOIN (
   SELECT answers.answer, t.id AS "tenantId"
@@ -1684,6 +1703,8 @@ LEFT JOIN (
     UNION ALL
     SELECT i."tenantId", 'issuing' FROM "CrmInvoiceIntent" i WHERE i.status = 'ISSUING'
       AND NOT EXISTS (SELECT 1 FROM "CrmInvoiceAttempt" a WHERE a."tenantId" = i."tenantId" AND a."intentId" = i.id AND a.state IN ('DISPATCHING', 'UNKNOWN'))
+    UNION ALL
+    SELECT n."tenantId", 'erpInvoices' FROM :erp_notices n WHERE n."settledAt" IS NULL
     UNION ALL
     SELECT "tenantId", 'reviewLinks' FROM "CrmInvoiceLink" WHERE state = 'IN_REVIEW'
     UNION ALL
@@ -1716,8 +1737,22 @@ LEFT JOIN (
   GROUP BY 1, 2
 ) n ON n.read = limits.read AND n."tenantId" = w."tenantId"
 GROUP BY limits.place, limits.answer, limits.read, limits.most ORDER BY limits.place;
+SELECT count(*) FILTER (WHERE x.what = 'answer') AS erp_invoices_only_in_the_audit_log,
+  count(*) FILTER (WHERE x.what = 'held') AS entries_held_for_erp_figures_with_no_notice,
+  count(DISTINCT x."tenantId") AS workspaces_with_either
+FROM (
+  SELECT DISTINCT l."tenantId", 'answer' AS what, jsonb_extract_path_text(l."detailsJson", 'issuerDocumentId') AS ref
+  FROM "AuditLog" l WHERE l.action = 'CRM_INVOICE_ERP_ISSUED_NOT_APPLIED'
+    AND NOT EXISTS (SELECT 1 FROM :erp_notices n WHERE n."tenantId" = l."tenantId" AND n."issuerDocumentId" = jsonb_extract_path_text(l."detailsJson", 'issuerDocumentId'))
+  UNION ALL
+  SELECT i."tenantId", 'held', i.id
+  FROM "CrmInvoiceIntent" i WHERE i.status = 'HELD' AND i."holdReasonCode" = 'ERP_FIGURES_DIFFER'
+    AND NOT EXISTS (SELECT 1 FROM :erp_notices n WHERE n."tenantId" = i."tenantId" AND n."intentId" = i.id)
+) x JOIN "Tenant" t ON t.id = x."tenantId" AND t."deletedAt" IS NULL;
 SQL
     echo "Cut: the workspaces where that read would stop at its limit if the answer were asked for now. The chain would then say its list is partial (reconcile, offers) or give no list; the panel would give none."
+    echo
+    echo "The last line: invoices ERP issued that an entry could not take, recorded before CRM kept a notice of them. ERP does not tell CRM again, so nothing names or blocks them. ERP may have voided some since."
     echo
     echo "Looked at: for the chain, every workspace whose organization holds CRM and that did not switch it off, released to it or not; for the panel, every workspace, with the panel on or off. Here NOT ASSESSED means there was no such workspace. The panel's other reads can be cut too and are not counted."
     ;;
@@ -1864,6 +1899,213 @@ FROM (
 ) held;
 SQL
     ;;
+nis-pairing-effect)
+    # What would move if NIS2's two representations, the directive's articles a
+    # workspace installs and the library's twelve domains the mappings are
+    # written against, both counted in coverage (owner decision of 31 December
+    # 2026: figures first, nothing changes until a yes). The rules are
+    # `computeInheritedCoverage`'s and, for the pairs, those of
+    # src/app-layer/services/paired-requirement-reach.ts; written a second time
+    # in SQL and compared with both by
+    # tests/integration/nis-pairing-effect-check.test.ts. The pairs are the
+    # table in src/app-layer/domain/mapping-report-alignment.ts, compared by
+    # tests/guards/vm-check-workflow.test.ts. Counts over every live workspace:
+    # no workspace, control, framework name or code is printed.
+    echo "## NIS2 counted in both of its representations: today, and if they were paired"
+    echo
+    echo "NIS2 is stored twice: as the articles a workspace installs (the catalogue row) and as the library's twelve domains (the library row), which every mapping is written against. A workspace holds NIS2 when a control of its own, not deleted, is linked to one of its requirements."
+    echo "The coverage percentage a customer sees moves only where own_control_now and own_control_then differ. Everything else below is the 'reached from your other frameworks' figures beside it."
+    echo
+    # A cancelled job leaves its query running on the server, so the server stops it.
+    { docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=60s' "$(need postgres)" \
+        sh -c 'psql -X -q -x -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' 2>&1 <<'SQL'
+SELECT count(*) AS live_workspaces,
+  count(*) FILTER (WHERE catalogue OR library) AS holding_nis2,
+  count(*) FILTER (WHERE catalogue AND NOT library) AS catalogue_row_only,
+  count(*) FILTER (WHERE library AND NOT catalogue) AS library_row_only,
+  count(*) FILTER (WHERE catalogue AND library) AS both_rows,
+  (SELECT count(*) FROM "RequirementMapping" m JOIN "FrameworkRequirement" r ON r.id = m."targetRequirementId" AND r."deprecatedAt" IS NULL
+    JOIN "Framework" f ON f.id = r."frameworkId" AND f."sourceUrn" = 'urn:inflect:library:nis2-2022'
+    WHERE m."validTo" IS NULL OR now() AT TIME ZONE 'UTC' < m."validTo") AS mappings_into_nis2,
+  (SELECT count(*) FROM "RequirementMapping" m JOIN "FrameworkRequirement" r ON r.id = m."sourceRequirementId"
+    JOIN "Framework" f ON f.id = r."frameworkId" AND f."sourceUrn" = 'urn:inflect:library:nis2-2022'
+    WHERE m."validTo" IS NULL OR now() AT TIME ZONE 'UTC' < m."validTo") AS mappings_out_of_nis2
+FROM (
+  SELECT COALESCE(l.catalogue, false) AS catalogue, COALESCE(l.library, false) AS library
+  FROM "Tenant" t LEFT JOIN (
+    SELECT l."tenantId", bool_or(EXISTS (SELECT 1 FROM "FrameworkPack" p WHERE p."frameworkId" = f.id)) AS catalogue,
+      bool_or(NOT EXISTS (SELECT 1 FROM "FrameworkPack" p WHERE p."frameworkId" = f.id)) AS library
+    FROM "ControlRequirementLink" l
+    JOIN "Control" c ON c.id = l."controlId" AND c."deletedAt" IS NULL
+    JOIN "FrameworkRequirement" r ON r.id = l."requirementId" AND r."deprecatedAt" IS NULL
+    JOIN "Framework" f ON f.id = r."frameworkId" AND f."sourceUrn" = 'urn:inflect:library:nis2-2022'
+    GROUP BY l."tenantId"
+  ) l ON l."tenantId" = t.id
+  WHERE t."deletedAt" IS NULL
+) held;
+SELECT views.figures_for, pairings.articles_counted, count(w.tenant) AS workspaces_counted,
+  count(*) FILTER (WHERE w.any_control) AS of_them_with_any_control,
+  count(*) FILTER (WHERE w.any_framework) AS of_them_with_any_framework,
+  CASE WHEN count(w.tenant) = 0 THEN 'NOT ASSESSED' ELSE sum(w.total)::text END AS requirements_added_up,
+  CASE WHEN count(w.tenant) = 0 THEN 'NOT ASSESSED' ELSE sum(w.direct_0)::text END AS own_control_now,
+  CASE WHEN count(w.tenant) = 0 THEN 'NOT ASSESSED' ELSE sum(w.direct_1)::text END AS own_control_then,
+  CASE WHEN COALESCE(bool_and(w.in_force), false) THEN sum(w.reached_0)::text ELSE 'NOT ASSESSED' END AS reached_now,
+  CASE WHEN COALESCE(bool_and(w.in_force), false) THEN sum(w.reached_1)::text ELSE 'NOT ASSESSED' END AS reached_then,
+  CASE WHEN COALESCE(bool_and(w.in_force), false) THEN sum(w.partly_0)::text ELSE 'NOT ASSESSED' END AS partly_covered_now,
+  CASE WHEN COALESCE(bool_and(w.in_force), false) THEN sum(w.partly_1)::text ELSE 'NOT ASSESSED' END AS partly_covered_then,
+  CASE WHEN COALESCE(bool_and(w.in_force), false) THEN count(*) FILTER (WHERE w.changed = 0)::text ELSE 'NOT ASSESSED' END AS workspaces_0_changes,
+  CASE WHEN COALESCE(bool_and(w.in_force), false) THEN count(*) FILTER (WHERE w.changed BETWEEN 1 AND 2)::text ELSE 'NOT ASSESSED' END AS workspaces_1_2_changes,
+  CASE WHEN COALESCE(bool_and(w.in_force), false) THEN count(*) FILTER (WHERE w.changed BETWEEN 3 AND 5)::text ELSE 'NOT ASSESSED' END AS workspaces_3_5_changes,
+  CASE WHEN COALESCE(bool_and(w.in_force), false) THEN count(*) FILTER (WHERE 5 < w.changed)::text ELSE 'NOT ASSESSED' END AS workspaces_6_or_more_changes,
+  CASE WHEN COALESCE(bool_and(w.in_force), false) THEN max(w.changed)::text ELSE 'NOT ASSESSED' END AS most_changes_in_one_workspace,
+  CASE WHEN COALESCE(bool_and(w.in_force), false) THEN count(*) FILTER (WHERE w.changed = 0 AND 0 < w.more_lines)::text ELSE 'NOT ASSESSED' END AS workspaces_with_more_lines_only,
+  CASE WHEN COALESCE(bool_and(w.in_force), false) THEN count(*) FILTER (WHERE w.read_cut)::text ELSE 'NOT ASSESSED' END AS workspaces_past_a_read_limit,
+  CASE WHEN COALESCE(bool_and(w.in_force), false) THEN count(*) FILTER (WHERE w.hints_cut)::text ELSE 'NOT ASSESSED' END AS workspaces_past_the_list_limit
+FROM (VALUES (1, 'NIS2, where it is held'), (2, 'NIS2, where it is not held'), (3, 'other frameworks, where NIS2 is held'), (4, 'all of these, each workspace once')) views(place, figures_for)
+CROSS JOIN (VALUES (1, 'the ten that are a whole library row'), (2, 'those, and the five that are part of one')) pairings(s, articles_counted)
+LEFT JOIN (
+  WITH pair(article, library, part) AS (VALUES
+    ('Art.20(1)', 'NIS2-GOV', true), ('Art.20(2)', 'NIS2-GOV', true), ('Art.21(2)(a)', 'NIS2-RM', false), ('Art.21(2)(b)', 'NIS2-IR', false),
+    ('Art.21(2)(c)', 'NIS2-BC', false), ('Art.21(2)(d)', 'NIS2-SC', false), ('Art.21(2)(e)', 'NIS2-SD', false), ('Art.21(2)(f)', 'NIS2-AS', false),
+    ('Art.21(2)(g)', 'NIS2-CH', false), ('Art.21(2)(h)', 'NIS2-CR', false), ('Art.21(2)(i)', 'NIS2-HR', false), ('Art.21(2)(j)', 'NIS2-AM', false),
+    ('Art.23(1)', 'NIS2-RE', true), ('Art.23(2)', 'NIS2-RE', true), ('Art.23(3)', 'NIS2-RE', true)
+  ),
+  -- 0 is today, 1 follows the whole pairs, 2 the part-of pairs too.
+  scenario(s) AS (VALUES (0), (1), (2)),
+  followed AS (SELECT s, pair.* FROM scenario JOIN pair ON 0 < s AND (s = 2 OR NOT part)),
+  fw AS (
+    SELECT id, "retiredAt", COALESCE("sourceUrn", CASE key WHEN 'ISO27001' THEN 'urn:inflect:library:iso27001-2022' WHEN 'SOC2' THEN 'urn:inflect:library:soc2-2017' ELSE 'key:' || key END) AS family,
+      EXISTS (SELECT 1 FROM "FrameworkPack" p WHERE p."frameworkId" = f.id) AS installable
+    FROM "Framework" f
+  ),
+  -- Every requirement row under its family and the code both spellings share.
+  req AS (
+    SELECT r.id, r."frameworkId" AS fid, fw.family, r."deprecatedAt" IS NULL AS live,
+      CASE WHEN fw.family = 'urn:inflect:library:iso27001-2022' THEN regexp_replace(r.code, '^A\.(\d+\.\d+)$', '\1') ELSE r.code END AS code
+    FROM "FrameworkRequirement" r JOIN fw ON fw.id = r."frameworkId"
+  ),
+  linked AS (
+    SELECT DISTINCT l."tenantId" AS tenant, l."controlId" AS control, req.family, req.code
+    FROM "ControlRequirementLink" l
+    JOIN "Control" c ON c.id = l."controlId" AND c."deletedAt" IS NULL
+    JOIN req ON req.id = l."requirementId" AND req.live
+  ),
+  workspace AS (
+    SELECT t.id AS tenant, EXISTS (SELECT 1 FROM linked l WHERE l.tenant = t.id AND l.family = 'urn:inflect:library:nis2-2022') AS holds,
+      EXISTS (SELECT 1 FROM linked l WHERE l.tenant = t.id) AS any_framework,
+      EXISTS (SELECT 1 FROM "Control" c WHERE c."tenantId" = t.id AND c."deletedAt" IS NULL) AS any_control
+    FROM "Tenant" t WHERE t."deletedAt" IS NULL
+  ),
+  edge AS (
+    SELECT m.id, m.strength, src.family AS from_family, src.code AS from_code, dst.family AS to_family, dst.code AS to_code
+    FROM "RequirementMapping" m JOIN req src ON src.id = m."sourceRequirementId" JOIN req dst ON dst.id = m."targetRequirementId" AND dst.live
+    WHERE m."validTo" IS NULL OR now() AT TIME ZONE 'UTC' < m."validTo"
+  ),
+  -- The requirements of the frameworks the Frameworks page lists.
+  own AS (
+    SELECT req.* FROM req JOIN fw ON fw.id = req.fid AND fw."retiredAt" IS NULL
+      AND (fw.installable OR NOT EXISTS (SELECT 1 FROM fw o WHERE o.family = fw.family AND o.installable AND o."retiredAt" IS NULL))
+    WHERE req.live
+  ),
+  -- The obligations each one stands for, and those each mapping's source is held through.
+  stands AS (
+    SELECT s, own.id, own.fid, own.family, own.code, false AS part FROM scenario CROSS JOIN own
+    UNION ALL
+    SELECT s, own.id, own.fid, own.family, followed.library, followed.part FROM followed
+    JOIN own ON own.family = 'urn:inflect:library:nis2-2022' AND own.code = followed.article
+  ),
+  starts AS (
+    SELECT DISTINCT s, from_family, from_code, from_code AS code, false AS part FROM scenario CROSS JOIN edge
+    UNION ALL
+    SELECT DISTINCT s, from_family, from_code, followed.article, followed.part FROM followed
+    JOIN edge ON edge.from_family = 'urn:inflect:library:nis2-2022' AND edge.from_code = followed.library
+  ),
+  direct AS (
+    SELECT DISTINCT stands.s, linked.tenant, stands.id, stands.fid FROM stands JOIN linked ON linked.family = stands.family AND linked.code = stands.code
+  ),
+  scoped AS (
+    SELECT * FROM own WHERE family IN (SELECT 'urn:inflect:library:nis2-2022' UNION SELECT to_family FROM edge WHERE from_family = 'urn:inflect:library:nis2-2022')
+  ),
+  -- A mapping about a whole row says less about one part of it (composeMappingStrengths).
+  reached AS (
+    SELECT stands.s, linked.tenant, stands.id, count(DISTINCT (edge.from_family, edge.from_code, linked.control)) AS lines,
+      bool_or(CASE WHEN stands.part THEN edge.strength IN ('EQUAL', 'SUPERSET') WHEN starts.part THEN edge.strength IN ('EQUAL', 'SUBSET') ELSE edge.strength != 'RELATED' END) AS partly
+    FROM stands JOIN scoped ON scoped.id = stands.id
+    JOIN edge ON edge.to_family = stands.family AND edge.to_code = stands.code
+    JOIN starts ON starts.s = stands.s AND starts.from_family = edge.from_family AND starts.from_code = edge.from_code
+    JOIN linked ON linked.family = starts.from_family AND linked.code = starts.code
+    GROUP BY stands.s, linked.tenant, stands.id
+  ),
+  -- 3 a control of its own, 2 partly covered, 1 review needed, 0 neither. Stacked and grouped, because
+  -- joining what was found to every requirement of every workspace grows with the square of the workspaces.
+  state AS (
+    SELECT s, tenant, id, max(status) AS status, max(lines) AS lines FROM (
+      SELECT s, tenant, scoped.id, 0 AS status, 0 AS lines FROM scenario CROSS JOIN workspace CROSS JOIN scoped
+      UNION ALL SELECT direct.s, direct.tenant, direct.id, 3, 0 FROM direct JOIN scoped ON scoped.id = direct.id
+      UNION ALL SELECT s, tenant, id, CASE WHEN partly THEN 2 ELSE 1 END, lines FROM reached
+    ) found GROUP BY s, tenant, id
+  ),
+  -- Today's answer beside each other one, in one pass for the same reason.
+  beside AS (
+    SELECT state.*, first_value(status) OVER today AS status_now, first_value(lines) OVER today AS lines_now
+    FROM state WINDOW today AS (PARTITION BY tenant, id ORDER BY s)
+  ),
+  -- One framework of one workspace: added up before the limits and the groups are joined, which are few.
+  page AS (
+    SELECT s, tenant, fid, family, count(*) AS total,
+      count(*) FILTER (WHERE status_now = 3) AS direct_0, count(*) FILTER (WHERE status = 3) AS direct_1,
+      count(*) FILTER (WHERE status_now IN (1, 2)) AS reached_0, count(*) FILTER (WHERE status IN (1, 2)) AS reached_1,
+      count(*) FILTER (WHERE status_now = 2) AS partly_0, count(*) FILTER (WHERE status = 2) AS partly_1,
+      count(*) FILTER (WHERE status_now != status) AS changed, sum(lines - lines_now) AS more_lines
+    FROM beside JOIN scoped ON scoped.id = beside.id WHERE 0 < s GROUP BY s, tenant, fid, family
+  ),
+  -- Which directions have a mapping in force at all.
+  force AS (
+    SELECT COALESCE(bool_or(to_family = 'urn:inflect:library:nis2-2022'), false) AS inward,
+      COALESCE(bool_or(from_family = 'urn:inflect:library:nis2-2022'), false) AS outward FROM edge
+  ),
+  -- The limits the product reads under: 2,000 mappings and 2,000 requirements a framework, and 12 hints a list.
+  read_cut AS (
+    SELECT stands.s, stands.fid, 2000 < count(DISTINCT edge.id) OR 2000 < count(DISTINCT stands.id) AS cut
+    FROM stands LEFT JOIN edge ON edge.to_family = stands.family AND edge.to_code = stands.code GROUP BY stands.s, stands.fid
+  ),
+  mapped AS (SELECT s, tenant, fid, count(*) AS n FROM direct GROUP BY s, tenant, fid),
+  hinted AS (
+    SELECT DISTINCT mapped.s, mapped.tenant, dst.family FROM mapped JOIN fw held ON held.id = mapped.fid
+    JOIN fw src ON src.family = held.family JOIN "RequirementMappingSet" ms ON ms."sourceFrameworkId" = src.id
+    JOIN fw dst ON dst.id = ms."targetFrameworkId" AND dst.family != src.family
+  ),
+  hints AS (
+    SELECT hinted.s, hinted.tenant, 12 < count(*) AS cut
+    FROM hinted JOIN (SELECT fid, family, count(*) AS total FROM own GROUP BY fid, family) listed ON listed.family = hinted.family
+    LEFT JOIN mapped ON mapped.s = hinted.s AND mapped.tenant = hinted.tenant AND mapped.fid = listed.fid
+    WHERE COALESCE(mapped.n, 0) < listed.total GROUP BY hinted.s, hinted.tenant
+  )
+  SELECT v.place, page.s, page.tenant, sum(total) AS total, sum(direct_0) AS direct_0, sum(direct_1) AS direct_1, sum(reached_0) AS reached_0, sum(reached_1) AS reached_1,
+    sum(partly_0) AS partly_0, sum(partly_1) AS partly_1, sum(changed) AS changed, sum(more_lines) AS more_lines,
+    bool_or(read_cut.cut) AS read_cut, COALESCE(bool_or(hints.cut), false) AS hints_cut, bool_and(any_control) AS any_control, bool_and(any_framework) AS any_framework,
+    bool_and(CASE v.place WHEN 3 THEN force.outward WHEN 4 THEN force.inward AND force.outward ELSE force.inward END) AS in_force
+  FROM page JOIN workspace ON workspace.tenant = page.tenant CROSS JOIN force
+  JOIN read_cut ON read_cut.s = page.s AND read_cut.fid = page.fid
+  LEFT JOIN hints ON hints.s = page.s AND hints.tenant = page.tenant
+  JOIN (VALUES (1), (2), (3), (4)) v(place) ON CASE v.place WHEN 4 THEN workspace.holds OR page.family = 'urn:inflect:library:nis2-2022'
+    WHEN 3 THEN workspace.holds AND page.family != 'urn:inflect:library:nis2-2022' WHEN 2 THEN NOT workspace.holds AND page.family = 'urn:inflect:library:nis2-2022'
+    ELSE workspace.holds AND page.family = 'urn:inflect:library:nis2-2022' END
+  GROUP BY v.place, page.s, page.tenant
+) w ON w.place = views.place AND w.s = pairings.s
+GROUP BY views.place, views.figures_for, pairings.s, pairings.articles_counted ORDER BY views.place, pairings.s;
+SQL
+    } | awk '/canceling statement due to statement timeout/ { print "STOPPED: a query ran for 60 seconds, so the database ended it. Any figures missing here are NOT ASSESSED; run nothing again before the query is made faster."; next } { print }'
+    echo
+    echo "How to read it. There is one block for each group of workspaces, and each comes twice: counting only the ten articles that are a whole library row, then also the five that are part of one (management duties and incident reporting)."
+    echo "Requirement counts are added up over the workspaces of the block: 4 workspaces with 20 requirements each read 80. 'now' is today; 'then' is with both representations counted."
+    echo "own_control: requirements with a control of their own, the count behind the coverage percentage. reached: the others that a control on another framework reaches through a mapping. partly_covered: those of them shown as partly covered; the rest are shown as 'review needed'. A mapping never counts as coverage."
+    echo "workspaces_N_changes: how many workspaces would see that many requirements change what they are shown as. with_more_lines_only: nothing changes status, but more controls are listed beside a requirement."
+    echo "'where it is not held' counts every live workspace without NIS2, empty ones too; the two of_them lines say how many hold any control, and any framework, at all."
+    echo "NOT ASSESSED: there was nobody to count, or no mapping in force in that direction, so nothing could be reached and no change can be ruled out."
+    echo "past_a_read_limit and past_the_list_limit: workspaces whose page would leave something out (over 2,000 mappings or requirements in a framework; over 12 frameworks with a hint in the list)."
+    ;;
+
 workspace-purge)
     # Does a deleted workspace's data really go (Islestone module H8)? The
     # nightly data-lifecycle job empties a workspace 90 days after its deletion

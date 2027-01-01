@@ -30,12 +30,13 @@ import { WorkItemRepository } from '@/app-layer/repositories/pm/WorkItemReposito
 import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, ConflictError } from '@/lib/errors/types';
+import { notReadIn } from '@/lib/modules/not-read';
 import { ANSWER_LIMITS, type AnswerProposal, type AnswerRequestItem, type AnswerShownTo, type AnswerSource, type AnswerSourceModel } from '@/lib/pm/answer/types';
 import { runInPmReadContext } from '@/lib/pm/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 
 import { assertCommentStillStands, makeProposedComment } from './agent-proposals';
-import { recordsSeen, sourcesThatStand, sourceTexts } from './answer-sources';
+import { daysOfSources, recordsSeen, sourcesThatStand, sourceTexts, standsIn } from './answer-sources';
 import { resolveApiWorkItemId } from './api-v1';
 import { answerShownInTx } from './field-set';
 import { pmKnowledge } from './knowledge-sources';
@@ -138,27 +139,45 @@ export async function readAnswerProposal(ctx: RequestContext, item: AnswerReques
  * These answers as one reader is shown them. What stands against approving one is
  * said whether or not the reader sees the source; what the source is, and what
  * it says, is sent only to a reader who may open it.
+ *
+ * A key, a date or a figure of the draft that stands in none of the texts the
+ * reader can open is named (`nowhere`, gate H7): they would post it as their own,
+ * and have no line to look it up in. It refuses nothing, because a right answer
+ * also works things out and says what the agent read elsewhere. The whole text of
+ * a source counts and not its line alone, and so do the key, the title and the
+ * days of its record, which the agent was given with it.
  */
 export async function answersShown(db: PrismaTx, ctx: RequestContext, answers: readonly AnswerProposal[]): Promise<AnswerShownTo[]> {
     const sources = answers.flatMap((a) => a.sources);
-    const records = await recordsSeen(db, ctx, sources);
-    const standing = await sourcesThatStand(db, ctx, sources);
     const ids = [...new Set(answers.map((a) => a.workItem.id))];
+    const asked = ids.map((sourceId) => ({ sourceModel: 'WorkItem' as const, sourceId }));
+    const records = await recordsSeen(db, ctx, [...asked, ...sources]);
+    const texts = await sourceTexts(db, ctx, [...asked, ...sources]);
+    const days = await daysOfSources(db, ctx, [...asked, ...sources].filter((s) => records.has(sourceKey(s))));
     const questions = mayReadWorkItems(ctx) ? await WorkItemRepository.findVisibleByIds(db, ctx, await visibleProjects(ctx, db), ids) : [];
     const standingOf = (id: string): AnswerShownTo['question'] => {
         const question = questions.find((q) => q.id === id);
         if (!question) return 'UNSEEN';
         return question.answerCommentId ? 'ANSWERED' : isClosedCategory(question.stateCategory) ? 'CLOSED' : 'OPEN';
     };
-    return answers.map(({ workItem, draft, sources: of }) => ({
-        workItem,
-        draft,
-        question: standingOf(workItem.id),
-        sources: of.map((s) => {
+    const nowhereOf = ({ workItem, draft, sources: of }: AnswerProposal): string[] => {
+        const open = [{ sourceModel: 'WorkItem' as const, sourceId: workItem.id }, ...of].map(sourceKey).filter((key) => records.has(key));
+        return notReadIn(draft, {
+            results: [],
+            texts: open.flatMap((key) => [texts.get(key) ?? '', records.get(key)!.title, records.get(key)!.key ?? '']),
+            moments: open.flatMap((key) => days.get(key) ?? []),
+        });
+    };
+    return answers.map((answer) => ({
+        workItem: answer.workItem,
+        draft: answer.draft,
+        nowhere: nowhereOf(answer),
+        question: standingOf(answer.workItem.id),
+        sources: answer.sources.map((s) => {
             const record = records.get(sourceKey(s));
             return {
                 seen: record ? { record, comment: s.sourceModel === 'WorkItemComment' || s.sourceModel === 'PageComment', line: s.line } : null,
-                stands: standing.has(s),
+                stands: standsIn(texts, s),
             };
         }),
     }));

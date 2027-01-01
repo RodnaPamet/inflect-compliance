@@ -41,8 +41,8 @@ What still stands between today and the launch:
 
 ### 2. What the owner decides
 
-Eleven answers, of 26 and 29 December 2026, stand in the
-[module map](../inflect-business/islestone-module.md) as decisions 851 to 855 and 858 to 863,
+Twelve answers, of 26, 29 and 31 December 2026, stand in the
+[module map](../inflect-business/islestone-module.md) as decisions 851 to 855 and 858 to 864,
 each as recommended but for 862. What each of them leaves open:
 
 | Decided | Still open | What waits for it |
@@ -55,6 +55,7 @@ each as recommended but for 862. What each of them leaves open:
 | A roadmap or a page may be shown to anyone with a link, off until a workspace's Owner allows it, always with an end date (863, 29 December 2026) | When it is opened on the server | The switch of that part (part 6) |
 | One outside penetration test, after guests and before the launch (854) | The company, the budget | Part 5, and the launch itself |
 | One support address for the whole product, a status page hosted outside our own server (855) | The address, the provider | Part 7 |
+| The limits on agents' runs, on what rules hand to them, and the pause of a poor skill stay as they were built (864, 31 December 2026) | Nothing | Nothing |
 | The runs that test what an agent writes are paid for, once and then every week (851) | Nothing | The scores of H7 |
 | A module may ask a model one question, through one shared door of the Platform (852) | What is kept of a meeting's transcript | Drafted status reports, a hint for similar requests |
 
@@ -94,7 +95,7 @@ and "(H8, …)".
 | H4 | Live editing, uploads | Proved by tests |
 | H5 | Calls to other servers, imports, automation, the public API | Proved by tests. 50,000 rows were imported once by hand |
 | H6 | Agents: hostile text, the stop switch, budgets, nothing private in logs | Proved by tests. While the Inspect switch is on, a real model is handed an item whose comment gives it orders, every Sunday (`agent-evals.yml`). |
-| H7 | A quality score for each thing an agent writes; limits on cost; what an agent wrote is marked | Gone through on 29 December 2026, line by line; what it found is built (module map, "As built (H7, …)"). **Scores:** a model passed the questions of every skill, both questions of the module and its six other texts between 27 and 29 December; the weekly run that was agreed to (851) is the one of H6. People's refusals are counted for each skill, and a poor one is paused in that workspace. **Limits:** the workspace's budget holds with runs that are still open, two runs work at once where nobody set a number, rules hand over at most 20 items an hour. **Marks:** every change stands in the agent's session and names the agent, on the page, in the API, the export, the Audit log and webhooks. Left: four proposing tools have no questions of their own, a tool's description is in no score, and nothing compares what an agent says with what its tools returned |
+| H7 | A quality score for each thing an agent writes; limits on cost; what an agent wrote is marked | Gone through on 29 December 2026, line by line; what it found is built (module map, "As built (H7, …)"). **Scores:** a model passed the questions of every skill, both questions of the module and its six other texts between 27 and 29 December; the weekly run that was agreed to (851) is the one of H6. People's refusals are counted for each skill, and a poor one is paused in that workspace. **Limits:** the workspace's budget holds with runs that are still open, two runs work at once where nobody set a number, rules hand over at most 20 items an hour; these numbers stay until the launch (864). **Marks:** every change stands in the agent's session and names the agent, on the page, in the API, the export, the Audit log and webhooks. **What it says and did not read:** the assistant's answer names each key, date and figure that stands in nothing it read, whoever approves a drafted answer is shown the same of it, and a comment that names an item nobody has is refused. Left: four proposing tools have no questions of their own, a tool's description is in no score, and an agent's report of a run is compared with no more than the keys that exist |
 | H8: load | Scripts and levels, [slos.md](../slos.md), SLO 8 | Ten people at once, every night. How many customers the server must carry at once: nobody has said, so not measured |
 | H8: deletion for good | `tests/integration/pm-workspace-purge.test.ts`; in production `VM check`: `workspace-purge` | Proved by the test, and on 10,000 items by hand. The check: not run in production yet |
 | H8: the rest | The restore (part 1), billing (part 3), the outside test (part 5), a first SOC 2 pass over our own controls | The first three are not done. The SOC 2 pass was made on 29 December 2026 against the 30 controls of our own starter pack; what it found is with the owner, not in this public repository |

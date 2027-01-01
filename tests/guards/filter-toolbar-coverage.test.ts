@@ -158,6 +158,10 @@ const EXEMPTIONS: Record<string, string> = {
         "Detail-page sub-table (Inflect Business P18) — fixed scope (the rows of one ERP statement of changes in equity, in the layout's order); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/erp/financial-statements/[setId]/StatementTable.tsx":
         "Detail-page sub-table (Inflect Business P18) — fixed scope (the lines of one ERP statement, in the layout's order, which a filter would break); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/stock-reconciliation/ItemsTable.tsx":
+        "Section of the ERP stock check (Inflect Business P26) — every item of the month and account the page's own filters above name; a filter of its own would narrow what the headline counts.",
+    "src/app/t/[tenantSlug]/(app)/erp/stock-reconciliation/MonthTables.tsx":
+        "Section of the ERP stock check (Inflect Business P26) — one row per stock account and the few documents still waiting, for the month the page's own filters above name; not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/crm/quotes/QuoteLinesTable.tsx":
         "Detail-page lines sub-table (Inflect Business P06.3c) — fixed scope (the stored lines of one quote revision, at most 100, in the order they were priced); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/erp/hr/attendance/MonthLinesTable.tsx":
