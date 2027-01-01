@@ -1663,6 +1663,8 @@ api	erp/hr/payroll/components/[componentId]/end	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/corrections	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/employments/[employmentId]/components	GET	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/employments/[employmentId]/components	POST	REFUSE	REFUSE	REFUSE
+api	erp/hr/payroll/employments/[employmentId]/reliefs	GET	REFUSE	REFUSE	REFUSE
+api	erp/hr/payroll/employments/[employmentId]/reliefs	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/employments/[employmentId]/terms	GET	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/employments/[employmentId]/terms	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/own-payslips	GET	REFUSE	REFUSE	REFUSE

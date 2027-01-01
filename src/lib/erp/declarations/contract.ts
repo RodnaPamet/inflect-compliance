@@ -147,7 +147,11 @@ export const DECLARATION_BLOCKERS = [
     // The change cannot be filed as it is.
     'INCREASE_BASIS_NEEDED', 'COLUMN_STATED_TWICE', 'TOO_MANY_COLUMNS', 'PERMISSION_NEEDED',
 ] as const;
-export const DECLARATION_WARNINGS = ['PERSON_LEFT_OUT', 'PAY_RUN_WAITING', 'UNPAID_LEAVE_COUNT', 'OVERDUE'] as const;
+export const DECLARATION_WARNINGS = [
+    'PERSON_LEFT_OUT', 'PAY_RUN_WAITING', 'UNPAID_LEAVE_COUNT', 'OVERDUE',
+    /** The month withheld tax on food vouchers, which this declaration does not state. */
+    'VOUCHER_TAX_APART',
+] as const;
 export type DeclarationFindingCode = (typeof DECLARATION_BLOCKERS)[number] | (typeof DECLARATION_WARNINGS)[number];
 
 /** Accepted warnings are compared as a list, so both sides use one order. */

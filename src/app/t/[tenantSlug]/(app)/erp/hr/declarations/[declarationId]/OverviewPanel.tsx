@@ -13,11 +13,11 @@ import { Card } from '@/components/ui/card';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Heading } from '@/components/ui/typography';
 import type { DeclarationDetail, PersonRef } from '@/app-layer/usecases/erp/hr/declarations/views';
-import { DECLARATION_RULES } from '@/lib/erp/declarations/deadlines';
+import { declarationRulesOf, possiblyUntil } from '@/lib/erp/declarations/deadlines';
 import { dueStateOf, employerDetailPath, FINDING_FIX, groupFindings } from '@/lib/erp/declarations/declarations-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantHref } from '@/lib/tenant-context-provider';
-import { formatDateTime } from '@inflect/ui/lib/format-date';
+import { formatDate, formatDateTime } from '@inflect/ui/lib/format-date';
 import { DeadlineCell } from '../../DeadlineCell';
 import { Facts, type Fact } from '../../Facts';
 import { monthInText, PAYROLL_PATH } from '../../payroll/payroll-ui';
@@ -33,6 +33,7 @@ export function OverviewPanel({ d, today, monthHref }: { d: DeclarationDetail; t
     const warnings = groupFindings(d.findings, 'WARNING');
     const unknown = t('erp.payroll.common.unknownPerson');
     const byAt = (name: string | null, at: string | null) => (at ? t('erp.payroll.run.byAt', { name: name ?? unknown, at: formatDateTime(at) }) : (name ?? unknown));
+    const later = d.settledAt ? null : possiblyUntil(d.dueOn);
     const facts: Fact[] = [
         { label: t('erp.declarations.what'), value: t(`erp.declarations.kindLong.${d.declarationKind}`) },
         { label: t('erp.declarations.col.month'), value: monthInText(d.periodLabel) },
@@ -47,13 +48,18 @@ export function OverviewPanel({ d, today, monthHref }: { d: DeclarationDetail; t
         ...(d.submittedBy || d.status === 'PENDING_APPROVAL' ? [{ label: t('erp.payroll.run.submitted'), value: byAt(d.submittedBy, null) }] : []),
         ...(d.decidedAt ? [{ label: t(d.status === 'DISCARDED' ? 'erp.declarations.discard.done' : 'erp.payroll.run.approved'), value: byAt(d.decidedBy, d.decidedAt) }] : []),
         ...(d.settledAt ? [{ label: t('erp.declarations.answerAt'), value: formatDateTime(d.settledAt) }] : []),
-        { label: t('erp.declarations.rules'), value: DECLARATION_RULES.review === 'NOT_REVIEWED' ? t('erp.declarations.rulesNotReviewed', { code: d.rulesCode }) : d.rulesCode },
+        { label: t('erp.declarations.rules'), value: declarationRulesOf(d.periodLabel).review === 'NOT_REVIEWED' ? t('erp.declarations.rulesNotReviewed', { code: d.rulesCode }) : d.rulesCode },
     ];
     return (
         <div className="space-y-default" id="erp-declaration-overview">
             {d.status === 'DISCARDED' && (
                 <InlineNotice variant="info" id="erp-declaration-discarded" title={t('erp.declarations.discard.discardedTitle')}>
                     {d.discardCode ? t(`erp.declarations.discard.code.${d.discardCode}`) : null}
+                </InlineNotice>
+            )}
+            {later && d.status !== 'DISCARDED' && (
+                <InlineNotice variant="info" id="erp-declaration-day-off" title={t('erp.payroll.dayOff.title', { day: formatDate(d.dueOn) })}>
+                    {t('erp.payroll.dayOff.body', { day: formatDate(d.dueOn), later: formatDate(later) })}
                 </InlineNotice>
             )}
             {blockers.length > 0 && d.status !== 'DISCARDED' && (

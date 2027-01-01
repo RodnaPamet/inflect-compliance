@@ -9,7 +9,7 @@ import { runInTenantReadContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { dateAsDay } from '@/lib/erp/books';
 import { ERP_PAYROLL_PAYOUT_ACTIVE, ERP_PAYROLL_PREPARE_ACTIVE } from '@/lib/erp/payroll/brakes';
-import { liabilityDueOn, monthOfDay } from '@/lib/erp/payroll/deadlines';
+import { liabilityDay, monthOfDay } from '@/lib/erp/payroll/deadlines';
 import { runLiabilities } from '@/lib/erp/payroll/posting';
 import type { PayrollCheck } from '@/lib/erp/payroll/reconcile';
 import type { FundAmount, PayrollIsolation, PayrollLiability, PayslipTotals } from '@/lib/erp/payroll/types';
@@ -143,7 +143,10 @@ export interface PayRunView extends PayRunSummary {
     readonly isolatedCount: number;
     readonly totals: PayslipTotals;
     readonly funds: readonly FundAmount[];
-    readonly liabilities: ReadonlyArray<{ readonly liability: PayrollLiability; readonly amountMinor: number; readonly dueOn: string | null }>;
+    readonly liabilities: ReadonlyArray<{ readonly liability: PayrollLiability; readonly amountMinor: number; readonly dueOn: string | null;
+        /** The day is a day off: until when it probably still counts. Nobody confirmed that it moves. */
+        readonly possiblyUntil: string | null;
+    }>;
     readonly reconciled: boolean;
     readonly checks: readonly PayrollCheck[];
     readonly people: PayRunPerson[];
@@ -222,7 +225,7 @@ export async function getErpPayRun(ctx: RequestContext, runId: string): Promise<
             rulesetCode: run.rulesetCode, rulesetHash: run.rulesetHash, timeRevision: run.timeRevision, timeCurrent,
             inputsHash: run.inputsHash, resultsHash: run.resultsHash, note: run.runNote, specialistNote: run.specialistNote,
             peopleCount: run.peopleCount, isolatedCount: run.isolatedCount, totals: stored.totals.totals, funds: stored.totals.funds,
-            liabilities: runLiabilities(stored.totals).map(({ liability, amountMinor }) => ({ liability, amountMinor, dueOn: liabilityDueOn(liability, dates) })),
+            liabilities: runLiabilities(stored.totals).map(({ liability, amountMinor }) => ({ liability, amountMinor, ...liabilityDay(liability, dates) })),
             reconciled: reconciled.ok, checks: reconciled.checks,
             people: byNumber(slips.map((s) => ({
                 employmentId: s.employmentId, employmentNumber: people.get(s.employmentId)?.number ?? '', name: people.get(s.employmentId)?.name ?? null,

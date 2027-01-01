@@ -41,21 +41,27 @@ export interface LiabilityAmount {
     readonly amountMinor: number;
 }
 
-/** Every liability of a run, in a fixed order, the zero ones included. */
+/**
+ * Every liability of a run, in a fixed order, the zero ones included. The tax
+ * on food vouchers is one only of a run whose rules have it.
+ */
 export function runLiabilities(run: PayAmounts): LiabilityAmount[] {
-    return PAYROLL_LIABILITIES.map((liability) => {
+    return PAYROLL_LIABILITIES.filter((l) => l !== 'VOUCHER_TAX' || run.totals.voucherTaxMinor !== undefined).map((liability) => {
         const funds = run.funds.filter((f) => FUND_LIABILITY[f.fund] === liability);
         const employerMinor = funds.reduce((n, f) => n + f.employerMinor, 0);
-        const withheld = { NET_PAY: run.totals.netPayMinor, INCOME_TAX: run.totals.incomeTaxMinor, NET_DEDUCTIONS: run.totals.netDeductionsMinor };
+        const withheld = {
+            NET_PAY: run.totals.netPayMinor, INCOME_TAX: run.totals.incomeTaxMinor, NET_DEDUCTIONS: run.totals.netDeductionsMinor,
+            VOUCHER_TAX: run.totals.voucherTaxMinor ?? 0,
+        };
         const employeeMinor =
-            liability === 'NET_PAY' || liability === 'INCOME_TAX' || liability === 'NET_DEDUCTIONS'
+            liability === 'NET_PAY' || liability === 'INCOME_TAX' || liability === 'NET_DEDUCTIONS' || liability === 'VOUCHER_TAX'
                 ? withheld[liability]
                 : funds.reduce((n, f) => n + f.employeeMinor, 0);
         return { liability, employerMinor, employeeMinor, amountMinor: employerMinor + employeeMinor };
     });
 }
 
-/** The nine accounts a posting map names: two expenses and one per liability. */
+/** The accounts a posting map names: two expenses and one per liability. */
 export const PAYROLL_POSTING_ROLES = ['WAGES_EXPENSE', 'EMPLOYER_CONTRIBUTIONS_EXPENSE', ...PAYROLL_LIABILITIES] as const;
 export type PayrollPostingRole = (typeof PAYROLL_POSTING_ROLES)[number];
 
@@ -69,6 +75,7 @@ const MEMO: Readonly<Record<PayrollPostingRole, string>> = {
     PROFESSIONAL_PENSION: 'professional pension fund',
     HEALTH_INSURANCE: 'health insurance',
     NET_DEDUCTIONS: 'deductions owed to others',
+    VOUCHER_TAX: 'tax on food vouchers withheld',
 };
 
 export interface PayrollJournalLine {

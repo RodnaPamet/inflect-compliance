@@ -11811,7 +11811,8 @@
       "emptyState": "No matches",
       "createLabel": "Create \"{search}\"",
       "createLabelEmpty": "Create new option…",
-      "triggerLabel": "Select"
+      "triggerLabel": "Select",
+      "listLabel": "Options"
     },
     "form": {
       "required": "Required",
@@ -24316,6 +24317,7 @@
       "ERP_CASH_COUNTED": "Cash box counted",
       "ERP_CASH_COUNT_ACCEPTED": "Cash count accepted",
       "ERP_CASH_RECOUNT_ASKED": "Recount of a cash box asked for",
+      "ERP_PAY_RELIEFS_STATED": "Tax reliefs stated for payroll",
       "ERP_VAT_NUMBER_CHECKED": "VAT number checked in VIES",
       "ERP_VAT_CHECK_RECORDED": "VIES check recorded by hand",
       "ERP_DUTY_RECORDED": "Duty recorded"
@@ -24960,6 +24962,7 @@
       "erp_payroll_employer_profile": "Employer payroll values",
       "erp_payroll_posting_map": "Payroll accounts",
       "erp_pay_terms": "Payroll terms",
+      "erp_relief_statement": "Tax relief statement",
       "erp_pay_component": "Pay component",
       "erp_pay_run": "Payroll run",
       "erp_payslip": "Payslip",
@@ -36683,7 +36686,8 @@
           "deltaPeople": "Only the people whose pay changed",
           "confirmed": "Confirmed at approval",
           "confirmedLeftOut": "Who is left out was seen.",
-          "confirmedSmallGroup": "The totals can show one person’s pay to everybody who may read the books."
+          "confirmedSmallGroup": "The totals can show one person’s pay to everybody who may read the books.",
+          "dueOnDayOff": "Due by {day}, a day off. It probably counts until {later}; do not rely on it."
         },
         "common": {
           "unknownPerson": "Somebody no longer here",
@@ -36742,7 +36746,11 @@
           "INCOME_TAX": "Income tax",
           "NET_DEDUCTION": "Deduction from net pay",
           "NET_PAY": "Net pay",
-          "EMPLOYER_COST": "Cost to the employer"
+          "EMPLOYER_COST": "Cost to the employer",
+          "FOOD_VOUCHER": "Food vouchers",
+          "REDUCED_CAPACITY_RELIEF": "Relief for reduced working capacity",
+          "CHILD_RELIEF": "Relief for children",
+          "VOUCHER_TAX": "Tax on food vouchers"
         },
         "how": {
           "SALARY": "{salaryMinor} a month for {monthScheduledDays} working days of {dailyMinutes}. Worked: {workedMinutes}.",
@@ -36771,7 +36779,13 @@
           "INCOME_TAX": "{taxBaseMinor} × {rateBp}.",
           "NET_PAY": "{cashGrossMinor} gross − {employeeContributionsMinor} employee contributions − {incomeTaxMinor} tax − {netDeductionsMinor} other deductions.",
           "EMPLOYER_COST": "{cashGrossMinor} gross + {employerContributionsMinor} employer contributions.",
-          "EMPLOYER_SICK_PAY_UNDATED": "{days, plural, one {1 day} other {# days}}. Each is {rateBp} of the higher of the average day, {averageDailyMinor}, and the agreed day, {agreedDailyMinor}."
+          "EMPLOYER_SICK_PAY_UNDATED": "{days, plural, one {1 day} other {# days}}. Each is {rateBp} of the higher of the average day, {averageDailyMinor}, and the agreed day, {agreedDailyMinor}.",
+          "FOOD_VOUCHER": "Not paid out. They are taxed by themselves, above the untaxed amount.",
+          "REDUCED_CAPACITY_RELIEF": "{fullMinor} a month, and not more than the {baseMinor} left to tax.",
+          "CHILD_RELIEF": "{children, plural, one {1 child} other {# children}}: {childrenMinor} a month, and not more than the {baseMinor} left to tax.",
+          "CHILD_RELIEF_DISABLED": "{children, plural, one {1 child} other {# children}}: {childrenMinor}. With a disability: {disabledChildren}, for {disabledMinor} more. Together not more than the {baseMinor} left to tax.",
+          "VOUCHER_TAX": "{vouchersMinor} of vouchers − {untaxedMinor} untaxed = {taxedMinor} × {rateBp}.",
+          "NET_PAY_VOUCHERS": "{cashGrossMinor} gross − {employeeContributionsMinor} employee contributions − {incomeTaxMinor} tax − {voucherTaxMinor} tax on food vouchers − {netDeductionsMinor} other deductions."
         },
         "fund": {
           "PENSIONS": "Pensions Fund",
@@ -36802,7 +36816,8 @@
           "incomeTaxMinor": "Income tax",
           "netDeductionsMinor": "Other deductions",
           "netPayMinor": "Net pay",
-          "employerCostMinor": "Cost to the employer"
+          "employerCostMinor": "Cost to the employer",
+          "voucherTaxMinor": "Tax on food vouchers"
         },
         "funds": {
           "title": "Contributions by fund",
@@ -36886,7 +36901,8 @@
           "EXEMPT_ALLOWANCE": "Allowance without tax or contributions",
           "NET_DEDUCTION": "Deduction from net pay",
           "TAX_RELIEF": "Tax relief",
-          "INSURABLE_ELSEWHERE": "Insurable income with another employer"
+          "INSURABLE_ELSEWHERE": "Insurable income with another employer",
+          "FOOD_VOUCHER": "Electronic food vouchers"
         },
         "componentHint": {
           "PERMANENT_ALLOWANCE": "Paid for the part of the month worked. Tax and contributions are due.",
@@ -36896,7 +36912,8 @@
           "EXEMPT_ALLOWANCE": "Paid in full. No tax and no contributions.",
           "NET_DEDUCTION": "Taken from net pay and owed to somebody else, for example an attachment order.",
           "TAX_RELIEF": "Lowers the taxable income.",
-          "INSURABLE_ELSEWHERE": "What another employer already insures. It counts towards the maximum insurable income."
+          "INSURABLE_ELSEWHERE": "What another employer already insures. It counts towards the maximum insurable income.",
+          "FOOD_VOUCHER": "Not paid out. Above the untaxed amount a month, tax on the rest is withheld from net pay. No contributions are due."
         },
         "isolation": {
           "WORKER_KIND_UNSUPPORTED": "This person is insured under rules Inflect does not calculate yet. Work out their pay outside Inflect.",
@@ -36914,7 +36931,11 @@
           "SICKNESS_DAYS_UNRECONCILED": "The days of sickness do not match the approved attendance.",
           "SICKNESS_ONSET_MONTH_UNKNOWN": "The sickness began in a month that was not paid here, so the average daily pay is not known.",
           "NET_NEGATIVE": "The deductions are more than the pay. Lower or end one of them.",
-          "INPUT_INVALID": "The recorded data do not fit together. Check the contract, the attendance and the additions."
+          "INPUT_INVALID": "The recorded data do not fit together. Check the contract, the attendance and the additions.",
+          "PAY_BELOW_MINIMUM": "The basic pay in the contract is below the minimum wage for the agreed hours. Record a contract change first.",
+          "COMPONENT_NOT_IN_RULES": "Food vouchers are recorded for a month whose rules do not have them. End them before that month, or work out the pay outside Inflect.",
+          "FOOD_VOUCHERS_ABOVE_LIMIT": "The food vouchers are more than one person may be given in a month. Work out the part above the limit outside Inflect.",
+          "SECOND_EMPLOYMENT_RELIEFS": "This person has another employment here in the same month. Tax reliefs and food vouchers count once for both, so work out their pay outside Inflect."
         },
         "notice": {
           "LEAVE_BASE_THIS_MONTH": "Paid leave is worked out from the pay agreed for this month, because no earlier month was paid here.",
@@ -36924,7 +36945,8 @@
           "SEGMENT_MINUTES_DIFFER": "The hours worked differ from the scheduled ones, while the pay follows the days worked.",
           "OVERTIME_DAY_UNKNOWN": "Overtime is paid at the rate for working days. If it was on a weekend or a holiday, more may be due.",
           "HOLIDAY_WITH_OVERTIME": "There is both overtime and work on a public holiday. Check whether they are the same hours.",
-          "SICK_PAY_RIGHT_NOT_CHECKED": "The employer's sick days are paid. Check the right to them: nothing is due with less than six months of insured service, or when this continues an earlier sick note."
+          "SICK_PAY_RIGHT_NOT_CHECKED": "The employer's sick days are paid. Check the right to them: nothing is due with less than six months of insured service, or when this continues an earlier sick note.",
+          "RELIEF_TYPED_AND_STATED": "A tax relief was typed as an amount beside the ones the person stated. Check that the same relief is not counted twice."
         },
         "check": {
           "POPULATION_NOT_EMPTY": "At least one person was calculated",
@@ -36974,7 +36996,8 @@
           "SUPPLEMENTARY_PENSION": "Universal pension funds",
           "PROFESSIONAL_PENSION": "Professional pension funds",
           "HEALTH_INSURANCE": "Health insurance",
-          "NET_DEDUCTIONS": "Deductions owed to others"
+          "NET_DEDUCTIONS": "Deductions owed to others",
+          "VOUCHER_TAX": "Tax on food vouchers"
         },
         "role": {
           "WAGES_EXPENSE": "Wages expense",
@@ -36985,7 +37008,8 @@
           "SUPPLEMENTARY_PENSION": "Universal pension funds owed",
           "PROFESSIONAL_PENSION": "Professional pension funds owed",
           "HEALTH_INSURANCE": "Health insurance owed",
-          "NET_DEDUCTIONS": "Deductions owed to others"
+          "NET_DEDUCTIONS": "Deductions owed to others",
+          "VOUCHER_TAX": "Tax on food vouchers owed"
         },
         "people": {
           "person": "Person",
@@ -37171,7 +37195,10 @@
             "REJECTED": "The figures are wrong"
           },
           "evidence": "Who checked them, and where that is written",
-          "evidenceHint": "For example the accountant’s name and the date of the letter."
+          "evidenceHint": "For example the accountant’s name and the date of the letter.",
+          "vouchers": "untaxed up to {untaxed}, {rate} above it, at most {maximum}",
+          "accident": "Work accident contribution by activity",
+          "accidentRow": "{rate}: {divisions}"
         },
         "rule": {
           "minimumWageMinor": "Minimum monthly wage",
@@ -37184,7 +37211,12 @@
           "minimumOvertimeBp": "Overtime, at least",
           "minimumHolidayBp": "Public holiday, at least",
           "minimumNightPerHourMilli": "Night work per hour, at least",
-          "workAccident": "Work accident contribution"
+          "workAccident": "Work accident contribution",
+          "minimumHourlyMinor": "Minimum hourly wage",
+          "childRelief": "Relief for one, two, and three or more children, a month",
+          "disabledChild": "Relief for each child with a disability, a month",
+          "reducedCapacityReliefMinor": "Relief for reduced working capacity, a month",
+          "foodVouchers": "Food vouchers, a month"
         },
         "profile": {
           "intro": "What depends on the employer: its activity, the minimum insurable income by occupational group, and the supplements it pays. One person enters them and another approves them.",
@@ -37234,7 +37266,10 @@
             "activityCode": "The code the employer is registered under.",
             "workAccident": "Set by law for the activity code.",
             "night": "Up to three decimals.",
-            "reference": "For example the law and its annex, or the company pay rules."
+            "reference": "For example the law and its annex, or the company pay rules.",
+            "activityCode2025": "Four digits of KID-2025, the classification in force since 2025.",
+            "workAccidentIs": "The law sets {rate} for this activity.",
+            "nightAtLeast": "At least {rate} for this month. Up to three decimals."
           },
           "problem": {
             "ACTIVITY_CODE_MISSING": "Enter the economic activity code.",
@@ -37245,7 +37280,9 @@
             "FLOOR_ABOVE_MAXIMUM_BASE": "A minimum insurable income is above the maximum.",
             "OVERTIME_BELOW_MINIMUM": "The overtime supplement is below the legal minimum.",
             "HOLIDAY_BELOW_MINIMUM": "The public holiday supplement is below the legal minimum.",
-            "NIGHT_BELOW_MINIMUM": "The night work supplement is below the legal minimum."
+            "NIGHT_BELOW_MINIMUM": "The night work supplement is below the legal minimum.",
+            "ACTIVITY_CODE_NOT_KID_2025": "This is not a four-digit code of KID-2025. Codes of the older KID-2008 no longer count.",
+            "WORK_ACCIDENT_RATE_NOT_OF_ACTIVITY": "The law sets another work accident contribution for this activity."
           }
         },
         "accounts": {
@@ -37262,7 +37299,8 @@
           "incomplete": "Choose an account for every line.",
           "refusedFor": "It is about the account for: {role}.",
           "chartFailed": "The chart of accounts could not be read.",
-          "chartTruncated": "Only the first part of the chart of accounts is listed."
+          "chartTruncated": "Only the first part of the chart of accounts is listed.",
+          "notChosen": "Not chosen"
         },
         "terms": {
           "title": "Insurance details",
@@ -37349,6 +37387,54 @@
         "laterMonths": {
           "title": "Later months to check",
           "body": "This correction changes the average pay that paid leave or sick pay was worked out from in: {months}. Look at those months and correct them if their pay changes."
+        },
+        "taxDays": {
+          "title": "Due days that are days off",
+          "moves": "Moved to the next working day",
+          "warns": "Kept on the day in the law, with a warning",
+          "onDay": "{duty} ({day}th)",
+          "hint": "The law moves a tax deadline that falls on a day off. Nobody has confirmed the same for the 10th and the 25th, so Inflect keeps those days and says until when they probably still count.",
+          "duty": {
+            "VAT_RETURN": "VAT return",
+            "CORPORATE_TAX_RETURN": "corporate tax return",
+            "CORPORATE_TAX_ADVANCE": "corporate tax advances",
+            "VOUCHER_TAX": "tax on food vouchers",
+            "SAFT_FILE": "SAF-T files",
+            "NOI_CERTIFICATE": "certificates for sick pay and maternity",
+            "CONTRIBUTIONS": "contributions",
+            "DECLARATIONS_1_AND_6": "declarations 1 and 6",
+            "INCOME_TAX_ON_WAGES": "income tax on wages"
+          }
+        },
+        "dayOff": {
+          "title": "{day} is a day off",
+          "body": "File and pay by {day}. It probably still counts until {later}, but nobody has confirmed that for this deadline."
+        },
+        "reliefs": {
+          "title": "Tax reliefs",
+          "set": "Record",
+          "change": "Record a change",
+          "empty": "Nothing is stated, so no relief lowers the monthly tax.",
+          "none": "No reliefs",
+          "child": "Child born on {day}",
+          "childDisabled": "Child born on {day}, with a disability",
+          "capacity": "Reduced working capacity",
+          "capacityThrough": "Reduced working capacity, until the end of {month}",
+          "formTitle": "Tax reliefs",
+          "formDesc": "Enter what the person stated in writing. It replaces what was recorded before from the month you choose.",
+          "submit": "Record reliefs",
+          "monthMissing": "Choose the first month.",
+          "birthDayMissing": "Enter the birth day of each child.",
+          "children": "Children",
+          "childrenHint": "A parent uses this relief with one employer only. A child counts from the month of birth to the end of the year they turn 18.",
+          "bornOn": "Child {number}, born on",
+          "disabled": "Has a disability of 50% or more",
+          "addChild": "Child",
+          "remove": "Remove",
+          "removeAria": "Remove child {number}",
+          "capacityField": "The person has a reduced working capacity of 50% or more",
+          "throughField": "Last month of the decision",
+          "throughHint": "Leave empty if the decision has no end."
         }
       },
       "declarations": {
@@ -37580,7 +37666,8 @@
           "PERSON_LEFT_OUT": "Somebody was left out of the pay run, so there is no record for them.",
           "PAY_RUN_WAITING": "A pay run for this month is not approved yet. It is not declared here.",
           "UNPAID_LEAVE_COUNT": "There is unpaid leave. Check how many of the days this year count as service.",
-          "OVERDUE": "The day it was due has passed."
+          "OVERDUE": "The day it was due has passed.",
+          "VOUCHER_TAX_APART": "Tax on food vouchers was withheld this month. This declaration does not state it. Pay it by the end of the month after the vouchers, and ask your accountant how it is declared."
         },
         "filing": {
           "notApproved": "Nothing to file yet",
@@ -42546,7 +42633,8 @@
           "COEFFICIENT_BP": "Share of partial VAT credit",
           "CLOSING_DEBIT": "Closing debit balances, total",
           "CLOSING_CREDIT": "Closing credit balances, total",
-          "RESULT_BEFORE_TAX": "Result before tax"
+          "RESULT_BEFORE_TAX": "Result before tax",
+          "VOUCHER_TAX": "Tax on food vouchers"
         },
         "kind": {
           "SALES": "Sales",
@@ -46592,7 +46680,8 @@
           "PAYROLL_OTHER": "Payroll account that no pay run explains",
           "generic": "Compared figure",
           "GOODS_NOT_BILLED": "Goods received and not billed, account",
-          "BANK_STATEMENT_BALANCE": "Bank balance of account"
+          "BANK_STATEMENT_BALANCE": "Bank balance of account",
+          "PAYROLL_VOUCHER_TAX": "Tax on food vouchers"
         },
         "blocker": {
           "DRAFT_JOURNAL": "Some journal entries of the month are still drafts. Post them or discard them.",

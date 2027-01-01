@@ -8,7 +8,15 @@
  * percent (8.22% is 822): no floating point enters a wage.
  */
 
-export const PAYROLL_ENGINE_VERSION = 'payroll-engine/1';
+/**
+ * The calculations this build can make, oldest first. Each rule set names the
+ * one its months are worked out with, so a December 2026 correction made in
+ * 2027 still runs the calculation December was paid by, and proves the same.
+ * `/2` (from January 2027) adds the reliefs an employee states to the employer,
+ * food vouchers and the minimum-wage check (P29).
+ */
+export const PAYROLL_ENGINES = ['payroll-engine/1', 'payroll-engine/2'] as const;
+export type PayrollEngine = (typeof PAYROLL_ENGINES)[number];
 
 export type LabourCategory = 'I' | 'II' | 'III';
 /** Born before 1 January 1960 pays no universal pension fund contribution. */
@@ -41,14 +49,36 @@ export interface RuleSource {
     readonly url: string;
 }
 
+/** Monthly reliefs for children, stated to one employer (ЗДДФЛ чл. 22г1). */
+export interface ChildReliefRules {
+    /** For one, two, and three or more children under age. */
+    readonly byChildrenMinor: readonly [number, number, number];
+    /** For each child with a disability of 50% or more, beside the amount above. */
+    readonly disabledChildMinor: number;
+}
+
+/** Electronic food vouchers in one month (ЗДДФЛ чл. 24, 38 and 46; ЗКПО чл. 209а). */
+export interface FoodVoucherRules {
+    /** Untaxed up to here. */
+    readonly untaxedMinor: number;
+    /** What one person may be given in a month. Above it these rules say nothing. */
+    readonly maximumMinor: number;
+    /** The final tax on the part above the untaxed amount. */
+    readonly taxBp: number;
+}
+
 /** The national rules of some service months. Employer-specific values are in the profile. */
 export interface PayrollRuleset {
     readonly code: string;
+    /** The calculation these months are worked out with; absent is the first. */
+    readonly engine?: PayrollEngine;
     /** Service months, `YYYY-MM`, both included. */
     readonly validFrom: string;
     readonly validTo: string;
     readonly currency: 'EUR';
     readonly minimumWageMinor: number;
+    /** The minimum for an hour, for pay agreed by the hour. */
+    readonly minimumHourlyMinor?: number;
     readonly maximumBaseMinor: number;
     /** The self-insured minimum, the base of the employer's health contribution during sickness. */
     readonly selfInsuredMinimumMinor: number;
@@ -73,6 +103,12 @@ export interface PayrollRuleset {
     /** The lowest and highest accident rate an employer's activity may carry. */
     readonly workAccidentMinBp: number;
     readonly workAccidentMaxBp: number;
+    /** The accident rate of each two-digit division of КИД-2025. Absent, an employer's own rate is held to the range alone. */
+    readonly accidentBpByDivision?: Readonly<Record<string, number>>;
+    readonly childRelief?: ChildReliefRules;
+    /** For a person with a reduced working capacity of 50% or more, a month (ЗДДФЛ чл. 18). */
+    readonly reducedCapacityReliefMinor?: number;
+    readonly foodVouchers?: FoodVoucherRules;
     readonly rounding: 'HALF_UP_CENT/1';
     readonly sources: readonly RuleSource[];
 }
@@ -101,6 +137,7 @@ export const PAY_COMPONENT_KINDS = [
     'NET_DEDUCTION', // taken from net pay, owed to somebody else
     'TAX_RELIEF', // lowers the tax base
     'INSURABLE_ELSEWHERE', // another employer's insurable income: lowers the room under the ceiling
+    'FOOD_VOUCHER', // in kind: not insurable, taxed by itself above a monthly amount, never paid out
 ] as const;
 export type PayComponentKind = (typeof PAY_COMPONENT_KINDS)[number];
 
@@ -155,8 +192,19 @@ export interface AgreedMonth {
     readonly scheduledDays: number;
 }
 
+/**
+ * What an employee stated to the employer for the month: how many, never who.
+ * A child with a disability counts among the children too.
+ */
+export interface StatedReliefs {
+    readonly statementId: string;
+    readonly children: number;
+    readonly disabledChildren: number;
+    readonly reducedCapacity: boolean;
+}
+
 export interface PayrollInput {
-    readonly engine: typeof PAYROLL_ENGINE_VERSION;
+    readonly engine: PayrollEngine;
     readonly employmentId: string;
     readonly periodCode: string;
     readonly worker: {
@@ -190,6 +238,8 @@ export interface PayrollInput {
      * the other one insures.
      */
     readonly secondEmployment?: boolean;
+    /** Only where the month's rules give reliefs: what was stated, or null when nothing was. */
+    readonly reliefs?: StatedReliefs | null;
 }
 
 export type PayslipSection =
@@ -222,6 +272,8 @@ export interface PayslipTotals {
     readonly employerContributionsMinor: number;
     readonly taxBaseMinor: number;
     readonly incomeTaxMinor: number;
+    /** The final tax on food vouchers. Absent in a month whose rules have none, so an older payslip reads as it did. */
+    readonly voucherTaxMinor?: number;
     readonly netDeductionsMinor: number;
     readonly netPayMinor: number;
     readonly employerCostMinor: number;
@@ -235,7 +287,7 @@ export interface FundAmount {
 }
 
 export interface PayslipFigures {
-    readonly engine: typeof PAYROLL_ENGINE_VERSION;
+    readonly engine: PayrollEngine;
     readonly rulesetCode: string;
     readonly lines: readonly PayslipLine[];
     readonly totals: PayslipTotals;
@@ -268,6 +320,10 @@ export const PAYROLL_ISOLATIONS = [
     'SICKNESS_DAYS_UNRECONCILED',
     'SICKNESS_ONSET_MONTH_UNKNOWN',
     'NET_NEGATIVE',
+    'PAY_BELOW_MINIMUM',
+    'COMPONENT_NOT_IN_RULES',
+    'FOOD_VOUCHERS_ABOVE_LIMIT',
+    'SECOND_EMPLOYMENT_RELIEFS',
     'INPUT_INVALID',
 ] as const;
 export type PayrollIsolation = (typeof PAYROLL_ISOLATIONS)[number];
@@ -291,5 +347,6 @@ export const PAYROLL_LIABILITIES = [
     'PROFESSIONAL_PENSION',
     'HEALTH_INSURANCE',
     'NET_DEDUCTIONS',
+    'VOUCHER_TAX',
 ] as const;
 export type PayrollLiability = (typeof PAYROLL_LIABILITIES)[number];

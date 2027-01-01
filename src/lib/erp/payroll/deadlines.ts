@@ -5,15 +5,18 @@
  * Contributions fall due on the 25th of the month after the one the work was
  * done in, and a correction's on the 25th after the month it is accrued in.
  * Income tax follows the month it was WITHHELD in, not the one it was earned
- * in: July's pay withheld in August is due on 25 September. These are nominal
- * days: a 25th on a day off is not moved here.
+ * in: July's pay withheld in August is due on 25 September. A 25th on a day
+ * off is not moved: `liabilityDay` says until when it probably still counts.
+ * The tax on food vouchers is due by the end of the month after the one they
+ * were given in, and that day does move (`lib/erp/tax-days`).
  *
  * It keeps its own month helpers because `lib/erp/books` needs Node's crypto,
  * and the payroll screens load this file.
  *
  * @module lib/erp/payroll/deadlines
  */
-import type { CalendarDay } from '@/lib/working-days';
+import { taxDay, unmovedDay } from '@/lib/erp/tax-days';
+import { addCalendarDays, type CalendarDay } from '@/lib/working-days';
 import type { PayrollLiability } from './types';
 
 const SERVICE_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -54,6 +57,11 @@ export function incomeTaxDueOn(withholdingOn: CalendarDay): CalendarDay {
     return dueAfter(monthOfDay(withholdingOn));
 }
 
+/** When the tax on food vouchers given in a month falls due: the end of the next month, past any day off. */
+export function voucherTaxDueOn(month: string): CalendarDay {
+    return taxDay(addCalendarDays(`${monthAfter(monthAfter(month))}-01`, -1)).dueDay;
+}
+
 export interface RunDates {
     readonly runKind: 'REGULAR' | 'DELTA';
     readonly periodCode: string;
@@ -74,7 +82,21 @@ export function liabilityDueOn(liability: PayrollLiability, run: RunDates): Cale
             return incomeTaxDueOn(run.withholdingOn);
         case 'NET_DEDUCTIONS':
             return null;
+        case 'VOUCHER_TAX':
+            return voucherTaxDueOn(run.runKind === 'DELTA' ? monthOfDay(run.accrualOn) : run.periodCode);
         default:
             return run.runKind === 'DELTA' ? correctionContributionsDueOn(run.accrualOn) : contributionsDueOn(run.periodCode);
     }
+}
+
+/** Liabilities due on a 25th, which is kept on a day off with a warning. */
+const DUE_ON_THE_25TH: ReadonlySet<PayrollLiability> = new Set(['INCOME_TAX', 'STATE_INSURANCE', 'SUPPLEMENTARY_PENSION', 'PROFESSIONAL_PENSION', 'HEALTH_INSURANCE']);
+
+/**
+ * A liability's due day, and until when it probably still counts where that
+ * day is a day off nobody confirmed a rule for. Null for both otherwise.
+ */
+export function liabilityDay(liability: PayrollLiability, run: RunDates): { readonly dueOn: CalendarDay | null; readonly possiblyUntil: CalendarDay | null } {
+    const dueOn = liabilityDueOn(liability, run);
+    return { dueOn, possiblyUntil: dueOn !== null && DUE_ON_THE_25TH.has(liability) ? unmovedDay(dueOn).possiblyUntil : null };
 }

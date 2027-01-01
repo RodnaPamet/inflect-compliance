@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { SALARY_INSTRUCTION_WITHDRAWAL_CODES } from '@/app-layer/usecases/erp/hr/payroll/instructions';
 import { PAY_RUN_DISCARD_CODES } from '@/app-layer/usecases/erp/hr/payroll/run-decisions';
 import { PAYROLL_POSTING_ROLES } from '@/lib/erp/payroll/posting';
+import { RELIEF_CHILDREN_MAX } from '@/lib/erp/payroll/reliefs';
 import { PAY_COMPONENT_KINDS } from '@/lib/erp/payroll/types';
 
 const id = z.string().min(1).max(40);
@@ -83,6 +84,17 @@ export const PayComponentBody = z
         toPeriod: month.nullable().optional(),
         sourceReference: reference,
         commandId,
+    })
+    .strict();
+
+/** A whole statement: an empty list and no reduced capacity end the reliefs. */
+export const ReliefStatementBody = z
+    .object({
+        effectiveFrom: month,
+        children: z.array(z.object({ bornOn: day, disabled: z.boolean() }).strict()).max(RELIEF_CHILDREN_MAX),
+        reducedCapacity: z.object({ throughPeriod: month.nullable() }).strict().nullable(),
+        sourceReference: reference,
+        expectedNumber: z.number().int().min(0),
     })
     .strict();
 

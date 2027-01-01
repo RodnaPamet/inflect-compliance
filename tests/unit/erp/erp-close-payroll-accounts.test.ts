@@ -8,7 +8,7 @@ import type { PayrollPostingRole } from '@/lib/erp/payroll/posting';
 
 const accounts = (netPay: string): Record<PayrollPostingRole, string> => ({
     WAGES_EXPENSE: '604', EMPLOYER_CONTRIBUTIONS_EXPENSE: '605', NET_PAY: netPay, INCOME_TAX: '454', STATE_INSURANCE: '455',
-    SUPPLEMENTARY_PENSION: '456', PROFESSIONAL_PENSION: '457', HEALTH_INSURANCE: '458', NET_DEDUCTIONS: '499',
+    SUPPLEMENTARY_PENSION: '456', PROFESSIONAL_PENSION: '457', HEALTH_INSURANCE: '458', NET_DEDUCTIONS: '499', VOUCHER_TAX: '459',
 });
 const run = (netPay: string, minor: number): PayrollRunOwed => ({ accounts: accounts(netPay), obligations: [{ liability: 'NET_PAY', employerMinor: 0, employeeMinor: minor }] });
 const payrollAccounts = new Set(['421', '422', '423', '454']);

@@ -24,9 +24,9 @@ import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError, internal } from '@/lib/errors/types';
 import { dateAsDay } from '@/lib/erp/books';
 import type { CloseSourceReading } from '@/lib/erp/close/contract';
-import { payrollFigures, type PayrollRunOwed } from '@/lib/erp/close/payroll';
+import { payrollFigures, type PayrollAccountCodes, type PayrollRunOwed } from '@/lib/erp/close/payroll';
 import { blockersOf, closeReading, withholdFigure, withWarnings } from '@/lib/erp/close/readings';
-import { PAYROLL_POSTING_ROLES, type PayrollPostingRole } from '@/lib/erp/payroll/posting';
+import { PAYROLL_POSTING_ROLES } from '@/lib/erp/payroll/posting';
 import { keyedChangeDigest } from '@/lib/security/encryption';
 import { employedInMonth } from '../../hr/payroll/inputs';
 import { pinnedPostingMapInTx } from '../../hr/payroll/posting-maps';
@@ -95,11 +95,11 @@ async function readPayrollMonthInTx(db: PrismaTx, scope: CloseScope): Promise<Pa
     const waiting = accrued.filter((r) => r.runStatus !== 'APPROVED');
     const regular = runs.some((r) => r.runKind === 'REGULAR' && r.runStatus === 'APPROVED' && r.periodCode === periodCode);
 
-    const maps = new Map<string, Record<PayrollPostingRole, string>>();
+    const maps = new Map<string, PayrollAccountCodes>();
     for (const run of approved) {
         if (run.postingMapId === null || maps.has(run.postingMapId)) continue;
         const map = await pinnedPostingMapInTx(db, tenantId, run); // guardrail-allow: n+1 — one map per change of accounts within a month, almost always one.
-        if (map) maps.set(run.postingMapId, Object.fromEntries(PAYROLL_POSTING_ROLES.map((role) => [role, map.accounts[role].code])) as Record<PayrollPostingRole, string>);
+        if (map) maps.set(run.postingMapId, Object.fromEntries(PAYROLL_POSTING_ROLES.flatMap((role) => (map.accounts[role] === null ? [] : [[role, map.accounts[role].code]]))) as PayrollAccountCodes);
     }
     // Approval writes every liability, the zero ones too. A run with none was not read, and must never read as matching.
     if (approved.some((r) => r.obligations.length === 0)) throw internal('An approved pay run holds no liabilities.');

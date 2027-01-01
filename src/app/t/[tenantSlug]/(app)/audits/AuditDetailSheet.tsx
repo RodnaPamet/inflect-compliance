@@ -413,8 +413,7 @@ export function AuditDetailSheet({
                                                     placeholder={resultLabel(item.result)}
                                                     setSelected={(opt) => opt && updateChecklist(item.id, opt.value)}
                                                     matchTriggerWidth
-                                                    // On `buttonProps`: the Combobox names its trigger from
-                                                    // there and ignores a top-level `aria-label` (#4531).
+                                                    // The Combobox names its trigger from here (#4531).
                                                     buttonProps={{
                                                         className: 'w-full sm:w-auto text-xs',
                                                         'aria-label': tx('list.resultFor', { prompt: checklistPromptText(item.prompt, tc) }),

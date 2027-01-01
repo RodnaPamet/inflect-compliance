@@ -46,8 +46,12 @@ export interface DeclarationSource {
     readonly d6: readonly D6Source[];
 }
 
-/** Liabilities НАП collects. Net pay and private deductions are nobody's declaration. */
-const DECLARED: readonly PayrollLiability[] = PAYROLL_LIABILITIES.filter((l) => l !== 'NET_PAY' && l !== 'NET_DEDUCTIONS');
+/**
+ * Liabilities declarations 1 and 6 state. Net pay and private deductions are
+ * nobody's declaration, and no source read says which one carries the tax on
+ * food vouchers, so it is never put on these.
+ */
+const DECLARED: readonly PayrollLiability[] = PAYROLL_LIABILITIES.filter((l) => l !== 'NET_PAY' && l !== 'NET_DEDUCTIONS' && l !== 'VOUCHER_TAX');
 
 /**
  * The source figures of declarations 1 and 6: the first from the payslips, the
@@ -119,7 +123,7 @@ export interface ReconcileInput {
 }
 
 const add = (values: readonly number[]) => values.reduce((n, v) => n + v, 0);
-const netGap = (t: PayslipTotals) => t.cashGrossMinor - t.employeeContributionsMinor - t.incomeTaxMinor - t.netDeductionsMinor - t.netPayMinor;
+const netGap = (t: PayslipTotals) => t.cashGrossMinor - t.employeeContributionsMinor - t.incomeTaxMinor - (t.voucherTaxMinor ?? 0) - t.netDeductionsMinor - t.netPayMinor;
 const fundGap = (s: PayAmounts) =>
     Math.abs(add(s.funds.map((f) => f.employeeMinor)) - s.totals.employeeContributionsMinor) +
     Math.abs(add(s.funds.map((f) => f.employerMinor)) - s.totals.employerContributionsMinor);
@@ -143,7 +147,7 @@ export function reconcilePayRun(input: ReconcileInput): { readonly ok: boolean; 
 
     const summed = sumPayAmounts(slips);
     const totalKeys = Object.keys(summed.totals) as (keyof PayslipTotals)[];
-    check('RUN_TOTALS', totalKeys.every((k) => summed.totals[k] === run.totals[k]), summed.totals.employerCostMinor - run.totals.employerCostMinor);
+    check('RUN_TOTALS', totalKeys.every((k) => (summed.totals[k] ?? 0) === (run.totals[k] ?? 0)), summed.totals.employerCostMinor - run.totals.employerCostMinor);
     const fundOf = (from: PayAmounts, fund: FundAmount['fund']) => {
         const rows = from.funds.filter((f) => f.fund === fund);
         return [add(rows.map((f) => f.baseMinor)), add(rows.map((f) => f.employerMinor)), add(rows.map((f) => f.employeeMinor))];
