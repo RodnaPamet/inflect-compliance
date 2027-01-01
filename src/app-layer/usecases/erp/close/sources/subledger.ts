@@ -18,7 +18,7 @@ export async function readSubledgerInTx(db: PrismaTx, scope: CloseScope, side: '
     });
     const items = await db.erpOpenItem.groupBy({
         by: ['accountId', 'currency'],
-        where: { tenantId, bookId, accountId: { in: accounts.map((a) => a.id) }, entryDate: { lte: scope.endsOn }, journal: { status: 'POSTED' } },
+        where: { tenantId, bookId, accountId: { in: accounts.map((a) => a.id) }, entryDate: { lte: scope.endsOn }, journal: { bookId, status: 'POSTED' } },
         _sum: { signedMinor: true }, _count: { _all: true }, orderBy: [{ currency: 'asc' }, { accountId: 'asc' }],
     });
     const code = side === 'RECEIVABLE' ? 'RECEIVABLES' : 'PAYABLES';

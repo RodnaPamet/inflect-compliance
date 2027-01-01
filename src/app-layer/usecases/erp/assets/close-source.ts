@@ -28,7 +28,7 @@ async function ledgerBalances(db: PrismaTx, tenantId: string, bookId: string, co
     const accounts = await db.erpAccount.findMany({ where: { tenantId, bookId, code: { in: [...codes] } }, select: { id: true, code: true }, take: codes.length });
     const sums = await db.erpJournalLine.groupBy({
         by: ['accountId'],
-        where: { tenantId, bookId, accountId: { in: accounts.map((a) => a.id) }, journal: { status: 'POSTED', currency: ASSET_CURRENCY, entryDate: { lte: dayAsDate(endsOn) } } },
+        where: { tenantId, bookId, accountId: { in: accounts.map((a) => a.id) }, journal: { bookId, status: 'POSTED', currency: ASSET_CURRENCY, entryDate: { lte: dayAsDate(endsOn) } } },
         _sum: { debitMinor: true, creditMinor: true },
     });
     const codeOf = new Map(accounts.map((a) => [a.id, a.code]));
