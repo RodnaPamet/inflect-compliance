@@ -269,6 +269,23 @@ export class ProjectRepository {
         });
     }
 
+    /** The projects these prefixes, current or retired, belong to, by prefix, of those that are visible; an archived one is. */
+    static async visibleByPrefixes(db: PrismaTx, ctx: RequestContext, v: ProjectVisibility, prefixes: readonly string[]): Promise<Map<string, string>> {
+        const rows = await db.projectKeyPrefix.findMany({
+            where: { tenantId: ctx.tenantId, prefix: { in: [...prefixes] } },
+            take: prefixes.length,
+            select: { prefix: true, projectId: true },
+        });
+        if (rows.length === 0) return new Map();
+        const seen = await db.project.findMany({
+            where: { tenantId: ctx.tenantId, id: { in: rows.map((r) => r.projectId) }, AND: [projectRowVisibilityWhere(v, { includeArchived: true })] },
+            take: rows.length,
+            select: { id: true },
+        });
+        const ids = new Set(seen.map((p) => p.id));
+        return new Map(rows.flatMap((r) => (ids.has(r.projectId) ? [[r.prefix, r.projectId] as const] : [])));
+    }
+
     /**
      * A project with its first prefix and an empty key sequence, in the caller's
      * transaction. `prefixFrom` is the project the prefix is taken back from
