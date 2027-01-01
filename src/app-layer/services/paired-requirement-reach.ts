@@ -1,36 +1,35 @@
 /**
- * What inherited coverage would say if it followed the pairing of a
- * framework's two representations (`domain/mapping-report-alignment.ts`, NIS2
- * today) as the two mapping reports already do.
+ * The pairing of a framework's two representations, as everything that says
+ * what a mapping reaches follows it (`domain/mapping-report-alignment.ts`, NIS2
+ * today; owner decisions of 31 December 2026 and 1 January 2027: both NIS2
+ * representations count, for all fifteen paired articles).
  *
- * NOTHING IN THE PRODUCT FOLLOWS A PAIRING YET, ON PURPOSE. Its one caller is
- * coverage on two dates (`services/coverage-over-time.ts`), with no pairing, as
- * the live figures have none. The owner decided on 31
- * December 2026 that both NIS2 representations shall count in coverage, and to
- * see before-and-after figures before any customer's figures move. Those come
- * from the read-only `nis-pairing-effect` check (`deploy/vm-check/remote.sh`),
- * which works the same rules out in SQL;
- * `tests/integration/nis-pairing-effect-check.test.ts` holds the SQL to this
- * module, and this module with no pairing to `computeInheritedCoverage`. When
- * the owner says yes this is the rule to wire in, there too; if the answer is
- * no, the pairing goes, together with the check.
- *
- * THE RULE. A requirement is one obligation with its own code, plus the library
- * row that covers it. So a control on the library row counts as the
- * requirement's own, and a mapping landing on that row lands on it. A mapping
- * that starts at a library row starts at each article under it too. Two
- * articles under one row are never each other's, and a row reached through two
- * of its articles is one route. That is why the pairing is not a join key:
+ * THE RULE. NIS2's articles are what a workspace links its controls to; every
+ * mapping is written against the library's rows. So:
+ *   - a mapping that starts at a library row starts at each article under it;
+ *   - a mapping that lands on a library row lands on each article under it.
+ * Two articles under one row are never each other's, and a row reached through
+ * two of its articles is one route. That is why the pairing is not a join key:
  * `canonicalRequirementCode` would make them one.
  *
  * A PART OF A ROW. A mapping that speaks about a whole row says less about one
  * part of it, so its strength is composed with that step, exactly as
- * `traceRequirement` and `analyzeGaps` compose it. `pairs: 'WHOLE'` leaves
- * those articles out altogether.
+ * `traceRequirement` and `analyzeGaps` compose it.
+ *
+ * WHAT IS A REQUIREMENT'S OWN IS NOT MOVED. A control on the library row is not
+ * an article's own control, here or anywhere: the owner's decision moves what
+ * mappings reach and no percentage, and `DIRECT` must mean what `computeCoverage`,
+ * the Statement of Applicability and readiness count. Such a control still starts
+ * the library row's own mappings into other frameworks, as it always has.
+ *
+ * WHO READS THIS. The live loader (`inherited-requirement-coverage.ts`), the
+ * evidence-gap projection and, through `pairedRequirementReach`, coverage on two
+ * dates. `tests/integration/nis2-pairing-coverage.test.ts` holds
+ * `pairedRequirementReach` to `computeInheritedCoverage` on the same rows.
  *
  * Pure: the caller loads the rows.
  */
-import { alignedLibraryRow, mappingReportCodes } from '../domain/mapping-report-alignment';
+import { alignedCatalogueCodes, alignedLibraryRow, type AlignedLibraryRow } from '../domain/mapping-report-alignment';
 import {
     composeMappingStrengths,
     MAPPING_STRENGTH_RANK,
@@ -38,8 +37,8 @@ import {
 } from '../domain/requirement-mapping.types';
 import { determineGapStatus, strengthToConfidence } from './cross-framework-traceability';
 
-/** Which pairs to follow: none (today), only an article that is a whole library row, or every one. */
-export type PairsFollowed = 'NONE' | 'WHOLE' | 'WHOLE_AND_PART';
+/** Every pair, or none: what the same rows said before the owner's decision, which the tests compare with. */
+export type PairsFollowed = 'NONE' | 'WHOLE_AND_PART';
 
 /** A requirement as its family (`frameworkFamilyId`) and canonical code. */
 export interface ObligationRef {
@@ -53,20 +52,57 @@ export interface MappingBetween {
     readonly strength: MappingStrengthValue;
 }
 
+/** One obligation of another framework with a mapping here, whether or not the tenant holds anything on it. */
+export interface PairedRoute {
+    readonly from: ObligationRef;
+    /** What the mapping says of this requirement. */
+    readonly mapped: MappingStrengthValue;
+    /** What the tenant's controls bring through it, or NULL when they hold none there. */
+    readonly reached: MappingStrengthValue | null;
+}
+
 export interface PairedReach {
     readonly status: 'DIRECT' | 'PARTIALLY_COVERED' | 'REVIEW_NEEDED' | 'NOT_COVERED';
     /** Every (route, control) the panel would list, as `family::code::controlId`. */
     readonly held: ReadonlySet<string>;
+    /** By `family::code` of where the mapping starts. */
+    readonly routes: ReadonlyMap<string, PairedRoute>;
 }
 
-const keyOf = (family: string, code: string) => `${family}::${code}`;
-
-/** The library row a code stands under, when `pairs` follows it. */
-function followedRow(family: string, code: string, pairs: PairsFollowed) {
+/**
+ * A code and the library row it stands under: every code whose mappings are
+ * also this one's, whichever end of the mapping it is.
+ */
+export function withLibraryRow(family: string, code: string): readonly AlignedLibraryRow[] {
     const row = alignedLibraryRow(family, code);
-    if (!row || pairs === 'NONE' || (row.part && pairs === 'WHOLE')) return null;
-    return row;
+    return [{ code, part: false }, ...(row ? [row] : [])];
 }
+
+/** A code and, for a library row, each article under it: every code this one's mappings speak for. */
+export function withArticles(family: string, code: string): readonly AlignedLibraryRow[] {
+    return [
+        { code, part: false },
+        ...alignedCatalogueCodes(family).flatMap((article) => {
+            const row = alignedLibraryRow(family, article);
+            return row?.code === code ? [{ code: article, part: row.part }] : [];
+        }),
+    ];
+}
+
+/** A mapping's strength, for a requirement that is one part of the row it lands on. */
+export function landingStrength(strength: MappingStrengthValue, part: boolean): MappingStrengthValue {
+    return part ? composeMappingStrengths(strength, 'SUPERSET') : strength;
+}
+
+/** A mapping's strength, from a requirement that is one part of the row it starts at. */
+export function startingStrength(strength: MappingStrengthValue, part: boolean): MappingStrengthValue {
+    return part ? composeMappingStrengths('SUBSET', strength) : strength;
+}
+
+export const strongerMapping = (a: MappingStrengthValue | null, b: MappingStrengthValue): MappingStrengthValue =>
+    a && MAPPING_STRENGTH_RANK[a] >= MAPPING_STRENGTH_RANK[b] ? a : b;
+
+const keyOf = ({ family, code }: ObligationRef) => `${family}::${code}`;
 
 /**
  * The status of each of `codes`, a framework's own canonical requirement codes.
@@ -78,31 +114,39 @@ export function pairedRequirementReach(
     codes: readonly string[],
     mappings: readonly MappingBetween[],
     controls: ReadonlyMap<string, ReadonlySet<string>>,
-    pairs: PairsFollowed,
+    pairs: PairsFollowed = 'WHOLE_AND_PART',
 ): ReadonlyMap<string, PairedReach> {
-    const on = (f: string, code: string) => controls.get(keyOf(f, code)) ?? new Set<string>();
+    const alone = (_family: string, code: string) => [{ code, part: false }];
+    const [landsOn, startsAt] = pairs === 'NONE' ? [alone, alone] : [withLibraryRow, withArticles];
+
+    const into = new Map<string, MappingBetween[]>();
+    for (const mapping of mappings) {
+        if (mapping.to.family !== family) continue;
+        into.set(mapping.to.code, [...(into.get(mapping.to.code) ?? []), mapping]);
+    }
 
     return new Map(codes.map((code) => {
-        const row = followedRow(family, code, pairs);
-        let best: MappingStrengthValue | null = null;
+        const routes = new Map<string, PairedRoute>();
         const held = new Set<string>();
-        for (const { from, to, strength } of mappings) {
-            if (to.family !== family || (to.code !== code && to.code !== row?.code)) continue;
-            const viaRow = to.code !== code;
-            const landing = viaRow && row?.part ? composeMappingStrengths(strength, 'SUPERSET') : strength;
-            for (const start of mappingReportCodes(from.family, from.code)) {
-                const under = followedRow(from.family, start, pairs);
-                const isArticle = under?.code === from.code;
-                if (start !== from.code && !isArticle) continue;
-                const claimed = isArticle && under.part ? composeMappingStrengths('SUBSET', landing) : landing;
-                for (const controlId of on(from.family, start)) {
-                    held.add(`${keyOf(from.family, from.code)}::${controlId}`);
-                    if (!best || MAPPING_STRENGTH_RANK[claimed] > MAPPING_STRENGTH_RANK[best]) best = claimed;
+        for (const landing of landsOn(family, code)) {
+            for (const { from, strength } of into.get(landing.code) ?? []) {
+                const mapped = landingStrength(strength, landing.part);
+                const route = routes.get(keyOf(from));
+                let reached = route?.reached ?? null;
+                for (const start of startsAt(from.family, from.code)) {
+                    for (const controlId of controls.get(keyOf({ family: from.family, code: start.code })) ?? []) {
+                        held.add(`${keyOf(from)}::${controlId}`);
+                        reached = strongerMapping(reached, startingStrength(mapped, start.part));
+                    }
                 }
+                routes.set(keyOf(from), { from, mapped: strongerMapping(route?.mapped ?? null, mapped), reached });
             }
         }
-        const direct = on(family, code).size > 0 || (row !== null && on(family, row.code).size > 0);
-        return [code, { status: direct ? 'DIRECT' : inheritedStatus(best), held }] as const;
+        const best = [...routes.values()].reduce<MappingStrengthValue | null>(
+            (held, { reached }) => (reached ? strongerMapping(held, reached) : held), null,
+        );
+        const direct = (controls.get(keyOf({ family, code }))?.size ?? 0) > 0;
+        return [code, { status: direct ? 'DIRECT' : inheritedStatus(best), held, routes }] as const;
     }));
 }
 

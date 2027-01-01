@@ -22,7 +22,7 @@
  *      review of the same evidence, in both languages.
  *   9. A REQUIREMENT SAYS HOW MUCH OF ITS SUPPORT GOES: all of it, or what other
  *      controls still hold or hold only until a review.
- *  10. IT SAYS WHEN IT WAS WORKED OUT, and which mappings it does not follow.
+ *  10. IT SAYS WHEN IT WAS WORKED OUT.
  *  11. EVERY WITNESS CAN BE OPENED, the evidence as well as the control.
  */
 import * as React from 'react';
@@ -352,18 +352,6 @@ describe('EvidenceGapPanel', () => {
             expect(screen.getByTestId('evidence-gap-assessed-on')).toHaveTextContent(`Assessed on ${formatDateTime(base.now)}`);
             unmount();
         }
-    });
-
-    it('names the mappings it does not follow, also when nothing else could be assessed', () => {
-        const unaligned = { thisFramework: false, sources: ['NIS2 Directive'] };
-        payload = { ...base, status: 'NOT_ASSESSED', truncated: false, reason: 'NO_CURRENT_EVIDENCE_ON_FRAMEWORK', unalignedMappings: unaligned };
-        const { unmount } = renderPanel();
-        expect(screen.getByTestId('unaligned-mappings')).toHaveTextContent('NIS2 Directive');
-        unmount();
-
-        payload = { ...gaps, unalignedMappings: { thisFramework: false, sources: [] } };
-        renderPanel();
-        expect(screen.queryByTestId('unaligned-mappings')).not.toBeInTheDocument();
     });
 
     it.each([

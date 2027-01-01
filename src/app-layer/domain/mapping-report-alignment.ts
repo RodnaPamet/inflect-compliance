@@ -1,5 +1,5 @@
 /**
- * Requirement codes the framework page's two mapping reports have to join and
+ * Requirement codes that whatever follows a mapping has to join and
  * `framework-representation.ts` deliberately does not.
  *
  * NIS2's two representations share no code. The catalogue row a tenant
@@ -13,12 +13,15 @@
  * and coverage, the SoA and readiness count a tenant's controls through it.
  * This relation is many-to-one: three articles make up `NIS2-RE` and two make
  * up `NIS2-GOV`, so as a key it would merge a control on the 72-hour
- * notification with one on the final report. Only the mapping reports read it
- * (`services/mapping-report-sources.ts`, `analyzeGaps`, `controlsOnTargets`);
- * nothing that counts coverage may. `services/unaligned-mappings.ts` reads it
- * too, only to name the mappings the coverage-side panels leave out.
- * `services/paired-requirement-reach.ts` works out what counting them would do,
- * and no product code calls it: the owner sees the figures first.
+ * notification with one on the final report.
+ *
+ * WHO READS IT. Everything that says what a MAPPING reaches: the two mapping
+ * reports (`services/mapping-report-sources.ts`, `analyzeGaps`,
+ * `controlsOnTargets`) and, since the owner's decision of 1 January 2027,
+ * inherited coverage, the evidence-gap panel and coverage on two dates
+ * (`services/paired-requirement-reach.ts`, `services/paired-library-rows.ts`).
+ * Nothing that counts a requirement's OWN controls may: the coverage percentage,
+ * the Statement of Applicability and readiness do not move by it.
  *
  * An article that is only PART of its library row is marked, because the
  * mapping then speaks about more than the article: something overlapping

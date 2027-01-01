@@ -61,7 +61,6 @@ const EVIDENCE_GAPS = {
     status: 'GAPS',
     truncated: false,
     controls: [gapControl('c-1', 'RETENTION_SWEEP')],
-    unalignedMappings: { thisFramework: true, sources: ['EU NIS2 Directive - Implementing Technical Guidance'] },
     requirements: [
         gapRequirement('c-1', 'FULL'),
         {

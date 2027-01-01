@@ -17,13 +17,15 @@
 import * as React from 'react';
 import { render, screen, within } from '@testing-library/react';
 
+let mockLocale: 'en' | 'bg' = 'en';
+afterEach(() => { mockLocale = 'en'; });
 jest.mock('next-intl', () => {
-    const en = require('../../messages/en.json');
+    const catalogues = { en: require('../../messages/en.json'), bg: require('../../messages/bg.json') };
     const make = (ns: string) => {
         // A dotted namespace (`common.truncationBanner`) walks down, as next-intl does.
         const dict = ns.split('.').reduce<unknown>(
             (o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined),
-            en,
+            catalogues[mockLocale],
         ) ?? {};
         const t = (key: string, values?: Record<string, string | number>) => {
             const v = key.split('.').reduce<unknown>(
@@ -193,20 +195,24 @@ describe('InheritedCoveragePanel', () => {
         },
     );
 
-    it('names the mappings it does not follow, and then does not say that nothing reaches this framework', () => {
-        const none = { requirements: [], sourceFrameworks: [], summary: { direct: 0, partiallyCovered: 0, reviewNeeded: 0, notCovered: 1 } };
-        payload = report({ ...none, unalignedMappings: { thisFramework: true, sources: ['DORA'] } });
-        const { unmount } = render(<InheritedCoveragePanel tenantSlug="acme" frameworkKey="NIS2" />);
-        const notice = screen.getByTestId('unaligned-mappings');
-        expect(notice.textContent).toContain('The mappings into this framework use other requirement codes');
-        expect(notice.textContent).toContain('The mappings out of DORA use other requirement codes');
-        expect(screen.queryByText('No other framework reaches this one yet')).toBeNull();
-        unmount();
-
-        payload = report({ ...none, unalignedMappings: { thisFramework: false, sources: [] } });
+    it('says nothing reaches the framework when nothing does', () => {
+        payload = report({ requirements: [], sourceFrameworks: [], summary: { direct: 0, partiallyCovered: 0, reviewNeeded: 0, notCovered: 1 } });
         render(<InheritedCoveragePanel tenantSlug="acme" frameworkKey="NIS2" />);
-        expect(screen.queryByTestId('unaligned-mappings')).toBeNull();
         expect(screen.getByText('No other framework reaches this one yet')).toBeTruthy();
+    });
+
+    it.each(['en', 'bg'] as const)('says in %s which articles the controls are linked to, when the mapping names another code', (locale) => {
+        mockLocale = locale;
+        const route = (requirementCode: string, linkedCodes?: string[]) => ({
+            frameworkKey: 'NIS2', frameworkName: 'NIS2', requirementCode, requirementTitle: 't', strength: 'INTERSECT',
+            controls: [control('c-log', 'LOG-1', 'Event logging')], ...(linkedCodes ? { linkedCodes } : {}),
+        });
+        const requirement = { code: '5.24', title: 'Incident planning', section: null, status: 'PARTIALLY_COVERED', routes: [route('NIS2-RE', ['Art.23(1)', 'Art.23(2)']), route('NIS2-SC')] };
+        payload = report({ requirements: [requirement] });
+        const { container } = render(<InheritedCoveragePanel tenantSlug="acme" frameworkKey="ISO27001" />);
+        const said = { en: 'Your controls are linked to Art.23(1), Art.23(2).', bg: 'Контролите ви са свързани с Art.23(1), Art.23(2).' }[locale];
+        // Once: a route whose controls hang off the named requirement itself says nothing more.
+        expect(container.textContent!.split(said)).toHaveLength(2);
     });
 
     it('says "Not reached" may be too high when mappings were cut, and never calls it a lower bound', () => {

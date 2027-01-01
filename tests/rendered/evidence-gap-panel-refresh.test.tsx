@@ -44,7 +44,6 @@ const answer = (strength = 'EQUAL', now = NOW) => ({
     horizon: '2027-02-14T12:00:00.000Z',
     status: 'GAPS',
     truncated: false,
-    unalignedMappings: { thisFramework: true, sources: ['DORA'] },
     controls: [
         {
             controlId: 'c-1', code: 'AC-1', name: 'Access reviews', supportNow: 1,
@@ -139,6 +138,5 @@ it.each([
     const panel = await open(locale);
     expect(within(panel).getByText(still)).toBeInTheDocument();
     expect(within(panel).getByText(due)).toBeInTheDocument();
-    expect(within(panel).getByTestId('unaligned-mappings')).toHaveTextContent('DORA');
     expect(panel.textContent).not.toMatch(/frameworks\.detail|\{\w+/);
 });

@@ -13,8 +13,8 @@
  *   - MUTUAL MAPPINGS keep their labels, and the STRONGEST mapping is named.
  *   - A REVOKED EVIDENCE LINK, through the real usecase.
  *   - THE PANEL'S LIST: what is left out, what still supports a requirement,
- *     the order, the packs a workspace chose, the mappings it does not follow,
- *     and what one call is counted as.
+ *     the order, the packs a workspace chose, the mappings written for NIS2's
+ *     other representation, and what one call is counted as.
  */
 import { DB_AVAILABLE } from './db-helper';
 import { atInstant, evidenceGapFixtures } from '../helpers/evidence-gap-fixtures';
@@ -55,6 +55,7 @@ const SCOPED = 'egscn-scoped';
 const UNSCOPED = 'egscn-unscoped';
 const OUTSIDE = 'egscn-outside';
 const MIXED = 'egscn-mixed';
+const ARTICLES = 'egscn-articles';
 
 const fx = evidenceGapFixtures(prisma as never, PREFIX);
 const src = (code: string) => fx.requirements[`${SRC}:${code}`];
@@ -78,8 +79,8 @@ describeFn('evidence-gap scenarios', () => {
         const source = await fx.framework(SRC, ['S.1', 'S.2', 'S.3', 'S.4', 'S.5', 'S.6', 'S.7', 'S.8', 'S.DEP']);
         const target = await fx.framework(TGT, ['T.1', 'T.2', 'T.4', 'T.5', 'T.DEP', 'T.7']);
         const own = await fx.framework(PNL, ['P.1', 'P.2', 'P.3', 'P.4', 'P.5', 'P.6']);
-        const nis2 = await fx.framework(NIS2, ['Art.21(2)(a)'], NIS2_FAMILY_URN);
-        const nis2Library = await fx.framework(NIS2_LIB, ['NIS2-RM'], NIS2_FAMILY_URN);
+        const nis2 = await fx.framework(NIS2, ['Art.21(2)(a)', 'Art.20(1)'], NIS2_FAMILY_URN);
+        const nis2Library = await fx.framework(NIS2_LIB, ['NIS2-RM', 'NIS2-GOV'], NIS2_FAMILY_URN);
         await prisma.frameworkRequirement.updateMany({
             where: { id: { in: [src('S.DEP'), tgt('T.DEP')] } },
             data: { deprecatedAt: new Date('2026-06-01T00:00:00Z') },
@@ -101,8 +102,8 @@ describeFn('evidence-gap scenarios', () => {
             ['p5', 'S.7', 'P.5', 'SUPERSET'],
             ['p6', 'S.7', 'P.6', 'SUPERSET'],
         ]);
-        await fx.mappings(nis2Library, own, [['nis2-out', 'NIS2-RM', 'P.1', 'INTERSECT']]);
-        await fx.mappings(source, nis2Library, [['nis2-in', 'S.7', 'NIS2-RM', 'INTERSECT']]);
+        await fx.mappings(nis2Library, own, [['nis2-out', 'NIS2-RM', 'P.1', 'INTERSECT'], ['nis2-out-part', 'NIS2-GOV', 'P.2', 'EQUAL']]);
+        await fx.mappings(source, nis2Library, [['nis2-in', 'S.7', 'NIS2-RM', 'INTERSECT'], ['nis2-in-part', 'S.7', 'NIS2-GOV', 'SUBSET']]);
         expect(nis2.id).not.toBe(nis2Library.id);
 
         // ── The worked example ──
@@ -152,6 +153,13 @@ describeFn('evidence-gap scenarios', () => {
         // P.2 has one control that loses its evidence and one whose evidence only passes its review date.
         await fx.evidence(MIXED, 'lapses', [await fx.control(MIXED, 'LOSES', [pnl('P.2')])], { retentionUntil: inDays(10) });
         await fx.evidence(MIXED, 'due', [await fx.control(MIXED, 'REVIEW', [pnl('P.2')])], { nextReviewDate: inDays(20) });
+
+        // ── Controls on two NIS2 articles, both losing ──
+        await fx.tenant(ARTICLES, { panel: true });
+        await fx.evidence(ARTICLES, 'both lapse', [
+            await fx.control(ARTICLES, 'WHOLE', [fx.requirements[`${NIS2}:Art.21(2)(a)`]]),
+            await fx.control(ARTICLES, 'PART', [fx.requirements[`${NIS2}:Art.20(1)`]]),
+        ], lapses);
 
         // ── Two packs; one tenant chose the one citing P.1 ──
         for (const code of ['P.1', 'P.3']) {
@@ -410,27 +418,35 @@ describeFn('evidence-gap scenarios', () => {
             ]);
         });
 
-        it('names the mappings it does not follow, into NIS2 and out of it, and reaches nothing through them', async () => {
-            const out = await panel(PANEL, PNL);
-            expect(out).toMatchObject({ unalignedMappings: { thisFramework: false, sources: [NIS2] } });
-            const into = await panel(PANEL, NIS2);
-            expect(into).toMatchObject({ status: 'NO_GAPS', unalignedMappings: { thisFramework: true, sources: [] } });
-            // Nothing to name where no control is held on it, or for a framework no such mapping touches.
-            expect(await panel(UNSCOPED, PNL)).toMatchObject({ unalignedMappings: { thisFramework: false, sources: [] } });
-            expect(await panel(PANEL, SRC)).toMatchObject({ unalignedMappings: { thisFramework: false, sources: [] } });
-
-            // Into NIS2, but from a requirement this workspace holds no control on: nothing of theirs is left out.
-            expect(await panel(UNSCOPED, NIS2)).toMatchObject({ unalignedMappings: { thisFramework: false, sources: [] } });
+        it('follows the mappings written for NIS2’s library rows, into its articles and out of them', async () => {
+            const mapped = async (tenantId: string, key: string) => {
+                const r = await panel(tenantId, key);
+                if (r.status !== 'GAPS') throw new Error(`expected GAPS, got ${r.status}`);
+                return r.requirements.filter((x) => x.via === 'INHERITED').map((x) => [x.code, x.impact, x.routes.map((route) =>
+                    [fx.codeOf(route.controlId), route.mapping?.strength, route.linkedRequirement?.code])]);
+            };
+            // Out of NIS2: a control on an article that is only part of a row says less than the row's mapping does.
+            expect(await mapped(ARTICLES, PNL)).toEqual([
+                ['P.1', 'PARTIAL', [['WHOLE', 'INTERSECT', 'Art.21(2)(a)']]],
+                ['P.2', 'PARTIAL', [['PART', 'SUBSET', 'Art.20(1)']]],
+            ]);
+            // Into it: what is inside the whole row may not be inside the part of it.
+            expect(await mapped(MIXED, NIS2)).toEqual([
+                ['Art.20(1)', 'PARTIAL', [['MAPPED', 'RELATED', 'S.7']]],
+                ['Art.21(2)(a)', 'PARTIAL', [['MAPPED', 'INTERSECT', 'S.7']]],
+            ]);
+            // N1 is linked to one of the two articles and keeps its evidence.
+            expect((await mapped(PANEL, NIS2)).map(([code]) => code)).toEqual(['Art.20(1)']);
+            // On NIS2's own page, its own articles' controls are linked ones: no mapping of its own reaches it.
+            expect(await mapped(ARTICLES, NIS2)).toEqual([]);
+            expect((await panel(UNSCOPED, NIS2)).status).toBe('NOT_ASSESSED');
 
             await atInstant(NOW, async () => {
-                expect((await computeInheritedCoverage(fx.ctx(UNSCOPED), NIS2)).unalignedMappings).toEqual({ thisFramework: false, sources: [] });
-                expect((await computeInheritedCoverage(fx.ctx(PANEL), PNL)).unalignedMappings).toEqual({
-                    thisFramework: false,
-                    sources: [NIS2],
-                });
-                const intoNis2 = await computeInheritedCoverage(fx.ctx(PANEL), NIS2);
-                expect(intoNis2.unalignedMappings?.thisFramework).toBe(true);
-                expect(intoNis2.requirements.every((r) => r.routes.length === 0)).toBe(true);
+                const into = await computeInheritedCoverage(fx.ctx(PANEL), NIS2);
+                expect(into.requirements.map((r) => [r.code, r.status, r.routes.map((x) => x.requirementCode)])).toEqual([
+                    ['Art.21(2)(a)', 'DIRECT', ['S.7']],
+                    ['Art.20(1)', 'REVIEW_NEEDED', ['S.7']],
+                ]);
             });
         });
 

@@ -12504,6 +12504,7 @@
         "countReview": "Related only",
         "countNone": "Not reached",
         "reachedFrom": "Reached from",
+        "linkedTo": "Your controls are linked to {codes}.",
         "sourceCount": "{name} · {count, plural, one {# requirement} other {# requirements}}",
         "statusPartial": "Partially covered",
         "statusReview": "Review needed",
@@ -12560,10 +12561,6 @@
           "intersect": "intersect",
           "related": "related"
         }
-      },
-      "unalignedMappings": {
-        "thisFramework": "The mappings into this framework use other requirement codes than the ones listed here, so what your other frameworks reach through them is not shown.",
-        "sources": "The mappings out of {frameworks} use other requirement codes than the ones your controls are linked to, so what those controls reach here is not shown."
       },
       "treeLoadFailed": "The requirements could not load.",
       "packsLoadFailed": "The packs could not load.",

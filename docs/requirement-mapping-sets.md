@@ -425,11 +425,15 @@ The comparison names its best source under the open framework's own code
 
 NIS2 is the one family whose two representations share no code: the catalogue
 carries articles (`Art.21(2)(a)`), the library twelve domains (`NIS2-RM`).
-`domain/mapping-report-alignment.ts` joins them for these two reports ONLY.
-Three articles make up `NIS2-RE` and two `NIS2-GOV`, so each such article is
-marked as a part of its row and the part-of step is composed into the strength.
-Coverage, the SoA, readiness and inherited coverage do not read the table. Five
-articles have no library row and stay unreached.
+`domain/mapping-report-alignment.ts` joins them for everything that says what a
+mapping reaches: all four surfaces above, the evidence-gap panel and coverage on
+two dates (owner decision, 1 January 2027;
+`services/paired-requirement-reach.ts`). Three articles make up `NIS2-RE` and two
+`NIS2-GOV`, so each such article is marked as a part of its row and the part-of
+step is composed into the strength. A requirement's OWN controls are not joined:
+the coverage percentage, the SoA and readiness do not read the table, and a
+control on a library row is no article's own. Five articles have no library row
+and no shipped mapping reaches them.
 
 The first two resolve the source and target as framework FAMILIES (both representations,
 both code spellings), count only routes the tenant holds a control on, and cap
@@ -441,7 +445,7 @@ and nothing inherited is added to a framework's own coverage percentage.
 ```
 src/app-layer/domain/
 ├── requirement-mapping.types.ts         # DTOs, strength enum and composition, query inputs
-└── mapping-report-alignment.ts          # NIS2 article → library row, for the mapping reports
+└── mapping-report-alignment.ts          # NIS2 article → library row, for what a mapping reaches
 
 src/app-layer/repositories/
 └── RequirementMappingRepository.ts      # Prisma CRUD (global, no tenant scope)
@@ -451,6 +455,8 @@ src/app-layer/services/
 ├── mapping-resolution.ts               # BFS traversal engine
 ├── cross-framework-traceability.ts      # Business semantics layer
 ├── mapping-report-sources.ts            # The rows a mapping report's walk starts from
+├── paired-library-rows.ts               # The library rows a framework's requirements stand under
+├── paired-requirement-reach.ts          # The rule for NIS2's two representations
 └── inherited-requirement-coverage.ts    # Tenant controls reaching a requirement by mapping
 
 src/app-layer/usecases/

@@ -40,6 +40,8 @@ import {
 } from '../../services/coverage-over-time';
 import { resolveFamilyRequirementAliases } from '../../services/framework-representation-aliases';
 import { loadFrameworkCatalogue } from '../../services/inherited-requirement-coverage';
+import { resolvePairedLibraryRows } from '../../services/paired-library-rows';
+import { withArticles } from '../../services/paired-requirement-reach';
 import type { RequestContext } from '../../types';
 import { partitionByScope, resolveRequirementScope } from './pack-scope';
 
@@ -214,12 +216,20 @@ async function compare(
         })),
     ).inScope;
     const aliases = await resolveFamilyRequirementAliases(db, framework, requirements);
+    // Where NIS2's mappings land: never in `aliases`, which decides what is a requirement's own.
+    const paired = await resolvePairedLibraryRows(db, framework, requirements, caps.requirements);
+    if (paired.truncated) throw new ReadCut('requirements', caps.requirements);
 
     const mappings = await each(instants, async (at) =>
-        whole('mappings', await CoverageHistoryRepository.mappingsInto(db, ctx, aliases.lookupIds, at, caps.mappings + 1)));
+        whole('mappings', await CoverageHistoryRepository.mappingsInto(db, ctx, [...aliases.lookupIds, ...paired.rows.keys()], at, caps.mappings + 1)));
 
-    // The other end of every mapping, in each representation and spelling of its framework.
+    // The other end of every mapping, in each representation and spelling of its framework,
+    // and each article under it.
     const byId = new Map((await loadFrameworkCatalogue(db)).map((f) => [f.id, { ...f, family: frameworkFamilyId(f) }]));
+    const obligationOf = (r: { code: string; frameworkId: string }) => {
+        const of = byId.get(r.frameworkId)?.family ?? '';
+        return { family: of, code: canonicalRequirementCode(of, r.code) };
+    };
     const select = { id: true, code: true, title: true, frameworkId: true } as const;
     const sourceIds = [...new Set(mappings.flat().map((m) => m.sourceRequirementId))];
     const sources = await db.frameworkRequirement.findMany({ where: { id: { in: sourceIds } }, select, take: sourceIds.length });
@@ -227,21 +237,21 @@ async function compare(
     const siblings = whole('requirements', await db.frameworkRequirement.findMany({
         where: {
             frameworkId: { in: [...byId.values()].filter((f) => families.has(f.family)).map((f) => f.id) },
-            code: { in: [...new Set(sources.flatMap((s) => requirementCodeSpellings(byId.get(s.frameworkId)?.family ?? '', s.code)))] },
+            code: { in: [...new Set(sources.flatMap((s) => {
+                const of = obligationOf(s);
+                return [...requirementCodeSpellings(of.family, s.code), ...withArticles(of.family, of.code).map((start) => start.code)];
+            }))] },
             deprecatedAt: null,
         },
         select,
         orderBy: { id: 'asc' },
         take: caps.requirements + 1,
     }));
-    const obligationOf = (r: { code: string; frameworkId: string }) => {
-        const of = byId.get(r.frameworkId)?.family ?? '';
-        return { family: of, code: canonicalRequirementCode(of, r.code) };
-    };
     const own = requirements.map((r) => ({ id: r.id, code: canonicalRequirementCode(family, r.code) }));
     const ownCode = new Map(own.map((r) => [r.id, r.code]));
     const obligations = new Map([
         ...[...sources, ...siblings].map((r) => [r.id, obligationOf(r)] as const),
+        ...[...paired.rows].map(([rowId, { code }]) => [rowId, { family, code }] as const),
         ...[...aliases.toOwnRequirementId].map(([anyId, ownId]) => [anyId, { family, code: ownCode.get(ownId)! }] as const),
     ]);
 
