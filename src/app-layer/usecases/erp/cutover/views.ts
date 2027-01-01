@@ -25,7 +25,7 @@ const codeOf = (refused: ConflictError | null): string | null => (refused ? Stri
 async function signableInTx(db: PrismaTx, ctx: RequestContext, cutover: CutoverRow, signatures: readonly CutoverSignatureRow[]): Promise<ErpCutoverCapacity[]> {
     if (!isErpPerson(ctx) || cutover.cutoverStatus !== 'FROZEN') return [];
     const out: ErpCutoverCapacity[] = [];
-    for (const capacity of capacitiesFor(areasOf(cutover))) {
+    for (const capacity of capacitiesFor(areasOf(cutover), cutover.setupKind)) {
         if (mayActAs(ctx, capacity) && (await signatureStandingInTx(db, ctx, cutover, signatures, capacity)).refused === null) out.push(capacity);
     }
     return out;
@@ -76,7 +76,7 @@ export async function getErpCutover(ctx: RequestContext, cutoverId: string, now 
             })),
             open,
             figures: freezeOf(cutover)?.figures ?? null,
-            signatures, capacities: capacitiesFor(areasOf(cutover)), missing: missingCapacities(cutover, signatures),
+            signatures, capacities: capacitiesFor(areasOf(cutover), cutover.setupKind), missing: missingCapacities(cutover, signatures),
             closableFrom: firstCloseDay(cutoverDay),
             can: {
                 refresh: manage && status === 'PLANNED',

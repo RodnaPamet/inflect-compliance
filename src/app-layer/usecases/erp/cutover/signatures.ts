@@ -39,8 +39,8 @@ export async function readSignaturesInTx(db: PrismaTx, tenantId: string, cutover
     });
 }
 
-export function missingCapacities(cutover: Pick<CutoverRow, 'domains'>, signatures: readonly Pick<CutoverSignatureRow, 'capacity'>[]): ErpCutoverCapacity[] {
-    return capacitiesFor(areasOf(cutover)).filter((c) => !signatures.some((s) => s.capacity === c));
+export function missingCapacities(cutover: Pick<CutoverRow, 'domains' | 'setupKind'>, signatures: readonly Pick<CutoverSignatureRow, 'capacity'>[]): ErpCutoverCapacity[] {
+    return capacitiesFor(areasOf(cutover), cutover.setupKind).filter((c) => !signatures.some((s) => s.capacity === c));
 }
 
 /**
@@ -53,7 +53,7 @@ export async function signatureStandingInTx(db: PrismaTx, ctx: RequestContext, c
     if (cutover.cutoverStatus !== 'FROZEN' || cutover.freezeHash === null) {
         return no(new ConflictError('Signatures are given on frozen records, before the first area starts.', { reason: 'ERP_CUTOVER_NOT_FROZEN' }));
     }
-    if (!capacitiesFor(areasOf(cutover)).includes(capacity)) {
+    if (!capacitiesFor(areasOf(cutover), cutover.setupKind).includes(capacity)) {
         return no(new ConflictError('This cutover does not need that signature.', { reason: 'ERP_CUTOVER_CAPACITY_NOT_NEEDED', capacity }));
     }
     if (signatures.some((s) => s.capacity === capacity)) {

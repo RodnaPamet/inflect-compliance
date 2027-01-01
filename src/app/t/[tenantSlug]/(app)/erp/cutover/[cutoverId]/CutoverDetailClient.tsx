@@ -86,6 +86,7 @@ export function CutoverDetailClient({ cutover, userId }: { cutover: CutoverWire;
         { label: t('erp.cutover.move.colDay'), value: formatDate(cutover.cutoverDay) },
         { label: t('erp.cutover.lost.colBook'), value: cutover.bookCode },
         { label: t('erp.cutover.move.colFormer'), value: cutover.formerSystemLabel ?? t('erp.cutover.move.noFormer') },
+        { label: t('erp.cutover.one.setup'), value: t(cutover.setupKind === 'BY_HAND' ? 'erp.cutover.one.setupByHand' : 'erp.cutover.one.setupFull') },
         { label: t('erp.cutover.one.crm'), value: t(cutover.withCrm ? 'erp.cutover.one.crmYes' : 'erp.cutover.one.crmNo') },
         { label: t('erp.cutover.move.colBy'), value: nameOf(cutover.createdByUserId) },
     ];
