@@ -51,7 +51,7 @@ export function ReceivableSheet({ openItemId, today, userId, canRecordRate, arch
         <>
             <RecordSheet
                 id="erp-receivable-sheet"
-                title={item?.documentRef ?? t('erp.receivables.withoutReference')}
+                title={item ? (item.documentRef ?? t('erp.receivables.withoutReference')) : t('erp.receivables.col.document')}
                 description={item?.customer?.name}
                 failed={Boolean(error)}
                 ready={Boolean(item)}
