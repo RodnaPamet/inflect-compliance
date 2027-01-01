@@ -326,8 +326,9 @@ function codeOf(plan: ModuleBillingPlan): string | null {
 
 /**
  * Record one module billing event and apply it to the organization's
- * subscription for the offer. Platform key only: the route verifies the key
- * before it calls this, and no other caller exists yet.
+ * subscription for the offer. The platform operator's act: the route verifies
+ * the platform key before it calls this, and the one other caller is
+ * `scripts/erp-on.ts`, which an approved `VM apply` run starts.
  */
 export async function recordModuleBillingEvent(input: ModuleBillingEventInput): Promise<ModuleBillingEventResult> {
     assertOfferSold(input.offer);

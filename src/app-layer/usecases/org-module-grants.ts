@@ -148,8 +148,9 @@ export interface OrgModuleGrantResult {
 }
 
 /**
- * Grant `module` to the organization, or withdraw it. Platform key only: the
- * route verifies the key before it calls this, and no other caller exists.
+ * Grant `module` to the organization, or withdraw it. The platform operator's
+ * act: the route verifies the platform key before it calls this, and the one
+ * other caller is `scripts/erp-on.ts`, which an approved `VM apply` run starts.
  */
 export async function setOrganizationModuleGrantAsPlatform(input: {
     organizationSlug: string;
