@@ -8628,6 +8628,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   - A workspace is marked a REHEARSAL before its first book and never unmarked.
     Its numbers start with `TEST`, its papers are watermarked, and SEND is
     refused. Real records never go into it.
+  - A cutover has a set-up kind, fixed when it is planned (trigger). BY_HAND is
+    the shorter checklist of a company that brings no records over and uploads
+    its own files: SALES and FILINGS only, no former system, no CRM (usecase,
+    CHECK and trigger). It leaves lines out and nothing else: the freeze, the
+    signatures, the accountant's review of the rules and a second person's
+    approval of each return are the full move's. Never move one of those into it.
   - A migration pack is frozen once signed (trigger): a mistake is a new pack,
     never an edited row. A row ends LOADED, HELD or SET_ASIDE, and a second
     person accepts once the records read back equal what was signed. Amounts in
