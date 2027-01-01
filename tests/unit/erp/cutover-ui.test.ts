@@ -261,11 +261,11 @@ describe('the words', () => {
         const en = new Map(flat(erpOf('en').cutover));
         const bg = new Map(flat(erpOf('bg').cutover));
         expect([...bg.keys()].sort()).toEqual([...en.keys()].sort());
-        const unbranched = (text: string) => text.replace(/\b(one|other|few|many|zero) \{/g, '');
-        const holes = (text: string) => sorted([...new Set([...unbranched(text).matchAll(/\{(\w+)[,}]/g)].map((m) => m[1]))]).join();
+        const holes = (text: string) => sorted([...new Set([...text.matchAll(/\b(?:one|other|few|many|zero) \{|\{(\w+)[,}]/g)].flatMap((m) => m[1] ?? []))]).join();
         expect([...en].filter(([key, text]) => holes(text) !== holes(bg.get(key) ?? '')).map(([key]) => key)).toEqual([]);
-        const plain = (text: string) => unbranched(text).replace(/\{\w+, plural,/g, '').replace(/\{\w+\}/g, '');
-        const latin = [...bg].flatMap(([key, text]) => (plain(text).match(/[A-Za-z]{2,}/g) ?? []).filter((w) => !['IBAN', 'EUR', 'CSV', 'PDF', 'ERP', 'CRM', 'VIES', 'SAF'].includes(w)).map((w) => `${key}: ${w}`));
+        // One pass: a plural branch or a placeholder is matched whole, so only the words around it are left.
+        const wordsOf = (text: string) => [...text.matchAll(/\b(?:one|other|few|many|zero) \{|\{\w+(?:, plural,|\})|([A-Za-z]{2,})/g)].flatMap((m) => m[1] ?? []);
+        const latin = [...bg].flatMap(([key, text]) => wordsOf(text).filter((w) => !['IBAN', 'EUR', 'CSV', 'PDF', 'ERP', 'CRM', 'VIES', 'SAF'].includes(w)).map((w) => `${key}: ${w}`));
         expect(latin).toEqual([]);
         expect([...en].filter(([key, text]) => /(^|\.)no[A-Z]\w*$/.test(key) && !/Desc$/.test(key) && text.endsWith('.')).map(([key]) => key)).toEqual([]);
     });
