@@ -230,7 +230,9 @@ date it suggests, a sum. For the same reason what can be counted or worked out f
 what was read is not named: a whole number no larger than the records read, the days
 between today and a date that was read, a share as a percentage, a rounded figure. What
 a text may well mean counts as said (`src/lib/modules/grounds-loosely.ts`): "17.05." is
-17 May, and "24h" is 24 hours. It cannot see a true figure said of the wrong thing, nor
+17 May, and "24h" is 24 hours. The ids of rows count for nothing, nor do the hours of a
+machine's moment that is a value of its own: every record brings a dozen of them, and
+their digits would ground almost any count. It cannot see a true figure said of the wrong thing, nor
 a claim with no figure in it. The log line `assistant.not_read` has the count and no
 word of the answer.
 
