@@ -18,6 +18,7 @@ import {
     type PartyDetailWire, type PartyRole, type RegistrationRow, type RegistrationState,
 } from '@/lib/erp/parties-ui';
 import { countryLabel, saftPartyPath, type SaftPartyWire } from '@/lib/erp/saft/saft-ui';
+import { vatChecksPath, type VatChecksWire } from '@/lib/erp/checks/checks-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { addressLine } from '../filings/saft/AddressFields';
 import { Facts, RecordSheet, SheetSection } from '../_shared/RecordSheet';
@@ -27,6 +28,7 @@ import { EndRegistrationModal } from './EndRegistrationModal';
 import { PartyAddressModal } from './PartyAddressModal';
 import { PartyEditModal } from './PartyEditModal';
 import { PartyStatusModal } from './PartyStatusModal';
+import { VatChecks } from './VatChecks';
 
 type Dialog = { kind: 'edit' | 'status' | 'address' | 'add' } | { kind: 'end'; registration: RegistrationRow };
 const REGISTRATION_VARIANT: Record<RegistrationState, 'success' | 'info' | 'neutral'> = { LIVE: 'success', LATER: 'info', ENDED: 'neutral' };
@@ -47,6 +49,7 @@ export function PartySheet({ role, partyId, bookId, bookFirstDay, today, canMana
     const toast = useToast();
     const read = useTenantSWR<PartyDetailWire>(partyPath(role, partyId));
     const addressRead = useTenantSWR<SaftPartyWire>(bookId ? saftPartyPath(bookId, role, partyId) : null);
+    const checksRead = useTenantSWR<VatChecksWire>(bookId ? vatChecksPath(role, partyId) : null);
     const [dialog, setDialog] = useState<Dialog | null>(null);
     const party = partyOf(read.data);
     const registrations = read.data?.registrations ?? [];
@@ -188,6 +191,9 @@ export function PartySheet({ role, partyId, bookId, bookFirstDay, today, canMana
                                                             </Button>
                                                         )}
                                                     </div>
+                                                    {bookId && r.registrationKind === 'VAT' && r.validTo === null && (
+                                                        <VatChecks registration={r} bookId={bookId} today={today} read={checksRead.data} onChanged={() => void checksRead.mutate()} />
+                                                    )}
                                                 </ShadedRow>
                                             </li>
                                         );

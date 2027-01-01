@@ -39,6 +39,8 @@
  */
 import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
+import { restsOnNumber, viesNumberOfText } from '@/lib/erp/checks/vies-answer';
+import { vatStandingInTx } from './vat-checks';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
@@ -766,8 +768,12 @@ export async function getErpSalesDocumentPage(ctx: RequestContext, documentId: s
         const voidBlock = d.status !== 'ISSUED' ? 'NOT_ISSUED' as const
             : !ERP_ISSUANCE_ACTIVE ? 'PAUSED' as const
                 : await noteInsteadOfVoidInTx(db, ctx.tenantId, d);
+        const document = salesDocumentView(d);
+        const number = viesNumberOfText(document.buyer.vatNumber);
         return {
-            document: salesDocumentView(d),
+            document,
+            /** A buyer in another member state: what was known of its number at issue, and now. It decides nothing. */
+            vatCheck: number && restsOnNumber(number) ? await vatStandingInTx(db, ctx.tenantId, number, d.issuedAt) : null,
             related: related.slice(0, RELATED_MAX).map(salesDocumentView),
             relatedTruncated: related.length > RELATED_MAX,
             journals: events.map((e) => ({ effectType: e.effectType, id: e.journal.id, number: e.journal.number, status: e.journal.status, entryDate: dateAsDay(e.journal.entryDate) })),

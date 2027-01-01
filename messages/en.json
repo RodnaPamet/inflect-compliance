@@ -24314,7 +24314,10 @@
       "ERP_CASH_VOUCHER_REJECTED": "Cash voucher rejected",
       "ERP_CASH_COUNTED": "Cash box counted",
       "ERP_CASH_COUNT_ACCEPTED": "Cash count accepted",
-      "ERP_CASH_RECOUNT_ASKED": "Recount of a cash box asked for"
+      "ERP_CASH_RECOUNT_ASKED": "Recount of a cash box asked for",
+      "ERP_VAT_NUMBER_CHECKED": "VAT number checked in VIES",
+      "ERP_VAT_CHECK_RECORDED": "VIES check recorded by hand",
+      "ERP_DUTY_RECORDED": "Duty recorded"
     },
     "entity": {
       "access_review": "Access review",
@@ -25108,7 +25111,11 @@
       "tenant_automation_usage": "Automation runs in an hour",
       "assistant_chat": "Saved chat with the assistant",
       "assistant_chat_turn": "Question in a saved chat",
-      "assistant_memory": "What the assistant remembers about a person"
+      "assistant_memory": "What the assistant remembers about a person",
+      "erp_vat_number_check": "VAT number check",
+      "erp_duty_record": "Duty record",
+      "erp_reference_rate": "Reference rate",
+      "erp_reference_rate_read": "Reading of reference rates"
     }
   },
   "workspaceText": {
@@ -35535,7 +35542,8 @@
         "bills": "Supplier bills",
         "customers": "Customers",
         "suppliers": "Suppliers",
-        "books": "Company books"
+        "books": "Company books",
+        "deadlines": "Deadlines"
       },
       "overview": {
         "title": "ERP",
@@ -50389,6 +50397,309 @@
           "ERP_SERIES_EXHAUSTED": "This numbering has no numbers left. Choose another one under Company books.",
           "ERP_PROTOCOL_STATE": "This protocol was voided already."
         }
+      },
+      "checks": {
+        "ask": "Ask VIES",
+        "asking": "Waiting for the answer.",
+        "state": {
+          "VALID": "Valid in VIES",
+          "INVALID": "Not valid in VIES",
+          "UNCHECKED": "Not checked in VIES"
+        },
+        "outcome": {
+          "VALID": "Valid",
+          "INVALID": "Not valid",
+          "UNKNOWN": "No answer"
+        },
+        "at": {
+          "issue": "VAT number at issue",
+          "approval": "VAT number at approval",
+          "now": "VAT number now"
+        },
+        "answeredOn": "on {day}",
+        "consultation": "Consultation number {number}",
+        "withoutConsultation": "Without a consultation number, so it does not prove the check.",
+        "nameDiffers": "VIES names another trader than this record. Compare them.",
+        "unanswered": "Asked on {at} without an answer.",
+        "trader": "In VIES: {name}, {address}",
+        "typed": "Written down by hand.",
+        "history": "All checks ({count})",
+        "why": {
+          "TIMEOUT": "The answer took too long. Try later.",
+          "UNREACHABLE": "VIES could not be reached. Try later.",
+          "TOO_LARGE": "The answer could not be read. Try later.",
+          "UNEXPECTED_ANSWER": "The answer could not be read. Try later.",
+          "NO_ANSWER_RECORDED": "The answer was lost. Ask again.",
+          "MS_UNAVAILABLE": "The country's own register is down. Try later.",
+          "SERVICE_UNAVAILABLE": "VIES is down. Try later.",
+          "MS_MAX_CONCURRENT_REQ": "The country's register is busy. Try later.",
+          "MS_MAX_CONCURRENT_REQ_TIME": "The country's register is busy. Try later.",
+          "GLOBAL_MAX_CONCURRENT_REQ": "VIES is busy. Try later.",
+          "GLOBAL_MAX_CONCURRENT_REQ_TIME": "VIES is busy. Try later.",
+          "VAT_BLOCKED": "VIES refuses questions from this VAT number for now.",
+          "IP_BLOCKED": "VIES refuses questions from here for now.",
+          "INVALID_INPUT": "VIES did not accept how the number is written. Check it.",
+          "INVALID_REQUESTER_INFO": "VIES did not accept the company's own VAT number. Check it under Company books.",
+          "OTHER": "VIES gave no answer. Try later."
+        },
+        "refusal": {
+          "off": "Asking VIES from here is switched off. Ask on its own page and record the answer.",
+          "notEu": "VIES answers about EU VAT numbers only, written as their country writes them.",
+          "running": "This number is being asked about already. Wait for the answer.",
+          "rehearsal": "A rehearsal workspace asks nobody outside. Record the answer instead."
+        },
+        "record": {
+          "action": "Record a check",
+          "title": "Record a VIES check",
+          "description": "What the VIES page said about {number}. It changes nothing on the record or on any document.",
+          "page": "Open VIES",
+          "outcome": "What VIES said",
+          "number": "Consultation number",
+          "numberHint": "VIES shows it only when you also give the company's own VAT number.",
+          "numberWrong": "Copy the consultation number as VIES shows it.",
+          "day": "Day of the answer",
+          "confirm": "Record",
+          "done": "Check recorded"
+        }
+      },
+      "rates": {
+        "proposal": "European Central Bank: 1 EUR = {rate} {currency}, published {day}.",
+        "standing": {
+          "OF_THE_DAY": "The rate of that day.",
+          "LAST_BEFORE": "The last one published before {day}.",
+          "DAY_MISSING": "The bank published none for {day}, a working day. This is the last one before it.",
+          "READ_AGAIN": "A later rate may be out for {day}. Get the rates again."
+        },
+        "noneHeld": "No published rate for {currency} is held for this day.",
+        "take": "Use this rate",
+        "taken": "In use",
+        "read": "Get ECB rates",
+        "failed": "The bank gave no readable answer. Try later, or type the rate.",
+        "note": "For VAT the last rate published when the tax became due is used. The bank publishes its rates for information. Ask your accountant which rate the books take.",
+        "source": "Where the rate is from",
+        "from": {
+          "ECB": "European Central Bank",
+          "TYPED": "Typed by hand"
+        },
+        "refusal": {
+          "off": "Getting the bank's rates is switched off. Type the rate and its day.",
+          "justRead": "The rates were asked for a moment ago. Wait two minutes."
+        }
+      },
+      "deadlines": {
+        "title": "Deadlines",
+        "description": "What the company owes the authorities this year, by the day it is due.",
+        "notReviewed": "The dates come from laws read on {day}. No accountant has checked them yet. Nothing is filed from here.",
+        "employmentHidden": "Lines about employees show less, because you cannot open employment records.",
+        "loadFailed": "The deadlines could not be read. Try again.",
+        "historyFailed": "What was recorded could not be read. Close this and open it again.",
+        "unconfirmed": "Unconfirmed date",
+        "movedFrom": "Moved from {day}",
+        "events": "{count, plural, one {# record} other {# records}}",
+        "quarter": "Quarter {quarter} of {year}",
+        "resourceSingular": "deadline",
+        "resourcePlural": "deadlines",
+        "emptyTitle": "Nothing here",
+        "emptyDesc": "No deadline matches these filters. Show the whole year or clear a filter.",
+        "view": {
+          "label": "Which deadlines",
+          "coming": "Open",
+          "all": "Whole year"
+        },
+        "filters": {
+          "yearDesc": "The year a deadline falls in",
+          "authority": "Authority",
+          "authorityDesc": "Who it is owed to",
+          "standingDesc": "How a duty stands"
+        },
+        "col": {
+          "due": "Due",
+          "duty": "Duty",
+          "authority": "Authority",
+          "standing": "Status",
+          "task": "Task"
+        },
+        "authority": {
+          "NAP": "NRA (revenue)",
+          "NOI": "NSSI (social security)",
+          "NSI": "NSI (statistics)",
+          "EMPLOYMENT_REGISTER": "Employment Register",
+          "COMMERCIAL_REGISTER": "Commercial Register"
+        },
+        "duty": {
+          "VAT_RETURN": "VAT return and ledgers",
+          "VAT_PAYMENT": "Pay VAT",
+          "VIES_RETURN": "VIES statement",
+          "CONTRIBUTION_DECLARATIONS": "Declarations 1 and 6",
+          "CONTRIBUTION_PAYMENT": "Pay social and health contributions",
+          "WAGE_TAX": "Pay wage tax",
+          "VOUCHER_TAX": "Pay tax on food vouchers",
+          "SAFT_MONTH": "Monthly SAF-T file",
+          "DIVIDEND_TAX": "Pay dividend tax",
+          "FOREIGN_WITHHOLDING_TAX": "Pay tax withheld from companies abroad",
+          "CIVIL_CONTRACT_TAX": "Pay tax on civil contracts",
+          "PROFIT_TAX_ADVANCE": "Corporate tax advance",
+          "WAGE_TAX_YEAR_END": "Yearly settlement of wage tax",
+          "WAGE_TAX_YEAR_END_PAYMENT": "Pay tax from the yearly settlement",
+          "INCOME_STATEMENTS": "Statement of income paid to people",
+          "PROFIT_TAX_ADVANCE_DECLARATION": "Declare corporate tax advances",
+          "PROFIT_TAX_RETURN": "Corporate tax return",
+          "PROFIT_TAX_PAYMENT": "Pay corporate tax",
+          "SAFT_YEAR": "Yearly SAF-T file",
+          "BENEFIT_CERTIFICATES": "Certificates for sick pay and maternity",
+          "WORK_ACCIDENT": "Work accident",
+          "ACTIVITY_REPORT": "Annual activity report",
+          "EMPLOYMENT_HIRE": "Register new contracts",
+          "EMPLOYMENT_AMENDMENT": "Register changed contracts",
+          "EMPLOYMENT_TERMINATION": "Register ended contracts",
+          "ANNUAL_STATEMENTS": "Publish the annual statements",
+          "NO_ACTIVITY_DECLARATION": "Declaration of no activity",
+          "REGISTER_CHANGE": "Change in the Commercial Register",
+          "BENEFICIAL_OWNER_CHANGE": "Change of beneficial owner",
+          "WAGE_TAX_DECLARATION": "Declaration 6 for wage tax",
+          "PERSONAL_TAX_DECLARATION": "Declaration of tax withheld from people",
+          "FOREIGN_TAX_DECLARATION": "Declaration of tax withheld from companies abroad"
+        },
+        "when": {
+          "VAT_RETURN": "Every month while the company is registered for VAT, also with nothing to report.",
+          "VAT_PAYMENT": "When the return shows VAT to pay.",
+          "VIES_RETURN": "For a month with goods or services to VAT-registered buyers in other EU countries.",
+          "CONTRIBUTION_DECLARATIONS": "For every month somebody was insured through the company, the manager included.",
+          "CONTRIBUTION_PAYMENT": "For every month somebody was insured through the company.",
+          "WAGE_TAX": "When wages were paid in the month before.",
+          "VOUCHER_TAX": "When somebody received food vouchers above 102.26 EUR in the month before.",
+          "SAFT_MONTH": "Only from the year the company comes into scope. Decide it under Tax filings.",
+          "DIVIDEND_TAX": "When the owners decided on a dividend in that quarter.",
+          "FOREIGN_WITHHOLDING_TAX": "When the company paid interest, royalties, services or dividends abroad that are taxed here.",
+          "CIVIL_CONTRACT_TAX": "When people were paid under civil contracts in that quarter.",
+          "PROFIT_TAX_ADVANCE": "Only when the company owes advances. Quarterly payers pay in April, July and December.",
+          "WAGE_TAX_YEAR_END": "When the company had employees in December.",
+          "WAGE_TAX_YEAR_END_PAYMENT": "When the yearly settlement found tax to withhold.",
+          "INCOME_STATEMENTS": "When the company paid people wages, dividends or fees in the year.",
+          "PROFIT_TAX_ADVANCE_DECLARATION": "Only when the company owes advances for this year.",
+          "PROFIT_TAX_RETURN": "Every year. File the activity report first.",
+          "PROFIT_TAX_PAYMENT": "When the return shows tax to pay.",
+          "SAFT_YEAR": "Only from the year the company comes into scope. Decide it under Tax filings.",
+          "BENEFIT_CERTIFICATES": "When an employee handed in a sick note or a maternity paper in the month before.",
+          "WORK_ACCIDENT": "Within five working days of the accident.",
+          "ACTIVITY_REPORT": "Every year, before the corporate tax return, which is refused without it.",
+          "EMPLOYMENT_HIRE": "Within three days of signing, and before the first day of work.",
+          "EMPLOYMENT_AMENDMENT": "Within three days of the change.",
+          "EMPLOYMENT_TERMINATION": "Within seven days of the last day.",
+          "ANNUAL_STATEMENTS": "Every year, through the statistics institute's system.",
+          "NO_ACTIVITY_DECLARATION": "Only for a year without any activity, in place of the statements.",
+          "REGISTER_CHANGE": "Within seven days of a change in the manager, the address, the owners or the capital.",
+          "BENEFICIAL_OWNER_CHANGE": "Within seven days, when the owners are not the people entered as partners.",
+          "WAGE_TAX_DECLARATION": "When wages were paid in the month before.",
+          "PERSONAL_TAX_DECLARATION": "When tax was withheld in that quarter on dividends or civil contracts.",
+          "FOREIGN_TAX_DECLARATION": "When tax was withheld in that quarter on payments to companies abroad."
+        },
+        "shown": {
+          "OVERDUE": "Overdue",
+          "DUE_SOON": "Due soon",
+          "UNANSWERED": "Passed, not answered",
+          "OWED": "Owed",
+          "UNDECIDED": "Needs a decision",
+          "CONDITIONAL": "Only if it applies",
+          "KEPT_ELSEWHERE": "Kept elsewhere",
+          "DONE": "Done",
+          "NOT_OWED": "Not owed"
+        },
+        "shownHint": {
+          "OVERDUE": "The day has passed and no result is recorded.",
+          "DUE_SOON": "Due within seven days.",
+          "UNANSWERED": "The day has passed and nobody said whether it applied.",
+          "OWED": "Nothing is recorded yet.",
+          "UNDECIDED": "Somebody has to decide whether the company owes this filing.",
+          "CONDITIONAL": "Owed only when its condition is met. Say so when it is not.",
+          "KEPT_ELSEWHERE": "Only people who may open those records see how this stands.",
+          "DONE": "A result is recorded.",
+          "NOT_OWED": "Nothing is owed for this period."
+        },
+        "doubt": {
+          "SOURCE_IN_PART": "Only an older or partial text was read for this date.",
+          "MOVE_UNREAD": "It falls on a day off. It may move to {day}, but nobody confirmed that. Count on the earlier day.",
+          "YEAR_UNREAD": "The laws were read for 2027, not for this year."
+        },
+        "keeper": {
+          "TAX": "Open VAT and VIES",
+          "FILINGS": "Open tax filings",
+          "STATEMENTS": "Open financial statements",
+          "PAYROLL": "Open payroll",
+          "BENEFITS": "Open sick and maternity papers",
+          "EMPLOYMENT": "Open employment"
+        },
+        "sheet": {
+          "when": "When and why",
+          "nominal": "Day in the law",
+          "owed": "When it is owed",
+          "source": "Read in",
+          "history": "What was recorded",
+          "changedSince": "The books changed after this was filed. Check whether it has to be filed again."
+        },
+        "task": {
+          "hint": "A task reminds somebody. Closing it does not mark the duty as done.",
+          "open": "Open a task",
+          "done": "Task opened",
+          "none": "There is no task."
+        },
+        "record": {
+          "reference": "Number or reference",
+          "doneOn": "Day it was done",
+          "referenceNeeded": "Give the number you received.",
+          "saved": "Recorded",
+          "scope": "For",
+          "wholeYear": "All of {year}",
+          "referenceHint": {
+            "FILE": "The incoming number the authority gave.",
+            "PAY": "The bank's reference of the payment.",
+            "DO": "The number of the document that shows it."
+          },
+          "action": {
+            "DONE": "Record the result",
+            "NOT_OWED": "Not owed",
+            "WITHDRAWN": "Take back the record"
+          },
+          "title": {
+            "DONE": "Record the result",
+            "NOT_OWED": "Mark as not owed",
+            "WITHDRAWN": "Take back the record"
+          },
+          "description": {
+            "DONE": "{duty}, {period}. Record it only when you hold the number.",
+            "NOT_OWED": "{duty}, {period}. You can take this back later.",
+            "WITHDRAWN": "{duty}, {period}. The record stays in the history and no longer counts."
+          },
+          "confirm": {
+            "DONE": "Record",
+            "NOT_OWED": "Mark as not owed",
+            "WITHDRAWN": "Take back"
+          },
+          "state": {
+            "OPEN": "noted",
+            "DONE": "done",
+            "NOT_OWED": "not owed",
+            "WITHDRAWN": "record taken back"
+          }
+        },
+        "note": {
+          "action": "Event",
+          "title": "Note an event",
+          "description": "Something happened that has to be reported. Its deadline joins the list.",
+          "event": "What happened",
+          "day": "Day it happened",
+          "due": "Report it by {day}.",
+          "notFuture": "Choose today or an earlier day.",
+          "confirm": "Note it",
+          "done": "Event noted",
+          "already": "This event is already in the list."
+        },
+        "refusal": {
+          "changed": "Somebody else recorded this duty. Look at it again.",
+          "keptElsewhere": "ERP keeps this duty in its own register. Record the result there.",
+          "secret": "That looks like a password or a key. Give only the number."
+        },
+        "truncated": "There are more records than this page reads, so a line may be incomplete."
       }
     },
     "org": {

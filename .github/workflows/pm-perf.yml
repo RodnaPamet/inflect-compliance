@@ -191,7 +191,7 @@ jobs:
         env:
           NODE_ENV: production
           # The heap every app build gets (tests/guards/app-build-heap-bound.test.ts).
-          NODE_OPTIONS: "--max-old-space-size=10240"
+          NODE_OPTIONS: "--max-old-space-size=9216"
         run: npm run build
 
       - name: Start app (background)
