@@ -5,7 +5,7 @@
  * day, each half-year rounded once to the cent.
  */
 import {
-    collectionCostMinor, halfYearOf, LATE_INTEREST_RATES, lateInterest, rateHundredths, type LateInterestInput,
+    collectionCostMinor, halfYearOf, halfYearsWithoutRate, LATE_INTEREST_RATES, lateInterest, rateHundredths, type LateInterestInput,
 } from '@/lib/erp/late-interest';
 
 const claim = (over: Partial<LateInterestInput>) =>
@@ -136,4 +136,10 @@ it('reads a rate and a half-year, and nothing else', () => {
     expect(['2.15', '2.4', '2', '0', '0.25', '12.5'].map(rateHundredths)).toEqual([215, 240, 200, 0, 25, 1250]);
     expect(['', '02', '2.155', '-1', '100', '2,15', 2.15, null].map(rateHundredths)).toEqual(Array(8).fill(null));
     expect(['2026-01-01', '2026-06-30', '2026-07-01', '2026-12-31'].map(halfYearOf)).toEqual(['2026-01-01', '2026-01-01', '2026-07-01', '2026-07-01']);
+});
+
+it('names the half-years begun without a rate, and none that has not begun', () => {
+    expect(halfYearsWithoutRate(LATE_INTEREST_RATES, '2027-06-30')).toEqual([]);
+    expect(halfYearsWithoutRate(LATE_INTEREST_RATES, '2028-01-01')).toEqual(['2027-07-01', '2028-01-01']);
+    expect(halfYearsWithoutRate([...LATE_INTEREST_RATES, { fromDay: '2027-07-01' }], '2028-06-30')).toEqual(['2028-01-01']);
 });

@@ -69,6 +69,15 @@ function nextHalfYear(halfYear: string): string {
     return halfYear.slice(5, 7) === '01' ? `${halfYear.slice(0, 4)}-07-01` : `${Number(halfYear.slice(0, 4)) + 1}-01-01`;
 }
 
+/** The half-years begun by a day that have no rate yet, oldest first. */
+export function halfYearsWithoutRate(rates: readonly Pick<LateInterestRate, 'fromDay'>[], asOfDay: string): string[] {
+    const missing: string[] = [];
+    for (let half = LATE_INTEREST_FIRST_DAY; half <= asOfDay; half = nextHalfYear(half)) {
+        if (!rates.some((r) => r.fromDay === half)) missing.push(half);
+    }
+    return missing;
+}
+
 /** A rate in hundredths of a percent: `2.15` is 215. Null for anything that is not a rate below 100. */
 export function rateHundredths(text: unknown): number | null {
     if (typeof text !== 'string') return null;

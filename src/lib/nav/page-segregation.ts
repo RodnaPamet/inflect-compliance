@@ -179,6 +179,8 @@ export const MAIN_PAGES: readonly string[] = [
     '/erp/bills',
     '/erp/customers',
     '/erp/suppliers',
+    // P31: who owes the company what, and the reminders a person reads first.
+    '/erp/receivables',
     '/erp/books',
     // P25.3d2: the direct sales orders, a rail destination.
     '/erp/sales-orders',
