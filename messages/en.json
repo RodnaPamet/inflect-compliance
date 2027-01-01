@@ -29679,7 +29679,10 @@
       "ALREADY_REVIEWED": "This conclusion has already been reviewed.",
       "COMMAND_KEY_REUSED": "This was sent before with other content. Reload the page and try again.",
       "OUTCOME_UNKNOWN": "A margin has no such list.",
-      "NOTHING_DECIDED": "Nothing is decided about the products a margin only lists."
+      "NOTHING_DECIDED": "Nothing is decided about the products a margin only lists.",
+      "COMPARE_SAME_AUDIT": "A margin is compared with one of an earlier audit.",
+      "COMPARE_SET_ASIDE": "That margin is set aside, and a margin set aside is compared with nothing.",
+      "COMPARE_NOT_EARLIER": "The sales of the margin compared with must end before these."
     },
     "found": {
       "title": "What the margin found",
@@ -29802,6 +29805,43 @@
         "listedIn": "Listed products last sold in this group: {count}.",
         "soldIn": "Products sold in it: {count}.",
         "byLast": "A product is listed under the group it was last sold in, while the group's figures add up every line sold in it."
+      }
+    },
+    "compare": {
+      "title": "Beside an earlier year",
+      "intro": "This margin beside one of an earlier audit of this client: the whole, each product group and each product, both years taken whole.",
+      "with": "Compared with",
+      "choose": "Choose an earlier margin",
+      "choice": "{audit}: margin {number}, sales to {day}",
+      "none": "No earlier audit of this client has a margin to compare with.",
+      "currencyNot": "In another currency: only the lev and the euro are compared.",
+      "reading": "Comparing…",
+      "converted": "The earlier year's amounts are in {from} and shown in {to}, at the fixed rate of {rate} levs to the euro.",
+      "sharp": "A margin rate that moved by {points} points or more is marked.",
+      "thisYear": "This year",
+      "earlierYear": "Earlier year",
+      "move": "Change in margin rate",
+      "points": "{points} pts",
+      "moved": "Moved",
+      "which": "Which products",
+      "show": {
+        "ALL": "All: {count}",
+        "MOVED": "Marked: {count}",
+        "LATER_ONLY": "This year only: {count}",
+        "EARLIER_ONLY": "Earlier year only: {count}"
+      },
+      "otherGroups": "Groups beyond those each margin shows by name are not compared: {later} this year, {earlier} the earlier year.",
+      "absent": {
+        "LATER": {
+          "NOT_SOLD": "Not sold this year",
+          "NOT_LISTED": "Not among this year's listed products",
+          "NOT_CHOSEN": "Not in the groups this year's margin was made over"
+        },
+        "EARLIER": {
+          "NOT_SOLD": "Not sold the earlier year",
+          "NOT_LISTED": "Not among the earlier year's listed products",
+          "NOT_CHOSEN": "Not in the groups the earlier margin was made over"
+        }
       }
     }
   },

@@ -1,10 +1,10 @@
 'use client';
 
 /**
- * ONE MARGIN (Infleqt Audit 8a, 8b, 8c): the whole, what it found and what the auditor decides and
- * concludes of it, the trend of its margin rate, each period, each product group (opened, with its
- * own trend, periods and products), and the products with the largest revenue, each with every
- * period it sold in. Everything shown is what the run stored; nothing is worked out here but a
+ * ONE MARGIN (Infleqt Audit 8a, 8b, 8c, 8d): the whole, what it found and what the auditor decides
+ * and concludes of it, the trend of its margin rate, the margin beside an earlier year's, each
+ * period, each product group (opened, with its own trend, periods and products), and the products
+ * with the largest revenue, each with every period it sold in. Everything shown is what the run stored; nothing is worked out here but a
  * percentage of two stored figures.
  */
 import { useCallback, useMemo, useState } from 'react';
@@ -39,6 +39,7 @@ import { marginHref, useMarginCrumbs, useMarginWords } from '../_components/marg
 import { MarginExceptions } from './MarginExceptions';
 import { figureColumns, Products } from './MarginParts';
 import { GroupSheet, MarginTrends } from './MarginTrends';
+import { MarginCompare } from './MarginCompare';
 
 type GroupRow = MarginFigure & { key: string; group: string | null };
 
@@ -272,6 +273,7 @@ export function MarginClient({ tenantSlug, runId }: { tenantSlug: string; runId:
                     <Whole run={run} />
                     <MarginExceptions at={{ run, onRun, readAgain: readRun }} />
                     <MarginTrends run={run} />
+                    <MarginCompare run={run} />
                     <Periods run={run} />
                     <Groups run={run} onOpen={(group) => setOpened({ group })} />
                     <Products run={run} />

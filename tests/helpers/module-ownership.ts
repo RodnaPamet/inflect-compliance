@@ -595,6 +595,13 @@ export const AUDIT_EDITION_ONLY_GATES: readonly AuditOnlyGate[] = [
         reaches: /@\/app-layer\/usecases\/audit-inventory-margin['"]/,
     }),
     requestFeatureGate({
+        name: 'audit-inventory-margin-compare',
+        refusedIn: 'src/app-layer/usecases/audit-inventory-margin-compare.ts',
+        entries: ['listMarginComparisons', 'compareMarginRuns'],
+        scope: 'route',
+        reaches: /@\/app-layer\/usecases\/audit-inventory-margin-compare['"]/,
+    }),
+    requestFeatureGate({
         name: 'audit-inventory-ageing-export',
         refusedIn: 'src/app-layer/usecases/audit-inventory-ageing-export.ts',
         entries: ['exportAgeingRun'],
@@ -792,6 +799,7 @@ export const EDITION_READERS: Readonly<Record<string, { kind: EditionReaderKind;
     'src/app-layer/usecases/audit-inventory-run-judgement.ts': reader('GATE', 'What the auditor makes of a calculation (Infleqt Audit 7c) is the audit edition’s; every entry refuses elsewhere'),
     'src/app-layer/usecases/audit-inventory-ageing.ts': reader('GATE', 'Slow-moving and obsolete stock (Infleqt Audit 7d) is the audit edition’s; every entry refuses elsewhere'),
     'src/app-layer/usecases/audit-inventory-margin.ts': reader('GATE', 'Margin per product and period (Infleqt Audit 8a) is the audit edition’s; every entry refuses elsewhere'),
+    'src/app-layer/usecases/audit-inventory-margin-compare.ts': reader('GATE', 'A margin beside an earlier year’s (Infleqt Audit 8d) is the audit edition’s; every entry refuses elsewhere'),
     'src/app-layer/usecases/audit-inventory-ageing-export.ts': reader('GATE', 'An ageing as an Excel file (Infleqt Audit 7d) is the audit edition’s; its one entry refuses elsewhere'),
     'src/app-layer/usecases/audit-inventory-comparison.ts': reader('GATE', 'A count brought to another day (Infleqt Audit 7e) is the audit edition’s; every entry refuses elsewhere'),
     'src/app-layer/usecases/audit-inventory-cutoff.ts': reader('GATE', 'A cut-off test (Infleqt Audit 7e) is the audit edition’s; every entry refuses elsewhere'),
