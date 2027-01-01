@@ -93,7 +93,9 @@ export const ErpFilingAttemptListQuery = z
     .object({ bookId: id, service: service.optional(), packetId: id.optional(), status: z.enum(ERP_ATTEMPT_STATUSES).optional(), cursor, limit })
     .strict();
 export const ErpFilingAttemptPrepareBody = z.object({ packetId: id, authorityId: id, ownerUserId: id, commandId }).strict();
-export const ErpFilingAttemptHandoffBody = z.object({ expectedVersion: version, commandId, signedSha256: sha256.optional(), timestampSha256: sha256.optional() }).strict();
+export const ErpFilingAttemptHandoffBody = z
+    .object({ expectedVersion: version, commandId, signedSha256: sha256.optional(), timestampSha256: sha256.optional(), recordsLostEffectId: id.optional() })
+    .strict();
 /** After a handoff a refusal says that nothing was sent, so the usecase asks for what shows it. */
 export const ErpFilingAttemptSigningBody = z.object({ expectedVersion: version, commandId, code: z.enum(SIGNING_REFUSED_CODES), evidenceSha256: sha256.optional() }).strict();
 export const ErpFilingAttemptUncertainBody = z.object({ expectedVersion: version, commandId, code: z.enum(UNCERTAIN_CODES) }).strict();

@@ -1,6 +1,6 @@
 /**
  * What a row of each record of ERP's owner export holds (#6956), contract
- * `inflect-erp-export/1`: the columns, as the select the export reads with. What belongs to a
+ * `inflect-erp-export/2`: the columns, as the select the export reads with. What belongs to a
  * record stands inside it: a journal has its lines, an asset its schedules.
  * `tests/guards/erp-export-covers-the-schema.test.ts` walks these against the schema: a model
  * or a column that is in none of them has to be in `./left-out.ts` with its reason.
@@ -1012,16 +1012,101 @@ export const SALARY_INSTRUCTION = {
     instructionIban: true, instructionPayee: true, withdrawalCode: true, withdrawnByUserId: true, withdrawnAt: true, createdAt: true,
 } satisfies Prisma.ErpSalaryInstructionSelect;
 
+// ─── a company that moves to ERP ───
+
+export const REHEARSAL_WORKSPACE = { id: true, markedByUserId: true, createdAt: true } satisfies Prisma.ErpRehearsalWorkspaceSelect;
+
+export const MIGRATION_PACK = {
+    id: true, bookId: true, packNo: true, contract: true, sourceLabel: true, sourceExportedAt: true, cutoverDay: true, sourceCurrency: true,
+    packStatus: true, manifestJson: true, manifestHash: true, signedByUserId: true, signedAt: true, readingJson: true, readingHash: true,
+    acceptedByUserId: true, acceptedAt: true, approvedAlone: true, withdrawnByUserId: true, withdrawnAt: true, withdrawnCode: true,
+    createdByUserId: true, createdAt: true,
+    parts: {
+        select: {
+            id: true, packId: true, bookId: true, rowKind: true, rowCount: true, controlJson: true, partHash: true, partStatus: true, loadedThrough: true,
+            loadedByUserId: true, loadedAt: true, approvedByUserId: true, approvedAt: true, targetId: true, createdAt: true,
+        },
+        orderBy: { rowKind: 'asc' },
+    },
+} satisfies Prisma.ErpMigrationPackSelect;
+
+export const MIGRATION_ROW = {
+    id: true, partId: true, bookId: true, rowKind: true, lineNo: true, sourceId: true, migrationContent: true, rowStatus: true, outcomeCode: true,
+    targetType: true, targetId: true, setAsideCode: true, setAsideByUserId: true, setAsideAt: true, createdAt: true,
+} satisfies Prisma.ErpMigrationRowSelect;
+
+export const PAYROLL_HISTORY_MONTH = {
+    id: true, bookId: true, packId: true, rowId: true, employmentId: true, periodCode: true, historyFigures: true, createdByUserId: true, createdAt: true,
+} satisfies Prisma.ErpPayrollHistoryMonthSelect;
+
+export const PARALLEL_RUN = {
+    id: true, bookId: true, periodId: true, periodCode: true, runStatus: true, formerSystemLabel: true, openedByUserId: true, signedOffByUserId: true,
+    signedOffAt: true, approvedAlone: true, certificateJson: true, certificateHash: true, abandonedAt: true, createdAt: true,
+    checks: {
+        select: {
+            id: true, runId: true, bookId: true, checkKind: true, revision: true, formerFiguresJson: true, erpFiguresJson: true, checkResult: true,
+            contentHash: true, evidenceReference: true, recordedByUserId: true, createdAt: true,
+            variances: {
+                select: {
+                    id: true, runId: true, checkId: true, lineCode: true, formerAmount: true, erpAmount: true, differenceAmount: true, varianceStatus: true,
+                    causeCode: true, evidenceReference: true, explainedByUserId: true, explainedAt: true, createdAt: true,
+                },
+                orderBy: { lineCode: 'asc' },
+            },
+        },
+        orderBy: [{ checkKind: 'asc' }, { revision: 'asc' }],
+    },
+} satisfies Prisma.ErpParallelRunSelect;
+
+export const PARALLEL_CERTIFICATE = {
+    id: true, bookId: true, periodCode: true, certificateJson: true, certificateHash: true, takenByUserId: true, createdAt: true,
+} satisfies Prisma.ErpParallelCertificateSelect;
+
+export const CUTOVER_DRILL = {
+    id: true, bookId: true, drillKind: true, drillOutcome: true, startedAt: true, finishedAt: true, measuresJson: true, evidenceReference: true,
+    attemptId: true, recordedByUserId: true, reviewedByUserId: true, reviewedAt: true, reviewOutcome: true, approvedAlone: true, createdAt: true,
+} satisfies Prisma.ErpCutoverDrillSelect;
+
+export const CUTOVER = {
+    id: true, bookId: true, cutoverNo: true, cutoverDay: true, cutoverStatus: true, formerSystemLabel: true, withCrm: true, certificateId: true,
+    freezeJson: true, freezeHash: true, frozenByUserId: true, frozenAt: true, endedByUserId: true, endedAt: true, endedCode: true, createdByUserId: true,
+    createdAt: true,
+    domains: {
+        select: {
+            id: true, cutoverId: true, bookId: true, domain: true, domainState: true, nativeFrom: true, nativeByUserId: true, nativeAt: true,
+            returnedByUserId: true, returnedAt: true, returnedCode: true, createdAt: true,
+        },
+        orderBy: { domain: 'asc' },
+    },
+    items: {
+        select: {
+            id: true, cutoverId: true, bookId: true, itemCode: true, itemSubject: true, itemStatus: true, systemChecked: true, evidenceReference: true,
+            validUntil: true, ownerUserId: true, backupUserId: true, formerLastNumber: true, taskId: true, answeredByUserId: true, answeredAt: true,
+            createdAt: true,
+        },
+        orderBy: [{ itemCode: 'asc' }, { itemSubject: 'asc' }],
+    },
+    signatures: { select: { id: true, cutoverId: true, capacity: true, signedHash: true, signedByUserId: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
+} satisfies Prisma.ErpCutoverSelect;
+
+export const NUMBER_FLOOR = { id: true, bookId: true, floorNumber: true, floorCause: true, causeId: true, createdAt: true } satisfies Prisma.ErpNumberFloorSelect;
+
+export const LOST_EFFECT = {
+    id: true, holdId: true, bookId: true, effectKind: true, effectReference: true, sourceReference: true, documentNumber: true, happenedOn: true,
+    effectState: true, settledCode: true, settledTargetId: true, evidenceReference: true, settledByUserId: true, settledAt: true, recordedTargetId: true,
+    recordedByUserId: true, recordedAt: true, createdAt: true,
+} satisfies Prisma.ErpLostEffectSelect;
+
 // ─── how the values are written ───
 
 /** The columns that hold a date without a time. The guard holds the list against the schema's `@db.Date`. */
 export const DATE_ONLY: ReadonlySet<string> = new Set([
     'accrualOn', 'acquiredDay', 'acquiredOn', 'actualStartOn', 'adjustmentDay', 'allocationDay', 'alternativeRegimeFrom', 'alternativeRegimeTo', 'asOfDay', 'bookingDay',
-    'columnDay', 'correctBy', 'correctionDueDay', 'countDay', 'deadline', 'disposedOn', 'documentDate', 'documentDay', 'dueDay', 'dueOn',
+    'columnDay', 'correctBy', 'correctionDueDay', 'countDay', 'cutoverDay', 'deadline', 'disposedOn', 'documentDate', 'documentDay', 'dueDay', 'dueOn',
     'effectiveFrom', 'effectiveOn', 'effectiveTo', 'employeeCopyOn', 'endedOn', 'endsOn', 'entryDate', 'entryDay', 'entryOn', 'eurRateDay',
-    'executionDay', 'expectedDay', 'expiryDay', 'filedOn', 'inServiceOn', 'issueDay', 'lastEntryDay', 'occurredDay', 'occurredOn', 'openingDay', 'orderedDay', 'outcomeDay', 'payOn',
+    'executionDay', 'expectedDay', 'expiryDay', 'filedOn', 'happenedOn', 'inServiceOn', 'issueDay', 'lastEntryDay', 'nativeFrom', 'occurredDay', 'occurredOn', 'openingDay', 'orderedDay', 'outcomeDay', 'payOn',
     'paymentOn', 'periodFrom', 'periodTo', 'presentedOn', 'protocolDay', 'protocolOn', 'receivedOn', 'refileDueDay', 'registeredStartOn', 'remediateBy',
-    'reversesOn', 'scheduledStartOn', 'signedOn', 'startsOn', 'submitBy', 'taxPointDay', 'termEndsOn', 'unmatchDay', 'validFrom', 'validTo',
+    'reversesOn', 'scheduledStartOn', 'signedOn', 'startsOn', 'submitBy', 'taxPointDay', 'termEndsOn', 'unmatchDay', 'validFrom', 'validTo', 'validUntil',
     'valueDay', 'voucherDay', 'withholdingOn', 'workedOn',
 ]);
 
@@ -1030,7 +1115,7 @@ export const INSTANTS: ReadonlySet<string> = new Set(['authorities.validFrom', '
 
 /** Encrypted text that holds a JSON document. */
 export const DOCUMENTS: ReadonlySet<string> = new Set([
-    'certificatePayload', 'columnPayload', 'frozenInput', 'insuredDetails', 'insuredServiceStatement', 'payslipDelta', 'payslipFigures',
+    'certificatePayload', 'columnPayload', 'frozenInput', 'historyFigures', 'insuredDetails', 'insuredServiceStatement', 'migrationContent', 'payslipDelta', 'payslipFigures',
     'recordPayload', 'registerPayload', 'sickDocumentDetails',
 ]);
 

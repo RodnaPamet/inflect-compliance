@@ -21,6 +21,7 @@ jest.mock('@/app-layer/jobs/queue', () => ({
 
 import { deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
 import { prismaTestClient } from '../helpers/db';
+import { openErpAreas } from '../helpers/erp-cutover-fixture';
 import { ledgerWorld } from '../helpers/erp-ledger-fixture';
 import { runInTenantContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
@@ -51,6 +52,7 @@ beforeAll(async () => {
         effectiveFrom: '2026-01-01', vatStatus: 'REGISTERED', documentSeries: [{ documentKind: 'INVOICE', prefix: '', nextNumber: 1 }],
     });
     await decideErpAccountingPolicy(owner, draft.id, { decision: 'APPROVE', contentHash: draft.contentHash });
+    await openErpAreas(prisma, { tenantId: w.T1, bookId: bookId, ownerUserId: w.user.owner, controllerUserId: w.user.controller });
     await createErpIssuerRoute(owner, bookId, { issuer: 'NATIVE_ERP', effectiveFrom: '2026-01-01' });
 });
 

@@ -64,7 +64,11 @@
  * mapping read whose temporal window is evaluated at NOW and shared by both
  * instants. A link marked not applicable carries nothing on, so a control out
  * of scope for a framework reaches none of its requirements (owner decision,
- * 2026-12-24).
+ * 2026-12-24). NIS2's two representations both count, at either end of a mapping,
+ * as they do in inherited coverage (`services/paired-requirement-reach.ts`): a
+ * control on an article starts the mappings of the library row above it, and a
+ * mapping landing on that row also reaches each article under it. The strength a
+ * route names is composed with the part-of step where there is one.
  *
  * WHICH MAPPING IS NAMED. When several live mappings bring a control to one
  * requirement, the route names the STRONGEST, then the lowest id, as the
@@ -91,6 +95,7 @@ import {
     type QualifyingEvidenceRow,
 } from '../repositories/EvidenceGapRepository';
 import { MAPPING_EDGE_CAP } from './inherited-requirement-coverage';
+import { landingStrength, startingStrength, withArticles, withLibraryRow } from './paired-requirement-reach';
 import { memoisedLayerRead, reach, type ReachEdge, type ReachLayer } from './reach';
 import type { RequestContext } from '../types';
 
@@ -163,7 +168,7 @@ export interface RequirementWitness {
     readonly linkId: string;
     /** The requirement row the control is linked to. */
     readonly linkedRequirementId: string;
-    /** Present on an inherited route: the mapping edge and its strength. */
+    /** Present on an inherited route: the mapping edge, and what it says of this requirement. */
     readonly mapping?: { readonly id: string; readonly strength: MappingStrengthValue };
 }
 
@@ -279,9 +284,12 @@ function compareText(a: string, b: string): number {
     return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function linkWitness(link: ControlRequirementEdgeRow, mapping?: MappingEdgeRow): RequirementWitness {
+/** One mapping between the two requirements a route joins, and what it says between THEM. */
+type MappedEdge = ReachEdge & { readonly strength: MappingStrengthValue };
+
+function linkWitness(link: ControlRequirementEdgeRow, edge?: MappedEdge): RequirementWitness {
     const base = { controlId: link.controlId, linkId: link.id, linkedRequirementId: link.requirementId };
-    return mapping ? { ...base, mapping: { id: mapping.id, strength: mapping.strength as MappingStrengthValue } } : base;
+    return edge ? { ...base, mapping: { id: edge.id, strength: edge.strength } } : base;
 }
 
 function capped<T>(rows: readonly T[], cap: number): { rows: readonly T[]; truncated: boolean } {
@@ -444,8 +452,7 @@ export async function projectEvidenceGaps(
         // Requirement rows we can name: the linked ones, and every mapping target.
         const requirementInfo = new Map<string, { code: string; frameworkId: string }>();
         let catalogue: CatalogueRow[] = [];
-        const mappingById = new Map<string, MappingEdgeRow>();
-        const mappingEdgesBuilt: ReachEdge[] = [];
+        const mappingEdgesBuilt: MappedEdge[] = [];
         let mappingRowsCut = false;
 
         const mappingLayer: ReachLayer = {
@@ -467,49 +474,52 @@ export async function projectEvidenceGaps(
                 catalogue = [...catalogueRead.rows];
                 const catalogueById = new Map(catalogue.map((f) => [f.id, f]));
 
-                const familyKeyOf = (frameworkId: string, code: string): string | null => {
-                    const fw = catalogueById.get(frameworkId);
+                const obligationOf = (row: { frameworkId: string; code: string }) => {
+                    const fw = catalogueById.get(row.frameworkId);
                     if (!fw) return null;
                     const family = frameworkFamilyId(fw);
-                    return `${family}::${canonicalRequirementCode(family, code)}`;
+                    return { family, code: canonicalRequirementCode(family, row.code) };
+                };
+                const keyOf = (family: string, code: string) => `${family}::${code}`;
+                const frameworksOf = (families: ReadonlySet<string>) =>
+                    catalogue.filter((f) => families.has(frameworkFamilyId(f))).map((f) => f.id).sort();
+                const readRows = async (families: ReadonlySet<string>, codes: ReadonlySet<string>) => {
+                    reads++;
+                    const read = capped(
+                        await EvidenceGapRepository.listRequirementsByCodes(
+                            db, ctx, frameworksOf(families), [...codes].sort(), caps.familyRequirements + 1,
+                        ),
+                        caps.familyRequirements,
+                    );
+                    if (read.truncated) truncatedReads.add('familyRequirements');
+                    return read;
                 };
 
-                const frontierByKey = new Map<string, string[]>();
+                // Under each obligation whose mappings it starts: its own and,
+                // for an article, the library row it stands under.
+                const frontierByKey = new Map<string, { id: string; part: boolean }[]>();
                 const wantedFamilies = new Set<string>();
                 const spellings = new Set<string>();
                 for (const requirementId of frontier) {
                     const info = requirementInfo.get(requirementId);
                     if (!info) continue;
-                    const fw = catalogueById.get(info.frameworkId);
-                    if (!fw) continue;
-                    const family = frameworkFamilyId(fw);
+                    const obligation = obligationOf(info);
+                    if (!obligation) continue;
+                    const { family, code } = obligation;
                     wantedFamilies.add(family);
                     for (const s of requirementCodeSpellings(family, info.code)) spellings.add(s);
-                    const key = `${family}::${canonicalRequirementCode(family, info.code)}`;
-                    const bucket = frontierByKey.get(key);
-                    if (bucket) bucket.push(requirementId);
-                    else frontierByKey.set(key, [requirementId]);
+                    for (const over of withLibraryRow(family, code)) {
+                        spellings.add(over.code);
+                        const key = keyOf(family, over.code);
+                        frontierByKey.set(key, [...(frontierByKey.get(key) ?? []), { id: requirementId, part: over.part }]);
+                    }
                 }
-                const familyFrameworkIds = catalogue
-                    .filter((f) => wantedFamilies.has(frameworkFamilyId(f)))
-                    .map((f) => f.id)
-                    .sort();
 
-                reads++;
-                const siblingRead = capped(
-                    await EvidenceGapRepository.listRequirementsByCodes(
-                        db,
-                        ctx,
-                        familyFrameworkIds,
-                        [...spellings].sort(),
-                        caps.familyRequirements + 1,
-                    ),
-                    caps.familyRequirements,
-                );
-                if (siblingRead.truncated) truncatedReads.add('familyRequirements');
+                const siblingRead = await readRows(wantedFamilies, spellings);
                 const keyBySibling = new Map<string, string>();
                 for (const row of siblingRead.rows) {
-                    const key = familyKeyOf(row.frameworkId, row.code);
+                    const obligation = obligationOf(row);
+                    const key = obligation && keyOf(obligation.family, obligation.code);
                     if (key && frontierByKey.has(key)) keyBySibling.set(row.id, key);
                 }
 
@@ -521,14 +531,48 @@ export async function projectEvidenceGaps(
                     now,
                     limit,
                 );
-                const edges: ReachEdge[] = [];
+
+                // The articles under the library rows mappings land on. Read only
+                // when there are any, so nobody else pays for it.
+                const articleFamilies = new Set<string>();
+                const articleCodes = new Set<string>();
+                const articlesUnder = (m: MappingEdgeRow) => {
+                    const landed = obligationOf(m.targetRequirement);
+                    if (!landed) return [];
+                    return withArticles(landed.family, landed.code)
+                        .filter((a) => a.code !== landed.code)
+                        .map((a) => ({ ...a, family: landed.family }));
+                };
+                for (const article of mappingRows.flatMap(articlesUnder)) {
+                    articleFamilies.add(article.family);
+                    articleCodes.add(article.code);
+                }
+                const articleRead = articleCodes.size > 0 ? await readRows(articleFamilies, articleCodes) : null;
+                const articleRows = new Map<string, string[]>();
+                for (const row of articleRead?.rows ?? []) {
+                    const { family, code } = obligationOf(row)!;
+                    const key = keyOf(family, code);
+                    articleRows.set(key, [...(articleRows.get(key) ?? []), row.id]);
+                    requirementInfo.set(row.id, row);
+                }
+
+                const edges: MappedEdge[] = [];
                 for (const m of mappingRows) {
-                    mappingById.set(m.id, m);
                     requirementInfo.set(m.targetRequirementId, m.targetRequirement);
                     const key = keyBySibling.get(m.sourceRequirementId);
                     if (!key) continue;
+                    const landings = [
+                        { id: m.targetRequirementId, part: false },
+                        ...articlesUnder(m).flatMap(({ family, code, part }) =>
+                            (articleRows.get(keyOf(family, code)) ?? []).map((id) => ({ id, part }))),
+                    ];
                     for (const from of frontierByKey.get(key) ?? []) {
-                        edges.push({ id: m.id, from, to: m.targetRequirementId });
+                        for (const to of landings) {
+                            const strength = startingStrength(
+                                landingStrength(m.strength as MappingStrengthValue, to.part), from.part,
+                            );
+                            edges.push({ id: m.id, from: from.id, to: to.id, strength });
+                        }
                     }
                 }
                 mappingEdgesBuilt.push(...edges);
@@ -537,7 +581,7 @@ export async function projectEvidenceGaps(
                 mappingRowsCut = mappingRows.length >= limit;
                 return {
                     edges,
-                    truncated: catalogueRead.truncated || siblingRead.truncated || mappingRowsCut,
+                    truncated: catalogueRead.truncated || siblingRead.truncated || (articleRead?.truncated ?? false) || mappingRowsCut,
                 };
             },
         };
@@ -564,10 +608,8 @@ export async function projectEvidenceGaps(
         // mapping, then by edge id, so the first route IS the witness.
         const frameworkKeyById = new Map(catalogue.map((f) => [f.id, f.key]));
         const linksInOrder = [...requirementLinkById.values()].sort((a, b) => compareText(a.id, b.id));
-        const strengthRank = (edge: ReachEdge) =>
-            MAPPING_STRENGTH_RANK[mappingById.get(edge.id)!.strength as MappingStrengthValue];
         const mappingEdgesInOrder = [...mappingEdgesBuilt].sort(
-            (a, b) => strengthRank(b) - strengthRank(a) || compareText(a.id, b.id) || compareText(a.from, b.from),
+            (a, b) => MAPPING_STRENGTH_RANK[b.strength] - MAPPING_STRENGTH_RANK[a.strength] || compareText(a.id, b.id) || compareText(a.from, b.from),
         );
         const requirementsOf = (population: readonly string[]): RequirementImpact[] => {
             const members = new Set(population);
@@ -587,9 +629,8 @@ export async function projectEvidenceGaps(
                 addRoute(row.requirementId, { via: 'DIRECT', ...linkWitness(row) });
             }
             for (const edge of mappingEdgesInOrder) {
-                const mapping = mappingById.get(edge.id)!;
                 for (const row of linksByRequirement.get(edge.from) ?? []) {
-                    addRoute(edge.to, { via: 'INHERITED', ...linkWitness(row, mapping) });
+                    addRoute(edge.to, { via: 'INHERITED', ...linkWitness(row, edge) });
                 }
             }
 

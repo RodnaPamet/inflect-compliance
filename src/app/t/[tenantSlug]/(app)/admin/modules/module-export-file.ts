@@ -431,6 +431,7 @@ export const EXPORT_KIND_LABEL_KEY: Readonly<Record<string, string>> = {
     tax: 'tax',
     filings: 'filings',
     closing: 'closing',
+    cutover: 'cutover',
     bank: 'bank',
     payments: 'payments',
     'payroll-payments': 'payrollPayments',

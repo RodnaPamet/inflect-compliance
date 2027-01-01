@@ -90,6 +90,9 @@ describe('railGroups', () => {
         expect(hrefs(['erp.payroll_view'])).toEqual([...books, 'erp/hr/payroll']);
         // So is an illness: the sick notes open with the medical key alone.
         expect(hrefs(['erp.medical_view'])).toEqual([...books, 'erp/hr/benefits']);
+        // The documents, the books and the move from a former system (P27) are read with the books.
+        const withBooks = ['erp', 'erp/invoices', 'erp/bills', 'erp/customers', 'erp/suppliers', ...books.slice(1), 'erp/books', 'erp/cutover'];
+        expect(hrefs(['erp_accounting.view'])).toEqual(withBooks);
     });
 });
 

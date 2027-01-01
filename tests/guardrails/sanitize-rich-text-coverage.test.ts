@@ -393,6 +393,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     ErpInsuredPersonDetail: { usecases: ['src/app-layer/usecases/erp/hr/declarations/details.ts', 'src/app-layer/usecases/erp/hr/benefits/gate.ts'], sanitizer: 'sanitizePlainText' },
     ErpDeclarationDispute: { usecases: ['src/app-layer/usecases/erp/hr/declarations/disputes.ts'], sanitizer: 'sanitizePlainText' },
     ErpSickDocument: { usecases: ['src/app-layer/usecases/erp/hr/benefits/gate.ts'], sanitizer: 'sanitizePlainText' },
+    // P27.1 — a record of a former system, every text of it sanitised in `stageErpMigrationRows`.
+    ErpMigrationRow: { usecases: ['src/app-layer/usecases/erp/cutover/migration-packs.ts'], sanitizer: 'sanitizePlainText' },
     // P21 — who is paid, what for and what a drawer's keeper wrote: each value a
     // person typed goes through sanitizePlainText in its one writer, before it is
     // checked. An account number is reduced to capitals and digits after that.
@@ -499,6 +501,9 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
         'taxFileBase64 is the exact bytes of a VAT or VIES file as the server built it (Inflect Business P17), ' +
         'base64 of windows-1251 text whose SHA-256 the package names. Nobody supplies it, and a sanitiser ' +
         'would change the bytes that were approved. It is served only as a file download, never as markup.',
+    ErpPayrollHistoryMonth:
+        'historyFigures is one month of pay brought over from a former system (Inflect Business P27) as JSON: whole cents ' +
+        'under a closed list of names, parsed strictly. It holds no text, and a sanitiser would break the hash beside it.',
     ErpPayslip:
         'frozenInput, payslipFigures and payslipDelta are the payroll engine\'s own input and output as JSON (Inflect ' +
         'Business P23): minutes, amounts, dates and codes. The one typed text in them is a pay component\'s label, ' +

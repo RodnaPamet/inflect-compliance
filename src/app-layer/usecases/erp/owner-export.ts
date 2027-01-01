@@ -1,5 +1,5 @@
 /**
- * ERP's owner export, page by page (#6956), contract `inflect-erp-export/1`.
+ * ERP's owner export, page by page (#6956), contract `inflect-erp-export/2`.
  *
  * The Platform's owner export (`src/app-layer/usecases/module-owner-export.ts`) asks who may
  * take the records away, whether they hold the keys a kind needs (`ERP_EXPORT_NEEDS`), and
@@ -150,6 +150,11 @@ async function entries(onPay: 'some' | 'none', db: PrismaTx, { where }: Asked): 
 /** The monthly SAF-T file, which holds every entry of the books as filed, and so those of pay too. */
 const SAFT_BOOKS = { partKind: 'SAFT_XML', packet: { is: { datasetKind: 'MONTHLY' } } } satisfies Prisma.ErpFilingPacketPartWhereInput;
 
+/** What a company brought over that a page of ERP shows only with a key, or only to whoever reads employments: each goes out with its area. */
+const BROUGHT = { bank: 'BANK_CUTOFFS', employment: 'LEAVE_BALANCES', payroll: 'PAYROLL_YTD' } as const;
+/** What a restore lost: a document or a filing is the books', a batch of payments the treasury's, and everything else payroll's. */
+const LOST = { books: ['SALES_DOCUMENT', 'FILING'], payments: 'PAYMENT_BATCH' } as const;
+
 /** The sorts of record in each kind, in the order they are read. */
 export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
     members: [{ record: 'member', read: readMembers }],
@@ -255,7 +260,19 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
         { record: 'statement-comparative', read: (db, q) => db.erpStatementComparative.findMany({ where: q.where, select: shapes.STATEMENT_COMPARATIVE, orderBy: BY_ID, take: q.take }) },
         { record: 'statement-set', read: (db, q) => db.erpStatementSet.findMany({ where: q.where, select: shapes.STATEMENT_SET, orderBy: BY_ID, take: q.take }), few: true },
     ],
+    cutover: [
+        { record: 'rehearsal-workspace', read: (db, q) => db.erpRehearsalWorkspace.findMany({ where: q.where, select: shapes.REHEARSAL_WORKSPACE, orderBy: BY_ID, take: q.take }) },
+        { record: 'migration-pack', read: (db, q) => db.erpMigrationPack.findMany({ where: q.where, select: shapes.MIGRATION_PACK, orderBy: BY_ID, take: q.take }), few: true },
+        { record: 'migration-row', read: (db, q) => db.erpMigrationRow.findMany({ where: { ...q.where, rowKind: { notIn: Object.values(BROUGHT) } }, select: shapes.MIGRATION_ROW, orderBy: BY_ID, take: q.take }) },
+        { record: 'parallel-run', read: (db, q) => db.erpParallelRun.findMany({ where: q.where, select: shapes.PARALLEL_RUN, orderBy: BY_ID, take: q.take }), few: true },
+        { record: 'parallel-certificate', read: (db, q) => db.erpParallelCertificate.findMany({ where: q.where, select: shapes.PARALLEL_CERTIFICATE, orderBy: BY_ID, take: q.take }) },
+        { record: 'cutover-drill', read: (db, q) => db.erpCutoverDrill.findMany({ where: q.where, select: shapes.CUTOVER_DRILL, orderBy: BY_ID, take: q.take }) },
+        { record: 'cutover', read: (db, q) => db.erpCutover.findMany({ where: q.where, select: shapes.CUTOVER, orderBy: BY_ID, take: q.take }), few: true },
+        { record: 'number-floor', read: (db, q) => db.erpNumberFloor.findMany({ where: q.where, select: shapes.NUMBER_FLOOR, orderBy: BY_ID, take: q.take }) },
+        { record: 'lost-effect', read: (db, q) => db.erpLostEffect.findMany({ where: { ...q.where, effectKind: { in: [...LOST.books] } }, select: shapes.LOST_EFFECT, orderBy: BY_ID, take: q.take }) },
+    ],
     bank: [
+        { record: 'migration-row', read: (db, q) => db.erpMigrationRow.findMany({ where: { ...q.where, rowKind: BROUGHT.bank }, select: shapes.MIGRATION_ROW, orderBy: BY_ID, take: q.take }) },
         { record: 'bank-account', read: (db, q) => db.erpBankAccount.findMany({ where: q.where, select: shapes.BANK_ACCOUNT, orderBy: BY_ID, take: q.take }) },
         { record: 'statement-profile', read: (db, q) => db.erpBankStatementProfile.findMany({ where: q.where, select: shapes.STATEMENT_PROFILE, orderBy: BY_ID, take: q.take }) },
         { record: 'bank-statement', read: (db, q) => db.erpBankStatement.findMany({ where: q.where, select: shapes.BANK_STATEMENT, orderBy: BY_ID, take: q.take }) },
@@ -264,6 +281,7 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
         wide('bank-match', (db, q) => db.erpBankMatch.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpBankMatch.findMany({ where: q.where, select: shapes.BANK_MATCH, orderBy: BY_ID, take: q.take })),
     ],
     payments: [
+        { record: 'lost-effect', read: (db, q) => db.erpLostEffect.findMany({ where: { ...q.where, effectKind: LOST.payments }, select: shapes.LOST_EFFECT, orderBy: BY_ID, take: q.take }) },
         { record: 'payee', read: (db, q) => db.erpPayee.findMany({ where: { ...q.where, payeeKind: { not: 'EMPLOYEE' } }, select: shapes.PAYEE, orderBy: BY_ID, take: q.take }) },
         { record: 'payment-limit', read: (db, q) => db.erpPaymentLimit.findMany({ where: q.where, select: shapes.PAYMENT_LIMIT, orderBy: BY_ID, take: q.take }) },
         { record: 'payment-obligation', read: (db, q) => db.erpPaymentObligation.findMany({ where: { ...q.where, obligationKind: { not: 'PAYROLL' } }, select: shapes.PAYMENT_OBLIGATION, orderBy: BY_ID, take: q.take }) },
@@ -280,6 +298,7 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
         { record: 'cash-voucher', read: async (db, q) => db.erpCashVoucher.findMany({ where: { ...q.where, counterAccountId: { in: await accountsOfPay(db, q.where.tenantId) } }, select: shapes.CASH_VOUCHER, orderBy: BY_ID, take: q.take }) },
     ],
     employment: [
+        { record: 'migration-row', read: (db, q) => db.erpMigrationRow.findMany({ where: { ...q.where, rowKind: BROUGHT.employment }, select: shapes.MIGRATION_ROW, orderBy: BY_ID, take: q.take }) },
         wide('employment', (db, q) => db.erpEmployment.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), readEmployments),
         { record: 'employment-submission', read: (db, q) => db.erpEmploymentSubmission.findMany({ where: q.where, select: shapes.EMPLOYMENT_SUBMISSION, orderBy: BY_ID, take: q.take }) },
         { record: 'shift', read: (db, q) => db.erpShift.findMany({ where: q.where, select: shapes.SHIFT, orderBy: BY_ID, take: q.take }) },
@@ -291,6 +310,9 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
         { record: 'sick-pay-mandate', read: (db, q) => db.erpNoiMandate.findMany({ where: q.where, select: shapes.SICK_PAY_MANDATE, orderBy: BY_ID, take: q.take }) },
     ],
     payroll: [
+        { record: 'migration-row', read: (db, q) => db.erpMigrationRow.findMany({ where: { ...q.where, rowKind: BROUGHT.payroll }, select: shapes.MIGRATION_ROW, orderBy: BY_ID, take: q.take }) },
+        { record: 'payroll-history-month', read: (db, q) => db.erpPayrollHistoryMonth.findMany({ where: q.where, select: shapes.PAYROLL_HISTORY_MONTH, orderBy: BY_ID, take: q.take }) },
+        { record: 'lost-effect', read: (db, q) => db.erpLostEffect.findMany({ where: { ...q.where, effectKind: { notIn: [...LOST.books, LOST.payments] } }, select: shapes.LOST_EFFECT, orderBy: BY_ID, take: q.take }) },
         { record: 'payroll-employer', read: (db, q) => db.erpPayrollEmployerProfile.findMany({ where: q.where, select: shapes.PAYROLL_EMPLOYER, orderBy: BY_ID, take: q.take }) },
         { record: 'payroll-posting', read: (db, q) => db.erpPayrollPostingMap.findMany({ where: q.where, select: shapes.PAYROLL_POSTING, orderBy: BY_ID, take: q.take }) },
         { record: 'payroll-rules-review', read: (db, q) => db.erpPayrollRuleReview.findMany({ where: q.where, select: shapes.PAYROLL_RULES_REVIEW, orderBy: BY_ID, take: q.take }) },

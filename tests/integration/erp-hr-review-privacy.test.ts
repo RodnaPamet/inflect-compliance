@@ -56,6 +56,7 @@ import { listMyNotifications } from '@/app-layer/usecases/notification';
 import { getDashboardData, getDashboardRecentActivity, getExecutiveDashboard } from '@/app-layer/usecases/dashboard';
 import { listAuditLogPage } from '@/app-layer/usecases/auditLog';
 import { exportModuleRecordsPage } from '@/app-layer/usecases/module-owner-export';
+import { ERP_EXPORT_KINDS } from '@/lib/modules/erp/exports';
 import { exportTenantData } from '@/app-layer/services/export-service';
 import { ERP_AGENT_TOOLS } from '@/lib/modules/erp/agent-tools';
 import { READ_TOOLS } from '@/lib/mcp/tools/registry';

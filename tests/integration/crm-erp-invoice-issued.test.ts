@@ -29,6 +29,7 @@ import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
 import { previewAndCommitHandoff } from '../helpers/crm-invoice-handoff';
 import { reasonOf } from '../helpers/erp-ledger-fixture';
+import { openErpAreas } from '../helpers/erp-cutover-fixture';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import type { RequestContext } from '@/app-layer/types';
@@ -178,6 +179,7 @@ beforeAll(async () => {
                 effectiveFrom: '2026-01-01', vatStatus: 'REGISTERED', documentSeries: [{ documentKind: 'INVOICE', prefix: '', nextNumber: 1 }],
             });
             await decideErpAccountingPolicy(owner, draft.id, { decision: 'APPROVE', contentHash: draft.contentHash });
+            await openErpAreas(prisma, { tenantId: t, bookId: w.bookId, ownerUserId: user.owner, controllerUserId: user.clerk });
             await createErpIssuerRoute(owner, w.bookId, { issuer: 'NATIVE_ERP', effectiveFrom: '2026-01-01' });
             w.customerId = (await createErpCustomer(clerk, { legalName: 'Synthetic Buyer OOD', countryCode: 'BG' })).id;
             await mapErpCrmRecord(clerk, { commandId: cmd(), crmEntity: 'CRM_ACCOUNT', crmRecordId: w.accountId, erpRecordId: w.customerId });
@@ -195,7 +197,7 @@ afterAll(async () => {
     const all = { where: { tenantId: { in: TENANTS } } };
     await deleteAuditRowsForTenants(prisma, TENANTS);
     for (const model of [
-        'moduleOutboxEvent', 'erpSalesDocument', 'erpCrmMapping', 'erpRoutedSource', 'erpIssuerRoute', 'erpAccountingPolicy', 'erpFiscalPeriod', 'erpCustomer', 'erpBook',
+        'moduleOutboxEvent', 'erpSalesDocument', 'erpCrmMapping', 'erpRoutedSource', 'erpIssuerRoute', 'erpCutoverSignature', 'erpCutoverDomain', 'erpCutover', 'erpAccountingPolicy', 'erpFiscalPeriod', 'erpCustomer', 'erpBook',
         'crmInvoiceStatusFact', 'crmInvoiceIntentEvent', 'crmInvoiceErpNotice', 'crmInvoiceLink', 'crmInvoiceHandoffRow', 'crmInvoiceHandoffBatch', 'crmInvoiceIntent',
         'crmQuoteDocument', 'fileRecord', 'crmQuoteDecision', 'crmQuoteLine', 'crmQuoteRevision', 'crmQuote', 'crmProduct', 'crmQuoteSettings',
         'crmStageChange', 'crmDeal', 'crmStage', 'crmPipeline', 'crmTimelineEvent', 'crmAccount',
@@ -390,7 +392,7 @@ describe('workspaces the answer does not reach', () => {
         const [message] = await answers(ERP_ONLY);
         expect(await run('crm-invoice-issued', message)).toMatchObject({ success: true, pausedFor: { module: 'CRM', reason: 'MODULE_NOT_HELD' } });
         await issueFor(ERP_ONLY, 'SO-1', { sourceKind: 'NATIVE_ORDER' });
-        expect(await prisma.moduleOutboxEvent.count({ where: { tenantId: ERP_ONLY } })).toBe(1);
+        expect(await prisma.moduleOutboxEvent.count({ where: { tenantId: ERP_ONLY, jobName: 'erp-crm-request-answer' } })).toBe(1);
         expect(await prisma.crmInvoiceLink.count({ where: { tenantId: ERP_ONLY } })).toBe(0);
     });
 

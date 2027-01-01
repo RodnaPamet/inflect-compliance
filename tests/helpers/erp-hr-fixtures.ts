@@ -14,6 +14,7 @@ import { registerDeadline } from '@/lib/erp/hr/deadlines';
 import { addCalendarDays, isWorkingDay } from '@/lib/working-days';
 import { makeRequestContext } from './make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from './audit-cleanup';
+import { openErpAreas } from './erp-cutover-fixture';
 
 /** A synthetic employer; no such company. */
 export const HR_TAXPAYER = '123456789';
@@ -81,6 +82,7 @@ export async function openHrWorkspace(prisma: PrismaClient, label: string, opts:
     const book = await prisma.erpBook.create({
         data: { tenantId, code: 'HR1', entityLabel: 'HR fixture', taxpayerId: HR_TAXPAYER, createdByUserId: system },
     });
+    await openErpAreas(prisma, { tenantId, bookId: book.id, ownerUserId: system, controllerUserId: second });
     let seq = 0;
     let authority: string | null = null;
 

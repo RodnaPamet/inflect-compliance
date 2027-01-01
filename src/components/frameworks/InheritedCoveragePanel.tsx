@@ -18,8 +18,6 @@ import { useContentText } from '@/lib/content-i18n/use-content-text';
 import { INHERITED_REACH_CUT_CAP, type InheritedReportCut } from '@/lib/inherited-reach-bounds';
 import { INHERITED_PANEL_CUT_HINT } from '@/lib/inherited-reach-cut-hints';
 
-import { UnalignedMappingsNotice, type UnalignedMappingsView } from './UnalignedMappingsNotice';
-
 /**
  * "Coverage from your other frameworks" — the framework Coverage tab's second
  * half, reading `computeInheritedCoverage` (usecases/framework/inherited-coverage.ts).
@@ -40,9 +38,9 @@ import { UnalignedMappingsNotice, type UnalignedMappingsView } from './Unaligned
  * response from before `truncatedBy` existed) keeps the plain lower-bound
  * notice, which claims no limit it cannot know.
  *
- * Mappings written against other requirement codes than this framework's, or
- * than those a tenant's controls hang off, are not followed; the panel names
- * them (`UnalignedMappingsNotice`) rather than read as "nothing reaches it".
+ * A mapping out of NIS2 is written against the library's row, which no reader has
+ * in their list, so its route also says which articles the controls are linked to
+ * (`linkedCodes`).
  */
 
 type MappingStrength = 'EQUAL' | 'SUPERSET' | 'SUBSET' | 'INTERSECT' | 'RELATED';
@@ -61,6 +59,8 @@ interface InheritedRoute {
     requirementTitle: string;
     strength: MappingStrength;
     controls: CoveringControl[];
+    /** Where the controls are linked, when that is not `requirementCode` alone. */
+    linkedCodes?: readonly string[];
 }
 
 interface InheritedRequirement {
@@ -83,8 +83,6 @@ export interface InheritedCoveragePayload {
      * wire: an older response carries only `truncated`.
      */
     truncatedBy?: readonly InheritedReportCut[];
-    /** Mappings not followed here. Optional on the wire: an older response has none. */
-    unalignedMappings?: UnalignedMappingsView;
 }
 
 const STATUS_VARIANT: Record<string, StatusBadgeVariant> = {
@@ -161,16 +159,12 @@ export function InheritedCoveragePanel({
                           </InlineNotice>
                       )}
 
-                <UnalignedMappingsNotice unaligned={data.unalignedMappings} />
-
                 {open.length === 0 ? (
                     // Two different absences: nothing reached at all, and
                     // everything reached already has its own control.
                     data.requirements.length > 0 ? (
                         <InlineEmptyState title={t('detail.inherited.allDirect')} />
-                    ) : data.unalignedMappings?.thisFramework || (data.unalignedMappings?.sources.length ?? 0) > 0 ? null : (
-                        // "No other framework reaches this one" would be false
-                        // beside a notice naming mappings that were not followed.
+                    ) : (
                         <InlineEmptyState
                             title={t('detail.inherited.emptyTitle')}
                             description={t('detail.inherited.emptyDescription')}
@@ -237,6 +231,11 @@ export function InheritedCoveragePanel({
                                                         {strengthLabels[route.strength] ?? route.strength}
                                                     </StatusBadge>
                                                 </div>
+                                                {route.linkedCodes && (
+                                                    <p className="text-xs text-content-muted">
+                                                        {t('detail.inherited.linkedTo', { codes: route.linkedCodes.join(', ') })}
+                                                    </p>
+                                                )}
                                                 <ul className="flex flex-wrap gap-compact text-xs">
                                                     {route.controls.map((control) => (
                                                         <li key={control.id} className="min-w-0 max-w-full">

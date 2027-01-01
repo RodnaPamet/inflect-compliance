@@ -23,6 +23,7 @@ import type { StockManifest } from '@/lib/erp/costing/export/manifest';
 import { verifyStockExport } from '@/lib/erp/costing/export/verify';
 import { minorAsText } from '@/lib/erp/ledger';
 import { approvedAloneInTx } from '../close/approver';
+import { assertErpEffectsOpenInTx } from '../cutover/authority';
 import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPageSize, erpStaleVersion } from '../policy';
 import { asJson, cleanTaxRef, lockTaxBook, oneOf } from '../tax-support';
 import { exportAltered, exportSelect, exportUnreadable, exportView, progressOf, readExportRow, storedBytes, worksOnExports, type ExportPins, type ExportProgress, type ExportRow } from './exports-records';
@@ -274,7 +275,9 @@ export async function approveErpStockExport(ctx: RequestContext, exportId: strin
     await assertStoredFilesWhole(ctx, first.row);
     const outcome = await decideExport(ctx, exportId, input.expectedVersion, 'APPROVED', ['PREPARED'], async (db, row) => {
         const approvedAlone = await approvedAloneInTx(db, ctx, row.bookId, row.preparedByUserId);
-        return approvedAlone === null ? null : { approvedByUserId: ctx.userId, approvedAt: new Date(), approvedAlone };
+        if (approvedAlone === null) return null;
+        await assertErpEffectsOpenInTx(db, ctx, { bookId: row.bookId, domain: 'STOCK', act: 'SEND' });
+        return { approvedByUserId: ctx.userId, approvedAt: new Date(), approvedAlone };
     });
     return outcome ?? refuseOwnApproval(ctx, 'ErpStockExport', exportId);
 }

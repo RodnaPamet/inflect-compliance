@@ -22,6 +22,12 @@
  * for the tenant's controls. Both reconciliations live in
  * `domain/framework-representation.ts`.
  *
+ * NIS2'S TWO REPRESENTATIONS SHARE NO CODE, and both count (owner decision,
+ * 1 January 2027). `services/paired-requirement-reach.ts` holds that rule; this
+ * applies it at both ends: a mapping out of a library row also starts at each
+ * article under it, and the caller names the library rows each target stands
+ * under (`underRows`). None of it makes a control a requirement's own.
+ *
  * Read-only, and tenant-scoped only where it touches tenant data: mappings and
  * the framework catalogue are GLOBAL tables, control links are filtered by
  * `ctx.tenantId` and run inside the caller's tenant transaction.
@@ -37,6 +43,7 @@ import {
     frameworkFamilyId,
     requirementCodeSpellings,
 } from '../domain/framework-representation';
+import { landingStrength, startingStrength, strongerMapping, withArticles } from './paired-requirement-reach';
 import type { RequestContext } from '../types';
 
 /** A tenant control that implements a requirement. */
@@ -64,8 +71,15 @@ export interface InheritedCoverage {
     readonly frameworkName: string;
     readonly requirementCode: string;
     readonly requirementTitle: string;
+    /** Of the mapping, composed with the part-of step where either end is one part of a library row. */
     readonly strength: MappingStrengthValue;
     readonly controls: readonly CoveringControl[];
+    /**
+     * Where the controls are linked, when that is not `requirementCode` alone: a
+     * mapping out of NIS2 names the library's row, which a workspace never sees,
+     * and its controls sit on the directive's articles.
+     */
+    readonly linkedCodes?: readonly string[];
 }
 
 /** One `Framework` row, as far as family resolution needs it. */
@@ -100,11 +114,13 @@ export async function loadFrameworkCatalogue(db: PrismaTx): Promise<FrameworkCat
 /**
  * One obligation to find routes into. `key` is the caller's identifier for it
  * (a risk code, a requirement code); `requirementIds` is every row that means
- * it, across both representations.
+ * it, across both representations. `underRows` is every library row it stands
+ * under (`resolvePairedLibraryRows`): a mapping landing there lands on it too.
  */
 export interface InheritedCoverageTarget {
     readonly key: string;
     readonly requirementIds: readonly string[];
+    readonly underRows?: readonly { readonly id: string; readonly part: boolean }[];
 }
 
 export interface InheritedCoverageResult {
@@ -181,15 +197,18 @@ export async function loadInheritedCoverage(
     targets: readonly InheritedCoverageTarget[],
     now: Date = new Date(),
 ): Promise<InheritedCoverageResult> {
-    const targetKeyByRequirementId = new Map<string, string>();
+    // One library row can stand for several targets, so a row names a list.
+    const landings = new Map<string, { readonly key: string; readonly part: boolean }[]>();
     for (const target of targets) {
-        for (const id of target.requirementIds) targetKeyByRequirementId.set(id, target.key);
+        for (const { id, part } of [...target.requirementIds.map((id) => ({ id, part: false })), ...(target.underRows ?? [])]) {
+            landings.set(id, [...(landings.get(id) ?? []), { key: target.key, part }]);
+        }
     }
-    if (targetKeyByRequirementId.size === 0) return { routes: new Map(), truncated: false };
+    if (landings.size === 0) return { routes: new Map(), truncated: false };
 
     const read = await db.requirementMapping.findMany({
         where: {
-            targetRequirementId: { in: [...targetKeyByRequirementId.keys()] },
+            targetRequirementId: { in: [...landings.keys()] },
             // Audit Coherence S9 temporal window — a superseded mapping must
             // not keep answering for a control set nobody re-examined.
             OR: [{ validTo: null }, { validTo: { gt: now } }],
@@ -229,13 +248,18 @@ export async function loadInheritedCoverage(
     // was authored with. ISO 27001 Annex A control 5.15 is `A.5.15` in the
     // library the mapping cites and `5.15` in the seed a tenant's controls hang
     // off; `code: { in: [...] }` on one spelling reaches neither the other
-    // representation's rows nor, therefore, that tenant's controls.
+    // representation's rows nor, therefore, that tenant's controls. And ask for
+    // each article under a library row, which shares no spelling with it.
     const sourceCodes = [
         ...new Set(
             edges.flatMap((e) => {
                 const fw = catalogueById.get(e.sourceRequirement.frameworkId);
                 if (!fw) return [e.sourceRequirement.code];
-                return requirementCodeSpellings(frameworkFamilyId(fw), e.sourceRequirement.code);
+                const family = frameworkFamilyId(fw);
+                return [
+                    ...requirementCodeSpellings(family, e.sourceRequirement.code),
+                    ...withArticles(family, canonicalRequirementCode(family, e.sourceRequirement.code)).map((start) => start.code),
+                ];
             }),
         ),
     ];
@@ -272,32 +296,44 @@ export async function loadInheritedCoverage(
     // and it keeps the strongest strength either edge claimed.
     const byTargetKey = new Map<string, Map<string, InheritedCoverage>>();
     for (const edge of edges) {
-        const targetKey = targetKeyByRequirementId.get(edge.targetRequirementId);
         const fw = catalogueById.get(edge.sourceRequirement.frameworkId);
-        if (!targetKey || !fw) continue;
+        if (!fw) continue;
 
         const family = frameworkFamilyId(fw);
-        const routeKey = `${family}::${canonicalRequirementCode(family, edge.sourceRequirement.code)}`;
-        const controls = dedupeControls(
-            (siblingsByFamilyCode.get(routeKey) ?? []).flatMap(
+        const sourceCode = canonicalRequirementCode(family, edge.sourceRequirement.code);
+        const routeKey = `${family}::${sourceCode}`;
+        const starts = withArticles(family, sourceCode).flatMap((start) => {
+            const controls = (siblingsByFamilyCode.get(`${family}::${start.code}`) ?? []).flatMap(
                 (id) => controlsBySourceRequirement.get(id) ?? [],
-            ),
-        );
+            );
+            return controls.length > 0 ? [{ ...start, controls }] : [];
+        });
+        const controls = dedupeControls(starts.flatMap((start) => start.controls));
+        const onArticles = starts.some((start) => start.code !== sourceCode);
 
-        const routes = byTargetKey.get(targetKey) ?? new Map<string, InheritedCoverage>();
-        const existing = routes.get(routeKey);
-        const strength = edge.strength as MappingStrengthValue;
-        if (!existing || MAPPING_STRENGTH_RANK[strength] > MAPPING_STRENGTH_RANK[existing.strength]) {
-            routes.set(routeKey, {
-                frameworkKey: fw.key,
-                frameworkName: fw.name,
-                requirementCode: edge.sourceRequirement.code,
-                requirementTitle: edge.sourceRequirement.title,
-                strength,
-                controls,
-            });
+        for (const landing of landings.get(edge.targetRequirementId) ?? []) {
+            const mapped = landingStrength(edge.strength as MappingStrengthValue, landing.part);
+            // The strongest thing a control held there says; the mapping's own
+            // strength where none is held.
+            const strength = starts.reduce<MappingStrengthValue | null>(
+                (held, start) => strongerMapping(held, startingStrength(mapped, start.part)), null,
+            ) ?? mapped;
+
+            const routes = byTargetKey.get(landing.key) ?? new Map<string, InheritedCoverage>();
+            const existing = routes.get(routeKey);
+            if (!existing || MAPPING_STRENGTH_RANK[strength] > MAPPING_STRENGTH_RANK[existing.strength]) {
+                routes.set(routeKey, {
+                    frameworkKey: fw.key,
+                    frameworkName: fw.name,
+                    requirementCode: edge.sourceRequirement.code,
+                    requirementTitle: edge.sourceRequirement.title,
+                    strength,
+                    controls,
+                    ...(onArticles ? { linkedCodes: starts.map((start) => start.code) } : {}),
+                });
+            }
+            byTargetKey.set(landing.key, routes);
         }
-        byTargetKey.set(targetKey, routes);
     }
 
     const out = new Map<string, InheritedCoverage[]>();

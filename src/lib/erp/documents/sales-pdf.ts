@@ -8,6 +8,7 @@
  * The PDF is a reading of the document, not the record: the record is the
  * frozen content and its hash, which every page prints.
  */
+import { REHEARSAL_MARK } from '@/lib/erp/cutover/test-mark';
 import type { TableColumn } from '@/lib/pdf/types';
 import { CONTENT_WIDTH } from '@/lib/pdf/pdfKitFactory';
 import { ERP_GROUND_TEXT } from '../ground-text';
@@ -46,6 +47,8 @@ export interface SalesPdfInput {
     readonly issuedAt: Date;
     readonly contentHash: string;
     readonly voided: boolean;
+    /** Made in a rehearsal workspace: marked at both ends of every page. */
+    readonly rehearsal: boolean;
     readonly locale: DocumentLocale;
 }
 
@@ -101,7 +104,7 @@ export function salesPdfModel(input: SalesPdfInput): TwoPartyDocument {
             `${c.advance ? w.paidOn : w.taxPoint}: ${printedDay(c.taxPointDay, locale)}`,
             c.dueDay ? `${w.due}: ${printedDay(c.dueDay, locale)}` : null,
         ].filter((v): v is string => v !== null),
-        stamp: input.voided ? w.void : null,
+        stamp: input.voided ? w.void : null, testMark: input.rehearsal ? REHEARSAL_MARK : null,
         supplier: party(w.supplier, c.seller.entityLabel, [`${w.company}: ${c.seller.taxpayerId}`, c.seller.vatNumber ? `${w.vat}: ${c.seller.vatNumber}` : null], c.seller.address),
         buyer: party(
             w.buyer, c.buyer.legalName,

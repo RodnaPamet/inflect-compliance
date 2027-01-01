@@ -1,6 +1,6 @@
 /**
  * ERP's owner export (#6956): what a workspace's owner takes away when the organization's
- * right to ERP lapses or ends, contract `inflect-erp-export/1`.
+ * right to ERP lapses or ends, contract `inflect-erp-export/2`.
  *
  * Data only, read by the Platform's export registry (`src/lib/modules/exports.ts`) through a
  * seam. The reads are ERP's own usecase, loaded when a page is asked for, so a reader of the
@@ -16,7 +16,7 @@ import type { RestrictedPermissionKey } from '@/lib/permissions';
 
 import type { ModuleExporter } from '../export-types';
 
-/** The kinds of `inflect-erp-export/1`, in the order a full export reads them. */
+/** The kinds of `inflect-erp-export/2`, in the order a full export reads them. */
 export const ERP_EXPORT_KINDS = [
     'members',
     'parties-and-items',
@@ -30,6 +30,7 @@ export const ERP_EXPORT_KINDS = [
     'tax',
     'filings',
     'closing',
+    'cutover',
     'bank',
     'payments',
     'payroll-payments',
@@ -63,7 +64,7 @@ export const ERP_EXPORT_NEEDS = {
 } as const satisfies Partial<Record<ErpExportKind, readonly RestrictedPermissionKey[]>>;
 
 export const ERP_EXPORTER: ModuleExporter = {
-    contract: 'inflect-erp-export/1',
+    contract: 'inflect-erp-export/2',
     kinds: ERP_EXPORT_KINDS,
     needs: ERP_EXPORT_NEEDS,
     readPage: async (db, scope, kind, cursor, take) => {

@@ -1,6 +1,6 @@
 /**
  * What ERP's owner export leaves out, and why (#6956). Every model of ERP's schema is either
- * read by a record of `inflect-erp-export/1` (`./shapes.ts`) or named here, and so is every
+ * read by a record of `inflect-erp-export/2` (`./shapes.ts`) or named here, and so is every
  * column of a model that is read. `tests/guards/erp-export-covers-the-schema.test.ts` holds
  * both lists against the schema.
  *
@@ -32,6 +32,7 @@ const LOOKED_UP_BY = 'Finds an equal value without opening it. The value itself 
 const LAST_LETTERS = 'The last letters of the number beside it.';
 const IN_THE_STORE = "Where the file lies in this installation's store. The file is handed out by the record's id.";
 const OF_A_SECRET = 'About the secret with which this installation signs in at the tax authority.';
+const SEALED_HERE = 'A seal that only this installation can check. What it seals is beside it.';
 const BALANCE = 'How ERP finds a balance: the warehouse, bin, item, lot and serial beside it.';
 
 export const COLUMNS_LEFT_OUT: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -51,6 +52,13 @@ export const COLUMNS_LEFT_OUT: Readonly<Record<string, Readonly<Record<string, s
     ErpSickDocument: { sickNumberHash: LOOKED_UP_BY },
     ErpDeclarationRecord: { recordKeyHash: LOOKED_UP_BY },
     ErpNoiCertificate: { keyHash: LOOKED_UP_BY, accountHash: LOOKED_UP_BY },
+    ErpMigrationPack: { createKey: REPEATED, createFingerprint: REPEATED },
+    ErpMigrationRow: { rowHash: LOOKED_UP_BY },
+    ErpPayrollHistoryMonth: { figuresHash: LOOKED_UP_BY },
+    ErpParallelRun: { createKey: REPEATED, certificateSeal: SEALED_HERE },
+    ErpParallelCertificate: { certificateSeal: SEALED_HERE },
+    ErpCutoverDrill: { createKey: REPEATED },
+    ErpCutover: { createKey: REPEATED, createFingerprint: REPEATED },
     ErpPayee: { payeeAccountHash: LOOKED_UP_BY, payeeAccountTail: LAST_LETTERS },
     ErpPaymentApproval: { approvalSeal: 'A seal that only this installation can check. Who approved what, and when, is beside it.' },
     ErpNapAuthority: { secretRef: OF_A_SECRET, activationCodeHash: OF_A_SECRET, activationCodeExpiresAt: OF_A_SECRET },

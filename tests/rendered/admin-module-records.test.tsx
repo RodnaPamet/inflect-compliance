@@ -346,7 +346,7 @@ describe('the files among the records', () => {
 describe('the records that need more access', () => {
     const withheld = Object.entries(ERP_EXPORT_NEEDS).map(([kind, needs]) => ({ kind, needs }));
     const OWN = { membershipId: 'm-1', email: 'owner@example.test', held: [] as string[] };
-    const open = (more: object) => setStatuses(NOT_GRANTED('CRM'), { module: 'ERP', open: true, phase: 'ENDED_EXIT_WINDOW', contract: 'inflect-erp-export/1', kinds: ERP_EXPORT_KINDS, filesKind: null, ...more });
+    const open = (more: object) => setStatuses(NOT_GRANTED('CRM'), { module: 'ERP', open: true, phase: 'ENDED_EXIT_WINDOW', contract: 'inflect-erp-export/2', kinds: ERP_EXPORT_KINDS, filesKind: null, ...more });
 
     it.each([['en', en], ['bg', bg]] as const)('are named with what each needs, and cannot be chosen (%s)', async (lang, words) => {
         mockLocale = lang;
@@ -373,16 +373,16 @@ describe('the records that need more access', () => {
         (globalThis as { fetch?: unknown }).fetch = jest.fn(async (url: string) => {
             const kind = new URL(url, 'http://x').searchParams.get('kind')!;
             asked.push(kind);
-            return { ok: true, status: 200, json: async () => ({ contract: 'inflect-erp-export/1', module: 'ERP', kind, phase: 'ENDED_EXIT_WINDOW', exportedAt: '2027-03-01T10:00:00.000Z', rows: [{ id: kind }], nextCursor: null }) };
+            return { ok: true, status: 200, json: async () => ({ contract: 'inflect-erp-export/2', module: 'ERP', kind, phase: 'ENDED_EXIT_WINDOW', exportedAt: '2027-03-01T10:00:00.000Z', rows: [{ id: kind }], nextCursor: null }) };
         });
         const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
         render(<ModuleRecordsSection />);
         // Somebody who may not give the access is told whom to ask, and offered no button for it.
         expect(screen.getByTestId('module-export-withheld')).toHaveTextContent(records.withheldAsk);
         expect(screen.queryByTestId('module-export-own-access')).toBeNull();
-        fireEvent.click(screen.getByTestId('module-export-ERP-download'));
-        expect(await screen.findByTestId('module-export-done-ERP')).toHaveTextContent('In one file, without the records that need more access: 12 records.');
         const kinds = ERP_EXPORT_KINDS.filter((kind) => !(kind in ERP_EXPORT_NEEDS));
+        fireEvent.click(screen.getByTestId('module-export-ERP-download'));
+        expect(await screen.findByTestId('module-export-done-ERP')).toHaveTextContent(`In one file, without the records that need more access: ${kinds.length} records.`);
         expect(asked).toEqual(kinds);
         const blob = (createObjectURL.mock.calls[0] as unknown as [Blob])[0];
         const text = await new Promise<string>((resolve) => {

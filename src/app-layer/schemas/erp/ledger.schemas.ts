@@ -4,6 +4,7 @@
  * a 400, never ignored.
  */
 import { z } from 'zod';
+import { ERP_MAX_OPENING_LINES } from '@/lib/erp/ledger';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const dimension = z.enum(['COST_CENTER', 'PROJECT', 'DEPARTMENT']);
@@ -93,7 +94,7 @@ export const ErpOpeningImportBody = z
         entryDate: day,
         documentDate: day.optional(),
         memo: z.string().max(1000).nullable().optional(),
-        lines: z.array(ErpJournalLineBody).min(2).max(200),
+        lines: z.array(ErpJournalLineBody).min(2).max(ERP_MAX_OPENING_LINES),
         controlTotals: z.record(z.string().min(1).max(20), z.string().max(20)).optional(),
     })
     .strict();

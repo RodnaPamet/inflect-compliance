@@ -1,5 +1,5 @@
 /**
- * ERP's owner export (#6956) against the real database, contract `inflect-erp-export/1`.
+ * ERP's owner export (#6956) against the real database, contract `inflect-erp-export/2`.
  *
  *   - An Owner takes every record away, page by page, and no page loses or repeats a row
  *     where one sort of record ends and the next begins.
@@ -114,7 +114,7 @@ afterAll(async () => {
 describe('while the plan runs', () => {
     it('says what the Owner cannot take away yet, and what access each kind needs', async () => {
         const forBare = await readModuleExportStatus(await ctxOf(bare), 'erp');
-        expect(forBare).toMatchObject({ open: true, contract: 'inflect-erp-export/1', kinds: ERP_EXPORT_KINDS, filesKind: 'documents', withheld: WITHHELD, ownAccess: { held: [] } });
+        expect(forBare).toMatchObject({ open: true, contract: 'inflect-erp-export/2', kinds: ERP_EXPORT_KINDS, filesKind: 'documents', withheld: WITHHELD, ownAccess: { held: [] } });
         const forBoss = await readModuleExportStatus(await ctxOf(boss), 'erp');
         expect(forBoss).toMatchObject({ open: true, withheld: [], ownAccess: { held: RESTRICTED_PERMISSION_KEYS } });
         // Another Owner holds the bank's and the treasury's, and payroll stays closed to them.

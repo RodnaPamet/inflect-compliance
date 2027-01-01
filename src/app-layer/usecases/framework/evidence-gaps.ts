@@ -90,7 +90,6 @@ import {
     type RequirementRoute,
     type RequirementWitness,
 } from '../../services/evidence-gap-projection';
-import { findUnalignedMappings, type UnalignedMappings } from '../../services/unaligned-mappings';
 import { MAPPING_STRENGTH_RANK } from '../../domain/requirement-mapping.types';
 import { partitionByScope, resolveRequirementScope } from './pack-scope';
 import type { RequestContext } from '../../types';
@@ -155,11 +154,6 @@ interface EnabledBase {
     readonly horizon: string;
 }
 
-interface AssessedBase extends EnabledBase {
-    /** Mappings that are not followed here, because they use other requirement codes. */
-    readonly unalignedMappings: UnalignedMappings;
-}
-
 export type FrameworkEvidenceGaps =
     | { readonly enabled: false }
     | (EnabledBase & {
@@ -169,12 +163,12 @@ export type FrameworkEvidenceGaps =
           /** The limit of the first read that was cut, for the banner. */
           readonly cap: number;
       })
-    | (AssessedBase & {
+    | (EnabledBase & {
           readonly status: 'NOT_ASSESSED';
           readonly truncated: false;
           readonly reason: 'NO_QUALIFYING_EVIDENCE' | 'NO_CURRENT_EVIDENCE_ON_FRAMEWORK';
       })
-    | (AssessedBase &
+    | (EnabledBase &
           EvidenceGapClassView & {
               readonly status: 'NO_GAPS' | 'GAPS' | 'REVIEW_DUE';
               readonly truncated: false;
@@ -390,7 +384,6 @@ async function assessFramework(
             requirements: new Map(requirements.map((r) => [r.id, r])),
             aliases,
             ownLinks: collapseLinksToOwnRequirements(evidenced, aliases),
-            unalignedMappings: await findUnalignedMappings(db, ctx, target, requirements, aliases.lookupIds, now),
         };
     });
     if (!setup.enabled) return { enabled: false };
@@ -417,7 +410,6 @@ async function assessFramework(
     };
     if (setup.cut) return incomplete([setup.cut]);
     const { requirements, aliases, ownLinks } = setup;
-    const assessed: AssessedBase = { ...base, unalignedMappings: setup.unalignedMappings };
 
     // ── 2. The tenant-wide projection (asserts evidence + framework reads). ──
     const projection = await projectEvidenceGaps(ctx, {
@@ -427,7 +419,7 @@ async function assessFramework(
     });
     if (projection.status === 'INCOMPLETE') return incomplete(projection.truncatedReads);
     if (projection.status === 'NOT_ASSESSED') {
-        return { ...assessed, status: 'NOT_ASSESSED', truncated: false, reason: 'NO_QUALIFYING_EVIDENCE' };
+        return { ...base, status: 'NOT_ASSESSED', truncated: false, reason: 'NO_QUALIFYING_EVIDENCE' };
     }
 
     // ── 3. Narrow to this framework's own requirements, less what it scopes out. ──
@@ -452,10 +444,10 @@ async function assessFramework(
 
     if (losses.impacts.length === 0 && reviewDue.impacts.length === 0) {
         if (applicableLinks.length === 0) {
-            return { ...assessed, status: 'NOT_ASSESSED', truncated: false, reason: 'NO_CURRENT_EVIDENCE_ON_FRAMEWORK' };
+            return { ...base, status: 'NOT_ASSESSED', truncated: false, reason: 'NO_CURRENT_EVIDENCE_ON_FRAMEWORK' };
         }
         const none = { controls: [], requirements: [] };
-        return { ...assessed, status: 'NO_GAPS', truncated: false, ...none, reviewDue: none };
+        return { ...base, status: 'NO_GAPS', truncated: false, ...none, reviewDue: none };
     }
 
     // ── 4. Evidence titles, bounded by the ids already in hand. ──
@@ -509,7 +501,7 @@ async function assessFramework(
     });
 
     return {
-        ...assessed,
+        ...base,
         status: losses.impacts.length > 0 ? 'GAPS' : 'REVIEW_DUE',
         truncated: false,
         ...view(losses),

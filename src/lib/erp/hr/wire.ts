@@ -261,7 +261,7 @@ export type SubmissionStep = 'VALIDATE' | 'HAND_OFF' | 'RECEIPT' | 'AWAIT_EVIDEN
 /** `erp_hr.manage`; approving is its own route under `erp_hr.approve`. */
 export type SubmissionStepInput = { readonly expectedVersion: number } & (
     | { readonly step: 'VALIDATE' }
-    | { readonly step: 'HAND_OFF'; readonly authorityId: string }
+    | { readonly step: 'HAND_OFF'; readonly authorityId: string; readonly recordsLostEffectId?: string }
     | { readonly step: 'RECEIPT'; readonly portalReference: string; readonly receivedOn: string }
     | { readonly step: 'AWAIT_EVIDENCE' }
     | { readonly step: 'UNKNOWN' }

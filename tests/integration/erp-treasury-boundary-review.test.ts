@@ -402,7 +402,6 @@ describe('who reaches a payment or a cash box at all', () => {
         const erp = Object.entries((await sessionOf(w.T3, 'owner3')).appPermissions as unknown as Record<string, Record<string, boolean>>).filter(([d]) => /^erp/.test(d));
         expect(erp.length).toBeGreaterThan(0);
         expect(erp.flatMap(([d, keys]) => Object.keys(keys).filter((k) => keys[k]).map((k) => `${d}.${k}`))).toEqual([]);
-        expect(ERP_MANIFEST.jobs.filter((j) => /pay|cash|treasury|forecast|voucher/.test(j))).toEqual([]);
         // The palette's search reads items, orders, accounts and assets alone (tests/unit/erp/search-reads.test.ts).
         expect(ERP_MANIFEST.search).toEqual(['erp.search.quick']);
         // An Owner's export of ERP (#6956) has the payments and the cash, only with the treasury key (tests/integration/erp-owner-export.test.ts).

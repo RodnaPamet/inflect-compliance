@@ -22,7 +22,7 @@ it('says once, to whoever holds the signal, that the worker stops', async () => 
 
 it('the worker says it before it waits for its running jobs', () => {
     const shutdown = functionBodyOf(worker, 'shutdown');
-    const [said, waits] = [shutdown.indexOf('announceWorkerStopping()'), shutdown.indexOf('worker?.close()')];
+    const [said, waits] = [shutdown.indexOf('announceWorkerStopping()'), shutdown.indexOf('worker.close()')];
     expect(said).toBeGreaterThan(-1);
     expect(waits).toBeGreaterThan(said);
 });

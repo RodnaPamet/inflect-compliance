@@ -10,9 +10,10 @@
  *     plays no part there and none here);
  *   - EVIDENCED: an applicable one of those controls held evidence that counts
  *     (`isCoverageQualifyingEvidence`, asked at that instant);
- *   - REACHED THROUGH A MAPPING: `pairedRequirementReach` with no pairing, which
- *     its own test holds to `computeInheritedCoverage`. When coverage follows
- *     the pairing of NIS2's two representations, `PAIRS` moves with it.
+ *   - REACHED THROUGH A MAPPING: `pairedRequirementReach`, which its own test
+ *     holds to `computeInheritedCoverage`. NIS2's two representations both count,
+ *     on both dates: a date before that was decided is told by today's rule, or
+ *     the decision itself would read as a change in the workspace.
  *
  * THE DENOMINATOR IS TODAY'S. Both dates are counted over the requirements the
  * framework has now and the packs chosen now, so a figure moves only because
@@ -23,12 +24,9 @@
  */
 import { isCoverageQualifyingEvidence } from '@/lib/compliance/coverage-evidence';
 import type { ControlThen, EvidenceLinkThen, EvidenceThen, MappingThen, RequirementLinkThen } from '../repositories/CoverageHistoryRepository';
-import { MAPPING_STRENGTH_RANK, type MappingStrengthValue } from '../domain/requirement-mapping.types';
+import type { MappingStrengthValue } from '../domain/requirement-mapping.types';
 import { collapseLinksToOwnRequirements, type FamilyRequirementAliases } from './framework-representation-aliases';
-import { pairedRequirementReach, type ObligationRef, type PairedReach, type PairsFollowed } from './paired-requirement-reach';
-
-/** What coverage follows today. */
-const PAIRS: PairsFollowed = 'NONE';
+import { pairedRequirementReach, withArticles, type ObligationRef, type PairedReach } from './paired-requirement-reach';
 
 export interface CoverageCatalogue {
     readonly family: string;
@@ -88,6 +86,11 @@ export interface MappedRouteChange {
     readonly after: MappingStrengthValue | null;
     /** What moved: the mapping, or the workspace's controls on the other end. */
     readonly because: 'MAPPING' | 'CONTROLS' | 'BOTH';
+    /**
+     * Where the workspace's controls were linked, on either date. Present only
+     * when that is not `from` alone: an article under the library row it names.
+     */
+    readonly linkedCodes?: readonly string[];
 }
 
 export interface RequirementChange {
@@ -158,17 +161,7 @@ function assess(catalogue: CoverageCatalogue, facts: CoverageFacts) {
         const [from, to] = [catalogue.obligations.get(m.sourceRequirementId), catalogue.obligations.get(m.targetRequirementId)];
         return from && to ? [{ from, to, strength: m.strength as MappingStrengthValue }] : [];
     });
-    const reach = pairedRequirementReach(catalogue.family, catalogue.requirements.map((r) => r.code), mappings, byObligation, PAIRS);
-
-    /** The strongest mapping from each obligation into each of this framework's codes, held or not. */
-    const mapped = new Map<string, Map<string, { from: ObligationRef; strength: MappingStrengthValue }>>();
-    for (const { from, to, strength } of mappings) {
-        if (to.family !== catalogue.family) continue;
-        const into = mapped.get(to.code) ?? new Map<string, { from: ObligationRef; strength: MappingStrengthValue }>();
-        const held = into.get(keyOf(from));
-        if (!held || MAPPING_STRENGTH_RANK[strength] > MAPPING_STRENGTH_RANK[held.strength]) into.set(keyOf(from), { from, strength });
-        mapped.set(to.code, into);
-    }
+    const reach = pairedRequirementReach(catalogue.family, catalogue.requirements.map((r) => r.code), mappings, byObligation);
 
     const state = (r: { id: string; code: string }): RequirementThen => {
         const at = own.get(r.id)!;
@@ -178,7 +171,10 @@ function assess(catalogue: CoverageCatalogue, facts: CoverageFacts) {
             reach: reach.get(r.code)!.status,
         };
     };
-    return { controls, links, items, own, mapped, state, holds: (from: ObligationRef) => (byObligation.get(keyOf(from))?.size ?? 0) > 0 };
+    /** Which of the codes a mapping from this obligation starts at held a control. Not only whether one did: an article says less than its row. */
+    const heldOn = ({ family, code }: ObligationRef) =>
+        withArticles(family, code).map((start) => start.code).filter((start) => (byObligation.get(keyOf({ family, code: start }))?.size ?? 0) > 0);
+    return { controls, links, items, own, state, heldOn, routes: (code: string) => reach.get(code)!.routes };
 }
 
 type Assessed = ReturnType<typeof assess>;
@@ -227,16 +223,21 @@ export function compareCoverage(catalogue: CoverageCatalogue, before: CoverageFa
 
         const routes: MappedRouteChange[] = [];
         if (!stateBefore.covered || !stateAfter.covered) {
-            const [into, intoNow] = [then.mapped.get(r.code), now.mapped.get(r.code)];
-            for (const key of [...new Set([...(into?.keys() ?? []), ...(intoNow?.keys() ?? [])])].sort()) {
-                const [a, b] = [into?.get(key), intoNow?.get(key)];
+            const [into, intoNow] = [then.routes(r.code), now.routes(r.code)];
+            for (const key of [...new Set([...into.keys(), ...intoNow.keys()])].sort()) {
+                const [a, b] = [into.get(key), intoNow.get(key)];
                 const from = (a ?? b)!.from;
-                const [heldBefore, heldAfter] = [then.holds(from), now.holds(from)];
-                const [reachedBefore, reachedAfter] = [a && heldBefore ? a.strength : null, b && heldAfter ? b.strength : null];
+                const [reachedBefore, reachedAfter] = [a?.reached ?? null, b?.reached ?? null];
                 if (reachedBefore === reachedAfter) continue;
-                const mappingMoved = a?.strength !== b?.strength;
-                const because = mappingMoved && heldBefore !== heldAfter ? 'BOTH' : mappingMoved ? 'MAPPING' : 'CONTROLS';
-                routes.push({ from, before: reachedBefore, after: reachedAfter, because });
+                const mappingMoved = a?.mapped !== b?.mapped;
+                const [heldBefore, heldAfter] = [then.heldOn(from), now.heldOn(from)];
+                const heldMoved = heldBefore.join() !== heldAfter.join();
+                const linkedCodes = [...new Set([...heldBefore, ...heldAfter])];
+                const because = mappingMoved && heldMoved ? 'BOTH' : mappingMoved ? 'MAPPING' : 'CONTROLS';
+                routes.push({
+                    from, before: reachedBefore, after: reachedAfter, because,
+                    ...(linkedCodes.some((code) => code !== from.code) ? { linkedCodes } : {}),
+                });
             }
         }
 

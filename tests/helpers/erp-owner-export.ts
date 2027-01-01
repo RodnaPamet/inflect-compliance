@@ -27,12 +27,12 @@ export async function exportedTo(owner: RequestContext): Promise<{ rows: Array<R
     return { rows, refused };
 }
 
-/** The text of all that an Owner without any of the keys may take, once every other kind has refused them. */
-export async function exportedWithoutKeys(owner: RequestContext): Promise<string> {
+/** The text of all that an Owner without any of the keys may take, once every other kind has refused them; `holds` is a sort of record it has. */
+export async function exportedWithoutKeys(owner: RequestContext, holds = 'book'): Promise<string> {
     const { rows, refused } = await exportedTo(owner);
     expect(refused).toEqual(Object.keys(ERP_EXPORT_NEEDS));
     const text = JSON.stringify(rows);
     // An export of nothing would prove nothing.
-    expect(text).toContain('"record":"book"');
+    expect(text).toContain(`"record":"${holds}"`);
     return text;
 }

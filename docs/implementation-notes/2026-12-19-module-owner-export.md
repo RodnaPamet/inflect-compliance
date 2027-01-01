@@ -88,7 +88,7 @@ module.
   is not sold by the module has no term, so its grant alone decides. An exporter may wait
   for a switch of its own (`ModuleExporter.isOpen`, PM's `PM_WORKSPACE_EXPORT`); closed, it
   answers `MODULE_EXPORT_NOT_RELEASED`.
-- 2026-12-31 (#6956): ERP declares an exporter too, `inflect-erp-export/1`
+- 2026-12-31 (#6956): ERP's exporter holds every record of ERP, `inflect-erp-export/2`
   (`src/lib/modules/erp/exports.ts`), so every module has one.
   - **A kind is an area** (books, stock, payroll), and each row says in `record` which of the
     area's sorts it is. A cursor is `<record>:<id>`, so a page goes from one sort to the next.

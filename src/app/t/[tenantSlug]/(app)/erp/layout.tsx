@@ -5,6 +5,7 @@ import { ModuleReadOnlyNotice } from '@/components/modules/ModuleReadOnlyNotice'
 import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { modulePageRefusalTarget } from '@/lib/modules/module-page';
+import { ErpStandingBanner } from './_shared/ErpStandingBanner';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +14,9 @@ export const dynamic = 'force-dynamic';
  * every server render, so every navigation into the module is judged here,
  * and hands the frame a fresh render id so a copy restored from a cache is
  * confirmed before it is shown (see `ModuleFrame`). While the workspace may
- * only read the module, every page says so (`ModuleReadOnlyNotice`).
+ * only read the module, every page says so (`ModuleReadOnlyNotice`), and above
+ * every page it says when the workspace is a rehearsal and when ERP is on hold
+ * (P27).
  */
 export default async function ERPModuleLayout({
     children,
@@ -29,6 +32,7 @@ export default async function ERPModuleLayout({
     return (
         <ModuleFrame module="ERP" renderId={randomUUID()}>
             <ModuleReadOnlyNotice module="ERP" />
+            <ErpStandingBanner tenantSlug={tenantSlug} />
             {children}
         </ModuleFrame>
     );

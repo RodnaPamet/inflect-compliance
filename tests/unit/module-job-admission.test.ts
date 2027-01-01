@@ -74,6 +74,7 @@ describe('moduleOfJobName', () => {
         // A12c its due reminders, A12e its daily digest, A24 its pages' purge and rebalance and A16 its
         // goals' purge, enqueued the same way, as is A20d's timesheet reminder. A9c's email fetch is enqueued by the inbound
         // webhook.
+        // P27: ERP's watch on unconfirmed effects and its authority check.
         expect(moduleJobs).toEqual([
             'pm-work-item-purge',
             'pm-work-item-sortkey-rebalance',
@@ -141,6 +142,8 @@ describe('moduleOfJobName', () => {
             'crm-automation-sweep',
             'erp-crm-request-answer',
             'crm-invoice-issued',
+            'erp-unconfirmed-effect-watch',
+            'erp-authority-check',
         ]);
     });
 });

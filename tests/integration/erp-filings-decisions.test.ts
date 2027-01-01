@@ -12,6 +12,7 @@
 import { randomUUID } from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
+import { openErpAreas } from '../helpers/erp-cutover-fixture';
 import { ledgerWorld } from '../helpers/erp-ledger-fixture';
 import type { RequestContext } from '@/app-layer/types';
 import { NAP_AUTHORITY_SERVICES } from '@/lib/erp/nap-authority';
@@ -91,6 +92,7 @@ async function newBook(): Promise<string> {
     const book = await createErpBook(owner, {
         code: `FD${++seq}`, entityLabel: 'Synthetic Ltd', taxpayerId: TAXPAYER, openingPeriod: '2026-01',
     });
+    await openErpAreas(prisma, { tenantId: w.T1, bookId: book.id, ownerUserId: w.user.owner, controllerUserId: w.user.controller });
     return book.id;
 }
 

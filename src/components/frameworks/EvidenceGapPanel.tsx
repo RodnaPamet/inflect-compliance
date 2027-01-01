@@ -14,8 +14,6 @@ import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useContentText } from '@/lib/content-i18n/use-content-text';
 import { usePermissions } from '@/lib/tenant-context-provider';
 
-import { UnalignedMappingsNotice, type UnalignedMappingsView } from './UnalignedMappingsNotice';
-
 /**
  * The EVIDENCE-GAP panel on a framework's Coverage tab (F2, owner decisions
  * 2026-12-18), reading `GET …/frameworks/:key/evidence-gaps`
@@ -111,19 +109,15 @@ interface EnabledBase {
     horizon: string;
 }
 
-interface AssessedBase extends EnabledBase {
-    unalignedMappings?: UnalignedMappingsView;
-}
-
 export type EvidenceGapPayload =
     | { enabled: false }
     | (EnabledBase & { status: 'INCOMPLETE'; truncated: true; truncatedReads: string[]; cap: number })
-    | (AssessedBase & {
+    | (EnabledBase & {
           status: 'NOT_ASSESSED';
           truncated: false;
           reason: 'NO_QUALIFYING_EVIDENCE' | 'NO_CURRENT_EVIDENCE_ON_FRAMEWORK';
       })
-    | (AssessedBase &
+    | (EnabledBase &
           GapClass & {
               status: 'NO_GAPS' | 'GAPS' | 'REVIEW_DUE';
               truncated: false;
@@ -194,8 +188,6 @@ function EvidenceGapPanelBody({
                         {t('assessedOn', { when: formatDateTime(data.now) })}
                     </p>
                 </div>
-
-                {data.status !== 'INCOMPLETE' && <UnalignedMappingsNotice unaligned={data.unalignedMappings} />}
 
                 {data.status === 'INCOMPLETE' && (
                     <div data-testid="evidence-gap-incomplete">
