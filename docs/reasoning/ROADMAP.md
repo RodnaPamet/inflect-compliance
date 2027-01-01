@@ -288,8 +288,8 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
   left out for a reader without `evidence.view`, and controls are not named to one without `controls.view`. A replay of
   seeded random writes holds the record to the live tables and the live figures at every moment
   (`tests/integration/coverage-over-time.test.ts`; `docs/implementation-notes/2026-12-31-coverage-history.md`).
-  Three things were chosen for the owner, who may change each: the panel is off by default (Admin → Security), everyone
-  who can see the framework can see it, and a day ends at midnight UTC.
+  The owner kept three things on 1 January 2027: the panel is off by default (Admin → Security), everyone who can see the
+  framework can see it, and a day ends at midnight UTC.
 
 ### Parked behind owner decisions
 
@@ -313,7 +313,7 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 | May the two counts of real gaps run in production? | Yes, both. The owner approves each run | Both ran on 31 December ("What the counts found", below) |
 | Should approving evidence again move its review date (F2-10)? | No. The date stays set by hand | Nothing to build: it works that way |
 | Should coverage follow NIS2's mappings? | Yes, both copies of NIS2 count. The owner saw the production figures on 1 January 2027 and said yes, for all fifteen paired articles. Only what is reached through a mapping moves, never the main percentage | Yes, on 1 January 2027 (figures below the table) |
-| Is history worth a schema change? | Yes. It is kept for the life of the workspace | Yes. The comparison of two days is built too, and is off by default |
+| Is history worth a schema change? | Yes. It is kept for the life of the workspace | Yes. The comparison of two days is built too. It is off by default, everyone who sees the framework sees it, and a day ends at midnight UTC: the owner kept all three (1 January 2027) |
 | Which workspaces get the pilot? | None yet. After the counts the owner chose to wait for customers | Nothing to build |
 | An Editor and a Reader can open ERP's books, and see there what customers owe. Should that change? | No. The user guide says how to give a seller a custom role without ERP | Nothing to build |
 | Six repairs were found by F4's first slice. Are they built? | Yes, all six | Yes, in the change that carries this line (1 January 2027) |
@@ -657,7 +657,7 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 | The offline half of F3 (FC2), compared with the product's own count; what the product does itself is removed | — | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study, and after it real workspaces to measure review time on; a finance reviewer for F5; an owner with an operator for F6; a controller, a tax lead and a payroll reviewer for F4's fixtures |
 | The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2) | — | **Other work:** F3 on an audit firm that uses the product; real refusals in F5 on a real accounting provider |
 | F4's first slice, run, and the six gaps it found, repaired | — | — |
-| History of links and mapping strength, and coverage on two dates, off by default | — | **The owner:** keep or change three defaults: the panel is off, everyone who sees the framework sees it, a day ends at midnight UTC |
+| History of links and mapping strength, and coverage on two dates, off by default | — | — |
 | Both of NIS2's representations count in inherited coverage, coverage on two dates and the evidence-gap panel | — | — |
 | A help guide for the evidence chain | — | — |
 | The evidence chain's side doors, tested: search, the sales, pipeline and migration reports and exports, the owner's export and CRM's agent read tools return no gap code, no next step and no entry the asker may not open (`tests/integration/crm-evidence-chain-side-doors.test.ts`) | — | — |
