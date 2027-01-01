@@ -23,6 +23,8 @@ export interface TwoPartyDocument {
     readonly facts: readonly string[];
     /** Printed across every page of a document that no longer stands. */
     readonly stamp: string | null;
+    /** Printed first and last on every page of a paper made in a rehearsal. */
+    readonly testMark: string | null;
     readonly supplier: PrintedParty;
     readonly buyer: PrintedParty;
     readonly columns: readonly TableColumn[];
@@ -38,6 +40,7 @@ const GAP = 24;
 const COLUMN = (CONTENT_WIDTH - GAP) / 2;
 const TOTALS_WIDTH = 260;
 const FOOTER_Y = PAGE_HEIGHT - 30;
+const TEST_MARK_Y = [16, PAGE_HEIGHT - 16];
 
 function drawParty(doc: PDFKit.PDFDocument, party: PrintedParty, x: number, y: number): number {
     doc.font(FONT.regular).fontSize(7.5).fillColor(BRAND.slate).text(party.heading, x, y, { width: COLUMN });
@@ -56,6 +59,12 @@ function drawEdges(doc: PDFKit.PDFDocument, d: TwoPartyDocument): void {
             doc.font(FONT.bold).fontSize(64).fillColor(BRAND.red).opacity(0.12);
             const w = doc.widthOfString(d.stamp);
             doc.translate(PAGE_WIDTH / 2, PAGE_HEIGHT / 2).rotate(-35, { origin: [0, 0] }).text(d.stamp, -w / 2, -32, { lineBreak: false, height: 80 });
+            doc.restore();
+        }
+        if (d.testMark) {
+            doc.save();
+            doc.font(FONT.bold).fontSize(8).fillColor(BRAND.red);
+            for (const y of TEST_MARK_Y) doc.text(d.testMark, MARGINS.left, y, { width: CONTENT_WIDTH, align: 'center', lineBreak: false, height: 10 });
             doc.restore();
         }
         doc.save();

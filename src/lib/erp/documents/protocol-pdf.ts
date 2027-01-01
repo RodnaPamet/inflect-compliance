@@ -4,6 +4,7 @@
  * the tax, what was bought and from whom, the tax point, the base in euro,
  * the rate, the ground and the tax.
  */
+import { REHEARSAL_MARK } from '@/lib/erp/cutover/test-mark';
 import { CONTENT_WIDTH } from '@/lib/pdf/pdfKitFactory';
 import type { ErpProtocolContent, ErpProtocolGround } from '../protocols';
 import { printedAmount, printedDay, printedDecimal, printedPercent, type DocumentLocale } from './format';
@@ -41,6 +42,8 @@ export interface ProtocolPdfInput {
     readonly contentHash: string;
     readonly issuedAt: Date;
     readonly voided: boolean;
+    /** Made in a rehearsal workspace: marked at both ends of every page. */
+    readonly rehearsal: boolean;
     readonly locale: DocumentLocale;
 }
 
@@ -54,7 +57,7 @@ export function protocolPdfModel(input: ProtocolPdfInput): TwoPartyDocument {
     return {
         title: w.title, number: `№ ${c.documentNumber}`,
         facts: [w.act, `${w.issued}: ${printedDay(c.protocolDay, locale)}`, `${w.taxPoint}: ${printedDay(c.taxPointDay, locale)}`, `${w.bill}: ${bill.number}, ${printedDay(bill.day, locale)}`],
-        stamp: input.voided ? w.void : null,
+        stamp: input.voided ? w.void : null, testMark: input.rehearsal ? REHEARSAL_MARK : null,
         supplier: { heading: w.supplier, name: c.supplier.legalName, details: [c.supplier.vatNumber ? `${w.vat}: ${c.supplier.vatNumber}` : null, `${w.country}: ${c.supplier.countryCode}`].filter(kept) },
         buyer: { heading: w.buyer, name: c.book.entityLabel, details: [`${w.company}: ${c.book.taxpayerId}`, c.book.vatNumber ? `${w.vat}: ${c.book.vatNumber}` : null].filter(kept) },
         columns: [

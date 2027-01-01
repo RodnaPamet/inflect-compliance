@@ -12,6 +12,7 @@
  */
 import { createHash } from 'crypto';
 import { canonicalJson } from '@/lib/canonical-json';
+import { markedText } from './cutover/test-mark';
 import { groundBuyerProblem, isDetailed, issueDaysAllowed, priceSale, type SaleLine } from './pricing';
 import { ERP_GROUND_TEXT } from './ground-text';
 
@@ -94,10 +95,12 @@ export function formatDocumentNumber(prefix: string, n: number): string | null {
 
 /**
  * The next number a book gives: one past the last given, or the series'
- * next number when the policy moved it on. Never a number already given.
+ * next number when the policy moved it on. Never a number already given, nor
+ * one up to the floor: those stand on documents ERP's own records do not hold,
+ * the former system's or ones lost in a database restore.
  */
-export function nextDocumentNumber(lastGiven: number | null, seriesNext: number): number {
-    return Math.max((lastGiven ?? 0) + 1, seriesNext);
+export function nextDocumentNumber(lastGiven: number | null, seriesNext: number, floor = 0): number {
+    return Math.max((lastGiven ?? 0) + 1, seriesNext, floor + 1);
 }
 
 /** A calendar day `n` days after `day` (UTC arithmetic on days). */
@@ -210,9 +213,9 @@ function fullLine(l: SaleLine, currency: string): string {
  * The rendered document (artifact revision 1 or 2): plain UTF-8 text built only
  * from the frozen content, so rendering it again, after a lost response or
  * from another session, gives the same bytes and the same hash. Rendering
- * writes nothing.
+ * writes nothing. A rehearsal's document says at both ends that it is a test.
  */
-export function renderSalesDocument(c: SalesContent, layout: SalesLayout = SALES_LAYOUT_PLAIN): string {
+export function renderSalesDocument(c: SalesContent, layout: SalesLayout = SALES_LAYOUT_PLAIN, rehearsal = false): string {
     const priced = priceSale(c.lines);
     const full = layout === SALES_LAYOUT_FULL;
     const out: string[] = [];
@@ -236,7 +239,7 @@ export function renderSalesDocument(c: SalesContent, layout: SalesLayout = SALES
     if (!c.vatRegistered) out.push('Доставчикът не е регистриран по ЗДДС / Supplier not VAT-registered');
     out.push(`Плащане / Payment: ${c.paymentChannel}`);
     if (full && c.seller.iban) out.push(`IBAN: ${c.seller.iban}`);
-    return `${out.join('\n')}\n`;
+    return markedText(`${out.join('\n')}\n`, rehearsal);
 }
 
 /** SHA-256 of the rendered bytes. */

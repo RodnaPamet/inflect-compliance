@@ -53,6 +53,7 @@ import * as remindersRoute from '@/app/api/t/[tenantSlug]/erp/books/[bookId]/due
 import * as accountsRoute from '@/app/api/t/[tenantSlug]/crm/accounts/route';
 import * as controlsRoute from '@/app/api/t/[tenantSlug]/controls/route';
 import * as searchRoute from '@/app/api/t/[tenantSlug]/search/route';
+import { openErpAreas } from '../helpers/erp-cutover-fixture';
 
 jest.mock('@/lib/storage/av-scan', () => {
     const actual = jest.requireActual('@/lib/storage/av-scan');
@@ -180,6 +181,7 @@ async function openBook(code: string, taxpayerId: string): Promise<string> {
         effectiveFrom: '2026-01-01', vatStatus: 'REGISTERED', documentSeries: [{ documentKind: 'INVOICE', prefix: '', nextNumber: 1 }],
     });
     await decideErpAccountingPolicy(owner, draft.id, { decision: 'APPROVE', contentHash: draft.contentHash });
+    await openErpAreas(prisma, { tenantId: w.T1, bookId: book.id, ownerUserId: w.user.owner, controllerUserId: w.user.controller });
     await createErpIssuerRoute(owner, book.id, { issuer: 'NATIVE_ERP', effectiveFrom: '2026-01-01' });
     const acct = (c: string, nature: 'DEBIT' | 'CREDIT', extra: Record<string, unknown> = {}) =>
         createErpAccount(clerk, book.id, { code: c, label: `Account ${c}`, nature, kind: 'POSTING', effectiveFrom: '2026-01-01', ...extra });
@@ -589,8 +591,8 @@ describe('boundaries', () => {
         const owner3 = await w.ctxOf(w.T3, 'owner3');
         expect(await reasonOf(listErpSalesDocuments(owner3))).toMatch(/MODULE_NOT_GRANTED|MODULE_NOT_HELD/);
         expect(await reasonOf(runErpDueReminders(owner3, bookId, { asOfDay: '2026-05-02' }))).toMatch(/MODULE_NOT_GRANTED|MODULE_NOT_HELD/);
-        // Its one job answers a CRM invoice request; none of them issues or sends.
-        expect(ERP_MANIFEST.jobs).toEqual(['erp-crm-request-answer']);
+        // One answers a CRM invoice request, P27's two watchers read and open a task: none issues or sends.
+        expect(ERP_MANIFEST.jobs).toEqual(['erp-crm-request-answer', 'erp-unconfirmed-effect-watch', 'erp-authority-check']);
         // The palette's search reads items, orders, accounts and assets alone (tests/unit/erp/search-reads.test.ts).
         expect(ERP_MANIFEST.search).toEqual(['erp.search.quick']);
         expect(ERP_MANIFEST.apis.filter((a) => /export|download|csv/i.test(a))).toEqual([

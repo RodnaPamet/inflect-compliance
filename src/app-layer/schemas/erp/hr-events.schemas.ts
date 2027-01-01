@@ -29,7 +29,7 @@ const protocol = { protocolReference: reference, protocolOn: day, protocolSha256
 
 export const HrSubmissionStepBody = z.discriminatedUnion('step', [
     z.object({ step: z.literal('VALIDATE'), expectedVersion }).strict(),
-    z.object({ step: z.literal('HAND_OFF'), authorityId: z.string().min(1).max(64), expectedVersion }).strict(),
+    z.object({ step: z.literal('HAND_OFF'), authorityId: z.string().min(1).max(64), recordsLostEffectId: z.string().min(1).max(64).optional(), expectedVersion }).strict(),
     z.object({ step: z.literal('RECEIPT'), portalReference: reference, receivedOn: day, expectedVersion }).strict(),
     z.object({ step: z.literal('AWAIT_EVIDENCE'), expectedVersion }).strict(),
     z.object({ step: z.literal('UNKNOWN'), expectedVersion }).strict(),

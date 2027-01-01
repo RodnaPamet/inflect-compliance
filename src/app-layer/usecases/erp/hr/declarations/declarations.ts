@@ -35,6 +35,7 @@ import { actorId } from '../records';
 import { asDeclarationRefusal, assertStoredContent, declarationDigest } from './guards';
 import { PAY_RUN_PEOPLE_MAX } from '../payroll/inputs';
 import { composeDeclaration, contentHashOf, declarationSourceInTx, MONTH_DECLARATIONS_MAX, type DeclarationMonthKey } from './sources';
+import { assertErpEffectsOpenInTx } from '../../cutover/authority';
 
 export const declarationSelect = {
     id: true, bookId: true, declarationKind: true, periodLabel: true, sequence: true, declarationStatus: true, settledOutcome: true, settledAt: true, dueOn: true,
@@ -253,6 +254,7 @@ export async function approveDeclaration(ctx: RequestContext, declarationId: str
         if (!source || source.sourceHash !== d.sourceHash) throw sourceChanged();
         const again = composeDeclaration(source.compose);
         if (contentHashOf(month, again) !== d.contentHash || again.findings.some((f) => f.severity === 'BLOCKER')) throw sourceChanged();
+        await assertErpEffectsOpenInTx(db, ctx, { bookId: d.bookId, domain: 'PAYROLL', act: 'ISSUE' });
         const row = await moveInTx(db, ctx, d, { declarationStatus: 'APPROVED', decidedByUserId: actorId(ctx), decidedAt: now, acceptedWarnings: accepted });
         // The month's whole, not this filing's part: a later filing of the same totals owes nothing more.
         await db.erpDeclarationLiability.createMany({

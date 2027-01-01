@@ -16,6 +16,9 @@
  */
 import { createHash } from 'node:crypto';
 import { canonicalJson } from '@/lib/canonical-json';
+import { isPeriodCode, PERIOD_CODE } from './period-code';
+
+export { isPeriodCode };
 
 /** The day Bulgaria's currency became the euro. */
 export const EURO_CHANGEOVER_DATE = '2026-01-01';
@@ -41,13 +44,7 @@ export const ERP_STATUTORY_RETENTION_YEARS = {
     PAYROLL: 50,
 } as const;
 
-const PERIOD_CODE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-/** Whether a string is a `YYYY-MM` period code. */
-export function isPeriodCode(value: unknown): value is string {
-    return typeof value === 'string' && PERIOD_CODE.test(value);
-}
 
 /** Whether a string is a real calendar day `YYYY-MM-DD`. */
 export function isCalendarDay(value: unknown): value is string {

@@ -191,6 +191,8 @@ const ON_DEMAND_JOBS: Readonly<Record<string, string>> = {
     'crm-automation-sweep': 'enqueued by the scheduled module-automation-sweep-dispatch, one job per workspace with an enabled CRM rule every four hours',
     'erp-crm-request-answer': 'published from the ERP outbox by module-outbox-dispatch, one job per invoice issued or voided for a CRM invoice request',
     'crm-invoice-issued': 'enqueued by erp-crm-request-answer, one job per answer to a CRM invoice request (crm-invoice-issued/1)',
+    'erp-unconfirmed-effect-watch': 'published from the ERP outbox by module-outbox-dispatch, one job per outcome that became uncertain, and enqueued once a day per live workspace holding ERP by the nightly module-maintenance-dispatch',
+    'erp-authority-check': 'published from the ERP outbox by module-outbox-dispatch, one job per change of an ERP area or of the invoice issuer',
     'rule-chain-dispatch': 'automation engine internal rule-chain fan-out',
     'subflow-dispatch': 'automation engine internal sub-flow fan-out',
     'key-rotation': 'admin-triggered master-KEK rotation sweep (API)',

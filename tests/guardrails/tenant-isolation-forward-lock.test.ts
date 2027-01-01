@@ -213,6 +213,22 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpStockExport: 'tests/integration/erp-costing-tables-isolation.test.ts',
     ErpStockExportFile: 'tests/integration/erp-costing-tables-isolation.test.ts',
     ErpStockExportPart: 'tests/integration/erp-costing-tables-isolation.test.ts',
+    ErpRehearsalWorkspace: 'tests/integration/erp-cutover-tables-isolation.test.ts',
+    ErpMigrationPack: 'tests/integration/erp-cutover-tables-isolation.test.ts',
+    ErpMigrationPart: 'tests/integration/erp-cutover-tables-isolation.test.ts',
+    ErpMigrationRow: 'tests/integration/erp-cutover-tables-isolation.test.ts',
+    ErpPayrollHistoryMonth: 'tests/integration/erp-cutover-tables-isolation.test.ts',
+    ErpParallelRun: 'tests/integration/erp-cutover-tables-isolation.test.ts',
+    ErpParallelCheck: 'tests/integration/erp-cutover-tables-isolation.test.ts',
+    ErpParallelVariance: 'tests/integration/erp-cutover-tables-isolation.test.ts',
+    ErpParallelCertificate: 'tests/integration/erp-cutover-tables-isolation.test.ts',
+    ErpCutoverDrill: 'tests/integration/erp-cutover-tables-isolation.test.ts',
+    ErpCutover: 'tests/integration/erp-cutover-tables-isolation.test.ts',
+    ErpCutoverDomain: 'tests/integration/erp-cutover-tables-isolation.test.ts',
+    ErpCutoverItem: 'tests/integration/erp-cutover-tables-isolation.test.ts',
+    ErpCutoverSignature: 'tests/integration/erp-cutover-tables-isolation.test.ts',
+    ErpNumberFloor: 'tests/integration/erp-cutover-tables-isolation.test.ts',
+    ErpLostEffect: 'tests/integration/erp-cutover-tables-isolation.test.ts',
     // Vector store Phase 1.7 — both tables, one file, against the real tables
     // with pgvector loaded and RLS live: B's nearest-neighbour query, key
     // listing, chunk read, write and delete never reach A's rows, the

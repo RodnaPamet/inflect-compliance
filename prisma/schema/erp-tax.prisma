@@ -318,7 +318,8 @@ model ErpSelfChargeProtocol {
   /// Plain id of the supplier bill it is about.
   billId          String
   seriesPrefix    String
-  number          Int
+  /// Up to ten digits, which a double holds exactly and an integer does not.
+  number          Float
   documentNumber  String
   /// The day the tax became due from the book, and the day it was issued:
   /// at most fifteen days later.

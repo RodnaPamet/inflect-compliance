@@ -12,7 +12,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const version = z.number().int().min(1);
 const commandId = z.string().min(8).max(200);
 /** A line states what the VAT Act lists (ЗДДС чл. 114 ал. 1): how much, of what unit, at what price and, with no VAT, why. */
-const line = z
+export const ErpSaleLineBody = z
     .object({
         label: z.string().min(1).max(200),
         netMinor: z.number().int(),
@@ -30,7 +30,7 @@ export const ErpSalesInvoiceBody = z
     .object({
         commandId,
         routedSourceId: z.string().max(64),
-        lines: z.array(line).min(1).max(200),
+        lines: z.array(ErpSaleLineBody).min(1).max(200),
         customerId: z.string().max(64),
         crmAccountId: z.string().max(64).nullable().optional(),
         issueDay: day,
@@ -48,7 +48,7 @@ export const ErpWrittenInvoiceBody = z
         commandId,
         bookId: z.string().max(64),
         customerId: z.string().max(64),
-        lines: z.array(line).min(1).max(200),
+        lines: z.array(ErpSaleLineBody).min(1).max(200),
         taxPointDay: day,
         issueDay: day,
         dueDay: day,
@@ -65,7 +65,7 @@ export const ErpSalesNoteBody = z
     .object({
         commandId,
         kind: z.enum(['DEBIT_NOTE', 'CREDIT_NOTE']),
-        lines: z.array(line).min(1).max(200),
+        lines: z.array(ErpSaleLineBody).min(1).max(200),
         noteReason: z.enum(['PRICE_CHANGE', 'RETURN', 'DISCOUNT', 'CANCELLATION', 'ERROR_CORRECTION']),
         taxPointDay: day,
         issueDay: day,

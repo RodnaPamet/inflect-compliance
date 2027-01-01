@@ -38,6 +38,7 @@ import {
 import { ERP_STOCK_WRITES_ACTIVE } from '@/lib/erp/stock-brake';
 import { journalTriggerReason } from './journals';
 import { assertErpCommandId } from './policy';
+import { assertErpEffectsOpenInTx } from './cutover/authority';
 
 /** The most lines one movement carries. */
 export const ERP_STOCK_LINES_MAX = 1000;
@@ -352,6 +353,8 @@ export async function postStockMovementInTx(
     const prior = await findStockReplay(db, ctx, input.commandId, input.commandHash);
     if (prior) return { movement: prior, replayed: true };
     assertStockWritesActive();
+    // Stock is kept before a cutover too; only a restored workspace waits.
+    await assertErpEffectsOpenInTx(db, ctx, { bookId: null, domain: 'STOCK', act: 'ISSUE' });
 
     const last = await db.erpStockMovement.findFirst({
         where: { tenantId: ctx.tenantId }, orderBy: { movementNumber: 'desc' }, select: { movementNumber: true },

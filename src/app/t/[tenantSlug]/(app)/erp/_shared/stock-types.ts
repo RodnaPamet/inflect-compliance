@@ -20,6 +20,8 @@ type Row<F extends (...args: never[]) => Promise<{ items: unknown[] }>> = Wire<A
 export interface ErpPage<T> {
     items: T[];
     nextCursor: string | null;
+    /** Lines the reader may not see, where the list says so. */
+    withheld?: number;
 }
 
 export type OverviewWire = Wire<ErpStockOverview>;

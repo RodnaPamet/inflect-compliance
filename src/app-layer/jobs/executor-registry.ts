@@ -2184,6 +2184,47 @@ executorRegistry.register('crm-invoice-issued', async (message) => {
     });
 });
 
+// ── erp-unconfirmed-effect-watch ─────────────────────────────────────
+//
+// Inflect Business P27. Opens one shared task for each thing ERP sent, or may
+// have sent, whose outcome nobody confirmed: for the one record an event
+// names, or for a whole workspace once a day. It sends and repeats nothing, so
+// every outcome is a success; a failure throws and is retried.
+
+executorRegistry.register('erp-unconfirmed-effect-watch', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId } = payload;
+    const { runErpUnconfirmedEffectWatch } = await import('@/lib/modules/erp/jobs');
+    const run = await runErpUnconfirmedEffectWatch(payload);
+    return makeResult('erp-unconfirmed-effect-watch', startedAt, startMs, run.unconfirmed, run.opened, run.unconfirmed - run.opened, {
+        outcome: run.outcome,
+        truncated: run.truncated,
+        tenantId,
+    });
+});
+
+// ── erp-authority-check ──────────────────────────────────────────────
+//
+// Inflect Business P27. After an area of ERP is switched on or handed back,
+// compares who should act with the invoice issuer in force and what is still
+// open, and opens one task where they disagree. It changes none of them, so a
+// disagreement found is the check working, not a failure.
+
+executorRegistry.register('erp-authority-check', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { tenantId, outboxEventId } = payload;
+    const { runErpAuthorityCheck } = await import('@/lib/modules/erp/jobs');
+    const run = await runErpAuthorityCheck(payload);
+    return makeResult('erp-authority-check', startedAt, startMs, 1, run.opened, 1 - run.opened, {
+        outcome: run.outcome,
+        codes: run.codes,
+        tenantId,
+        outboxEventId,
+    });
+});
+
 // ── notification-dispatch ────────────────────────────────────────────
 
 executorRegistry.register('notification-dispatch', async (payload) => {

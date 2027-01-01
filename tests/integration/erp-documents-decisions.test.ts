@@ -18,6 +18,7 @@ import { PrismaClient, type Prisma } from '@prisma/client';
 import { afterTheStoreChanged } from '../helpers/changed-store';
 import { prismaTestClient } from '../helpers/db';
 import { lockPeriodForTest } from '../helpers/erp-close';
+import { openErpAreas } from '../helpers/erp-cutover-fixture';
 import { ledgerWorld } from '../helpers/erp-ledger-fixture';
 import type { RequestContext } from '@/app-layer/types';
 import {
@@ -171,6 +172,7 @@ async function newBook(over: { from?: string; months?: string[]; vatStatus?: 'RE
         });
         await decideErpAccountingPolicy(owner, draft.id, { decision: 'APPROVE', contentHash: draft.contentHash });
     }
+    await openErpAreas(prisma, { tenantId: w.T1, bookId: book.id, ownerUserId: w.user.owner, controllerUserId: w.user.controller });
     await createErpIssuerRoute(owner, book.id, { issuer: 'NATIVE_ERP', effectiveFrom: day });
     const acct = (code: string, nature: 'DEBIT' | 'CREDIT', controlKind: 'NONE' | 'RECEIVABLE' | 'PAYABLE' | 'VAT' = 'NONE') =>
         createErpAccount(clerk, book.id, { code, label: `Account ${code}`, nature, kind: 'POSTING', effectiveFrom: day, controlKind });

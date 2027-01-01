@@ -5,6 +5,7 @@
 import { protocolPdfModel } from '@/lib/erp/documents/protocol-pdf';
 import { renderSalesPdf, salesPdfModel, type SalesPdfInput } from '@/lib/erp/documents/sales-pdf';
 import { printedAmount, printedDecimal, printedIban, printedPercent } from '@/lib/erp/documents/format';
+import { REHEARSAL_MARK } from '@/lib/erp/cutover/test-mark';
 import { saftAddressLine } from '@/lib/erp/saft/profile-rules';
 import type { SalesContent } from '@/lib/erp/sales';
 
@@ -20,7 +21,7 @@ const content: SalesContent = {
     ],
 };
 const input = (over: Partial<SalesContent> = {}, more: Partial<SalesPdfInput> = {}): SalesPdfInput => ({
-    content: { ...content, ...over }, issuedAt: new Date('2027-01-31T10:00:00Z'), contentHash: 'a'.repeat(64), voided: false, locale: 'bg', ...more,
+    content: { ...content, ...over }, issuedAt: new Date('2027-01-31T10:00:00Z'), contentHash: 'a'.repeat(64), voided: false, locale: 'bg', rehearsal: false, ...more,
 });
 
 it('an invoice prints everything the Act lists', () => {
@@ -66,13 +67,20 @@ it('a protocol prints its ground, the bill and how the base became euro', () => 
             bill: { number: 'US-1', day: '2027-01-31', currency: 'USD', netMinor: 10834, eurRate: '1.0834', eurRateDay: '2027-01-29' },
             supplyLabel: 'Облачни услуги', baseMinor: 10000, vatMinor: 2000, currency: 'EUR',
         },
-        contentHash: 'b'.repeat(64), issuedAt: new Date(), voided: false, locale: 'bg',
+        contentHash: 'b'.repeat(64), issuedAt: new Date(), voided: false, locale: 'bg', rehearsal: true,
     });
     expect(m.title).toBe('ПРОТОКОЛ');
+    expect(m.testMark).toBe(REHEARSAL_MARK);
     expect(m.facts[0]).toBe('по чл. 117, ал. 1 от ЗДДС');
     expect(m.rows[0]).toMatchObject({ label: 'Облачни услуги', rate: '20%', base: `100,00${NBSP}EUR`, vat: `20,00${NBSP}EUR` });
     expect(m.notes[0]).toContain('чл. 82, ал. 2, т. 3');
     expect(m.notes[1]).toBe(`Преизчислено в евро: 108,34${NBSP}USD, 1 EUR = 1,0834 USD (29.01.2027${NBSP}г.)`);
+});
+
+it('an invoice made in a rehearsal prints that it is not a real document, and any other does not', async () => {
+    expect([salesPdfModel(input()).testMark, salesPdfModel(input({}, { rehearsal: true })).testMark]).toEqual([null, REHEARSAL_MARK]);
+    const [real, marked] = await Promise.all([renderSalesPdf(input()), renderSalesPdf(input({}, { rehearsal: true }))]);
+    expect(Buffer.from(marked).equals(Buffer.from(real))).toBe(false);
 });
 
 it('figures are written digit by digit', () => {

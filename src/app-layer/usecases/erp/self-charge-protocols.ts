@@ -10,6 +10,9 @@
  *
  * What it says never changes. A wrong one is voided, keeping its number, and
  * another is issued, until a VAT return that reports its bill is approved.
+ * Issuing and voiding are the act of the area that issues documents (SALES): a
+ * book whose documents the former system still issues is refused, and so is one
+ * on hold after a restore. In a rehearsal the number starts with TEST.
  * Nothing here posts a journal: the tax charged and the tax deducted are
  * equal, and the return reports both from the bill's own entry.
  *
@@ -31,12 +34,14 @@ import {
     type ErpProtocolContent, type ErpProtocolGround, type ErpProtocolVoidCode,
 } from '@/lib/erp/protocols';
 import { formatDocumentNumber, nextDocumentNumber } from '@/lib/erp/sales';
+import { REHEARSAL_NUMBER_PREFIX } from '@/lib/erp/cutover/areas';
 import { ERP_ISSUANCE_ACTIVE } from '@/lib/erp/issuance-brake';
 import { inPeriodCurrency } from '@/lib/erp/vat/classify';
 import { contentHashOf } from '@/lib/erp/vat/hash';
 import { isOtherMemberStateVat, vatPrefixOfCountry } from '@/lib/erp/vat/ruleset';
 import { readPolicyInForceInTx } from './books';
 import { lockErpBook } from './book-lock';
+import { assertErpEffectsOpenInTx, isErpRehearsalInTx } from './cutover/authority';
 import { asJson, oneOf, reportedInFrozenPackageInTx } from './tax-support';
 import {
     assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPageSize, erpStaleVersion, holdsErpKey, isErpPerson, isErpRecordId,
@@ -194,8 +199,10 @@ export async function issueErpSelfChargeProtocol(ctx: RequestContext, input: Erp
             throw new ConflictError('An approved VAT return reports this bill already.', { reason: 'ERP_PROTOCOL_REPORTED' });
         }
         const last = await db.erpSelfChargeProtocol.findFirst({ where: { tenantId: ctx.tenantId, bookId: facts.bookId }, orderBy: { number: 'desc' }, select: { number: true } });
-        const number = nextDocumentNumber(last?.number ?? null, series.nextNumber);
-        const documentNumber = formatDocumentNumber(series.prefix, number);
+        const { rehearsal } = await assertErpEffectsOpenInTx(db, ctx, { bookId: facts.bookId, domain: 'SALES', act: 'ISSUE' });
+        const seriesPrefix = rehearsal ? REHEARSAL_NUMBER_PREFIX : series.prefix;
+        const number = nextDocumentNumber(last?.number ?? null, rehearsal && !formatDocumentNumber(seriesPrefix, series.nextNumber) ? 1 : series.nextNumber);
+        const documentNumber = formatDocumentNumber(seriesPrefix, number);
         if (!documentNumber) throw new ConflictError('The series has no ten-digit number left.', { reason: 'ERP_SERIES_EXHAUSTED' });
         const charged = chargedOn(currency, facts.bill, facts.lineNets);
         const content: ErpProtocolContent = {
@@ -205,7 +212,7 @@ export async function issueErpSelfChargeProtocol(ctx: RequestContext, input: Erp
         };
         const row = await db.erpSelfChargeProtocol.create({
             data: {
-                tenantId: ctx.tenantId, bookId: facts.bookId, billId: c.billId, seriesPrefix: series.prefix, number, documentNumber,
+                tenantId: ctx.tenantId, bookId: facts.bookId, billId: c.billId, seriesPrefix, number, documentNumber,
                 taxPointDay: dayAsDate(c.taxPointDay), protocolDay: dayAsDate(c.protocolDay), groundCode: c.groundCode, chargedRateBp: content.chargedRateBp,
                 supplierJson: asJson(content.supplier), bookJson: asJson(content.book), billJson: asJson(content.bill), supplyLabel: c.supplyLabel,
                 ...charged, currency, contentHash: contentHashOf({ domain: 'inflect-erp-protocol/1', ...content }),
@@ -247,6 +254,7 @@ export async function voidErpSelfChargeProtocol(ctx: RequestContext, protocolId:
         if (await reportedInFrozenPackageInTx(db, ctx.tenantId, p.bookId, 'SUPPLIER_BILL', p.billId)) {
             throw new ConflictError('An approved VAT return reports this protocol. Withdraw the return first.', { reason: 'ERP_PROTOCOL_REPORTED' });
         }
+        await assertErpEffectsOpenInTx(db, ctx, { bookId: p.bookId, domain: 'SALES', act: 'ISSUE' });
         const moved = await db.erpSelfChargeProtocol.updateMany({
             where: { id: p.id, tenantId: ctx.tenantId, version: p.version, protocolStatus: 'ISSUED' },
             data: { protocolStatus: 'VOIDED', voidCode, voidedByUserId: ctx.userId, voidedAt: new Date(), version: p.version + 1 },
@@ -290,11 +298,13 @@ export async function listErpSelfChargeProtocols(ctx: RequestContext, query: { b
 /** The protocol as a PDF, from its frozen content and only while that still hashes to what was issued. */
 export async function printErpSelfChargeProtocol(ctx: RequestContext, protocolId: string, locale: DocumentLocale) {
     await assertErp(ctx, 'view', 'ErpSelfChargeProtocol', protocolId);
-    const row = await runInTenantContext(ctx, (db) => readProtocol(db, ctx, protocolId));
+    const { row, rehearsal } = await runInTenantContext(ctx, async (db) => ({
+        row: await readProtocol(db, ctx, protocolId), rehearsal: await isErpRehearsalInTx(db, ctx.tenantId),
+    }));
     const content = contentOf(row);
     if (contentHashOf({ domain: 'inflect-erp-protocol/1', ...content }) !== row.contentHash) {
         throw new ConflictError('This document no longer reads as it was issued.', { reason: 'ERP_PROTOCOL_ALTERED' });
     }
-    const bytes = await renderProtocolPdf({ content, contentHash: row.contentHash, issuedAt: row.createdAt, voided: row.protocolStatus === 'VOIDED', locale });
+    const bytes = await renderProtocolPdf({ content, contentHash: row.contentHash, issuedAt: row.createdAt, voided: row.protocolStatus === 'VOIDED', rehearsal, locale });
     return { bytes, fileName: `protocol-${row.documentNumber}-${locale}.pdf` };
 }

@@ -914,7 +914,13 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // both), the open invoice's one next step, "Approve bill" under the review form, and
 // the button of the books' set-up step a person is at. Every other step, dialog
 // opener and PDF is secondary.
-const MAX_PRIMARY_COUNT = 386;
+//
+// 2026-12-31 — Inflect Business P27, the move to ERP: 386 -> 393. Seven header
+// primaries are earned, one per surface: plan a move, record what a restore
+// lost, the one next step of a move, bring a set of records, open a trial
+// month, take its certificate, and record an exercise. Dialog commits go
+// through the shared `ActModal`.
+const MAX_PRIMARY_COUNT = 393;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

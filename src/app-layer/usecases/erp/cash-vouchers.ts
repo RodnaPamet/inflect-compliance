@@ -33,6 +33,7 @@ import { paymentAudit, refuseOwnPayment, rethrowPaymentGuard } from './payment-g
 import {
     assertErpCommandId, assertErpTreasury, assertErpTreasuryPerson, erpFingerprint, erpPageSize, erpStaleVersion, holdsErpKey, isErpPerson, isErpRecordId,
 } from './policy';
+import { assertErpEffectsOpenInTx } from './cutover/authority';
 
 const MEMO_MAX = 500;
 const REF_MAX = 60;
@@ -233,6 +234,7 @@ export async function decideErpCashVoucher(ctx: RequestContext, voucherId: strin
                     await assertCashDay(db, ctx, now, 'day', day);
                     await readCounterAccount(db, ctx, now, 'counterAccountId', v.counterAccountId, day);
                     if (v.voucherKind === 'PAYMENT') await assertCashCovers(db, ctx, now, day, v.amountMinor);
+                    await assertErpEffectsOpenInTx(db, ctx, { bookId: v.bookId, domain: 'PAYMENTS', act: 'ISSUE' });
                 },
                 settle: (db, journalId) => stamp(db, journalId),
             });

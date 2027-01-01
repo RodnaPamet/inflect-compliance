@@ -141,6 +141,8 @@ const NON_SERVING_READS: Record<string, string> = {
         'Reads to compute a SHA-256 integrity hash. The bytes are consumed by crypto.createHash and discarded; hashing an infected file is safe precisely because nothing is served.',
     'src/app-layer/usecases/crm/restore-checks.ts':
         'The CRM restore check (P13.2b) reads each stored document back only to recompute its SHA-256 against the restore manifest; the bytes are consumed by the hash and discarded, and the check result is codes and counts only, never bytes, a key or a URL.',
+    'src/app-layer/usecases/erp/restore-checks.ts':
+        'The ERP restore check (P27) reads each stored document back only to recompute its SHA-256 against the restore manifest; the bytes are consumed by the hash and discarded, and the check result is codes and counts only, never bytes, a key or a URL.',
     'src/app-layer/usecases/pm/file-thumbnail.ts':
         "Reads an image the PM module's own check found CLEAN, to write its smaller copies back to the store; it answers a status word. tests/guards/pm-file-servable-seam.test.ts holds the check before the read.",
     'src/app-layer/usecases/pm/file-allow.ts':

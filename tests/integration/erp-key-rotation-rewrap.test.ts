@@ -175,6 +175,11 @@ const SEED: Record<string, Record<string, string | object>> = {
         decidedByUserId: 'erp-rewrap-approver', decidedAt: NOW, certificateResult: 'ACCEPTED', resultCodes: '{}', acceptedReference: 'erp-rewrap-2',
         resultAt: NOW, commandId: 'erp-rewrap-certificate', commandHash: HEX,
     },
+    ErpMigrationRow: { partId: 'erp-rewrap-part', bookId: 'erp-rewrap-book', rowKind: 'CUSTOMERS', lineNo: '1', sourceId: 'erp-rewrap-source', rowHash: HEX },
+    ErpPayrollHistoryMonth: {
+        bookId: 'erp-rewrap-book', packId: 'erp-rewrap-pack', rowId: 'erp-rewrap-row', employmentId: 'erp-rewrap-employment', periodCode: '2026-11', figuresHash: HEX,
+        createdByUserId: 'erp-rewrap-user',
+    },
 };
 
 const COLUMNS = Object.entries(ENCRYPTED_FIELDS)

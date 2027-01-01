@@ -12,11 +12,12 @@
  * @module lib/erp/bank-file
  */
 import { isCalendarDay } from './books';
+import { CSV_DELIMITERS, foldHeader, splitRows } from './csv-rows';
 import { CURRENCY_CODE, parseSignedMinor } from './ledger';
 
 export const BANK_FILE_LIMITS = { maxBytes: 2 * 1024 * 1024, maxLines: 5000, maxCellChars: 1000 } as const;
 
-export const BANK_FILE_DELIMITERS = [',', ';', '\t'] as const;
+export const BANK_FILE_DELIMITERS = CSV_DELIMITERS;
 export const BANK_FILE_DATE_FORMATS = ['YYYY-MM-DD', 'DD.MM.YYYY', 'DD/MM/YYYY', 'MM/DD/YYYY', 'YYYYMMDD'] as const;
 export const BANK_FILE_ENCODINGS = ['utf-8', 'windows-1251'] as const;
 export const BANK_FILE_AMOUNT_STYLES = ['SIGNED', 'DEBIT_CREDIT', 'INDICATOR'] as const;
@@ -96,60 +97,6 @@ export function mappingRefusal(m: BankFileMapping): BankMappingRefusal | null {
     const headers = named.map(([, header]) => foldHeader(header as string));
     if (new Set(headers).size !== headers.length) return { field: 'columns', message: 'Each column is named once.' };
     return null;
-}
-
-function foldHeader(text: string): string {
-    return text.trim().replace(/\s+/g, ' ').toLowerCase();
-}
-
-interface Row {
-    readonly line: number;
-    readonly cells: string[];
-    readonly text: string;
-}
-
-/** Splits text into rows, each with the line it starts on; null when a quote never closes. */
-function splitRows(text: string, delimiter: string): Row[] | null {
-    const rows: Row[] = [];
-    let cells: string[] = [];
-    let cell = '';
-    let quoted = false;
-    let line = 1;
-    let startLine = 1;
-    let start = 0;
-    const endRow = (end: number) => {
-        cells.push(cell);
-        rows.push({ line: startLine, cells, text: text.slice(start, end).replace(/\r$/, '') });
-        cells = [];
-        cell = '';
-    };
-    for (let i = 0; i < text.length; i++) {
-        const ch = text[i];
-        if (quoted) {
-            if (ch === '"' && text[i + 1] === '"') {
-                cell += '"';
-                i++;
-            } else if (ch === '"') quoted = false;
-            else {
-                if (ch === '\n') line++;
-                cell += ch;
-            }
-        } else if (ch === '"' && cell.trim() === '') {
-            quoted = true;
-            cell = '';
-        } else if (ch === delimiter) {
-            cells.push(cell);
-            cell = '';
-        } else if (ch === '\n') {
-            endRow(i);
-            line++;
-            startLine = line;
-            start = i + 1;
-        } else if (ch !== '\r') cell += ch;
-    }
-    if (quoted) return null;
-    if (start < text.length) endRow(text.length);
-    return rows;
 }
 
 function readDay(text: string, format: BankFileMapping['dateFormat']): string | null {

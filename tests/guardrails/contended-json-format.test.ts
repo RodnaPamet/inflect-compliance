@@ -515,7 +515,11 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // docs/inflect-business/audit-evidence-format.md (P26), after
         // `docs/inflect-business/acceptance-cases.md`: +3/-0, recomputed with
         // the guard's own `keyOrderSha`.
-        keyOrderSha: 'd4bf4dfa5a2340c949204e25b14266ad10414bfa1fdffc3f5d4d3ef7ad39a186',
+        //
+        // Moved 2026-12-31 by one sorted ADDITION, docs/runbooks/erp-cutover.md
+        // (Inflect Business P27), after `docs/runbooks/enabling-the-flue-engine.md`
+        // ('en' < 'er'), +3/-0; recomputed with the guard's own `keyOrderSha`.
+        keyOrderSha: 'b7add612519981d0328f45a96dcf1c742b775d1ce483382185c78e6f716e2341',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in
