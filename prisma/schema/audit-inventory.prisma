@@ -416,7 +416,7 @@ model AuditInventoryRun {
   auditId          String
   /// 1, 2, 3 in the audit, over all three procedures.
   number           Int
-  /// `VALUATION`, `AGEING` or `COUNT_COMPARISON`.
+  /// `VALUATION`, `AGEING`, `COUNT_COMPARISON` or `MARGIN`; of a margin, `stockDatasetId` is the sales.
   procedure        String
   /// Which formulas; another number when one changes.
   formulaVersion   Int
@@ -558,6 +558,18 @@ model AuditInventoryResult {
   listQuantity      Decimal?  @db.Decimal(30, 6)
   listValue         Decimal?  @db.Decimal(30, 6)
   comparedBy        String?
+  // MARGIN (8a): `value` is the revenue without VAT, `quantity` what was sold net of returns.
+  /// The cost of the lines that have one, from the line or from the period's purchases.
+  cost                Decimal? @db.Decimal(50, 6)
+  /// Revenue less cost, only when every line has both.
+  margin              Decimal? @db.Decimal(50, 6)
+  lines               Int?
+  revenueLines        Int?
+  costedLines         Int?
+  /// Of the costed lines, those whose cost is the period's purchases' average.
+  purchaseCostedLines Int?
+  /// Each period it sold in: `MarginCell[]` of `lib/audit-inventory/margin.ts`.
+  periods             Json?
 
   run       AuditInventoryRun             @relation(fields: [tenantId, runId, procedure], references: [tenantId, id, procedure], onDelete: Cascade)
   decisions AuditInventoryDecision[]

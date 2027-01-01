@@ -27877,6 +27877,7 @@
       "stopKeep": "Let it go on",
       "stopped": "Import stopped",
       "usedByAgeing": "Slow-moving stock {number}. If it is not needed, set it aside first.",
+      "usedByMargin": "Margin {number}. If it is not needed, set it aside first.",
       "usedByComparison": "Comparison {number}. If it is not needed, set it aside first.",
       "usedByCutoff": "Cut-off test {number}. If it is not needed, set it aside first."
     },
