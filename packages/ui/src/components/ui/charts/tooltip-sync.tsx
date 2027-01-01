@@ -1,27 +1,20 @@
-import {
-  createContext,
-  Dispatch,
-  PropsWithChildren,
-  SetStateAction,
-  useState,
-} from "react";
+'use client';
 
-type ChartTooltipSyncContextType = {
-  tooltipDate?: Date | null;
-  setTooltipDate?: Dispatch<SetStateAction<Date | null | undefined>>;
-};
+import { createContext, useMemo, useState, type ReactNode } from 'react';
 
-export const ChartTooltipSyncContext =
-  createContext<ChartTooltipSyncContextType>({});
+export interface ChartTooltipSyncValue {
+    /** `undefined` until somebody hovers, `null` once the hover has ended. */
+    tooltipDate?: Date | null;
+    setTooltipDate?: (date: Date | null) => void;
+}
 
-export function ChartTooltipSync({ children }: PropsWithChildren) {
-  const [tooltipDate, setTooltipDate] = useState<Date | null | undefined>(
-    undefined,
-  );
+/** Empty outside a `ChartTooltipSync`: a chart there keeps its hover to itself. */
+export const ChartTooltipSyncContext = createContext<ChartTooltipSyncValue>({});
 
-  return (
-    <ChartTooltipSyncContext.Provider value={{ tooltipDate, setTooltipDate }}>
-      {children}
-    </ChartTooltipSyncContext.Provider>
-  );
+/** Charts under one `ChartTooltipSync` share one hovered date. */
+export function ChartTooltipSync({ children }: { children: ReactNode }) {
+    const [tooltipDate, setTooltipDate] = useState<Date | null>();
+    const value = useMemo(() => ({ tooltipDate, setTooltipDate }), [tooltipDate]);
+
+    return <ChartTooltipSyncContext.Provider value={value}>{children}</ChartTooltipSyncContext.Provider>;
 }

@@ -78,6 +78,7 @@ export interface PlanOver {
     cutoverDay?: string;
     formerSystemLabel?: string | null;
     withCrm?: boolean;
+    setupKind?: 'FULL' | 'BY_HAND';
     commandId?: string;
 }
 

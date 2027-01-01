@@ -41,12 +41,14 @@ export type ErpCutoverService = keyof typeof ERP_SERVICE_AREA;
 
 /**
  * The services a cutover answers for: the ones every company in the area has,
- * and the ones the book's own records name (`named`).
+ * and the ones the book's own records name (`named`). The shorter set-up asks
+ * only for the services in use now, and falls back to the rest when none is.
  */
-export function cutoverServices(areas: readonly ErpArea[], facts: { vatRegistered: boolean; named: readonly string[] }): ErpCutoverService[] {
-    const always: ErpCutoverService[] = ['CIT_ANNUAL_RETURN', 'SOCIAL_INSURANCE_DECLARATION', 'EMPLOYMENT_REGISTER'];
-    const wanted = new Set<string>([...always, ...(facts.vatRegistered ? ['VAT_RETURN'] : []), ...facts.named]);
-    return (Object.keys(ERP_SERVICE_AREA) as ErpCutoverService[]).filter((s) => wanted.has(s) && areas.includes(ERP_SERVICE_AREA[s]));
+export function cutoverServices(areas: readonly ErpArea[], facts: { vatRegistered: boolean; named: readonly string[] }, setupKind: string = 'FULL'): ErpCutoverService[] {
+    const of = (wanted: readonly string[]) => (Object.keys(ERP_SERVICE_AREA) as ErpCutoverService[]).filter((s) => wanted.includes(s) && areas.includes(ERP_SERVICE_AREA[s]));
+    const inUse = [...(facts.vatRegistered ? ['VAT_RETURN'] : []), ...facts.named];
+    const now = of(inUse);
+    return setupKind === 'BY_HAND' && now.length > 0 ? now : of(['CIT_ANNUAL_RETURN', 'SOCIAL_INSURANCE_DECLARATION', 'EMPLOYMENT_REGISTER', ...inUse]);
 }
 
 // ─── The checklist ────────────────────────────────────────────────────────
@@ -67,6 +69,9 @@ export function isSystemCode(code: string): boolean {
 /** The drills every cutover needs, and the ones a company that files with НАП needs too. */
 export const ERP_CUTOVER_DRILLS = ['RESTORE', 'SECOND_WRITER', 'ROLLBACK', 'CORRECTION', 'CAPACITY'] as const;
 export const ERP_CUTOVER_FILING_DRILLS = ['NAP_OUTAGE', 'REJECTED_FILE', 'AUTHORIZED_FALLBACK', 'DEADLINE_TIMEOUT', 'SIGNER_LOST'] as const;
+/** What a person who uploads the files still has to know how to do. */
+export const ERP_BY_HAND_DRILLS = ['CORRECTION'] as const satisfies readonly (typeof ERP_CUTOVER_DRILLS)[number][];
+export const ERP_BY_HAND_FILING_DRILLS = ['REJECTED_FILE'] as const satisfies readonly (typeof ERP_CUTOVER_FILING_DRILLS)[number][];
 
 /** The task's title per line. Plain English, like every task a module opens. */
 export const ERP_CUTOVER_ITEM_TITLES: Record<ErpCutoverItemCode, string> = {
@@ -98,6 +103,7 @@ export interface CutoverScope {
     /** False for a new company, which has nothing to bring over. */
     readonly formerSystem: boolean;
     readonly services: readonly ErpCutoverService[];
+    readonly setupKind: string;
 }
 
 /** Every line of the checklist, in the order it is read. */
@@ -105,17 +111,19 @@ export function cutoverLines(scope: CutoverScope): CutoverLine[] {
     const one = (itemCode: ErpCutoverItemCode): CutoverLine => ({ itemCode, itemSubject: '' });
     const each = (itemCode: ErpCutoverItemCode, subjects: readonly string[]): CutoverLine[] => subjects.map((itemSubject) => ({ itemCode, itemSubject }));
     const files = scope.areas.includes('FILINGS') || scope.areas.includes('PAYROLL');
+    const full = scope.setupKind !== 'BY_HAND';
+    const drills = full ? [...ERP_CUTOVER_DRILLS, ...(files ? ERP_CUTOVER_FILING_DRILLS : [])] : [...ERP_BY_HAND_DRILLS, ...(files ? ERP_BY_HAND_FILING_DRILLS : [])];
     return [
         ...(scope.formerSystem ? [one('MIGRATION_ACCEPTED')] : []),
-        one('PARALLEL_CERTIFIED'),
-        ...each('DRILL', [...ERP_CUTOVER_DRILLS, ...(files ? ERP_CUTOVER_FILING_DRILLS : [])]),
+        ...(full ? [one('PARALLEL_CERTIFIED')] : []),
+        ...each('DRILL', drills),
         ...each('SERVICE_SIGN_OFF', scope.services),
         ...each('DEADLINE_OWNER', scope.services),
         one('RECEIPTS_RESOLVED'),
         one('EFFECTS_SETTLED'),
         ...(scope.areas.includes('SALES') ? [one('NUMBERS_CONTINUE')] : []),
         one('QUEUES_DRAINED'),
-        one('CAPACITY_BUDGETED'),
+        ...(full ? [one('CAPACITY_BUDGETED')] : []),
         one('BACKUP_RUNNING'),
         one('RETENTION_DOCUMENTED'),
         ...(scope.withCrm ? [one('CRM_HANDOFF'), one('CRM_DISCONNECT')] : []),
@@ -142,7 +150,8 @@ export const ERP_CUTOVER_CAPACITIES = [
 export type ErpCutoverCapacity = (typeof ERP_CUTOVER_CAPACITIES)[number];
 
 /** Every capacity that signs a cutover of the areas. All of them are needed. */
-export function capacitiesFor(areas: readonly ErpArea[]): ErpCutoverCapacity[] {
+export function capacitiesFor(areas: readonly ErpArea[], setupKind: string): ErpCutoverCapacity[] {
+    if (setupKind === 'BY_HAND') return ['OWNER', 'CONTROLLER', 'ACCOUNTANT'];
     return ERP_CUTOVER_CAPACITIES.filter((c) =>
         c === 'PAYROLL_REVIEWER' ? areas.includes('PAYROLL') : c === 'TREASURY_APPROVER' ? areas.includes('PAYMENTS') : true);
 }
@@ -180,6 +189,8 @@ export interface ErpFreezeContent {
     readonly frozenAt: string;
     readonly cutoverDay: string;
     readonly areas: readonly ErpArea[];
+    /** Named only for the shorter set-up, so a full one keeps the hash it always had. */
+    readonly setupKind?: 'BY_HAND';
     readonly figures: ErpFigures;
     readonly checklist: readonly FrozenLine[];
 }

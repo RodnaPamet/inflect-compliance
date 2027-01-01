@@ -63,6 +63,7 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.auditTestCount',
     'parentLabels.auditValuations',
     'parentLabels.auditAgeings',
+    'parentLabels.auditMargins',
     'parentLabels.auditComparisons',
     'parentLabels.auditCutoffTests',
     'parentLabels.businessContinuity',
@@ -396,6 +397,9 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/audits/inventory/cut-off': { href: '/audits/inventory', labelKey: 'parentLabels.auditInventory' }, // 7e, the cut-off test
     '/audits/inventory/cut-off/new': { href: '/audits/inventory/cut-off', labelKey: 'parentLabels.auditCutoffTests' }, // 7e
     '/audits/inventory/cut-off/[testId]': { href: '/audits/inventory/cut-off', labelKey: 'parentLabels.auditCutoffTests' }, // 7e
+    '/audits/profitability': { href: '/audits', labelKey: 'sections.audits' }, // Infleqt Audit 8a
+    '/audits/profitability/new': { href: '/audits/profitability', labelKey: 'parentLabels.auditMargins' }, // 8a
+    '/audits/profitability/[runId]': { href: '/audits/profitability', labelKey: 'parentLabels.auditMargins' }, // 8a
     '/audits/datasets/new': { href: '/audits/datasets', labelKey: 'parentLabels.auditClientData' }, // 6b
     '/audits/datasets/[datasetId]': { href: '/audits/datasets', labelKey: 'parentLabels.auditClientData' }, // 6b
 

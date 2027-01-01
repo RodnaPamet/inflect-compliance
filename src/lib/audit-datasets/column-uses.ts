@@ -32,7 +32,11 @@ export type NotEnough =
     /** They reach the list's day but begin less than a year before it. Said beside "enough", never instead of it. */
     | 'MOVEMENTS_UNDER_A_YEAR'
     | 'NO_MOVEMENTS'
-    | 'DOCUMENT_NUMBER_MISSING';
+    | 'DOCUMENT_NUMBER_MISSING'
+    /** Margin (8a): no file of sales whose rows can be read. */
+    | 'NO_SALES'
+    /** Margin (8a): the sales give no cost on any line, and no purchase costs can be read beside them. */
+    | 'NO_COST';
 
 /** One dataset of an audit, as far as its use depends on it. */
 export interface DatasetFacts {
@@ -149,4 +153,20 @@ export function inventoryReadiness(list: StockListFacts | null, datasets: readon
             whyNone(movements, 'NO_MOVEMENTS', (m) => (!has(m, 'docNo') ? 'DOCUMENT_NUMBER_MISSING' : startOf(m) <= shiftDay(day, 1) && m.periodEnd >= day ? null : 'PERIOD_NOT_COVERED')),
         ),
     ];
+}
+
+/** Whether a file of sales gives a cost on any line: a cost amount, or a unit cost to multiply. */
+export const salesHaveCost = (sales: DatasetFacts) => has(sales, 'costAmount') || has(sales, 'unitCost');
+
+/**
+ * What the audit's data is enough for in a margin (8a): sales whose rows can be read, and a
+ * cost, on the lines or from purchases beside them. A file whose lines were removed cannot
+ * be read again: its summary has no cost from purchases.
+ */
+export function marginReadiness(datasets: readonly DatasetFacts[]): { why: NotEnough | null } {
+    const sales = whyNone(datasets.filter(({ kind }) => kind === 'SALES_LINES'), 'NO_SALES');
+    if (sales !== null) return { why: sales };
+    const readable = datasets.filter(({ kind, status, linesRemoved }) => kind === 'SALES_LINES' && status === 'COMPLETE' && !linesRemoved);
+    const purchases = whyNone(datasets.filter(({ kind }) => kind === 'PURCHASE_COSTS'), 'NO_COST');
+    return { why: readable.some(salesHaveCost) || purchases === null ? null : 'NO_COST' };
 }

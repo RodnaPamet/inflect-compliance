@@ -148,6 +148,7 @@ export function useNavSections(): NavSectionDef[] {
                 // workspace only (owner decision 5), though its page is
                 // under `/audits`: hence the longest match below.
                 ...(tenant.edition === 'AUDIT' && perms.audits.view === true ? [{ href: tenantHref('/audits/inventory'), label: t('inventory'), icon: Cube }] : []),
+                ...(tenant.edition === 'AUDIT' && perms.audits.view === true ? [{ href: tenantHref('/audits/profitability'), label: t('profitability'), icon: SquareChart }] : []),
                 { href: tenantHref('/tasks'), label: t('tasks'), icon: BulletList },
                 {
                     href: tenantHref('/calendar'),

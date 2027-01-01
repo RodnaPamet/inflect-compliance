@@ -79,6 +79,8 @@ const ADOPTED_PAGES: ReadonlyArray<Adopter> = [
   { page: "src/app/t/[tenantSlug]/(app)/audits/inventory/valuation/[runId]/ValuationClient.tsx", entity: "Valuation" },
   // One ageing (Infleqt Audit 7d). Server page delegates to the client.
   { page: "src/app/t/[tenantSlug]/(app)/audits/inventory/ageing/[runId]/AgeingClient.tsx", entity: "Ageing" },
+  // One margin (Infleqt Audit 8a). Server page delegates to the client.
+  { page: "src/app/t/[tenantSlug]/(app)/audits/profitability/[runId]/MarginClient.tsx", entity: "Margin" },
   // One count brought to another day (Infleqt Audit 7e). Server page delegates to the client.
   { page: "src/app/t/[tenantSlug]/(app)/audits/inventory/comparison/[runId]/ComparisonClient.tsx", entity: "Comparison" },
   { page: "src/app/t/[tenantSlug]/(app)/audits/inventory/cut-off/[testId]/CutoffClient.tsx", entity: "CutoffTest" },
