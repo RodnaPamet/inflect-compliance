@@ -107,7 +107,6 @@ async function sourceFaults(db: PrismaTx, ctx: RequestContext, sources: readonly
 }
 
 const isPageSource = (model: string) => model === 'Page' || model === 'PageComment';
-const isComment = (model: string) => model === 'WorkItemComment' || model === 'PageComment';
 
 /** A drafted answer as it is stored, or everything that is wrong with it. */
 export async function readAnswerProposal(ctx: RequestContext, item: AnswerRequestItem, by: { readonly askedInAssistant?: true } = {}): Promise<AnswerProposal> {
