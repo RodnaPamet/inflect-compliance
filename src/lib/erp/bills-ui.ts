@@ -12,7 +12,8 @@ import type { Wire } from './ledger-ui';
 import { eurRateMicro, inEuroMinor, priceSale, storedBillLines, vatOf, type PricedSale } from './pricing';
 import { ERP_PROTOCOL_VOID_CODES, PROTOCOL_RATE_BP } from './protocols';
 
-export type BillWire = Wire<ErpSupplierBillDetail>;
+/** `vatCheck` comes with one bill alone: a list does not read it. */
+export type BillWire = Omit<Wire<ErpSupplierBillDetail>, 'vatCheck'> & { readonly vatCheck?: Wire<ErpSupplierBillDetail>['vatCheck'] };
 export type ProtocolWire = Wire<ErpSelfChargeProtocolView>;
 
 export const BILL_PAGE_SIZE = 50;

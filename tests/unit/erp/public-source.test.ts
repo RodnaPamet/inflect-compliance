@@ -4,6 +4,7 @@
  */
 import { safeFetch } from '@/app-layer/automation/webhook-safety';
 import { readEcbRates } from '@/lib/erp/checks/ecb-client';
+import { ERP_ECB_RATES_ACTIVE, ERP_VIES_LOOKUP_ACTIVE } from '@/lib/erp/checks/lookup-brake';
 import { askPublicSource } from '@/lib/erp/checks/public-source';
 import { askVies } from '@/lib/erp/checks/vies-client';
 
@@ -12,6 +13,12 @@ const fetched = jest.mocked(safeFetch);
 const DE = { country: 'DE', number: '123456789' };
 const BG = { country: 'BG', number: '200000613' };
 beforeEach(() => fetched.mockReset());
+
+// Releasing one is the owner's decision (U33), and this expectation moves with it.
+it('ships with both look-ups off', () => {
+    expect([ERP_VIES_LOOKUP_ACTIVE, ERP_ECB_RATES_ACTIVE]).toEqual([false, false]);
+});
+
 
 it('asks VIES with two VAT numbers, and its headers name nobody', async () => {
     fetched.mockResolvedValue(new Response('{}', { status: 200 }));
