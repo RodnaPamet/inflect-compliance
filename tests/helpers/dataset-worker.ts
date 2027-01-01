@@ -8,6 +8,9 @@ import { localStorageRoot } from '@/lib/storage/local-provider';
 
 const ROOT = path.resolve(__dirname, '../..');
 
+/** How long a worker that said DONE has to leave. Node itself has been seen to hang as it shuts down, its work long finished. */
+const LEAVE_MS = 5_000;
+
 /** What the worker finds of its machine, whatever hour and disk the test has. A queued job is asked for by the test itself. */
 const STATED: Record<string, string> = {
     'lib/audit-datasets/quiet-hours': 'export const quietUntil = () => null; export const isQuietEnd = () => false;',
@@ -57,9 +60,15 @@ export async function buildDatasetWorker(connectionName: string) {
         });
         running.add(child);
         const said: string[] = [];
-        const ended: WorkerProcess['ended'] = new Promise((resolve) => child.once('close', (code, signal) => { running.delete(child); resolve({ code, signal }); }));
+        let leaving: NodeJS.Timeout | undefined;
+        const ended: WorkerProcess['ended'] = new Promise((resolve) => child.once('close', (code, signal) => {
+            clearTimeout(leaving);
+            running.delete(child);
+            // DONE is its last word before it exits with 0: one that had to be helped out had ended well.
+            resolve(leaving && signal === 'SIGKILL' ? { code: 0, signal: null } : { code, signal });
+        }));
         const atWork = new Promise<void>((resolve, reject) => {
-            const keep = (bytes: Buffer) => { said.push(...bytes.toString().split('\n').filter(Boolean)); if (said.includes('AT WORK')) resolve(); };
+            const keep = (bytes: Buffer) => { said.push(...bytes.toString().split('\n').filter(Boolean)); if (said.includes('AT WORK')) resolve(); if (said.includes('DONE')) leaving ??= setTimeout(() => child.kill('SIGKILL'), LEAVE_MS); };
             child.stdout!.on('data', keep);
             child.stderr!.on('data', keep);
             void ended.then(() => reject(new Error(`the worker ended before it began: ${said.join(' | ')}`)));

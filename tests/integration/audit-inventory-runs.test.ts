@@ -714,7 +714,11 @@ it('the audit trail names no item, amount, person or word', async () => {
     const rows = await prisma.auditLog.findMany({ where: { tenantId: A, createdAt: { gte: since }, entity: { startsWith: 'AuditInventory' } }, orderBy: { createdAt: 'asc' } });
     expect(rows.map(({ action }) => action)).toEqual(['INVENTORY_RUN_MADE', 'INVENTORY_DIFFERENCE_DECIDED', 'INVENTORY_CONCLUDED', 'INVENTORY_REVIEWED', 'INVENTORY_EXPORTED', 'INVENTORY_RUN_SET_ASIDE']);
     const said = JSON.stringify(rows.map(({ details, detailsJson, diffJson }) => ({ details, detailsJson, diffJson })));
-    for (const secret of ['КОД', '155', '54.5', '1200', 'Дума', 'чайник', 'Съдове', 'Цени', 'Ann Auditor', 'Борис', 'sellingCost']) expect([secret, said.includes(secret)]).toEqual([secret, false]);
+    // The numbers each on their own: an id, a hash or a time may hold one by chance.
+    const holds = (text: string, secret: string) => new RegExp(`(?<!\\w)${secret.replace('.', '\\.')}(?!\\w)`).test(text);
+    expect(['{"excess":"155"}', '{"excess":-155.5}', '{"standsOn":"9f155c"}', '{"at":"10:00:00.155Z"}'].map((text) => holds(text, '155'))).toEqual([true, true, false, false]);
+    for (const secret of ['155', '54.5', '1200']) expect([secret, holds(said, secret)]).toEqual([secret, false]);
+    for (const secret of ['КОД', 'Дума', 'чайник', 'Съдове', 'Цени', 'Ann Auditor', 'Борис', 'sellingCost']) expect([secret, said.includes(secret)]).toEqual([secret, false]);
     const [raw] = await prisma.$queryRaw<Array<{ text: string }>>`SELECT "setAsideNote" AS "text" FROM "AuditInventoryRun" WHERE "id" = ${run.id}`;
     expect(raw!.text).toMatch(/^v[12]:/);
 });
