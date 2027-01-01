@@ -1,63 +1,62 @@
 import { test, expect } from '@playwright/test';
 import { safeGoto, waitForHydration } from './e2e-utils';
+import { loginAsCiso, SEED_ORG } from './ciso-login';
 
 /**
  * ORG_INITIATIVES — portfolio programme tracking (E2E).
  *
- * Against the seeded `acme-org` Organization + `ciso@acme.com` (ORG_ADMIN).
+ * Against the seeded `acme-org` Organization and `ciso@acme.com`, its
+ * ORG_OWNER, who holds `canConfigureDashboard` and so may create.
  *
- * Coverage split: the CREATE → cross-tenant link → progress-rollup flow is
- * covered deterministically by the unit tests (deriveProgress, permission
- * gates) + the integration/seeding tests + the structural ratchet
- * (`tests/guardrails/org-initiatives-widget.test.ts`). This E2E proves the
- * org SURFACE renders for the admin.
+ * Both tests were switched off for months as a "server-side hang". The
+ * cause was the spec's own sign-in: it filled `#email` / `#password`
+ * with every failure swallowed and never checked that it had signed in,
+ * so each test went on unauthenticated. It now signs in with the helper
+ * the CISO portfolio spec has used in CI all along, which checks that it
+ * reached the workspace.
  *
- * Known issue (test.fixme below): creating an initiative through this
- * Playwright run — whether via the modal UI or `page.request.post` — hangs
- * for the full test timeout in CI (the POST never resolves under the
- * Playwright apiRequestContext in the prod-mode E2E server). It does not
- * reproduce in unit/integration (the usecase + route are green there) and
- * needs local Playwright + the org seed to diagnose. Tracked; the create
- * behaviour is NOT left unverified — it's covered by the suites above.
+ * The create test goes through the page's own form, as a person does.
+ * It adds one initiative to the seeded organization each run; nothing
+ * else reads the org's initiatives, so the specs stay independent.
  */
-const CISO = { email: 'ciso@acme.com', password: 'password123' };
-const ORG_SLUG = 'acme-org';
-
-async function login(page: import('@playwright/test').Page) {
-    await safeGoto(page, '/login');
-    await page.fill('#email', CISO.email).catch(() => {});
-    await page.fill('#password', CISO.password).catch(() => {});
-    await page.click('button[type="submit"]').catch(() => {});
-    await page.waitForLoadState('networkidle').catch(() => {});
-}
-
 test.describe('Org security initiatives', () => {
-    // QUARANTINED (2026-06-27): the `/org/<slug>/initiatives` navigation
-    // intermittently hangs the full test timeout under the prod-mode E2E
-    // server ("page.goto: Target page ... closed" on the safeGoto), the SAME
-    // server-side hang class the sibling create test is fixme'd for. It does
-    // NOT reproduce in unit/integration, and a local Playwright repro is
-    // blocked by an org email-hash env mismatch (CISO login → unknown_email),
-    // so it can't be root-caused quickly. The render surface stays covered by
-    // `tests/guardrails/org-initiatives-widget.test.ts` (structural). Tracked;
-    // re-enable once the org-page SSR hang is fixed.
-    test.fixme('the initiatives surface renders for the org admin', async ({ page }) => {
-        await login(page);
-        await safeGoto(page, `/org/${ORG_SLUG}/initiatives`);
-        await waitForHydration(page).catch(() => {});
-        await expect(page.getByRole('heading', { name: 'Security initiatives' })).toBeVisible({ timeout: 15000 });
+    // Both tests sign in as the one seeded org owner; run them in turn.
+    test.describe.configure({ mode: 'serial' });
+
+    test('the initiatives surface renders for the org admin', async ({ page }) => {
+        await loginAsCiso(page);
+        await safeGoto(page, `/org/${SEED_ORG}/initiatives`);
+        await waitForHydration(page);
+        const main = page.getByRole('main');
+        await expect(main.getByRole('heading', { level: 1, name: 'Security initiatives' })).toBeVisible({ timeout: 15000 });
+        await expect(main.locator('#org-initiatives-table')).toBeVisible({ timeout: 15000 });
     });
 
-    test.fixme('create via API → appears in list + dashboard widget (CI apiRequest hang)', async ({ page }) => {
-        await login(page);
+    test('an initiative created on the page appears in the list and the dashboard widget', async ({ page }) => {
+        await loginAsCiso(page);
+        await safeGoto(page, `/org/${SEED_ORG}/initiatives`);
+        await waitForHydration(page);
+        const main = page.getByRole('main');
+
         const title = `MFA rollout ${Date.now()}`;
-        const res = await page.request.post(`/api/org/${ORG_SLUG}/initiatives`, { data: { title } });
-        expect(res.ok()).toBeTruthy();
-        await safeGoto(page, `/org/${ORG_SLUG}/initiatives`);
-        await waitForHydration(page).catch(() => {});
-        await expect(page.getByText(title).first()).toBeVisible({ timeout: 15000 });
-        await safeGoto(page, `/org/${ORG_SLUG}`);
-        await waitForHydration(page).catch(() => {});
-        await expect(page.locator('[data-testid="org-initiatives-widget"]')).toBeVisible({ timeout: 15000 });
+        await main.getByRole('button', { name: 'New initiative' }).click();
+        // The form opens in a dialog, outside the page's main region.
+        const dialog = page.getByRole('dialog');
+        await dialog.locator('#org-initiative-title').fill(title);
+        await dialog.locator('#org-initiative-create-submit').click();
+
+        // Creating opens the new initiative's page.
+        await page.waitForURL(new RegExp(`/org/${SEED_ORG}/initiatives/[^/?#]+$`), { timeout: 20000 });
+        await expect(page.getByRole('main').getByText(title).first()).toBeVisible({ timeout: 15000 });
+
+        await safeGoto(page, `/org/${SEED_ORG}/initiatives`);
+        await waitForHydration(page);
+        await expect(
+            page.getByRole('main').locator('#org-initiatives-table').getByText(title).first(),
+        ).toBeVisible({ timeout: 15000 });
+
+        await safeGoto(page, `/org/${SEED_ORG}`);
+        await waitForHydration(page);
+        await expect(page.getByRole('main').locator('[data-testid="org-initiatives-widget"]')).toBeVisible({ timeout: 15000 });
     });
 });
