@@ -1127,6 +1127,7 @@ model CrmInvoiceIntent {
   attempts            CrmInvoiceAttempt[]
   balanceObservations CrmInvoiceBalanceObservation[]
   statusFacts         CrmInvoiceStatusFact[]
+  erpNotices          CrmInvoiceErpNotice[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, revisionId])
@@ -1638,5 +1639,51 @@ model CrmInvoiceStatusFact {
   @@unique([tenantId, retractsFactId])
   @@index([tenantId, intentId, recordedAt])
   @@index([tenantId, linkId])
+  @@schema("public")
+}
+
+/// An invoice ERP issued for this entry's request that the entry could not
+/// take when ERP told CRM of it (`crm-invoice-issued/1`): the entry was being
+/// issued through an accounting connection, was in review, or was held or
+/// queued with other figures. While one is unsettled nothing else issues an
+/// invoice for the entry (usecases, and the triggers on the attempt, the
+/// intent and the reference). It is settled once: by finance (`settleCode`
+/// names how), or by ERP voiding the invoice (`ERP_VOIDED`, no person). The
+/// document's facts are a copy of ERP's answer, one row per ERP document,
+/// never changed (trigger). By value: no key to ERP.
+model CrmInvoiceErpNotice {
+  id                       String    @id @default(cuid())
+  tenantId                 String
+  intentId                 String
+  /// ERP's own ids of the document and its book: compared, never resolved.
+  issuerDocumentId         String
+  issuerBookId             String
+  documentNumber           String
+  /// The day ERP's invoice carries (`YYYY-MM-DD`).
+  issueDay                 String
+  currency                 String
+  grossMinor               Int
+  /// The answer's own digest: the same document told differently is refused.
+  contentDigest            String
+  /// The entry's status when the answer came: `HELD`, `ISSUING` or `IN_REVIEW`.
+  intentStatus             String
+  receivedAt               DateTime  @default(now())
+  /// `ERP_INVOICE_STANDS`, `LINKED_INVOICE_STANDS`, `OTHER` or `ERP_VOIDED`; null while unsettled.
+  settleCode               String?
+  settledAt                DateTime?
+  settledByUserId          String?
+  /// Finance's own note (encrypted, in no audit row); `OTHER` needs one.
+  settleNote               String?
+  settleCommandId          String?
+  settleCommandFingerprint String?
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  intent CrmInvoiceIntent @relation(fields: [tenantId, intentId], references: [tenantId, id], onDelete: NoAction)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, issuerDocumentId])
+  @@unique([tenantId, settleCommandId])
+  @@index([tenantId, intentId, receivedAt])
+  @@index([tenantId, settledAt, receivedAt])
   @@schema("public")
 }

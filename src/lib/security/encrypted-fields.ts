@@ -905,6 +905,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // plaintext: they are compared and summed).
     CrmInvoiceBalanceObservation: ['observationNote'],
     CrmInvoiceStatusFact: ['factNote'],
+    // Finance's note on settling an invoice ERP issued for an entry that could
+    // not take it (its number, day, figures and codes stay plaintext: they are
+    // compared, and named to the reader).
+    CrmInvoiceErpNotice: ['settleNote'],
     // P10.1 — a seller's note on opening, confirming or cancelling a sales
     // order (the channel, times and reason codes stay plaintext: they are
     // compared). Named apart from every other model's columns.

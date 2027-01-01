@@ -147,6 +147,7 @@ beforeEach(() => {
     installFetchStub();
 });
 afterEach(() => {
+    jest.useRealTimers();
     delete (global as unknown as { fetch?: unknown }).fetch;
 });
 
@@ -238,6 +239,12 @@ describe('Audit Cycles — DateRangePicker integration', () => {
     });
 
     it('shows the preset label on the trigger after selection', async () => {
+        // A day in June: from January to March the year to date IS the quarter to date, and the trigger names the
+        // first preset with those two days. Only the clock is set; every timer stays real.
+        jest.useFakeTimers({
+            now: new Date('2026-06-17T09:00:00Z'),
+            doNotFake: ['hrtime', 'nextTick', 'performance', 'queueMicrotask', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'],
+        });
         await mountAndOpenForm();
         const trigger = document.querySelector(
             '#cycle-form [data-date-picker-trigger]',

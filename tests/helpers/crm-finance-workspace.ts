@@ -12,6 +12,7 @@ import { Role, type PrismaClient } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import type { FixtureFaults } from '@/lib/crm/accounting/fixture';
 import type { CrmInvoiceIntentView } from '@/app-layer/usecases/crm/invoice-intents';
+import { crmInvoiceIssuedDigest, CRM_INVOICE_ISSUED_CONTRACT, type CrmInvoiceIssued } from '@/lib/modules/crm/contract/invoice-issued';
 import { hashForLookup } from '@/lib/security/encryption';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers, deleteOrgAuditRowsForOrganizations } from './audit-cleanup';
 import { makeRequestContext } from './make-context';
@@ -58,10 +59,25 @@ export interface AcceptedQuote {
     revisionId: string;
 }
 
+let erpDocuments = 0;
+/** What ERP tells CRM about an invoice it issued for the entry, as `crm-invoice-issued/1` carries it. */
+export function erpAnswer(
+    entry: Pick<CrmInvoiceIntentView, 'id' | 'currency' | 'grossMinor'> & { tenantId: string },
+    over: Partial<Pick<CrmInvoiceIssued, 'documentId' | 'documentNumber' | 'grossMinor' | 'voidedAt'>> = {},
+): CrmInvoiceIssued {
+    const { voidedAt = null, ...told } = over;
+    const content = {
+        contractVersion: CRM_INVOICE_ISSUED_CONTRACT, tenantId: entry.tenantId, requestRef: entry.id, requestRevision: 1,
+        documentId: `erp-doc-${randomUUID()}`, bookId: 'erp-book', documentNumber: String(++erpDocuments).padStart(10, '0'), issueDay: '2026-02-12',
+        currency: entry.currency, grossMinor: entry.grossMinor, ...told,
+    } as const;
+    return { ...content, contentDigest: crmInvoiceIssuedDigest(content), voidedAt };
+}
+
 /** Every table these suites write, children first. */
 const CRM_TABLES = [
     'moduleOutboxEvent', 'crmSalesOrderEvent', 'crmSalesOrderLine', 'crmSalesOrder', 'crmOrderSettings',
-    'crmInvoiceIntentEvent', 'crmInvoiceBalanceObservation', 'crmInvoiceStatusFact', 'crmInvoiceLink', 'crmInvoiceAttempt',
+    'crmInvoiceIntentEvent', 'crmInvoiceBalanceObservation', 'crmInvoiceStatusFact', 'crmInvoiceErpNotice', 'crmInvoiceLink', 'crmInvoiceAttempt',
     'crmAccountingFixtureInvoice', 'crmInvoiceHandoffRow', 'crmInvoiceHandoffBatch', 'crmInvoiceIntent',
     'crmAccountingCustomerLink', 'crmAccountingItemLink', 'crmAccountingConnection', 'crmQuotePresentation',
     'crmQuoteDocumentLink', 'crmQuoteDocument', 'fileRecord', 'crmQuoteDecision', 'crmQuoteLine', 'crmQuoteRevision', 'crmQuote',

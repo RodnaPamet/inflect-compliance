@@ -5,13 +5,15 @@
  * keep it, which replaces the number attached before or records that the two
  * entries are different invoices, or dismiss it, which leaves what was
  * attached. Each takes a reason the server accepts for this review (an
- * "another reason" needs a note). Only finance decides; the dialog names the
+ * "another reason" needs a note). One ERP voided meanwhile can only be
+ * dismissed. Only finance decides; the dialog names the
  * version on screen and one command id per opening.
  */
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
+import { InlineNotice } from '@/components/ui/inline-notice';
 import { Modal } from '@/components/ui/modal';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
@@ -33,6 +35,7 @@ const DECISIONS: ReviewDecisionValue[] = ['CONFIRM', 'DISMISS'];
 export function ReviewDecisionModal({
     intent,
     link,
+    voided,
     open,
     onClose,
     onDone,
@@ -40,6 +43,8 @@ export function ReviewDecisionModal({
 }: {
     intent: Pick<IntentWire, 'id' | 'version'>;
     link: Pick<LinkWire, 'id' | 'reviewReasonCode' | 'externalIssuer' | 'externalReference'>;
+    /** ERP voided it while it waited: it can only be dismissed. */
+    voided: boolean;
     open: boolean;
     onClose: () => void;
     onDone: () => void;
@@ -108,6 +113,11 @@ export function ReviewDecisionModal({
                             {t(`crm.finance.reviewReason.${link.reviewReasonCode}`)}
                         </p>
                     )}
+                    {voided && (
+                        <InlineNotice variant="warning" id="crm-finance-review-voided">
+                            {t('crm.finance.review.voidedInErp')}
+                        </InlineNotice>
+                    )}
                     <FormField label={t('crm.finance.field.decision')} required>
                         <RadioGroup
                             id="crm-finance-review-decision"
@@ -119,7 +129,7 @@ export function ReviewDecisionModal({
                                 setReasonCode(null);
                             }}
                         >
-                            {DECISIONS.map((d) => (
+                            {DECISIONS.filter((d) => !voided || d === 'DISMISS').map((d) => (
                                 <label key={d} className="flex items-start gap-compact text-sm">
                                     <RadioGroupItem value={d} id={`crm-finance-review-decision-${d.toLowerCase()}`} size="sm" className="mt-0.5" />
                                     <span>

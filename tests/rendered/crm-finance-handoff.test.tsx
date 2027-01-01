@@ -536,6 +536,8 @@ function detail(over: Partial<IntentDetailWire> = {}): IntentDetailWire {
         handoff: { batchId: 'b1', batchReference: 'H-0001', createdAt: '2026-12-14T09:00:00.000Z' },
         links: [],
         attempts: [],
+        erpInvoices: [],
+        reviewVoidedInErp: false,
         status: {
             dimensions: {
                 issued: 'IN_PROGRESS',
@@ -558,7 +560,7 @@ function detail(over: Partial<IntentDetailWire> = {}): IntentDetailWire {
             staleAfterMs: 86_400_000,
             history: { observations: [], facts: [], truncated: false },
         },
-        can: { hold: false, release: false, openQuote: false, recordReference: true, decideReview: false, issue: false, reconcile: false, refreshBalance: false, recordBalance: false, recordFact: false },
+        can: { hold: false, release: false, openQuote: false, recordReference: true, decideReview: false, issue: false, reconcile: false, refreshBalance: false, recordBalance: false, recordFact: false, settleErpInvoice: false },
         ...over,
     } as IntentDetailWire;
 }
@@ -647,7 +649,7 @@ describe("the entry's invoice section", () => {
         const d = detail({
             intent: intent('i1', 1, 790_000, { status: 'IN_REVIEW', issuer: 'MANUAL', issuerLockedAt: '2026-12-14T09:00:00.000Z', version: 4 }),
             links: [inReview],
-            can: { hold: false, release: false, openQuote: false, recordReference: false, decideReview: true, issue: false, reconcile: false, refreshBalance: false, recordBalance: false, recordFact: false },
+            can: { hold: false, release: false, openQuote: false, recordReference: false, decideReview: true, issue: false, reconcile: false, refreshBalance: false, recordBalance: false, recordFact: false, settleErpInvoice: false },
         });
         fetchMock.mockImplementationOnce(async () => jsonResponse(200, { outcome: 'RESOLVED', replayed: false }));
         const { onOpenIntent } = renderSheet(d);
@@ -677,5 +679,22 @@ describe("the entry's invoice section", () => {
             commandId: expect.any(String),
         });
         expect(mockRereads).toContain(DETAIL_PATH);
+    });
+
+    it('offers only to dismiss an ERP invoice that ERP voided while it waited, and says why', async () => {
+        const waiting = link('l2', { linkSource: 'ERP', state: 'IN_REVIEW', reviewReasonCode: 'ISSUED_BY_ERP' });
+        renderSheet(detail({
+            intent: intent('i1', 1, 790_000, { status: 'IN_REVIEW', issuer: 'MANUAL', issuerLockedAt: '2026-12-14T09:00:00.000Z', version: 4 }),
+            links: [waiting],
+            reviewVoidedInErp: true,
+            can: { hold: false, release: false, openQuote: false, recordReference: false, decideReview: true, issue: false, reconcile: false, refreshBalance: false, recordBalance: false, recordFact: false, settleErpInvoice: false },
+        }));
+        expect(document.getElementById('crm-finance-reference-voided')).toHaveTextContent('ERP voided this invoice while it waited. It cannot be this entry’s invoice: dismiss it.');
+        await act(async () => {
+            fireEvent.click(document.getElementById('crm-finance-review')!);
+        });
+        expect(document.getElementById('crm-finance-review-voided')).toHaveTextContent('dismiss it');
+        expect(document.getElementById('crm-finance-review-decision-confirm')).toBeNull();
+        expect(document.getElementById('crm-finance-review-decision-dismiss')).not.toBeNull();
     });
 });

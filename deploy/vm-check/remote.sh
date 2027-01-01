@@ -1596,6 +1596,8 @@ evidence-chain-prevalence)
     # (reasoning roadmap, F5). The rules are the chain's own
     # (src/lib/crm/invoice-evidence-chain.ts), written a second time in SQL and
     # compared with it by tests/integration/evidence-chain-prevalence-check.test.ts.
+    # While the migration that made "CrmInvoiceErpNotice" is not live yet,
+    # ERP_ALSO_ISSUED reads NOT ASSESSED and the rest is answered.
     # REVISION_NOT_RECONCILED is not counted: it re-prices each quote and compares
     # the stored PDFs, which SQL cannot do. One row per gap code and one per read:
     # no workspace, customer, quote, invoice, id, date or amount is printed.
@@ -1605,6 +1607,14 @@ evidence-chain-prevalence)
     echo
     docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$(need postgres)" \
         sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P footer=off' <<'SQL'
+SELECT to_regclass('public."CrmInvoiceErpNotice"') IS NOT NULL AS has_erp_notices \gset
+\if :has_erp_notices
+\set erp_notices '"CrmInvoiceErpNotice"'
+\set erp_statuses '{HANDED_OFF,ISSUING,LINKED,IN_REVIEW,HELD}'
+\else
+\set erp_notices '(SELECT NULL::text AS "tenantId", NULL::text AS "intentId", NULL::text AS "issuerDocumentId", NULL::timestamp AS "settledAt" WHERE false)'
+\set erp_statuses '{}'
+\endif
 SELECT codes.gap,
   count(DISTINCT e."tenantId") AS workspaces_judged,
   count(e.id) AS judged,
@@ -1614,12 +1624,13 @@ SELECT codes.gap,
     ELSE count(e.id) FILTER (WHERE e.listed)::text END AS would_be_listed
 FROM (VALUES
   (1, 'ATTEMPT_UNRESOLVED', '{HANDED_OFF,ISSUING,LINKED,IN_REVIEW}'::text[]),
-  (2, 'IN_REVIEW_OPEN', '{HANDED_OFF,ISSUING,LINKED,IN_REVIEW}'),
-  (3, 'HANDED_OFF_NO_LINK', '{HANDED_OFF}'),
-  (4, 'ISSUING_NO_INVOICE', '{ISSUING}'),
-  (5, 'ACCEPTED_NOT_OFFERED', '{ACCEPTED}'),
-  (6, 'LINKED_NO_RECORD', '{LINKED}'),
-  (7, 'REVISION_NOT_RECONCILED', '{HANDED_OFF,ISSUING,IN_REVIEW}')
+  (2, 'ERP_ALSO_ISSUED', :'erp_statuses'),
+  (3, 'IN_REVIEW_OPEN', '{HANDED_OFF,ISSUING,LINKED,IN_REVIEW}'),
+  (4, 'HANDED_OFF_NO_LINK', '{HANDED_OFF}'),
+  (5, 'ISSUING_NO_INVOICE', '{ISSUING}'),
+  (6, 'ACCEPTED_NOT_OFFERED', '{ACCEPTED}'),
+  (7, 'LINKED_NO_RECORD', '{LINKED}'),
+  (8, 'REVISION_NOT_RECONCILED', '{HANDED_OFF,ISSUING,IN_REVIEW}')
 ) codes(place, gap, statuses)
 LEFT JOIN (
   SELECT i."tenantId", i.id, i.status::text AS status, found.gap, found.listed
@@ -1628,6 +1639,7 @@ LEFT JOIN (
   CROSS JOIN LATERAL (VALUES
     ('ATTEMPT_UNRESOLVED', EXISTS (SELECT 1 FROM "CrmInvoiceAttempt" a WHERE a."tenantId" = i."tenantId" AND a."intentId" = i.id
       AND (a.state = 'UNKNOWN' OR (a.state = 'DISPATCHING' AND a."dispatchedAt" <= at.now - interval '120 seconds')))),
+    ('ERP_ALSO_ISSUED', EXISTS (SELECT 1 FROM :erp_notices n WHERE n."tenantId" = i."tenantId" AND n."intentId" = i.id AND n."settledAt" IS NULL)),
     ('IN_REVIEW_OPEN', EXISTS (SELECT 1 FROM "CrmInvoiceLink" l WHERE l."tenantId" = i."tenantId" AND l."intentId" = i.id AND l.state = 'IN_REVIEW')),
     ('HANDED_OFF_NO_LINK', NOT EXISTS (SELECT 1 FROM "CrmInvoiceLink" l WHERE l."tenantId" = i."tenantId" AND l."intentId" = i.id AND l.state = 'EFFECTIVE')
       AND COALESCE((SELECT min(v."createdAt") FROM "CrmInvoiceIntentEvent" v WHERE v."tenantId" = i."tenantId" AND v."intentId" = i.id AND v.kind = 'HANDED_OFF'),
@@ -1666,10 +1678,10 @@ SELECT limits.answer, limits.read, limits.most AS rows_it_takes,
   CASE WHEN count(w."tenantId") = 0 THEN 'NOT ASSESSED' ELSE count(*) FILTER (WHERE limits.most < n.found)::text END AS cut
 FROM (VALUES
   (1, 'evidence chain', 'handedOff', 2000), (2, 'evidence chain', 'events', 2000), (3, 'evidence chain', 'attempts', 2000),
-  (4, 'evidence chain', 'issuing', 2000), (5, 'evidence chain', 'reviewLinks', 2000), (6, 'evidence chain', 'recordLinks', 2000),
-  (7, 'evidence chain', 'observations', 20000), (8, 'evidence chain', 'facts', 20000),
-  (9, 'evidence chain', 'reconcile', 200), (10, 'evidence chain', 'offers', 200),
-  (11, 'evidence-gap panel', 'evidence', 5000), (12, 'evidence-gap panel', 'evidenceLinks', 10000)
+  (4, 'evidence chain', 'issuing', 2000), (5, 'evidence chain', 'erpInvoices', 2000), (6, 'evidence chain', 'reviewLinks', 2000), (7, 'evidence chain', 'recordLinks', 2000),
+  (8, 'evidence chain', 'observations', 20000), (9, 'evidence chain', 'facts', 20000),
+  (10, 'evidence chain', 'reconcile', 200), (11, 'evidence chain', 'offers', 200),
+  (12, 'evidence-gap panel', 'evidence', 5000), (13, 'evidence-gap panel', 'evidenceLinks', 10000)
 ) limits(place, answer, read, most)
 LEFT JOIN (
   SELECT answers.answer, t.id AS "tenantId"
@@ -1691,6 +1703,8 @@ LEFT JOIN (
     UNION ALL
     SELECT i."tenantId", 'issuing' FROM "CrmInvoiceIntent" i WHERE i.status = 'ISSUING'
       AND NOT EXISTS (SELECT 1 FROM "CrmInvoiceAttempt" a WHERE a."tenantId" = i."tenantId" AND a."intentId" = i.id AND a.state IN ('DISPATCHING', 'UNKNOWN'))
+    UNION ALL
+    SELECT n."tenantId", 'erpInvoices' FROM :erp_notices n WHERE n."settledAt" IS NULL
     UNION ALL
     SELECT "tenantId", 'reviewLinks' FROM "CrmInvoiceLink" WHERE state = 'IN_REVIEW'
     UNION ALL
@@ -1723,8 +1737,22 @@ LEFT JOIN (
   GROUP BY 1, 2
 ) n ON n.read = limits.read AND n."tenantId" = w."tenantId"
 GROUP BY limits.place, limits.answer, limits.read, limits.most ORDER BY limits.place;
+SELECT count(*) FILTER (WHERE x.what = 'answer') AS erp_invoices_only_in_the_audit_log,
+  count(*) FILTER (WHERE x.what = 'held') AS entries_held_for_erp_figures_with_no_notice,
+  count(DISTINCT x."tenantId") AS workspaces_with_either
+FROM (
+  SELECT DISTINCT l."tenantId", 'answer' AS what, jsonb_extract_path_text(l."detailsJson", 'issuerDocumentId') AS ref
+  FROM "AuditLog" l WHERE l.action = 'CRM_INVOICE_ERP_ISSUED_NOT_APPLIED'
+    AND NOT EXISTS (SELECT 1 FROM :erp_notices n WHERE n."tenantId" = l."tenantId" AND n."issuerDocumentId" = jsonb_extract_path_text(l."detailsJson", 'issuerDocumentId'))
+  UNION ALL
+  SELECT i."tenantId", 'held', i.id
+  FROM "CrmInvoiceIntent" i WHERE i.status = 'HELD' AND i."holdReasonCode" = 'ERP_FIGURES_DIFFER'
+    AND NOT EXISTS (SELECT 1 FROM :erp_notices n WHERE n."tenantId" = i."tenantId" AND n."intentId" = i.id)
+) x JOIN "Tenant" t ON t.id = x."tenantId" AND t."deletedAt" IS NULL;
 SQL
     echo "Cut: the workspaces where that read would stop at its limit if the answer were asked for now. The chain would then say its list is partial (reconcile, offers) or give no list; the panel would give none."
+    echo
+    echo "The last line: invoices ERP issued that an entry could not take, recorded before CRM kept a notice of them. ERP does not tell CRM again, so nothing names or blocks them. ERP may have voided some since."
     echo
     echo "Looked at: for the chain, every workspace whose organization holds CRM and that did not switch it off, released to it or not; for the panel, every workspace, with the panel on or off. Here NOT ASSESSED means there was no such workspace. The panel's other reads can be cut too and are not counted."
     ;;
