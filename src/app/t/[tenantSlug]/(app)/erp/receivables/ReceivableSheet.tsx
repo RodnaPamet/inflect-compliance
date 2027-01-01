@@ -66,6 +66,7 @@ export function ReceivableSheet({ openItemId, today, userId, canRecordRate, arch
                                 [t('erp.receivables.fact.dueDay'), item.dueDay === null ? null : formatDate(item.dueDay)],
                                 [t('erp.receivables.fact.late'), t('erp.receivables.daysLate', { count: item.daysLate })],
                                 [t('erp.receivables.fact.amount'), amount(item.amount, item.currency)],
+                                ...(item.original ? [[t('erp.receivables.fact.original'), amount(item.original.amount, item.original.currency)] as const] : []),
                                 [t('erp.receivables.fact.owed'), <strong key="owed">{amount(item.owed, item.currency)}</strong>],
                             ]}
                         />

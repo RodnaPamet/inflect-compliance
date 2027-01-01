@@ -32,7 +32,7 @@ import { ERP_REMINDER_STAGES, reminderStageFor, reminderWithdrawalReason, type E
 import { reminderText, type ReminderCharges, type ReminderText } from '@/lib/erp/reminder-text';
 import { deliverToTestSink, ERP_REMINDER_DELIVERY_ACTIVE } from '@/lib/erp/reminder-sink';
 import { lockErpBook } from './book-lock';
-import { cleanCollectionDay, collectionCustomersInTx, lateChargesInTx, type ErpLateCharge, type ErpLateChargeOutcome } from './collection';
+import { cleanCollectionDay, collectionCustomersInTx, documentAmountsInTx, lateChargesInTx, type ErpLateCharge, type ErpLateChargeOutcome } from './collection';
 import { assertErpEffectsOpenInTx } from './cutover/authority';
 import { lateInterestRatesInTx } from './late-interest-rates';
 import { keptItems, type KeptItem } from './open-items';
@@ -99,6 +99,7 @@ async function dueRemindersInTx(db: PrismaTx, ctx: RequestContext, bookId: strin
     });
     const shown = open.slice(0, ERP_REMINDERS_PER_RUN);
     const customers = await collectionCustomersInTx(db, ctx, shown.map((s) => s.item.counterpartyId));
+    const originals = await documentAmountsInTx(db, ctx, shown.map((s) => s.item));
     const late = withLateCharges ? shown.filter((s) => s.stage !== 'DUE_SOON').map((s) => s.item) : [];
     const charged = late.length === 0 ? new Map<string, ErpLateCharge>()
         : await lateChargesInTx(db, ctx, bookId, late, customers, await lateInterestRatesInTx(db, ctx), asOfDay);
@@ -112,7 +113,7 @@ async function dueRemindersInTx(db: PrismaTx, ctx: RequestContext, bookId: strin
         const charges = asItStands ? null : chargesOf(charge);
         const text = reminderText({
             stage, documentRef: item.documentRef, customerName: customer.name, issuerName: book.entityLabel, dueDay: item.dueDay as string, asOfDay,
-            owedMinor: item.owedMinor, currency: item.currency, charges,
+            owedMinor: item.owedMinor, currency: item.currency, original: originals.get(item.journalId) ?? null, charges,
         });
         return {
             item, stage, customer, charges, text,

@@ -31,6 +31,8 @@ export interface ReminderFacts {
     asOfDay: string;
     owedMinor: number;
     currency: string;
+    /** What the invoice itself is for, when it is in another currency than the books. */
+    original?: { amountMinor: number; currency: string } | null;
     /** Only for a debt in euro. */
     charges: ReminderCharges | null;
 }
@@ -63,6 +65,7 @@ function bulgarian(f: ReminderFacts): ReminderText {
         if (f.stage === 'OVERDUE_30') lines.push('Забавата е вече тридесет или повече дни. Моля, платете сумата или ни пишете кога ще я платите.');
         else lines.push('Моля, платете сумата възможно най-скоро.');
     }
+    if (f.original) lines.push(`Фактурата е за ${bgAmount(f.original.amountMinor, f.original.currency)}. Сумата по-горе е в евро по курса във фактурата.`);
     if (f.charges) {
         const c = f.charges;
         lines.push([
@@ -87,6 +90,7 @@ function english(f: ReminderFacts): ReminderText {
         if (f.stage === 'OVERDUE_30') lines.push('The payment is now thirty or more days late. Please pay the amount, or write to us when you will pay it.');
         else lines.push('Please pay the amount as soon as you can.');
     }
+    if (f.original) lines.push(`The invoice is for ${enAmount(f.original.amountMinor, f.original.currency)}. The amount above is in euro at the rate on the invoice.`);
     if (f.charges) {
         const c = f.charges;
         lines.push([

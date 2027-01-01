@@ -67,6 +67,21 @@ export async function collectionCustomersInTx(db: PrismaTx, ctx: RequestContext,
     return new Map(rows.map((c) => [c.id, { id: c.id, number: c.customerNumber, name: c.legalName, business: c.partyKind === 'COMPANY' }]));
 }
 
+/**
+ * What each receivable's own document is for, by journal, where the document is
+ * in another currency than the books. The books hold the debt in euro; the
+ * customer knows it by the amount on the invoice.
+ */
+export async function documentAmountsInTx(db: PrismaTx, ctx: RequestContext, items: readonly KeptItem[]): Promise<Map<string, { amountMinor: number; currency: string }>> {
+    const currencyOf = new Map(items.map((i) => [i.journalId, i.currency]));
+    if (currencyOf.size === 0) return new Map();
+    const rows = await db.erpSalesDocument.findMany({
+        where: { tenantId: ctx.tenantId, journalId: { in: [...currencyOf.keys()] }, eurRate: { not: null } }, take: currencyOf.size,
+        select: { journalId: true, grossMinor: true, currency: true },
+    });
+    return new Map(rows.flatMap((d) => (d.journalId !== null && d.currency !== currencyOf.get(d.journalId) ? [[d.journalId, { amountMinor: d.grossMinor, currency: d.currency }] as const] : [])));
+}
+
 /** What the law lets a business claim on each of these receivables, as of a day. */
 export async function lateChargesInTx(
     db: PrismaTx, ctx: RequestContext, bookId: string, items: readonly KeptItem[], customers: ReadonlyMap<string, CollectionCustomer>,
@@ -214,6 +229,7 @@ export async function getErpCollectionItem(ctx: RequestContext, openItemId: stri
         const reminders = await db.erpDueReminder.findMany({
             where: { tenantId: ctx.tenantId, openItemId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: REMINDERS_MAX, select: REMINDER_SELECT,
         });
+        const original = (await documentAmountsInTx(db, ctx, [item])).get(item.journalId);
         const dispute = item.openDisputeId === null ? null : await db.erpOpenItemDispute.findFirst({
             where: { tenantId: ctx.tenantId, id: item.openDisputeId }, select: { id: true, amountMinor: true, disputeCode: true, raisedAt: true, version: true },
         });
@@ -221,6 +237,8 @@ export async function getErpCollectionItem(ctx: RequestContext, openItemId: stri
             id: item.id, bookId: row.bookId, asOfDay, documentRef: item.documentRef, customer: customers.get(item.counterpartyId) ?? null,
             entryDay: item.entryDay, dueDay: item.dueDay, daysLate: item.dueDay === null || item.owedMinor <= 0 ? 0 : Math.max(0, daysBetween(item.dueDay, asOfDay)),
             currency: item.currency, amount: minorAsText(item.signedMinor), owed: minorAsText(item.owedMinor),
+            /** The invoice's own amount, when it is in another currency than the books. */
+            original: original ? { amount: minorAsText(original.amountMinor), currency: original.currency } : null,
             dispute: dispute ? { id: dispute.id, amount: minorAsText(dispute.amountMinor), code: dispute.disputeCode, raisedAt: dispute.raisedAt, version: dispute.version } : null,
             charge: {
                 ...chargeView(charge),

@@ -50655,6 +50655,7 @@
           "dueDay": "Due date",
           "late": "Delay",
           "amount": "Amount",
+          "original": "On the invoice",
           "owed": "Still owed"
         },
         "interest": {

@@ -19,6 +19,13 @@ describe('a payment reminder', () => {
         }
     });
 
+    test('names the amount on an invoice in another currency, and only then', () => {
+        const t = reminderText({ ...FACTS, original: { amountMinor: 130_008_00, currency: 'USD' } });
+        expect(t.bg.body).toContain('Фактурата е за 130\u00a0008,00\u00a0USD. Сумата по-горе е в евро по курса във фактурата.');
+        expect(t.en.body).toContain('The invoice is for USD\u00a0130,008.00. The amount above is in euro at the rate on the invoice.');
+        expect(reminderText(FACTS).bg.body).not.toContain('по курса');
+    });
+
     test('says nothing of interest unless it was asked for', () => {
         const t = reminderText(FACTS);
         expect(t.bg.body).not.toMatch(/лихва|разноски/);
