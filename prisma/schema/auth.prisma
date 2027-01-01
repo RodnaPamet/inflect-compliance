@@ -683,6 +683,7 @@ model Tenant {
   crmAccountingFixtureInvoices    CrmAccountingFixtureInvoice[]
   crmInvoiceBalanceObservations   CrmInvoiceBalanceObservation[]
   crmInvoiceStatusFacts           CrmInvoiceStatusFact[]
+  crmInvoiceErpNotices            CrmInvoiceErpNotice[]
   crmOrderSettings                CrmOrderSettings?
   crmSalesOrders                  CrmSalesOrder[]
   crmSalesOrderLines              CrmSalesOrderLine[]

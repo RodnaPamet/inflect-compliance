@@ -13,6 +13,8 @@
  *   - THE FIGURES: every interval and every read limit in the SQL is the code's.
  *   - PER READ: SQL finds exactly as many rows as the chain (or the evidence-gap
  *     projection) does, so it is cut, and past half, at the same limits.
+ *   - BEFORE THE NOTICES TABLE IS LIVE that one gap reads NOT ASSESSED; and what
+ *     ERP told CRM before it is counted, because nothing else names it.
  *   - A workspace that switched CRM off, whose organization lost it, or that was
  *     deleted counts for nothing; an empty population reads NOT ASSESSED, and a
  *     workspace that holds CRM with nothing in it reads 0.
@@ -56,11 +58,20 @@ const DAY = 86_400_000;
 const PANEL_TENANT = 'ecprev-panel';
 const fx = evidenceGapFixtures(prisma, 'ecprev');
 
-const [GAPS, READS] = readFileSync(path.join(REPO_ROOT, 'deploy/vm-check/remote.sh'), 'utf8')
+const SCRIPT = readFileSync(path.join(REPO_ROOT, 'deploy/vm-check/remote.sh'), 'utf8')
     .split("<<'SQL'")
     .map((part) => part.split(/^SQL$/m)[0])
-    .find((sql) => sql.includes('ACCEPTED_NOT_OFFERED'))!
-    .split(/;\s*$/m);
+    .find((sql) => sql.includes('ACCEPTED_NOT_OFFERED'))!;
+/** The statements as psql sends them, with its variables as the script sets them when the notices table is there, or is not. */
+function statements(tableIsThere: boolean): string[] {
+    const [, there, missing, body] = /^\\if :has_erp_notices\n([^]*?)^\\else\n([^]*?)^\\endif\n([^]*)$/m.exec(SCRIPT)!;
+    const set = Object.fromEntries([...(tableIsThere ? there : missing).matchAll(/^\\set (\w+) '(.*)'$/gm)].map((m) => [m[1], m[2]]));
+    return body
+        .replace(/:'(erp_\w+)'/g, (_all, name: string) => `'${set[name]}'`)
+        .replace(/:(erp_\w+)/g, (_all, name: string) => set[name])
+        .split(/;\s*$/m);
+}
+const [GAPS, READS, UNNAMED] = statements(true);
 
 type Row = Record<string, string | number | bigint>;
 const readOnly = (sql: string): Promise<Row[]> =>
@@ -209,11 +220,16 @@ describeFn('the evidence-chain-prevalence VM check', () => {
             by: ['status'], where: { tenantId: w.tenantId }, _count: { _all: true },
         })).map((r) => [r.status as string, r._count._all]));
         const entries = (statuses: readonly string[]) => statuses.reduce((n, s) => n + (byStatus.get(s) ?? 0), 0);
-        expect(entries(CRM_EVIDENCE_CHAIN_STATUSES)).toBe(chain.assessed);
+        // A held entry is judged only while ERP's invoice for it is unsettled.
+        const heldBesideErp = await prisma.crmInvoiceIntent.count({ where: { tenantId: w.tenantId, status: 'HELD', erpNotices: { some: { settledAt: null } } } });
+        expect(heldBesideErp).toBeGreaterThan(0);
+        const taken = entries(CRM_EVIDENCE_CHAIN_STATUSES);
+        expect(taken + heldBesideErp).toBe(chain.assessed);
 
         const judged: Record<string, number> = {
-            ATTEMPT_UNRESOLVED: chain.assessed,
-            IN_REVIEW_OPEN: chain.assessed,
+            ATTEMPT_UNRESOLVED: taken,
+            ERP_ALSO_ISSUED: entries([...CRM_EVIDENCE_CHAIN_STATUSES, 'HELD']),
+            IN_REVIEW_OPEN: taken,
             HANDED_OFF_NO_LINK: entries(['HANDED_OFF']),
             ISSUING_NO_INVOICE: entries(['ISSUING']),
             ACCEPTED_NOT_OFFERED: chain.openOffers,
@@ -271,13 +287,42 @@ describeFn('the evidence-chain-prevalence VM check', () => {
         }
     });
 
+    it('before the notices table is live, that gap reads NOT ASSESSED and every other line is the same', async () => {
+        const [gaps, reads, unnamed] = statements(false);
+        expect(`${gaps}${reads}${unnamed}`).not.toContain('CrmInvoiceErpNotice');
+        const now = await readOnly(GAPS);
+        expect(await readOnly(gaps)).toEqual(now.map((r) => (r.gap === 'ERP_ALSO_ISSUED'
+            ? { gap: r.gap, workspaces_judged: BigInt(0), judged: BigInt(0), workspaces_with_it: 'NOT ASSESSED', would_be_listed: 'NOT ASSESSED' } : r)));
+        const withoutErp = (rows: Row[]) => rows.filter((r) => r.read !== 'erpInvoices');
+        expect(withoutErp(await readOnly(reads))).toEqual(withoutErp(await readOnly(READS)));
+        expect(Object.values((await readOnly(unnamed))[0]).every((n) => Number(n) > 0)).toBe(true);
+    });
+
+    it('counts ERP’s invoices that only the audit log has, and entries held for its figures with no notice', async () => {
+        const counted = async () => Object.values((await readOnly(UNNAMED))[0]).map(Number);
+        const before = await counted();
+        const notices = await prisma.crmInvoiceErpNotice.findMany({ where: { tenantId: w.tenantId }, select: { id: true, intentStatus: true } });
+        const held = notices.filter((n) => n.intentStatus === 'HELD').length;
+        expect([held > 0, held < notices.length]).toEqual([true, true]);
+        const undo = new Error('undo');
+        await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+            // As the build before the table left them.
+            await tx.crmInvoiceErpNotice.deleteMany({ where: { tenantId: w.tenantId } });
+            const after = Object.values((await tx.$queryRawUnsafe<Row[]>(UNNAMED))[0]).map(Number);
+            expect(after.map((n, i) => n - before[i])).toEqual([notices.length - held, held, 1]);
+            throw undo;
+        }).catch((err: unknown) => {
+            if (err !== undo) throw err;
+        });
+    });
+
     it('leaves out a workspace that switched CRM off, whose organization lost it, or that was deleted', async () => {
         const none = Object.fromEntries(CRM_EVIDENCE_GAP_CODES.map((gap) => [gap, [0, 0, 0, 0]]));
         const chainReads = async () => {
             const now = await readCounts(0);
             return CHAIN_READS.map((read) => now[read].cut - readsBefore[0][read].cut);
         };
-        const nothing = Array(10).fill(0);
+        const nothing = Array(11).fill(0);
         const { tenantId } = w;
         await prisma.tenantModuleOptOut.create({ data: { tenantId, module: 'CRM' } });
         expect([moved(await gapCounts(), gapsBefore), await chainReads()]).toEqual([none, nothing]);
@@ -308,13 +353,13 @@ describeFn('the evidence-chain-prevalence VM check', () => {
         }).catch((err: unknown) => {
             if (err !== undo) throw err;
         });
-        const nothingJudged = Array(7).fill([0, 'NOT ASSESSED', 'NOT ASSESSED']);
+        const nothingJudged = Array(8).fill([0, 'NOT ASSESSED', 'NOT ASSESSED']);
         for (const { gaps } of [seen.none, seen.bare]) {
             expect(gaps.map((r) => [figure(r.judged), r.workspaces_with_it, r.would_be_listed])).toEqual(nothingJudged);
         }
         const reads = ({ reads: rows }: { reads: Row[] }) =>
             rows.map((r) => [figure(r.workspaces_looked_at), figure(r.workspaces_with_rows), r.past_half, r.cut]);
-        expect(reads(seen.none)).toEqual(Array(12).fill([0, 0, 'NOT ASSESSED', 'NOT ASSESSED']));
-        expect(reads(seen.bare)).toEqual([...Array(10).fill([1, 0, '0', '0']), ...Array(2).fill([1, 1, '0', '0'])]);
+        expect(reads(seen.none)).toEqual(Array(13).fill([0, 0, 'NOT ASSESSED', 'NOT ASSESSED']));
+        expect(reads(seen.bare)).toEqual([...Array(11).fill([1, 0, '0', '0']), ...Array(2).fill([1, 1, '0', '0'])]);
     });
 });

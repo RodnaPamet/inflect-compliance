@@ -1684,6 +1684,11 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/crm/invoice-intents.ts reads one entry\'s references newest first (equality on tenantId and ' +
         'intentId, take 50), served by [tenantId, intentId, state]; invoice-links.ts finds a number effective ' +
         'elsewhere by [tenantId, externalReferenceKey, state] and a replayed command by the unique [tenantId, commandId].',
+    CrmInvoiceErpNotice:
+        'usecases/crm/invoice-intents.ts reads one entry\'s ERP invoices, unsettled first (equality on tenantId and ' +
+        'intentId, take 50), served by [tenantId, intentId, receivedAt]; ' +
+        'invoice-evidence-chain.ts reads the unsettled ones oldest first (settledAt IS NULL, take 2001) by ' +
+        '[tenantId, settledAt, receivedAt].',
     CrmQuoteLine:
         'usecases/crm/invoice-issue.ts reads one accepted revision\'s lines in order to build the invoice draft ' +
         '(equality on tenantId and revisionId, ORDER BY position, take 500), served by the unique ' +

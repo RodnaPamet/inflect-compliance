@@ -298,7 +298,7 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 | Question | The owner's answer | Built? |
 |---|---|---|
 | May sellers see what a customer paid (F5.H)? | They see whether an invoice is paid, partly paid or unpaid. They never see an amount. Finance sees the amounts too | Yes, in the change that added this table |
-| ERP also issues an invoice for an entry: may it still be issued through the accounting connection? | No. Issuing there is blocked until finance settles it or ERP voids its invoice, and the screen names the ERP invoice | Not in this change |
+| ERP also issues an invoice for an entry: may it still be issued through the accounting connection? | No. Issuing there is blocked until finance settles it or ERP voids its invoice, and the screen names the ERP invoice | Yes, on 31 December, in the change after that one |
 | May the two counts of real gaps run in production? | Yes, both. The owner approves each run | Both ran on 31 December ("What the counts found", below) |
 | Should approving evidence again move its review date (F2-10)? | No. The date stays set by hand | Nothing to build: it works that way |
 | Should coverage follow NIS2's mappings? | Yes, both copies of NIS2 count. First the owner sees the figures before and after. Nothing changes for a customer until the owner says yes | Not in this change |
@@ -527,7 +527,14 @@ or 3 starts switched off, and only people who may already read those books can o
   does not hide it: the queue's own exclusion code only chooses the next step shown. Left out, and said so on the sheet:
   quotes on lost deals, quotes whose only sales order was cancelled, quotes at private accounts, and entries still
   queued or held. At most 200 are read, oldest first; past that the verdict is PARTIAL and names the cut.
-- **What each row says (the same day).** The customer, who issues the invoice, the last thing confirmed about it, and one
+- **An invoice ERP also issued (31 December 2026, owner decision the same day).** When ERP issues an invoice for an entry
+  that cannot take it (it is being issued through the connection, is in review, or is held or queued with other
+  figures), CRM keeps it beside the entry (`CrmInvoiceErpNotice`) and names it. Until finance settles it, or ERP voids
+  it, the entry is not issued, not released from hold and takes no typed number; reconciling an unknown attempt stays
+  possible. A new gap, `ERP_ALSO_ISSUED`, lists it at once, for a held entry too. ERP answers that came before this
+  change are in the audit trail only and are not listed
+  (`docs/implementation-notes/2026-12-31-erp-also-issued-blocks-a-second-invoice.md`).
+- **What each row says (the same day as the accepted quotes).** The customer, who issues the invoice, the last thing confirmed about it, and one
   next step for every kind of gap. Overdue follow-up tasks are not on the sheet: the CRM sales report counts them
   (`overdue_tasks`, Business P11).
 - **Each answer is counted and timed**: `crm.evidence_chain.count` and `crm.evidence_chain.duration`, by outcome alone.
@@ -606,7 +613,7 @@ until one has. **Status of both: BLOCKED (no participant).**
   the person's own language, first on a laptop and then on a phone:
   1. "Open the evidence chain. What is it telling you?" They should say that these are records with something missing, not
      errors.
-  2. For each of the seven gaps: "What would you do next, and who does it?" Write down the answer before they click.
+  2. For each of the eight gaps: "What would you do next, and who does it?" Write down the answer before they click.
      Compare it with the sheet's next step.
   3. "Which accepted quotes are not here?" They should find the sentence about lost deals, cancelled orders, private
      accounts and queued entries.
@@ -630,7 +637,7 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 | F3, the live half: Audit Phase 6 exists since December; it needs a new plan first | L |
 | F4, slice 1: the existing checks against the scenarios, tests only | S |
 | F4, slices 2 and 3, only if slice 1 shows something missed | S to M, and S |
-| F5, what is left: the person test, and the block on issuing twice | S |
+| F5, what is left: the person test | No code |
 | F6, turning both slices on for a pilot and counting what they flag | S to prepare, then some weeks of use |
 
 ### Where it stands (25 December 2026; F3, F4 and the owner's decisions corrected on 31 December)
@@ -638,11 +645,12 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 | Done | Can be done now, by anybody on the code | Blocked, and by whom |
 |---|---|---|
 | The framework comparison, repaired (F1, #6769) | F4, slice 1: run its scenarios through the checks the product has | **The owner:** accept or refuse the replacements still marked "Not asked" above |
-| The evidence-gap panel, repaired (F2, #6776), off by default | Block issuing through the connection while ERP has issued an invoice for the same entry, and name that invoice (decided on 31 December); today only the audit trail says so | — |
+| The evidence-gap panel, repaired (F2, #6776), off by default | — | — |
 | The invoice evidence chain, repaired (F3, #6781) | F3, the live half: compare `difference.ts` with the audit product's own count and valuation, then write a new plan | **Customers:** the owner waits for them before choosing CRM pilot workspaces and where the panel is switched on |
 | Every scenario F0, F1, F2 and C4 named (FC1, #6794) | Work out coverage with both copies of NIS2 counted, beside today's figures, and show the owner | **Customers:** run `evidence-gap-prevalence` and `evidence-chain-prevalence` again once a real workspace uses CRM or holds more evidence |
 | Accepted quotes that never reached finance (FC2) | Keep history for evidence links and mapping strength (decided on 31 December) | **The owner:** say yes to the NIS2 figures before any customer sees them |
 | Sellers see an invoice's payment state and no amount (F5.H) | Tell the assistant's rules and the sales brief template what `FINANCE_ONLY` means. The answer carries the code today, and the rules do not explain it. Their text is tied to a paid evaluation, so it goes with the next one | — |
+| An invoice ERP also issued is named, and blocks a second one until it is settled (F5) | — | — |
 | The offline half of F3 (FC2) | — | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study, and after it real workspaces to measure review time on; a finance reviewer for F5; an owner with an operator for F6; a controller, a tax lead and a payroll reviewer for F4's fixtures |
 | The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2) | — | **Other work:** F3 on a released manifest and an audit firm that uses the product; real refusals in F5 on a real accounting provider |
 | The plan for F4, written; nothing of it is built | — | — |

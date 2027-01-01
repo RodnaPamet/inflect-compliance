@@ -23,6 +23,7 @@ import {
     type CrmEvidenceChainReadName,
     type CrmEvidenceChainStatus,
     type EvidenceChainAttemptRow,
+    type EvidenceChainErpInvoiceRow,
     type EvidenceChainEventRow,
     type EvidenceChainInput,
     type EvidenceChainIntentRow,
@@ -81,6 +82,8 @@ const fact = (id: string, linkId: string, over: Partial<InvoiceStatusFactFacts> 
     ...over,
 });
 
+const erpInvoice = (intentId: string, receivedAt: Date): EvidenceChainErpInvoiceRow => ({ intentId, receivedAt });
+
 const offer = (quoteId: string, acceptedAt: Date, exclusion: EvidenceChainOfferRow['exclusion'] = null): EvidenceChainOfferRow => ({
     quoteId,
     quoteNumber: 9,
@@ -106,6 +109,7 @@ function input(over: {
     links?: EvidenceChainLinkRow[];
     attempts?: EvidenceChainAttemptRow[];
     issuing?: EvidenceChainIssuingRow[];
+    erpInvoices?: EvidenceChainErpInvoiceRow[];
     observations?: InvoiceBalanceObservationFacts[];
     facts?: InvoiceStatusFactFacts[];
     reconcile?: EvidenceChainReconcileRow[];
@@ -127,6 +131,7 @@ function input(over: {
         events: read(over.events ?? []),
         attempts: read(over.attempts ?? []),
         issuing: read(over.issuing ?? []),
+        erpInvoices: read(over.erpInvoices ?? []),
         reviewLinks: read(links.filter((l) => l.state === 'IN_REVIEW')),
         recordLinks: read(links.filter((l) => l.state !== 'IN_REVIEW')),
         observations: read(over.observations ?? []),
@@ -312,6 +317,44 @@ describe('ISSUING_NO_INVOICE', () => {
     });
 });
 
+describe('ERP_ALSO_ISSUED', () => {
+    it('is a gap at once, once per entry and aged from the earliest, whatever the entry’s status is now', () => {
+        for (const status of ['HANDED_OFF', 'ISSUING', 'LINKED', 'IN_REVIEW', 'HELD']) {
+            const v = evidenceChainVerdict(input({
+                intents: [intent('e', status)], events: [handed('e', ago(DAY))],
+                erpInvoices: [erpInvoice('e', ago(0)), erpInvoice('e', ago(3 * DAY))],
+            }));
+            if (v.status !== 'COMPLETE') throw new Error(v.status);
+            expect(v.gaps).toEqual([expect.objectContaining({ intentId: 'e', status, code: 'ERP_ALSO_ISSUED', next: 'SETTLE_ERP_INVOICE', ageDays: 3 })]);
+        }
+    });
+
+    it('puts a held entry in the population, and only while it is unsettled', () => {
+        const held = intent('h', 'HELD');
+        expect(evidenceChainVerdict(input({ intents: [held], counts: {}, erpInvoices: [erpInvoice('h', ago(DAY))] }))).toMatchObject({ status: 'COMPLETE', assessed: 1 });
+        expect(evidenceChainVerdict(input({ intents: [held], counts: {} })).status).toBe('NOT_ASSESSED');
+    });
+
+    it('comes before issuing again or attaching a number on the same entry, and not before anything else', () => {
+        const refused = intent('u', 'ISSUING');
+        const v = evidenceChainVerdict(input({
+            intents: [refused, intent('z', 'HANDED_OFF'), intent('v', 'IN_REVIEW')],
+            issuing: [issuing(refused, {})],
+            events: [handed('z', ago(20 * DAY))],
+            links: [link('lv', 'v', 'IN_REVIEW', ago(DAY))],
+            erpInvoices: ['u', 'z', 'v'].map((id) => erpInvoice(id, ago(DAY))),
+            reconcile: [{ intent: refused, state: 'NEEDS_REVIEW' }],
+        }));
+        const steps = v.status === 'COMPLETE' ? v.gaps.filter((g) => g.code !== 'ERP_ALSO_ISSUED').map((g) => [g.intentId, g.code, g.next]) : [];
+        expect(steps).toEqual([
+            ['v', 'IN_REVIEW_OPEN', 'DECIDE_REVIEW'],
+            ['z', 'HANDED_OFF_NO_LINK', 'SETTLE_ERP_INVOICE'],
+            ['u', 'ISSUING_NO_INVOICE', 'SETTLE_ERP_INVOICE'],
+            ['u', 'REVISION_NOT_RECONCILED', 'COMPARE_WITH_QUOTE'],
+        ]);
+    });
+});
+
 describe('IN_REVIEW_OPEN', () => {
     it('is a gap however young, aged from the reference put to review', () => {
         const v = evidenceChainVerdict(input({ intents: [intent('d', 'IN_REVIEW')], links: [link('r', 'd', 'IN_REVIEW', ago(1000))] }));
@@ -425,6 +468,7 @@ describe('order', () => {
             events: [handed('z', ago(20 * DAY)), handed('y', ago(20 * DAY))],
             links: [link('lx', 'x', 'EFFECTIVE', ago(9 * DAY)), link('lv', 'v', 'IN_REVIEW', ago(2 * DAY))],
             attempts: [attempt('tw', 'w', 'UNKNOWN', ago(DAY))],
+            erpInvoices: [erpInvoice('w', ago(DAY)), erpInvoice('u', ago(2 * DAY))],
         };
         const forward = evidenceChainVerdict(input(rows));
         const backward = evidenceChainVerdict(input({
@@ -433,13 +477,14 @@ describe('order', () => {
             links: [...rows.links].reverse(),
             attempts: rows.attempts,
             issuing: rows.issuing,
+            erpInvoices: [...rows.erpInvoices].reverse(),
             offers: [...rows.offers].reverse(),
         }));
-        expect(codes(forward)).toEqual(['w:ATTEMPT_UNRESOLVED', 'v:IN_REVIEW_OPEN', 'y:HANDED_OFF_NO_LINK', 'z:HANDED_OFF_NO_LINK', 'u:ISSUING_NO_INVOICE',
+        expect(codes(forward)).toEqual(['w:ATTEMPT_UNRESOLVED', 'u:ERP_ALSO_ISSUED', 'w:ERP_ALSO_ISSUED', 'v:IN_REVIEW_OPEN', 'y:HANDED_OFF_NO_LINK', 'z:HANDED_OFF_NO_LINK', 'u:ISSUING_NO_INVOICE',
             'q0:ACCEPTED_NOT_OFFERED', 'q1:ACCEPTED_NOT_OFFERED', 'q2:ACCEPTED_NOT_OFFERED', 'x:LINKED_NO_RECORD']);
         expect(codes(backward)).toEqual(codes(forward));
         expect(forward.status === 'COMPLETE' && forward.counts).toEqual({
-            ATTEMPT_UNRESOLVED: 1, IN_REVIEW_OPEN: 1, HANDED_OFF_NO_LINK: 2, ISSUING_NO_INVOICE: 1, ACCEPTED_NOT_OFFERED: 3, LINKED_NO_RECORD: 1, REVISION_NOT_RECONCILED: 0,
+            ATTEMPT_UNRESOLVED: 1, ERP_ALSO_ISSUED: 2, IN_REVIEW_OPEN: 1, HANDED_OFF_NO_LINK: 2, ISSUING_NO_INVOICE: 1, ACCEPTED_NOT_OFFERED: 3, LINKED_NO_RECORD: 1, REVISION_NOT_RECONCILED: 0,
         });
     });
 });
@@ -493,7 +538,8 @@ describe('the next step', () => {
         const refused = intent('u', 'ISSUING');
         const review = intent('v', 'IN_REVIEW');
         const v = evidenceChainVerdict(input({
-            intents: [intent('w', 'ISSUING'), review, intent('z', 'HANDED_OFF'), refused, intent('x', 'LINKED')],
+            intents: [intent('w', 'ISSUING'), review, intent('z', 'HANDED_OFF'), refused, intent('x', 'LINKED'), intent('h', 'HELD')],
+            erpInvoices: [erpInvoice('h', ago(DAY))],
             attempts: [attempt('tw', 'w', 'UNKNOWN', ago(DAY))],
             links: [link('lv', 'v', 'IN_REVIEW', ago(DAY)), link('lx', 'x', 'EFFECTIVE', ago(9 * DAY))],
             events: [handed('z', ago(20 * DAY))],
@@ -504,6 +550,7 @@ describe('the next step', () => {
         const steps = Object.fromEntries(v.status === 'COMPLETE' ? v.gaps.map((g) => [g.code, g.next]) : []);
         expect(steps).toEqual({
             ATTEMPT_UNRESOLVED: 'RECONCILE_ATTEMPT',
+            ERP_ALSO_ISSUED: 'SETTLE_ERP_INVOICE',
             IN_REVIEW_OPEN: 'DECIDE_REVIEW',
             HANDED_OFF_NO_LINK: 'ATTACH_INVOICE',
             ISSUING_NO_INVOICE: 'ISSUE_AGAIN',

@@ -6790,8 +6790,33 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   marks an intent nobody took LINKED with issuer `ERP`, once per ERP document
   (command id `erp-issued/<documentId>`, asked under the row lock); one handed
   off or linked goes IN_REVIEW (`ISSUED_BY_ERP`) whatever its figures, other
-  figures HOLD a queued one, and a void is a VOIDED fact. It never overwrites a reference or replays an answer
+  figures HOLD a queued one, and a void is a VOIDED fact, also about its invoice
+  waiting in review, which is then only dismissed (409
+  `CRM_INVOICE_REVIEW_VOIDED`, and the link trigger). It never overwrites a reference or replays an answer
   missed while CRM was not held.
+  An invoice ERP issued for an entry that could not take it (ISSUING, IN_REVIEW,
+  held, or queued with other figures; owner decision 2026-12-31) is a
+  `CrmInvoiceErpNotice` row beside it, one per ERP document, and while one is
+  unsettled NOTHING ELSE ISSUES an invoice for the entry: a new attempt, a
+  release from hold and a typed reference are 409 `CRM_INVOICE_ERP_ALSO_ISSUED`
+  naming it (`assertNoOpenErpInvoice`, asked under the entry's row lock; the
+  triggers `crm_invoice_{attempt,intent,link}_erp_notice` hold it for every
+  writer). A new path to an invoice asks the same. Reconciling an open attempt,
+  deciding a review and recovering a lost attempt stay possible (recovery takes
+  an ISSUING entry; a HELD one is settled and released first). ERP voiding it
+  settles it; otherwise finance does (`settleCrmInvoiceErpNotice`,
+  `crm/finance/intents/[intentId]/also-issued`, version, command id, encrypted
+  note): ERP_INVOICE_STANDS records it as its answer would have (the entry's own
+  figures, no open attempt, no invoice of a book's, and never while CRM is held
+  after a restore: a LINKED entry can no longer record its lost attempt, so the
+  hold would never pass), LINKED_INVOICE_STANDS keeps
+  the entry's own, OTHER needs a reason and only lifts the block
+  (`src/lib/crm/invoice-erp-notice.ts` is the one rule, for the refusal and the
+  sheet's `options`). A row is settled once (trigger) and never deleted
+  (`app_user` has no DELETE). Only finance reads its amount. CRM never asks
+  whether the workspace holds ERP. Answers from before the table are audit rows
+  alone (`CRM_INVOICE_ERP_ISSUED_NOT_APPLIED`), and block nothing: ERP answers
+  when it issues and when it voids, never again; `evidence-chain-prevalence` counts them.
   The screens (P06.3c) are `crm/quotes/[quoteId]`, reached from the deal
   sheet's quote list (a quote opens from its deal, never from the rail):
   the offer (buyer, seller, the stored lines and totals per tax rate, the
@@ -7104,7 +7129,8 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   `ISSUING_NO_INVOICE` (14 days since the latest attempt settled with no
   invoice, refused, unsent or reconciled as not issued, and none open: the
   issuer is fixed, so nothing else can reach that entry), `ATTEMPT_UNRESOLVED`
-  (at once) and `IN_REVIEW_OPEN`; and over `ACCEPTED_NOT_OFFERED`: every
+  (at once), `ERP_ALSO_ISSUED` (at once: an unsettled `CrmInvoiceErpNotice`,
+  which also brings in a HELD entry) and `IN_REVIEW_OPEN`; and over `ACCEPTED_NOT_OFFERED`: every
   accepted current revision at a TEAM account, on a deal not lost, with no
   intent 14 days after its acceptance was RECORDED (`statusChangedAt`),
   WHATEVER stops it. The queue's own exclusion (`exclusionOf`,

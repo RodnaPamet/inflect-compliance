@@ -68,6 +68,7 @@ export const CRM_MANIFEST: GrantedModuleManifest = {
         'crm/finance/handoffs/preview',
         'crm/finance/intents',
         'crm/finance/intents/[intentId]',
+        'crm/finance/intents/[intentId]/also-issued',
         'crm/finance/intents/[intentId]/attempts/[attemptId]/candidates',
         'crm/finance/intents/[intentId]/balance/checks',
         'crm/finance/intents/[intentId]/balance/refresh',

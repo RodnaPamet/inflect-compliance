@@ -1152,6 +1152,7 @@ api	crm/finance/handoffs/preview	POST	REFUSE	REFUSE	REFUSE
 api	crm/finance/intents	GET	REFUSE	REFUSE	REFUSE
 api	crm/finance/intents	POST	REFUSE	REFUSE	REFUSE
 api	crm/finance/intents/[intentId]	GET	REFUSE	REFUSE	REFUSE
+api	crm/finance/intents/[intentId]/also-issued	POST	REFUSE	REFUSE	REFUSE
 api	crm/finance/intents/[intentId]/attempts/[attemptId]/candidates	GET	REFUSE	REFUSE	REFUSE
 api	crm/finance/intents/[intentId]/balance/checks	POST	REFUSE	REFUSE	REFUSE
 api	crm/finance/intents/[intentId]/balance/refresh	POST	REFUSE	REFUSE	REFUSE

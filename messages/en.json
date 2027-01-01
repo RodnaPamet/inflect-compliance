@@ -23368,6 +23368,7 @@
       "CRM_INVOICE_FACT_RECORDED": "CRM invoice fact recorded",
       "CRM_INVOICE_FACT_RETRACTED": "CRM invoice fact retracted",
       "CRM_INVOICE_ERP_ISSUED_NOT_APPLIED": "ERP issued an invoice that the CRM entry could not take",
+      "CRM_INVOICE_ERP_NOTICE_SETTLED": "Finance settled an invoice ERP also issued",
       "CRM_INVOICE_ERP_VOID_NOT_APPLIED": "ERP voided an invoice that waits in review in CRM",
       "CRM_CHANNEL_CONNECTION_CREATED": "CRM mailbox or calendar connected",
       "CRM_CHANNEL_CONNECTION_UPDATED": "CRM mailbox or calendar connection changed",
@@ -24575,6 +24576,7 @@
       "crm_accounting_customer_link": "CRM accounting customer link",
       "crm_accounting_item_link": "CRM accounting item link",
       "crm_invoice_attempt": "CRM invoice issue attempt",
+      "crm_invoice_erp_notice": "Invoice ERP also issued",
       "crm_invoice_balance_observation": "CRM invoice balance observation",
       "crm_invoice_status_fact": "CRM invoice status fact",
       "crm_accounting_fixture_invoice": "CRM test accounting book invoice",
@@ -33027,6 +33029,7 @@
             "events": "Handoff steps",
             "attempts": "Issue attempts not yet settled",
             "issuing": "Entries being issued with no attempt open",
+            "erpInvoices": "ERP invoices not yet settled",
             "reviewLinks": "Invoice references in review",
             "recordLinks": "Attached invoices to check for records",
             "observations": "Balance readings",
@@ -33042,7 +33045,7 @@
           "openEntry": "Open",
           "partialOffers": "More than {cap} accepted quotes have waited too long, so only the oldest {cap} are listed.",
           "openOffers": "{count, plural, one {# accepted quote not sent to finance} other {# accepted quotes not sent to finance}}",
-          "leftOut": "Not listed: quotes on lost deals, quotes whose only sales order was cancelled, quotes at private accounts, and entries still in the finance queue or held there.",
+          "leftOut": "Not listed: quotes on lost deals, quotes whose only sales order was cancelled, quotes at private accounts, and entries still in the finance queue or held there, unless ERP also issued an invoice for one.",
           "accepted": "Accepted",
           "openQuote": "Open quote",
           "issuer": "Invoiced: {issuer}",
@@ -33056,6 +33059,7 @@
           "dealOwner": "The deal’s owner or a sales manager does this.",
           "next": {
             "RECONCILE_ATTEMPT": "check the accounting book and reconcile the attempt in the entry.",
+            "SETTLE_ERP_INVOICE": "open the entry and settle ERP’s invoice: choose which invoice stands, or void it in ERP.",
             "DECIDE_REVIEW": "open the entry and decide which invoice number is right.",
             "ATTACH_INVOICE": "attach the invoice’s number in the entry, or issue the invoice in your invoicing system first.",
             "ISSUE_AGAIN": "issue the invoice again from the entry.",
@@ -33070,6 +33074,10 @@
             "ATTEMPT_UNRESOLVED": {
               "title": "Issue attempt not resolved",
               "desc": "Nobody knows yet whether the book created an invoice."
+            },
+            "ERP_ALSO_ISSUED": {
+              "title": "ERP also issued an invoice",
+              "desc": "ERP issued an invoice for the entry while the entry could not take it. Nothing else can be issued for it until this is settled."
             },
             "IN_REVIEW_OPEN": {
               "title": "Invoice reference in review",
@@ -33150,6 +33158,7 @@
             "CONFIRM": "It becomes the entry’s invoice and replaces the number attached before.",
             "DISMISS": "The number attached before stays the entry’s invoice."
           },
+          "voidedInErp": "ERP voided this invoice while it waited. It cannot be this entry’s invoice: dismiss it.",
           "confirm": "Record decision",
           "failed": "The decision could not be recorded. Try again.",
           "need": {
@@ -33157,6 +33166,36 @@
             "reason": "Choose a reason.",
             "note": "Write a note for another reason."
           }
+        },
+        "erpInvoice": {
+          "named": "ERP invoice {number} of {day}",
+          "blocked": "No other invoice can be issued for this entry until this one is settled. If it should not exist, void it in ERP: that settles it by itself.",
+          "differs": "Its amount is not this entry’s amount.",
+          "action": "Settle",
+          "title": "Settle ERP’s invoice",
+          "description": "ERP issued invoice {number} for this entry while the entry could not take it.",
+          "voidHint": "If this invoice should not exist, void it in ERP instead. CRM then settles it by itself, and there is nothing to choose here.",
+          "option": {
+            "ERP_INVOICE_STANDS": "ERP’s invoice stands",
+            "LINKED_INVOICE_STANDS": "The invoice already on this entry stands",
+            "OTHER": "Another reason"
+          },
+          "optionHint": {
+            "ERP_INVOICE_STANDS": "It becomes this entry’s invoice. If the entry was already handed off or has a number, it waits for a decision first.",
+            "LINKED_INVOICE_STANDS": "The entry keeps its invoice. Somebody still has to void ERP’s invoice in ERP.",
+            "OTHER": "Only the block is removed, so another invoice can be issued. Check first that the customer will not get two."
+          },
+          "settled": {
+            "ERP_INVOICE_STANDS": "Settled: ERP’s invoice stands",
+            "LINKED_INVOICE_STANDS": "Settled: the entry’s own invoice stands",
+            "OTHER": "Settled for another reason",
+            "ERP_VOIDED": "Settled: ERP voided it"
+          },
+          "need": {
+            "decision": "Choose which invoice stands.",
+            "note": "Write why another invoice is safe."
+          },
+          "failed": "The decision could not be recorded. Try again."
         },
         "accounting": {
           "openLink": "Accounting links",
