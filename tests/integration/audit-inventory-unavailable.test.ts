@@ -93,7 +93,7 @@ describe.each(SHAPES)('a column %s', (_shape, missing) => {
     });
 
     it('slow-moving stock: the list has no date of the last movement, and there are no movements', async () => {
-        const list = await stockList([{ itemCode: 'K', quantity: '4', amount: '40', lastMovementOn: missing }], { day: DAY });
+        const list = await dataset('STOCK_LIST', [{ itemCode: 'K', quantity: '4', amount: '40', lastMovementOn: missing }], { label: 'Stock', day: DAY });
         expect((await pageSays(list, 'SLOW_MOVING')).why).toBe('NO_MOVEMENT_DATES');
         expect(await refusal(ageing(list))).toEqual([409, 'NO_MOVEMENT_DATES']);
     });
@@ -114,7 +114,7 @@ it('slow-moving stock: movements that stop before the list’s day do not reach 
 });
 
 it('with every column there, the same list is offered everything and none of it is refused', async () => {
-    const list = await stockList([{ itemCode: 'K', quantity: '4', amount: '40', unitCost: '10', unit: 'pcs', warehouse: 'Main', lastMovementOn: '2025-03-01' }], { day: DAY });
+    const list = await dataset('STOCK_LIST', [{ itemCode: 'K', quantity: '4', amount: '40', unitCost: '10', unit: 'pcs', warehouse: 'Main', lastMovementOn: '2025-03-01' }], { label: 'Stock', day: DAY });
     const moves = await dataset('STOCK_MOVEMENTS', [{ itemCode: 'K', onDate: '2025-12-30', flow: 'OUT', quantity: '-1', amount: '-10', docNo: 'S-1' }], { label: 'Moves', from: '2025-11-01', day: '2026-01-31' });
     const { lists } = await getInventoryReadiness(ctxOf(), { auditId: audit() });
     expect(lists.find(({ id }) => id === list)!.readiness).toEqual([

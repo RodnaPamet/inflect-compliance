@@ -83,12 +83,14 @@ export function inventoryWorld(prisma: PrismaClient) {
         sheet?: string | null;
         currency?: string | null;
         vatIncluded?: boolean | null;
+        /** What its summary is expected to come to: a file of more than 1,500,000 item-months is added up without its months. */
+        summary?: 'READY' | 'PARTIAL';
         /** The header the client's file has over each column. */
         headers?: Partial<Record<DatasetColumn, string>>;
     }
 
     /** Client data of any kind with these lines, imported and added up. Line 1 of the file is its headers. Each is a file of its own, but for a `file` said to be the same. */
-    async function dataset(kind: DatasetKind, lines: ReadonlyArray<Partial<Record<DatasetColumn, string | null>>>, { tenantId = A, label = kind as string, day = '2025-12-31', from = null, file = randomUUID(), sheet = null, currency, vatIncluded = null, headers = {} }: FileOptions = {}): Promise<string> {
+    async function dataset(kind: DatasetKind, lines: ReadonlyArray<Partial<Record<DatasetColumn, string | null>>>, { tenantId = A, label = kind as string, day = '2025-12-31', from = null, file = randomUUID(), sheet = null, currency, vatIncluded = null, headers = {}, summary = 'READY' }: FileOptions = {}): Promise<string> {
         const columns = DATASET_KIND_SPECS[kind].columns;
         const present = columns.filter((column) => lines.some((line) => line[column] !== undefined));
         const { id } = await prisma.auditDataset.create({
@@ -125,7 +127,7 @@ export function inventoryWorld(prisma: PrismaClient) {
         });
         expect(loaded).toEqual({ status: 'COMPLETE' });
         await prisma.auditDataset.updateMany({ where: { id, leaseHolder: { not: null } }, data: { leaseHolder: null, leaseExpiresAt: null } });
-        expect(await summariseDataset({ tenantId, datasetId: id })).toEqual({ status: 'READY' });
+        expect(await summariseDataset({ tenantId, datasetId: id })).toEqual({ status: summary });
         return id;
     }
     const stockList = (lines: readonly StockLine[], options: FileOptions = {}): Promise<string> => dataset('STOCK_LIST', lines as unknown as ReadonlyArray<Partial<Record<DatasetColumn, string | null>>>, { label: 'Stock', ...options });
