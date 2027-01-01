@@ -239,11 +239,6 @@
   "derivation": "audited",
   "reason": "Executive KPI stat card over MetricCard/AnimatedNumber/MiniAreaChart. Its trend math is correctly extracted to src/lib/kpi-trend.ts (a flat generic helper, not a domain module, so NOT a domain-import). Two removable couplings."
  },
- "src/components/ui/MetadataBar.tsx": {
-  "classification": "MIXED",
-  "derivation": "audited",
-  "reason": "Pure layout strip (items of {id,label,value}) — no domain props, no domain imports. One hardcoded English string in JSX. Comments name Linear/Stripe as design references, which are not in the in-scope brand set, so not reported."
- },
  "src/components/ui/MetricCard.tsx": {
   "classification": "MIXED",
   "derivation": "audited",
@@ -273,16 +268,6 @@
   "classification": "COUPLED",
   "derivation": "audited",
   "reason": "Coupling IS the file: a cross-tier compliance traceability Sankey (assets → risks → controls → requirements → policies), built on the domain graph library. Not a defect for this repo. BUT it carries one accessibility finding worth fixing regardless, and one a `text-brand-*` grep would never find."
- },
- "src/components/ui/StatusBreakdown.tsx": {
-  "classification": "MIXED",
-  "derivation": "audited",
-  "reason": "Distinct from the lowercase status-breakdown.tsx. Its runtime copy IS translated (`useTranslations('common.chart')` → t('total'), t('noData')) and the title attribute is built from props, so the only coupling left is the JSDoc, which is pure risk-severity vocabulary."
- },
- "src/components/ui/TabSection.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Tab-body wrapper: title/description/actions/children, all ReactNode slots, `space-y-section` plus a Heading. No copy of its own, no domain vocabulary, imports @inflect/ui/lib/cn and local ./typography only."
  },
  "src/components/ui/TreeExpandCollapseToggle.tsx": {
   "classification": "MIXED",
@@ -883,11 +868,6 @@
   "classification": "MIXED",
   "derivation": "audited",
   "reason": "Eyebrow/title/description + fields section; all content is ReactNode props and there are no owned strings. Coupling is confined to the opening docstring."
- },
- "src/components/ui/form.tsx": {
-  "classification": "MIXED",
-  "derivation": "audited",
-  "reason": "A small legacy single-input settings form (Dub lineage). No domain vocabulary at all, but one hardcoded English default and raw neutral-* colours instead of semantic tokens."
  },
  "src/components/ui/freshness.ts": {
   "classification": "GENERIC",
@@ -1649,11 +1629,6 @@
   "derivation": "audited",
   "reason": "Trivially generic: 29-line Radix Label wrapper with a single cva class string. No copy, domain, brand or storage."
  },
- "src/components/ui/left-accordion-rail.tsx": {
-  "classification": "MIXED",
-  "derivation": "audited",
-  "reason": "Quiet left orientation rail (click-only expand, arrow-key nav, fold-to-spine). Copy is clean — every owned string goes through next-intl ('common.ui'). The coupling is its persistence seam and the example that documents it."
- },
  "src/components/ui/meta-strip.tsx": {
   "classification": "MIXED",
   "derivation": "audited",
@@ -1798,11 +1773,6 @@
   "classification": "MIXED",
   "derivation": "audited",
   "reason": "Generic underline tablist with roving tabindex and APG automatic activation. Options are caller-supplied. Two removable couplings."
- },
- "src/components/ui/table-load-more-footer.tsx": {
-  "classification": "MIXED",
-  "derivation": "audited",
-  "reason": "Shape is entity-agnostic by design (`resourceName` is threaded in precisely so the footer carries no noun), yet all four of its strings are hardcoded English. Highest copy density in the slice relative to file size."
  },
  "src/components/ui/table-title-cell.tsx": {
   "classification": "MIXED",

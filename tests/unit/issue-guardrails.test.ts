@@ -34,7 +34,6 @@ function grepFiles(pattern: RegExp, dir: string, extensions: string[]): { file: 
 
 // Allowed files that contain legacy Issue references as shims/compatibility wrappers
 const ALLOWED_LEGACY_FILES = [
-    'repositories/IssueRepository.ts',     // thin re-export
     'repositories/EvidenceBundleRepository.ts', // stubbed
     'usecases/issue.ts',                   // delegation wrapper
     'policies/issue.policies.ts',          // policy stubs
