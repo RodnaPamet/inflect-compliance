@@ -36,7 +36,7 @@ set -euo pipefail
 
 ACTION="${1:?action}"
 case "$ACTION" in
-    preflight | apply | caddy-preflight | caddy-apply | retire-lab-vhosts-preflight | retire-lab-vhosts | host-config-preflight | host-config-apply | rollback-preflight | rollback | retire-lab-containers | recreate-legacy-mcp-proving | retire-legacy-mcp-proving | retire-capacity-recorder | refresh-env-prod-example | retire-tei-embed | retire-tei-rerank | dsar-erase-preflight | dsar-erase | audit-firm-preflight | audit-firm | prune-images | postgres-refresh-preflight | postgres-refresh | audit-entity-index-preflight | audit-entity-index | continuous-backup-preflight | continuous-backup-on | continuous-backup-off | knowledge-backfill-preflight | knowledge-backfill | files-copy-preflight | files-copy | files-bucket-on-preflight | files-bucket-on | files-bucket-off | files-rows-preflight | files-rows | files-remove-local-preflight | files-remove-local) ;;
+    preflight | apply | caddy-preflight | caddy-apply | retire-lab-vhosts-preflight | retire-lab-vhosts | host-config-preflight | host-config-apply | rollback-preflight | rollback | retire-lab-containers | recreate-legacy-mcp-proving | retire-legacy-mcp-proving | retire-capacity-recorder | refresh-env-prod-example | retire-tei-embed | retire-tei-rerank | dsar-erase-preflight | dsar-erase | audit-firm-preflight | audit-firm | erp-on-preflight | erp-on | prune-images | postgres-refresh-preflight | postgres-refresh | audit-entity-index-preflight | audit-entity-index | continuous-backup-preflight | continuous-backup-on | continuous-backup-off | knowledge-backfill-preflight | knowledge-backfill | files-copy-preflight | files-copy | files-bucket-on-preflight | files-bucket-on | files-bucket-off | files-rows-preflight | files-rows | files-remove-local-preflight | files-remove-local) ;;
     *) echo "unknown action: $ACTION" >&2; exit 2 ;;
 esac
 
@@ -123,6 +123,8 @@ case "$ACTION" in
     dsar-erase)                  on_vm ;;
     audit-firm-preflight)        on_vm ;;
     audit-firm)                  on_vm ;;
+    erp-on-preflight)            on_vm ;;
+    erp-on)                      on_vm ;;
     prune-images)                on_vm ;;
     postgres-refresh-preflight)  on_vm ;;
     postgres-refresh)            on_vm ;;
