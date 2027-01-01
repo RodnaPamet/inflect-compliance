@@ -172,7 +172,7 @@ export function taxWorld(prisma: PrismaClient, w: LedgerWorld) {
         const owner = await as('owner');
         const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
         const requested = await requestNapAuthority(owner, {
-            taxpayerId: book.taxpayerId, representativeRef: 'REP-1', services: [service], secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1',
+            taxpayerId: book.taxpayerId, representativeRef: 'REP-1', services: [service], credentialKind: 'KEP', secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1',
             validFrom: day(-1), validTo: day(30),
         } as Parameters<typeof requestNapAuthority>[1]);
         const authority = await activateNapAuthority(await as('controller'), requested.authority.id, { activationCode: requested.activationCode, expectedVersion: 1 });

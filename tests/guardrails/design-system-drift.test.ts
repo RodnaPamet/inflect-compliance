@@ -951,6 +951,8 @@ const MIGRATED_PAGES = [
     'erp/assets/[assetId]/loading.tsx',
     // P27: records brought over, the trial month and the move, on tokens and primitives from birth.
     'erp/_shared/ErpStandingBanner.tsx',
+    'erp/mandates/MandatesClient.tsx',
+    'erp/mandates/page.tsx',
     'erp/deadlines/DeadlinesClient.tsx',
     'erp/deadlines/DutySheet.tsx',
     'erp/deadlines/NoteEventModal.tsx',
@@ -1207,6 +1209,8 @@ const MIGRATED_PAGES = [
     'erp/payments/amounts/AddAmountModal.tsx',
     'erp/payments/amounts/AmountSheet.tsx',
     'erp/payments/amounts/AmountsClient.tsx',
+    'erp/payments/amounts/NapPaymentPanel.tsx',
+    'erp/payments/amounts/PrepareFromReturnModal.tsx',
     'erp/payments/amounts/filter-defs.ts',
     'erp/payments/amounts/page.tsx',
     'erp/payments/filter-defs.ts',

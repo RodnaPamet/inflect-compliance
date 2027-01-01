@@ -50,6 +50,7 @@ import {
     napToday,
     type ErpFilingServiceCode,
 } from '@/lib/erp/nap-authority';
+import { isNapCredentialKind, servicesCredentialCannotOpen, type NapCredentialKind } from '@/lib/erp/nap-credential';
 import { assertErp, assertErpPerson, erpStaleVersion, isErpRecordId } from './policy';
 import { scopeInForceInTx } from './filing/support';
 import { assertApprovedPackageInTx, assertNotRequiredInTx, isPackagedService } from './tax-filings';
@@ -69,7 +70,7 @@ export type NapRevocationCode = (typeof NAP_REVOCATION_CODES)[number];
 export const NAP_CHECK_OUTCOMES = ['OK', 'MISMATCH', 'UNREACHABLE'] as const;
 
 const authoritySelect = {
-    id: true, taxpayerId: true, representativeRef: true, services: true, channel: true, secretRef: true,
+    id: true, taxpayerId: true, representativeRef: true, services: true, channel: true, credentialKind: true, secretRef: true,
     delegationEvidenceRef: true, validFrom: true, validTo: true, status: true, activationCodeExpiresAt: true,
     requestedByUserId: true, activatedByUserId: true, activatedAt: true, lastCheckedAt: true, lastCheckOutcome: true,
     revokedAt: true, revokedByUserId: true, revocationCode: true, version: true, createdAt: true,
@@ -133,6 +134,8 @@ export interface NapAuthorityRequestInput {
     taxpayerId: string;
     representativeRef: string;
     services: NapAuthorityServiceCode[];
+    /** What the representative signs with. Which kind, never the code or the key. */
+    credentialKind: NapCredentialKind;
     secretRef: string;
     delegationEvidenceRef: string;
     validFrom: string;
@@ -154,6 +157,11 @@ export async function requestNapAuthority(ctx: RequestContext, input: NapAuthori
     }
     if (!isVaultReference(input.secretRef)) throw badRequest('The secret reference is vault://<store>/<path>.', { reason: 'ERP_FIELD_INVALID', field: 'secretRef' });
     const services = cleanServices(input.services);
+    if (!isNapCredentialKind(input.credentialKind)) throw badRequest('Say what the representative signs with: KEP or PIK.', { reason: 'ERP_FIELD_INVALID', field: 'credentialKind' });
+    const closed = servicesCredentialCannotOpen(input.credentialKind, services);
+    if (closed.length > 0) {
+        throw badRequest('The revenue agency takes these services with an electronic signature only.', { reason: 'ERP_NAP_CREDENTIAL_NOT_ACCEPTED', field: 'credentialKind', services: closed });
+    }
     if (!isCalendarDay(input.validFrom) || !isCalendarDay(input.validTo)) throw badRequest('Validity dates are YYYY-MM-DD.', { reason: 'ERP_FIELD_INVALID', field: 'validTo' });
     const span = daysBetween(input.validFrom, input.validTo);
     if (span < 0) throw badRequest('An authority ends on or after it starts.', { reason: 'ERP_FIELD_INVALID', field: 'validTo' });
@@ -166,7 +174,7 @@ export async function requestNapAuthority(ctx: RequestContext, input: NapAuthori
     return runInTenantContext(ctx, async (db) => {
         const authority = await db.erpNapAuthority.create({
             data: {
-                tenantId: ctx.tenantId, taxpayerId, representativeRef, services, secretRef: input.secretRef,
+                tenantId: ctx.tenantId, taxpayerId, representativeRef, services, credentialKind: input.credentialKind, secretRef: input.secretRef,
                 delegationEvidenceRef, validFrom: dayAsDate(input.validFrom), validTo: dayAsDate(input.validTo),
                 activationCodeHash: hashCode(code), activationCodeExpiresAt: new Date(now.getTime() + NAP_ACTIVATION_CODE_TTL_MS),
                 requestedByUserId: ctx.userId as string,
@@ -175,7 +183,7 @@ export async function requestNapAuthority(ctx: RequestContext, input: NapAuthori
         });
         await logEvent(db, ctx, {
             action: 'ERP_NAP_AUTHORITY_REQUESTED', entityType: 'ErpNapAuthority', entityId: authority.id,
-            detailsJson: { category: 'custom', event: 'erp_nap_authority_requested', services, validTo: input.validTo },
+            detailsJson: { category: 'custom', event: 'erp_nap_authority_requested', services, credentialKind: input.credentialKind, validTo: input.validTo },
         });
         return { authority: authorityView(authority, now, ctx.userId), activationCode: code };
     });

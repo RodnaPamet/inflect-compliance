@@ -7,7 +7,7 @@
  * The same input sent again keeps its command id.
  */
 import { useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { DatePicker } from '@/components/ui/date-picker/date-picker';
@@ -16,6 +16,7 @@ import { FormField } from '@/components/ui/form-field';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { isNapPaymentCode, NAP_PAYMENT_CODE_NAMES, NAP_PAYMENT_CODES } from '@/lib/erp/nap-payments';
 import {
     accountTail,
     amountBody,
@@ -25,6 +26,7 @@ import {
     obligationKindOf,
     payeesForAmount,
     payeesPath,
+    takesNapCode,
     type AmountForm,
     type LiabilityAccount,
     type ObligationWire,
@@ -47,6 +49,7 @@ interface Filing {
 export function AddAmountModal({
     bookId,
     payroll,
+    start = null,
     open,
     onClose,
     onDone,
@@ -54,12 +57,15 @@ export function AddAmountModal({
     bookId: string;
     /** A salary is offered only to a reader who may see who is paid it. */
     payroll: boolean;
+    /** The form as an approved return fills it in; null for an empty one. */
+    start?: AmountForm | null;
     open: boolean;
     onClose: () => void;
     /** The amount was added: its id. */
     onDone: (amountId: string) => void;
 }) {
     const t = useTranslations('modules');
+    const locale = useLocale();
     const apiUrl = useTenantApiUrl();
     const [form, setForm] = useState<AmountForm>(EMPTY_AMOUNT_FORM);
     const [sent, setSent] = useState<SentCommand | null>(null);
@@ -70,7 +76,7 @@ export function AddAmountModal({
     if (open !== wasOpen) {
         setWasOpen(open);
         if (open) {
-            setForm(EMPTY_AMOUNT_FORM);
+            setForm(start ?? EMPTY_AMOUNT_FORM);
             setSent(null);
             setError(null);
         }
@@ -92,6 +98,7 @@ export function AddAmountModal({
         [accounts.data, currency],
     );
     const filingOptions: ComboboxOption[] = (filings.data?.items ?? []).map((f) => ({ value: f.id, label: `${t(`erp.paymentMaster.amounts.service.${f.service}`)} ${f.periodLabel}` }));
+    const codeOptions: ComboboxOption[] = NAP_PAYMENT_CODES.map((c) => ({ value: c, label: `${c} ${NAP_PAYMENT_CODE_NAMES[c][locale === 'bg' ? 'bg' : 'en']}` }));
     const change = (patch: Partial<AmountForm>) => {
         setForm((f) => ({ ...f, ...patch }));
         setError(null);
@@ -134,6 +141,11 @@ export function AddAmountModal({
                     <InlineNotice variant="info" id="erp-amount-add-filing-note">
                         {t('erp.paymentMaster.amounts.filingNever')}
                     </InlineNotice>
+                    {start && (
+                        <InlineNotice variant="info" id="erp-amount-add-from-return">
+                            {t('erp.paymentMaster.amounts.prepare.check')}
+                        </InlineNotice>
+                    )}
                     <div className="grid grid-cols-1 gap-default md:grid-cols-2">
                         <FormField label={t('erp.paymentMaster.amounts.kindLabel')} required>
                             <Combobox
@@ -178,6 +190,21 @@ export function AddAmountModal({
                             <DatePicker id="erp-amount-due" className="w-full" align="start" value={parseYMD(form.dueDay)} onChange={(next) => change({ dueDay: toYMD(next) ?? '' })} />
                         </FormField>
                     </div>
+                    {takesNapCode(form) && (
+                        <FormField label={t('erp.paymentMaster.amounts.nap.code')} description={t('erp.paymentMaster.amounts.nap.codeDesc')}>
+                            <Combobox
+                                hideSearch
+                                id="erp-amount-nap-code"
+                                options={codeOptions}
+                                selected={codeOptions.find((o) => o.value === form.napPaymentCode) ?? null}
+                                setSelected={(o) => change({ napPaymentCode: isNapPaymentCode(o?.value) ? o.value : '' })}
+                                placeholder={t('erp.paymentMaster.amounts.nap.codePlaceholder')}
+                                matchTriggerWidth
+                                buttonProps={{ className: 'w-full' }}
+                                caret
+                            />
+                        </FormField>
+                    )}
                     <FormField
                         label={t('erp.paymentMaster.amounts.ledgerAccount')}
                         description={t(accounts.error ? 'erp.paymentMaster.amounts.accountsFailed' : 'erp.paymentMaster.amounts.ledgerAccountDesc')}

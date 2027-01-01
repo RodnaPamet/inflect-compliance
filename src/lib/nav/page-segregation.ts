@@ -163,6 +163,7 @@ export const MAIN_PAGES: readonly string[] = [
     // P19: the tax filing calendar, its decisions and its submissions.
     '/erp/deadlines',
     '/erp/filings',
+    '/erp/mandates',
     // P20.3c: the bank of a book, a rail destination.
     '/erp/bank',
     // P25.2c: stock and the clerk's warehouse page, rail destinations.

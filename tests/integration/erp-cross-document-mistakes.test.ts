@@ -112,7 +112,7 @@ async function returnNamesItsMonth(packageId: string): Promise<boolean> {
 
 async function authorityFor(book: AssetBook, services: string[]): Promise<{ id: string }> {
     const { authority, activationCode } = await requestNapAuthority(await t.as('owner'), {
-        taxpayerId: book.taxpayerId, representativeRef: 'REP-1', services, secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: dayFromNow(-1), validTo: dayFromNow(30),
+        taxpayerId: book.taxpayerId, representativeRef: 'REP-1', services, credentialKind: 'KEP', secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: dayFromNow(-1), validTo: dayFromNow(30),
     } as Parameters<typeof requestNapAuthority>[1]);
     return activateNapAuthority(await t.as('controller'), authority.id, { activationCode, expectedVersion: 1 });
 }

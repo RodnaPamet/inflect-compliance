@@ -15,6 +15,7 @@ import {
     DECLARATION_PAYMENT_SOURCE, DECLARED_LIABILITIES, declarationPaymentKey, planDeclarationPayment, tellsOnePersonsPay,
     type DeclarationPaymentOutcome, type DeclarationPaymentPlan, type DeclaredLiability,
 } from '@/lib/erp/declarations/payments';
+import { napCodeForSource } from '@/lib/erp/nap-payments';
 import { contributionsOf } from '@/lib/erp/declarations/record';
 import { minorAsText } from '@/lib/erp/ledger';
 import { lockErpBook } from '../../bank-accounts';
@@ -279,7 +280,7 @@ export async function proposeDeclarationPayments(ctx: RequestContext, declaratio
         for (const [i, { p, dueOn, accountId }] of ready.entries()) {
             const made = await proposeSourcedObligationInTx(db, ctx, {
                 bookId, obligationKind: tellsOnePersonsPay(told, p.asked.length > 0) ? 'PAYROLL' : 'TAX', source: DECLARATION_PAYMENT_SOURCE, sourceKey: p.sourceKey, sourceRevision: p.plan.nextRevision,
-                label: `${LABELS[p.liability]} for ${month.periodLabel}`, payeeId: named[i], ledgerAccountId: accountId, amountMinor: p.plan.differenceMinor, dueDay: dueOn,
+                label: `${LABELS[p.liability]} for ${month.periodLabel}`, payeeId: named[i], ledgerAccountId: accountId, amountMinor: p.plan.differenceMinor, dueDay: dueOn, napPaymentCode: napCodeForSource(p.liability),
                 commandId: rowCommandId(commandId, p.sourceKey), commandHash: hashOf(p),
             });
             results.push({ liability: p.liability, outcome: 'PROPOSED', obligationId: made.id });

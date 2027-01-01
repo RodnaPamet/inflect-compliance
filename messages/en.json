@@ -35518,6 +35518,7 @@
         "financialStatements": "Financial statements",
         "cutover": "Move to ERP",
         "filings": "Tax filings",
+        "mandates": "Who may file",
         "stockValue": "Stock value",
         "stockCheck": "Stock check",
         "bank": "Bank",
@@ -48327,6 +48328,58 @@
             "SOCIAL_INSURANCE_DECLARATION": "Social insurance declaration",
             "SAF_T": "Standard audit file"
           },
+          "period": {
+            "month": "{month}.{year}",
+            "quarter": "quarter {quarter} of {year}",
+            "year": "{year}"
+          },
+          "nap": {
+            "title": "Paying the National Revenue Agency",
+            "waiting": "Somebody else still has to approve this amount. Pay it only after that.",
+            "code": "Payment type",
+            "noCode": "No code recorded. Look it up on the agency's own page.",
+            "codeDesc": "Which of the agency's accounts the tax goes to. Leave it empty if you are not sure.",
+            "codePlaceholder": "Choose a payment type",
+            "taxpayer": "Company number",
+            "document": "For which document",
+            "amount": "Amount",
+            "due": "Pay by",
+            "copy": {
+              "code": "Copy the payment type",
+              "taxpayer": "Copy the company number",
+              "document": "Copy the document",
+              "amount": "Copy the amount",
+              "due": "Copy the day"
+            },
+            "copied": "Copied",
+            "copyFailed": "It could not be copied. Select the text and copy it yourself.",
+            "account": "Copy the account from the agency's own page on the day you pay. Inflect keeps no account of the agency.",
+            "openSite": "Open the agency's page",
+            "card": "You can pay by card in the agency's portal, at no fee.",
+            "openPortal": "Open the portal",
+            "notFiled": "Paying does not show that the return was filed, and filing it does not show that it was paid."
+          },
+          "prepare": {
+            "action": "Prepare from a return",
+            "title": "Prepare from a tax return",
+            "description": "What approved returns leave to pay that no amount carries yet.",
+            "scope": "Read from approved VAT returns of the last 24 months and corporate tax returns of the last three years. Nothing here is marked filed or paid.",
+            "failed": "The returns could not be read. Close this and try again.",
+            "truncated": "There are more returns than one reading takes, so some are not listed. Add what is missing by hand.",
+            "none": "No approved return leaves tax that is not asked for already.",
+            "name": {
+              "VAT_RETURN": "VAT, {period}",
+              "CIT_ANNUAL_RETURN": "Corporate tax for {period}",
+              "CIT_ADVANCE": "Corporate tax instalment, {period}"
+            },
+            "left": "{amount} to pay by {day}",
+            "carried": "The return says {whole}. Amounts of {carried} stand or are paid already.",
+            "standsLower": "An amount for less stands already. Withdraw it first, then prepare the right one.",
+            "pick": "Prepare payment",
+            "openAmount": "Open the amount",
+            "close": "Close",
+            "check": "Filled in from the approved return. Check it against the return, then choose the payee and the account."
+          },
           "need": {
             "label": "Say what the amount is for.",
             "payee": "Choose the payee.",
@@ -49452,8 +49505,11 @@
           "services": "What they file",
           "delegationEvidenceRef": "Power of attorney",
           "delegationEvidenceRefHint": "Its number and date. If you file yourself, write “manager”.",
-          "keptAt": "Where the electronic signature is kept",
+          "keptAt": "Where the signature or the PIK is kept",
           "keptAtHint": "Only the name of the place, in Latin letters, for example office-safe.",
+          "credentialKind": "What they sign with",
+          "credentialKindHint": "VAT, VIES, the annual tax return and SAF-T take an electronic signature (KEP) only.",
+          "signsWith": "Signs with: {kind}",
           "validFrom": "From",
           "validTo": "Until",
           "validToHint": "At most a year. Record it again when it ends.",
@@ -49462,6 +49518,7 @@
             "services": "Choose at least one.",
             "delegationEvidenceRef": "Enter the document’s number and date. A comma or a bracket cannot be used here.",
             "secretRef": "Enter a short name of the place in Latin letters, for example office-safe.",
+            "credentialKind": "Choose one. VAT, VIES, the annual tax return and SAF-T take an electronic signature only, so a PIK is not enough for them.",
             "validFrom": "Choose the first day.",
             "validTo": "Choose a day after the first one, not in the past and at most a year later."
           },
@@ -49514,6 +49571,11 @@
           "REVOKED": "Ended",
           "NOT_YET_VALID": "Not in force yet"
         },
+        "napCredential": {
+          "KEP": "Electronic signature (KEP)",
+          "PIK": "Personal code from the NRA (PIK)",
+          "unknown": "not recorded"
+        },
         "napOutcome": {
           "OK": "The right is there",
           "MISMATCH": "The right is missing or different",
@@ -49559,6 +49621,7 @@
           "ERP_PARTY_MISMATCH": "The lines of a customers’ or suppliers’ account do not add up to its whole balance. Correct the lines or the balance.",
           "ERP_SECRET_REFUSED": "One of the fields looks like a password, a PIN or a key. Enter only names and document numbers.",
           "ERP_NAP_AUTHORITY_TOO_LONG": "The right can last at most a year. Choose an earlier last day.",
+          "ERP_NAP_CREDENTIAL_NOT_ACCEPTED": "The NRA does not take these services with a PIK. Choose an electronic signature, or leave out VAT, VIES, the annual tax return and SAF-T.",
           "ERP_NAP_AUTHORITY_SAME_PERSON": "You recorded it, so somebody else has to confirm it.",
           "ERP_NAP_AUTHORITY_NOT_REQUESTED": "It is no longer waiting for confirmation. Close this window and look again.",
           "ERP_NAP_ACTIVATION_CODE_INVALID": "The code is wrong or older than 24 hours. Check it, or have a new record made.",
@@ -50923,6 +50986,52 @@
           "secret": "That looks like a password or a key. Give only the number."
         },
         "truncated": "There are more records than this page reads, so a line may be incomplete."
+      },
+      "mandates": {
+        "title": "Who may file",
+        "description": "Who is recorded to file with the NRA for the company, for what, with which signature and until when.",
+        "request": "Mandate",
+        "nobody": "Nobody is recorded",
+        "loadFailed": "The register did not load. Reload the page.",
+        "missingTitle": "Nobody may file these now",
+        "cut": "Only the {count} mandates that end last are shown, so a service may have somebody who is not on this list.",
+        "sheetDescription": "What this mandate covers and what may be done with it.",
+        "emptyTitle": "Nothing matches",
+        "emptyDesc": "Change the filters, or show every mandate.",
+        "resourceSingular": "mandate",
+        "resourcePlural": "mandates",
+        "col": {
+          "service": "Service",
+          "who": "Who files",
+          "credential": "Signs with",
+          "span": "Valid",
+          "standing": "Status"
+        },
+        "filters": {
+          "serviceDesc": "What is filed",
+          "standingDesc": "How the mandate stands today"
+        },
+        "view": {
+          "label": "Which mandates",
+          "now": "Current",
+          "all": "All"
+        },
+        "standing": {
+          "NONE": "Nobody",
+          "EXPIRED": "Expired",
+          "EXPIRING": "Ends within 30 days",
+          "REQUESTED": "Waiting for a second person",
+          "NOT_YET_VALID": "Not in force yet",
+          "ACTIVE": "In force",
+          "REVOKED": "Ended"
+        },
+        "help": {
+          "title": "The right itself is given at the NRA",
+          "portal": "The company authorises the person electronically in the NRA’s portal; no visit is needed. Record here what was given there: a line here gives no right at the NRA.",
+          "link": "Open the NRA’s portal",
+          "credentials": "The VAT return, VIES, the annual tax return, SAF-T and the request for an API key take an electronic signature (KEP). The social insurance declarations and the employment register also take a PIK. An API key of the NRA is valid for 365 days.",
+          "secrets": "Never enter a password, a PIN, a PIK or the signature itself here. Inflect keeps only the name of the place where it is kept."
+        }
       }
     },
     "org": {

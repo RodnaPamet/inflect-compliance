@@ -140,7 +140,7 @@ describe('deciding', () => {
         const packet = await f.approved(bookId, 'SAF_T', '2026-01');
         const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
         const requested = await requestNapAuthority(owner, {
-            taxpayerId, representativeRef: 'REP-1', services: ['SAF_T'], secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: day(-1), validTo: day(30),
+            taxpayerId, representativeRef: 'REP-1', services: ['SAF_T'], credentialKind: 'KEP', secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: day(-1), validTo: day(30),
         } as Parameters<typeof requestNapAuthority>[1]);
         const authority = await activateNapAuthority(controller, requested.authority.id, { activationCode: requested.activationCode, expectedVersion: 1 });
         const attempt = await prepareErpFilingAttempt(owner, { packetId: packet.id, authorityId: authority.id, ownerUserId: owner.userId as string, commandId: t.cmd() });
