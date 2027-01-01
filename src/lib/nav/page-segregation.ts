@@ -441,6 +441,9 @@ export const SUBPAGES: readonly string[] = [
     '/audits/inventory/cut-off', // 7e — the cut-off tests
     '/audits/inventory/cut-off/new', // 7e — making one
     '/audits/inventory/cut-off/[testId]', // 7e — one cut-off test
+    '/audits/profitability', // Infleqt Audit 8a — margin per product and period
+    '/audits/profitability/new', // 8a — making one
+    '/audits/profitability/[runId]', // 8a — one margin
 
     // Auth (in-app)
     '/auth/mfa',

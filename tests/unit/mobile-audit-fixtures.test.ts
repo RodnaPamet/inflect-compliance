@@ -511,6 +511,7 @@ describe('the CRM, ERP and client-data pages', () => {
         expect(await url('/t/[tenantSlug]/crm/leads/[leadId]', { crmLead: { id: 'l1' } })).toBe('/t/acme-sales/crm/leads/l1');
         expect(await url('/t/[tenantSlug]/audits/inventory/ageing/[runId]', { auditInventoryRun: { id: 'r1' } })).toBe('/t/acme-stock/audits/inventory/ageing/r1');
         expect(await url('/t/[tenantSlug]/audits/inventory/comparison/[runId]', { auditInventoryRun: { id: 'r2' } })).toBe('/t/acme-stock/audits/inventory/comparison/r2');
+        expect(await url('/t/[tenantSlug]/audits/profitability/[runId]', { auditInventoryRun: { id: 'r3' } })).toBe('/t/acme-stock/audits/profitability/r3');
         expect(await url('/t/[tenantSlug]/audits/inventory/cut-off/[testId]', { auditInventoryCutoffTest: { id: 't1' } })).toBe('/t/acme-stock/audits/inventory/cut-off/t1');
         expect(await url('/t/[tenantSlug]/crm/leads/[leadId]')).toBe('the database holds no CRM lead');
     });

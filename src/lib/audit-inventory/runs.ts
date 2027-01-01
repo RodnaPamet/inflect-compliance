@@ -4,12 +4,12 @@
 import { AGEING_DECISION_CODES } from './ageing';
 import { COMPARISON_DECISION_CODES } from './count-comparison';
 
-export const RUN_PROCEDURES = ['VALUATION', 'AGEING', 'COUNT_COMPARISON'] as const;
+export const RUN_PROCEDURES = ['VALUATION', 'AGEING', 'COUNT_COMPARISON', 'MARGIN'] as const;
 export type RunProcedure = (typeof RUN_PROCEDURES)[number];
 
 /** Of one procedure in an audit, those set aside left out. */
-export const RUNS_LIVE_MAX: Readonly<Record<RunProcedure, number>> = { VALUATION: 20, AGEING: 20, COUNT_COMPARISON: 100 };
-/** Valuations and ageings of an audit together, those set aside included: their rows stay. */
+export const RUNS_LIVE_MAX: Readonly<Record<RunProcedure, number>> = { VALUATION: 20, AGEING: 20, COUNT_COMPARISON: 100, MARGIN: 20 };
+/** The calculations over whole files of an audit together, comparisons apart, those set aside included: their rows stay. */
 export const RUNS_KEPT_MAX = 100;
 /** More than an audit holds of every procedure, for a read of them all. */
 export const RUNS_PER_AUDIT_READ = 1_000;
@@ -38,7 +38,7 @@ export type RunSetAsideCode = (typeof RUN_SET_ASIDE_CODES)[number];
  */
 export const VALUATION_DECISION_CODES = ['ERROR', 'PRICE_NOT_TYPICAL', 'OTHER_COSTS', 'WRITTEN_DOWN_ELSEWHERE', 'UNIT_DIFFERENCE', 'OTHER'] as const;
 /** Each procedure offers its own (`ageing.ts` has the ageing's); a decision about a row is refused a code of another. */
-export const DECISION_CODES_OF: Readonly<Record<RunProcedure, readonly string[]>> = { VALUATION: VALUATION_DECISION_CODES, AGEING: AGEING_DECISION_CODES, COUNT_COMPARISON: COMPARISON_DECISION_CODES };
+export const DECISION_CODES_OF: Readonly<Record<RunProcedure, readonly string[]>> = { VALUATION: VALUATION_DECISION_CODES, AGEING: AGEING_DECISION_CODES, COUNT_COMPARISON: COMPARISON_DECISION_CODES, MARGIN: [] };
 export type RunDecisionCode = (typeof VALUATION_DECISION_CODES)[number] | (typeof AGEING_DECISION_CODES)[number] | (typeof COMPARISON_DECISION_CODES)[number];
 export const RUN_DECISION_CODES = [...new Set([...VALUATION_DECISION_CODES, ...AGEING_DECISION_CODES, ...COMPARISON_DECISION_CODES])] as unknown as readonly [RunDecisionCode, ...RunDecisionCode[]];
 

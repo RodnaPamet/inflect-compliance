@@ -1430,6 +1430,14 @@ const MIGRATED_PAGES = [
     'audits/inventory/comparison/[runId]/ComparisonRows.tsx',
     'audits/inventory/comparison/[runId]/ComparisonLine.tsx',
     'audits/inventory/comparison/[runId]/ComparisonConclusion.tsx',
+    // Infleqt Audit 8a — margin per product and period: the list, the form and one of them.
+    // PROMOTED ON LANDING, for the same reasons.
+    'audits/profitability/page.tsx',
+    'audits/profitability/MarginsClient.tsx',
+    'audits/profitability/new/page.tsx',
+    'audits/profitability/new/NewMarginClient.tsx',
+    'audits/profitability/[runId]/page.tsx',
+    'audits/profitability/[runId]/MarginClient.tsx',
     'audits/inventory/comparison/[runId]/ComparisonAside.tsx',
     'audits/inventory/comparison/[runId]/ComparisonSays.tsx',
     'audits/inventory/cut-off/page.tsx',
