@@ -674,6 +674,10 @@ api	admin/flue-wiring	GET	ADMIT	ADMIT	REFUSE
 api	admin/hosted-managed-agents	GET	ADMIT	ADMIT	REFUSE
 api	admin/hosted-managed-agents	PUT	ADMIT	ADMIT	REFUSE
 api	admin/identity-account-protection/[accountId]	PATCH	ADMIT	ADMIT	REFUSE
+api	admin/identity-entitlement-map	GET	ADMIT	ADMIT	REFUSE
+api	admin/identity-entitlement-map	PUT	ADMIT	ADMIT	REFUSE
+api	admin/identity-entitlement-map	DELETE	ADMIT	ADMIT	REFUSE
+api	admin/identity-entitlement-map/default	PUT	ADMIT	ADMIT	REFUSE
 api	admin/identity-joiner-passes	GET	ADMIT	ADMIT	REFUSE
 api	admin/identity-joiner-passes/run	POST	ADMIT	ADMIT	REFUSE
 api	admin/identity-leaver-passes	GET	ADMIT	ADMIT	REFUSE

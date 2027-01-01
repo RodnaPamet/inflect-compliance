@@ -11,6 +11,7 @@ import {
     setDepartmentGroupRule,
     removeDepartmentGroupRule,
     setDefaultJoinerGroup,
+    readDefaultJoinerGroup,
 } from '@/app-layer/usecases/identity-entitlement-map';
 
 const mockDb = {
@@ -191,5 +192,34 @@ describe('listing', () => {
         expect(mockDb.identityDepartmentGroupRule.findMany.mock.calls[0][0].orderBy).toEqual({
             department: 'asc',
         });
+    });
+});
+
+describe('reading the fallback group for the admin surface', () => {
+    it('is null when no group id is stored', async () => {
+        mockDb.tenantSecuritySettings.findUnique.mockResolvedValue({
+            identityDefaultGroupId: null,
+            identityDefaultGroupName: null,
+        });
+        await expect(readDefaultJoinerGroup(CTX)).resolves.toBeNull();
+    });
+
+    it('shows a stored id even without a name, because the joiner pass uses the id alone', async () => {
+        // A row written before the pair rule has an id and no name. The pass
+        // still places starters in that group, so the screen must not say
+        // "no fallback group".
+        mockDb.tenantSecuritySettings.findUnique.mockResolvedValue({
+            identityDefaultGroupId: 'g-default',
+            identityDefaultGroupName: null,
+        });
+        await expect(readDefaultJoinerGroup(CTX)).resolves.toEqual({ groupId: 'g-default', groupName: null });
+    });
+
+    it('returns both when both are stored', async () => {
+        mockDb.tenantSecuritySettings.findUnique.mockResolvedValue({
+            identityDefaultGroupId: 'g-default',
+            identityDefaultGroupName: 'All staff',
+        });
+        await expect(readDefaultJoinerGroup(CTX)).resolves.toEqual({ groupId: 'g-default', groupName: 'All staff' });
     });
 });
