@@ -45,6 +45,8 @@ import { paymentAudit, refuseOwnPayment, rethrowPaymentGuard } from './payment-g
 import { ERP_PAYMENT_TX_TIMEOUT_MS, applyNoticesInTx, assertPaymentKindReadable, retriesOfInTx } from './payment-notices';
 import { lockForPaymentInTx } from './payment-obligations';
 import { assertErpTreasuryPerson, erpStaleVersion, isErpRecordId } from './policy';
+import { assertErpEffectsOpenInTx } from './cutover/authority';
+import { appendErpEffectUnconfirmedInTx } from './cutover/events';
 
 /** The state code of a payment in a batch its provider refused whole. */
 export const ERP_PROVIDER_REFUSED = 'PROVIDER_REFUSED';
@@ -150,6 +152,7 @@ export async function releaseErpPaymentBatch(ctx: RequestContext, batchId: strin
         const lines = await payableLinesInTx(db, ctx, (await assertReleasableInTx(db, ctx, await readPaymentBatchInTx(db, ctx, batchId), now)).lines);
         const messageRef = messageRefOf(head);
         const file = input.channel === 'BANK_FILE' ? fileOf(head, messageRef, now, lines) : null;
+        await assertErpEffectsOpenInTx(db, ctx, { bookId: head.bookId, domain: 'PAYMENTS', act: 'SEND' });
         const moved = await db.erpPaymentBatch.updateMany({
             where: { id: head.id, tenantId: ctx.tenantId, batchStatus: 'APPROVED', version: head.version },
             data: { batchStatus: 'RELEASED', releasedByUserId: ctx.userId as string, releasedAt: now, version: head.version + 1 },
@@ -215,6 +218,9 @@ async function holdUnanswered(db: PrismaTx, ctx: RequestContext, b: Head): Promi
         await logEvent(db, ctx, {
             action: 'ERP_PAYMENT_HELD', entityType: 'ErpPaymentBatch', entityId: b.id, detailsJson: paymentAudit('erp_payment_held', { payments: held.count, code: ERP_HOLD_NO_ANSWER, holdOwnerUserId: b.releasedByUserId }),
         });
+        // One payment stands for the batch: its controllers get one task for all of them.
+        const one = await db.erpPaymentInstruction.findFirst({ where: { tenantId: ctx.tenantId, batchId: b.id, lineState: 'UNKNOWN' }, orderBy: { id: 'asc' }, select: { id: true } });
+        if (one) await appendErpEffectUnconfirmedInTx(db, ctx, { kind: 'PAYMENT_LINE', id: one.id });
     }
     return held.count;
 }
@@ -307,6 +313,7 @@ export async function exportErpPaymentFile(ctx: RequestContext, batchId: string)
         const d = head.dispatches[0];
         if (head.batchStatus !== 'RELEASED' || !head.releasedAt || !d) throw new ConflictError('This batch has not left yet.', { reason: 'ERP_PAYMENT_NOT_RELEASED', status: head.batchStatus });
         if (d.channel !== 'BANK_FILE') throw new ConflictError('This batch was sent by a provider and has no bank file.', { reason: 'ERP_PAYMENT_NO_FILE' });
+        await assertErpEffectsOpenInTx(db, ctx, { bookId: before.bookId, domain: 'PAYMENTS', act: 'SEND' });
         const { contentHash, lines } = await contentHashOfBatchInTx(db, ctx, await readPaymentBatchInTx(db, ctx, batchId));
         const retries = await retriesOfInTx(db, ctx, lines.map((l) => l.id));
         const stands = bankFileStands(lines.map((l) => ({ state: l.lineState as ErpLineState, retried: retries.has(l.id) })));

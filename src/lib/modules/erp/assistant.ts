@@ -91,6 +91,8 @@ export const ERP_ASSISTANT: ModuleAssistant = {
         accountId: byId('ledger-account'),
         batchId: byId('payment-batch'),
         packageId: byId('vat-package'),
+        cutoverId: byId('cutover'),
+        packId: byId('migration-pack'),
         invoiceId: byId('sales-document'),
         billId: byId('supplier-bill'),
     },

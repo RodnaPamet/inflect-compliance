@@ -196,6 +196,8 @@ export const MAIN_PAGES: readonly string[] = [
     // P21: the payment batches and the cash forecast of a book, rail destinations.
     '/erp/payments',
     '/erp/cash',
+    // P27: the move from the former system to ERP, a rail destination.
+    '/erp/cutover',
     '/evidence',
     '/findings',
     '/framework-updates',
@@ -496,6 +498,12 @@ export const SUBPAGES: readonly string[] = [
     '/erp/cash/boxes',
     '/erp/cash/counts',
     '/erp/cash/vouchers',
+    // P27: one move; the records brought over and the trial month open from it.
+    '/erp/cutover/[cutoverId]',
+    '/erp/migration',
+    '/erp/migration/[packId]',
+    '/erp/parallel',
+    '/erp/parallel/[runId]',
     // P06.3c: a quote opens from its deal, never from the rail.
     '/crm/quotes/[quoteId]',
     // Islestone module A3: a PM project's work items open from the module's

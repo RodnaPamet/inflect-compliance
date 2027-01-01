@@ -282,4 +282,13 @@ export const EXPORT_KIND_LABEL_KEY: Readonly<Record<string, string>> = {
     'agent-entries': 'agentEntries',
     imports: 'imports',
     'imported-records': 'importedRecords',
+    customers: 'customers',
+    suppliers: 'suppliers',
+    'catalog-items': 'catalogItems',
+    journals: 'journals',
+    'journal-lines': 'journalLines',
+    'sales-documents': 'salesDocuments',
+    'supplier-bills': 'supplierBills',
+    'open-items': 'openItems',
+    'stock-movements': 'stockMovements',
 };

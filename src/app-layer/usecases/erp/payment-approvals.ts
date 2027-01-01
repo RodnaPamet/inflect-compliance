@@ -37,6 +37,7 @@ import { limitInForceInTx, type ErpPaymentLimitRow } from './payment-limits';
 import { assertSourcesPayableInTx } from './payment-sources';
 import { closeApprovalTasksInTx, openApprovalTaskInTx, paymentTasksChanged } from './payment-tasks';
 import { assertErpTreasuryPerson, erpStaleVersion, isErpRecordId } from './policy';
+import { assertErpEffectsOpenInTx } from './cutover/authority';
 
 export const ERP_PAYMENT_APPROVAL_CONTRACT = 'erp-payment-approval/1';
 const DAY_MS = 86_400_000;
@@ -251,6 +252,7 @@ export async function decideErpPaymentBatch(ctx: RequestContext, batchId: string
             const { limit, requiredApprovals } = await assertPayableInTx(db, ctx, b, lines, decidedAt);
             assertEnoughAsked(b, requiredApprovals);
             approvalDays = limit.approvalDays;
+            await assertErpEffectsOpenInTx(db, ctx, { bookId: b.bookId, domain: 'PAYMENTS', act: 'ISSUE' });
         }
         const row = { tenantId: ctx.tenantId, batchId: b.id, revision: b.revision, decision: input.decision, contentHash: b.contentHash, approverUserId: me, decidedAt };
         await db.erpPaymentApproval.create({ data: { ...row, returnCode: input.returnCode ?? null, approvalSeal: sealOf(row) } });

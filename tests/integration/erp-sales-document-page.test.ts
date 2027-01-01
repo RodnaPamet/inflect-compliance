@@ -9,6 +9,7 @@ import { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
 import { lockPeriodForTest } from '../helpers/erp-close';
+import { openErpAreas } from '../helpers/erp-cutover-fixture';
 import { createErpBook, decideErpAccountingPolicy, draftErpAccountingPolicy, openErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
 import { bindErpSource, createErpIssuerRoute } from '@/app-layer/usecases/erp/routing';
 import { createErpCustomer } from '@/app-layer/usecases/erp/master-records';
@@ -50,6 +51,7 @@ beforeAll(async () => {
         effectiveFrom: '2026-01-01', vatStatus: 'REGISTERED', documentSeries: [{ documentKind: 'INVOICE', prefix: '', nextNumber: 1 }],
     });
     await decideErpAccountingPolicy(owner, draft.id, { decision: 'APPROVE', contentHash: draft.contentHash });
+    await openErpAreas(prisma, { tenantId: w.T1, bookId, ownerUserId: w.user.owner, controllerUserId: w.user.controller });
     await createErpIssuerRoute(owner, bookId, { issuer: 'NATIVE_ERP', effectiveFrom: '2026-01-01' });
     await installErpStarterChart(clerk, bookId);
     customerId = (await createErpCustomer(clerk, { legalName: 'Buyer OOD', countryCode: 'BG' })).id;

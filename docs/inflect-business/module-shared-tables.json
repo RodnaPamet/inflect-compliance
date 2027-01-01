@@ -53,11 +53,29 @@
       ],
       "reason": "A captured supplier bill's original is registered in the platform's file register beside ERP's own bill row (P16.2), and read back to serve and verify the original by its SHA-256. As a service, ERP would call the storage service's register-a-file and read-a-file APIs."
     },
+    "ModuleDispatchHold": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "The release gate of a company's books (P27) counts the workspace's open restore holds, because books cannot be released while ERP's own work is held after a restore. ERP places and releases a hold only through the platform's hold module. As a service, ERP would ask the platform whether a hold is open."
+    },
+    "ModuleOutboxEvent": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "A cutover to ERP (P27.3) starts only when none of ERP's own events still waits for its consumer, so its checklist asks the Platform's outbox for one ERP row not yet consumed or held back. ERP never writes the table there. As a service, ERP would ask the event broker whether its queues are empty."
+    },
+    "Tenant": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "The operator who restores a database names a workspace by its slug, and ERP's restore hold reads which one that is and that it is live (P27, rule 13). As a service, ERP would call the identity service's workspace lookup."
+    },
     "TenantMembership": {
       "kinds": [
         "read"
       ],
-      "reason": "Whether the person named to approve a purchase order, or as the buyer who decides a reorder proposal, is an active member who holds the key for it; how many ACTIVE members hold a role that can approve accounting, shown by the page that asks for a second approver (P16.H) because the choice cannot be undone; that the person named to work an open item of a month close (P18.2) is an ACTIVE member, read before ERP opens the task through the Platform's task usecase; and P22 reads the display name of the member who prepared, approved or decided an employment record, and whether the account an employment is linked to is an ACTIVE member. ERP never writes the table. As a service, ERP would call the identity service's member lookup."
+      "reason": "Whether the person named to approve a purchase order, or as the buyer who decides a reorder proposal, is an active member who holds the key for it; how many ACTIVE members hold a role that can approve accounting, shown by the page that asks for a second approver (P16.H) because the choice cannot be undone; that the person named to work an open item of a month close (P18.2) is an ACTIVE member, read before ERP opens the task through the Platform's task usecase; that the two people named to keep a tax service's deadlines in a cutover checklist (P27) are ACTIVE members, and which ACTIVE member who may approve accounting is given the task of an effect nobody confirmed (P27); and P22 reads the display name of the member who prepared, approved or decided an employment record, and whether the account an employment is linked to is an ACTIVE member. ERP never writes the table. As a service, ERP would call the identity service's member lookup."
     },
     "Vendor": {
       "kinds": [

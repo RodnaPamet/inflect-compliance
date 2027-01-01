@@ -103,6 +103,7 @@ const NAMING_FILES: Readonly<Record<string, string>> = {
     'src/app/api/t/[tenantSlug]/admin/_lib/create-invite-handler.ts': 'the invite email’s role label',
     'src/lib/email/invite-email.ts': 'the invite email’s worded roles',
     'src/app-layer/usecases/access-review.ts': 'a campaign never MODIFIES it (submission and close)',
+    'src/app-layer/usecases/erp/cutover/checklist.ts': 'an External auditor never owns a deadline of a move to ERP, nor backs one up (P27); reads only',
     'src/app/t/[tenantSlug]/(app)/admin/rbac/page.tsx': 'an all-false column in the permission matrix',
     'src/app/t/[tenantSlug]/(app)/admin/members/page.tsx': 'a badge tone; no role editor on its row',
     // Not the role: a task's finding-source value (a plain string, "an

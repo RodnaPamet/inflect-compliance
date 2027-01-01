@@ -340,9 +340,12 @@ describe('an executor that computes a refusal must report one', () => {
             // through one call, which says ERROR on a FAILED import.
             // 141 since `audit-dataset-summarise` (Infleqt Audit 6d), which carries one:
             // a summary that FAILED is an error, and the sweep asks for it again.
-            callSites: 141,
+            // 143 since `erp-unconfirmed-effect-watch` and `erp-authority-check`
+            // (Inflect Business P27), which refuse nothing: an effect without an
+            // answer, or records that disagree, become a task.
+            callSites: 143,
             carryingASignal: 33,
-            withoutASignal: 108,
+            withoutASignal: 110,
         });
     });
 

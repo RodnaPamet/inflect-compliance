@@ -21,6 +21,8 @@ jest.mock('next/navigation', () => ({
 // The layouts ask the server these; what they draw is asked here.
 jest.mock('@/auth', () => ({ auth: async () => ({ user: { id: 'u-ana' } }) }));
 jest.mock('@/lib/modules/module-page', () => ({ modulePageRefusalTarget: async () => null }));
+// A server component of its own: whether ERP is a rehearsal or on hold is asked in the cut-over screens' test.
+jest.mock('@/app/t/[tenantSlug]/(app)/erp/_shared/ErpStandingBanner', () => ({ ErpStandingBanner: () => null }));
 
 import CrmLayout from '@/app/t/[tenantSlug]/(app)/crm/layout';
 import ErpLayout from '@/app/t/[tenantSlug]/(app)/erp/layout';

@@ -180,7 +180,8 @@ export async function assertPostableAccounts(db: PrismaTx, ctx: RequestContext, 
     await assertShares(db, ctx, bookId, shares, [accounts.expenseAccount]);
 }
 
-export async function draftErpAsset(ctx: RequestContext, bookId: string, input: AssetDraftInput) {
+/** `precondition` is asked under the book's lock, before anything is written. */
+export async function draftErpAsset(ctx: RequestContext, bookId: string, input: AssetDraftInput, precondition?: (db: PrismaTx) => Promise<void>) {
     await assertErpPerson(ctx, 'accounting_manage', 'ErpBook', bookId);
     const commandId = assertErpCommandId(input.commandId);
     const d = cleanDraft(input);
@@ -188,6 +189,7 @@ export async function draftErpAsset(ctx: RequestContext, bookId: string, input: 
     return runInTenantContext(ctx, async (db) => {
         await readTaxBook(db, ctx, bookId);
         await lockTaxBook(db, bookId);
+        await precondition?.(db);
         const earlier = await db.fixedAsset.findFirst({ where: { tenantId: ctx.tenantId, commandId }, select: assetSelect });
         if (earlier) {
             if (earlier.commandHash !== commandHash) throw new ConflictError('This command id was used for something else.', { reason: 'ERP_COMMAND_REUSED' });

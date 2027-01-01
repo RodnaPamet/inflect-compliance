@@ -53,6 +53,7 @@
  * @module jobs/worker-heartbeat
  */
 import type Redis from 'ioredis';
+import { MODULE_QUEUE_NAME, type JobQueueName } from './queue-routing';
 
 /**
  * Namespaced to this product. The Redis instance is inflect's own, but the key
@@ -61,6 +62,19 @@ import type Redis from 'ioredis';
  * belongs to something else.
  */
 export const WORKER_HEARTBEAT_KEY = 'inflect:worker:heartbeat';
+
+/**
+ * The same proof for the second queue (`queue-routing.ts`), kept apart: with
+ * one key, a worker serving only CRM and ERP jobs would keep a stuck main
+ * worker looking healthy. The worker serving that queue also schedules
+ * `health-check` on it, so an idle one still beats.
+ */
+export const MODULE_WORKER_HEARTBEAT_KEY = 'inflect:worker:heartbeat:modules';
+
+/** The key a worker serving this queue keeps fresh. */
+export function heartbeatKeyOf(queueName: JobQueueName): string {
+    return queueName === MODULE_QUEUE_NAME ? MODULE_WORKER_HEARTBEAT_KEY : WORKER_HEARTBEAT_KEY;
+}
 
 /**
  * Seconds the key survives without a refresh.
@@ -90,10 +104,11 @@ export const WORKER_HEARTBEAT_TTL_SECONDS = 8 * 60;
 export async function beat(
     connection: Redis,
     now: () => number = Date.now,
+    key: string = WORKER_HEARTBEAT_KEY,
 ): Promise<void> {
     try {
         await connection.set(
-            WORKER_HEARTBEAT_KEY,
+            key,
             String(now()),
             'EX',
             WORKER_HEARTBEAT_TTL_SECONDS,

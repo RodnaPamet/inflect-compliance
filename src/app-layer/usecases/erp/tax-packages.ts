@@ -37,6 +37,7 @@ import {
 import { onePersonAllowedInTx } from './tax-approver';
 import { TAX_ENTRY_SELECT, taxEntryFacts } from './tax-entries';
 import { periodCountsInTx, TAX_SOURCES_MAX } from './tax-sources';
+import { assertErpEffectsOpenInTx } from './cutover/authority';
 
 export const ERP_TAX_SERVICES = ['VAT_RETURN', 'VIES_RETURN'] as const;
 export const ERP_TAX_PACKAGE_STATUSES = [
@@ -375,6 +376,7 @@ async function advance(
         }
         const refusal = await refusalToAdvance(db, ctx, p, now);
         if (refusal) throw refusal;
+        if (step.to === 'APPROVED') await assertErpEffectsOpenInTx(db, ctx, { bookId: p.bookId, domain: 'FILINGS', act: 'ISSUE' });
         const row = await movePackage(db, ctx, p, { packageStatus: step.to, ...step.data(p) });
         await logEvent(db, ctx, { action: step.action, entityType: 'ErpTaxPackage', entityId: row.id, detailsJson: auditDetails(step.event, row, { packetHash: row.packetHash, approvedAlone: row.approvedAlone }) });
         return { kind: 'OK', row, replayed: false };
@@ -581,6 +583,7 @@ export async function readErpTaxFile(ctx: RequestContext, packageId: string, fil
         if (sha256Hex(bytes) !== file.fileSha256 || named.sha256 !== file.fileSha256) {
             throw new ConflictError('The stored file is not the one the package froze. Do not file it.', { reason: 'ERP_TAX_FILE_ALTERED' });
         }
+        await assertErpEffectsOpenInTx(db, ctx, { bookId: p.bookId, domain: 'FILINGS', act: 'SEND' });
         await logEvent(db, ctx, {
             action: 'ERP_TAX_FILE_DOWNLOADED', entityType: 'ErpTaxPackage', entityId: p.id,
             detailsJson: auditDetails('erp_tax_file_downloaded', p, { fileKind: kind, fileSha256: file.fileSha256 }),

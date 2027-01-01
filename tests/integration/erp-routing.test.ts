@@ -42,6 +42,7 @@ import {
 import { getErpCorrectionApproval, turnOnErpCorrectionApproval } from '@/app-layer/usecases/erp/correction-approval';
 import { issueErpSalesInvoice } from '@/app-layer/usecases/erp/sales-documents';
 import type { ErpSourceInput } from '@/app-layer/usecases/erp/routing';
+import { openErpAreas } from '../helpers/erp-cutover-fixture';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(180_000);
@@ -175,8 +176,8 @@ describe('ERP issuer routing', () => {
         const owner = await ctxOf(T1, user.owner);
         const book = await createErpBook(clerk, { code: 'MAIN', entityLabel: 'Synthetic Ltd', taxpayerId: '123456789', openingPeriod: '2026-01' });
         for (const p of ['2026-02', '2026-03', '2026-04']) await openErpFiscalPeriod(clerk, book.id, { periodCode: p });
+        await openErpAreas(prisma, { tenantId: T1, bookId: book.id, ownerUserId: owner.userId, controllerUserId: clerk.userId });
         bookId = book.id;
-        void owner;
     });
 
     test('an ERP-only workspace previews a sale with no route and posts nothing', async () => {
@@ -345,6 +346,7 @@ describe('ERP issuer routing', () => {
         const owner = await ctxOf(T1, user.owner);
         const book = await createErpBook(clerk, { code: 'LATE', entityLabel: 'Synthetic Ltd', taxpayerId: '123456789', openingPeriod: '2026-01' });
         await openErpFiscalPeriod(clerk, book.id, { periodCode: '2026-02' });
+        await openErpAreas(prisma, { tenantId: T1, bookId: book.id, ownerUserId: owner.userId, controllerUserId: clerk.userId });
         await createErpIssuerRoute(owner, book.id, { issuer: 'EXTERNAL_HANDOFF', effectiveFrom: '2026-01-01' });
         const earlier = await bindErpSource(clerk, source(book.id, { sourceRef: 'SO-30', documentDay: '2026-01-13' }));
         await createErpIssuerRoute(owner, book.id, { issuer: 'NATIVE_ERP', effectiveFrom: '2026-02-01' });
@@ -368,6 +370,7 @@ describe('ERP issuer routing', () => {
         expect(late).toMatchObject({ issuer: 'EXTERNAL_HANDOFF', status: 'HELD_FOR_REVIEW', holdCode: 'LATE_PRIOR_PERIOD' });
 
         const side = await createErpBook(clerk, { code: 'SIDE', entityLabel: 'Synthetic Ltd', taxpayerId: '123456789', openingPeriod: '2026-01' });
+        await openErpAreas(prisma, { tenantId: T1, bookId: side.id, ownerUserId: owner.userId, controllerUserId: clerk.userId });
         const sideJan = side.periods.find((p) => p.periodCode === '2026-01')!;
         await closeErpFiscalPeriod(owner, sideJan.id, { expectedVersion: sideJan.version });
         expect(await reasonOf(createErpIssuerRoute(owner, side.id, { issuer: 'NATIVE_ERP', effectiveFrom: '2026-01-15' }))).toBe('ERP_ROUTE_IN_CLOSED_PERIOD');

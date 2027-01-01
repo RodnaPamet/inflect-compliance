@@ -224,6 +224,11 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ErpStockExportFile.contentSha256':
         'The hex SHA-256 of one exported file\'s bytes (Inflect Business P26), never the content: ' +
         'stated in the manifest an auditor checks, and recomputed by every download and compared by equality.',
+    'ErpParallelCheck.contentHash':
+        'The hex SHA-256 of one comparison between the former system\'s month and ERP\'s (Inflect Business P27), never the ' +
+        'figures: frozen by a trigger, and compared by equality when a comparison is repeated or signed off.',
+    'ErpCutoverItem.answeredByUserId':
+        'The id of the member who answered one item of a cutover checklist (Inflect Business P27): a user id, not an answer.',
     'ErpAccountingPolicy.contentHash':
         'The hex SHA-256 of an accounting policy revision\'s canonical content (Inflect Business P14.2), ' +
         'never the content: frozen at insert by the policy trigger, and compared by equality when a ' +

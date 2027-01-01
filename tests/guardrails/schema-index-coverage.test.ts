@@ -1410,6 +1410,49 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpSalaryInstruction:
         'usecases/erp/hr/payroll/instructions.ts reads one run\'s instructions (equality on tenantId and runId, bounded), ' +
         'served by the unique [runId, employmentId].',
+    ErpCutover:
+        'usecases/erp/cutover/views.ts lists a workspace\'s or one book\'s cutovers, newest first, a page at a time (equality on tenantId and an ' +
+        'optional bookId), and usecases/erp/release-gate.ts one book\'s in order; both served by the unique [tenantId, bookId, cutoverNo]. A book has a handful.',
+    ErpParallelRun:
+        'usecases/erp/cutover/parallel-runs.ts lists one book\'s runs, newest month first (equality on tenantId and bookId, a page at a time), ' +
+        'served by [tenantId, bookId, periodCode].',
+    ErpParallelCheck:
+        'usecases/erp/cutover/parallel-*.ts read one run\'s checks (equality on tenantId and runId, ORDER BY checkKind, revision, bounded), served ' +
+        'by the unique [tenantId, runId, checkKind, revision].',
+    ErpParallelVariance:
+        'usecases/erp/cutover/parallel-*.ts read one run\'s differences (equality on tenantId and runId, bounded), served by ' +
+        '[tenantId, runId, varianceStatus] and the unique [tenantId, checkId, lineCode].',
+    ErpParallelCertificate:
+        'usecases/erp/cutover/parallel-certificate.ts reads one book\'s certificates (equality on tenantId and bookId, take 24), served by the ' +
+        'unique [tenantId, bookId, certificateHash]. A book has a handful.',
+    ErpStockExportFile:
+        'usecases/erp/restore-checks.ts reads a workspace\'s newest stored export files, a sample (equality on tenantId, take-bounded), when a ' +
+        'person checks a restore; served by the unique [tenantId, exportId, fileKind]. An export has six files.',
+    ErpMigrationPack:
+        'usecases/erp/cutover/migration-packs.ts lists one book\'s packs, newest first (equality on tenantId and bookId, fifty at most a page), ' +
+        'served by the unique [tenantId, bookId, packNo], and migration-accept.ts reads its accepted ones by [tenantId, bookId, packStatus].',
+    ErpMigrationPart:
+        'usecases/erp/cutover/migration-support.ts reads one pack\'s parts (equality on tenantId and packId, one per kind of record), served by ' +
+        'the unique [tenantId, packId, rowKind].',
+    ErpMigrationRow:
+        'usecases/erp/cutover/migration-*.ts read one part\'s rows in the order of their lines, a page or a capped part at a time (equality on ' +
+        'tenantId and partId, optional rowStatus), served by [tenantId, partId, rowStatus, lineNo] and the uniques on lineNo and sourceId; a ' +
+        'record made earlier is found by [tenantId, targetType, targetId].',
+    ErpPayrollHistoryMonth:
+        'usecases/erp/cutover reads one pack\'s months or a page of rows\' months (equality on tenantId and packId, or a bounded rowId IN), ' +
+        'served by the uniques [tenantId, packId, employmentId, periodCode] and [tenantId, rowId].',
+    ErpCutoverItem:
+        'usecases/erp/cutover/support.ts reads one cutover\'s checklist (equality on tenantId and cutoverId, ORDER BY itemCode, itemSubject, ' +
+        'bounded), served by the unique [tenantId, cutoverId, itemCode, itemSubject].',
+    ErpCutoverSignature:
+        'usecases/erp/cutover/signatures.ts reads the signatures on one freeze (equality on cutoverId and signedHash, one per part), served by ' +
+        'the unique [tenantId, cutoverId, capacity, signedHash].',
+    ErpCutoverDrill:
+        'usecases/erp/cutover/checklist.ts reads one book\'s confirmed drills, the newest per kind (bounded), served by ' +
+        '[tenantId, bookId, drillKind, createdAt].',
+    ErpNumberFloor:
+        'usecases/erp/cutover/figures.ts reads one book\'s number floors (equality on tenantId and bookId, bounded), served by the unique ' +
+        '[tenantId, bookId, floorCause, causeId].',
     ErpDeclaration:
         'usecases/erp/hr/declarations reads one month\'s declarations (equality on tenantId, bookId, kind and periodLabel, ORDER BY sequence) ' +
         'and lists a book\'s by month, newest first (bounded), served by [tenantId, bookId, periodLabel] and the unique [bookId, declarationKind, periodLabel, sequence].',
@@ -1428,6 +1471,15 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpDeclarationAttempt:
         'usecases/erp/hr/declarations reads one declaration\'s or certificate\'s attempts (equality, ORDER BY attemptNo, bounded), served by the ' +
         'uniques [declarationId, attemptService, attemptNo] and [certificateId, attemptService, attemptNo], and named commands by [tenantId, commandId].',
+    ErpCutoverDomain:
+        'usecases/erp/cutover/authority-check.ts and effect-watch.ts read the areas of one company or of the workspace (equality on ' +
+        'tenantId, optional bookId and state), which [tenantId, bookId, domain, domainState] leads; a company has five areas per cutover, and every read is capped.',
+    ErpPaymentDispatch:
+        'usecases/erp/cutover/unsettled-effects.ts reads the unanswered dispatches (equality on tenantId and state), which ' +
+        '[tenantId, dispatchState] serves; few are ever open at once, and the read is capped.',
+    ErpLostEffect:
+        'usecases/erp/cutover/unsettled-effects.ts reads the open lost effects (equality on tenantId and state, optional bookId), which ' +
+        '[tenantId, bookId, effectState] leads; rows exist only after a restore, and the read is capped.',
     ErpInsuredPersonDetail:
         'usecases/erp/hr/declarations/details.ts reads named employments\' details (equality on kind, a bounded set of employments), served by ' +
         'the unique [employmentId, detailKind] and [tenantId, employmentId].',
