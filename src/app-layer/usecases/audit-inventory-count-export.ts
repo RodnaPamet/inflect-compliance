@@ -15,6 +15,7 @@
  *
  * Worded in the exporter's language. Fieldwork. Audit edition only.
  */
+import { reopenedSaid, type ReopenedUnder } from '@/lib/audit-datasets/request-reopened';
 import { runInTenantContext } from '@/lib/db-context';
 import { forbidden } from '@/lib/errors/types';
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
@@ -55,6 +56,8 @@ interface Words {
     t: WorkspaceTranslator;
     /** Of the pages of a count. */
     tCount: WorkspaceTranslator;
+    /** Of the pages of an import. */
+    tData: WorkspaceTranslator;
     field: WorkspaceTranslator;
     locale: Locale;
 }
@@ -80,6 +83,10 @@ function saidIn({ tCount, locale }: Words, currency: string | null): ResultsWord
 
 export const atUtc = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 export const nameOf = ({ name }: Person) => name ?? '';
+
+/** The data whose request was reopened after the import, each in the page's own words. `tData` is `auditDatasets`'s. */
+export const reopenedRows = (reopened: readonly ReopenedUnder[], tData: WorkspaceTranslator): Array<[what: string, value: string]> =>
+    reopened.map((one) => [tData('reopened.title'), `${one.dataset.label}. ${reopenedSaid(one, tData, (at) => `${atUtc(at)} UTC`)}`]);
 
 export interface Column<R> {
     key: string;
@@ -214,6 +221,7 @@ function recordSheet(book: Workbook, words: Words): XlsxSheet {
             : []),
         [r('countedOn'), `${view.countedOn}, ${tCount(`moment.${view.countMoment}`)}`],
         [r('drawn'), r('byAt', { name: nameOf(view.drawnBy), at: `${atUtc(view.drawnAt)} UTC` })],
+        ...reopenedRows(view.requestsReopened, words.tData),
         ...howItWasDrawn(book, words),
         ...whatItSays(book, words),
         [r('made'), `${atUtc(book.madeAt.toISOString())} UTC`],
@@ -383,8 +391,8 @@ export async function exportInventoryCount(ctx: RequestContext, countId: string,
     await assertInEdition(ctx);
     const view = await getInventoryCount(ctx, countId);
     const results = await getInventoryCountResults(ctx, countId);
-    const [t, tCount, field] = await Promise.all([workspaceTranslator(locale, 'workspaceText.reports.countWorkbook'), workspaceTranslator(locale, 'auditInventoryCount'), workspaceTranslator(locale, 'auditDatasets.field')]);
-    const words: Words = { t, tCount, field, locale };
+    const [t, tCount, tData, field] = await Promise.all([workspaceTranslator(locale, 'workspaceText.reports.countWorkbook'), workspaceTranslator(locale, 'auditInventoryCount'), workspaceTranslator(locale, 'auditDatasets'), workspaceTranslator(locale, 'auditDatasets.field')]);
+    const words: Words = { t, tCount, tData, field, locale };
     const { client, firm } = await readPartyNames(ctx.tenantId);
     const places = await runInTenantContext(ctx, (db) => readPlaceRecords(db, ctx, view.id));
     await runInTenantContext(ctx, (db) =>

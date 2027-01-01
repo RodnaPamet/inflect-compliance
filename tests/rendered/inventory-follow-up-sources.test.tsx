@@ -57,11 +57,11 @@ const raised = (followUps: FollowUpView[]) => {
 };
 const list: StockListView = {
     id: 'd-1', label: 'Stock at year end', day: '2025-12-31', currency: 'EUR', total: '2500000', lines: 41_200, linesWithoutValue: 0, why: null, contentHash: 'h1', fileKey: 'f1', importedAt: '2026-01-10T09:00:00.000Z', rowsRemoved: null,
-    readiness: [] as unknown as StockListView['readiness'], valuation: null,
+    readiness: [] as unknown as StockListView['readiness'], requestReopened: null, valuation: null,
 };
 const balance = (over: Partial<LedgerBalanceView> = {}): LedgerBalanceView => ({
     id: 'b-1', number: 1, day: '2025-12-31', currency: 'EUR', balance: '2512000', accounts: '302, 303', readFrom: 'TB 31.12', note: null, recordedAt: '2026-01-11T10:00:00.000Z', recordedBy: { id: 'u', name: 'Ana' },
-    lists: [{ datasetId: 'd-1', label: 'Stock at year end', contentHash: 'h1', total: '2500000', linesWithoutValue: 0, deleted: false }], listTotal: '2500000', difference: '-12000', ...over,
+    lists: [{ datasetId: 'd-1', label: 'Stock at year end', contentHash: 'h1', total: '2500000', linesWithoutValue: 0, deleted: false }], requestsReopened: [], listTotal: '2500000', difference: '-12000', ...over,
 });
 
 let sent: Array<Record<string, unknown>>;
@@ -84,7 +84,7 @@ function Accounts({ balances }: { balances: LedgerBalanceView[] }) {
     const dialog = useFollowUpDialog();
     return (
         <>
-            <AgreementPanel list={list} balances={balances} failed={false} mayRecord onRecord={() => {}} onShowMissing={undefined} raise={{ followUps, onAsk: dialog.ask }} />
+            <AgreementPanel tenantSlug="acme" mayImport list={list} balances={balances} failed={false} mayRecord onRecord={() => {}} onShowMissing={undefined} raise={{ followUps, onAsk: dialog.ask }} />
             <SourceFollowUpDialog dialog={dialog} followUps={followUps} />
         </>
     );

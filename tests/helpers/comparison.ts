@@ -28,7 +28,7 @@ export const comparisonView = (over: Partial<ComparisonRunView> = {}): Compariso
     count: { id: 'c-1', number: 1, label: 'Main warehouse', listDay: '2025-12-31' },
     madeBeforeLastChange: false,
     conclusion: null, setAside: null, madeAt: AT, madeBy: ANA,
-    audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false, formulasChanged: false,
+    audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false, formulasChanged: false, requestsReopened: [],
     projection: null, draw: null, notCompared: [{ outcome: 'NOT_COMPARED', rank: 1, code: 'K-300', place: 'A', why: 'PARTS_ON_DIFFERENT_DAYS' }],
     conclusions: [], conclusionOutOfDate: false, lastSignOff: 0, standsOn: 'stand-1', can: { record: true, review: false, export: true }, ...over,
 } as ComparisonRunView);

@@ -18,7 +18,7 @@ export const cutoffView = (over: Partial<CutoffTestView> = {}): CutoffTestView =
     currency: 'EUR', periodEndOn: '2025-12-31', fromOn: '2025-12-24', toOn: '2026-01-07', count: { id: 'c-1', number: 1, label: 'Main warehouse', countedOn: '2025-12-31' },
     inScope: { IN: { BEFORE: part(2, '1700'), AFTER: part(1, '500') }, OUT: { BEFORE: part(2, '550'), AFTER: part(1, '300') } },
     figures: { inScope: part(6, '3050'), checked: { documents: 5, value: '2150', withoutValue: 0 }, notProduced: 0, notBooked: 1, errors: 5, errorsWithoutValue: 0, tooLate: 2, tooEarly: 2, net: '50', gross: '2250' },
-    warnings: ['LINES_WITHOUT_NUMBER'], linesWithoutNumber: 1, linesWithoutNumberValue: '10', lastDayInFile: '2026-01-31', documentsReadable: true,
+    warnings: ['LINES_WITHOUT_NUMBER'], linesWithoutNumber: 1, linesWithoutNumberValue: '10', lastDayInFile: '2026-01-31', documentsReadable: true, requestsReopened: [],
     notBooked: [cutoffCheck({ docNo: 'R-900', bookedOn: null, lineCount: null, bookedValue: null, wrongValue: '200', outcome: 'NOT_BOOKED', correction: '200' })],
     lastDocuments: [{ flow: 'IN', docNo: 'R-102', place: 'A', bookedOn: ['2025-12-30'] }, { flow: 'OUT', docNo: 'S-299', place: 'A', bookedOn: [] }],
     missingNumbers: { IN: ['0103'], OUT: null },

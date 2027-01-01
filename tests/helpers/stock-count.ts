@@ -28,6 +28,7 @@ export const countView = (over: Partial<CountView> = {}): CountView => ({
         { id: 'c-1', number: 2, label: 'Main hall at year end', method: 'VALUE', drawnAt: '2025-12-30T08:00:00.000Z', drawnBy: { id: 'u-1', name: 'Ana' }, setAside: false },
     ],
     newerList: null,
+    requestsReopened: [],
     lines: [bookLine(), bookLine({ id: 'l-2', basis: 'CERTAIN', code: 'P-200', name: 'Iron pan', hitAt: null, state: 'COUNTED' })],
     can: { count: true, setAside: true, print: true }, ...over,
 });
