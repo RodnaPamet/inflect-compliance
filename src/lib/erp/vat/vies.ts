@@ -9,7 +9,13 @@
  * original period, net of credit notes.
  */
 import { taxCodeOn, type ErpTaxRuleset } from './ruleset';
-import type { TaxEntryFacts } from './registers';
+import type { TaxEntryFacts, TaxLine } from './registers';
+
+/** What a row is worked out from: a whole entry, or a sum of several alike. */
+export type ViesFacts = Pick<TaxEntryFacts, 'id' | 'originPeriodCode' | 'taxPointDay'> & {
+    readonly counterparty: Pick<TaxEntryFacts['counterparty'], 'vatNumber'>;
+    readonly lines: ReadonlyArray<Pick<TaxLine, 'taxCode' | 'baseMinor'>>;
+};
 
 export interface ViesRow {
     readonly row: number;
@@ -31,7 +37,7 @@ export interface ViesStatement {
     readonly withoutNumber: readonly string[];
 }
 
-export function buildVies(ruleset: ErpTaxRuleset, periodCode: string, entries: readonly TaxEntryFacts[]): ViesStatement {
+export function buildVies(ruleset: ErpTaxRuleset, periodCode: string, entries: readonly ViesFacts[]): ViesStatement {
     const groups = new Map<string, { vatNumber: string; origin: string | null; goods: number; services: number; entryIds: string[] }>();
     const withoutNumber: string[] = [];
     for (const entry of entries) {

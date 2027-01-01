@@ -193,7 +193,7 @@ export const CLOSE_BLOCKERS = [
     'ADJUSTMENT_NOT_DECIDED', 'NOT_REMEASURED', 'RESULT_NOT_TRANSFERRED', 'ACCOUNT_LINE_MISSING', 'REGISTER_TOO_LARGE', 'ASSETS_AWAITING_APPROVAL',
     'DEPRECIATION_AWAITING_APPROVAL', 'DEPRECIATION_NOT_POSTED', 'ASSET_CHANGES_UNDECIDED', 'BANK_MATCH_NOT_APPROVED', 'BANK_UNMATCH_NOT_APPROVED',
     'BANK_STATEMENT_MISSING', 'BANK_STATEMENT_GAP', 'BANK_LINES_UNDECIDED', 'BANK_TRANSACTIONS_OPEN', 'BANK_OTHER_CURRENCY',
-    'PAY_RUN_NOT_POSTED', 'PAY_RUN_NOT_APPROVED', 'PAYROLL_MISSING',
+    'PAY_RUN_NOT_POSTED', 'PAY_RUN_NOT_APPROVED', 'PAYROLL_MISSING', 'VIES_NOT_PREPARED', 'VIES_CHANGED', 'PAY_RUN_PEOPLE_LEFT_OUT',
 ] as const;
 export type CloseBlockerCode = (typeof CLOSE_BLOCKERS)[number];
 export const closeBlockerKey = (code: string): CloseBlockerCode | 'generic' => CLOSE_BLOCKERS.find((c) => c === code) ?? 'generic';
@@ -227,6 +227,7 @@ export function closeBlockerPlace(code: string): CloseBlockerPlace | null {
     if (code.startsWith('IMPORT_') || code === 'ITEM_PENDING') return 'balances';
     if (['REVERSAL_DUE', 'ADJUSTMENT_NOT_DECIDED', 'NOT_REMEASURED', 'RESULT_NOT_TRANSFERRED'].includes(code)) return 'entries';
     if (code === 'DRAFT_JOURNAL') return 'journals';
+    if (code.startsWith('VIES_')) return 'vat';
     if (code.startsWith('VAT_') && code !== 'VAT_NOT_REGISTERED') return 'vat';
     if (code.startsWith('ASSET') || code.startsWith('DEPRECIATION_')) return 'assets';
     if (code === 'BANK_MATCH_NOT_APPROVED' || code === 'BANK_UNMATCH_NOT_APPROVED') return 'bankMatches';

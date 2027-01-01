@@ -76,6 +76,12 @@ export interface CloseSourceReading {
     readonly watermark: string;
     readonly figures: readonly CloseFigure[];
     readonly blockers: readonly CloseBlocker[];
+    /**
+     * What somebody should know that does not hold the month. Left out of the
+     * watermark and of what a freeze keeps, so it moves no signature. A signed
+     * line keeps the whole reading it was signed on, warnings included.
+     */
+    readonly warnings?: readonly CloseBlocker[];
     /** Set on a payroll line read from ERP's own pay runs, whose balance nobody states. */
     readonly readFrom?: 'PAY_RUNS';
 }

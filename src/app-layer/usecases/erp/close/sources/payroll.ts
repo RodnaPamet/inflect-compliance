@@ -13,6 +13,10 @@
  * month with a run of too few people are withheld, and only a keyed digest of
  * them reaches the watermark. `revealPayrollReadingInTx` shows them to a
  * holder of the pay key, on screen only and on record.
+ *
+ * A run that left somebody out is named by its number, as a warning: who and
+ * how many are read in payroll. It holds nothing, because a person may be paid
+ * outside ERP.
  */
 import type { RequestContext } from '@/app-layer/types';
 import { canonicalJson } from '@/lib/canonical-json';
@@ -21,7 +25,7 @@ import { ConflictError, internal } from '@/lib/errors/types';
 import { dateAsDay } from '@/lib/erp/books';
 import type { CloseSourceReading } from '@/lib/erp/close/contract';
 import { payrollFigures, type PayrollRunOwed } from '@/lib/erp/close/payroll';
-import { blockersOf, closeReading, withholdFigure } from '@/lib/erp/close/readings';
+import { blockersOf, closeReading, withholdFigure, withWarnings } from '@/lib/erp/close/readings';
 import { PAYROLL_POSTING_ROLES, type PayrollPostingRole } from '@/lib/erp/payroll/posting';
 import { keyedChangeDigest } from '@/lib/security/encryption';
 import { employedInMonth } from '../../hr/payroll/inputs';
@@ -78,7 +82,7 @@ async function readPayrollMonthInTx(db: PrismaTx, scope: CloseScope): Promise<Pa
     const runs = await db.erpPayRun.findMany({
         where: runsOfMonth(scope), orderBy: [{ periodCode: 'asc' }, { sequence: 'asc' }, { id: 'asc' }], take: RUNS_MAX + 1,
         select: {
-            id: true, bookId: true, periodCode: true, runNumber: true, runKind: true, runStatus: true, accrualOn: true, postingMapId: true, peopleCount: true, isolatedCount: true,
+            id: true, bookId: true, periodCode: true, runNumber: true, runKind: true, runStatus: true, sequence: true, accrualOn: true, postingMapId: true, peopleCount: true, isolatedCount: true,
             obligations: { select: { liability: true, employerMinor: true, employeeMinor: true }, orderBy: { liability: 'asc' }, take: 20 },
         },
     });
@@ -114,7 +118,28 @@ async function readPayrollMonthInTx(db: PrismaTx, scope: CloseScope): Promise<Pa
         // The amounts themselves would be guessed from a plain hash of so few of them.
         amounts: keyedChangeDigest('erp-close-payroll/1', canonicalJson({ bookId, periodCode, open })),
     });
-    return { reading: { ...reading, readFrom: 'PAY_RUNS' }, open, runIds: approved.map((r) => r.id) };
+    const leftOut = blockersOf('PAY_RUN_PEOPLE_LEFT_OUT', (await runsLeavingOutInTx(db, tenantId, approved)).map((r) => `${r.periodCode}/${r.runNumber}`));
+    return { reading: withWarnings({ ...reading, readFrom: 'PAY_RUNS' as const }, leftOut), open, runIds: approved.map((r) => r.id) };
+}
+
+/** The approved runs that left somebody out whom no later approved run of the same month worked out. */
+async function runsLeavingOutInTx<R extends { readonly id: string; readonly bookId: string; readonly periodCode: string; readonly sequence: number; readonly isolatedCount: number }>(
+    db: PrismaTx, tenantId: string, approved: readonly R[],
+): Promise<R[]> {
+    const partial = approved.filter((r) => r.isolatedCount > 0);
+    if (partial.length === 0) return [];
+    const left = await db.erpPayslip.findMany({
+        where: { tenantId, slipStatus: 'ISOLATED', runId: { in: partial.map((r) => r.id) } }, select: { runId: true, employmentId: true },
+        orderBy: { id: 'asc' }, take: partial.reduce((sum, r) => sum + r.isolatedCount, 0),
+    });
+    const later = await db.erpPayRun.findMany({
+        where: { tenantId, bookId: partial[0].bookId, periodCode: { in: partial.map((r) => r.periodCode) }, runStatus: 'APPROVED', sequence: { gt: Math.min(...partial.map((r) => r.sequence)) } },
+        orderBy: { sequence: 'asc' }, take: RUNS_MAX,
+        select: { periodCode: true, sequence: true, payslips: { where: { slipStatus: 'CALCULATED', employmentId: { in: left.map((s) => s.employmentId) } }, select: { employmentId: true }, take: left.length } },
+    });
+    const workedOut = (run: R, employmentId: string) =>
+        later.some((l) => l.periodCode === run.periodCode && l.sequence > run.sequence && l.payslips.some((s) => s.employmentId === employmentId));
+    return partial.filter((r) => left.some((s) => s.runId === r.id && !workedOut(r, s.employmentId)));
 }
 
 async function somebodyEmployedInTx(db: PrismaTx, scope: CloseScope): Promise<boolean> {

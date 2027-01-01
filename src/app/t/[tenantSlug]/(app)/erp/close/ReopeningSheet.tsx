@@ -28,6 +28,7 @@ import {
     type CloseReopeningRow,
     type CloseRights,
 } from '@/lib/erp/close/close-ui';
+import { packetHref } from '@/lib/erp/filing/filing-ui';
 import { taxPackageVariant, TAX_SERVICES } from '@/lib/erp/tax-ui';
 import { useTenantContext } from '@/lib/tenant-context-provider';
 import { DecisionModal, type CloseDecisionStep } from './DecisionModal';
@@ -60,6 +61,7 @@ export function ReopeningSheet({
               ...(own && rights.prepare ? (['withdraw'] as const) : []),
           ];
     const { effects } = reopening;
+    const files = effects?.filesToCheck ?? [];
     const title = t('erp.close.reopen.sheetTitle', { month: reopening.periodCode });
 
     const facts = [
@@ -114,8 +116,9 @@ export function ReopeningSheet({
                                 <li>{t('erp.close.effects.packagesToCorrect', { count: effects.packagesToCorrect.length })}</li>
                                 <li>{t('erp.close.effects.statementsInvalidated', { count: effects.statementsInvalidated.length })}</li>
                                 <li>{t('erp.close.effects.statementsToCorrect', { count: effects.statementsToCorrect.length })}</li>
+                                {effects.filesToCheck && <li>{t('erp.close.effects.filesToCheck', { count: effects.filesToCheck.length })}</li>}
                             </ul>
-                            {effects.packagesToCorrect.length > 0 && (
+                            {effects.packagesToCorrect.length + files.length > 0 && (
                                 <ul className="space-y-compact text-sm">
                                     {effects.packagesToCorrect.map((p) => (
                                         <ShadedRow as="li" key={p.id} className="flex flex-wrap items-center gap-compact">
@@ -125,6 +128,13 @@ export function ReopeningSheet({
                                             <StatusBadge variant={taxPackageVariant(p.packageStatus as Parameters<typeof taxPackageVariant>[0])}>
                                                 {t(`erp.taxPackage.status.${p.packageStatus}`)}
                                             </StatusBadge>
+                                        </ShadedRow>
+                                    ))}
+                                    {files.map((f) => (
+                                        <ShadedRow as="li" key={f.id}>
+                                            <Link href={packetHref(tenantSlug, f.id)} prefetch={false} className="text-content-emphasis underline">
+                                                {t(`erp.filings.service.${f.filingService}`)}
+                                            </Link>
                                         </ShadedRow>
                                     ))}
                                 </ul>

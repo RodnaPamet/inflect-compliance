@@ -57,6 +57,21 @@ export const MONTH_BLOCKER_CODES = [
 ] as const;
 export type MonthBlockerCode = (typeof MONTH_BLOCKER_CODES)[number];
 
+/**
+ * What an approver should know that stops nothing: somebody whose start has
+ * passed by the end of the month and who is not in it, because their hire is
+ * not registered, or is and they have not been given their copy.
+ */
+export const MONTH_WARNING_CODES = ['HIRE_NOT_REGISTERED', 'HIRE_COPY_NOT_GIVEN'] as const;
+export type MonthWarningCode = (typeof MONTH_WARNING_CODES)[number];
+
+export interface MonthWarning {
+    readonly code: MonthWarningCode;
+    readonly employmentId: string;
+    readonly employmentNumber: string;
+    readonly day: CalendarDay;
+}
+
 export interface MonthBlocker {
     readonly code: MonthBlockerCode;
     readonly employmentId: string | null;

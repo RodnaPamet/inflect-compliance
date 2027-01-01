@@ -4,12 +4,14 @@
  * The checklist of a month's close (Inflect Business P18): every source and
  * step with its figures, what holds it, and who signed it. A line is signed
  * only while it agrees, and a line that moved after its signature is shown as
- * changed until somebody signs it again.
+ * changed until somebody signs it again. A warning is shown apart from what
+ * holds a line, because it holds nothing.
  */
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { InlineNotice } from '@/components/ui/inline-notice';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
@@ -59,6 +61,11 @@ export function RunChecklist({
                             </div>
                             {working && reading?.applies && reading.blockers.length > 0 && (
                                 <BlockerList blockers={reading.blockers} bookId={run.bookId} periodCode={run.periodCode} onTab={onTab} />
+                            )}
+                            {working && reading?.applies && (reading.warnings ?? []).length > 0 && (
+                                <InlineNotice variant="warning" title={t('erp.close.warnings')}>
+                                    <BlockerList blockers={reading.warnings ?? []} bookId={run.bookId} periodCode={run.periodCode} onTab={onTab} />
+                                </InlineNotice>
                             )}
                             {working && standing === 'HELD' && reading?.blockers.length === 0 && (
                                 <p className="text-sm text-content-default">{t('erp.close.differs')}</p>

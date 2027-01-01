@@ -1,8 +1,7 @@
 /**
  * Mistakes that need two documents to be seen, the payroll half. The VAT,
  * SAF-T and VIES half is in `erp-cross-document-mistakes.test.ts`, which says
- * how to read the names: a test called NOT CAUGHT records that nothing in ERP
- * reports the mistake today, and fails on the day something does.
+ * how a mistake nothing in ERP reports would be recorded. There is none now.
  *
  * Synthetic people. Every step is the usecase a person reaches, except where
  * a line says it is not.
@@ -52,7 +51,7 @@ async function dropCloses(tenantId: string): Promise<void> {
     await prisma.erpCloseRun.deleteMany(mine);
 }
 /** What the month's close says about payroll and unposted work: the checks a close asks. */
-async function closeSays(shop: PayrollShop, periodCode: string): Promise<{ agrees: boolean; waits: string[]; differs: string[]; payroll: CloseSourceReading }> {
+async function closeSays(shop: PayrollShop, periodCode: string): Promise<{ agrees: boolean; waits: string[]; differs: string[]; warns: string[]; payroll: CloseSourceReading }> {
     const { tenantId, bookId } = shop.ws;
     const all = await runInTenantContext(shop.preparer, (db) => readCloseReadingsInTx(db, tenantId, bookId, periodCode));
     const [payroll, unposted] = [all.byCode.get('PAYROLL') as CloseSourceReading, all.byCode.get('UNPOSTED') as CloseSourceReading];
@@ -60,6 +59,8 @@ async function closeSays(shop: PayrollShop, periodCode: string): Promise<{ agree
         agrees: payroll.agrees && unposted.blockers.length === 0,
         waits: [...payroll.blockers, ...unposted.blockers].map((b) => b.code),
         differs: payroll.figures.filter((f) => !figureMatches(f)).map((f) => `${f.figure} ${f.differenceMinor}`),
+        // Named by its run, and holds nothing.
+        warns: (payroll.warnings ?? []).map((w) => `${w.code} ${w.ref}`),
         payroll,
     };
 }
@@ -73,7 +74,7 @@ async function closeMonth(shop: PayrollShop, periodCode: string): Promise<string
     const frozen = await freezeErpCloseRun(shop.preparer, bookId, run.id, { expectedVersion: 1 });
     return (await lockErpCloseRun(shop.approver, bookId, run.id, { expectedVersion: frozen.version })).closeStatus;
 }
-const AGREES = { agrees: true, waits: [], differs: [] };
+const AGREES = { agrees: true, waits: [], differs: [], warns: [] };
 
 afterAll(() => prisma.$disconnect());
 
@@ -140,12 +141,26 @@ describe('somebody payroll could not work out', () => {
         expect(month.people.filter((p) => p.state !== 'ACCEPTED').map((p) => [p.employmentId, p.state])).toEqual([[s.people[3].id, 'NOT_ACCEPTED']]);
     });
 
-    it('NOT CAUGHT by the close: the month agrees and locks, and says nothing of the person not paid', async () => {
+    it('is said by the close too, by the number of the run alone, and the month may still be locked', async () => {
         const says = await closeSays(s.w.shop, JULY);
-        expect(says).toMatchObject(AGREES);
-        // Not a word: neither a count, nor a reason, in what a controller signs.
-        expect(JSON.stringify(says.payroll)).not.toMatch(/isolat|left|specialist/i);
+        const run = await prisma.erpPayRun.findFirstOrThrow({ where: { tenantId: s.w.tenantId, periodCode: JULY } });
+        expect(says).toMatchObject({ ...AGREES, warns: [`PAY_RUN_PEOPLE_LEFT_OUT ${JULY}/${run.runNumber}`] });
+        // Neither who, nor how many people, nor why: a controller may not see pay. The count is of runs.
+        expect(says.payroll.warnings).toEqual([{ code: 'PAY_RUN_PEOPLE_LEFT_OUT', ref: `${JULY}/${run.runNumber}`, count: 1 }]);
         expect(await closeMonth(s.w.shop, JULY)).toBe('LOCKED');
+    });
+
+    it('is no longer said once a correction of the month works them out', async () => {
+        const { shop, bookId } = s.w;
+        await shop.terms(s.people[3].id);
+        const on = '2026-08-31';
+        const run = await shop.decide(
+            await prepareErpPayRunCorrection(shop.preparer, { bookId, periodCode: JULY, paymentOn: on, withholdingOn: on, accrualOn: on, commandId: randomUUID() }),
+            { acknowledgeSmallGroup: true, acknowledgeIsolated: true },
+        );
+        await postErpPayRun(shop.preparer, run.id);
+        expect((await closeSays(shop, JULY)).warns).toEqual([]);
+        expect((await closeSays(shop, AUGUST)).warns).toEqual([]);
     });
 });
 
@@ -173,6 +188,8 @@ describe('somebody hired in a month that was approved before the register took t
         e = await step(e, { step: 'HAND_OFF', authorityId: await ws.addAuthority() });
         e = await step(e, { step: 'RECEIPT', portalReference: 'IN-LATE', receivedOn: signedOn });
         e = await step(e, { step: 'ACCEPTED', protocolReference: 'PR-LATE', protocolOn: signedOn, protocolSha256: 'b'.repeat(64) });
+        // Registered, and still not somebody who can start: the month says which of the two it is.
+        expect((await getTimeMonth(s.w.shop.preparer, AUGUST, { bookId: ws.bookId })).warnings.map((w) => w.code)).toEqual(['HIRE_COPY_NOT_GIVEN']);
         await step(e, { step: 'EMPLOYEE_COPY', employeeCopyOn: signedOn });
     };
     const start = async () => {
@@ -206,12 +223,17 @@ describe('somebody hired in a month that was approved before the register took t
         expect(await listHrSteps(hr, late.id)).toEqual(expect.arrayContaining([expect.objectContaining({ step: 'REGISTER_RECORD', done: false })]));
     });
 
-    it('NOT CAUGHT by the month itself: it is approved, paid, declared and closed without a word of them', async () => {
+    it('is named by the month itself before it is approved, which may still be, and is until the record is registered', async () => {
         const { shop } = s.w;
         await shop.work(s.people, AUGUST);
         const open = await getTimeMonth(shop.preparer, AUGUST, { bookId: shop.ws.bookId });
-        expect([open.state, open.blockers]).toEqual(['OPEN', []]);
+        const { employmentNumber: number } = await prisma.erpEmployment.findUniqueOrThrow({ where: { id: late.id }, select: { employmentNumber: true } });
+        const said = [{ code: 'HIRE_NOT_REGISTERED', employmentId: late.id, employmentNumber: number, day: startOn }];
+        expect([open.state, open.blockers, open.warnings]).toEqual(['OPEN', [], said]);
+        // July was over before they were to start.
+        expect((await getTimeMonth(shop.preparer, JULY, { bookId: shop.ws.bookId })).warnings).toEqual([]);
         await shop.approveMonth(AUGUST);
+        expect((await getTimeMonth(shop.preparer, AUGUST, { bookId: shop.ws.bookId })).warnings).toEqual(said);
         const { runId } = await shop.pay(AUGUST);
         expect(await prisma.erpPayRun.findUniqueOrThrow({ where: { id: runId }, select: { peopleCount: true, isolatedCount: true } })).toEqual({ peopleCount: 3, isolatedCount: 0 });
         await accept('LA1');
@@ -219,7 +241,7 @@ describe('somebody hired in a month that was approved before the register took t
         await register();
         expect(await prisma.erpEmployment.findUniqueOrThrow({ where: { id: late.id } })).toMatchObject({ status: 'READY_TO_START', registeredStartOn: new Date(`${startOn}T00:00:00Z`) });
         const time = await getTimeMonth(shop.preparer, AUGUST, { bookId: shop.ws.bookId });
-        expect([time.state, time.blockers, time.lines.some((l) => l.employmentId === late.id)]).toEqual(['APPROVED', [], false]);
+        expect([time.state, time.blockers, time.warnings, time.lines.some((l) => l.employmentId === late.id)]).toEqual(['APPROVED', [], [], false]);
         const month = await declaration();
         expect([month.reconciled, month.people.length, month.people.some((p) => p.employmentId === late.id)]).toEqual([true, 3, false]);
         expect(await closeSays(shop, AUGUST)).toMatchObject(AGREES);
@@ -272,8 +294,14 @@ describe('ordinary months of payroll', () => {
     it('July to September are paid, declared, corrected once and closed without one objection', async () => {
         const { shop } = s.w;
         const alarms: string[] = [];
+        const approveMonth = async (periodCode: string) => {
+            const { warnings } = await getTimeMonth(shop.preparer, periodCode, { bookId: s.w.bookId });
+            alarms.push(...warnings.map((w) => `${periodCode} time ${w.code}`));
+            await shop.approveMonth(periodCode);
+        };
         const look = async (periodCode: string) => {
-            const { agrees, waits, differs } = await closeSays(shop, periodCode);
+            const { agrees, waits, differs, warns } = await closeSays(shop, periodCode);
+            alarms.push(...warns.map((w) => `${periodCode} close warns ${w}`));
             if (!agrees) alarms.push(`${periodCode} close ${[...waits, ...differs].join(', ')}`);
             const [contributions, tax] = await whole(periodCode);
             if (!contributions) alarms.push(`${periodCode} contributions`);
@@ -288,7 +316,7 @@ describe('ordinary months of payroll', () => {
         const hired = await shop.person('Synthetic Test Oscar', { startOn: '2026-08-10' });
         await shop.work(s.people, AUGUST);
         await shop.work([hired], AUGUST, ['2026-08-03', '2026-08-04', '2026-08-05', '2026-08-06', '2026-08-07']);
-        await shop.approveMonth(AUGUST);
+        await approveMonth(AUGUST);
         await shop.pay(AUGUST);
         await declare(AUGUST, 'CONTRIBUTIONS', 'A1');
         await declare(AUGUST, 'TAX', 'A2');
@@ -297,7 +325,7 @@ describe('ordinary months of payroll', () => {
 
         // September: July turns out to owe a bonus, paid and accrued in September, and declared for July again.
         await shop.work([...s.people, hired], SEPTEMBER);
-        await shop.approveMonth(SEPTEMBER);
+        await approveMonth(SEPTEMBER);
         await shop.pay(SEPTEMBER);
         await s.raise(s.people[0], '100.00');
         const again = await declare(JULY, 'CONTRIBUTIONS', 'J3', 'PAY_FOR_MONTH');

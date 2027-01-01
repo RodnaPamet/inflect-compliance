@@ -135,6 +135,11 @@ export function PacketClient({
                         {refusal(detail.handoffStopped)}
                     </InlineNotice>
                 )}
+                {detail.changedSinceFiled && (
+                    <InlineNotice variant="warning" id="erp-packet-changed" title={t('erp.filings.standing.CHANGED')}>
+                        {t('erp.filings.packet.changedSinceFiled')}
+                    </InlineNotice>
+                )}
                 {packet.approvedAlone && <InlineNotice variant="info">{t('erp.filings.packet.approvedAloneNote')}</InlineNotice>}
 
                 {tab === 'checks' && <PacketFindings packet={packet} currency={currency} />}

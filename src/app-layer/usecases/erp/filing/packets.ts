@@ -32,6 +32,7 @@ import { amendmentOf, correctionBasisRefusalInTx, rulesRefusalInTx } from './ame
 import type { FilingBook, FilingPacketService } from './packet-service';
 import { packetServiceOf } from './services';
 import { cleanFilingPeriod, filingOnePersonAllowedInTx, scopeInForceInTx } from './support';
+import { acceptedMonthlyFilesInTx } from './standing';
 
 export const ERP_FILING_PACKET_CONTRACT = 'inflect-erp-filing-packet/1';
 
@@ -525,8 +526,11 @@ export async function getErpFilingPacket(ctx: RequestContext, packetId: string, 
         const underWay = revisions.some((r) => r.settledOutcome === null && (OPEN_PACKET_STATUSES as readonly string[]).includes(r.packetStatus));
         const attemptOpen = attempts.some((a) => (OPEN_ATTEMPT_STATUSES as readonly string[]).includes(a.attemptStatus));
         const handoff = packetServiceOf(p.filingService).handoffRefusal(p.periodLabel);
+        const accepted = p.settledOutcome === 'ACCEPTED' ? await acceptedMonthlyFilesInTx(db, ctx.tenantId, p.bookId, [p.periodLabel]) : [];
         return {
-            packet: filingPacketView(p), own, revisions, filing, attempts, current, deadline: filingDeadline(service, p.periodLabel),
+            packet: filingPacketView(p), own, revisions, filing, attempts, current,
+            /** НАП holds this file for the month, and something was posted after it was prepared. */
+            changedSinceFiled: accepted.some((f) => f.id === p.id && f.booksChanged), deadline: filingDeadline(service, p.periodLabel),
             stopped: refusal ? (refusal.details as { reason?: string } | undefined)?.reason ?? null : null,
             handoffStopped: ERP_FILING_DISPATCH_ACTIVE ? handoff?.reason ?? null : 'ERP_FILING_DISPATCH_PAUSED',
             can: {
