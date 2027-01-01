@@ -15,7 +15,7 @@ import * as path from 'path';
 
 const SRC_DIR = path.resolve(__dirname, '../../src');
 
-// Dub-ported files with known CSP patterns that are safe in context
+// Files with known CSP patterns that are safe in context
 const CSP_ALLOWLIST = new Set([
     // Epic 45.2 — policy detail renders the published HTML body. The
     // body is sanitised twice (server-side on write via

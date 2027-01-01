@@ -317,7 +317,7 @@
  "src/components/ui/animated-size-container.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Motion-based width/height animator over a ResizeObserver. 80 lines, no strings, no domain surface. Dub-lineage code but carries no brand text."
+  "reason": "A motion box that follows the size of its content, measured by the shared useResizeObserver; the first size is taken without a move. No strings, no domain surface, no storage, no brand."
  },
  "src/components/ui/aside-panel.tsx": {
   "classification": "MIXED",
@@ -478,11 +478,6 @@
   "classification": "GENERIC",
   "derivation": "audited",
   "reason": "Sample data for the generic chart contracts. The samples were compliance samples while the head matter claimed otherwise; the labels and segment ids are now neutral (Islestone #7), so the head matter is true and the module is fully generic."
- },
- "src/components/ui/charts/funnel-chart.tsx": {
-  "classification": "MIXED",
-  "derivation": "audited",
-  "reason": "Generic funnel primitive (steps/values/conversion deltas, no compliance vocabulary, copy-free, imports only cn, number-format and ../hooks). Its one finding is an accessibility one: the hovered between-stage conversion annotation paints its TEXT with a brand fill token."
  },
  "src/components/ui/charts/gantt-chart.tsx": {
   "classification": "MIXED",
@@ -697,7 +692,7 @@
  "src/components/ui/date-picker/shared.ts": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "A React context, a locale-aware `formatDate`, and `validatePresets`. The English text here is all inside `throw new Error(...)` developer messages (`Preset ${preset.label} is before fromYear …`), which are not JSX text / aria / title / copy defaults, so I did not count them as `copy`. No brand, no storage key, no domain vocabulary. (Aside, outside the five: its `formatDate` at :24 duplicates `@/lib/format-date.ts`, which exports its own `formatDate` at :149 — a dedup opportunity, not a coupling, since neither is a domain module.)"
+  "reason": "One React context, `isOpen` and `setIsOpen`, for what sits inside an open picker. No copy, no storage key, no domain vocabulary, no brand."
  },
  "src/components/ui/date-picker/trigger.tsx": {
   "classification": "GENERIC",
@@ -707,7 +702,7 @@
  "src/components/ui/date-picker/types.ts": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Generic type tiers (date primitives, preset shapes, calendar/picker props). The one brand reference in a JSDoc — \"the Dub-originated presets renderer\" on the `Preset` base — was removed by #3046 batch 4; it now reads \"the upstream presets renderer this picker was adapted from\" and `requiresUpgrade` is described as that upstream's plan-gating flag rather than \"vendored SaaS cruft\". Mechanically clean before and after (measured `[]`), and the `Epic 58` header reference is repo-internal roadmap, not product vocabulary, on the same reading batch 3 applied to combobox's Epic 55/68. Highest-value promotion in batch 4: it was blocking four GENERIC files from the import-closed set (date-utils, presets, shared, and itself)."
+  "reason": "Type-only module: the date and range values, the preset shapes, and the props that the pickers share. Imports are types from react and react-day-picker. No runtime code, no strings, no domain vocabulary, no brand."
  },
  "src/components/ui/date-picker/week-start.ts": {
   "classification": "GENERIC",
@@ -914,11 +909,6 @@
   "derivation": "audited",
   "reason": "GENERIC as of #3046 batch 2, which INVERTED the coupling rather than reclassifying around it. The confetti presets, lazy loader, reduced-motion handling and DI test seam were always generic; the coupling was the milestone registry binding \u2014 the public input type was a closed union of four compliance milestones, so a second product could not call the keyed path at all. Three changes removed it: the keyed path is gone (all three production call sites already passed objects, only tests passed a key), `CelebrationPreset` / `CelebrateInput` are now declared HERE and `@/lib/celebrations` imports them back as types, and the `hasCelebrated`/`markCelebrated` pair is INJECTED rather than imported \u2014 deliberately, because `celebrationDedupeKey` is brand-prefixed (`inflect.celebrate:<key>`) and moving it in would have carried this product's storage namespace into shared UI and left the file coupled on judgement while mechanically clean. The file now imports nothing from `@/lib` or `@/app-layer`."
  },
- "packages/ui/src/components/ui/hooks/use-column-visibility.ts": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "TanStack column-visibility state over useLocalStorage. `storageKey` is a caller-supplied parameter with no default and no key construction, so rule 3 lands on the call sites, not here. No copy, no domain nouns, no domain imports."
- },
  "packages/ui/src/components/ui/hooks/use-copy-to-clipboard.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
@@ -949,11 +939,6 @@
   "derivation": "audited",
   "reason": "Tracks whether an editable element holds focus via focusin/focusout. \"Epic 57's isEditableTarget policy\" is the behavioural-rule sense. No copy, storage, or domain imports."
  },
- "packages/ui/src/components/ui/hooks/use-intersection-observer.ts": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "Returns the latest IntersectionObserverEntry with a freezeOnceVisible latch. Platform-only; nothing product-specific."
- },
  "packages/ui/src/components/ui/hooks/use-is-below-md.ts": {
   "classification": "GENERIC",
   "derivation": "audited",
@@ -972,7 +957,7 @@
  "packages/ui/src/components/ui/hooks/use-media-query.ts": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "device/width/height + isMobile/isTablet/isDesktop from matchMedia. Comments name Radix/Vaul/popover.tsx only."
+  "reason": "device/width/height + isMobile/isTablet/isDesktop from matchMedia, read through useSyncExternalStore. No strings, no storage, nothing product-specific."
  },
  "packages/ui/src/components/ui/hooks/use-optimistic-update.ts": {
   "classification": "GENERIC",
@@ -982,7 +967,7 @@
  "packages/ui/src/components/ui/hooks/use-resize-observer.ts": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "35-line ResizeObserver wrapper returning the latest entry. Nothing product-specific."
+  "reason": "The latest ResizeObserverEntry of a ref'd element. Platform only; nothing product-specific."
  },
  "packages/ui/src/components/ui/hooks/use-responsive-presentation.ts": {
   "classification": "GENERIC",
@@ -1627,7 +1612,7 @@
  "src/components/ui/label.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Trivially generic: 29-line Radix Label wrapper with a single cva class string. No copy, domain, brand or storage."
+  "reason": "Radix Label with one set of semantic-token classes and a disabled-peer rule. No copy, domain, brand or storage."
  },
  "src/components/ui/meta-strip.tsx": {
   "classification": "MIXED",
@@ -1655,9 +1640,9 @@
   "reason": "Pure compliance business logic extracted from the card. Every input field and every returned label/description is GRC-specific. The coupling is the whole point."
  },
  "src/components/ui/number-stepper.tsx": {
-  "classification": "MIXED",
+  "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Fully generic bounded-integer +/- stepper. No domain anything (its comment examples are \"Retention days\"/\"Max retries\", which are not compliance vocabulary). The only coupling is three hardcoded English a11y defaults."
+  "reason": "Bounded number field between a minus and a plus button. The three default accessible names come from next-intl (`common.ui.decrease`, `increase`, `numberInput`) and the caller can override each. Semantic tokens only; no domain vocabulary, no storage, no brand."
  },
  "src/components/ui/overlay-depth.tsx": {
   "classification": "GENERIC",
@@ -1747,12 +1732,12 @@
  "src/components/ui/slider-control.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "The Radix half of `slider.tsx`, split out so the wrapper can load it with next/dynamic: root, track, range, mark dots and thumb with the shared touch hit area. Renders no copy of its own (the accessible name is resolved by the wrapper and passed in); no domain vocabulary, no brand fill tokens, no storage; imports Radix Slider and @inflect/ui only."
+  "reason": "The Radix half of `slider.tsx`, in its own file so the wrapper can load it with next/dynamic: root, track, fill, mark dots and thumb with the shared touch hit area. Renders no copy of its own (the accessible name is resolved by the wrapper and passed in); no domain vocabulary, no brand fill tokens, no storage; imports Radix Slider and @inflect/ui only."
  },
  "src/components/ui/slider.tsx": {
-  "classification": "MIXED",
+  "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Radix Slider wrapper with the track-inset trick and mark dots. Fully generic otherwise — the comment examples (\"Impact\", \"Volume\") are not compliance vocabulary and I did not report them."
+  "reason": "The slider's props, marks, hint and names around the Radix control, which it loads with next/dynamic. The default accessible name comes from next-intl (`common.ui.slider`). No domain vocabulary, no storage, no brand."
  },
  "src/components/ui/status-badge.tsx": {
   "classification": "GENERIC",
@@ -1857,7 +1842,7 @@
  "src/components/ui/table/types.ts": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "Type-only module: feature-bound aliases over TanStack's generics plus the `UseTableProps`/`TableProps` contracts. No runtime code, no strings, no storage. It names Linear, Stripe and Vercel at :164 as design precedent for default-on selection — third-party design references, not any of the three brands in scope (Inflect, METRO, Dub), and not product coupling."
+  "reason": "Type-only module: aliases of TanStack's generics with the platform's feature set filled in, plus the `UseTableProps` / `TableProps` contracts. No runtime code, no strings, no storage, no domain vocabulary, no brand."
  },
  "src/components/ui/table/use-columns-dropdown.tsx": {
   "classification": "GENERIC",
@@ -1873,11 +1858,6 @@
   "classification": "GENERIC",
   "derivation": "audited",
   "reason": "Adapter slicing a flat array into DataTable's manual-pagination mode, with `?page=` URL sync and popstate handling. URL params only — no web storage, no cookie. No strings, no domain vocabulary; `useFilterContext` is mentioned in a comment but never imported."
- },
- "src/components/ui/table/use-table-pagination.tsx": {
-  "classification": "GENERIC",
-  "derivation": "audited",
-  "reason": "40-line pageIndex mirror between a `page` prop and TanStack's PaginationState. Trivially generic — two effects and a setState, no strings, no imports beyond react and the tanstack type."
  },
  "src/components/ui/table/virtual-table-body.tsx": {
   "classification": "GENERIC",
