@@ -58,7 +58,7 @@ export function NapPaymentPanel({ amount }: { amount: ObligationWire }) {
                 ) : (
                     <div className="py-compact" id="erp-nap-pay-code">
                         <dt className="text-content-muted">{t('erp.paymentMaster.amounts.nap.code')}</dt>
-                        <dd className="text-content-default">{t('erp.paymentMaster.amounts.nap.noCode')}</dd>
+                        <dd className="text-content-default">{t('erp.paymentMaster.amounts.nap.codeMissing')}</dd>
                     </div>
                 )}
                 {line('taxpayer', taxpayerId)}

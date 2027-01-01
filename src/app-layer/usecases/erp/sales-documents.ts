@@ -121,6 +121,9 @@ const documentSelect = {
 
 export type ErpSalesDocumentRow = Prisma.ErpSalesDocumentGetPayload<{ select: typeof documentSelect }>;
 
+/** The seller as the document froze them. */
+const frozenSeller = (json: Prisma.JsonValue) => json as unknown as FrozenSeller;
+
 export function salesDocumentView(d: ErpSalesDocumentRow) {
     const { commandHash: _hash, ...rest } = d;
     return {
@@ -131,7 +134,7 @@ export function salesDocumentView(d: ErpSalesDocumentRow) {
         eurRateDay: d.eurRateDay ? dateAsDay(d.eurRateDay) : null,
         lines: d.linesJson as unknown as SaleLine[],
         buyer: d.buyerJson as unknown as FrozenBuyer,
-        seller: d.sellerJson as unknown as FrozenSeller,
+        seller: frozenSeller(d.sellerJson),
     };
 }
 export type ErpSalesDocumentView = ReturnType<typeof salesDocumentView>;
@@ -226,7 +229,7 @@ export function rateOfInvoice(invoice: ErpSalesDocumentRow, periodCurrency: stri
 
 /** The account a note names: its invoice's once the law asks for one, and the company's first before that, as until now. */
 export const noteAccount = (invoice: ErpSalesDocumentRow, issueDay: string): string | null =>
-    ibanRequired(issueDay) ? (invoice.sellerJson as unknown as FrozenSeller).iban ?? null : null;
+    ibanRequired(issueDay) ? frozenSeller(invoice.sellerJson).iban ?? null : null;
 
 async function readDocument(db: PrismaTx, ctx: RequestContext, documentId: string) {
     if (!isErpRecordId(documentId)) throw notFound('Sales document not found.');
@@ -951,7 +954,7 @@ async function checkedDocument(ctx: RequestContext, documentId: string) {
             kind: d.kind, advance: d.advance, documentNumber: d.documentNumber, relatesToNumber: relates?.documentNumber ?? null,
             noteReason: d.noteReason, taxPointDay: dateAsDay(d.taxPointDay), issueDay: dateAsDay(d.issueDay),
             dueDay: d.dueDay ? dateAsDay(d.dueDay) : null, currency: d.currency,
-            seller: d.sellerJson as unknown as FrozenSeller, buyer: d.buyerJson as unknown as FrozenBuyer, lines: d.linesJson as unknown as SaleLine[], vatRegistered: d.vatRegistered,
+            seller: frozenSeller(d.sellerJson), buyer: d.buyerJson as unknown as FrozenBuyer, lines: d.linesJson as unknown as SaleLine[], vatRegistered: d.vatRegistered,
             paymentChannel: d.paymentChannel, ...(storedRate(d) ?? {}),
         };
         const rehearsal = await isErpRehearsalInTx(db, ctx.tenantId);

@@ -48359,7 +48359,7 @@
             "title": "Paying the National Revenue Agency",
             "waiting": "Somebody else still has to approve this amount. Pay it only after that.",
             "code": "Payment type",
-            "noCode": "No code recorded. Look it up on the agency's own page.",
+            "codeMissing": "No code recorded. Look it up on the agency's own page.",
             "codeDesc": "Which of the agency's accounts the tax goes to. Leave it empty if you are not sure.",
             "codePlaceholder": "Choose a payment type",
             "taxpayer": "Company number",
