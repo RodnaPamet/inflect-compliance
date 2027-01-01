@@ -129,7 +129,7 @@ export function runOf(over: Partial<PayRunView> = {}): PayRunView {
         isolatedCount: 1,
         totals: sums.totals,
         funds: sums.funds,
-        liabilities: runLiabilities(sums).map((l) => ({ ...l, dueOn: '2026-08-25' })),
+        liabilities: runLiabilities(sums).map((l) => ({ ...l, dueOn: '2026-08-25', possiblyUntil: null })),
         reconciled: true,
         checks: [{ code: 'RUN_TOTALS', ok: true, differenceMinor: 0, employmentIds: [] }],
         people: [personOf(1, 'Mila Georgieva', figures[0]), personOf(2, 'Ivan Petrov', figures[1]), personOf(3, 'Elena Dimova', null)],
