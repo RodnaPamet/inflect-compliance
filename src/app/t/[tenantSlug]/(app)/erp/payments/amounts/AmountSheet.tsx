@@ -23,6 +23,7 @@ import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useCurrentUserId, useTenantHref } from '@/lib/tenant-context-provider';
 import { SheetField } from '../payees/SheetField';
 import { StepModal } from '../payees/StepModal';
+import { NapPaymentPanel } from './NapPaymentPanel';
 
 type Step = 'approve' | 'reject' | 'withdraw';
 
@@ -163,6 +164,8 @@ export function AmountSheet({
                                 </SheetField>
                                 <SheetField label={t('erp.paymentMaster.amounts.colDue')}>{amount.dueDay ? formatDate(amount.dueDay) : withheld}</SheetField>
                             </dl>
+
+                            <NapPaymentPanel amount={amount} />
 
                             {!amount.redacted && (
                                 <section className="space-y-default" id="erp-amount-source">

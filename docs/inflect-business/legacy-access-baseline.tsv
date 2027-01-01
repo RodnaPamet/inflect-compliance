@@ -251,6 +251,7 @@ page	erp/journals	-	REFUSE	REFUSE	REFUSE
 page	erp/journals/[journalId]	-	REFUSE	REFUSE	REFUSE
 page	erp/ledger	-	REFUSE	REFUSE	REFUSE
 page	erp/ledger/accounts/[accountId]	-	REFUSE	REFUSE	REFUSE
+page	erp/mandates	-	REFUSE	REFUSE	REFUSE
 page	erp/migration	-	REFUSE	REFUSE	REFUSE
 page	erp/migration/[packId]	-	REFUSE	REFUSE	REFUSE
 page	erp/parallel	-	REFUSE	REFUSE	REFUSE
@@ -1455,6 +1456,7 @@ api	erp/books/[bookId]/parallel-certificates	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/parallel-runs	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/parallel-runs	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/payable-items	GET	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/payable-returns	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/payees	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/payees	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/payment-accounts	GET	REFUSE	REFUSE	REFUSE
