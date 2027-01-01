@@ -12676,14 +12676,15 @@
         "onDate": "{date}: {value}",
         "figure": {
           "covered": "Requirements with a control of their own",
-          "evidenced": "Of them, with current, approved evidence",
+          "evidenced": "Requirements whose control has current, approved evidence",
           "partiallyCovered": "Only partly covered, through a mapping",
           "reviewNeeded": "Only related, through a mapping",
           "notCovered": "Reached by nothing"
         },
-        "evidenceWithheld": "Evidence is left out, because you do not have access to it.",
+        "evidenceWithheld": "Your role does not show evidence, so nothing is said about it here.",
         "noChangeTitle": "Nothing changed",
-        "noChangeDescription": "The two days have the same controls, evidence and mappings for this framework.",
+        "noChangeDescription": "Nothing that decides this framework’s coverage changed between the two days.",
+        "noChangeShownTitle": "No change to show",
         "changes": "What changed",
         "moved": "{before} → {after}",
         "unchanged": "Still {state}",
@@ -12695,6 +12696,7 @@
           "NOT_COVERED": "not reached"
         },
         "deletedControl": "a control deleted since",
+        "withheldControl": "a control your role does not show",
         "deletedEvidence": "evidence deleted since",
         "controlAdded": "Linked: <control></control>",
         "controlRemoved": {

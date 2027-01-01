@@ -66,11 +66,11 @@ export class CoverageHistoryRepository {
         if (requirementIds.length === 0) return [];
         return traceRepository('coverageHistory.requirementLinks', ctx, async () => db.$queryRaw<RequirementLinkThen[]>`
             SELECT "controlId", "requirementId", "applicability" FROM (
-                SELECT DISTINCT ON ("controlId", "requirementId") "controlId", "requirementId", "applicability"::text AS "applicability", "change"
+                SELECT DISTINCT ON ("requirementId", "controlId") "controlId", "requirementId", "applicability"::text AS "applicability", "change"
                   FROM "CoverageHistoryEvent"
                  WHERE "tenantId" = ${ctx.tenantId} AND "subject" = 'REQUIREMENT_LINK'
                    AND "requirementId" = ANY(${[...requirementIds]}::text[]) AND "at" <= ${utc(at)}::timestamp
-                 ORDER BY "controlId", "requirementId", "id" DESC) last
+                 ORDER BY "requirementId", "controlId", "id" DESC) last
              WHERE "change" <> 'REMOVED' ORDER BY "controlId", "requirementId" LIMIT ${limit}`);
     }
 

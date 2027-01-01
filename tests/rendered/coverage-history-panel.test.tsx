@@ -61,7 +61,7 @@ const PATH = '/frameworks/ISO%2027001?action=history';
 const base = { enabled: true, framework: { key: 'ISO 27001', name: 'ISO/IEC 27001' }, startsOn: '2027-01-02', today: '2027-01-20', comparison: null };
 const COMPARED = `${PATH}&from=2027-01-05&to=2027-01-20`;
 const figures = (over: object) => ({ total: 10, covered: 0, evidenced: null, partiallyCovered: 1, reviewNeeded: 0, notCovered: 9, ...over });
-const control = { controlId: 'c1', control: { code: 'AC-1', name: 'Access reviews' } };
+const control = { controlId: 'c1', control: { code: 'AC-1', name: 'Access reviews' }, controlWithheld: false };
 const state = (over: object = {}) => ({ covered: true, evidenced: true, reach: 'DIRECT', ...over });
 const change = {
     requirementId: 'r1', code: 'A.5.1', title: 'Policies', direction: 'DOWN', before: state(), after: state({ evidenced: false }),
@@ -114,12 +114,42 @@ describe('coverage on two dates', () => {
         expect(row).not.toHaveTextContent('0 of');
     });
 
-    it('evidence withheld has no row, and says why', () => {
-        answers.set(COMPARED, compared({ evidence: 'WITHHELD' }));
-        show();
-        choose();
-        expect(screen.queryByTestId('coverage-history-evidenced')).toBeNull();
-        expect(screen.getByText(en.frameworks.detail.history.evidenceWithheld)).toBeInTheDocument();
+    describe.each(['en', 'bg'] as const)('what it may say (%s)', (language) => {
+        const words = (language === 'en' ? en : bg).frameworks.detail.history;
+        const compare = (over: object) => {
+            locale = language;
+            answers.set(COMPARED, compared(over));
+            show();
+            choose();
+        };
+
+        it('no change: nothing that decides the coverage, not that the two days are the same', () => {
+            compare({});
+            expect(screen.getByText(words.noChangeTitle)).toBeInTheDocument();
+            expect(screen.getByText(words.noChangeDescription)).toBeInTheDocument();
+            expect(screen.queryByText(words.evidenceWithheld)).toBeNull();
+        });
+
+        it('no change and evidence withheld: only that evidence is not shown, once', () => {
+            compare({ evidence: 'WITHHELD' });
+            expect(screen.queryByTestId('coverage-history-evidenced')).toBeNull();
+            expect(screen.getByText(words.noChangeShownTitle)).toBeInTheDocument();
+            expect(screen.getByText(words.evidenceWithheld)).toBeInTheDocument();
+            for (const claim of [words.noChangeTitle, words.noChangeDescription]) expect(screen.queryByText(claim)).toBeNull();
+        });
+
+        it('changes and evidence withheld: says so above them', () => {
+            compare({ evidence: 'WITHHELD', changes: [{ ...change, controlsAdded: [control] }] });
+            expect(screen.getByText(words.evidenceWithheld)).toBeInTheDocument();
+        });
+
+        it('a control the role does not show is not called deleted, and has no link', () => {
+            compare({ changes: [{ ...change, controlsAdded: [{ controlId: 'c9', control: null, controlWithheld: true }] }] });
+            const item = screen.getByTestId('coverage-history-change-A.5.1');
+            expect(item).toHaveTextContent(words.controlAdded.replace('<control></control>', words.withheldControl));
+            expect(item).not.toHaveTextContent(words.deletedControl);
+            expect(within(item).queryByRole('link')).toBeNull();
+        });
     });
 
     it('a cut read shows its limit and no figure; nothing on either day says so', () => {
@@ -150,7 +180,7 @@ describe('coverage on two dates', () => {
             changes: [{
                 ...change,
                 controlsAdded: [control],
-                controlsRemoved: [{ ...control, cause: 'UNLINKED' }, { controlId: 'c2', control: null, cause: 'CONTROL_DELETED' }],
+                controlsRemoved: [{ ...control, cause: 'UNLINKED' }, { controlId: 'c2', control: null, controlWithheld: false, cause: 'CONTROL_DELETED' }],
                 applicabilityChanged: [{ ...control, applicable: false }, { ...control, controlId: 'c3', applicable: true }],
                 evidenceGained: [evidence],
                 evidenceLost: (['DELETED', 'UNLINKED', 'EXPIRED', 'ARCHIVED', 'STATUS'] as const).map((cause, i) => ({ ...evidence, evidenceId: `l${i}`, title: cause === 'DELETED' ? null : 'Q4 export', cause })),

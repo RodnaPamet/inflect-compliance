@@ -17,9 +17,10 @@ import { randomUUID } from 'crypto';
 import type { PrismaClient } from '@prisma/client';
 import { readFileSync } from 'fs';
 import path from 'path';
+import { Client } from 'pg';
 
 import { DB_AVAILABLE } from './db-helper';
-import { prismaTestClient } from '../helpers/db';
+import { getTestDatabaseUrl, prismaTestClient } from '../helpers/db';
 import { deleteAuditRowsForTenants } from '../helpers/audit-cleanup';
 import { liveState, recordedState } from '../helpers/coverage-history-live';
 import { evidenceGapFixtures } from '../helpers/evidence-gap-fixtures';
@@ -273,6 +274,50 @@ describeFn('the coverage history', () => {
             await expect(prisma.$executeRawUnsafe(`UPDATE "CoverageHistoryCapture" SET "startedAt" = now()`)).rejects.toThrow('COVERAGE_HISTORY_APPEND_ONLY');
             await expect(prisma.$executeRawUnsafe(`INSERT INTO "CoverageHistoryCapture" ("id", "startedAt") VALUES ('OTHER', now())`)).rejects.toThrow('one_row');
         });
+    });
+
+    it('gives up on a table that stays locked, and a second run finishes what the first began', async () => {
+        const T = `${P}-locked`;
+        const clients = [new Client({ connectionString: getTestDatabaseUrl() }), new Client({ connectionString: getTestDatabaseUrl() })];
+        const [writer, deploy] = clients;
+        await Promise.all(clients.map((c) => c.connect()));
+        // The whole file as `migrate deploy` sends it, but for how long it waits.
+        const impatient = MIGRATION.replace(`lock_timeout = '60s'`, `lock_timeout = '200ms'`);
+        expect(impatient).not.toBe(MIGRATION);
+        const migrate = () => deploy.query(impatient);
+        const triggered = async () => (await deploy.query(
+            `SELECT DISTINCT tgrelid::regclass::text AS "table" FROM pg_trigger WHERE tgname = 'coverage_history_insert' ORDER BY 1`)).rows.map((r) => r.table);
+        const TABLES = ['"Control"', '"ControlRequirementLink"', '"Evidence"', '"EvidenceControlLink"', '"RequirementMapping"'];
+        try {
+            await fx.tenant(T);
+            // As before the migration: no trigger on the five tables, and no start.
+            for (const table of TABLES) for (const on of ['insert', 'update', 'delete']) await deploy.query(`DROP TRIGGER coverage_history_${on} ON ${table}`);
+            await deploy.query(`SET session_replication_role = 'replica'; DELETE FROM "CoverageHistoryCapture"; RESET session_replication_role`);
+            const controlId = await fx.control(T, 'Before', [R1]);
+
+            await writer.query('BEGIN');
+            await writer.query('LOCK TABLE "Control" IN ROW EXCLUSIVE MODE');
+            await expect(migrate()).rejects.toMatchObject({ code: '55P03' });
+            await deploy.query('ROLLBACK');
+            expect(await triggered()).toEqual(['"ControlRequirementLink"', '"EvidenceControlLink"']);
+            expect((await deploy.query('SELECT FROM "CoverageHistoryCapture"')).rowCount).toBe(0);
+            await writer.query('COMMIT');
+
+            // Half way, writes go on: some are recorded, some are not yet.
+            await prisma.controlRequirementLink.deleteMany({ where: { controlId } });
+            await prisma.control.update({ where: { id: controlId }, data: { applicability: 'NOT_APPLICABLE' } });
+
+            await migrate();
+            expect(await triggered()).toEqual(TABLES);
+            expect((await deploy.query('SELECT FROM "CoverageHistoryCapture"')).rowCount).toBe(1);
+            expect((await deploy.query('SHOW lock_timeout')).rows).toEqual([{ lock_timeout: '0' }]);
+            expect(await recordedState(prisma, T)).toEqual(await liveState(prisma, T));
+        } finally {
+            await writer.query('ROLLBACK');
+            await deploy.query('ROLLBACK');
+            await migrate();
+            await Promise.all(clients.map((c) => c.end()));
+        }
     });
 
     describe('who may read and change it', () => {

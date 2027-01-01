@@ -35,6 +35,22 @@
 --     they were written in.
 -- Run again after a failure half way, every statement is a no-op or finishes
 -- what is missing.
+--
+-- NO ENDLESS WAIT. Creating a trigger waits for the writes under way on its
+-- table, and every write that comes after waits behind it; the foreign key of
+-- `CoverageHistoryEvent` does the same on "Tenant". So each wait ends after 60
+-- seconds, the value the repo uses for a table with long transactions. Not
+-- less: the app's container runs this at its start, and a migration that gives
+-- up keeps it from starting until an operator has acted. Do not run it beside
+-- the nightly purge, whose transaction may hold these tables for 15 minutes.
+--
+-- If it does give up, Prisma says "current transaction is aborted" and the
+-- database's own log names the lock. End what holds the table, then
+-- `prisma migrate resolve --rolled-back 20270410100000_coverage_history` and
+-- start again: the second run is safe however far the first one came.
+--
+-- SET, not SET LOCAL: it holds over the transactions below.
+SET lock_timeout = '60s';
 
 -- ─── 1) Tables ────────────────────────────────────────────────────
 BEGIN;
@@ -114,6 +130,7 @@ CREATE TABLE IF NOT EXISTS "CoverageHistoryCapture" (
 );
 
 CREATE INDEX IF NOT EXISTS "CoverageHistoryEvent_subject_idx" ON "CoverageHistoryEvent"("tenantId", "subject", "controlId", "requirementId", "evidenceId", "id");
+CREATE INDEX IF NOT EXISTS "CoverageHistoryEvent_requirement_idx" ON "CoverageHistoryEvent"("tenantId", "subject", "requirementId", "controlId", "id");
 CREATE INDEX IF NOT EXISTS "RequirementMappingRevision_targetRequirementId_mappingId_id_idx" ON "RequirementMappingRevision"("targetRequirementId", "mappingId", "id");
 
 -- ─── 2) Append-only ───────────────────────────────────────────────
@@ -431,6 +448,8 @@ CREATE OR REPLACE TRIGGER coverage_history_update AFTER UPDATE ON "RequirementMa
        OR OLD."validTo" IS DISTINCT FROM NEW."validTo")
     EXECUTE FUNCTION "public"."coverage_history_of_mapping"();
 COMMIT;
+
+RESET lock_timeout;
 
 -- ─── 6) The baseline, then the start ──────────────────────────────
 BEGIN;

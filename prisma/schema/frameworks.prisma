@@ -322,6 +322,8 @@ model CoverageHistoryEvent {
   // One subject's rows lie together, newest first when read backwards: the
   // state on a date is one pass (`CoverageHistoryRepository`).
   @@index([tenantId, subject, controlId, requirementId, evidenceId, id], map: "CoverageHistoryEvent_subject_idx")
+  // The links of some requirements, read without the workspace's others.
+  @@index([tenantId, subject, requirementId, controlId, id], map: "CoverageHistoryEvent_requirement_idx")
   @@schema("public")
 }
 

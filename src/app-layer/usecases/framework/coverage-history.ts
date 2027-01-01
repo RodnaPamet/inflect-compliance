@@ -13,6 +13,8 @@
  *     the framework has no figures, not figures of nought.
  *   - EVIDENCE needs `evidence.view` beside the page's `frameworks.view`.
  *     Without it nothing is said about evidence, and nothing of it is read.
+ *   - A CONTROL'S NAME needs `controls.view`. Without it the change is listed,
+ *     and says that the name is withheld, never that the control is deleted.
  *   - NAMES ARE TODAY'S. A control or an item deleted since has none: the
  *     record holds ids, and what was deleted is not shown again here.
  *   - SWITCHED OFF by default (`TenantSecuritySettings.coverageHistoryEnabled`):
@@ -55,8 +57,10 @@ export type CoverageHistoryRefusal = 'HISTORY_NOT_STARTED' | 'DATE_BEFORE_HISTOR
 
 export interface NamedControl {
     readonly controlId: string;
-    /** NULL once the control is deleted. */
+    /** NULL once the control is deleted, or when `controlWithheld`. */
     readonly control: { readonly code: string | null; readonly name: string } | null;
+    /** The reader may not see controls, so nothing is said of this one's name. */
+    readonly controlWithheld: boolean;
 }
 export interface NamedEvidence extends NamedControl {
     readonly evidenceId: string;
@@ -270,14 +274,15 @@ async function compare(
     const named = compared.changes;
     const controlIds = [...new Set(named.flatMap((c) =>
         [...c.controlsAdded, ...[...c.controlsRemoved, ...c.applicabilityChanged, ...c.evidenceGained, ...c.evidenceLost].map((x) => x.controlId)]))];
-    const controlName = new Map((await db.control.findMany({
+    const controlWithheld = !canViewDomain(ctx, 'controls');
+    const controlName = new Map(controlWithheld ? [] : (await db.control.findMany({
         where: { tenantId: ctx.tenantId, id: { in: controlIds }, deletedAt: null }, select: { id: true, code: true, name: true }, take: controlIds.length,
     })).map((c) => [c.id, { code: c.code, name: c.name }]));
     const itemIds = [...new Set(named.flatMap((c) => [...c.evidenceGained, ...c.evidenceLost].map((e) => e.evidenceId)))];
     const titleOf = new Map((await db.evidence.findMany({
         where: { tenantId: ctx.tenantId, id: { in: itemIds }, deletedAt: null }, select: { id: true, title: true }, take: itemIds.length,
     })).map((e) => [e.id, e.title]));
-    const control = (controlId: string): NamedControl => ({ controlId, control: controlName.get(controlId) ?? null });
+    const control = (controlId: string): NamedControl => ({ controlId, control: controlName.get(controlId) ?? null, controlWithheld });
     const requirementOf = new Map(requirements.map((r) => [r.id, r]));
     const sourceOf = new Map([...sources].reverse().map((s) => {
         const { family: f, code } = obligationOf(s);

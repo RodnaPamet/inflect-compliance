@@ -30,7 +30,7 @@ import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
  *
  * Every figure is the server's. A date with none reads "Not assessed", never
  * nought, and a cut read shows no figure at all. What is deleted since has no
- * name and no link.
+ * name and no link, and neither has a control the reader's role does not show.
  */
 
 type Reach = 'DIRECT' | 'PARTIALLY_COVERED' | 'REVIEW_NEEDED' | 'NOT_COVERED';
@@ -48,6 +48,7 @@ interface Figures {
 interface NamedControl {
     controlId: string;
     control: { code: string | null; name: string } | null;
+    controlWithheld: boolean;
 }
 interface NamedEvidence extends NamedControl {
     evidenceId: string;
@@ -194,9 +195,12 @@ function ComparisonView({ tenantSlug, comparison }: { tenantSlug: string; compar
                     </div>
                 ))}
             </dl>
-            {evidence === 'WITHHELD' && <p className="text-xs text-content-muted">{t('evidenceWithheld')}</p>}
+            {evidence === 'WITHHELD' && changes.length > 0 && <p className="text-xs text-content-muted">{t('evidenceWithheld')}</p>}
             {changes.length === 0 ? (
-                <InlineEmptyState title={t('noChangeTitle')} description={t('noChangeDescription')} />
+                <InlineEmptyState
+                    title={t(evidence === 'WITHHELD' ? 'noChangeShownTitle' : 'noChangeTitle')}
+                    description={t(evidence === 'WITHHELD' ? 'evidenceWithheld' : 'noChangeDescription')}
+                />
             ) : (
                 <section className="space-y-compact" aria-label={t('changes')}>
                     <p className="text-sm font-medium text-content-default">{t('changes')}</p>
@@ -216,13 +220,13 @@ function ChangeItem({ tenantSlug, change }: { tenantSlug: string; change: Change
     const tc = useContentText();
     const standing = ({ evidenced, reach }: Change['before']) => t(`standing.${evidenced ? 'EVIDENCED' : reach}`);
     const link = cn(textLinkVariants({ tone: 'link' }), 'inline break-words');
-    const control = ({ controlId, control: named }: NamedControl) =>
+    const control = ({ controlId, control: named, controlWithheld }: NamedControl) =>
         named ? (
             <Link href={`/t/${tenantSlug}/controls/${controlId}`} className={link}>
                 {named.code ? `${named.code} · ${tc(named.name)}` : tc(named.name)}
             </Link>
         ) : (
-            t('deletedControl')
+            t(controlWithheld ? 'withheldControl' : 'deletedControl')
         );
     const evidence = (item: NamedEvidence) =>
         item.title === null ? (

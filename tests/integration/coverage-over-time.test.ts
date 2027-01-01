@@ -26,7 +26,7 @@ import { compareCoverageOverTime, computeCoverage, computeInheritedCoverage } fr
 import { compareInstants, COVERAGE_HISTORY_READ_CAPS, type InstantsCompared } from '@/app-layer/usecases/framework/coverage-history';
 import { updateTenantSecurityConfig } from '@/app-layer/usecases/tenant-security-settings';
 import { GET } from '@/app/api/t/[tenantSlug]/frameworks/[frameworkKey]/route';
-import { getPermissionsForRole } from '@/lib/permissions';
+import { getPermissionsForRole, parsePermissionsJson } from '@/lib/permissions';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logger } from '@/lib/observability/logger';
 import type { AppError } from '@/lib/errors/types';
@@ -286,7 +286,7 @@ describeFn('coverage at a past instant', () => {
         it('why each evidence item stopped counting, and which came', () => {
             const a1 = compared.changes.find((c) => c.code === 'A1')!;
             const by = (x: { cause: string }, y: { cause: string }) => (x.cause < y.cause ? -1 : 1);
-            const control = { controlId: names.kept, control: { code: 'KEPT', name: 'Control KEPT' } };
+            const control = { controlId: names.kept, control: { code: 'KEPT', name: 'Control KEPT' }, controlWithheld: false };
             expect([...a1.evidenceLost].sort(by)).toEqual([
                 { ...control, evidenceId: names.ARCHIVED, title: 'Item ARCHIVED', cause: 'ARCHIVED' },
                 { ...control, evidenceId: names.DELETED, title: null, cause: 'DELETED' },
@@ -297,7 +297,7 @@ describeFn('coverage at a past instant', () => {
             expect(a1.evidenceGained).toEqual([{ ...control, evidenceId: names.fresh, title: 'Item fresh' }]);
             // One item stays, so the requirement stands where it did.
             expect(a1.direction).toBe('SAME');
-            expect(a1.applicabilityChanged).toEqual([{ controlId: names.scoped, control: { code: 'SCOPED', name: 'Control SCOPED' }, applicable: false }]);
+            expect(a1.applicabilityChanged).toEqual([{ controlId: names.scoped, control: { code: 'SCOPED', name: 'Control SCOPED' }, controlWithheld: false, applicable: false }]);
         });
 
         it('a requirement that lost its controls comes first, with what became of each; a deleted one has no name', () => {
@@ -308,8 +308,8 @@ describeFn('coverage at a past instant', () => {
             });
             expect(compared.changes[0].controlsRemoved).toHaveLength(2);
             expect(compared.changes[0].controlsRemoved).toEqual(expect.arrayContaining([
-                { controlId: names.gone, control: null, cause: 'CONTROL_DELETED' },
-                { controlId: names.unlinked, control: { code: 'UNLINKED', name: 'Control UNLINKED' }, cause: 'UNLINKED' },
+                { controlId: names.gone, control: null, controlWithheld: false, cause: 'CONTROL_DELETED' },
+                { controlId: names.unlinked, control: { code: 'UNLINKED', name: 'Control UNLINKED' }, controlWithheld: false, cause: 'UNLINKED' },
             ]));
         });
 
@@ -400,6 +400,21 @@ describeFn('coverage at a past instant', () => {
             const answer = await ask(daysAgo(5), daysAgo(1), fx.ctx(T, 'OWNER', { appPermissions: { ...appPermissions, evidence: { ...appPermissions.evidence, view: false } } }));
             expect(answer).toMatchObject({ comparison: { evidence: 'WITHHELD', before: { covered: 1, evidenced: null }, after: { covered: 1, evidenced: null }, changes: [] } });
             expect(JSON.stringify(answer)).not.toContain('Added later');
+        });
+
+        it('a custom role that does not show controls is told a control changed, not its name, and not that it is deleted', async () => {
+            const customRole = { controls: { view: false }, evidence: { view: true }, frameworks: { view: true } };
+            const ctx = fx.ctx(T, 'READER', { appPermissions: parsePermissionsJson(customRole, 'READER') });
+            const removed = async (by: typeof ctx) => {
+                const answer = await ask(daysAgo(5), daysAgo(0), by);
+                if (!answer.enabled || answer.comparison?.status !== 'COMPARED') throw new Error('not compared');
+                return answer.comparison.changes[0].controlsRemoved;
+            };
+            const controlId = expect.any(String);
+            const [named] = await removed(fx.ctx(T));
+            expect(named).toEqual({ controlId, control: { code: expect.anything(), name: expect.any(String) }, controlWithheld: false, cause: 'UNLINKED' });
+            expect(await removed(ctx)).toEqual([{ controlId, control: null, controlWithheld: true, cause: 'UNLINKED' }]);
+            expect(JSON.stringify(await ask(daysAgo(5), daysAgo(0), ctx))).not.toContain(named.control!.name);
         });
 
         it('needs the framework’s own permission', async () => {

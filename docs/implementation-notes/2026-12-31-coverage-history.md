@@ -39,9 +39,14 @@ it, by `id`, left out when that row says REMOVED.
   lower sequence number. Negative ids put every baseline row before every change, whatever order they were written in.
 - **Each part of the migration is its own transaction.** A table is locked against writes only while its three triggers
   are made. With about a million existing rows and four writers beside it, the longest a single write waited was 89 ms.
+- **No endless wait.** Making a trigger waits for the writes under way on its table, and later writes queue behind it. So
+  each wait ends after 60 seconds (`lock_timeout`). Not less: the app's container runs the migration at its start, and
+  one that gives up keeps it from starting until an operator acts. What was done stays, and a second run makes the rest.
+- **Two indexes.** One finds a control's or an evidence item's rows, one a requirement's. Without the second, reading the
+  links of 100 requirements went through every link the workspace ever had: 285 ms against 24 ms over 600,000 rows.
 - **No actor.** Who did it is the audit trail's. These rows hold ids, states and dates.
-- **Purged with the workspace**, not kept after it: the owner asked for the life of the workspace. A row is about 260
-  bytes with its index.
+- **Purged with the workspace**, not kept after it: the owner asked for the life of the workspace. A row that
+  links two ids took about 490 bytes with its indexes; the others are smaller.
 - **An evidence item's scheduled dates are recorded** (`retentionUntil`, `nextReviewDate`), though coverage reads only
   `expiredAt`: they say why an item was archived or sent back to review.
 - **`Control.deletedAt` is recorded** though the request did not name it: coverage leaves a deleted control out, so
@@ -82,4 +87,9 @@ What reads the record: a panel on a framework's Coverage tab that compares two d
 - **Net change only.** A link removed and put back between the two days is not listed.
 - **A cut read gives no comparison.** From part of the links, a link past the limit would read as removed.
 - **Switched off by default**, which is the plan's rule for a new report. The record is kept either way.
+- **"Nothing changed" says what was asked**: that nothing which decides the coverage changed. A mapping into a requirement
+  that has its own control, or evidence on a control that does not apply, can change without moving anything. When
+  evidence is withheld the panel says that alone.
+- **A control's name needs `controls.view`.** Without it a change says the name is withheld (`controlWithheld`), so it is
+  never read as a control that was deleted.
 - **A deleted control or evidence item has no name here.** The record holds ids, and what was deleted is not shown again.

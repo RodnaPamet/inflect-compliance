@@ -47,7 +47,7 @@ The requirements most at risk come first: those where no other linked control ke
 
 A control marked not applicable to this framework is left out of both lists, and so are requirements of packs you did not choose. The panel says when it was worked out, and it is worked out again each time you come back to the page. When a mapping between frameworks uses other requirement codes than the ones listed here, as those for NIS2 do, and you hold controls it starts from, the panel says that what it reaches is not shown. The panel is a warning, not coverage: nothing it says changes the figures on this page.
 
-**{{ui:frameworks.detail.history.heading}}.** On the Coverage tab, for everyone who can see the framework, once the workspace turns on **{{ui:admin.security.coverageHistory.title}}** on the [{{ui:admin.security.title}}](../admin/security.md) page. It is off by default. You choose two days, and it shows how the framework stood at the end of each: how many requirements had a control of their own, how many of those had current, approved evidence, and how many were reached only through a mapping. Today counts up to now.
+**{{ui:frameworks.detail.history.heading}}.** On the Coverage tab, for everyone who can see the framework, once the workspace turns on **{{ui:admin.security.coverageHistory.title}}** on the [{{ui:admin.security.title}}](../admin/security.md) page. It is off by default. You choose two days, and it shows how the framework stood at the end of each: how many requirements had a control of their own, how many had a control with current, approved evidence, and how many were reached only through a mapping. Each is out of all the requirements. Today counts up to now.
 
 Below the figures is what changed for each requirement: controls linked, unlinked or deleted, controls marked applicable or not applicable, evidence that expired or was archived, deleted, unlinked or sent back for review, and mappings from other frameworks that became stronger or weaker. Requirements that stand worse come first. A link removed and put back between the two days is not a change.
 
@@ -59,7 +59,7 @@ Three things to know when you read it. Days are in UTC. Both days are counted ov
 
 ### Compare two days
 
-On **{{ui:frameworks.detail.coverageTab}}**, under **{{ui:frameworks.detail.history.heading}}**, choose the **{{ui:frameworks.detail.history.from}}**. The **{{ui:frameworks.detail.history.to}}** starts as today. Click a control or an evidence item in the list to open it. One that was deleted since has no name and no link.
+On **{{ui:frameworks.detail.coverageTab}}**, under **{{ui:frameworks.detail.history.heading}}**, choose the **{{ui:frameworks.detail.history.from}}**. The **{{ui:frameworks.detail.history.to}}** starts as today. Click a control or an evidence item in the list to open it. One that was deleted since has no name and no link. If your role does not show controls or evidence, the panel says so instead of naming them.
 
 ### Find a requirement
 
