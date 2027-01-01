@@ -10,7 +10,9 @@
  *                 mints another when the input changed; a refusal is said in
  *                 the page's own words.
  *   The quote     shows the revision's order, or offers opening one, as the
- *                 server's `orderOpen` says.
+ *                 server's `orderOpen` says; and, once finance holds an
+ *                 issued invoice for it, whether that is paid, partly paid or
+ *                 unpaid, with who sees the amounts.
  *   The policy    changes only once the open orders are reviewed, names the
  *                 version and the count the page showed, and reads the
  *                 settings again when either moved.
@@ -404,36 +406,37 @@ describe('opening an order', () => {
     });
 });
 
-describe('the quote’s order block', () => {
-    function quoteDetail(finance: Partial<QuoteDetailWire['finance']>): QuoteDetailWire {
-        return {
-            quote: { accountId: 'a-1', accountName: 'Acme Ltd' },
-            current: {
-                id: 'r-1',
-                integrity: 'VERIFIED',
-                effectiveStatus: 'ACCEPTED',
-                currency: 'EUR',
-                buyer: { name: 'Acme Ltd', identifiers: [], contactName: null, billingAddress: null },
-                seller: { legalName: 'Seller Ltd', companyNumber: null, vatNumber: null, address: null },
-                priceBasis: 'NET',
-                validUntil: AT,
-                lines: [],
-                net: '1000.00',
-                taxBreakdown: [],
-                gross: '1200.00',
-            },
-            decision: { approval: { required: false, reasons: [], approvalDiscountPercent: '0' } },
-            finance: {
-                intent: null,
-                offer: { allowed: false, refusal: null },
-                orderPolicy: 'ORDER_REQUIRED',
-                order: null,
-                orderOpen: { allowed: false, refusal: null },
-                ...finance,
-            },
-        } as unknown as QuoteDetailWire;
-    }
+function quoteDetail(finance: Partial<QuoteDetailWire['finance']>): QuoteDetailWire {
+    return {
+        quote: { accountId: 'a-1', accountName: 'Acme Ltd' },
+        current: {
+            id: 'r-1',
+            integrity: 'VERIFIED',
+            effectiveStatus: 'ACCEPTED',
+            currency: 'EUR',
+            buyer: { name: 'Acme Ltd', identifiers: [], contactName: null, billingAddress: null },
+            seller: { legalName: 'Seller Ltd', companyNumber: null, vatNumber: null, address: null },
+            priceBasis: 'NET',
+            validUntil: AT,
+            lines: [],
+            net: '1000.00',
+            taxBreakdown: [],
+            gross: '1200.00',
+        },
+        decision: { approval: { required: false, reasons: [], approvalDiscountPercent: '0' } },
+        finance: {
+            intent: null,
+            invoice: null,
+            offer: { allowed: false, refusal: null },
+            orderPolicy: 'ORDER_REQUIRED',
+            order: null,
+            orderOpen: { allowed: false, refusal: null },
+            ...finance,
+        },
+    } as unknown as QuoteDetailWire;
+}
 
+describe('the quote’s order block', () => {
     it('offers opening an order when the server allows it', () => {
         const onOpenOrder = jest.fn();
         render(<QuoteOfferPanel detail={quoteDetail({ orderOpen: { allowed: true, refusal: null } })} offering={false} onOffer={() => undefined} onOpenOrder={onOpenOrder} />);
@@ -461,6 +464,56 @@ describe('the quote’s order block', () => {
         render(<QuoteOfferPanel detail={quoteDetail({ orderOpen: { allowed: false, refusal: 'NOT_YOURS' } })} offering={false} onOffer={() => undefined} onOpenOrder={() => undefined} />);
         expect(document.getElementById('crm-quote-open-order')).toBeNull();
         expect(document.getElementById('crm-quote-order-refusal')!.textContent).toBe('Only someone who works this deal can open its order.');
+    });
+});
+
+describe('the quote’s issued invoice', () => {
+    const intent = { id: 'i-1', revisionId: 'r-1', status: 'LINKED', holdReasonCode: null, version: 4, offeredAt: AT, grossMinor: 120_000, currency: 'EUR' };
+    const show = (invoice: unknown, over: Record<string, unknown> = {}) =>
+        render(
+            <QuoteOfferPanel
+                detail={quoteDetail({ intent: { ...intent, ...over }, invoice } as Partial<QuoteDetailWire['finance']>)}
+                offering={false}
+                onOffer={() => undefined}
+                onOpenOrder={() => undefined}
+            />,
+        );
+    const line = () => document.getElementById('crm-quote-invoice');
+
+    it.each([
+        ['UNPAID', 'Unpaid'],
+        ['PARTIAL', 'Partly paid'],
+        ['PAID', 'Paid'],
+    ])('says it is %s, as of when, and that finance sees the amounts', (payment, words) => {
+        show({ payment, asOf: AT, stale: false, voided: false });
+        expect(line()!.textContent).toMatch(new RegExp(`^Invoice${words}As of `));
+        expect(line()!.textContent).toContain('Only finance sees the amounts.');
+        // The quote's own total is on the card; nothing beside the invoice's state is money.
+        expect(line()!.textContent).not.toMatch(/€/);
+        expect(line()!.textContent).not.toContain('Out of date');
+    });
+
+    it('says an old reading is out of date, and that nothing was read yet, never a zero', () => {
+        const { unmount } = show({ payment: 'PARTIAL', asOf: AT, stale: true, voided: false });
+        expect(line()!.textContent).toContain('Out of date');
+        unmount();
+        show({ payment: 'NOT_OBSERVED', asOf: null, stale: false, voided: false });
+        expect(line()!.textContent).toContain('No balance observed yet');
+    });
+
+    it('says a voided invoice is voided, whatever was paid', () => {
+        show({ payment: 'PAID', asOf: AT, stale: false, voided: true });
+        expect(line()!.textContent).toBe('InvoiceVoided');
+    });
+
+    it('shows none before one is issued, and names every step finance takes', () => {
+        const words = { QUEUED: 'In the finance queue', HELD: 'On hold for review', HANDED_OFF: 'Handed over for invoicing', ISSUING: 'Invoice being issued', LINKED: 'Invoice issued', IN_REVIEW: 'Invoice in review' };
+        for (const [status, said] of Object.entries(words)) {
+            const { unmount } = show(null, { status });
+            expect(document.getElementById('crm-quote-finance-intent')!.textContent).toContain(said);
+            expect(line()).toBeNull();
+            unmount();
+        }
     });
 });
 

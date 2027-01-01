@@ -171,6 +171,7 @@ model ErpPaymentBatch {
   approvals    ErpPaymentApproval[]
   dispatches   ErpPaymentDispatch[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@unique([bookId, batchNumber])
   @@index([tenantId, bookId, batchStatus, createdAt])
@@ -214,9 +215,10 @@ model ErpPaymentInstruction {
   createdAt            DateTime  @default(now())
 
   tenant  Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  batch   ErpPaymentBatch    @relation(fields: [batchId], references: [id], onDelete: NoAction)
+  batch   ErpPaymentBatch    @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: NoAction)
   notices ErpPaymentNotice[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, endToEndRef])
   @@unique([batchId, position])
   @@index([tenantId, bookId, lineState])
@@ -245,7 +247,7 @@ model ErpPaymentApproval {
   createdAt      DateTime @default(now())
 
   tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  batch  ErpPaymentBatch @relation(fields: [batchId], references: [id], onDelete: NoAction)
+  batch  ErpPaymentBatch @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: NoAction)
 
   @@unique([batchId, revision, approverUserId])
   @@index([tenantId, batchId])
@@ -278,7 +280,7 @@ model ErpPaymentDispatch {
   createdAt        DateTime  @default(now())
 
   tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  batch  ErpPaymentBatch @relation(fields: [batchId], references: [id], onDelete: NoAction)
+  batch  ErpPaymentBatch @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: NoAction)
 
   @@unique([tenantId, messageRef])
   @@index([tenantId, dispatchState])
@@ -307,7 +309,7 @@ model ErpPaymentNotice {
   createdAt         DateTime @default(now())
 
   tenant      Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  instruction ErpPaymentInstruction @relation(fields: [instructionId], references: [id], onDelete: NoAction)
+  instruction ErpPaymentInstruction @relation(fields: [tenantId, instructionId], references: [tenantId, id], onDelete: NoAction)
 
   @@unique([tenantId, noticeSource, noticeKey])
   @@index([tenantId, instructionId, createdAt])
@@ -340,6 +342,7 @@ model ErpCashBox {
   vouchers ErpCashVoucher[]
   counts   ErpCashCount[]
 
+  @@unique([tenantId, id])
   @@index([tenantId, bookId, boxStatus])
   @@index([tenantId, ledgerAccountId])
   @@schema("public")
@@ -376,7 +379,7 @@ model ErpCashVoucher {
   createdAt         DateTime  @default(now())
 
   tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  box    ErpCashBox @relation(fields: [cashBoxId], references: [id], onDelete: NoAction)
+  box    ErpCashBox @relation(fields: [tenantId, cashBoxId], references: [tenantId, id], onDelete: NoAction)
 
   @@unique([tenantId, commandId])
   @@unique([cashBoxId, voucherNumber])
@@ -419,7 +422,7 @@ model ErpCashCount {
   createdAt         DateTime  @default(now())
 
   tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  box    ErpCashBox @relation(fields: [cashBoxId], references: [id], onDelete: NoAction)
+  box    ErpCashBox @relation(fields: [tenantId, cashBoxId], references: [tenantId, id], onDelete: NoAction)
 
   @@unique([tenantId, commandId])
   @@index([tenantId, cashBoxId, createdAt])

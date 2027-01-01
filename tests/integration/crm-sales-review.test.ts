@@ -1211,10 +1211,14 @@ describe('the recovery', () => {
             commandId: command(),
         });
         expect((await getCrmSalesMetrics(manager)).metrics.outstanding_invoices).toMatchObject({ state: 'UNAVAILABLE', reason: 'BALANCE_STALE', issued: 1 });
+        // A seller is told the reading is old, and still no amount of it.
+        expect((await getCrmSalesMetrics(seller)).metrics.outstanding_invoices).toMatchObject({
+            reason: 'BALANCE_STALE', amounts: 'FINANCE_ONLY', outstanding: null, settled: null, stale: { count: 1 }, unpaid: 0, partlyPaid: 0, paid: 0,
+        });
         await recordCrmInvoiceBalanceCheck(manager, fixture.intentId, { unpaid: '4800', sourceTimestamp: new Date().toISOString(), commandId: command() });
         const fresh = (await getCrmSalesMetrics(manager)).metrics.outstanding_invoices;
         expect(fresh).toMatchObject({ state: 'AVAILABLE', issued: 1 });
-        expect(eur(fresh.outstanding)).toBe('4800.00');
+        expect(eur(fresh.outstanding!)).toBe('4800.00');
 
         // Direct account, deal and task views keep working.
         expect((await getCrmAccount(seller, fixture.accountId)).name).toBe('Пример Трейд ООД');

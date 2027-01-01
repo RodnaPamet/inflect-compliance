@@ -60,7 +60,7 @@ import { createCrmAccount } from '@/app-layer/usecases/crm/accounts';
 import { createCrmDeal } from '@/app-layer/usecases/crm/deals';
 import { createCrmProduct } from '@/app-layer/usecases/crm/products';
 import { getCrmQuoteSettings, updateCrmQuoteSettings } from '@/app-layer/usecases/crm/quote-settings';
-import { createCrmQuote } from '@/app-layer/usecases/crm/quotes';
+import { createCrmQuote, getCrmQuote } from '@/app-layer/usecases/crm/quotes';
 import { decideCrmQuoteRevision } from '@/app-layer/usecases/crm/quote-decisions';
 import { getCrmInvoiceIntent, offerCrmInvoiceIntents, type CrmInvoiceIntentView } from '@/app-layer/usecases/crm/invoice-intents';
 import { recordCrmInvoiceReference } from '@/app-layer/usecases/crm/invoice-links';
@@ -595,14 +595,38 @@ describe('delivery, void and dispute', () => {
 });
 
 describe('the roles and the database', () => {
-    it('is finance’s alone to record; a seller sees the dimensions without the history; another workspace reaches nothing', async () => {
+    it('shows no invoice on the quote before one is issued, and a voided one as voided', async () => {
+        const waiting = await queued();
+        const seller = await ctxOf(T1, user.seller);
+        expect((await getCrmQuote(seller, waiting.quoteId)).finance).toMatchObject({ intent: { status: 'QUEUED' }, invoice: null });
+        const { finance, intent } = await issuedFitting();
+        expect((await getCrmQuote(seller, intent.quoteId)).finance.invoice).toStrictEqual({ payment: 'NOT_OBSERVED', asOf: null, stale: false, voided: false });
+        await recordCrmInvoiceFact(finance, intent.id, { kind: 'VOIDED', code: 'CANCELLED_IN_BOOK', occurredAt: new Date().toISOString(), commandId: command() });
+        expect((await getCrmQuote(seller, intent.quoteId)).finance.invoice).toMatchObject({ voided: true });
+    });
+
+    it('is finance’s alone to record; a seller sees the state without an amount or the history; another workspace reaches nothing', async () => {
         const { finance, intent } = await issuedFitting();
         await refresh(finance, intent.id);
         await recordCrmInvoiceFact(finance, intent.id, { kind: 'DELIVERED', code: 'EMAIL', occurredAt: new Date().toISOString(), commandId: command() });
         const seller = await ctxOf(T1, user.seller);
         const seen = await getCrmInvoiceIntent(seller, intent.id);
         expect(seen.status.dimensions).toMatchObject({ issued: 'ISSUED', payment: { state: 'UNPAID' }, delivery: { state: 'DELIVERED' } });
-        expect(seen.status.history).toBeNull();
+        expect(seen.status).toMatchObject({
+            amounts: 'FINANCE_ONLY',
+            history: null,
+            dimensions: { payment: { amountMinor: null, unpaidMinor: null, settledMinor: null, stale: false, source: 'CONNECTION_READ' } },
+        });
+        expect(seen.status.dimensions.payment.asOf).toBeInstanceOf(Date);
+        expect((await getCrmInvoiceIntent(finance, intent.id)).status).toMatchObject({
+            amounts: 'SHOWN', dimensions: { payment: { state: 'UNPAID', amountMinor: 480_000, unpaidMinor: 480_000, settledMinor: 0 } },
+        });
+
+        // The quote's own page says it to whoever sees the quote, finance included, and never an amount but the quote's own total.
+        for (const who of [seller, finance]) {
+            const { finance: card } = await getCrmQuote(who, intent.quoteId);
+            expect(card.invoice).toStrictEqual({ payment: 'UNPAID', asOf: seen.status.dimensions.payment.asOf, stale: false, voided: false });
+        }
         expect(seen.can).toMatchObject({ refreshBalance: false, recordBalance: false, recordFact: false });
 
         const check = { unpaid: '0', sourceTimestamp: new Date().toISOString(), commandId: command() };

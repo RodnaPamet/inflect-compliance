@@ -25,6 +25,8 @@ import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { codeOf } from '../helpers/source-blocks';
+import { LEGACY_KEY_FAMILY_URNS } from '@/app-layer/domain/framework-representation';
+import { alignedCatalogueCodes, alignedLibraryRow, NIS2_FAMILY_URN } from '@/app-layer/domain/mapping-report-alignment';
 import {
     ALL_DAY_DATE_SHAPES,
     CALENDAR_VENDOR_OPERATIONS,
@@ -33,7 +35,9 @@ import { WORKSPACE_HEADER_TALLY_MESSAGE } from '@/lib/agentic/managed-agents/wor
 import { KNOWLEDGE_RERANK_POOL } from '@/app-layer/services/knowledge-search-revision';
 import { MANAGED_AGENTS_ENDPOINT_NAMES } from '@/lib/agentic/tool-runner/client';
 import { TEI_DEADLINE_MS } from '@/lib/ai/embeddings/tei-provider';
+import { INHERITED_REACH_CANDIDATE_CAP, INHERITED_REQUIREMENT_CAP } from '@/lib/inherited-reach-bounds';
 import { MAX_CHUNK_CHARS } from '@/lib/knowledge/paragraph-chunker';
+import { MAPPING_EDGE_CAP } from '@/lib/mapping-edge-cap';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const read = (rel: string) => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
@@ -190,12 +194,15 @@ describe('the scripts it runs', () => {
         // +backup-sizes and +continuous-backup: sizes, and the slot's state.
         // +evidence-gap-prevalence: one row of counts over the evidence dates.
         // +evidence-chain-prevalence: counts per gap code and per read.
+        // +nis-pairing-effect: who holds NIS2, and the figures today beside after.
         // +workspace-purge: what deleted workspaces still hold.
         // +firm-leavers (Infleqt Audit 5H): one row of counts over memberships.
         // +pm-without-subscription: one row of counts over the module's grants.
         // +app-domain: one row of counts of what is tied to the old address.
-        expect(psql).toHaveLength(15);
-        expect(psql.filter((l) => !l.includes("PGOPTIONS='-c default_transaction_read_only=on'"))).toEqual([]);
+        expect(psql).toHaveLength(16);
+        expect(psql.filter((l) => !/PGOPTIONS='-c default_transaction_read_only=on( -c statement_timeout=60s)?'/.test(l))).toEqual([]);
+        // The one query heavy enough to need a limit of its own: cancelling the job does not stop it.
+        expect(psql.filter((l) => l.includes('statement_timeout'))).toHaveLength(1);
         // bcrypt's probe, and posture-provider-names' digest step — the second
         // reads the query's rows on stdin and runs no query of its own.
         // +audit-domain (Infleqt Audit 5a): `node -e` reducing nine named
@@ -296,14 +303,17 @@ describe('the scripts it runs', () => {
         // which is exactly the kind of count two green branches get wrong.
         // +audit-job-writes (#2851). +audit-web-writes (#6923). +knowledge-index (one heredoc, two statements).
         // +backup-sizes, +continuous-backup, +evidence-gap-prevalence.
-        // +evidence-chain-prevalence (one heredoc, two statements).
+        // +evidence-chain-prevalence (one heredoc, three statements, behind a look for one table).
+        // +nis-pairing-effect (one heredoc, two statements).
         // +workspace-purge (one heredoc, two statements).
         // +firm-leavers.
         // +pm-without-subscription.
         // +app-domain.
-        expect(queries).toHaveLength(15);
+        expect(queries).toHaveLength(16);
         expect(queries.filter((q) => !/^\s*SELECT\b/.test(q))).toEqual([]);
-        expect(queries.filter((q) => /\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|GRANT|COPY|SET)\b/i.test(q))).toEqual([]);
+        // psql's own `\set` is no SQL; what it holds is read with the rest.
+        const sql = queries.map((q) => q.replace(/^\\set /gm, ''));
+        expect(sql.filter((q) => /\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|GRANT|COPY|SET)\b/i.test(q))).toEqual([]);
     });
 
     it('the automation-rules query prints counts, never a rule name, a tenant id or free text', () => {
@@ -363,20 +373,79 @@ describe('the scripts it runs', () => {
     it('the evidence-chain-prevalence query returns fixed names and counts, never a record', () => {
         const chain = queries.filter((q) => q.includes('ACCEPTED_NOT_OFFERED'));
         expect(chain).toHaveLength(1);
-        const statements = chain[0].split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
+        const [look, body] = chain[0].split(/^\\endif$/m);
+        // The look before them prints nothing (\gset), and names no table's rows.
+        expect(look.match(/\bSELECT\b[^\n]*/)![0]).toBe(`SELECT to_regclass('public."CrmInvoiceErpNotice"') IS NOT NULL AS has_erp_notices \\gset`);
+        const statements = body.split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
         const outer = statements.map((q) => q.split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}|, (?=limits\.)/).map((c) => c.trim()));
         expect(outer.map((cols) => cols.map((c) => c.split(/\s+/).pop()))).toEqual([
             ['codes.gap', 'workspaces_judged', 'judged', 'workspaces_with_it', 'would_be_listed'],
             ['limits.answer', 'limits.read', 'rows_it_takes', 'workspaces_looked_at', 'workspaces_with_rows', 'past_half', 'cut'],
+            ['erp_invoices_only_in_the_audit_log', 'entries_held_for_erp_figures_with_no_notice', 'workspaces_with_either'],
         ]);
         // Every column is a literal of the statement's own lists, or a count.
         expect(outer.flat().filter((c) => !/^(CASE WHEN )?count\(/.test(c))).toEqual(['codes.gap', 'limits.answer', 'limits.read', 'limits.most AS rows_it_takes']);
-        expect(statements.map((q) => q.slice(q.lastIndexOf('GROUP BY')))).toEqual([
+        // The third is one row over every workspace.
+        expect(statements[2]).not.toContain('GROUP BY');
+        expect(statements.slice(0, 2).map((q) => q.slice(q.lastIndexOf('GROUP BY')))).toEqual([
             'GROUP BY codes.place, codes.gap ORDER BY codes.place',
             'GROUP BY limits.place, limits.answer, limits.read, limits.most ORDER BY limits.place',
         ]);
         // Nothing that names a customer, a quote or an invoice is read at all.
         expect(chain[0]).not.toMatch(/"(name|title|slug|accountName|quoteNumber|externalReference|externalIssuer|buyerJson)"/);
+    });
+
+    describe('nis-pairing-effect', () => {
+        const paired = queries.filter((q) => q.includes('holding_nis2'));
+        const statements = (paired[0] ?? '').split(/;\s*$/m).map((q) => q.trim()).filter(Boolean);
+
+        it('returns fixed labels and counts, and names no workspace, control or requirement', () => {
+            expect(paired).toHaveLength(1);
+            const outer = statements.map((q) => q.split(/^FROM\b/m)[0].replace(/^SELECT /, '').split(/,\n {2}|, (?=pairings\.|count\(w)/).map((c) => c.trim()));
+            expect(outer.map((cols) => cols.map((c) => c.split(/\s+/).pop()))).toEqual([
+                ['live_workspaces', 'holding_nis2', 'catalogue_row_only', 'library_row_only', 'both_rows', 'mappings_into_nis2', 'mappings_out_of_nis2'],
+                ['views.figures_for', 'pairings.articles_counted', 'workspaces_counted', 'of_them_with_any_control', 'of_them_with_any_framework',
+                    'requirements_added_up', 'own_control_now', 'own_control_then', 'reached_now', 'reached_then', 'partly_covered_now', 'partly_covered_then',
+                    'workspaces_0_changes', 'workspaces_1_2_changes', 'workspaces_3_5_changes', 'workspaces_6_or_more_changes', 'most_changes_in_one_workspace',
+                    'workspaces_with_more_lines_only', 'workspaces_past_a_read_limit', 'workspaces_past_the_list_limit'],
+            ]);
+            // Every other column is a count, and NOT ASSESSED where there is nobody to count.
+            const counted = /^(count\(|\(SELECT count\(\*\)|CASE WHEN count\(w\.tenant\) = 0 THEN 'NOT ASSESSED' ELSE sum\([^)]*\)::text END AS |CASE WHEN COALESCE\(bool_and\(w\.in_force\), false\) THEN (sum|count|max)\([^)]*\)[^\n]*::text ELSE 'NOT ASSESSED' END AS )/;
+            expect(outer.flat().filter((c) => !counted.test(c))).toEqual(['views.figures_for', 'pairings.articles_counted']);
+            expect(statements[1].slice(statements[1].lastIndexOf('GROUP BY'))).toBe(
+                'GROUP BY views.place, views.figures_for, pairings.s, pairings.articles_counted ORDER BY views.place, pairings.s',
+            );
+            expect(paired[0]).not.toMatch(/"(name|title|slug|description|rationale)"/);
+        });
+
+        it('is stopped by the server after a minute, says so, and fails', () => {
+            const branch = read('deploy/vm-check/remote.sh').split(/^nis-pairing-effect\)$/m)[1].split(/^ {4};;$/m)[0];
+            const run = (psql: string) => spawnSync('bash', ['-c', `set -euo pipefail; need() { echo id; }; docker() { ${psql}; }\n${branch}`], { encoding: 'utf8' });
+            const stopped = run("echo 'ERROR:  canceling statement due to statement timeout'; return 3");
+            expect(stopped.status).toBe(3);
+            expect(stopped.stdout).toMatch(/^STOPPED: a query ran for 60 seconds/m);
+            expect(stopped.stdout).not.toContain('How to read it');
+            const fine = run('echo figures');
+            expect([fine.status, fine.stdout.includes('STOPPED'), fine.stdout.includes('How to read it')]).toEqual([0, false, true]);
+        });
+
+        it('pairs exactly the codes the product\u2019s own table pairs', () => {
+            const inSql = [...paired[0].matchAll(/\('(Art\.[^']+)', '([^']+)', (true|false)\)/g)].map(([, article, code, part]) => [article, { code, part: part === 'true' }]);
+            expect(inSql).toHaveLength(15);
+            expect(Object.fromEntries(inSql)).toEqual(
+                Object.fromEntries(alignedCatalogueCodes(NIS2_FAMILY_URN).map((article) => [article, alignedLibraryRow(NIS2_FAMILY_URN, article)])),
+            );
+        });
+
+        it('places a framework row in its family, and stops at the limits, as the product does', () => {
+            const families = [...paired[0].matchAll(/WHEN '([A-Z0-9]+)' THEN '(urn:[^']+)'/g)].map(([, key, urn]) => [key, urn]);
+            expect(Object.fromEntries(families)).toEqual(LEGACY_KEY_FAMILY_URNS);
+            expect(new Set(paired[0].match(/urn:inflect:library:nis2[^']*/g))).toEqual(new Set([NIS2_FAMILY_URN]));
+            expect(paired[0]).toContain(
+                `${MAPPING_EDGE_CAP} < count(DISTINCT edge.id) OR ${INHERITED_REQUIREMENT_CAP} < count(DISTINCT stands.id) AS cut`,
+            );
+            expect(paired[0]).toContain(`${INHERITED_REACH_CANDIDATE_CAP} < count(*) AS cut`);
+        });
     });
 
     it('the firm-leavers query returns one row of counts, and names no firm, client, person or key', () => {
@@ -482,7 +551,9 @@ describe('file-store', () => {
             fs.writeFileSync(path.join(root, 'said'), said);
             fs.writeFileSync(path.join(root, 'docker'), `#!/usr/bin/env bash\ncat "${root}/said"\necho "KEY=GOOG1SECRET in a compose warning" >&2\nexit ${exit}\n`, { mode: 0o755 });
             const script = fs.readFileSync(FILE, 'utf8').replace(/^ {4}cd \/opt\/inflect$/m, `    cd "${root}"`);
-            const r = spawnSync('bash', ['-c', script, 'remote.sh', 'file-store'], { env: { NODE_ENV: 'test', PATH: `${root}:/usr/bin:/bin` }, encoding: 'utf8' });
+            // As a file, as on the VM: the script is longer than one argument may be.
+            fs.writeFileSync(path.join(root, 'remote.sh'), script);
+            const r = spawnSync('bash', [path.join(root, 'remote.sh'), 'file-store'], { env: { NODE_ENV: 'test', PATH: `${root}:/usr/bin:/bin` }, encoding: 'utf8' });
             return { status: r.status, out: r.stdout + r.stderr };
         } finally {
             fs.rmSync(root, { recursive: true, force: true });

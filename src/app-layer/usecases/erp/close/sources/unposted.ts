@@ -102,7 +102,7 @@ async function unpostedPayRunsInTx(db: PrismaTx, tenantId: string, bookId: strin
     if (unstamped.length === 0) return owing;
     const posted = await db.erpSourceEvent.findMany({
         where: {
-            tenantId, bookId, documentType: PAY_RUN_DOCUMENT_TYPE, sourceId: { in: unstamped.map((r) => r.id) }, journal: { status: 'POSTED' },
+            tenantId, bookId, documentType: PAY_RUN_DOCUMENT_TYPE, sourceId: { in: unstamped.map((r) => r.id) }, journal: { bookId, status: 'POSTED' },
         },
         select: { sourceId: true }, take: UNSTAMPED_MAX,
     });

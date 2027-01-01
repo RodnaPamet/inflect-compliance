@@ -19,7 +19,9 @@
  * UNKNOWN. While an attempt is DISPATCHING or UNKNOWN no new attempt starts
  * (a partial unique index holds one open attempt per intent), and an
  * attempt that made an invoice ends issuing for good. A refused or unsent
- * attempt lets finance try again on the same connection.
+ * attempt lets finance try again on the same connection. No attempt starts
+ * while an invoice ERP issued for the entry is unsettled
+ * (`invoice-erp-notices.ts`).
  *
  * RECONCILING (`reconcileCrmInvoiceAttempt`) settles an UNKNOWN attempt from
  * what the book holds, never from a status code: LINK names the book's
@@ -68,6 +70,7 @@ import { CRM_COMMAND_KEY } from './deals';
 import { dayText, quoteText, utcToday } from './quote-values';
 import { revisionWithQuoteSelect } from './quote-decisions';
 import { assertConnectionInUse, connectionSelect, readConnection, type ConnectionRow } from './accounting-connections';
+import { assertNoOpenErpInvoice } from './invoice-erp-notice-view';
 import { parseSourceTimestamp } from './invoice-links';
 import {
     CRM_INVOICE_INTENT_NOTE_MAX,
@@ -469,6 +472,8 @@ async function prepareAttempt(
                 issuer: intent.issuer,
             });
         }
+
+        await assertNoOpenErpInvoice(db, ctx, intentId);
 
         const now = new Date();
         const attempts = await db.crmInvoiceAttempt.findMany({

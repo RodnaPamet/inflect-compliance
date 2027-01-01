@@ -250,7 +250,7 @@ describe('the gate', () => {
     it('drills into €9,450 open and €20,500 won, each drill-down summing to its headline', async () => {
         const seller = await ctxOf(T1, user.seller);
         const report = await getCrmSalesMetrics(seller);
-        expect(report.dictionaryVersion).toBe(1);
+        expect(report.dictionaryVersion).toBe(2);
         expect(report.filters).toMatchObject({ pipelineId: fixture.pipeline.id, pipelineNamed: false, ownerUserId: null, currency: null });
 
         const open = report.metrics.open_value;
@@ -288,8 +288,8 @@ describe('the gate', () => {
         // Accepted is not issued, and issued is not paid: no cash anywhere.
         const outstanding = report.metrics.outstanding_invoices;
         expect(outstanding).toMatchObject({ state: 'AVAILABLE', issued: 0, paid: 0, voided: 0 });
-        expect(outstanding.outstanding).toStrictEqual([]);
-        expect(outstanding.settled).toStrictEqual([]);
+        // What is owed and received is finance's to read: nothing issued is still no amount, never an empty total.
+        expect(outstanding).toMatchObject({ amounts: 'FINANCE_ONLY', outstanding: null, settled: null });
 
         // Naming the first pipeline narrows accepted value to it: nothing.
         const firstOnly = await getCrmSalesMetrics(seller, { pipelineId: fixture.pipeline.id });
@@ -320,23 +320,43 @@ describe('the gate', () => {
         await recordCrmInvoiceBalanceCheck(finance, intentId, { unpaid: '4800', sourceTimestamp: when, commandId: command() });
         o = (await getCrmSalesMetrics(finance)).metrics.outstanding_invoices;
         expect(o).toMatchObject({ state: 'AVAILABLE', issued: 1, paid: 0 });
-        expect(eur(o.outstanding)).toBe('4800.00');
+        expect(o).toMatchObject({ amounts: 'SHOWN', unpaid: 1, partlyPaid: 0 });
+        expect(eur(o.outstanding!)).toBe('4800.00');
         expect(o.settled).toStrictEqual([]);
 
         await recordCrmInvoiceBalanceCheck(finance, intentId, { unpaid: '1800', sourceTimestamp: new Date().toISOString(), commandId: command() });
         o = (await getCrmSalesMetrics(finance)).metrics.outstanding_invoices;
-        expect(eur(o.outstanding)).toBe('1800.00');
-        expect(eur(o.settled)).toBe('3000.00');
+        expect(eur(o.outstanding!)).toBe('1800.00');
+        expect(eur(o.settled!)).toBe('3000.00');
         const invoices = await listCrmSalesMetricRecords(finance, 'outstanding_invoices', {});
         expect(invoices.kind).toBe('INVOICES');
         expect(invoices.items).toStrictEqual([
-            expect.objectContaining({ intentId, standing: 'OUTSTANDING', unpaidMinor: 180_000, settledMinor: 300_000, dealId: fixture.fitOutDealId }),
+            expect.objectContaining({ intentId, standing: 'OUTSTANDING', payment: 'PARTIAL', unpaidMinor: 180_000, settledMinor: 300_000, dealId: fixture.fitOutDealId }),
         ]);
+        const financeCsv = (await exportCrmSalesMetricRecords(finance, 'outstanding_invoices', {}, { locale: 'en' })).csv;
+        expect(financeCsv).toContain('unpaid');
+        expect(financeCsv).toContain('1800.00');
 
-        // The deal's seller reads the same invoice; accepted value is still the acceptance, not the payment.
+        // The deal's seller reads that the same invoice is partly paid, and no amount of it, in every form of the figure.
         const seller = await ctxOf(T1, user.seller);
         const sellers = (await getCrmSalesMetrics(seller)).metrics;
-        expect(eur(sellers.outstanding_invoices.settled)).toBe('3000.00');
+        expect(sellers.outstanding_invoices).toMatchObject({
+            state: 'AVAILABLE', issued: 1, amounts: 'FINANCE_ONLY', currencies: ['EUR'], outstanding: null, settled: null,
+            unpaid: 0, partlyPaid: 1, paid: 0, voided: 0, notObserved: { count: 0, gross: null }, stale: { count: 0 },
+        });
+        const theirs = await listCrmSalesMetricRecords(seller, 'outstanding_invoices', {});
+        expect(theirs).toMatchObject({
+            kind: 'INVOICES',
+            amounts: 'FINANCE_ONLY',
+            items: [{ intentId, standing: 'OUTSTANDING', payment: 'PARTIAL', unpaidMinor: null, settledMinor: null, gross: '4800.00' }],
+        });
+        const { csv } = await exportCrmSalesMetricRecords(seller, 'outstanding_invoices', {}, { locale: 'en' });
+        const csvLines = csv.replace(/^\uFEFF/, '').replace(/"/g, '').trim().split(/\r?\n/);
+        expect(csvLines[0]).toBe('quote,revision_number,currency,gross,standing,payment,reading_as_of');
+        expect(csvLines[1]).toContain('PARTIAL');
+        const everything = [JSON.stringify(sellers.outstanding_invoices), JSON.stringify(theirs), csv].join('\n');
+        expect(everything).not.toMatch(/1800\.00|3000\.00|180000|300000/);
+        // Accepted value is still the acceptance, not the payment.
         expect(eur(sellers.accepted_value.totals)).toBe('4800.00');
     });
 });
@@ -391,6 +411,7 @@ describe('the export', () => {
         }
         const audit = await prisma.auditLog.findFirst({
             where: { tenantId: T1, action: 'CRM_METRIC_RECORDS_EXPORTED', userId: user.seller },
+            orderBy: { createdAt: 'desc' },
             select: { entity: true, detailsJson: true },
         });
         expect(audit).toMatchObject({ entity: 'CrmSalesMetric', detailsJson: { metric: 'open_value', rows: 3 } });

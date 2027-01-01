@@ -331,6 +331,7 @@ describe('the offer', () => {
         expect(before.current).toMatchObject({ netMinor: 400_000, taxMinor: 80_000, grossMinor: 480_000, currency: 'EUR', status: 'ACCEPTED' });
         expect(before.finance).toEqual({
             intent: null,
+            invoice: null,
             offer: { allowed: true, refusal: null },
             orderPolicy: 'DIRECT',
             order: null,
@@ -386,7 +387,7 @@ describe('the offer', () => {
         expect(detail.revision.grossMinor).toBe(480_000);
         expect(detail.acceptance).toMatchObject({ method: 'SIGNED_DOCUMENT', reference: 'PO-2026-0042' });
         expect(detail.events.map((e) => [e.kind, e.toStatus, e.toVersion])).toEqual([['OFFERED', 'QUEUED', 1]]);
-        expect(detail.can).toEqual({ hold: true, release: false, openQuote: true, recordReference: false, decideReview: false, issue: true, reconcile: false, refreshBalance: false, recordBalance: false, recordFact: false });
+        expect(detail.can).toEqual({ hold: true, release: false, openQuote: true, recordReference: false, decideReview: false, issue: true, reconcile: false, refreshBalance: false, recordBalance: false, recordFact: false, settleErpInvoice: false });
         expect(detail.intent.buyerName).toBe(detail.revision.buyer.name);
         expect(detail.intent.buyerName).not.toBe('');
 
@@ -531,9 +532,9 @@ describe('the queue', () => {
         const dealId = (await createCrmDeal(seller, { accountId: account.id, title: 'Goes private', amount: '4800' })).deal.id;
         const intent = await offered(seller, (await acceptedQuote(seller, dealId)).revisionId);
 
-        expect((await getCrmInvoiceIntent(seller2, intent.id)).can).toEqual({ hold: false, release: false, openQuote: true, recordReference: false, decideReview: false, issue: false, reconcile: false, refreshBalance: false, recordBalance: false, recordFact: false });
-        expect((await getCrmInvoiceIntent(reader, intent.id)).can).toEqual({ hold: false, release: false, openQuote: true, recordReference: false, decideReview: false, issue: false, reconcile: false, refreshBalance: false, recordBalance: false, recordFact: false });
-        expect((await getCrmInvoiceIntent(seller, intent.id)).can).toEqual({ hold: true, release: false, openQuote: true, recordReference: false, decideReview: false, issue: false, reconcile: false, refreshBalance: false, recordBalance: false, recordFact: false });
+        expect((await getCrmInvoiceIntent(seller2, intent.id)).can).toEqual({ hold: false, release: false, openQuote: true, recordReference: false, decideReview: false, issue: false, reconcile: false, refreshBalance: false, recordBalance: false, recordFact: false, settleErpInvoice: false });
+        expect((await getCrmInvoiceIntent(reader, intent.id)).can).toEqual({ hold: false, release: false, openQuote: true, recordReference: false, decideReview: false, issue: false, reconcile: false, refreshBalance: false, recordBalance: false, recordFact: false, settleErpInvoice: false });
+        expect((await getCrmInvoiceIntent(seller, intent.id)).can).toEqual({ hold: true, release: false, openQuote: true, recordReference: false, decideReview: false, issue: false, reconcile: false, refreshBalance: false, recordBalance: false, recordFact: false, settleErpInvoice: false });
         expect((await getCrmInvoiceIntent(manager, intent.id)).can.openQuote).toBe(true);
 
         await updateCrmAccount(seller, account.id, { version: account.version, visibility: 'PRIVATE' });
@@ -592,7 +593,7 @@ describe('hold and release', () => {
 
         await expect(releaseCrmInvoiceIntent(seller, intent.id, { expectedVersion: 2, commandId: randomUUID() }))
             .rejects.toMatchObject({ status: 403, details: { reason: 'CRM_FINANCE_REVIEW_REQUIRED' } });
-        expect((await getCrmInvoiceIntent(manager, intent.id)).can).toEqual({ hold: false, release: true, openQuote: true, recordReference: false, decideReview: false, issue: false, reconcile: false, refreshBalance: false, recordBalance: false, recordFact: false });
+        expect((await getCrmInvoiceIntent(manager, intent.id)).can).toEqual({ hold: false, release: true, openQuote: true, recordReference: false, decideReview: false, issue: false, reconcile: false, refreshBalance: false, recordBalance: false, recordFact: false, settleErpInvoice: false });
         const released = await releaseCrmInvoiceIntent(manager, intent.id, { note: 'Checked with the customer: the price stands.', expectedVersion: 2, commandId: randomUUID() });
         expect(released.intent).toMatchObject({ status: 'QUEUED', holdReasonCode: null, version: 3 });
 

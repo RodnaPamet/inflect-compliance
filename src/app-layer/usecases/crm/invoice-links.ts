@@ -26,7 +26,7 @@
  * reference from the same issuer still holds is refused: settle that one
  * first; so is replacing an invoice issued through an accounting connection.
  * ERP's own invoice for the request (`invoice-issued.ts`) waits here too when
- * the entry was already taken. Every act names the version read (409 `CRM_STALE_VERSION`) and a
+ * the entry was already taken; once ERP voids it, it can only be dismissed. Every act names the version read (409 `CRM_STALE_VERSION`) and a
  * workspace-unique command id (the same command again answers `replayed`).
  * Everything here is a finance reviewer's: a person holding
  * `crm.finance_review`, never a key.
@@ -41,6 +41,7 @@ import { assertCrmFinanceReviewer, isRecordId } from './policy';
 import { CRM_COMMAND_KEY } from './deals';
 import { quoteText } from './quote-values';
 import { CRM_INVOICE_HANDOFF_ISSUER } from './invoice-handoffs';
+import { assertNoOpenErpInvoice } from './invoice-erp-notice-view';
 import {
     CRM_INVOICE_REFERENCE_FROM,
     eventSelect,
@@ -274,6 +275,7 @@ export async function recordCrmInvoiceReference(
             throw staleOrState(intent, expectedVersion, 'An invoice is named only for a handed-off or linked entry.');
         }
         if (intent.issuer !== CRM_INVOICE_HANDOFF_ISSUER) throw internal('A handed-off entry carries no issuer.');
+        await assertNoOpenErpInvoice(db, ctx, intentId);
 
         const [current, elsewhere] = await Promise.all([
             db.crmInvoiceLink.findFirst({
@@ -464,6 +466,10 @@ export async function decideCrmInvoiceReview(
         if (decision === 'CONFIRM') {
             if (reasonCode !== 'OTHER' && reasonCode !== CONFIRM_FITS[reviewReason]) {
                 throw badRequest('That reason does not fit this review.', { reason: 'CRM_INVOICE_REVIEW_REASON', field: 'reasonCode' });
+            }
+            // ERP's void is recorded under the locks held here (`invoice-issued.ts`).
+            if (await db.crmInvoiceStatusFact.findFirst({ where: { tenantId: ctx.tenantId, linkId: link.id, factKind: 'VOIDED' }, select: { id: true } })) {
+                throw new ConflictError('ERP voided this invoice, so it cannot be this entry’s: dismiss it.', { reason: 'CRM_INVOICE_REVIEW_VOIDED' });
             }
             const taken = await db.crmInvoiceLink.findFirst({
                 where: {

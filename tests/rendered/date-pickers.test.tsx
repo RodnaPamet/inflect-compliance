@@ -491,6 +491,26 @@ describe('DateRangePicker — two-day selection', () => {
         expect(valueNode!.textContent).toBe('Today');
     });
 
+    it('names the preset the person chose when another preset gives the same range', () => {
+        // In a year's first quarter "Quarter to date" and "Year to date" are
+        // the same range; the trigger must name the one that was clicked, not
+        // the first that matches. Two presets with one fixed range show that
+        // on every day of the year.
+        const range = { from: new Date(Date.UTC(2026, 0, 1)), to: new Date(Date.UTC(2026, 1, 15)) };
+        const first: ResolvableDateRangePreset = { id: 'first-of-two', label: 'First of two', resolve: () => range };
+        const second: ResolvableDateRangePreset = { id: 'second-of-two', label: 'Second of two', resolve: () => range };
+        const { container, getByTestId } = render(
+            <DateRangePicker defaultValue={{ from: null, to: null }} presets={[first, second]} />,
+        );
+        act(() => {
+            fireEvent.click(container.querySelector('[data-date-picker-trigger]') as HTMLButtonElement);
+        });
+        act(() => {
+            fireEvent.click(getByTestId('date-picker-preset-second-of-two'));
+        });
+        expect(container.querySelector('[data-testid="date-picker-trigger-value"]')!.textContent).toBe('Second of two');
+    });
+
     it('serialises the committed range as a pipe-delimited token', () => {
         const { container } = render(
             <DateRangePicker

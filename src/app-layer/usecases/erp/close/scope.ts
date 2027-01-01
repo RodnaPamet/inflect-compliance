@@ -49,7 +49,8 @@ interface Totals {
 async function totalsByAccount(db: PrismaTx, tenantId: string, bookId: string, journal: Prisma.ErpJournalWhereInput): Promise<Map<string, Totals>> {
     const groups = await db.erpJournalLine.groupBy({
         by: ['accountId'],
-        where: { tenantId, bookId, journal: { status: 'POSTED', ...journal } },
+        // The journals of the book and not of the workspace: a database that has not counted these tables yet walks through all it is given.
+        where: { tenantId, bookId, journal: { bookId, status: 'POSTED', ...journal } },
         _sum: { debitMinor: true, creditMinor: true },
         orderBy: { accountId: 'asc' },
         take: ACCOUNTS_MAX + 1,

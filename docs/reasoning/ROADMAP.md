@@ -3,7 +3,8 @@
 > **Status: living design** — reviewed adversarially on 13 December 2026 against `b004f9de7f` (the plan was written
 > against `49bfc63303`; no cited coverage, evidence or mapping code moved between the two). Supersedes the unreviewed
 > "Tensor Logic implementation roadmap". Findings: [REVIEW.md](REVIEW.md), section "Inflect".
-> Gate results: [Review.csv](Review.csv). Brought up to date on 25 December 2026.
+> Gate results: [Review.csv](Review.csv). Brought up to date on 25 December 2026, and with the owner's decisions of
+> 31 December.
 
 ## Current state (true today)
 
@@ -16,7 +17,7 @@
 | F2, the evidence-gap panel | Built, found wrong, repaired. Off by default. Nobody has measured whether it saves review time. The study is prepared, and nobody has done it. |
 | F3, audit | The half that needs no client data is built on made-up fixtures, and nothing in the product reaches it. What the rest waited for is mostly built since (31 December), so it can be planned again. |
 | F4, ERP and Bulgarian filings | Planned in three slices. Nothing is built or measured. What it reads is on main. |
-| F5, the invoice evidence chain | Built, found wrong, repaired. One of seven cases fails as written, and the owner decides it. |
+| F5, the invoice evidence chain | Built, found wrong, repaired. One of seven cases failed as written. The owner decided it on 31 December, and it is repaired. A finance person still has to try it. |
 | F6, release per module | Rehearsed on CRM. Not released to a chosen pilot workspace. |
 | C4, say when a read was cut | Built. Three of its five gates had been passed wrongly; all three are repaired. |
 
@@ -24,8 +25,8 @@
   broken at least three times on main: a comparison from ISO 27001 said nothing was reached (F1-1); the panel could say
   "No evidence gap" when a review date was about to take the last evidence away (F2-1); and the evidence chain could
   say "No gaps" over an invoice that was refused and never tried again (F3-2). All three are repaired.
-- **What nobody knows.** How often a real workspace has an evidence gap, an invoice gap or a cut read. Every figure on
-  this page comes from fixtures. No compliance or finance person has used either feature, as far as is recorded.
+- **What nobody knows.** How often a real workspace has an evidence gap or an invoice gap. The production counts of
+  31 December found two workspaces with evidence and none with CRM. Every other figure on this page comes from fixtures. No compliance or finance person has used either feature, as far as is recorded.
 - **What merged last.** Two completion packages: FC1 (#6794) and FC2 (#6801).
   [Review.csv](Review.csv) names the merge commit of each row.
 - The last table on this page says what is done, what can be done now and what waits for whom.
@@ -64,8 +65,11 @@
 - **NIS2's mappings are named, not followed, beside coverage.** NIS2's two catalogue representations share no
   requirement code, so inherited coverage and the evidence-gap panel reach nothing through its mappings. Both say so
   when the workspace holds a control that one of those mappings starts from
-  (`src/app-layer/services/unaligned-mappings.ts`). Counting them would change inherited figures, which is the owner's
-  decision; the mapping reports, which count nothing, already join the two.
+  (`src/app-layer/services/unaligned-mappings.ts`). Counting them would change inherited figures. The owner
+  decided on 31 December that they shall count, after seeing the figures before and after ("What the owner decided",
+  below); the mapping reports, which count nothing, already join the two.
+  The `VM check` workflow has a counts-only check of what would move, `nis-pairing-effect`; it waits for the owner's
+  approval of a run and has not been run.
 - **No history.** Evidence↔control links are hard-deleted; mapping strength is overwritten in place by the importer;
   mapping-set versions are labels, not snapshots. A past state cannot be reconstructed.
 - **Overlapping features.** Evidence expiry monitor (30/7/1-day windows, accepts `now`), retention notifications,
@@ -149,7 +153,7 @@ that the text was corrected. The gate rows are in
 | F2-7 | A workspace with more than 5,000 approved evidence items never gets an answer, and nothing told an operator. | Partly: the log says so; the limit stands until it is met | F2 |
 | F2-8 | Long control names ran off a 360 px screen in three panels. | Fixed | F2 |
 | F2-9 | The help site mentioned neither the panel nor its switch. | Fixed | F2 |
-| F2-10 | The first wording of the re-review list offered a new review as a remedy, which moves no date (found while fixing F2-1). | Fixed; whether an approval should move the review date is the owner's to decide | F2 |
+| F2-10 | The first wording of the re-review list offered a new review as a remedy, which moves no date (found while fixing F2-1). | Fixed. The owner decided on 31 December that an approval does not move the review date | F2 |
 | F2-11 | A control that reached a requirement only through a mapping stood under the badge "Linked directly" when another control was linked to it. In the same way, one mapping spoke for a control that another mapping brought. | Fixed: each control's own route is in the answer, and a mapped control says so when the badge names another way | FC2 |
 | F2-12 | A workspace on NIS2 alone was told that what its other frameworks reach is not shown, though it held nothing there. | Fixed | FC2 |
 | F3-1 | More than 200 entries under way hid every gap on the evidence chain sheet, those with a complete read included. | Fixed | F3 |
@@ -204,7 +208,7 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 - *The 60 development and 120 held-out review questions of the original plan are dropped.* No such set was ever
   written. A question answered by hand tests one author's reading of the rule; the sweeps and the readiness report
   are the rule. The seeded tenants above take their place, with a held-out range of their own. This was a decision
-  of the engineering side; the owner has not been asked to accept it ("What was replaced", below).
+  of the engineering side; the owner accepted it on 31 December 2026 ("What was replaced", below).
 - *`reach` against a plain semi-join:* the SQL statement gives the same classes and the same requirements. On cost it
   is ahead: one read a tenant against about four, and 428 rows against 1,829 over the 60 tenants. (An earlier count
   took in every framework in the test database, which varies with what other suites leave there. The projection does read the whole framework
@@ -214,7 +218,7 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
   TypeScript, by the same functions coverage uses. The panel is one admin-only read. If the evidence-gap metrics show
   it slow, or INCOMPLETE on a real tenant, the semi-join is the first thing to try.
 - *Prevalence on production is not known.* The `VM check` workflow has a counts-only check for it,
-  `evidence-gap-prevalence`; it had not been run when this was written.
+  `evidence-gap-prevalence`. It ran on 31 December ("What the counts found", below): two workspaces, too few to say.
 
 **Rollback** · delete the service and the F2 panel, its one reader (the switch off first).
 
@@ -276,7 +280,8 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 
 ### Parked behind owner decisions
 
-- **Historical comparison (past A).** Needs history for links and mapping strength — a schema decision.
+- **Historical comparison (past A).** Needs history for links and mapping strength. The owner decided on 31 December to
+  build it. It is not built yet.
 - **F2 · reviewer-time study.** The panel is built (Done, above); whether it saves review work is not measured.
   That needs real reviewers on real tenants, counted in tasks and classifications, not minutes alone. The material for
   a first step is prepared (25 December 2026): 20 made-up cases, a moderator script, a blank scoring sheet and the
@@ -286,6 +291,35 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
   does not test the page, so review time on real workspaces still has to be measured after it. Made-up cases cannot say
   how often a real workspace has a gap either.
 
+### What the owner decided (31 December 2026)
+
+"Decided" is not "built". The last column says which.
+
+| Question | The owner's answer | Built? |
+|---|---|---|
+| May sellers see what a customer paid (F5.H)? | They see whether an invoice is paid, partly paid or unpaid. They never see an amount. Finance sees the amounts too | Yes, in the change that added this table |
+| ERP also issues an invoice for an entry: may it still be issued through the accounting connection? | No. Issuing there is blocked until finance settles it or ERP voids its invoice, and the screen names the ERP invoice | Yes, on 31 December, in the change after that one |
+| May the two counts of real gaps run in production? | Yes, both. The owner approves each run | Both ran on 31 December ("What the counts found", below) |
+| Should approving evidence again move its review date (F2-10)? | No. The date stays set by hand | Nothing to build: it works that way |
+| Should coverage follow NIS2's mappings? | Yes, both copies of NIS2 count. First the owner sees the figures before and after. Nothing changes for a customer until the owner says yes | Not in this change |
+| Is history worth a schema change? | Yes. It is kept for the life of the workspace | Not in this change |
+| Which workspaces get the pilot? | None yet. After the counts the owner chose to wait for customers | Nothing to build |
+| An Editor and a Reader can open ERP's books, and see there what customers owe. Should that change? | No. The user guide says how to give a seller a custom role without ERP | Nothing to build |
+| Six repairs were found by F4's first slice. Are they built? | Yes, all six | Approved, not built |
+| Are counted tests and seeded random tests accepted where they replaced human or live ones? | Yes, as final. Reviews by people stay open | Nothing to build |
+
+### What the counts found (31 December 2026)
+
+Both are `VM check` runs on production. They read counts only and change nothing.
+
+| Check | Run | What it found |
+|---|---|---|
+| `evidence-gap-prevalence` | 53005860443 | 2 workspaces have evidence, on 7 controls. No control would lose its evidence within 30 days, and none is due for review. No workspace has the panel on |
+| `evidence-chain-prevalence` | 53007844288 | NOT ASSESSED for every gap: no workspace holds CRM. For the panel's own reads, 6 workspaces were looked at and none was cut |
+
+Two workspaces are too few to say how common a gap is. Run both again once a real workspace uses CRM or holds more
+evidence.
+
 ### What was replaced, and who agreed
 
 The plan of 13 December is not the plan as first written, and it changed again while it was built. **"Not asked" means
@@ -293,9 +327,9 @@ the owner has not agreed, and may still say no.**
 
 | What the plan asked for | What replaced it | Why | Did the owner agree? |
 |---|---|---|---|
-| A time and memory gate: 20 per cent faster, five warmups, 30 runs | Counted work: reads and statements. Times are recorded, never a gate | Timing a graph of tens of rows measures noise | Not asked |
-| 180 review questions written by hand, 60 for development and 120 held out | Seeded random workspaces checked against the real sweeps, with a held-out range | The sweeps are the rule; a hand answer tests one reading of it | Not asked |
-| Comparing any two dates, over frozen mapping revisions | Today against a later date | Links are deleted and strengths overwritten, so a past state cannot be rebuilt | Not asked. Keeping history needs a schema change, which is the owner's |
+| A time and memory gate: 20 per cent faster, five warmups, 30 runs | Counted work: reads and statements. Times are recorded, never a gate | Timing a graph of tens of rows measures noise | Yes, 31 December 2026 |
+| 180 review questions written by hand, 60 for development and 120 held out | Seeded random workspaces checked against the real sweeps, with a held-out range | The sweeps are the rule; a hand answer tests one reading of it | Yes, 31 December 2026 |
+| Comparing any two dates, over frozen mapping revisions | Today against a later date | Links are deleted and strengths overwritten, so a past state cannot be rebuilt | Not asked about the replacement. Asked about history on 31 December 2026: it is to be built |
 | A frozen dataset with one held-out run to pick a method | Fixed rules | Nothing is tuned, so there is nothing to pick | Not asked |
 | PASS only with an independent review | PASS given by the builder | None: it was wrong. Decided again on 25 December | Nobody agreed to it |
 | A source revision on every result, checked before use | The time each answer was worked out | Nothing is stored; each request reads and authorizes again | Not asked |
@@ -493,7 +527,14 @@ or 3 starts switched off, and only people who may already read those books can o
   does not hide it: the queue's own exclusion code only chooses the next step shown. Left out, and said so on the sheet:
   quotes on lost deals, quotes whose only sales order was cancelled, quotes at private accounts, and entries still
   queued or held. At most 200 are read, oldest first; past that the verdict is PARTIAL and names the cut.
-- **What each row says (the same day).** The customer, who issues the invoice, the last thing confirmed about it, and one
+- **An invoice ERP also issued (31 December 2026, owner decision the same day).** When ERP issues an invoice for an entry
+  that cannot take it (it is being issued through the connection, is in review, or is held or queued with other
+  figures), CRM keeps it beside the entry (`CrmInvoiceErpNotice`) and names it. Until finance settles it, or ERP voids
+  it, the entry is not issued, not released from hold and takes no typed number; reconciling an unknown attempt stays
+  possible. A new gap, `ERP_ALSO_ISSUED`, lists it at once, for a held entry too. ERP answers that came before this
+  change are in the audit trail only and are not listed
+  (`docs/implementation-notes/2026-12-31-erp-also-issued-blocks-a-second-invoice.md`).
+- **What each row says (the same day as the accepted quotes).** The customer, who issues the invoice, the last thing confirmed about it, and one
   next step for every kind of gap. Overdue follow-up tasks are not on the sheet: the CRM sales report counts them
   (`overdue_tasks`, Business P11).
 - **Each answer is counted and timed**: `crm.evidence_chain.count` and `crm.evidence_chain.duration`, by outcome alone.
@@ -510,12 +551,11 @@ commit; no schema, permission or audit change. A workspace can also switch CRM o
 | CRM works with external books and ERP off | PASS | the same file, on a workspace granted CRM alone |
 | A suggestion never sends or issues anything | PASS | `crm-invoice-evidence-chain.test.ts`, "moves nothing" |
 | A seller sees no ledger, payroll, compliance evidence, audit workpaper or evidence chain | PASS, for a seller whose role holds CRM keys only | `crm-invoice-review.test.ts`, "shows a seller no ledger" |
-| A seller sees no payment detail | FAIL as written | a seller sees an invoice's unpaid and settled amounts, without their history; pinned by `crm-invoice-status.test.ts`, "a seller sees the dimensions without the history" |
+| A seller sees no payment detail | FAIL as written on 25 December: a seller saw an invoice's unpaid and settled amounts. PASS since 31 December, as the owner decided: the payment state, never an amount | `crm-evidence-chain-side-doors.test.ts`, "what a customer paid"; `crm-invoice-status.test.ts`; `crm-sales-metrics.test.ts` |
 
-Remaining risks. Whether sellers should see payment amounts is the owner's question; nothing was changed. A built-in
-Editor who sells also holds the ledger and evidence view keys, so in a workspace with ERP and compliance they see both;
-only a custom role narrows that. No real accounting provider can be written to yet, so the unknown and refused outcomes
-come from the synthetic book. The person test below has not been run.
+Remaining risks. A built-in Editor who sells also holds the ledger and evidence view keys, so in a workspace with ERP and
+compliance they see both, and in ERP's own books they can read what customers owe. Only a custom role narrows that.
+No real accounting provider can be written to yet, so the unknown and refused outcomes come from the synthetic book. The person test below has not been run.
 
 #### F6 · Per-module release — rehearsed on CRM, the release itself is the owner's
 
@@ -561,7 +601,8 @@ come from the synthetic book. The person test below has not been run.
   With both limits lowered to one, each run read PARTIAL, still listed every other gap, and had no mismatch.
 - **Missing.** Real customers' data has not been measured, and no workspace is recorded as a pilot for
   either slice. F3's live half and F4 have nothing to release.
-- **Next.** Which workspaces get the CRM pilot is the owner's decision.
+- **Next.** Which workspaces get the CRM pilot is the owner's decision. On 31 December 2026, after the two counts, the
+  owner chose to wait for customers.
 
 #### Person tests — prepared, BLOCKED
 
@@ -572,7 +613,7 @@ until one has. **Status of both: BLOCKED (no participant).**
   the person's own language, first on a laptop and then on a phone:
   1. "Open the evidence chain. What is it telling you?" They should say that these are records with something missing, not
      errors.
-  2. For each of the seven gaps: "What would you do next, and who does it?" Write down the answer before they click.
+  2. For each of the eight gaps: "What would you do next, and who does it?" Write down the answer before they click.
      Compare it with the sheet's next step.
   3. "Which accepted quotes are not here?" They should find the sentence about lost deals, cancelled orders, private
      accounts and queued entries.
@@ -596,24 +637,26 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 | F3, the live half: Audit Phase 6 exists since December; it needs a new plan first | L |
 | F4, slice 1: the existing checks against the scenarios, tests only | S |
 | F4, slices 2 and 3, only if slice 1 shows something missed | S to M, and S |
-| F5, what is left: the owner's answer about sellers, the person test | S |
+| F5, what is left: the person test | No code |
 | F6, turning both slices on for a pilot and counting what they flag | S to prepare, then some weeks of use |
 
-### Where it stands (25 December 2026; F3 and F4 corrected on 31 December)
+### Where it stands (25 December 2026; F3, F4 and the owner's decisions corrected on 31 December)
 
 | Done | Can be done now, by anybody on the code | Blocked, and by whom |
 |---|---|---|
-| The framework comparison, repaired (F1, #6769) | F4, slice 1: run its scenarios through the checks the product has | **The owner:** accept or refuse the replacements marked "Not asked" above |
-| The evidence-gap panel, repaired (F2, #6776), off by default | Show finance when ERP issues an invoice for an entry that is already being issued elsewhere or is in review; today only the audit trail says so | **The owner:** may sellers see unpaid and settled amounts (F5.H) |
-| The invoice evidence chain, repaired (F3, #6781) | F3, the live half: compare `difference.ts` with the audit product's own count and valuation, then write a new plan | **The owner:** which workspaces get the CRM pilot, and where the panel is switched on |
-| Every scenario F0, F1, F2 and C4 named (FC1, #6794) | — | **The owner:** approve the two production runs that count gaps, `evidence-gap-prevalence` and `evidence-chain-prevalence` |
-| Accepted quotes that never reached finance (FC2) | — | **The owner:** should an approval move the review date (F2-10); should coverage follow NIS2's mappings; is history worth a schema change |
+| The framework comparison, repaired (F1, #6769) | F4, slice 1: run its scenarios through the checks the product has | **The owner:** accept or refuse the replacements still marked "Not asked" above |
+| The evidence-gap panel, repaired (F2, #6776), off by default | — | — |
+| The invoice evidence chain, repaired (F3, #6781) | F3, the live half: compare `difference.ts` with the audit product's own count and valuation, then write a new plan | **Customers:** the owner waits for them before choosing CRM pilot workspaces and where the panel is switched on |
+| Every scenario F0, F1, F2 and C4 named (FC1, #6794) | Work out coverage with both copies of NIS2 counted, beside today's figures, and show the owner | **Customers:** run `evidence-gap-prevalence` and `evidence-chain-prevalence` again once a real workspace uses CRM or holds more evidence |
+| Accepted quotes that never reached finance (FC2) | Keep history for evidence links and mapping strength (decided on 31 December) | **The owner:** say yes to the NIS2 figures before any customer sees them |
+| Sellers see an invoice's payment state and no amount (F5.H) | Tell the assistant's rules and the sales brief template what `FINANCE_ONLY` means. The answer carries the code today, and the rules do not explain it. Their text is tied to a paid evaluation, so it goes with the next one | — |
+| An invoice ERP also issued is named, and blocks a second one until it is settled (F5) | — | — |
 | The offline half of F3 (FC2) | — | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study, and after it real workspaces to measure review time on; a finance reviewer for F5; an owner with an operator for F6; a controller, a tax lead and a payroll reviewer for F4's fixtures |
 | The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2) | — | **Other work:** F3 on a released manifest and an audit firm that uses the product; real refusals in F5 on a real accounting provider |
 | The plan for F4, written; nothing of it is built | — | — |
 | A help guide for the evidence chain | — | — |
 | The evidence chain's side doors, tested: search, the sales, pipeline and migration reports and exports, the owner's export and CRM's agent read tools return no gap code, no next step and no entry the asker may not open (`tests/integration/crm-evidence-chain-side-doors.test.ts`) | — | — |
-| A counts-only production check of the evidence chain and of cut reads, `evidence-chain-prevalence`, compared with the chain's own answer by a test. It does not count `REVISION_NOT_RECONCILED`, and has not been run | — | — |
+| A counts-only production check of the evidence chain and of cut reads, `evidence-chain-prevalence`, compared with the chain's own answer by a test. It does not count `REVISION_NOT_RECONCILED`. It ran on 31 December and found no workspace with CRM | — | — |
 | The F2 study kit, prepared; no person has done the study | — | — |
 
 The programme covers three repositories. What each experiment measured, and why no shared library came of it, is in
