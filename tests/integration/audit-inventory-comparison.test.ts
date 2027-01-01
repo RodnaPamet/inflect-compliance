@@ -76,6 +76,32 @@ describe('the worked examples', () => {
         expect(run.projection).toMatchObject({ why: null, after: { total: '0' } });
     });
 
+    it('counted 140 on 8 January: 135 at the list’s day, 15 too many, 30 in money, and the projection says so (7H)', async () => {
+        // Worked by hand: 140 − (40 − 25 − 10) = 135 against 120 in the list, +15 pieces at 2 = +30. The
+        // whole list is the one line drawn, so what the sample says of the whole is that same +30.
+        const list = await stockList([{ itemCode: 'A', quantity: '120', unitCost: '2', unit: 'pcs' }], { day: LIST_DAY });
+        const view = await countOf(list, '2026-01-08');
+        await enter(view, '140', '2026-01-08');
+        const run = await compare(view, list, [await january()]);
+        expect(run.figures.outcomes.SURPLUS).toEqual({ lines: 1, value: '30', withoutValue: 0 });
+        expect(await rowOf(run)).toMatchObject({ outcome: 'SURPLUS', atListDay: '135', moved: '-5', difference: '15', differenceValue: '30' });
+        expect(run.projection).toMatchObject({ why: null, before: { total: '30', tooLow: '30', tooHigh: '0', errors: 1 } });
+        // Every movement of the file was typed by nobody, so a write-off could not be told from a sale.
+        expect(run.warnings).toContain('ADJUSTMENTS_NOT_TOLD_APART');
+    });
+
+    it('does not warn about adjustments when the file says what its movements were (7H)', async () => {
+        const list = await stockList([{ itemCode: 'A', quantity: '120', unitCost: '2', unit: 'pcs' }], { day: LIST_DAY });
+        const view = await countOf(list, '2026-01-08');
+        await enter(view, '125', '2026-01-08');
+        const typed = await moves([
+            { itemCode: 'A', onDate: '2026-01-03', flow: 'IN', quantity: '40', movementType: 'PURCHASE' },
+            { itemCode: 'A', onDate: '2026-01-05', flow: 'OUT', quantity: '-25' },
+        ], '2026-01-01', '2026-01-31');
+        const run = await compare(view, list, [typed]);
+        expect(run.warnings).not.toContain('ADJUSTMENTS_NOT_TOLD_APART');
+    });
+
     it('at the start of the day: 110, ten short, twenty in money', async () => {
         const list = await stockList([{ itemCode: 'A', quantity: '120', unitCost: '2', unit: 'pcs' }], { day: LIST_DAY });
         const view = await countOf(list, '2026-01-08', 'START_OF_DAY');

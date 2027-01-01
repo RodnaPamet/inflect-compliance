@@ -133,6 +133,22 @@ describe('the worked examples at 31.12.2025', () => {
         expect([w.outcome, w.lastOutOn, w.ageDays, w.signs]).toEqual(['SLOW', '2025-02-01', 333, ['MOVED_AFTER_LIST_DAY']]);
         expect(run.figures.leftOut).toEqual({ lines: 1, quantity: '5', value: '0' });
         expect(run.warnings).toContain('MOVED_AFTER_LIST_DAY');
+        // The file says what each movement was, so nothing warns that a write-off may have been taken for a sale.
+        expect(run.warnings).not.toContain('ADJUSTMENTS_NOT_TOLD_APART');
+    });
+
+    it('warns that adjustments cannot be told apart when no movement of the file says what it was (7H)', async () => {
+        const stock = await list([{ itemCode: 'W', quantity: '10' }]);
+        const moves = await movements([
+            { itemCode: 'W', onDate: '2025-02-01', flow: 'OUT', quantity: '-1' },
+            { itemCode: 'W', onDate: '2025-12-20', flow: 'OUT', quantity: '-5' },
+        ]);
+        const run = await make(stock, { source: fromMovements([moves]) });
+        expect(run.warnings).toContain('ADJUSTMENTS_NOT_TOLD_APART');
+        // Nothing could be left out, because nothing said what to leave: the write-off on 20 December reads
+        // as an issue 11 days before the list's day, so W counts as moving and is not in the list at all.
+        expect((await byCode(run)).has('W')).toBe(false);
+        expect(run.figures.moving.items).toBe(1);
     });
 
     it('lists more years of stock than the limit, even of an item that moved yesterday', async () => {

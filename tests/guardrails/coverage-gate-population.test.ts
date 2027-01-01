@@ -197,6 +197,11 @@ const EXCLUDED_FROM_JEST: Record<string, string> = {
         'database `scripts/pm-seed-scale/seed.ts` seeded, nightly in ' +
         '.github/workflows/pm-perf.yml. They judge query plans, not behaviour, so ' +
         'instrumenting them would add a zero-filled artifact.',
+    'tests/inventory-volume':
+        'The inventory work at a million items (Infleqt Audit 7H), gated on ' +
+        '`JEST_INVENTORY_VOLUME=1` (`npm run test:inventory-volume`) and run by hand ' +
+        'against the test database. It measures time rather than behaviour, so ' +
+        'instrumenting it would add a zero-filled artifact.',
 };
 
 describe('the coverage gate measures the whole suite', () => {
