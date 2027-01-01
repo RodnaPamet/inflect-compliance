@@ -71,6 +71,8 @@ on:
                     - dsar-erase
                     - audit-firm-preflight
                     - audit-firm
+                    - erp-on-preflight
+                    - erp-on
                     - prune-images
                     - postgres-refresh-preflight
                     - postgres-refresh

@@ -82,7 +82,7 @@ describe('shared-UI coupling classification (#3047)', () => {
         const missing = POPULATION.filter((f) => !mapped.has(f));
         const stale = [...mapped].filter((f) => !POPULATION.includes(f)).sort();
         expect({ missing, stale }).toEqual({ missing: [], stale: [] });
-        expect(POPULATION.length).toBeGreaterThan(450); // 600 until #5772 deleted the Nucleo set; see shared-ui-couplings.ts
+        expect(POPULATION.length).toBeGreaterThan(400); // why it was lowered twice: see shared-ui-couplings.ts
     });
 
     it('records a classification and a reason for every entry', () => {

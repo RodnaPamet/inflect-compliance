@@ -608,6 +608,14 @@ services:
     env_file: *app-env-files
     environment:
       <<: *files-bucket
+      # ERP is open in this one workspace (owner decision, 2027-01-01): a
+      # comma-separated list of workspace short names, so every other workspace
+      # of its organization stays without it. It opens nothing by itself: the
+      # organization also needs the ERP grant and a plan, which the `VM apply`
+      # action `erp-on` sets. Keep the three services' values the same: the
+      # worker and the A2A door ask the same question before they act. To close
+      # ERP again, remove the three lines and apply; the records stay.
+      MODULE_PREVIEW_ERP_TENANTS: inflect-ltd-mo94mi34
       # GAP-03 — fail-fast at compose-up time if the master encryption
       # key is absent from deploy/.env.prod. The :? syntax aborts the
       # container start before the app process is spawned, so the
@@ -746,6 +754,8 @@ services:
     env_file: *app-env-files
     environment:
       <<: *files-bucket
+      # ERP's workspace, as on `app`.
+      MODULE_PREVIEW_ERP_TENANTS: inflect-ltd-mo94mi34
       DATA_ENCRYPTION_KEY: "${DATA_ENCRYPTION_KEY:?DATA_ENCRYPTION_KEY is required for production. Generate with: openssl rand -base64 48}"
       # As `app`: the heap ceiling stated, sized below `mem_limit`. The heap
       # stays 576 under 1024m: what a file job needs is buffers, which live
@@ -859,6 +869,8 @@ services:
     env_file: *app-env-files
     environment:
       <<: *files-bucket
+      # ERP's workspace, as on `app`.
+      MODULE_PREVIEW_ERP_TENANTS: inflect-ltd-mo94mi34
       DATA_ENCRYPTION_KEY: "${DATA_ENCRYPTION_KEY:?DATA_ENCRYPTION_KEY is required for production. Generate with: openssl rand -base64 48}"
       # As `app` and `worker`: the heap ceiling stated, sized below
       # `mem_limit`. 288 under 512m leaves 224 MiB for buffers, code and
