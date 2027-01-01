@@ -23,22 +23,26 @@ export const TOTAL_ROWS = [
     'employeeContributionsMinor',
     'taxBaseMinor',
     'incomeTaxMinor',
+    'voucherTaxMinor',
     'netDeductionsMinor',
     'netPayMinor',
     'employerContributionsMinor',
     'employerCostMinor',
 ] as const satisfies readonly (keyof PayslipTotals)[];
 
+/** One total. A month whose rules have no tax on food vouchers holds none, which reads as nothing. */
+export const totalOf = (totals: PayslipTotals, key: (typeof TOTAL_ROWS)[number]): number => totals[key] ?? 0;
+
 const STRONG: ReadonlySet<string> = new Set(['cashGrossMinor', 'netPayMinor', 'employerCostMinor']);
 
 export function TotalsRows({ totals, signed = false, id }: { totals: PayslipTotals; signed?: boolean; id?: string }) {
     const { t, amount, difference } = usePayrollWords();
     // Lines that do not apply to anybody here are left out; the three that always matter stay.
-    const rows = TOTAL_ROWS.filter((key) => STRONG.has(key) || totals[key] !== 0);
+    const rows = TOTAL_ROWS.filter((key) => STRONG.has(key) || totalOf(totals, key) !== 0);
     return (
         <AmountRows
             id={id}
-            rows={rows.map((key) => ({ id: key, label: t(`erp.payroll.total.${key}`), value: (signed ? difference : amount)(totals[key]), strong: STRONG.has(key) }))}
+            rows={rows.map((key) => ({ id: key, label: t(`erp.payroll.total.${key}`), value: (signed ? difference : amount)(totalOf(totals, key)), strong: STRONG.has(key) }))}
         />
     );
 }

@@ -172,6 +172,7 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpPayComponent',
     'ErpPayRun',
     'ErpPayTerms',
+    'ErpReliefStatement',
     'ErpPayrollEmployerProfile',
     'ErpPayrollObligation',
     'ErpPayrollPostingMap',

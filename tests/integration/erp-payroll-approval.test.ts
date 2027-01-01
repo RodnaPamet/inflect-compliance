@@ -71,7 +71,7 @@ it('approves nothing whose sources changed since it was prepared', async () => {
     await shop.work(people, JULY);
     await shop.approveMonth(JULY);
     const accounts = (await readErpPayrollPostingMap(shop.preparer, bookId)).accounts;
-    const accountIds = Object.fromEntries(Object.entries(accounts ?? {}).map(([role, a]) => [role, a.accountId])) as Record<PayrollPostingRole, string>;
+    const accountIds = Object.fromEntries(Object.entries(accounts ?? {}).map(([role, a]) => [role, a?.accountId ?? ''])) as Record<PayrollPostingRole, string>;
     const [july] = (await listErpPayrollRulesets(shop.approver, bookId)).rulesets;
     const review = (verdict: 'APPROVED' | 'REJECTED') => reviewErpPayrollRuleset(shop.approver, bookId, {
         rulesetCode: july.rules.code, rulesetHash: july.rulesetHash, verdict, evidenceReference: `SYN-${verdict}`,

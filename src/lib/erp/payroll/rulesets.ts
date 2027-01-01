@@ -14,8 +14,9 @@
  *
  * @module lib/erp/payroll/rulesets
  */
+import { ACCIDENT_BP_2027, activityDivision } from './accident-rates';
 import { isServiceMonth } from './deadlines';
-import type { FundRate, LabourCategory, PayrollEmployerProfile, PayrollRuleset, PensionCohort, RuleSource } from './types';
+import type { FundRate, LabourCategory, PayrollEmployerProfile, PayrollEngine, PayrollRuleset, PensionCohort, RuleSource } from './types';
 
 const BUDGET_ACT = 'State Social Security Budget Act 2026, State Gazette 68 of 28 July 2026';
 const NOI_BASES = 'www.noi.bg/dohod01082026/';
@@ -49,6 +50,46 @@ const SOURCES: readonly RuleSource[] = [
     source('workAccidentMinBp', 'Work accident and occupational disease rates by activity, 0.4% to 1.1%', AUGUST_CHANGES),
     source('workAccidentMaxBp', 'Work accident and occupational disease rates by activity, 0.4% to 1.1%', AUGUST_CHANGES),
 ];
+
+// ─── 2027 ─────────────────────────────────────────────────────────────────
+
+/** One act in the State Gazette's own web edition. */
+const gazette = (id: number) => `dv.parliament.bg/DVWeb/showMaterialDV.jsp?idMat=${id}`;
+const WAGE_2027 = 'Council of Ministers Decree 235 of 29 October 2026, State Gazette 100 of 3 November 2026';
+const SOCIAL_2027 = 'State Social Security Budget Act 2027, State Gazette 115 of 22 December 2026';
+const HEALTH_2027 = 'National Health Insurance Fund Budget Act 2027, State Gazette 115 of 22 December 2026, art. 2';
+const INCOME_TAX_2027 = 'Act amending the Personal Income Tax Act, State Gazette 110 of 8 December 2026';
+const CORPORATE_TAX_2027 = 'Act amending the Corporate Income Tax Act, State Gazette 110 of 8 December 2026';
+const OVERVIEW_2027 = 'kik-info.com/novini/novini-i-akcenti/2027-Osigurovki-MRZ-MOD-TZPB-bolnichni-oblekcheniya.209049.php';
+const SOCIAL_CODE = 'www.noi.bg/wp-content/uploads/KCO-7.pdf';
+
+/** Rules 2027 changed or read again. Every other rule keeps the source it had. */
+const SOURCES_2027: readonly RuleSource[] = [
+    source('minimumWageMinor', WAGE_2027, gazette(247238)),
+    source('minimumWageMinor', 'Labour Code, as amended in State Gazette 89 of 29 September 2026: the minimum is of the basic pay', gazette(246111)),
+    source('minimumHourlyMinor', WAGE_2027, gazette(247238)),
+    source('maximumBaseMinor', `${SOCIAL_2027}, art. 9`, gazette(248405)),
+    source('selfInsuredMinimumMinor', `${SOCIAL_2027}, art. 9`, gazette(248405)),
+    source('schedules', 'Social Insurance Code art. 6 and 157: rates and their split, unchanged for 2027', SOCIAL_CODE),
+    source('schedules', 'Overview of the 2027 rates and their split by fund (secondary source)', OVERVIEW_2027),
+    source('healthEmployerBp', HEALTH_2027, gazette(248406)),
+    source('healthEmployeeBp', HEALTH_2027, gazette(248406)),
+    source('unpaidLeaveHealthBp', 'Health contribution in unpaid leave, 8% of half the self-insured minimum: 26.40 a month in 2027', OVERVIEW_2027),
+    source('sicknessHealth', 'Employer health contribution in sickness, 4.8% of the self-insured minimum: 31.68 a month in 2027', OVERVIEW_2027),
+    source('employerSickDays', 'Social Insurance Code art. 40(5): the first two working days', SOCIAL_CODE),
+    source('employerSickPayBp', 'Social Insurance Code art. 40(5): 70% of the average day, and never less than 70% of the agreed day', SOCIAL_CODE),
+    source('accidentBpByDivision', `${SOCIAL_2027}, art. 14 and annex 2, by КИД-2025`, gazette(248405)),
+    source('accidentBpByDivision', 'Table of annex 2 for 2027 (secondary source)', 'kik-info.com/spravochnik/tzpb.php'),
+    source('childRelief', `${INCOME_TAX_2027}, paragraph 5: new art. 22g1`, gazette(247995)),
+    source('reducedCapacityReliefMinor', `${INCOME_TAX_2027}, paragraph 1: art. 18(2)`, gazette(247995)),
+    source('foodVouchers', `${CORPORATE_TAX_2027}, paragraphs 14, 51, 53 and 54`, gazette(248012)),
+    source('foodVouchers', 'Overview of the 2027 rules: 7% on the part above 102.26, and at most 200 a month (secondary source)', OVERVIEW_2027),
+];
+
+const sourcesOf2027 = (): readonly RuleSource[] => {
+    const again = new Set(SOURCES_2027.map((s) => s.rule));
+    return [...SOURCES_2027, ...SOURCES.filter((s) => !again.has(s.rule))];
+};
 
 const rate = (fund: FundRate['fund'], employerBp: number, employeeBp: number): FundRate => ({ fund, employerBp, employeeBp });
 
@@ -92,20 +133,55 @@ const RULES_2026: Omit<PayrollRuleset, 'code' | 'validFrom' | 'validTo' | 'maxim
     sources: SOURCES,
 };
 
-/** Every rule set, oldest first. Their months never overlap. */
+/**
+ * January 2027. The readings an accountant still has to confirm: the 7% is on
+ * the part of the vouchers above the untaxed amount; no contributions are due
+ * on them; the relief for a child with a disability is added for each such
+ * child; and the reliefs start with the work of January, so December's pay
+ * that is paid in January has none.
+ */
+const RULES_2027: PayrollRuleset = {
+    ...RULES_2026,
+    code: 'BG-2027-01',
+    engine: 'payroll-engine/2',
+    validFrom: '2027-01',
+    validTo: '2027-12',
+    minimumWageMinor: 66_000,
+    minimumHourlyMinor: 398,
+    maximumBaseMinor: 240_000,
+    selfInsuredMinimumMinor: 66_000,
+    minimumNightPerHourMilli: 99_000,
+    accidentBpByDivision: ACCIDENT_BP_2027,
+    childRelief: { byChildrenMinor: [41_666, 83_333, 125_000], disabledChildMinor: 100_000 },
+    reducedCapacityReliefMinor: 44_000,
+    foodVouchers: { untaxedMinor: 10_226, maximumMinor: 20_000, taxBp: 700 },
+    sources: sourcesOf2027(),
+};
+
+/** Every rule set, oldest first. */
 export const PAYROLL_RULESETS: readonly PayrollRuleset[] = [
     { code: 'BG-2026-01', validFrom: '2026-01', validTo: '2026-07', maximumBaseMinor: 211_164, selfInsuredMinimumMinor: 55_066, ...RULES_2026 },
     { code: 'BG-2026-08', validFrom: '2026-08', validTo: '2026-12', maximumBaseMinor: 230_000, selfInsuredMinimumMinor: 62_020, ...RULES_2026 },
+    RULES_2027,
 ];
+
+/** The calculation a rule set's months are worked out with. */
+export function payrollEngineOf(ruleset: Pick<PayrollRuleset, 'engine'>): PayrollEngine {
+    return ruleset.engine ?? 'payroll-engine/1';
+}
 
 /** Whether a rule set covers a service month. */
 export function rulesetCovers(ruleset: Pick<PayrollRuleset, 'validFrom' | 'validTo'>, periodCode: string): boolean {
     return isServiceMonth(periodCode) && ruleset.validFrom <= periodCode && periodCode <= ruleset.validTo;
 }
 
-/** The rules of a service month (`YYYY-MM`), or null when none cover it. */
+/**
+ * The rules of a service month (`YYYY-MM`), or null when none cover it. The
+ * newest set that covers it: a law that changes in the middle of a year adds a
+ * set from its own month, and the one before it is not touched.
+ */
 export function rulesetForPeriod(periodCode: string): PayrollRuleset | null {
-    return PAYROLL_RULESETS.find((r) => rulesetCovers(r, periodCode)) ?? null;
+    return PAYROLL_RULESETS.findLast((r) => rulesetCovers(r, periodCode)) ?? null;
 }
 
 /** A shipped rule set by its code. */
@@ -115,7 +191,9 @@ export function rulesetByCode(code: string): PayrollRuleset | null {
 
 export const EMPLOYER_PROFILE_PROBLEMS = [
     'ACTIVITY_CODE_MISSING',
+    'ACTIVITY_CODE_NOT_KID_2025',
     'WORK_ACCIDENT_RATE_OUT_OF_RANGE',
+    'WORK_ACCIDENT_RATE_NOT_OF_ACTIVITY',
     'FLOORS_MISSING',
     'FLOOR_GROUP_UNKNOWN',
     'FLOOR_BELOW_MINIMUM_WAGE',
@@ -129,6 +207,17 @@ export type EmployerProfileProblem = (typeof EMPLOYER_PROFILE_PROBLEMS)[number];
 const wholeAtLeast = (value: number, least: number) => Number.isSafeInteger(value) && value >= least;
 
 /**
+ * The accident rate the month's rules give an activity code; null where they
+ * list none, and `NO_SUCH_ACTIVITY` for a code whose division they do not know.
+ */
+export function accidentRateOf(activityCode: string, ruleset: Pick<PayrollRuleset, 'accidentBpByDivision'>): number | 'NO_SUCH_ACTIVITY' | null {
+    const rates = ruleset.accidentBpByDivision;
+    if (rates === undefined) return null;
+    const division = activityDivision(activityCode);
+    return division !== null && Object.hasOwn(rates, division) ? rates[division] : 'NO_SUCH_ACTIVITY';
+}
+
+/**
  * What is wrong with an employer profile under a month's rules; empty when it
  * may be used. A group without a floor is not a problem of the profile: only a
  * person of that group is left out.
@@ -136,9 +225,13 @@ const wholeAtLeast = (value: number, least: number) => Number.isSafeInteger(valu
 export function employerProfileProblems(profile: PayrollEmployerProfile, ruleset: PayrollRuleset): EmployerProfileProblem[] {
     const found: EmployerProfileProblem[] = [];
     const floors = Object.entries(profile.occupationFloorsMinor);
+    const ofActivity = accidentRateOf(profile.economicActivityCode, ruleset);
     if (profile.economicActivityCode.trim() === '') found.push('ACTIVITY_CODE_MISSING');
+    else if (ofActivity === 'NO_SUCH_ACTIVITY') found.push('ACTIVITY_CODE_NOT_KID_2025');
     if (!wholeAtLeast(profile.workAccidentBp, ruleset.workAccidentMinBp) || profile.workAccidentBp > ruleset.workAccidentMaxBp) {
         found.push('WORK_ACCIDENT_RATE_OUT_OF_RANGE');
+    } else if (typeof ofActivity === 'number' && ofActivity !== profile.workAccidentBp) {
+        found.push('WORK_ACCIDENT_RATE_NOT_OF_ACTIVITY');
     }
     if (floors.length === 0) found.push('FLOORS_MISSING');
     if (floors.some(([group]) => !/^[1-9]$/.test(group))) found.push('FLOOR_GROUP_UNKNOWN');

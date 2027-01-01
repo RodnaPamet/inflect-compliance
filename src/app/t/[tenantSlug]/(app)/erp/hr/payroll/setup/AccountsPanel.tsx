@@ -57,7 +57,7 @@ export function AccountsPanel({ bookId }: { bookId: string }) {
             )}
             {accounts && (
                 <>
-                    <Facts items={PAYROLL_POSTING_ROLES.map((role) => ({ label: t(`erp.payroll.role.${role}`), value: `${accounts[role].code} ${accounts[role].label}` }))} />
+                    <Facts items={PAYROLL_POSTING_ROLES.map((role) => ({ label: t(`erp.payroll.role.${role}`), value: accounts[role] ? `${accounts[role].code} ${accounts[role].label}` : t('erp.payroll.accounts.notChosen') }))} />
                     {data.preparedAt && (
                         <p className="text-sm text-content-muted">
                             {t('erp.payroll.accounts.setBy', { name: data.preparedByName ?? t('erp.payroll.common.unknownPerson'), day: formatDate(data.preparedAt) })}
@@ -75,7 +75,7 @@ function AccountsModal({ bookId, map, onClose, onReread }: { bookId: string; map
     const send = useHrSend();
     const chart = useTenantSWR<{ items: Account[]; truncated: boolean }>(`/erp/books/${bookId}/accounts`);
     const [chosen, setChosen] = useState<Partial<Record<PayrollPostingRole, string>>>(() =>
-        Object.fromEntries(PAYROLL_POSTING_ROLES.flatMap((role) => (map.accounts ? [[role, map.accounts[role].accountId]] : []))),
+        Object.fromEntries(PAYROLL_POSTING_ROLES.flatMap((role) => (map.accounts?.[role] ? [[role, map.accounts[role].accountId]] : []))),
     );
     const options = (chart.data?.items ?? []).filter((a) => a.kind === 'POSTING').map((a) => ({ value: a.id, label: `${a.code} ${a.label}` }));
     return (

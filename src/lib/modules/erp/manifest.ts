@@ -358,6 +358,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/hr/payroll/components/[componentId]/end',
         'erp/hr/payroll/corrections',
         'erp/hr/payroll/employments/[employmentId]/components',
+        'erp/hr/payroll/employments/[employmentId]/reliefs',
         'erp/hr/payroll/employments/[employmentId]/terms',
         'erp/hr/payroll/own-payslips',
         'erp/hr/payroll/own-payslips/[payslipId]',

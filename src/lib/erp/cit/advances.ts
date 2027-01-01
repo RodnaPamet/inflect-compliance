@@ -2,7 +2,7 @@
  * Advance payments of corporate tax, чл. 83 to 91 (Inflect Business P19):
  * next year's instalments, and whether this year's were too low. Pure.
  */
-import { addCalendarDays, isWorkingDay } from '@/lib/working-days';
+import { taxDay } from '@/lib/erp/tax-days';
 import type { CitAdvanceCheck, CitInstalment, CitNextAdvances, CitNextYear } from './contract';
 import type { CitRuleset } from './ruleset';
 
@@ -15,9 +15,7 @@ export function divideHalfUp(value: bigint, by: bigint): bigint {
 }
 
 function instalment(part: string, nominalDay: string, amountMinor: bigint): CitInstalment {
-    let dueDay = nominalDay;
-    while (!isWorkingDay(dueDay)) dueDay = addCalendarDays(dueDay, 1);
-    return { part, nominalDay, dueDay, amountMinor: amountMinor.toString() };
+    return { part, nominalDay, dueDay: taxDay(nominalDay).dueDay, amountMinor: amountMinor.toString() };
 }
 
 /** January to March fall together in April, and December is due at its start. */

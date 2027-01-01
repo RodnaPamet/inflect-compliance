@@ -15,21 +15,21 @@ import { decimalUnits, PAY_COMPONENT_KIND_ORDER, PAYROLL_PATH, recentMonths, uni
 import { useCommandId, useHrSend, useHrT } from '../use-hr-ui';
 import type { PayComponentRow } from './PayrollDetailsSection';
 
-interface DialogProps {
+export interface DialogProps {
     onDone: () => void;
     onReread: () => void;
     onClose: () => void;
 }
 
-const thisMonth = () => localDateOf(new Date(), HR_TIME_ZONE).slice(0, 7);
+export const thisMonth = () => localDateOf(new Date(), HR_TIME_ZONE).slice(0, 7);
 
 /** The next three months and the year before them, and the ones asked for. */
-function monthOptions(also: readonly (string | null)[] = []): { value: string; label: string }[] {
+export function monthOptions(also: readonly (string | null)[] = []): { value: string; label: string }[] {
     const months = new Set([...recentMonths(stepMonth(thisMonth(), 3), 16), ...also.filter((m): m is string => m !== null)]);
     return [...months].sort((a, b) => (a < b ? 1 : -1)).map((value) => ({ value, label: formatMonthYear(`${value}-01`) }));
 }
 
-function Choice({ id, label, description, options, value, onChange, required = true, placeholder }: { id: string; label: string; description?: string; options: { value: string; label: string }[]; value: string; onChange: (value: string) => void; required?: boolean; placeholder?: string }) {
+export function Choice({ id, label, description, options, value, onChange, required = true, placeholder }: { id: string; label: string; description?: string; options: { value: string; label: string }[]; value: string; onChange: (value: string) => void; required?: boolean; placeholder?: string }) {
     return (
         <FormField label={label} description={description} required={required}>
             <Combobox
@@ -166,7 +166,7 @@ export function EndComponentModal({ employmentId, component, onDone, onReread, o
     );
 }
 
-function Reference({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+export function Reference({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
     const t = useHrT();
     return (
         <FormField label={t('erp.payroll.common.reference')} description={t('erp.payroll.common.referenceHint')} required>
