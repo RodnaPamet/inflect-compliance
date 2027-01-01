@@ -12,6 +12,7 @@
  */
 import { Fragment, type ReactNode } from 'react';
 import { Scale } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
@@ -19,6 +20,9 @@ import { KPIStat } from '@/components/ui/metric';
 import type { StockListView } from '@/app-layer/usecases/audit-inventory';
 import type { LedgerBalanceView } from '@/app-layer/usecases/audit-inventory-ledger';
 import { agreementOf, balanceOf, differenceOf } from '@/lib/audit-inventory/ledger';
+import { isRaisableBalance, type FollowUpKind } from '@/lib/audit-inventory/follow-ups';
+
+import { RaisedMark, type FollowUpAsk, type FollowUps } from './follow-ups';
 
 import { useInventoryWords, type InventoryWords } from './inventory-ui';
 
@@ -38,11 +42,14 @@ interface Props {
     onRecord: () => void;
     /** Show the items without a value; undefined where they cannot be read. */
     onShowMissing: (() => void) | undefined;
+    /** What was raised in the audit, and the dialog: given to whoever may raise a finding or ask the client (7f). */
+    raise?: { followUps: FollowUps; onAsk: (kind: FollowUpKind, ask: FollowUpAsk) => void };
 }
 
-export function AgreementPanel({ list, balances, failed, mayRecord, onRecord, onShowMissing }: Props) {
+export function AgreementPanel({ list, balances, failed, mayRecord, onRecord, onShowMissing, raise }: Props) {
     const words = useInventoryWords();
     const { t, tData, money, moment } = words;
+    const tActs = useTranslations('auditInventoryExceptionLinks');
     if (list.total === null || list.currency === null) {
         return (
             <p className="text-sm text-content-muted" id="inventory-no-total">
@@ -62,6 +69,15 @@ export function AgreementPanel({ list, balances, failed, mayRecord, onRecord, on
             {record ? t('ledger.correct') : t('ledger.record')}
         </Button>
     );
+    // A difference, or rows without a value, of the latest record only: an earlier one was corrected.
+    const raisable = record !== null && isRaisableBalance({ listTotal: record.listTotal, balance: record.balance, linesWithoutValue: missing });
+    const raised = record && raise ? raise.followUps.of({ source: 'LEDGER', balanceId: record.id }) : [];
+    const ask = (kind: FollowUpKind) => {
+        if (!record || !raise) return;
+        const line = `${t('ledger.listTotal')} ${money(record.listTotal, record.currency)}, ${t('ledger.balance')} ${money(record.balance, record.currency)}: ${differenceText(words, { listTotal: record.listTotal, balance: record.balance, currency: record.currency, missing })}`;
+        raise.onAsk(kind, { source: 'LEDGER', balanceId: record.id, rows: [{ line }] });
+    };
+    const raisedAs = (kind: FollowUpKind) => raised.some((one) => one.kind === kind);
     return (
         <section className="space-y-compact rounded-lg border border-border-subtle p-4" aria-label={t('ledger.title')} id="inventory-ledger">
             <div className="grid grid-cols-1 gap-compact sm:grid-cols-3 wrap-anywhere">
@@ -86,6 +102,21 @@ export function AgreementPanel({ list, balances, failed, mayRecord, onRecord, on
                             {t('ledger.showMissing')}
                         </Button>
                     )}
+                </div>
+            )}
+            {raisable && raise && (
+                <div className="flex flex-wrap items-center gap-compact" id="inventory-ledger-follow-up">
+                    {!raisedAs('FINDING') && (
+                        <Button variant="secondary" size="sm" onClick={() => ask('FINDING')} id="inventory-ledger-raise-finding">
+                            {tActs('raiseFinding')}
+                        </Button>
+                    )}
+                    {!raisedAs('REQUEST') && (
+                        <Button variant="secondary" size="sm" onClick={() => ask('REQUEST')} id="inventory-ledger-ask-client">
+                            {tActs('askClient')}
+                        </Button>
+                    )}
+                    <RaisedMark raised={raised} />
                 </div>
             )}
             {record === null && recordButton}

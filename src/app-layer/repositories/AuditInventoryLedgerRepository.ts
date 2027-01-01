@@ -33,6 +33,16 @@ export class AuditInventoryLedgerRepository {
         return db.auditInventoryLedgerBalance.findMany({ where: { tenantId: ctx.tenantId, auditId }, orderBy: { ordinal: 'desc' }, take: LEDGER_BALANCES_PER_AUDIT, select: BALANCE_SELECT });
     }
 
+    /** The number of each in its audit, for the way back from a finding or a request (7f). */
+    static async numbersOf(db: PrismaTx, ctx: Ctx, balanceIds: readonly string[]): Promise<Array<{ id: string; ordinal: number }>> {
+        if (balanceIds.length === 0) return [];
+        return db.auditInventoryLedgerBalance.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...balanceIds] } }, select: { id: true, ordinal: true }, take: balanceIds.length });
+    }
+
+    static async get(db: PrismaTx, ctx: Ctx, balanceId: string): Promise<StoredBalance | null> {
+        return db.auditInventoryLedgerBalance.findFirst({ where: { tenantId: ctx.tenantId, id: balanceId }, select: BALANCE_SELECT });
+    }
+
     static async findByCommand(db: PrismaTx, ctx: Ctx, commandKey: string): Promise<StoredBalance | null> {
         return db.auditInventoryLedgerBalance.findUnique({ where: { tenantId_commandKey: { tenantId: ctx.tenantId, commandKey } }, select: BALANCE_SELECT });
     }

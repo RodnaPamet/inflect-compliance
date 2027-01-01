@@ -30303,7 +30303,10 @@
     },
     "proposed": {
       "COUNT_LINE": "Differences between the count and the books ({count, plural, one {# line} other {# lines}})",
-      "RESULT": "{outcome} ({count, plural, one {# item} other {# items}})"
+      "RESULT": "{outcome} ({count, plural, one {# item} other {# items}})",
+      "ITEM": "Items the register found something about ({count, plural, one {# item} other {# items}})",
+      "LEDGER": "The stock list does not agree with the accounts",
+      "CUTOFF": "Stock movements booked on the wrong side of the period end ({count, plural, one {# document} other {# documents}})"
     },
     "line": {
       "notCounted": "{item}: could not be counted",
@@ -30345,7 +30348,8 @@
       "COMMAND_KEY_REUSED": "This was already sent with other choices. Close the window and choose again.",
       "TITLE_NEEDED": "Give it a title.",
       "NOT_IN_EDITION": "Findings and requests from inventory are part of the audit edition.",
-      "OTHER": "It could not be raised. Try again."
+      "OTHER": "It could not be raised. Try again.",
+      "CUTOFF_SET_ASIDE": "The cut-off test was set aside, so nothing is raised from it."
     },
     "back": {
       "title": "From inventory",
@@ -30354,7 +30358,11 @@
       "COUNT": "Test count {number}: {label}",
       "VALUATION": "Valuation {number}",
       "AGEING": "Ageing {number}",
-      "COUNT_COMPARISON": "Comparison {number}"
+      "COUNT_COMPARISON": "Comparison {number}",
+      "LIST": "Register of {label}",
+      "LIST_DELETED": "{label} (the stock list was deleted since)",
+      "BALANCE": "Balance {number} in the accounts",
+      "CUTOFF": "Cut-off test {number}"
     }
   },
   "externalAudit": {
