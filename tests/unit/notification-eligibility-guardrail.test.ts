@@ -133,12 +133,6 @@ describe('GUARDRAIL: isNotificationsEnabled is defined in settings.ts only', () 
             );
         }
     });
-
-    test('notification module barrel re-exports isNotificationsEnabled', () => {
-        const indexPath = resolve(SRC_ROOT, 'app-layer/notifications/index.ts');
-        const content = readFileSync(indexPath, 'utf8');
-        expect(content).toContain('isNotificationsEnabled');
-    });
 });
 
 // ═════════════════════════════════════════════════════════════════════

@@ -9153,8 +9153,8 @@ stands for that PR only — not as a precedent.
   `WorkItemRepository` export and, more generally, any two exported
   classes in the repositories layer that share one object identity —
   so a compatibility shim cannot quietly restore the two-names state.
-  The `Issue*` re-exports in `IssueRepository.ts` are the one remaining
-  alias set, listed there as a downward ratchet.
+  Its allowed-alias list is empty: the last `Issue*` re-exports were
+  deleted with `IssueRepository.ts`, which nothing imported.
 - **A task that will change a record on completion is pointed at it with that
   record's permission.** Completing a task closes its finding, stamps a
   `CONTROL_GAP`'s control, or moves a reminder's policy or evidence review date,
