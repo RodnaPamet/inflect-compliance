@@ -301,7 +301,7 @@ jobs:
         if: steps.key.outputs.present == 'true'
         env:
           NODE_ENV: production
-          NODE_OPTIONS: "--max-old-space-size=8192"
+          NODE_OPTIONS: "--max-old-space-size=9216"
         run: |
           npm run build
           npm run build:worker
