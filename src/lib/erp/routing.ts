@@ -11,6 +11,9 @@
  */
 import { createHash } from 'crypto';
 import { canonicalJson } from '@/lib/canonical-json';
+import { priceSale, type SaleLine } from './pricing';
+
+export { ERP_VAT_RATES_BP, priceSale, vatOf, type PricedSale, type SaleLine } from './pricing';
 
 export const ERP_SOURCE_CONTRACT = 'erp-source/1';
 export const CRM_INVOICE_REQUEST_CONTRACT = 'crm-invoice-request/1';
@@ -24,49 +27,8 @@ export function contractFor(kind: ErpSourceKindCode): string {
     return kind === 'CRM_INVOICE_REQUEST' ? CRM_INVOICE_REQUEST_CONTRACT : ERP_SOURCE_CONTRACT;
 }
 
-/** VAT rates a line may carry, in basis points (20 %, 9 %, 0 %). */
-export const ERP_VAT_RATES_BP = [2000, 900, 0] as const;
-
 /** At most this many lines in one source. */
 export const ERP_SOURCE_MAX_LINES = 200;
-
-/** One line of a sale: a net amount in minor units and its VAT rate. */
-export interface SaleLine {
-    readonly label: string;
-    readonly netMinor: number;
-    readonly vatRateBp: number;
-}
-
-export interface PricedSale {
-    readonly netMinor: number;
-    readonly vatMinor: number;
-    readonly grossMinor: number;
-    readonly byRate: ReadonlyArray<{ vatRateBp: number; netMinor: number; vatMinor: number }>;
-}
-
-/** VAT on one net amount, rounded half away from zero to the minor unit. */
-export function vatOf(netMinor: number, vatRateBp: number): number {
-    const raw = Math.abs(netMinor) * vatRateBp;
-    const q = Math.floor(raw / 10000);
-    const rounded = raw - q * 10000 >= 5000 ? q + 1 : q;
-    return netMinor < 0 ? -rounded : rounded;
-}
-
-/** Price a sale per line; totals are the sums of the rounded lines. */
-export function priceSale(lines: readonly SaleLine[]): PricedSale {
-    const rates = new Map<number, { netMinor: number; vatMinor: number }>();
-    let netMinor = 0;
-    let vatMinor = 0;
-    for (const l of lines) {
-        const v = vatOf(l.netMinor, l.vatRateBp);
-        netMinor += l.netMinor;
-        vatMinor += v;
-        const r = rates.get(l.vatRateBp) ?? { netMinor: 0, vatMinor: 0 };
-        rates.set(l.vatRateBp, { netMinor: r.netMinor + l.netMinor, vatMinor: r.vatMinor + v });
-    }
-    const byRate = [...rates.entries()].sort((a, b) => b[0] - a[0]).map(([vatRateBp, r]) => ({ vatRateBp, ...r }));
-    return { netMinor, vatMinor, grossMinor: netMinor + vatMinor, byRate };
-}
 
 /** What a source revision's hash covers. */
 export interface SourceContent {
@@ -79,6 +41,16 @@ export interface SourceContent {
     readonly lines: readonly SaleLine[];
 }
 
+/** What a line adds to a hash: a member it does not state is not there, so a line without details hashes as it always did. */
+function hashedLine(l: SaleLine): Record<string, string | number> {
+    return {
+        label: l.label, netMinor: l.netMinor, vatRateBp: l.vatRateBp,
+        ...(l.quantity !== undefined ? { quantity: l.quantity } : {}), ...(l.unit !== undefined ? { unit: l.unit } : {}),
+        ...(l.unitPrice !== undefined ? { unitPrice: l.unitPrice } : {}), ...(l.discountBp !== undefined ? { discountBp: l.discountBp } : {}),
+        ...(l.ground !== undefined ? { ground: l.ground } : {}),
+    };
+}
+
 /** SHA-256 of a source revision as ERP received it. */
 export function sourceContentHash(c: SourceContent): string {
     const canonical = canonicalJson({
@@ -89,7 +61,7 @@ export function sourceContentHash(c: SourceContent): string {
         contractVersion: c.contractVersion,
         documentDay: c.documentDay,
         currency: c.currency,
-        lines: c.lines.map((l) => ({ label: l.label, netMinor: l.netMinor, vatRateBp: l.vatRateBp })),
+        lines: c.lines.map(hashedLine),
     });
     return createHash('sha256').update(canonical, 'utf8').digest('hex');
 }

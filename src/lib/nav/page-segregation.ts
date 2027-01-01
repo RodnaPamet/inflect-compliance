@@ -173,6 +173,12 @@ export const MAIN_PAGES: readonly string[] = [
     '/erp/stock-reconciliation',
     '/erp/stock-value',
     '/erp/tax',
+    // The invoices, the bills, whom they are from and for, and the books' set-up.
+    '/erp/invoices',
+    '/erp/bills',
+    '/erp/customers',
+    '/erp/suppliers',
+    '/erp/books',
     // P25.3d2: the direct sales orders, a rail destination.
     '/erp/sales-orders',
     '/erp/warehouse',
@@ -470,6 +476,10 @@ export const SUBPAGES: readonly string[] = [
     '/erp/bank/transactions',
     '/erp/bank/matches',
     '/erp/tax/packages/[packageId]',
+    // An invoice and a bill open from their lists; the protocols beside the bills.
+    '/erp/invoices/[invoiceId]',
+    '/erp/bills/[billId]',
+    '/erp/bills/protocols',
     '/erp/assets/[assetId]',
     '/erp/close/[runId]',
     '/erp/financial-statements/[setId]',

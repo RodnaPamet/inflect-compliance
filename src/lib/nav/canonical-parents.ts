@@ -78,6 +78,8 @@ export const BACK_LABEL_KEYS = [
     'parentLabels.erpPurchasing',
     'parentLabels.erpBank',
     'parentLabels.erpTax',
+    'parentLabels.erpInvoices',
+    'parentLabels.erpBills',
     'parentLabels.erpAssets',
     'parentLabels.erpClose',
     'parentLabels.erpFinancialStatements',
@@ -505,6 +507,9 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     // P20.3: the bank's transactions and matches are reached from the bank overview.
     '/erp/bank/transactions': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
     '/erp/bank/matches': { href: '/erp/bank', labelKey: 'parentLabels.erpBank' },
+    '/erp/invoices/[invoiceId]': { href: '/erp/invoices', labelKey: 'parentLabels.erpInvoices' },
+    '/erp/bills/[billId]': { href: '/erp/bills', labelKey: 'parentLabels.erpBills' },
+    '/erp/bills/protocols': { href: '/erp/bills', labelKey: 'parentLabels.erpBills' },
     '/erp/tax/packages/[packageId]': { href: '/erp/tax', labelKey: 'parentLabels.erpTax' },
     '/erp/assets/[assetId]': { href: '/erp/assets', labelKey: 'parentLabels.erpAssets' },
     '/erp/close/[runId]': { href: '/erp/close', labelKey: 'parentLabels.erpClose' },

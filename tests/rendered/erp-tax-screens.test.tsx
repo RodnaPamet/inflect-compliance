@@ -321,6 +321,32 @@ describe("the month's documents", () => {
         expect(sent().body).toMatchObject({ protocolNumber: '15', protocolDay: '2026-03-20', lines: [{ lineNo: 1, taxCode: 'IN_SERVICE_RC', deduction: 'FULL' }] });
     });
 
+    it('shows a protocol issued here as facts, and does not send its number back', async () => {
+        fetchMock.mockReturnValue(respond(201, { entryStatus: 'INCLUDED' }));
+        const abroad = { ...BILL, suggestions: [null], vatMinor: 0, lines: [{ lineNo: 1, netMinor: 50000, vatMinor: 0, vatRateBp: 0 }] };
+        renderMonth('documents', sourcesWire([sourceRow('p3', {
+            ...abroad, sentIn: { currency: 'USD', netMinor: 62500, eurRate: '1.25', eurRateDay: '2026-03-19' },
+            protocol: { id: 'pr1', documentNumber: '0000000015', protocolDay: '2026-03-20', taxPointDay: '2026-03-19' },
+        } as unknown as Partial<TaxSourceRow>)]));
+        await press('erp-tax-classify-p3');
+        expect(byId('erp-tax-classify-sent-in')?.textContent).toContain('1.25');
+        choose('erp-tax-classify-code-0', 'IN_SERVICE_RC');
+        choose('erp-tax-classify-deduction-0', 'FULL');
+        expect(byId('erp-tax-classify-protocol')?.textContent).toContain('0000000015');
+        expect(byId('erp-tax-classify-protocol-number')).toBeNull();
+        await press('erp-tax-classify-confirm');
+        expect(Object.keys(sent().body)).not.toEqual(expect.arrayContaining([expect.stringMatching(/^protocol|^taxPoint/)]));
+        expect(sent().body).toMatchObject({ lines: [{ lineNo: 1, taxCode: 'IN_SERVICE_RC', deduction: 'FULL' }] });
+    });
+
+    it('links to the bill where its protocol is still missing', async () => {
+        const row = sourceRow('p4', { ...BILL, suggestions: [null], vatMinor: 0, lines: [{ lineNo: 1, netMinor: 50000, vatMinor: 0, vatRateBp: 0 }] } as unknown as Partial<TaxSourceRow>);
+        renderMonth('documents', sourcesWire([row]));
+        await press('erp-tax-classify-p4');
+        choose('erp-tax-classify-code-0', 'IN_SERVICE_RC');
+        expect(byId('erp-tax-classify-protocol-bill')).toHaveAttribute('href', `/t/acme/erp/bills/${row.sourceId}`);
+    });
+
     it('leaves a document out only with a reason and what supports it', async () => {
         fetchMock.mockReturnValue(respond(201, { entryStatus: 'HELD' }));
         renderMonth('documents', sourcesWire([sourceRow('s1')]));

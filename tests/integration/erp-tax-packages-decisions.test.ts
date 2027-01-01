@@ -294,7 +294,7 @@ describe('Whether a VIES statement is due', () => {
         expect(await reasonOf(notRequired('2026-10', '2026-11-14'))).toBe('ERP_FILING_REQUIRED');
         expect(await t.generate(book, 'VIES_RETURN', '2026-10')).toMatchObject({ blockerCount: 0, packageStatus: 'DRAFT' });
         expect(await reasonOf(t.generate(book, 'VIES_RETURN', '2026-11'))).toBe('ERP_VIES_NOT_REQUIRED');
-        expect(await notRequired('2027-01', '2027-02-14')).toMatchObject({ status: 'NOT_REQUIRED' });
+        expect(await notRequired('2028-01', '2028-02-14')).toMatchObject({ status: 'NOT_REQUIRED' });
     });
 });
 

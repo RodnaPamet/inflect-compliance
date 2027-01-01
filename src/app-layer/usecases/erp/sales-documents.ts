@@ -20,8 +20,14 @@
  *
  * A sale ERP cannot complete is HELD, never numbered: an unclassified
  * settlement, a settlement needing a fiscal receipt (ERP issues none and is
- * not listed sales software), an unnamed outlet, or a buyer outside Bulgaria.
- * Held is final for that source revision; a corrected sale is a new revision.
+ * not listed sales software), an unnamed outlet, or a buyer outside Bulgaria
+ * that is not a business bought a service from us. Held is final for that
+ * source revision; a corrected sale is a new revision.
+ *
+ * Once its lines state quantities and unit prices, a document is of the full
+ * layout: it also takes both addresses, the account the buyer pays into and
+ * the ground for charging no VAT (ЗДДС чл. 114 ал. 1), and is refused while
+ * one is missing. The API asks every new document for them.
  *
  * A note relates to an issued invoice of the same book and buyer; a credit
  * note never credits more, per VAT rate, than the invoice and its debit notes
@@ -36,9 +42,14 @@ import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
-import { dateAsDay, dayAsDate, isCalendarDay, periodOfDay } from '@/lib/erp/books';
+import { dateAsDay, dayAsDate, isCalendarDay, periodBounds, periodOfDay } from '@/lib/erp/books';
 import { ERP_FISCAL_RECEIPT_CHANNELS_ACTIVE, ERP_ISSUANCE_ACTIVE } from '@/lib/erp/issuance-brake';
-import { priceSale, sourceContentHash, type SaleLine } from '@/lib/erp/routing';
+import { ERP_SOURCE_CONTRACT, priceSale, sourceContentHash, type SaleLine } from '@/lib/erp/routing';
+import { groundBuyerProblem, isDetailed } from '@/lib/erp/pricing';
+import { isOtherMemberStateVat, vatPrefixOfCountry } from '@/lib/erp/vat/ruleset';
+import { renderSalesPdf } from '@/lib/erp/documents/sales-pdf';
+import type { DocumentLocale } from '@/lib/erp/documents/format';
+import { saftAddressLine } from '@/lib/erp/saft/profile-rules';
 import {
     creditNoteExceeds,
     ERP_NOTE_REASONS,
@@ -48,6 +59,7 @@ import {
     formatDocumentNumber,
     addDays,
     issueDayAllowed,
+    layoutFor,
     nextDocumentNumber,
     renderedSha256,
     renderSalesDocument,
@@ -57,11 +69,14 @@ import {
     type ErpSalesKind,
     type FrozenBuyer,
     type FrozenSeller,
+    SALES_LAYOUT_FULL,
     type SalesContent,
+    type SalesLayout,
 } from '@/lib/erp/sales';
 import { readPolicyInForceInTx } from './books';
 import { appendRequestAnswer } from './request-answers';
-import { cleanLines } from './routing';
+import { bindErpSourceInTx, cleanLines } from './routing';
+import { newestSaftPartiesInTx, newestSaftProfileInTx } from './saft/profile';
 import { reportedInFrozenPackageInTx } from './tax-support';
 import {
     assertErp,
@@ -183,6 +198,44 @@ async function readBuyer(db: PrismaTx, ctx: RequestContext, customerId: string, 
     };
 }
 
+/** The number as VIES writes it: Greece's prefix is `EL`, not its country code. */
+function euVatNumberOf(buyer: FrozenBuyer): string | null {
+    return buyer.vatNumber === null ? null : `${vatPrefixOfCountry(buyer.vatNumber.slice(0, 2))}${buyer.vatNumber.slice(2)}`;
+}
+
+function abroadFacts(buyer: FrozenBuyer) {
+    return { countryCode: buyer.countryCode, isBusiness: buyer.partyKind === 'COMPANY', euVatNumber: isOtherMemberStateVat(euVatNumberOf(buyer)) };
+}
+
+/**
+ * What a full document says of both sides besides their numbers. The company's
+ * address and accounts, and each customer's address, are the ones kept once
+ * for every file (`ErpSaftProfile`, `ErpSaftParty`).
+ */
+async function withAddresses(
+    db: PrismaTx, ctx: RequestContext, bookId: string, customerId: string, seller: FrozenSeller, buyer: FrozenBuyer, payToIban: string | null,
+): Promise<{ seller: FrozenSeller; buyer: FrozenBuyer }> {
+    const own = (await newestSaftProfileInTx(db, ctx.tenantId, bookId))?.profile;
+    if (!own) throw new ConflictError('Add the company\'s address and bank account first: an invoice prints them.', { reason: 'ERP_SALES_SELLER_DETAILS' });
+    const iban = payToIban ?? own.ibans[0];
+    if (!own.ibans.includes(iban)) throw badRequest('The account to pay into is one of the company\'s own.', { reason: 'ERP_FIELD_INVALID', field: 'payToIban' });
+    const party = (await newestSaftPartiesInTx(db, ctx.tenantId, bookId, 'CUSTOMER', [{ id: customerId, countryCode: buyer.countryCode }])).get(customerId)?.details;
+    if (!party) throw new ConflictError('Add the customer\'s address first: an invoice prints it.', { reason: 'ERP_SALES_BUYER_ADDRESS' });
+    return {
+        seller: { entityLabel: seller.entityLabel, taxpayerId: seller.taxpayerId, vatNumber: seller.vatNumber, address: saftAddressLine(own.address), iban },
+        buyer: { ...buyer, address: saftAddressLine(party.address) },
+    };
+}
+
+/** Whether what the lines say about VAT fits the seller and the buyer. */
+function assertGroundsFit(lines: readonly SaleLine[], vatRegistered: boolean, buyer: FrozenBuyer): void {
+    if (lines.some((l) => (l.ground === 'NOT_REGISTERED') === vatRegistered && l.vatRateBp === 0)) {
+        throw badRequest('Only a book not registered for VAT gives that as its ground, and it gives no other.', { reason: 'ERP_SALES_GROUND', field: 'lines', problem: 'REGISTRATION' });
+    }
+    const problem = groundBuyerProblem(lines, abroadFacts(buyer));
+    if (problem) throw badRequest('The ground for charging no VAT does not fit this customer.', { reason: 'ERP_SALES_GROUND', field: 'lines', problem });
+}
+
 /** The series in force and whether the book charges VAT, on a day. */
 async function readNumbering(db: PrismaTx, ctx: RequestContext, bookId: string, day: string) {
     const policy = await readPolicyInForceInTx(db, ctx.tenantId, bookId, day);
@@ -237,20 +290,38 @@ interface WriteInput {
     commandId: string;
     commandHash: string;
     series: { prefix: string; nextNumber: number };
+    /** The company's account the buyer pays into; its first one when absent. */
+    payToIban: string | null;
+    /** Refuse a sale ERP would hold, writing nothing, instead of holding it. */
+    refuseHold: boolean;
+}
+
+/** The layout, the parties and the refusals of a full document; a plain one is written as it was given. */
+async function completed(db: PrismaTx, ctx: RequestContext, w: WriteInput): Promise<WriteInput & { layout: SalesLayout }> {
+    const layout = layoutFor(w.lines);
+    if (layout !== SALES_LAYOUT_FULL) return { ...w, layout };
+    assertGroundsFit(w.lines, w.vatRegistered, w.buyer);
+    return { ...w, layout, ...(await withAddresses(db, ctx, w.bookId, w.customerId, w.seller, w.buyer, w.payToIban)) };
 }
 
 /** Write a document held or numbered, with its content hash and rendering. */
-async function writeDocument(db: PrismaTx, ctx: RequestContext, w: WriteInput): Promise<ErpSalesDocumentRow> {
-    const priced = assertTotals(w.lines);
+async function writeDocument(db: PrismaTx, ctx: RequestContext, given: WriteInput): Promise<ErpSalesDocumentRow> {
+    const priced = assertTotals(given.lines);
+    const w = await completed(db, ctx, given);
     const hold = saleHoldFor({
         channel: w.channel, kind: w.kind, outletRef: w.outletRef, buyerCountry: w.buyer.countryCode,
         receiptChannelsActive: ERP_FISCAL_RECEIPT_CHANNELS_ACTIVE,
+        ...(w.layout === SALES_LAYOUT_FULL ? { abroad: { lines: w.lines, ...abroadFacts(w.buyer) } } : {}),
     });
+    if (hold && w.refuseHold) {
+        throw new ConflictError('ERP cannot issue this sale.', { reason: 'ERP_SALES_WOULD_BE_HELD', holdCode: hold });
+    }
     const numbered = hold ? null : await giveNumber(db, ctx, w.bookId, w.series.prefix, w.series.nextNumber);
     const content: SalesContent = {
         kind: w.kind, advance: w.advance, documentNumber: numbered?.documentNumber ?? null, relatesToNumber: w.relatesTo?.documentNumber ?? null,
         noteReason: w.noteReason, taxPointDay: w.taxPointDay, issueDay: w.issueDay, dueDay: w.dueDay, currency: w.currency, seller: {
             entityLabel: w.seller.entityLabel, taxpayerId: w.seller.taxpayerId, vatNumber: w.seller.vatNumber,
+            ...(w.layout === SALES_LAYOUT_FULL ? { address: w.seller.address, iban: w.seller.iban } : {}),
         },
         buyer: w.buyer, lines: w.lines, vatRegistered: w.vatRegistered, paymentChannel: w.channel,
     };
@@ -263,7 +334,7 @@ async function writeDocument(db: PrismaTx, ctx: RequestContext, w: WriteInput): 
             sellerJson: content.seller as unknown as Prisma.InputJsonValue, buyerJson: w.buyer as unknown as Prisma.InputJsonValue, linesJson: w.lines as unknown as Prisma.InputJsonValue,
             netMinor: priced.netMinor, vatMinor: priced.vatMinor, grossMinor: priced.grossMinor, vatRegistered: w.vatRegistered,
             paymentChannel: w.channel, fiscalTreatment: fiscalTreatmentOf(w.channel, w.kind), outletRef: w.outletRef, holdCode: hold,
-            contentHash: salesContentHash(content), artifactSha256: numbered ? renderedSha256(renderSalesDocument(content)) : null,
+            contentHash: salesContentHash(content), artifactSha256: numbered ? renderedSha256(renderSalesDocument(content, w.layout)) : null, artifactRevision: w.layout,
             commandId: w.commandId, commandHash: w.commandHash, createdByUserId: ctx.userId as string, issuedAt: hold ? null : new Date(),
         },
         select: documentSelect,
@@ -304,6 +375,7 @@ export interface ErpSalesInvoiceInput {
     paymentChannel: ErpPaymentChannelCode;
     outletRef?: string | null;
     advance?: boolean;
+    payToIban?: string | null;
 }
 
 /**
@@ -313,6 +385,10 @@ export interface ErpSalesInvoiceInput {
  */
 export async function issueErpSalesInvoice(ctx: RequestContext, input: ErpSalesInvoiceInput) {
     await assertErpPerson(ctx, 'accounting_manage', 'ErpSalesDocument', input.routedSourceId ?? '-');
+    return runInTenantContext(ctx, (db) => issueInvoiceInTx(db, ctx, input));
+}
+
+async function issueInvoiceInTx(db: PrismaTx, ctx: RequestContext, input: ErpSalesInvoiceInput, refuseHold = false) {
     const commandId = assertErpCommandId(input.commandId);
     if (!isErpRecordId(input.routedSourceId)) throw notFound('Routed source not found.');
     const lines = cleanLines(input.lines);
@@ -322,83 +398,127 @@ export async function issueErpSalesInvoice(ctx: RequestContext, input: ErpSalesI
     const dueDay = cleanDueDay(input.issueDay, input.dueDay);
     const crmAccountId = input.crmAccountId ?? null;
     const advance = input.advance === true;
+    const payToIban = input.payToIban ?? null;
     const request = {
         kind: 'INVOICE', routedSourceId: input.routedSourceId, lines, customerId: input.customerId, crmAccountId,
-        issueDay: input.issueDay, dueDay, paymentChannel: channel, outletRef, advance,
+        issueDay: input.issueDay, dueDay, paymentChannel: channel, outletRef, advance, ...(payToIban ? { payToIban } : {}),
     };
     const commandHash = erpFingerprint(request);
 
-    const outcome = await runInTenantContext(ctx, async (db) => {
-        const binding = await db.erpRoutedSource.findFirst({
-            where: { id: input.routedSourceId, tenantId: ctx.tenantId },
-            select: {
-                id: true, bookId: true, issuer: true, status: true, reviewCode: true, sourceKind: true, sourceRef: true,
-                sourceRevision: true, contractVersion: true, documentDay: true, currency: true, sourceHash: true,
-            },
-        });
-        if (!binding) throw notFound('Routed source not found.');
-        await lockErpBook(db, binding.bookId);
-        const replay = await byCommand(db, ctx, commandId, commandHash);
-        if (replay) return { row: replay, replayed: true };
-        const issued = await db.erpSalesDocument.findFirst({
-            where: { tenantId: ctx.tenantId, routedSourceId: binding.id, kind: 'INVOICE' }, select: documentSelect,
-        });
-        if (issued) {
-            // The same source revision asked again with the same content (a
-            // lost response, another session): the document already written.
-            if (issued.commandHash === commandHash) return { row: issued, replayed: true };
-            throw new ConflictError('This source revision already has its document.', {
-                reason: 'ERP_SALES_SOURCE_ISSUED', documentId: issued.id, status: issued.status,
-            });
-        }
-        if (!ERP_ISSUANCE_ACTIVE) issuancePaused();
-        if (binding.issuer !== 'NATIVE_ERP') {
-            throw new ConflictError('This source is issued by the external handoff, not by ERP.', { reason: 'ERP_SOURCE_NOT_NATIVE' });
-        }
-        if (!(binding.status === 'ROUTED' || (binding.status === 'REVIEWED' && binding.reviewCode === 'CONFIRMED'))) {
-            throw new ConflictError('This source is waiting for review or was voided.', { reason: 'ERP_SOURCE_NOT_ISSUABLE' });
-        }
-        const documentDay = dateAsDay(binding.documentDay);
-        const hash = sourceContentHash({
-            sourceKind: binding.sourceKind, sourceRef: binding.sourceRef, sourceRevision: binding.sourceRevision,
-            contractVersion: binding.contractVersion, documentDay, currency: binding.currency, lines,
-        });
-        if (hash !== binding.sourceHash) {
-            throw new ConflictError('These lines are not the routed revision\'s.', { reason: 'ERP_SALES_LINES_DIFFER' });
-        }
-        if (binding.sourceKind === 'CRM_INVOICE_REQUEST') {
-            if (typeof crmAccountId !== 'string' || crmAccountId.length < 1 || crmAccountId.length > 64) {
-                throw badRequest('A CRM invoice request names its CRM account.', { reason: 'ERP_FIELD_INVALID', field: 'crmAccountId' });
-            }
-            const mapping = await db.erpCrmMapping.findFirst({
-                where: { tenantId: ctx.tenantId, crmEntity: 'CRM_ACCOUNT', crmRecordId: crmAccountId, state: 'EFFECTIVE' },
-                select: { customerId: true },
-            });
-            if (!mapping || mapping.customerId !== input.customerId) {
-                throw new ConflictError('The CRM account is not mapped to this customer.', { reason: 'ERP_SALES_BUYER_UNMAPPED' });
-            }
-        } else if (crmAccountId !== null) {
-            throw badRequest('Only a CRM invoice request names a CRM account.', { reason: 'ERP_FIELD_INVALID', field: 'crmAccountId' });
-        }
-        if (!issueDayAllowed(documentDay, input.issueDay)) {
-            throw badRequest('An invoice is issued on its tax point or within five days after it.', { reason: 'ERP_SALES_ISSUE_DAY', field: 'issueDay' });
-        }
-        const seller = await readSeller(db, ctx, binding.bookId);
-        if (seller.status !== 'OPEN') throw new ConflictError('This book is archived.', { reason: 'ERP_BOOK_ARCHIVED' });
-        const period = await readOpenPeriod(db, ctx, binding.bookId, documentDay);
-        if (period.currency !== binding.currency) throw new ConflictError('The source currency is not the period\'s.', { reason: 'ERP_SOURCE_CURRENCY' });
-        const { series, vatRegistered } = await readNumbering(db, ctx, binding.bookId, documentDay);
-        assertVatFits(lines, vatRegistered);
-        const buyer = await readBuyer(db, ctx, input.customerId, documentDay);
-        const row = await writeDocument(db, ctx, {
-            bookId: binding.bookId, kind: 'INVOICE', advance, routedSourceId: binding.id, relatesTo: null, noteReason: null,
-            taxPointDay: documentDay, issueDay: input.issueDay, dueDay, currency: binding.currency, customerId: input.customerId, buyer, seller,
-            lines, vatRegistered, channel, outletRef, commandId, commandHash, series,
-        });
-        await appendRequestAnswer(db, ctx, row, binding.sourceKind);
-        return { row, replayed: false };
+    const answer = (row: ErpSalesDocumentRow, replayed: boolean) => ({ ...salesDocumentView(row), replayed });
+    const binding = await db.erpRoutedSource.findFirst({
+        where: { id: input.routedSourceId, tenantId: ctx.tenantId },
+        select: {
+            id: true, bookId: true, issuer: true, status: true, reviewCode: true, sourceKind: true, sourceRef: true,
+            sourceRevision: true, contractVersion: true, documentDay: true, currency: true, sourceHash: true,
+        },
     });
-    return { ...salesDocumentView(outcome.row), replayed: outcome.replayed };
+    if (!binding) throw notFound('Routed source not found.');
+    await lockErpBook(db, binding.bookId);
+    const replay = await byCommand(db, ctx, commandId, commandHash);
+    if (replay) return answer(replay, true);
+    const issued = await db.erpSalesDocument.findFirst({
+        where: { tenantId: ctx.tenantId, routedSourceId: binding.id, kind: 'INVOICE' }, select: documentSelect,
+    });
+    if (issued) {
+        // The same source revision asked again with the same content (a
+        // lost response, another session): the document already written.
+        if (issued.commandHash === commandHash) return answer(issued, true);
+        throw new ConflictError('This source revision already has its document.', {
+            reason: 'ERP_SALES_SOURCE_ISSUED', documentId: issued.id, status: issued.status,
+        });
+    }
+    if (!ERP_ISSUANCE_ACTIVE) issuancePaused();
+    if (binding.issuer !== 'NATIVE_ERP') {
+        throw new ConflictError('This source is issued by the external handoff, not by ERP.', { reason: 'ERP_SOURCE_NOT_NATIVE' });
+    }
+    if (!(binding.status === 'ROUTED' || (binding.status === 'REVIEWED' && binding.reviewCode === 'CONFIRMED'))) {
+        throw new ConflictError('This source is waiting for review or was voided.', { reason: 'ERP_SOURCE_NOT_ISSUABLE' });
+    }
+    const documentDay = dateAsDay(binding.documentDay);
+    const hash = sourceContentHash({
+        sourceKind: binding.sourceKind, sourceRef: binding.sourceRef, sourceRevision: binding.sourceRevision,
+        contractVersion: binding.contractVersion, documentDay, currency: binding.currency, lines,
+    });
+    if (hash !== binding.sourceHash) {
+        throw new ConflictError('These lines are not the routed revision\'s.', { reason: 'ERP_SALES_LINES_DIFFER' });
+    }
+    if (binding.sourceKind === 'CRM_INVOICE_REQUEST') {
+        if (typeof crmAccountId !== 'string' || crmAccountId.length < 1 || crmAccountId.length > 64) {
+            throw badRequest('A CRM invoice request names its CRM account.', { reason: 'ERP_FIELD_INVALID', field: 'crmAccountId' });
+        }
+        const mapping = await db.erpCrmMapping.findFirst({
+            where: { tenantId: ctx.tenantId, crmEntity: 'CRM_ACCOUNT', crmRecordId: crmAccountId, state: 'EFFECTIVE' },
+            select: { customerId: true },
+        });
+        if (!mapping || mapping.customerId !== input.customerId) {
+            throw new ConflictError('The CRM account is not mapped to this customer.', { reason: 'ERP_SALES_BUYER_UNMAPPED' });
+        }
+    } else if (crmAccountId !== null) {
+        throw badRequest('Only a CRM invoice request names a CRM account.', { reason: 'ERP_FIELD_INVALID', field: 'crmAccountId' });
+    }
+    if (!issueDayAllowed(documentDay, input.issueDay)) {
+        throw badRequest('An invoice is issued on its tax point or within the days the VAT Act gives after it.', { reason: 'ERP_SALES_ISSUE_DAY', field: 'issueDay' });
+    }
+    const seller = await readSeller(db, ctx, binding.bookId);
+    if (seller.status !== 'OPEN') throw new ConflictError('This book is archived.', { reason: 'ERP_BOOK_ARCHIVED' });
+    const period = await readOpenPeriod(db, ctx, binding.bookId, documentDay);
+    if (period.currency !== binding.currency) throw new ConflictError('The source currency is not the period\'s.', { reason: 'ERP_SOURCE_CURRENCY' });
+    const { series, vatRegistered } = await readNumbering(db, ctx, binding.bookId, documentDay);
+    assertVatFits(lines, vatRegistered);
+    const buyer = await readBuyer(db, ctx, input.customerId, documentDay);
+    const row = await writeDocument(db, ctx, {
+        bookId: binding.bookId, kind: 'INVOICE', advance, routedSourceId: binding.id, relatesTo: null, noteReason: null,
+        taxPointDay: documentDay, issueDay: input.issueDay, dueDay, currency: binding.currency, customerId: input.customerId, buyer, seller,
+        lines, vatRegistered, channel, outletRef, commandId, commandHash, series, payToIban, refuseHold,
+    });
+    await appendRequestAnswer(db, ctx, row, binding.sourceKind);
+    return answer(row, false);
+}
+
+// ─── A written invoice ────────────────────────────────────────────────────
+
+export interface ErpWrittenInvoiceInput {
+    commandId: string;
+    bookId: string;
+    customerId: string;
+    /** Every line with its quantity, unit, unit price and, with no VAT, its ground. */
+    lines: SaleLine[];
+    /** The day the service was completed or, for an advance, the money came. */
+    taxPointDay: string;
+    issueDay: string;
+    dueDay: string;
+    paymentChannel: ErpPaymentChannelCode;
+    advance?: boolean;
+    payToIban?: string | null;
+}
+
+/**
+ * Write and issue an invoice in one step: the sale is routed as a manual
+ * entry of the book and its invoice issued in the same transaction, so a
+ * refusal leaves neither. A sale ERP would hold is refused. The same command
+ * id again answers with the invoice it made.
+ */
+export async function writeErpSalesInvoice(ctx: RequestContext, input: ErpWrittenInvoiceInput) {
+    await assertErpPerson(ctx, 'accounting_manage', 'ErpSalesDocument', input.bookId);
+    const commandId = assertErpCommandId(input.commandId);
+    if (!isErpRecordId(input.bookId)) throw notFound('Book not found.');
+    const lines = cleanLines(input.lines);
+    if (!isDetailed(lines)) {
+        throw badRequest('An invoice line states its quantity, unit and unit price.', { reason: 'ERP_LINE_DETAILS', field: 'lines', problem: 'QUANTITY' });
+    }
+    if (!isCalendarDay(input.taxPointDay)) throw badRequest('The tax point is YYYY-MM-DD.', { reason: 'ERP_FIELD_INVALID', field: 'taxPointDay' });
+    const ref = erpFingerprint({ writtenInvoice: commandId }).slice(0, 24);
+    return runInTenantContext(ctx, async (db) => {
+        const source = await bindErpSourceInTx(db, ctx, {
+            bookId: input.bookId, eventId: `written-invoice:${ref}`, sourceKind: 'MANUAL_ENTRY', sourceRef: `written-${ref}`, sourceRevision: 1,
+            contractVersion: ERP_SOURCE_CONTRACT, documentDay: input.taxPointDay, currency: periodBounds(periodOfDay(input.taxPointDay)).currency, lines,
+        });
+        return issueInvoiceInTx(db, ctx, {
+            commandId, routedSourceId: source.id, lines, customerId: input.customerId, issueDay: input.issueDay, dueDay: input.dueDay,
+            paymentChannel: input.paymentChannel, advance: input.advance, payToIban: input.payToIban,
+        }, true);
+    });
 }
 
 // ─── Notes ────────────────────────────────────────────────────────────────
@@ -429,7 +549,7 @@ export async function issueErpSalesNote(ctx: RequestContext, invoiceId: string, 
     const outletRef = cleanOutlet(input.outletRef);
     if (!isCalendarDay(input.taxPointDay)) throw badRequest('The tax point is YYYY-MM-DD.', { reason: 'ERP_FIELD_INVALID', field: 'taxPointDay' });
     if (!isCalendarDay(input.issueDay)) throw badRequest('The issue day is YYYY-MM-DD.', { reason: 'ERP_FIELD_INVALID', field: 'issueDay' });
-    if (!issueDayAllowed(input.taxPointDay, input.issueDay)) {
+    if (!issueDayAllowed(input.taxPointDay, input.issueDay, input.kind)) {
         throw badRequest('A note is issued on its tax point or within five days after it.', { reason: 'ERP_SALES_ISSUE_DAY', field: 'issueDay' });
     }
     let dueDay: string | null = null;
@@ -483,6 +603,7 @@ export async function issueErpSalesNote(ctx: RequestContext, invoiceId: string, 
             relatesTo: { id: fresh.id, documentNumber: fresh.documentNumber }, noteReason: input.noteReason,
             taxPointDay: input.taxPointDay, issueDay: input.issueDay, dueDay, currency: fresh.currency, customerId: fresh.customerId,
             buyer: fresh.buyerJson as unknown as FrozenBuyer, seller, lines, vatRegistered, channel, outletRef, commandId, commandHash, series,
+            payToIban: null, refuseHold: isDetailed(lines),
         });
         return { row, replayed: false };
     });
@@ -490,6 +611,30 @@ export async function issueErpSalesNote(ctx: RequestContext, invoiceId: string, 
 }
 
 // ─── Voids ────────────────────────────────────────────────────────────────
+
+/** Why an issued document can no longer be voided, and a note corrects it instead. */
+export type ErpVoidInstead = 'POSTED' | 'HAS_NOTES' | 'PERIOD_NOT_OPEN' | 'REPORTED';
+
+/** The one rule the void asks and the document's page shows, in the order it is asked. */
+async function noteInsteadOfVoidInTx(db: PrismaTx, tenantId: string, d: ErpSalesDocumentRow): Promise<ErpVoidInstead | null> {
+    if (d.journalId) return 'POSTED';
+    // A posting writes its journals before it stamps the document, each
+    // under the book's lock (P16.3): a journal already written is a posting.
+    const posting = await db.erpSourceEvent.findFirst({
+        where: { tenantId, bookId: d.bookId, sourceSystem: ERP_SALES_SOURCE_SYSTEM, sourceId: d.id, journal: { status: { not: 'DISCARDED' } } },
+        select: { id: true },
+    });
+    if (posting) return 'POSTED';
+    const note = await db.erpSalesDocument.findFirst({
+        where: { tenantId, relatesToDocumentId: d.id, status: { not: 'HELD' } }, select: { id: true },
+    });
+    if (note) return 'HAS_NOTES';
+    const period = await db.erpFiscalPeriod.findFirst({
+        where: { tenantId, bookId: d.bookId, periodCode: periodOfDay(dateAsDay(d.taxPointDay)) }, select: { status: true },
+    });
+    if (period?.status !== 'OPEN') return 'PERIOD_NOT_OPEN';
+    return (await reportedInFrozenPackageInTx(db, tenantId, d.bookId, 'SALES_DOCUMENT', d.id)) ? 'REPORTED' : null;
+}
 
 /**
  * Void an issued document that is not posted, has no notes and whose
@@ -512,30 +657,17 @@ export async function voidErpSalesDocument(
         if (!ERP_ISSUANCE_ACTIVE) issuancePaused();
         if (fresh.version !== input.expectedVersion) throw erpStaleVersion('sales document', salesDocumentView(fresh));
         if (fresh.status !== 'ISSUED') throw new ConflictError('Only an issued document is voided.', { reason: 'ERP_SALES_DOCUMENT_STATE' });
-        if (fresh.journalId) {
+        const instead = await noteInsteadOfVoidInTx(db, ctx.tenantId, fresh);
+        if (instead === 'POSTED') {
             throw new ConflictError('A posted document is corrected by a note, not voided.', { reason: 'ERP_SALES_CORRECT_BY_NOTE' });
         }
-        // A posting writes its journals before it stamps the document, each
-        // under this lock (P16.3): a journal already written is a posting.
-        const posting = await db.erpSourceEvent.findFirst({
-            where: { tenantId: ctx.tenantId, bookId: fresh.bookId, sourceSystem: ERP_SALES_SOURCE_SYSTEM, sourceId: fresh.id, journal: { status: { not: 'DISCARDED' } } },
-            select: { id: true },
-        });
-        if (posting) {
-            throw new ConflictError('A posted document is corrected by a note, not voided.', { reason: 'ERP_SALES_CORRECT_BY_NOTE' });
+        if (instead === 'HAS_NOTES') {
+            throw new ConflictError('An invoice with notes is corrected by a note, not voided.', { reason: 'ERP_SALES_CORRECT_BY_NOTE' });
         }
-        const note = await db.erpSalesDocument.findFirst({
-            where: { tenantId: ctx.tenantId, relatesToDocumentId: fresh.id, status: { not: 'HELD' } }, select: { id: true },
-        });
-        if (note) throw new ConflictError('An invoice with notes is corrected by a note, not voided.', { reason: 'ERP_SALES_CORRECT_BY_NOTE' });
-        const period = await db.erpFiscalPeriod.findFirst({
-            where: { tenantId: ctx.tenantId, bookId: fresh.bookId, periodCode: periodOfDay(dateAsDay(fresh.taxPointDay)) }, select: { status: true },
-        });
-        if (period?.status !== 'OPEN') {
+        if (instead === 'PERIOD_NOT_OPEN') {
             throw new ConflictError('A document of a closed period is corrected by a note, not voided.', { reason: 'ERP_SALES_CORRECT_BY_NOTE' });
         }
-        const reported = await reportedInFrozenPackageInTx(db, ctx.tenantId, fresh.bookId, 'SALES_DOCUMENT', fresh.id);
-        if (reported) {
+        if (instead === 'REPORTED') {
             throw new ConflictError('A VAT return reports this document. Correct it by a note.', { reason: 'ERP_SALES_CORRECT_BY_NOTE' });
         }
         const moved = await db.erpSalesDocument.updateMany({
@@ -562,6 +694,42 @@ export async function voidErpSalesDocument(
 export async function getErpSalesDocument(ctx: RequestContext, documentId: string) {
     await assertErp(ctx, 'view', 'ErpSalesDocument', documentId);
     return runInTenantContext(ctx, async (db) => salesDocumentView(await readDocument(db, ctx, documentId)));
+}
+
+const RELATED_MAX = 100;
+
+/**
+ * One document with what its page shows beside it: the notes made for it, or
+ * the invoice it is a note for, its entries in the ledger, and whether a void
+ * would still be taken (`voidBlock` null) or why not.
+ */
+export async function getErpSalesDocumentPage(ctx: RequestContext, documentId: string) {
+    await assertErp(ctx, 'view', 'ErpSalesDocument', documentId);
+    return runInTenantContext(ctx, async (db) => {
+        const d = await readDocument(db, ctx, documentId);
+        const related = await db.erpSalesDocument.findMany({
+            where: { tenantId: ctx.tenantId, OR: [{ relatesToDocumentId: d.id }, ...(d.relatesToDocumentId ? [{ id: d.relatesToDocumentId }] : [])] },
+            select: documentSelect,
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: RELATED_MAX + 1,
+        });
+        const events = await db.erpSourceEvent.findMany({
+            where: { tenantId: ctx.tenantId, bookId: d.bookId, sourceSystem: ERP_SALES_SOURCE_SYSTEM, sourceId: d.id, journal: { status: { not: 'DISCARDED' } } },
+            select: { effectType: true, journal: { select: { id: true, number: true, status: true, entryDate: true } } },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: 10,
+        });
+        const voidBlock = d.status !== 'ISSUED' ? 'NOT_ISSUED' as const
+            : !ERP_ISSUANCE_ACTIVE ? 'PAUSED' as const
+                : await noteInsteadOfVoidInTx(db, ctx.tenantId, d);
+        return {
+            document: salesDocumentView(d),
+            related: related.slice(0, RELATED_MAX).map(salesDocumentView),
+            relatedTruncated: related.length > RELATED_MAX,
+            journals: events.map((e) => ({ effectType: e.effectType, id: e.journal.id, number: e.journal.number, status: e.journal.status, entryDate: dateAsDay(e.journal.entryDate) })),
+            voidBlock,
+        };
+    });
 }
 
 export interface ErpSalesDocumentListQuery {
@@ -598,6 +766,18 @@ export async function listErpSalesDocuments(ctx: RequestContext, query: ErpSales
  * bytes that no longer hash to the stored artifact are refused.
  */
 export async function renderErpSalesDocument(ctx: RequestContext, documentId: string) {
+    const { documentNumber, revision, sha256, text, status } = await checkedDocument(ctx, documentId);
+    return { documentId, documentNumber, revision, sha256, text, status };
+}
+
+/** The document as a PDF in one language, from the same frozen content and only while it still checks out. */
+export async function printErpSalesDocument(ctx: RequestContext, documentId: string, locale: DocumentLocale) {
+    const d = await checkedDocument(ctx, documentId);
+    const bytes = await renderSalesPdf({ content: d.content, issuedAt: d.issuedAt, contentHash: d.contentHash, voided: d.status === 'VOIDED', locale });
+    return { bytes, fileName: `${d.content.kind.toLowerCase().replace('_', '-')}-${d.documentNumber}-${locale}.pdf` };
+}
+
+async function checkedDocument(ctx: RequestContext, documentId: string) {
     await assertErp(ctx, 'view', 'ErpSalesDocument', documentId);
     return runInTenantContext(ctx, async (db) => {
         const d = await readDocument(db, ctx, documentId);
@@ -612,11 +792,11 @@ export async function renderErpSalesDocument(ctx: RequestContext, documentId: st
             seller: d.sellerJson as unknown as FrozenSeller, buyer: d.buyerJson as unknown as FrozenBuyer, lines: d.linesJson as unknown as SaleLine[], vatRegistered: d.vatRegistered,
             paymentChannel: d.paymentChannel,
         };
-        const text = renderSalesDocument(content);
+        const text = renderSalesDocument(content, d.artifactRevision as SalesLayout);
         const sha256 = renderedSha256(text);
         if (sha256 !== d.artifactSha256 || salesContentHash(content) !== d.contentHash) {
             throw new ConflictError('This document no longer renders as it was issued.', { reason: 'ERP_SALES_ARTIFACT_ALTERED' });
         }
-        return { documentId: d.id, documentNumber: d.documentNumber, revision: d.artifactRevision, sha256, text, status: d.status };
+        return { documentNumber: d.documentNumber, revision: d.artifactRevision, sha256, text, status: d.status, content, contentHash: d.contentHash, issuedAt: d.issuedAt ?? d.createdAt };
     });
 }

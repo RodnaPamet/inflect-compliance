@@ -62,6 +62,8 @@ import {
     SquareLayoutGrid5,
     Timer2,
     Users,
+    Users2,
+    Gear,
     Versions2,
 } from '@inflect/ui/components/ui/icons/glyphs';
 import { usePermissions, useTenantContext } from '@/lib/tenant-context-provider';
@@ -100,6 +102,11 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'crm/bookings': Calendar6,
     'crm/search': Magnifier,
     erp: SquareLayoutGrid5,
+    'erp/invoices': InvoiceDollar,
+    'erp/bills': Receipt2,
+    'erp/customers': Users2,
+    'erp/suppliers': OfficeBuilding,
+    'erp/books': Gear,
     'erp/ledger': Book2,
     'erp/journals': BulletList,
     'erp/assets': Cube,

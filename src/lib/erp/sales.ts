@@ -12,7 +12,8 @@
  */
 import { createHash } from 'crypto';
 import { canonicalJson } from '@/lib/canonical-json';
-import { priceSale, type SaleLine } from './routing';
+import { groundBuyerProblem, isDetailed, issueDaysAllowed, priceSale, type SaleLine } from './pricing';
+import { ERP_GROUND_TEXT } from './ground-text';
 
 export type ErpSalesKind = 'INVOICE' | 'DEBIT_NOTE' | 'CREDIT_NOTE';
 export type ErpPaymentChannelCode =
@@ -58,8 +59,9 @@ export function fiscalTreatmentOf(channel: ErpPaymentChannelCode, kind: ErpSales
 /**
  * Why a sale must be held, or null when ERP may issue it. Checked in this
  * order: an unclassified settlement, a receipt channel (with its outlet
- * named or not) while the channels are off, then a buyer outside Bulgaria
- * (intra-Community supply, export and reverse charge are not supported).
+ * named or not) while the channels are off, then a buyer outside Bulgaria:
+ * only a service to a business there is issued, each line naming the ground
+ * for charging no VAT. Goods sent abroad are not supported.
  */
 export function saleHoldFor(input: {
     readonly channel: ErpPaymentChannelCode;
@@ -67,6 +69,8 @@ export function saleHoldFor(input: {
     readonly outletRef: string | null;
     readonly buyerCountry: string;
     readonly receiptChannelsActive: boolean;
+    /** What the lines say and who buys. Absent: a buyer abroad is held. */
+    readonly abroad?: { readonly lines: readonly SaleLine[]; readonly isBusiness: boolean; readonly euVatNumber: boolean };
 }): ErpSaleHoldCode | null {
     const treatment = fiscalTreatmentOf(input.channel, input.kind);
     if (treatment === 'NOT_CLASSIFIED') return 'PAYMENT_UNCLASSIFIED';
@@ -74,7 +78,9 @@ export function saleHoldFor(input: {
         if (!input.outletRef) return 'OUTLET_UNCLASSIFIED';
         if (!input.receiptChannelsActive) return 'FISCAL_RECEIPT_CHANNEL_OFF';
     }
-    if (input.buyerCountry !== 'BG') return 'CROSS_BORDER_UNSUPPORTED';
+    if (input.buyerCountry === 'BG') return null;
+    const { abroad } = input;
+    if (!abroad || groundBuyerProblem(abroad.lines, { countryCode: input.buyerCountry, ...abroad }) !== null) return 'CROSS_BORDER_UNSUPPORTED';
     return null;
 }
 
@@ -94,18 +100,18 @@ export function nextDocumentNumber(lastGiven: number | null, seriesNext: number)
     return Math.max((lastGiven ?? 0) + 1, seriesNext);
 }
 
-/** Whether a day is the tax point or up to five days after it (ЗДДС art. 113(4)). */
 /** A calendar day `n` days after `day` (UTC arithmetic on days). */
 export function addDays(day: string, n: number): string {
     return new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 }
 
-export function issueDayAllowed(taxPointDay: string, issueDay: string): boolean {
+/** Whether a day is the tax point or one of the days the VAT Act gives after it. */
+export function issueDayAllowed(taxPointDay: string, issueDay: string, kind: ErpSalesKind = 'INVOICE'): boolean {
     const t = Date.parse(`${taxPointDay}T00:00:00Z`);
     const i = Date.parse(`${issueDay}T00:00:00Z`);
     if (!Number.isFinite(t) || !Number.isFinite(i)) return false;
     const days = (i - t) / 86_400_000;
-    return days >= 0 && days <= 5;
+    return days >= 0 && days <= issueDaysAllowed(taxPointDay, kind);
 }
 
 export interface NoteHistory {
@@ -138,6 +144,8 @@ export interface FrozenBuyer {
     readonly countryCode: string;
     readonly vatNumber: string | null;
     readonly companyNumber: string | null;
+    /** On a document of layout 2. */
+    readonly address?: string;
 }
 
 /** The seller as the book names it. */
@@ -145,6 +153,9 @@ export interface FrozenSeller {
     readonly entityLabel: string;
     readonly taxpayerId: string;
     readonly vatNumber: string | null;
+    /** On a document of layout 2: the registered address, and the account the buyer pays into. */
+    readonly address?: string;
+    readonly iban?: string;
 }
 
 /** The content a sales document freezes, as hashed and rendered. */
@@ -165,6 +176,16 @@ export interface SalesContent {
     readonly paymentChannel: ErpPaymentChannelCode;
 }
 
+/** The layouts a document may render in. 2 states everything ЗДДС чл. 114 lists. */
+export const SALES_LAYOUT_PLAIN = 1;
+export const SALES_LAYOUT_FULL = 2;
+export type SalesLayout = typeof SALES_LAYOUT_PLAIN | typeof SALES_LAYOUT_FULL;
+
+/** The layout a document is written in: full once every line states its details. */
+export function layoutFor(lines: readonly SaleLine[]): SalesLayout {
+    return isDetailed(lines) ? SALES_LAYOUT_FULL : SALES_LAYOUT_PLAIN;
+}
+
 /** SHA-256 of a document's frozen content. */
 export function salesContentHash(c: SalesContent): string {
     return createHash('sha256').update(canonicalJson({ domain: 'inflect-erp-sales-document/1', ...c }), 'utf8').digest('hex');
@@ -178,14 +199,22 @@ function money(minor: number): string {
     return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }
 
+/** A line of layout 2: what was sold, how much of it, at what price, and why no VAT is charged. */
+function fullLine(l: SaleLine, currency: string): string {
+    const discount = l.discountBp ? ` | отстъпка / discount ${l.discountBp / 100}%` : '';
+    const ground = l.ground ? ` | ${ERP_GROUND_TEXT[l.ground].bg}` : '';
+    return `${l.label} | ${l.quantity} ${l.unit} x ${l.unitPrice} ${currency}${discount} | ${money(l.netMinor)} ${currency} | ДДС ${l.vatRateBp / 100}%${ground}`;
+}
+
 /**
- * The rendered document (artifact revision 1): plain UTF-8 text built only
+ * The rendered document (artifact revision 1 or 2): plain UTF-8 text built only
  * from the frozen content, so rendering it again, after a lost response or
  * from another session, gives the same bytes and the same hash. Rendering
  * writes nothing.
  */
-export function renderSalesDocument(c: SalesContent): string {
+export function renderSalesDocument(c: SalesContent, layout: SalesLayout = SALES_LAYOUT_PLAIN): string {
     const priced = priceSale(c.lines);
+    const full = layout === SALES_LAYOUT_FULL;
     const out: string[] = [];
     out.push(`${TITLE[c.kind]}${c.advance ? ' (АВАНСОВО ПЛАЩАНЕ / ADVANCE)' : ''}`);
     out.push(`No ${c.documentNumber ?? '-'}`);
@@ -196,15 +225,17 @@ export function renderSalesDocument(c: SalesContent): string {
     out.push('');
     out.push(`Доставчик / Supplier: ${c.seller.entityLabel}, ЕИК ${c.seller.taxpayerId}${c.seller.vatNumber ? `, ДДС ${c.seller.vatNumber}` : ''}`);
     out.push(`Получател / Buyer: ${c.buyer.legalName} (${c.buyer.countryCode})${c.buyer.companyNumber ? `, ЕИК ${c.buyer.companyNumber}` : ''}${c.buyer.vatNumber ? `, ДДС ${c.buyer.vatNumber}` : ''}`);
+    if (full) out.push(`Адрес на доставчика / Supplier address: ${c.seller.address ?? '-'}`, `Адрес на получателя / Buyer address: ${c.buyer.address ?? '-'}`);
     out.push('');
     for (const [i, l] of c.lines.entries()) {
-        out.push(`${i + 1}. ${l.label} | ${money(l.netMinor)} ${c.currency} | ДДС ${l.vatRateBp / 100}%`);
+        out.push(full ? `${i + 1}. ${fullLine(l, c.currency)}` : `${i + 1}. ${l.label} | ${money(l.netMinor)} ${c.currency} | ДДС ${l.vatRateBp / 100}%`);
     }
     out.push('');
     for (const r of priced.byRate) out.push(`Основа ${r.vatRateBp / 100}% / Net: ${money(r.netMinor)} | ДДС / VAT: ${money(r.vatMinor)}`);
     out.push(`Общо / Total: ${money(priced.grossMinor)} ${c.currency}`);
     if (!c.vatRegistered) out.push('Доставчикът не е регистриран по ЗДДС / Supplier not VAT-registered');
     out.push(`Плащане / Payment: ${c.paymentChannel}`);
+    if (full && c.seller.iban) out.push(`IBAN: ${c.seller.iban}`);
     return `${out.join('\n')}\n`;
 }
 

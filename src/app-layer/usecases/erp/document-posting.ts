@@ -34,6 +34,7 @@ import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay, isCalendarDay } from '@/lib/erp/books';
 import { ERP_BILL_MATCH_HOLDS } from '@/lib/erp/bill-match';
 import { isRateText, normaliseAccountCode } from '@/lib/erp/ledger';
+import { euroPerUnit } from '@/lib/erp/pricing';
 import {
     billPostingPlan,
     salesPostingPlan,
@@ -288,7 +289,7 @@ export async function postErpSupplierBill(ctx: RequestContext, billId: string, i
             where: { id: billId, tenantId: ctx.tenantId },
             select: {
                 id: true, bookId: true, supplierId: true, status: true, billNumber: true, documentDay: true, currency: true,
-                netMinor: true, vatMinor: true, grossMinor: true, expenseAccountCode: true, journalId: true, version: true,
+                netMinor: true, vatMinor: true, grossMinor: true, eurRate: true, expenseAccountCode: true, journalId: true, version: true,
             },
         });
         if (!b) throw notFound('Supplier bill not found.');
@@ -308,7 +309,8 @@ export async function postErpSupplierBill(ctx: RequestContext, billId: string, i
         { documentDay: dateAsDay(bill.documentDay), billNumber: bill.billNumber, supplierId: bill.supplierId, currency: bill.currency, netMinor: bill.netMinor, vatMinor: bill.vatMinor, grossMinor: bill.grossMinor },
         { expense: bill.expenseAccountCode, payable, vat },
         vatRecoverable,
-        rate,
+        // A foreign bill posts at the rate its tax is reported at, unless the accountant names another.
+        rate ?? (bill.eurRate ? euroPerUnit(bill.eurRate) : undefined),
     );
     if ('refused' in planned) planRefused(planned.refused);
 

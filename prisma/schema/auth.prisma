@@ -515,6 +515,7 @@ model Tenant {
   erpStockTransfers               ErpStockTransfer[]
   erpStockTransferLines           ErpStockTransferLine[]
   erpStockExceptions              ErpStockException[]
+  erpSelfChargeProtocols          ErpSelfChargeProtocol[]
   erpOutlets                      ErpOutlet[]
   erpSalesOrders                  ErpSalesOrder[]
   erpSalesOrderLines              ErpSalesOrderLine[]
