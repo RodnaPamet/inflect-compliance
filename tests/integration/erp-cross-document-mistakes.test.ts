@@ -510,7 +510,7 @@ describe('a month that is filed and not closed yet', () => {
         expect(await february()).toEqual(['VAT.VAT_MOVEMENT 1600']);
     });
 
-    it('holding the month for that rest would leave it open: no journal and no closing entry takes it off the VAT account', async () => {
+    it('no journal and no closing entry takes that rest off the VAT account, and the filed month is not prepared again for it', async () => {
         const b = await filedFebruary('CD8', '200000913');
         const february = async () => complaintsOf(await closeOf(b, '2026-02'));
         const late = await t.bill(b, seller, '0000000601', '2026-02-24', 8_000);
@@ -531,10 +531,10 @@ describe('a month that is filed and not closed yet', () => {
         expect(await reasonOf(t.generate(b, 'VAT_RETURN', '2026-02'))).toBe('ERP_TAX_PERIOD_FILED');
         expect(await reasonOf(startErpCloseRun(people.owner, { bookId: b.bookId, periodCode: '2026-03', commandId: closeCommand() }))).toBe('ERP_PERIOD_EARLIER_OPEN');
 
-        // The one way that leaves НАП's files alone is the second person's move. Held to the claim, it would be none.
+        // The second person's move lets the month close and leaves the rest on the account.
         await moveOn(b, late.id, 'PARTIAL');
         expect(await february()).toEqual([]);
-        // The other claims the tax in February itself, and a changed return goes to НАП.
+        // Claimed in February itself by a written notice, a changed return goes to НАП.
         await claimInMarch(b, late.id, 'PARTIAL');
         await asLate(await t.classify(b, 'SUPPLIER_BILL', late.id, 'IN_DOM_20', { periodCode: '2026-02', lines: [{ lineNo: 1, taxCode: 'IN_DOM_20', deduction: 'PARTIAL' }] }), 'WRITTEN_NOTICE');
         expect(await february()).toContain('VAT_RETURN_OUTDATED');
@@ -542,7 +542,7 @@ describe('a month that is filed and not closed yet', () => {
         expect(await february()).toEqual([]);
     });
 
-    it('a bill once posted with its tax to recover is neither posted again nor entered again under its number', async () => {
+    it('a bill once posted with its tax to recover is put right only by taking it back and entering it again under another number', async () => {
         const b = await filedFebruary('CD9', '200000920');
         const february = async () => complaintsOf(await closeOf(b, '2026-02'));
         // Posted as a cost from the start, tax that may not be deducted is on no VAT account, and there is nothing to explain.
@@ -562,6 +562,16 @@ describe('a month that is filed and not closed yet', () => {
         const { version } = await prisma.erpSupplierBill.findUniqueOrThrow({ where: { id: late.id } });
         expect(await reasonOf(postErpSupplierBill(clerk, late.id, { ...asCost, expectedVersion: version }))).toBe('ERP_SOURCE_PAYLOAD_CHANGED');
         expect(await reasonOf(t.bill(b, seller, '0000000702', '2026-02-24', 8_000))).toBe('ERP_BILL_DUPLICATE');
+
+        // Under another number it is taken: posted as a cost, and left out of the returns, which keep the bill under its own number.
+        const again = await t.bill(b, seller, '0000000702-A', '2026-02-24', 8_000, 2000, { post: false });
+        await postErpSupplierBill(clerk, again.id, { ...asCost, expectedVersion: again.version });
+        await leaveOut(b, again.id);
+        expect(await february()).toEqual([]);
+        await closeAgain(b, '2026-02');
+        expect((await prisma.erpFiscalPeriod.findFirstOrThrow({ where: { bookId: b.bookId, periodCode: '2026-02' } })).status).toBe('CLOSED');
+        const onVat = await prisma.erpJournalLine.aggregate({ where: { account: { code: '4531' }, journal: { bookId: b.bookId, status: 'POSTED' } }, _sum: { debitMinor: true, creditMinor: true } });
+        expect(Number(onVat._sum.debitMinor) - Number(onVat._sum.creditMinor)).toBe(0);
     });
 
     it('a moved bill is counted once, however often it is moved or decided, and never for a cent beside it', async () => {

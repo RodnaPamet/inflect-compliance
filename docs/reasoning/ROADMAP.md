@@ -453,15 +453,16 @@ behind Business P03–P26 and the audit snapshot receiver. Then that was true of
   (`frozenPackagesInTx`).
 - **Known limits.**
   - A late bill of which only a part may be deducted still gets an objection for the rest, until a second person moves it to
-    the later month. That was so before. Once its own month's return is accepted, the move is the only way out that changes
-    nothing at НАП.
+    the later month. That was so before. Once its own month's return is accepted, the other way out that leaves it
+    as it is, is to take the bill back and enter it again under another number.
   - **A bill a second person moved is accepted whole, even if part of its tax is claimed nowhere. Looked at on 1 January
     2027 and left so, on purpose.** The gap is real: of EUR 16.00 posted, March claims 6.40 or nothing, and February's close
-    says nothing. The repair was written and tried. It names the 9.60 and the 16.00, and then the month cannot be closed: no
-    journal and no closing entry may touch a VAT account, a posted bill is not posted again another way, and its number is
-    not taken twice. Every later month waits behind it. What would be left is to claim tax that may not be claimed, or to
-    send НАП a changed return. **First ERP needs a way to take posted tax that is not deducted to the cost.** After that the
-    repair is one pull request.
+    says nothing. The repair was written and tried. It names the 9.60 and the 16.00, and then the month and every later one
+    wait. No journal and no closing entry may touch a VAT account, a posted bill is not posted again another way, and its
+    number is not taken twice. One way is left, and it was tried: take the bill back, enter it again under a number the
+    supplier did not give it, post it as a cost and leave it out of the returns. A SAF-T file then reports that number. That
+    is too much to ask for every such bill. **First ERP needs a way to take posted tax that is not deducted to the cost.**
+    After that the repair is one pull request.
   - Found beside it, and not repaired: a bill is taken back out of a filed month and entered again, and a second person
     moves the new one. The close then objects to the whole tax although the books are right. Claiming the new bill straight
     in the later month is the way round.
@@ -667,7 +668,7 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 | An invoice ERP also issued is named, and blocks a second one until it is settled (F5) | — | — |
 | The offline half of F3 (FC2), compared with the product's own count; what the product does itself is removed | — | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study, and after it real workspaces to measure review time on; a finance reviewer for F5; an owner with an operator for F6; a controller, a tax lead and a payroll reviewer for F4's fixtures |
 | The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2) | — | **Other work:** F3 on an audit firm that uses the product; real refusals in F5 on a real accounting provider |
-| F4's first slice, run, and the six gaps it found, repaired. Its follow-up, a moved bill whose tax is not all claimed, looked at and left as it is | — | **People:** an accountant says where tax that is not deducted goes; until ERP can post it there, the month cannot wait for it |
+| F4's first slice, run, and the six gaps it found, repaired. Its follow-up, a moved bill whose tax is not all claimed, looked at and left as it is | — | **People:** an accountant says where tax that is not deducted goes; until ERP can post it there, the month does not wait for it |
 | History of links and mapping strength, and coverage on two dates, off by default | — | — |
 | Both of NIS2's representations count in inherited coverage, coverage on two dates and the evidence-gap panel | — | — |
 | A help guide for the evidence chain | — | — |

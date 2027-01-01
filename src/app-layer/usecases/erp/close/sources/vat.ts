@@ -42,9 +42,9 @@ export async function registeredInMonth(db: PrismaTx, scope: Pick<CloseScope, 't
  * accounts of this one after its return was prepared, a debit positive.
  *
  * A bill is taken whole even where not all its tax is claimed in the other
- * month. Nothing in ERP takes the rest off a VAT account once it is posted, so
- * holding the month for it would leave it open for good, and this move is the
- * only way out that changes no filed return
+ * month. No entry takes the rest off a VAT account: the bill would have to be
+ * taken back and entered again under a number its supplier did not give it, so
+ * the month does not wait for that
  * (docs/implementation-notes/2027-01-01-moved-bill-claimed-part.md).
  */
 async function movedElsewhere(db: PrismaTx, scope: CloseScope, preparedAt: Date): Promise<bigint> {

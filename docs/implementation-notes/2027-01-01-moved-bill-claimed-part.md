@@ -22,9 +22,10 @@ tax to recover:
 | None | EUR 16.00 differs | nothing said | EUR 16.00 differs |
 
 So the gap is real. The repair was written, and every other test of the suite stayed green, the year of ordinary months
-included. It is not in the product, because the month it stops cannot be put right.
+included. It is not in the product, because the month it stops can be put right only by entering the bill under a number
+its supplier did not give it.
 
-The EUR 9.60 belongs to the cost. It stands on account 4531, and nothing takes it off:
+The EUR 9.60 belongs to the cost. It stands on account 4531, and no entry moves it from there:
 
 | What a person would try | What ERP answers |
 |---|---|
@@ -35,15 +36,23 @@ The EUR 9.60 belongs to the cost. It stands on account 4531, and nothing takes i
 | Prepare February's accepted return again | `ERP_TAX_PERIOD_FILED` |
 | Close March first | `ERP_PERIOD_EARLIER_OPEN` |
 
-Two ways would be left. One is to claim tax that may not be claimed. The other is to put the bill in February by a written
-notice, which sends НАП a changed return only so that a month can be closed. Today the second person's move is the way out
-of the same difference on a bill claimed straight. The repair would have shut it.
+**One way does work.** The bill is taken back, entered again under another
+number (`0000000702-A`), posted as a cost, and left out of the returns by two people. The first record stays in the
+VAT register under the bill's own number. February closes, the cost is EUR 96.00 and nothing is left on 4531. What it costs:
+the supplier's account shows a number the supplier never gave, and a SAF-T file reports that number, with the code for no tax.
+Of a partly deducted bill, the part that is claimed is then on no VAT account.
+
+Two other ways are wrong. One is to claim tax that may not be claimed. The other is to put the bill in February by a written
+notice, which sends НАП a changed return only so that a month can be closed.
+
+A bill claimed straight is held like this today, and the second person's move is the easy way out. The repair would have
+shut it.
 
 ## Files
 
 | File | Role |
 |---|---|
-| `tests/integration/erp-cross-document-mistakes.test.ts` | The gap as a `NOT CAUGHT` test, the refusals above, and that a moved bill is counted once |
+| `tests/integration/erp-cross-document-mistakes.test.ts` | The gap as a `NOT CAUGHT` test, the refusals above, the way that works, and that a moved bill is counted once |
 | `src/app-layer/usecases/erp/close/sources/vat.ts` | Says why a moved bill is taken whole. Comments only |
 | `docs/reasoning/ROADMAP.md`, `docs/reasoning/Review.csv` | The outcome, and the owner's four answers of 1 January 2027 |
 
@@ -51,6 +60,8 @@ of the same difference on a bill claimed straight. The repair would have shut it
 
 - **The order is turned round.** First ERP takes posted tax that is not deducted to the cost. Then the close may wait for it.
   The repair itself is small: read the moved bills in `claimedLater` and leave `movedElsewhere` the sales documents.
+- **Nothing else names the tax.** March's return calls the bill matched when none of its tax is claimed. When a part is, a
+  person signs for EUR 6.40 as the correction of an earlier month, and the EUR 9.60 is not shown.
 - **With the repair, the books need not match the claim exactly for a moved bill.** A second person decided it. A foreign
   bill posted at another rate than its tax may differ by a few cents, and only those cents should differ.
 - **A sales document moved to another month stays whole in any case.** Output tax is owed in full. It has no deduction and no
