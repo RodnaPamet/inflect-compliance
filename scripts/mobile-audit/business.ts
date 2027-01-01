@@ -28,6 +28,7 @@ const ROOTS: ReadonlyArray<readonly [root: string, slug: string]> = [
     ['/org/[orgSlug]/erp', BUSINESS_SLUGS.books],
     ['/t/[tenantSlug]/audits/datasets', BUSINESS_SLUGS.stock],
     ['/t/[tenantSlug]/audits/inventory', BUSINESS_SLUGS.stock],
+    ['/t/[tenantSlug]/audits/profitability', BUSINESS_SLUGS.stock],
 ];
 
 /** The workspace a CRM, ERP or client-data page is measured in; null for every other page. */

@@ -1520,6 +1520,16 @@ new tenant-membership creation path).
   CTE for one row, and the warnings read of an ageing scanned the list once per movement, 119 s at
   100,000 items. What the page says cannot be done and what the procedure refuses are one code
   on the same data (`audit-inventory-unavailable.test.ts`), a blank column as a missing one.
+  **A margin is a run of the same machinery** (8a, #6262;
+  `docs/implementation-notes/2027-01-01-audit-profitability-margin.md`): procedure `MARGIN`, its
+  `stockDatasetId` the SALES file, a purchase-costs file a `PURCHASES` source, written by
+  `AuditInventoryMarginSql.ts` and read at `/audits/profitability`. Its rules are
+  `lib/audit-inventory/margin.ts`'s and `tests/helpers/margin-reference.ts` walks them plainly
+  against the SQL. A line's cost is its own, else the same product's purchases in the SAME period
+  (their value over their quantity, one unit or none), never an earlier period's (owner decision
+  2027-01-01); a margin is given only where every line has a revenue and a cost, and otherwise is
+  null with the counts, never a zero. Revenue is without VAT, divided once per line. Readiness is
+  `marginReadiness` (`NO_SALES`, `NO_COST`), the same codes the usecase refuses with.
   Every sign-out goes through `useSignOut` or
   `SignOutForm`, which ask while anything waits; the lint rule
   `local/sign-out-single-seam` holds that.
