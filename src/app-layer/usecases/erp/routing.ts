@@ -27,6 +27,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dateAsDay, dayAsDate, EURO_CHANGEOVER_DATE, isCalendarDay, periodOfDay } from '@/lib/erp/books';
+import { ERP_VAT_GROUNDS, lineDetailProblem, type ErpVatGround } from '@/lib/erp/pricing';
 import {
     contractFor,
     correctsExternalDocument,
@@ -99,7 +100,7 @@ export function cleanLines(value: unknown): SaleLine[] {
         throw badRequest('A source carries 1 to 200 lines.', { reason: 'ERP_FIELD_INVALID', field: 'lines' });
     }
     return value.map((l) => {
-        const line = (l ?? {}) as { label?: unknown; netMinor?: unknown; vatRateBp?: unknown };
+        const line = (l ?? {}) as Record<string, unknown>;
         const label = typeof line.label === 'string' ? sanitizePlainText(line.label).trim().slice(0, 200) : '';
         if (!Number.isInteger(line.netMinor) || Math.abs(line.netMinor as number) > MAX_LINE_MINOR) {
             throw badRequest('A line amount is a whole number of minor units.', { reason: 'ERP_FIELD_INVALID', field: 'lines' });
@@ -107,8 +108,29 @@ export function cleanLines(value: unknown): SaleLine[] {
         if (!(ERP_VAT_RATES_BP as readonly number[]).includes(line.vatRateBp as number)) {
             throw badRequest('A VAT rate is 20 %, 9 % or 0 %, in basis points.', { reason: 'ERP_FIELD_INVALID', field: 'lines' });
         }
-        return { label, netMinor: line.netMinor as number, vatRateBp: line.vatRateBp as number };
+        return { label, netMinor: line.netMinor as number, vatRateBp: line.vatRateBp as number, ...cleanDetails(line) };
     });
+}
+
+/** What the VAT Act also asks of a line, when it states any of it: all of it, and it has to come to the line's own net. */
+function cleanDetails(line: Record<string, unknown>): Partial<SaleLine> {
+    const { quantity, unit, unitPrice, discountBp, ground } = line;
+    if ([quantity, unit, unitPrice, discountBp, ground].every((v) => v === undefined || v === null)) return {};
+    if (ground !== undefined && ground !== null && !(ERP_VAT_GROUNDS as readonly unknown[]).includes(ground)) {
+        throw badRequest('The ground for charging no VAT is one of the listed ones.', { reason: 'ERP_FIELD_INVALID', field: 'lines' });
+    }
+    const details = {
+        quantity: typeof quantity === 'string' ? quantity.trim() : '', unit: typeof unit === 'string' ? sanitizePlainText(unit).trim() : '',
+        unitPrice: typeof unitPrice === 'string' ? unitPrice.trim() : '', ...(discountBp ? { discountBp: discountBp as number } : {}),
+        ...(ground ? { ground: ground as ErpVatGround } : {}),
+    };
+    const problem = lineDetailProblem({ label: '-', netMinor: line.netMinor as number, vatRateBp: line.vatRateBp as number, ...details });
+    if (problem) {
+        throw badRequest('A line states its quantity, unit and unit price, they come to its amount, and a line with no VAT says why.', {
+            reason: 'ERP_LINE_DETAILS', field: 'lines', problem,
+        });
+    }
+    return details;
 }
 
 /** New bindings stop while the brake is off; results, reviews, authority revisions and reads go on. */
@@ -207,6 +229,11 @@ export interface ErpSourceInput {
  */
 export async function bindErpSource(ctx: RequestContext, input: ErpSourceInput) {
     await assertErpPerson(ctx, 'accounting_manage', 'ErpRoutedSource', input.bookId);
+    return runInTenantContext(ctx, (db) => bindErpSourceInTx(db, ctx, input));
+}
+
+/** `bindErpSource` inside the caller's transaction. The caller has asked who may. */
+export async function bindErpSourceInTx(db: PrismaTx, ctx: RequestContext, input: ErpSourceInput) {
     assertIntakeActive();
     if (!(ERP_SOURCE_KINDS as readonly string[]).includes(input.sourceKind)) throw badRequest('Unknown source kind.', { reason: 'ERP_FIELD_INVALID', field: 'sourceKind' });
     if (typeof input.sourceRef !== 'string' || !SOURCE_REF.test(input.sourceRef)) {
@@ -232,57 +259,55 @@ export async function bindErpSource(ctx: RequestContext, input: ErpSourceInput) 
     const same = (b: BindingRow) =>
         b.sourceKind === input.sourceKind && b.sourceRef === input.sourceRef && b.sourceRevision === input.sourceRevision && b.sourceHash === sourceHash;
 
-    return runInTenantContext(ctx, async (db) => {
-        const book = await readBookOrThrow(db, ctx, input.bookId);
-        await lockErpBook(db, input.bookId);
-        const byEvent = await db.erpRoutedSource.findFirst({ where: { tenantId: ctx.tenantId, eventId: input.eventId }, select: bindingSelect });
-        if (byEvent) {
-            if (same(byEvent)) return { ...bindingView(byEvent), replayed: true };
-            throw new ConflictError('This event id was used for another source.', { reason: 'ERP_EVENT_REUSED' });
-        }
-        const prior = await db.erpRoutedSource.findMany({
-            where: { tenantId: ctx.tenantId, sourceKind: input.sourceKind, sourceRef: input.sourceRef },
-            orderBy: { sourceRevision: 'desc' }, take: 50, select: bindingSelect,
-        });
-        const sameRevision = prior.find((p) => p.sourceRevision === input.sourceRevision);
-        if (sameRevision) {
-            if (sameRevision.sourceHash === sourceHash) return { ...bindingView(sameRevision), replayed: true };
-            throw new ConflictError('An approved revision never changes; send a new revision.', { reason: 'ERP_SOURCE_REVISION_CHANGED' });
-        }
-        if (prior.some((p) => p.sourceRevision > input.sourceRevision)) {
-            throw new ConflictError('A later revision of this source is already routed.', { reason: 'ERP_SOURCE_REVISION_SUPERSEDED' });
-        }
-        if (prior.some((p) => p.bookId !== input.bookId)) {
-            throw new ConflictError('This source is routed in another book.', { reason: 'ERP_SOURCE_OTHER_BOOK' });
-        }
-        if (book.status !== 'OPEN') throw new ConflictError('This book is archived.', { reason: 'ERP_BOOK_ARCHIVED' });
-        const period = await db.erpFiscalPeriod.findFirst({
-            where: { tenantId: ctx.tenantId, bookId: input.bookId, periodCode: periodOfDay(input.documentDay) }, select: { status: true },
-        });
-        if (!period) throw new ConflictError('The document day is in a period this book has not opened.', { reason: 'ERP_PERIOD_NOT_OPEN' });
-        const route = routeInForce(await readRoutes(db, ctx, input.bookId), input.documentDay);
-        if (!route) throw new ConflictError('No issuer is in force on the document day.', { reason: 'ERP_NO_ROUTE' });
-        const holdCode = holdFor({ periodStatus: period.status, earlier: prior, issuer: route.issuer });
-        const binding = await db.erpRoutedSource.create({
-            data: {
-                tenantId: ctx.tenantId, bookId: input.bookId, routeId: route.id, issuer: route.issuer,
-                sourceKind: input.sourceKind, sourceRef: input.sourceRef, sourceRevision: input.sourceRevision, sourceHash,
-                contractVersion: input.contractVersion, eventId: input.eventId, documentDay: dayAsDate(input.documentDay),
-                currency: input.currency, grossMinor: priced.grossMinor, status: holdCode ? 'HELD_FOR_REVIEW' : 'ROUTED', holdCode,
-                boundByUserId: ctx.userId as string,
-            },
-            select: bindingSelect,
-        });
-        await logEvent(db, ctx, {
-            action: holdCode ? 'ERP_SOURCE_HELD' : 'ERP_SOURCE_ROUTED', entityType: 'ErpRoutedSource', entityId: binding.id,
-            detailsJson: {
-                category: 'custom', event: holdCode ? 'erp_source_held' : 'erp_source_routed', bookId: input.bookId,
-                routeRevision: route.revision, issuer: route.issuer, sourceKind: input.sourceKind, sourceRevision: input.sourceRevision,
-                eventId: input.eventId, ...(holdCode ? { holdCode } : {}),
-            },
-        });
-        return { ...bindingView(binding), replayed: false };
+    const book = await readBookOrThrow(db, ctx, input.bookId);
+    await lockErpBook(db, input.bookId);
+    const byEvent = await db.erpRoutedSource.findFirst({ where: { tenantId: ctx.tenantId, eventId: input.eventId }, select: bindingSelect });
+    if (byEvent) {
+        if (same(byEvent)) return { ...bindingView(byEvent), replayed: true };
+        throw new ConflictError('This event id was used for another source.', { reason: 'ERP_EVENT_REUSED' });
+    }
+    const prior = await db.erpRoutedSource.findMany({
+        where: { tenantId: ctx.tenantId, sourceKind: input.sourceKind, sourceRef: input.sourceRef },
+        orderBy: { sourceRevision: 'desc' }, take: 50, select: bindingSelect,
     });
+    const sameRevision = prior.find((p) => p.sourceRevision === input.sourceRevision);
+    if (sameRevision) {
+        if (sameRevision.sourceHash === sourceHash) return { ...bindingView(sameRevision), replayed: true };
+        throw new ConflictError('An approved revision never changes; send a new revision.', { reason: 'ERP_SOURCE_REVISION_CHANGED' });
+    }
+    if (prior.some((p) => p.sourceRevision > input.sourceRevision)) {
+        throw new ConflictError('A later revision of this source is already routed.', { reason: 'ERP_SOURCE_REVISION_SUPERSEDED' });
+    }
+    if (prior.some((p) => p.bookId !== input.bookId)) {
+        throw new ConflictError('This source is routed in another book.', { reason: 'ERP_SOURCE_OTHER_BOOK' });
+    }
+    if (book.status !== 'OPEN') throw new ConflictError('This book is archived.', { reason: 'ERP_BOOK_ARCHIVED' });
+    const period = await db.erpFiscalPeriod.findFirst({
+        where: { tenantId: ctx.tenantId, bookId: input.bookId, periodCode: periodOfDay(input.documentDay) }, select: { status: true },
+    });
+    if (!period) throw new ConflictError('The document day is in a period this book has not opened.', { reason: 'ERP_PERIOD_NOT_OPEN' });
+    const route = routeInForce(await readRoutes(db, ctx, input.bookId), input.documentDay);
+    if (!route) throw new ConflictError('No issuer is in force on the document day.', { reason: 'ERP_NO_ROUTE' });
+    const holdCode = holdFor({ periodStatus: period.status, earlier: prior, issuer: route.issuer });
+    const binding = await db.erpRoutedSource.create({
+        data: {
+            tenantId: ctx.tenantId, bookId: input.bookId, routeId: route.id, issuer: route.issuer,
+            sourceKind: input.sourceKind, sourceRef: input.sourceRef, sourceRevision: input.sourceRevision, sourceHash,
+            contractVersion: input.contractVersion, eventId: input.eventId, documentDay: dayAsDate(input.documentDay),
+            currency: input.currency, grossMinor: priced.grossMinor, status: holdCode ? 'HELD_FOR_REVIEW' : 'ROUTED', holdCode,
+            boundByUserId: ctx.userId as string,
+        },
+        select: bindingSelect,
+    });
+    await logEvent(db, ctx, {
+        action: holdCode ? 'ERP_SOURCE_HELD' : 'ERP_SOURCE_ROUTED', entityType: 'ErpRoutedSource', entityId: binding.id,
+        detailsJson: {
+            category: 'custom', event: holdCode ? 'erp_source_held' : 'erp_source_routed', bookId: input.bookId,
+            routeRevision: route.revision, issuer: route.issuer, sourceKind: input.sourceKind, sourceRevision: input.sourceRevision,
+            eventId: input.eventId, ...(holdCode ? { holdCode } : {}),
+        },
+    });
+    return { ...bindingView(binding), replayed: false };
 }
 
 /** A workspace's routed sources, newest first. */

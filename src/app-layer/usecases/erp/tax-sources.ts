@@ -14,7 +14,10 @@ import { contentHashOf } from '@/lib/erp/vat/hash';
 import type { TaxCounterparty } from '@/lib/erp/vat/registers';
 import { vatPrefixOfCountry } from '@/lib/erp/vat/ruleset';
 import type { PeriodCounts } from '@/lib/erp/vat/package';
+import { inEuroMinor, type SaleLine } from '@/lib/erp/pricing';
+import { PROTOCOL_TAX_CODE } from '@/lib/erp/protocols';
 import { assertErp, holdsErpKey, isErpPerson, isErpRecordId } from './policy';
+import { liveProtocolsInTx, type ErpSelfChargeProtocolView } from './self-charge-protocols';
 import { cleanPeriodCode, frozenPackagesInTx, readTaxBook } from './tax-support';
 
 /** The most documents one period's return reads. One more is refused, never cut. */
@@ -42,6 +45,10 @@ export interface TaxSource {
     readonly netMinor: number;
     readonly vatMinor: number;
     readonly relatesToDocumentId: string | null;
+    /** A foreign bill as it was sent, before its figures were turned into euro. */
+    readonly sentIn: { readonly currency: string; readonly netMinor: number; readonly eurRate: string } | null;
+    /** The protocol by which the book charged itself the bill's tax. */
+    readonly protocol: Pick<ErpSelfChargeProtocolView, 'id' | 'documentNumber' | 'protocolDay' | 'taxPointDay' | 'groundCode'> | null;
 }
 
 const SALES_CODE = { INVOICE: '01', DEBIT_NOTE: '02', CREDIT_NOTE: '03' } as const;
@@ -53,7 +60,7 @@ const salesSelect = {
 type SalesRow = Prisma.ErpSalesDocumentGetPayload<{ select: typeof salesSelect }>;
 
 const billSelect = {
-    id: true, status: true, billNumber: true, documentDay: true, currency: true, linesJson: true, netMinor: true, vatMinor: true, grossMinor: true, supplierId: true,
+    id: true, status: true, billNumber: true, documentDay: true, currency: true, linesJson: true, netMinor: true, vatMinor: true, grossMinor: true, supplierId: true, eurRate: true,
 } as const;
 type StoredBill = Prisma.ErpSupplierBillGetPayload<{ select: typeof billSelect }>;
 /** An approved bill states its number, day and figures; a captured one may not yet. */
@@ -72,7 +79,7 @@ function euPrefixed(vatNumber: string | null): string | null {
 
 function salesSource(d: SalesRow): TaxSource {
     const buyer = d.buyerJson as unknown as FrozenBuyer;
-    const lines = d.linesJson as unknown as { label: string; netMinor: number; vatRateBp: number }[];
+    const lines = d.linesJson as unknown as SaleLine[];
     const issueDay = dateAsDay(d.issueDay);
     return {
         sourceKind: 'SALES_DOCUMENT', sourceId: d.id, sourceHash: contentHashOf({ contentHash: d.contentHash, status: d.status }),
@@ -81,8 +88,8 @@ function salesSource(d: SalesRow): TaxSource {
         currency: d.currency,
         // The identifier the document was issued with, whatever the customer's record says today.
         counterparty: { vatNumber: euPrefixed(buyer.vatNumber ?? null), companyNumber: buyer.companyNumber ?? null, legalName: buyer.legalName, countryCode: buyer.countryCode },
-        subject: lines[0]?.label ?? null, lines: lines.map((l) => ({ netMinor: l.netMinor, vatRateBp: l.vatRateBp })),
-        netMinor: d.netMinor, vatMinor: d.vatMinor, relatesToDocumentId: d.relatesToDocumentId,
+        subject: lines[0]?.label ?? null, lines: lines.map((l) => ({ netMinor: l.netMinor, vatRateBp: l.vatRateBp, ...(l.ground ? { ground: l.ground } : {}) })),
+        netMinor: d.netMinor, vatMinor: d.vatMinor, relatesToDocumentId: d.relatesToDocumentId, sentIn: null, protocol: null,
     };
 }
 
@@ -96,25 +103,39 @@ function registrationOn(supplier: SupplierFacts, kind: 'VAT' | 'COMPANY', day: s
     return supplier.taxRegistrations.find((r) => r.registrationKind === kind && dateAsDay(r.validFrom) <= day && (r.validTo === null || day <= dateAsDay(r.validTo))) ?? null;
 }
 
-function billSource(b: BillRow, supplier: SupplierFacts): TaxSource {
+/** A foreign bill's figures in euro at the rate it was approved with; every other bill's as they are. */
+function inReportedCurrency(b: BillRow, lines: readonly DocumentLine[]) {
+    const { eurRate } = b;
+    if (!eurRate) return { currency: b.currency, netMinor: b.netMinor, vatMinor: b.vatMinor, lines, sentIn: null };
+    const euro = (minor: number) => inEuroMinor(minor, eurRate);
+    return {
+        currency: 'EUR', netMinor: euro(b.netMinor), vatMinor: euro(b.vatMinor), lines: lines.map((l) => ({ ...l, netMinor: euro(l.netMinor) })),
+        sentIn: { currency: b.currency, netMinor: b.netMinor, eurRate },
+    };
+}
+
+function billSource(b: BillRow, supplier: SupplierFacts, protocol: ErpSelfChargeProtocolView | null): TaxSource {
     const documentDay = dateAsDay(b.documentDay);
     const vat = registrationOn(supplier, 'VAT', documentDay);
     const company = registrationOn(supplier, 'COMPANY', documentDay);
-    const lines = b.linesJson as unknown as DocumentLine[];
+    const lines = (b.linesJson as unknown as DocumentLine[]).map((l) => ({ netMinor: l.netMinor, vatRateBp: l.vatRateBp }));
     return {
         sourceKind: 'SUPPLIER_BILL', sourceId: b.id,
         sourceHash: contentHashOf({
-            billNumber: b.billNumber, documentDay, currency: b.currency, lines: lines.map((l) => ({ netMinor: l.netMinor, vatRateBp: l.vatRateBp })),
+            billNumber: b.billNumber, documentDay, currency: b.currency, lines,
             netMinor: b.netMinor, vatMinor: b.vatMinor, grossMinor: b.grossMinor, supplierId: b.supplierId, status: b.status,
+            ...(b.eurRate ? { eurRate: b.eurRate } : {}), ...(protocol ? { protocol: protocol.contentHash } : {}),
         }),
         register: 'PURCHASES', voided: false, sign: 1, documentCode: '01', documentNumber: b.billNumber, documentDay, taxPointDay: documentDay,
-        naturalPeriodCode: periodOfDay(documentDay), currency: b.currency,
+        naturalPeriodCode: periodOfDay(documentDay),
         counterparty: {
             vatNumber: vat ? euPrefixed(`${vat.countryCode}${vat.registrationNumber}`) : null, companyNumber: company?.registrationNumber ?? null,
             legalName: supplier.legalName, countryCode: supplier.countryCode,
         },
-        subject: null, lines: lines.map((l) => ({ netMinor: l.netMinor, vatRateBp: l.vatRateBp })), netMinor: b.netMinor, vatMinor: b.vatMinor,
-        relatesToDocumentId: null,
+        subject: protocol?.supplyLabel ?? null, ...inReportedCurrency(b, lines), relatesToDocumentId: null,
+        protocol: protocol && {
+            id: protocol.id, documentNumber: protocol.documentNumber, protocolDay: protocol.protocolDay, taxPointDay: protocol.taxPointDay, groundCode: protocol.groundCode,
+        },
     };
 }
 
@@ -143,7 +164,7 @@ export async function readTaxSourceInTx(db: PrismaTx, ctx: RequestContext, bookI
     const row = await db.erpSupplierBill.findFirst({ where: { id, tenantId: ctx.tenantId, bookId, status: 'APPROVED' }, select: billSelect });
     const supplier = row ? (await supplierFacts(db, ctx.tenantId, [row.supplierId])).get(row.supplierId) : undefined;
     if (!row || !isStated(row) || !supplier) throw notFound('Document not found.');
-    return billSource(row, supplier);
+    return billSource(row, supplier, (await liveProtocolsInTx(db, ctx.tenantId, [row.id])).get(row.id) ?? null);
 }
 
 /** Every document the period has to account for, oldest first. */
@@ -165,9 +186,10 @@ export async function periodSourcesInTx(db: PrismaTx, tenantId: string, bookId: 
         throw new ConflictError('This period has more documents than one return reads.', { reason: 'ERP_TAX_TOO_MANY_SOURCES', max: TAX_SOURCES_MAX });
     }
     const suppliers = await supplierFacts(db, tenantId, bills.map((b) => b.supplierId));
+    const protocols = await liveProtocolsInTx(db, tenantId, bills.map((b) => b.id));
     return [
         ...sales.map(salesSource),
-        ...bills.filter(isStated).map((b) => billSource(b, suppliers.get(b.supplierId) as SupplierFacts)),
+        ...bills.filter(isStated).map((b) => billSource(b, suppliers.get(b.supplierId) as SupplierFacts, protocols.get(b.id) ?? null)),
     ];
 }
 
@@ -254,7 +276,7 @@ export async function listErpTaxSources(ctx: RequestContext, input: { bookId: st
                 ...s, unresolved,
                 entry: entry && { id: entry.id, entryStatus: entry.entryStatus, periodCode: entry.periodCode, blockCode: entry.blockCode, exclusionCode: entry.exclusionCode },
                 heldEntryId: waiting?.id ?? null,
-                suggestions: s.lines.map((l) => suggestedCode(s.register, l.vatRateBp)),
+                suggestions: s.lines.map((l) => (s.protocol ? PROTOCOL_TAX_CODE[s.protocol.groundCode] : suggestedCode(s.register, l.vatRateBp, l.ground))),
             }];
         });
         return {

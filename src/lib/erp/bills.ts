@@ -16,7 +16,7 @@
  * acknowledged by name.
  */
 import { createHash } from 'node:crypto';
-import { priceSale, ERP_VAT_RATES_BP, type SaleLine } from './routing';
+import { priceSale, ERP_VAT_RATES_BP, type SaleLine } from './pricing';
 import { isCalendarDay } from './books';
 import { parseAmountMinor } from './ledger';
 

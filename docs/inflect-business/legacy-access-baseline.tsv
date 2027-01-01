@@ -208,12 +208,17 @@ page	erp/bank	-	REFUSE	REFUSE	REFUSE
 page	erp/bank/accounts/[bankAccountId]	-	REFUSE	REFUSE	REFUSE
 page	erp/bank/matches	-	REFUSE	REFUSE	REFUSE
 page	erp/bank/transactions	-	REFUSE	REFUSE	REFUSE
+page	erp/bills	-	REFUSE	REFUSE	REFUSE
+page	erp/bills/[billId]	-	REFUSE	REFUSE	REFUSE
+page	erp/bills/protocols	-	REFUSE	REFUSE	REFUSE
+page	erp/books	-	REFUSE	REFUSE	REFUSE
 page	erp/cash	-	REFUSE	REFUSE	REFUSE
 page	erp/cash/boxes	-	REFUSE	REFUSE	REFUSE
 page	erp/cash/counts	-	REFUSE	REFUSE	REFUSE
 page	erp/cash/vouchers	-	REFUSE	REFUSE	REFUSE
 page	erp/close	-	REFUSE	REFUSE	REFUSE
 page	erp/close/[runId]	-	REFUSE	REFUSE	REFUSE
+page	erp/customers	-	REFUSE	REFUSE	REFUSE
 page	erp/filings	-	REFUSE	REFUSE	REFUSE
 page	erp/filings/corporate-tax	-	REFUSE	REFUSE	REFUSE
 page	erp/filings/packets/[packetId]	-	REFUSE	REFUSE	REFUSE
@@ -234,6 +239,8 @@ page	erp/hr/payroll/[runId]	-	REFUSE	REFUSE	REFUSE
 page	erp/hr/payroll/own	-	REFUSE	REFUSE	REFUSE
 page	erp/hr/team	-	REFUSE	REFUSE	REFUSE
 page	erp/inventory	-	REFUSE	REFUSE	REFUSE
+page	erp/invoices	-	REFUSE	REFUSE	REFUSE
+page	erp/invoices/[invoiceId]	-	REFUSE	REFUSE	REFUSE
 page	erp/journals	-	REFUSE	REFUSE	REFUSE
 page	erp/journals/[journalId]	-	REFUSE	REFUSE	REFUSE
 page	erp/ledger	-	REFUSE	REFUSE	REFUSE
@@ -253,6 +260,7 @@ page	erp/sales-orders/deliveries	-	REFUSE	REFUSE	REFUSE
 page	erp/sales-orders/outlets	-	REFUSE	REFUSE	REFUSE
 page	erp/stock-reconciliation	-	REFUSE	REFUSE	REFUSE
 page	erp/stock-value	-	REFUSE	REFUSE	REFUSE
+page	erp/suppliers	-	REFUSE	REFUSE	REFUSE
 page	erp/tax	-	REFUSE	REFUSE	REFUSE
 page	erp/tax/packages/[packageId]	-	REFUSE	REFUSE	REFUSE
 page	erp/warehouse	-	REFUSE	REFUSE	REFUSE
@@ -1440,6 +1448,7 @@ api	erp/books/[bookId]/policies	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/routes	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/routes	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/sale-preview	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/starter-chart	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/statements	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/stock-costing	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/stock-costing/adjustments	GET	REFUSE	REFUSE	REFUSE
@@ -1739,6 +1748,11 @@ api	erp/payment-obligations/[obligationId]/decision	POST	REFUSE	REFUSE	REFUSE
 api	erp/payment-obligations/[obligationId]/withdraw	POST	REFUSE	REFUSE	REFUSE
 api	erp/periods/[periodId]/close	POST	REFUSE	REFUSE	REFUSE
 api	erp/policies/[policyId]/decision	POST	REFUSE	REFUSE	REFUSE
+api	erp/protocols	GET	REFUSE	REFUSE	REFUSE
+api	erp/protocols	POST	REFUSE	REFUSE	REFUSE
+api	erp/protocols/[protocolId]	GET	REFUSE	REFUSE	REFUSE
+api	erp/protocols/[protocolId]/pdf	GET	REFUSE	REFUSE	REFUSE
+api	erp/protocols/[protocolId]/void	POST	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/bill-matches	GET	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/bill-matches	POST	REFUSE	REFUSE	REFUSE
 api	erp/purchasing/bill-matches/[matchId]	GET	REFUSE	REFUSE	REFUSE
@@ -1782,8 +1796,10 @@ api	erp/sales-documents	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents/[documentId]	GET	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents/[documentId]/document	GET	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents/[documentId]/notes	POST	REFUSE	REFUSE	REFUSE
+api	erp/sales-documents/[documentId]/pdf	GET	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents/[documentId]/post	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents/[documentId]/void	POST	REFUSE	REFUSE	REFUSE
+api	erp/sales-documents/written	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-orders	GET	REFUSE	REFUSE	REFUSE
 api	erp/sales-orders	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-orders/[orderId]	GET	REFUSE	REFUSE	REFUSE

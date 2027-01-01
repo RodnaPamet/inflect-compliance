@@ -27,6 +27,9 @@ export const ErpSupplierBillApproveBody = z
         documentDay: day,
         dueDay: day,
         currency: z.string().length(3),
+        /** On a bill in another currency than lev or euro: its units per euro, and the day of that rate. */
+        eurRate: z.string().max(20).nullable().optional(),
+        eurRateDay: day.nullable().optional(),
         lines: z.array(z.object({ vatRateBp: z.number().int(), net: amount }).strict()).min(1).max(50),
         total: amount,
         iban: z.string().max(60).nullable(),

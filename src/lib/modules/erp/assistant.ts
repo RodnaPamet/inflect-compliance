@@ -91,6 +91,8 @@ export const ERP_ASSISTANT: ModuleAssistant = {
         accountId: byId('ledger-account'),
         batchId: byId('payment-batch'),
         packageId: byId('vat-package'),
+        invoiceId: byId('sales-document'),
+        billId: byId('supplier-bill'),
     },
     // Nothing of the module that the assistant can read opens beside a page.
     beside: { kind: 'bank-transaction', page: '/erp/bank/transactions' },

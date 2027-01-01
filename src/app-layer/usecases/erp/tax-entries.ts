@@ -34,7 +34,7 @@ import {
     asJson, cleanPeriodCode, cleanTaxRef, frozenPackagesInTx, invalidateDraftsInTx, lockTaxBook, oneOf, readTaxBook, rulesOfPeriod, sofiaDay,
 } from './tax-support';
 import { onePersonAllowedInTx } from './tax-approver';
-import { readTaxSourceInTx, type TaxDocumentKind } from './tax-sources';
+import { readTaxSourceInTx, type TaxDocumentKind, type TaxSource } from './tax-sources';
 
 const LIVE = ['INCLUDED', 'BLOCKED', 'EXCLUDED'];
 const DEFAULT_SUBJECT = 'Стоки и услуги';
@@ -185,10 +185,7 @@ async function draftOfDocument(db: PrismaTx, ctx: RequestContext, input: ErpTaxE
     let draft = base;
     if (source.register === 'PURCHASES' && takesProtocol(own, choices, source.taxPointDay)) {
         // The tax is ours to charge: the protocol is the document the registers name.
-        const documentDay = cleanDay(input.protocolDay, 'protocolDay');
-        const taxPointDay = input.taxPointDay ? cleanDay(input.taxPointDay, 'taxPointDay') : source.taxPointDay;
-        if (documentDay < taxPointDay) throw badRequest('A protocol is not issued before the tax point.', { reason: 'ERP_FIELD_INVALID', field: 'protocolDay' });
-        const documentNumber = cleanProtocolNumber(input.protocolNumber);
+        const { documentNumber, documentDay, taxPointDay } = protocolNamed(source, input);
         const codes = [...new Set([...evidence.codes, 'PROTOCOL'])].sort();
         draft = {
             ...base, documentCode: '09', documentNumber, documentDay, taxPointDay, originPeriodCode: periodOfDay(taxPointDay),
@@ -203,6 +200,21 @@ async function draftOfDocument(db: PrismaTx, ctx: RequestContext, input: ErpTaxE
         evidenceCodes: draft.evidenceCode?.split('+') ?? [], supportRef: draft.supportRef,
     }));
     return { ...draft, ...settled };
+}
+
+/** The bill's own protocol, or the one a person names that was issued elsewhere. */
+function protocolNamed(source: TaxSource, input: ErpTaxEntryInput): { documentNumber: string; documentDay: string; taxPointDay: string } {
+    const own = source.protocol;
+    if (own) {
+        if (input.protocolNumber !== undefined && cleanProtocolNumber(input.protocolNumber) !== own.documentNumber) {
+            throw new ConflictError('This bill has a protocol of another number.', { reason: 'ERP_TAX_PROTOCOL_DIFFERS', protocolNumber: own.documentNumber });
+        }
+        return { documentNumber: own.documentNumber, documentDay: own.protocolDay, taxPointDay: own.taxPointDay };
+    }
+    const documentDay = cleanDay(input.protocolDay, 'protocolDay');
+    const taxPointDay = input.taxPointDay ? cleanDay(input.taxPointDay, 'taxPointDay') : source.taxPointDay;
+    if (documentDay < taxPointDay) throw badRequest('A protocol is not issued before the tax point.', { reason: 'ERP_FIELD_INVALID', field: 'protocolDay' });
+    return { documentNumber: cleanProtocolNumber(input.protocolNumber), documentDay, taxPointDay };
 }
 
 function cleanProtocolNumber(value: unknown): string {

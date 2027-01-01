@@ -54,11 +54,12 @@ import {
     type StoredBillReading,
 } from '@/lib/erp/bills';
 import { normaliseAccountCode } from '@/lib/erp/ledger';
-import { ERP_VAT_RATES_BP, priceSale } from '@/lib/erp/routing';
+import { ERP_VAT_RATES_BP, eurRateMicro, priceSale } from '@/lib/erp/pricing';
 import { addDays } from '@/lib/erp/sales';
 import { hashForLookup } from '@/lib/security/encryption';
 import { buildStatutoryObjectKey, getProviderByName, getStorageProvider, type StorageProviderType } from '@/lib/storage';
 import { runWithWrittenFile } from '@/app-layer/services/written-file';
+import { withBillPartiesInTx } from './bill-parties';
 import { isDownloadAllowed, getBlockedReason } from '@/lib/storage/av-scan';
 import {
     assertErp,
@@ -75,7 +76,7 @@ const billSelect = {
     id: true, bookId: true, supplierId: true, fileRecordId: true, fileSha256: true, mimeType: true, sizeBytes: true,
     ocrProvider: true, readingJson: true, captureFlags: true, status: true, billNumberKey: true, duplicateOfBillId: true,
     billNumber: true, documentDay: true, dueDay: true, currency: true, linesJson: true, netMinor: true, vatMinor: true,
-    grossMinor: true, payeeIbanTail: true, expenseAccountCode: true, reviewFlags: true, correctedFields: true,
+    grossMinor: true, eurRate: true, eurRateDay: true, payeeIbanTail: true, expenseAccountCode: true, reviewFlags: true, correctedFields: true,
     rejectCode: true, decidedByUserId: true, decidedAt: true, journalId: true, uploadedByUserId: true,
     commandId: true, commandHash: true, version: true, createdAt: true,
 } satisfies Prisma.ErpSupplierBillSelect;
@@ -84,12 +85,13 @@ export type ErpSupplierBillRow = Prisma.ErpSupplierBillGetPayload<{ select: type
 
 /** A bill as the API returns it: never its command hash or its bank account. */
 export function supplierBillView(b: ErpSupplierBillRow) {
-    const { commandHash: _hash, documentDay, dueDay, readingJson, ...rest } = b;
+    const { commandHash: _hash, documentDay, dueDay, eurRateDay, readingJson, ...rest } = b;
     return {
         ...rest,
         reading: readingJson as unknown as StoredBillReading,
         documentDay: documentDay ? dateAsDay(documentDay) : null,
         dueDay: dueDay ? dateAsDay(dueDay) : null,
+        eurRateDay: eurRateDay ? dateAsDay(eurRateDay) : null,
     };
 }
 export type ErpSupplierBillView = ReturnType<typeof supplierBillView>;
@@ -316,11 +318,31 @@ export interface ErpSupplierBillApproveInput {
     documentDay: string;
     dueDay: string;
     currency: string;
+    /** A bill in another currency than lev or euro: how many of its units one euro was, and the day of that rate. */
+    eurRate?: string | null;
+    eurRateDay?: string | null;
     lines: Array<{ vatRateBp: number; net: string }>;
     total: string;
     iban: string | null;
     expenseAccountCode: string;
     acknowledgedFlags: string[];
+}
+
+/** The euro rate a foreign bill is reported at: the last one published when its tax became due (ЗДДС чл. 26 ал. 6). A person reads and types it. */
+function cleanEurRate(input: ErpSupplierBillApproveInput): { eurRate: string | null; eurRateDay: string | null } {
+    const { eurRate, eurRateDay } = input;
+    if (input.currency === 'EUR' || input.currency === 'BGN') {
+        if (eurRate || eurRateDay) throw badRequest('A bill in lev or euro has no rate to state.', { reason: 'ERP_FIELD_INVALID', field: 'eurRate' });
+        return { eurRate: null, eurRateDay: null };
+    }
+    if (!eurRate && !eurRateDay) throw badRequest('Say how many units of the bill\'s currency one euro was.', { reason: 'ERP_BILL_RATE_MISSING', field: 'eurRate' });
+    if (typeof eurRate !== 'string' || eurRateMicro(eurRate) === null) {
+        throw badRequest('A euro rate is a positive number with at most six decimals.', { reason: 'ERP_FIELD_INVALID', field: 'eurRate' });
+    }
+    if (typeof eurRateDay !== 'string' || !isCalendarDay(eurRateDay) || eurRateDay > addDays(input.documentDay, 31) || eurRateDay < addDays(input.documentDay, -31)) {
+        throw badRequest('The day of the rate is YYYY-MM-DD, within a month of the bill.', { reason: 'ERP_FIELD_INVALID', field: 'eurRateDay' });
+    }
+    return { eurRate, eurRateDay };
 }
 
 function cleanApproval(input: ErpSupplierBillApproveInput) {
@@ -358,7 +380,7 @@ function cleanApproval(input: ErpSupplierBillApproveInput) {
     }
     const priced = priceSale(lines.map((l) => ({ label: '-', ...l })));
     return {
-        billNumber: input.billNumber.trim(), key, documentDay: input.documentDay, dueDay: input.dueDay, currency: input.currency,
+        billNumber: input.billNumber.trim(), key, documentDay: input.documentDay, dueDay: input.dueDay, currency: input.currency, ...cleanEurRate(input),
         lines: sortLines(lines), priced, iban, account, acknowledged: new Set(input.acknowledgedFlags),
     };
 }
@@ -408,7 +430,7 @@ export async function approveErpSupplierBill(ctx: RequestContext, billId: string
                 status: 'APPROVED', billNumber: c.billNumber, billNumberKey: c.key, documentDay: dayAsDate(c.documentDay),
                 dueDay: dayAsDate(c.dueDay), currency: c.currency, linesJson: c.lines as unknown as Prisma.InputJsonValue,
                 netMinor: c.priced.netMinor, vatMinor: c.priced.vatMinor, grossMinor: c.priced.grossMinor,
-                payeeIbanHash: ibanHash, payeeIbanTail: c.iban ? ibanTail(c.iban) : null, expenseAccountCode: c.account,
+                eurRate: c.eurRate, eurRateDay: c.eurRateDay ? dayAsDate(c.eurRateDay) : null, payeeIbanHash: ibanHash, payeeIbanTail: c.iban ? ibanTail(c.iban) : null, expenseAccountCode: c.account,
                 reviewFlags: flags, correctedFields: corrected, decidedByUserId: ctx.userId, decidedAt: new Date(),
                 version: { increment: 1 },
             },
@@ -460,8 +482,9 @@ export async function rejectErpSupplierBill(ctx: RequestContext, billId: string,
 
 export async function getErpSupplierBill(ctx: RequestContext, billId: string) {
     await assertErp(ctx, 'view', 'ErpSupplierBill', billId);
-    return supplierBillView(await runInTenantContext(ctx, (db) => readBill(db, ctx, billId)));
+    return runInTenantContext(ctx, async (db) => (await withBillPartiesInTx(db, ctx.tenantId, [supplierBillView(await readBill(db, ctx, billId))]))[0]);
 }
+export type ErpSupplierBillDetail = Awaited<ReturnType<typeof getErpSupplierBill>>;
 
 export interface ErpSupplierBillListQuery {
     bookId?: string;
@@ -474,20 +497,23 @@ export interface ErpSupplierBillListQuery {
 export async function listErpSupplierBills(ctx: RequestContext, query: ErpSupplierBillListQuery = {}) {
     await assertErp(ctx, 'view', 'ErpSupplierBill');
     const take = erpPageSize(query.limit);
-    const rows = await runInTenantContext(ctx, (db) => db.erpSupplierBill.findMany({
-        where: {
-            tenantId: ctx.tenantId,
-            ...(query.bookId ? { bookId: query.bookId } : {}),
-            ...(query.supplierId ? { supplierId: query.supplierId } : {}),
-            ...(query.status ? { status: query.status } : {}),
-        },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: take + 1,
-        ...(query.cursor && isErpRecordId(query.cursor) ? { cursor: { id: query.cursor }, skip: 1 } : {}),
-        select: billSelect,
-    }));
-    const page = rows.slice(0, take);
-    return { items: page.map(supplierBillView), nextCursor: rows.length > take ? page[page.length - 1].id : null };
+    return runInTenantContext(ctx, async (db) => {
+        const rows = await db.erpSupplierBill.findMany({
+            where: {
+                tenantId: ctx.tenantId,
+                ...(query.bookId ? { bookId: query.bookId } : {}),
+                ...(query.supplierId ? { supplierId: query.supplierId } : {}),
+                ...(query.status ? { status: query.status } : {}),
+            },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: take + 1,
+            ...(query.cursor && isErpRecordId(query.cursor) ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+            select: billSelect,
+        });
+        const page = rows.slice(0, take);
+        const items = await withBillPartiesInTx(db, ctx.tenantId, page.map(supplierBillView));
+        return { items, nextCursor: rows.length > take ? page[page.length - 1].id : null };
+    });
 }
 
 async function readStream(stream: NodeJS.ReadableStream, maxBytes: number): Promise<Buffer> {
