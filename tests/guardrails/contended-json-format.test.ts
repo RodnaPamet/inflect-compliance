@@ -245,7 +245,10 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // Updated 2027-01-01: `ci.yml:queue-tested` added after
         // `ci.yml:collector-image`, the push-only job that lets main skip the
         // jobs the merge queue already passed. 63 keys, +5/-0.
-        keyOrderSha: 'debdc5c2fd5556b3521ea603059451a3ae04ca213cb5b3594046e06db47006e7',
+        // Updated 2026-12-31 for the PM module's weekly launch load:
+        // `pm-launch-load.yml:launch` before `pm-perf.yml:latency` ('l' < 'p').
+        // 64 keys, one mid-file insert, +5/-0.
+        keyOrderSha: '5b2830e90da738e636c9a4b4e210c1a381d3ac55afe2d2707a351b71f58fd7e2',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,
@@ -523,7 +526,9 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // Moved 2026-12-31 by one sorted ADDITION, docs/runbooks/erp-cutover.md
         // (Inflect Business P27), after `docs/runbooks/enabling-the-flue-engine.md`
         // ('en' < 'er'), +3/-0; recomputed with the guard's own `keyOrderSha`.
-        keyOrderSha: 'b7add612519981d0328f45a96dcf1c742b775d1ce483382185c78e6f716e2341',
+        // Moved 2026-12-31 by one sorted addition, docs/security-copy.md, between
+        // docs/sap/… and docs/security-hardening.md: +3/-0.
+        keyOrderSha: 'a9523deef2462b250da8ed9efe24b56a6c6ad9d24fa849bcd06acd987e31f239',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

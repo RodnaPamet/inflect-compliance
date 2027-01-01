@@ -23,6 +23,7 @@ import type { Role } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { forbidden } from '@/lib/errors/types';
 import { SSO_HANDOFF_PROVIDER_ID } from '@/lib/auth/sso-session';
+import { oncePerRequest } from '@/lib/server/request-once';
 
 /** How the session was opened. A token minted before this field existed has none. */
 export type SignInMethod = 'credentials' | 'oauth' | 'sso';
@@ -70,6 +71,12 @@ export async function tenantsEnforcingSso(tenantIds: readonly string[]): Promise
     return new Set(rows.map((r) => r.tenantId));
 }
 
+/** The same for one workspace, asked once however many gates one request passes. */
+const enforcesSso = oncePerRequest(async (tenantId: string) => (await tenantsEnforcingSso([tenantId])).has(tenantId));
+
+/** Whether the person can sign in with a password, asked once however many gates one request passes. */
+const holdsPassword = oncePerRequest(async (userId: string) => !!(await prisma.user.findUnique({ where: { id: userId }, select: { passwordHash: true } }))?.passwordHash);
+
 export const SSO_REQUIRED_REFUSAL =
     "This workspace requires single sign-on. Sign in with your workspace's single sign-on to use it.";
 
@@ -78,18 +85,12 @@ export async function assertSsoEnforcementAdmits(
     session: { userId: string; ssoTenantId?: string | null; signInMethod?: SignInMethod | null },
     tenantId: string,
     role: Role,
+    known?: { readonly enforcesSso: boolean },
 ): Promise<void> {
     if (session.ssoTenantId != null && session.ssoTenantId === tenantId) return;
-    const enforced = await tenantsEnforcingSso([tenantId]);
-    if (!enforced.has(tenantId)) return;
+    if (!(known ? known.enforcesSso : await enforcesSso(tenantId))) return;
     let hasPassword = false;
-    if (isBreakGlassRole(role) && session.signInMethod === 'credentials') {
-        const user = await prisma.user.findUnique({
-            where: { id: session.userId },
-            select: { passwordHash: true },
-        });
-        hasPassword = !!user?.passwordHash;
-    }
+    if (isBreakGlassRole(role) && session.signInMethod === 'credentials') hasPassword = await holdsPassword(session.userId);
     if (!enforcementAdmits({ tenantId, ssoTenantId: session.ssoTenantId, signInMethod: session.signInMethod, role, hasPassword })) {
         throw forbidden(SSO_REQUIRED_REFUSAL);
     }

@@ -18,6 +18,7 @@ import { prismaTestClient } from '../helpers/db';
 import { lockPeriodForTest } from '../helpers/erp-close';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
+import { withSeatsFor } from '../helpers/module-seats';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import { runInTenantContext } from '@/lib/db-context';
@@ -282,6 +283,8 @@ describe('ERP issuer routing', () => {
         const owner = await ctxOf(T1, user.owner);
         // OWNER and ADMIN hold the approver's key; EDITOR and READER do not.
         expect(await getErpCorrectionApproval(owner)).toMatchObject({ required: false, turnedOnAt: null, turnedOnByUserId: null, approvers: 2, approversWanted: 3 });
+        // Somebody without a seat gives no approval, where ERP is bought by the seat (#6939).
+        expect(await withSeatsFor(prisma, T1, 'ERP', [user.owner, user.clerk], async () => (await getErpCorrectionApproval(owner)).approvers)).toBe(1);
         expect(await reasonOf(turnOnErpCorrectionApproval(clerk))).toBe('ERP_ACCOUNTING_APPROVE_REQUIRED');
         expect(await reasonOf(turnOnErpCorrectionApproval({ ...owner, apiKeyId: 'key-1' }))).not.toBe('resolved');
         expect((await getErpCorrectionApproval(owner)).required).toBe(false);

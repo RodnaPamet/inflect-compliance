@@ -247,7 +247,7 @@ account but the seed's.
 | Script         | One turn of one person                                                            | Limits at 10,000 items (`p95`)                                   |
 | -------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | `pm-list.js`   | One of four lists: a project's, by due date, by a custom field, with words        | 250 ms, 375 ms, 438 ms, 338 ms                                   |
-| `pm-board.js`  | The board's page, then the first cards of every column together                   | 250 ms a column, 625 ms the whole (`pm_board_load`)              |
+| `pm-board.js`  | The board's page, then the first cards of every column in one request             | 625 ms for the columns, and for the page with them (`pm_board_load`) |
 | `pm-search.js` | Work items and files for a word, in English or Bulgarian                          | 313 ms each                                                      |
 | `pm-writes.js` | A new item, its title changed, moved to another column, put beside another        | 500 ms each                                                      |
 
@@ -263,6 +263,23 @@ for: a signed-out or empty answer is quick, and no measurement.
 | `VUS`              | `10`    | People at once                                           |
 | `THINK_SECONDS`    | `1`     | How long each waits between turns                        |
 | `DURATION`, `RAMP_UP`, `RAMP_DOWN` | `2m`, `15s`, `5s` | As above                       |
+
+### A launch day
+
+What all customers together may ask on the first day is another question: many small
+workspaces, and people who look at what they open. `scripts/pm-perf/launch.mjs` asks it
+without k6, because each of its people also keeps the stream open that tells a page of
+changes. It needs a seed of its own, the shape `launch`.
+
+```bash
+export MODULE_PREVIEW_PM_TENANTS=$(seq -s, -f 'pm-perf-launch-%g' 1 50)
+npm run seed:pm-scale -- --shape launch --workspaces 50
+PM_FILES=1 AUTH_TEST_MODE=1 RATE_LIMIT_ENABLED=0 PORT=3006 npm start
+npm run perf:pm-launch -- --base-url http://localhost:3006 --workspaces 50 --people 200
+```
+
+Every Sunday `PM launch load` (`.github/workflows/pm-launch-load.yml`) runs it. What they
+do and how long they may wait stands in `scripts/pm-perf/launch-lib.mjs`.
 
 ## Result artifacts
 

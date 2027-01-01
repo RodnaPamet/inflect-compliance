@@ -83,7 +83,7 @@ export async function prepareErpFilingAttempt(ctx: RequestContext, input: { pack
         }
         if (!isErpRecordId(input.authorityId)) throw new ConflictError('This authority cannot be used now.', { reason: 'ERP_NAP_AUTHORITY_UNKNOWN' });
         await assertNapAuthorityLiveInTx(db, ctx.tenantId, input.authorityId, { service, taxpayerId: book.taxpayerId }, now);
-        await assertAttemptOwnerInTx(db, ctx, input.ownerUserId);
+        await assertAttemptOwnerInTx(db, ctx, input.ownerUserId, 'chosen');
         const { id } = await db.erpFilingAttempt.create({
             data: {
                 tenantId: ctx.tenantId, bookId: book.id, filingId: filing.id, packetId: p.id, packetHash: p.packetHash as string, filingService: service,
@@ -154,7 +154,7 @@ export async function handOffErpFilingAttempt(
         const transport = transportOfAttempt(a);
         const book = await readTaxBook(db, ctx, a.bookId);
         await assertNapAuthorityLiveInTx(db, ctx.tenantId, a.authorityId, { service: a.filingService as ErpPacketService, taxpayerId: book.taxpayerId }, now);
-        await assertAttemptOwnerInTx(db, ctx, a.ownerUserId);
+        await assertAttemptOwnerInTx(db, ctx, a.ownerUserId, 'already');
         assertStillRequired(await db.erpFilingObligation.findFirstOrThrow({ where: { id: a.filingId, tenantId: ctx.tenantId }, select: { status: true } }));
         await assertErpEffectsOpenInTx(db, ctx, { bookId: a.bookId, domain: 'FILINGS', act: 'SEND' });
         await assertHandOffNotLostInTx(db, ctx, { bookId: a.bookId, kind: 'FILING', sourceReference: a.filingId, recordId: a.id, ...records });
@@ -194,7 +194,7 @@ export async function changeErpFilingAttemptOwner(ctx: RequestContext, attemptId
         }
         assertAttemptVersion(a, input.expectedVersion, now);
         if (a.ownerUserId === input.ownerUserId) return { ...attemptView(a, now), replayed: true };
-        await assertAttemptOwnerInTx(db, ctx, input.ownerUserId);
+        await assertAttemptOwnerInTx(db, ctx, input.ownerUserId, 'chosen');
         const row = await writeAttemptStep(db, ctx, a, command, { kind: 'OWNER_CHANGED', occurredAt: now, acquisition: 'INFLECT', ownerUserId: input.ownerUserId });
         return { ...attemptView(row, now), replayed: false };
     });

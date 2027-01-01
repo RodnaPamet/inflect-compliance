@@ -15,6 +15,9 @@
  * alone (Infleqt Audit 3d). Any other
  * `audience` value is a 400, not a silently full roster.
  *
+ * `?seatsOf=CRM` or `ERP` leaves the roster whole and marks everybody without
+ * a seat in that module (`withoutSeat`), whom its writes refuse (#6939).
+ *
  * Cache: edge read-tier rate-limit applies automatically (GAP-17 —
  * every tenant-scoped GET).
  */
@@ -26,7 +29,10 @@ import { jsonResponse } from '@/lib/api-response';
 import { z } from 'zod';
 
 const AssignableQuerySchema = z
-    .object({ audience: z.enum(['task-reviewer', 'evidence-requestee']).optional() })
+    .object({
+        audience: z.enum(['task-reviewer', 'evidence-requestee']).optional(),
+        seatsOf: z.enum(['CRM', 'ERP']).optional(),
+    })
     .strip();
 
 export const GET = withApiErrorHandling(
@@ -42,6 +48,7 @@ export const GET = withApiErrorHandling(
         const users = await listAssignableUsers(ctx, {
             taskReviewersOnly: query.audience === 'task-reviewer',
             evidenceRequesteesOnly: query.audience === 'evidence-requestee',
+            seatsOf: query.seatsOf,
         });
         return jsonResponse(users);
     },

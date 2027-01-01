@@ -40,6 +40,16 @@
  * leaves this file; no key, route, job or tool sees the module held.
  * `tests/guards/module-owner-export-single-seam.test.ts` holds that.
  *
+ * ═══ WHAT AN OWNER'S ROLE DOES NOT SHOW (#6956) ═══
+ *
+ * Payroll, medical, bank and treasury records are reached through keys no role carries,
+ * the Owner's included (U20). An exporter names the kinds that hold them
+ * (`ModuleExporter.needs`), and such a kind is handed out only to an Owner whose own
+ * membership holds every key it asks. They are read from the membership itself, because
+ * the request's permissions leave a module's keys out once the module is not held. An
+ * Owner may give themselves the access (`setMembershipRestrictedAccess`), in the exit
+ * window too, and that is recorded.
+ *
  * ═══ AUDITED ═══
  *
  * Every page read writes one `MODULE_RECORDS_EXPORTED` row naming the module,
@@ -55,7 +65,7 @@
  * with the file's id, written before the bytes leave.
  */
 import type { RequestContext } from '@/app-layer/types';
-import type { PermissionSet } from '@/lib/permissions';
+import { RESTRICTED_PERMISSION_KEYS, type PermissionSet, type RestrictedPermissionKey } from '@/lib/permissions';
 import { runInTenantReadContext } from '@/lib/db-context';
 import { ConflictError, badRequest, forbidden, notFound } from '@/lib/errors/types';
 import { appendAuditEntry } from '@/lib/audit';
@@ -73,6 +83,20 @@ export const MODULE_EXPORT_PAGE_SIZE = 200;
 export const MODULE_EXPORT_NEEDS_A_PERSON = 'MODULE_EXPORT_NEEDS_A_PERSON';
 export const MODULE_EXPORT_CLOSED = 'MODULE_EXPORT_CLOSED';
 export const MODULE_EXPORT_NOTHING_TO_EXPORT = 'MODULE_EXPORT_NOTHING_TO_EXPORT';
+export const MODULE_EXPORT_NEEDS_RESTRICTED_ACCESS = 'MODULE_EXPORT_NEEDS_RESTRICTED_ACCESS';
+
+/** A kind the owner cannot take away yet, and the access they still need for it. */
+export interface WithheldExportKind {
+    readonly kind: string;
+    readonly needs: readonly RestrictedPermissionKey[];
+}
+
+/** The owner's own membership, whose restricted access they can change beside the export. */
+export interface OwnRestrictedAccess {
+    readonly membershipId: string;
+    readonly email: string;
+    readonly held: readonly RestrictedPermissionKey[];
+}
 
 export type ModuleExportStatus =
     | {
@@ -85,8 +109,18 @@ export type ModuleExportStatus =
           readonly kinds: readonly string[];
           /** The kind whose files can be fetched too, each by its row's id; `null` when the module keeps none. */
           readonly filesKind: string | null;
+          /** The kinds a page is refused for, because the owner lacks a restricted key. */
+          readonly withheld: readonly WithheldExportKind[];
+          /** `null` when no kind asks for such a key, or the person may not give one. */
+          readonly ownAccess: OwnRestrictedAccess | null;
       }
-    | { readonly module: GrantedModuleId; readonly open: false; readonly reason: ModuleExportRefusal };
+    | {
+          readonly module: GrantedModuleId;
+          readonly open: false;
+          readonly reason: ModuleExportRefusal;
+          /** The restricted access that the owner still holds and may take back. */
+          readonly ownAccess?: OwnRestrictedAccess;
+      };
 
 export interface ModuleExportPageResult {
     readonly contract: string;
@@ -106,12 +140,8 @@ export function parseExportModule(value: string): GrantedModuleId {
     return found;
 }
 
-async function assertExportingPerson(ctx: RequestContext, moduleId: GrantedModuleId): Promise<void> {
-    if (ctx.appPermissions?.admin?.tenant_lifecycle !== true) {
-        throw forbidden('Only the workspace’s owner can export a module’s records.', { reason: 'MODULE_EXPORT_NEEDS_OWNER' });
-    }
-    const isPerson = !ctx.apiKeyId && !ctx.agentId && (ctx.actorType === undefined || ctx.actorType === 'USER');
-    if (isPerson) return;
+/** An export refused to somebody, on the audit trail. */
+async function recordRefusal(ctx: RequestContext, moduleId: GrantedModuleId, reason: string, more: Readonly<Record<string, unknown>> = {}): Promise<void> {
     await appendAuditEntry({
         tenantId: ctx.tenantId,
         userId: ctx.userId,
@@ -120,9 +150,18 @@ async function assertExportingPerson(ctx: RequestContext, moduleId: GrantedModul
         entityId: ctx.tenantId,
         action: 'AUTHZ_DENIED',
         requestId: ctx.requestId,
-        detailsJson: { category: 'access', event: 'authz_denied', reason: MODULE_EXPORT_NEEDS_A_PERSON, module: moduleId },
-        metadataJson: { role: ctx.role, reason: MODULE_EXPORT_NEEDS_A_PERSON },
+        detailsJson: { category: 'access', event: 'authz_denied', reason, module: moduleId, ...more },
+        metadataJson: { role: ctx.role, reason },
     }).catch(() => undefined);
+}
+
+async function assertExportingPerson(ctx: RequestContext, moduleId: GrantedModuleId): Promise<void> {
+    if (ctx.appPermissions?.admin?.tenant_lifecycle !== true) {
+        throw forbidden('Only the workspace’s owner can export a module’s records.', { reason: 'MODULE_EXPORT_NEEDS_OWNER' });
+    }
+    const isPerson = !ctx.apiKeyId && !ctx.agentId && (ctx.actorType === undefined || ctx.actorType === 'USER');
+    if (isPerson) return;
+    await recordRefusal(ctx, moduleId, MODULE_EXPORT_NEEDS_A_PERSON);
     throw forbidden('A module’s records are exported by a person, not a key, agent or job.', {
         reason: MODULE_EXPORT_NEEDS_A_PERSON,
     });
@@ -154,13 +193,52 @@ async function standingOf(tenantId: string, moduleId: GrantedModuleId, exporter:
     return readModuleExportStanding(tenantId, moduleId);
 }
 
+/** The person's own membership and the restricted keys it holds; none once it is no longer active. */
+async function ownRestrictedAccess(ctx: RequestContext): Promise<OwnRestrictedAccess | null> {
+    const membership = await runInTenantReadContext(ctx, (db) =>
+        db.tenantMembership.findFirst({
+            where: { tenantId: ctx.tenantId, userId: ctx.userId, status: 'ACTIVE' },
+            select: { id: true, restrictedAccess: true, user: { select: { email: true } } },
+        }),
+    );
+    if (!membership) return null;
+    return { membershipId: membership.id, email: membership.user.email, held: RESTRICTED_PERMISSION_KEYS.filter((k) => membership.restrictedAccess.includes(k)) };
+}
+
+/** The keys a kind asks for that `own` does not hold. */
+function missingFor(exporter: ModuleExporter, kind: string, own: OwnRestrictedAccess | null): RestrictedPermissionKey[] {
+    return (exporter.needs?.[kind] ?? []).filter((key) => !own?.held.includes(key));
+}
+
+/** Refuse a kind the owner's own membership does not reach, and record it. */
+async function assertKindReached(ctx: RequestContext, moduleId: GrantedModuleId, exporter: ModuleExporter, kind: string): Promise<void> {
+    if (!exporter.needs?.[kind]) return;
+    const needs = missingFor(exporter, kind, await ownRestrictedAccess(ctx));
+    if (needs.length === 0) return;
+    await recordRefusal(ctx, moduleId, MODULE_EXPORT_NEEDS_RESTRICTED_ACCESS, { kind, needs });
+    throw forbidden('These records need access that no role carries, not even an owner’s. An owner can give it to a member.', {
+        reason: MODULE_EXPORT_NEEDS_RESTRICTED_ACCESS,
+        needs,
+    });
+}
+
+/**
+ * Whether the workspace's owner could export the module's records now. Asked where an
+ * owner gives restricted access, which the exit window needs although the module is gone.
+ */
+export async function isModuleExportOpen(tenantId: string, moduleId: GrantedModuleId): Promise<boolean> {
+    return (await standingOf(tenantId, moduleId, moduleExporter(moduleId))).open;
+}
+
 /** Whether the owner may export `moduleId` now, and what an export holds. */
 export async function readModuleExportStatus(ctx: RequestContext, moduleIdValue: string): Promise<ModuleExportStatus> {
     const moduleId = parseExportModule(moduleIdValue);
     await assertExportingPerson(ctx, moduleId);
     const exporter = moduleExporter(moduleId);
     const standing = await standingOf(ctx.tenantId, moduleId, exporter);
-    if (!standing.open) return { module: moduleId, open: false, reason: standing.reason };
+    const own = exporter?.needs ? await ownRestrictedAccess(ctx) : null;
+    const mayGive = ctx.role === 'OWNER' && ctx.appPermissions?.admin?.owner_management === true;
+    if (!standing.open) return { module: moduleId, open: false, reason: standing.reason, ...(mayGive && own && own.held.length > 0 && { ownAccess: own }) };
     return {
         module: moduleId,
         open: true,
@@ -169,6 +247,11 @@ export async function readModuleExportStatus(ctx: RequestContext, moduleIdValue:
         contract: exporter?.contract ?? null,
         kinds: exporter?.kinds ?? [],
         filesKind: exporter?.files && (await exporter.files.isOpen()) ? exporter.files.kind : null,
+        withheld: (exporter?.kinds ?? []).flatMap((kind) => {
+            const needs = exporter ? missingFor(exporter, kind, own) : [];
+            return needs.length > 0 ? [{ kind, needs }] : [];
+        }),
+        ownAccess: mayGive ? own : null,
     };
 }
 
@@ -206,6 +289,7 @@ export async function exportModuleRecordsPage(
         throw badRequest('Name one of the kinds this export holds.', { reason: 'MODULE_EXPORT_UNKNOWN_KIND', kinds: exporter.kinds });
     }
     const phase = await assertExportOpen(ctx.tenantId, moduleId, exporter);
+    await assertKindReached(ctx, moduleId, exporter, kind);
 
     // The audit row is written on its own connection (`appendAuditEntry`), so
     // the READ ONLY transaction does not stop it; it names the page, never a row.
@@ -249,6 +333,7 @@ export async function exportModuleFile(ctx: RequestContext, moduleIdValue: strin
     const files = exporter?.files;
     if (!exporter || !files || !(await files.isOpen())) throw noSuchFile();
     const phase = await assertExportOpen(ctx.tenantId, moduleId, exporter);
+    await assertKindReached(ctx, moduleId, exporter, files.kind);
 
     const file = await inExport(ctx, moduleId, async (db) => {
         const found = await files.find(db, { tenantId: ctx.tenantId, userId: ctx.userId }, fileId);
