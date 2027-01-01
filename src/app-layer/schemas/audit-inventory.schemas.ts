@@ -5,7 +5,8 @@ import { CERTAINTIES, COUNT_PLACES_CHOSEN_MAX } from '@/lib/audit-inventory/draw
 import { LEDGER_LISTS_MAX, LEDGER_NOTE_MAX, LEDGER_TEXT_MAX } from '@/lib/audit-inventory/ledger';
 import { CONCLUSION_MAX, DECISION_CODES_OFFERED, DECISION_NOTE_MAX } from '@/lib/audit-inventory/results';
 import { REGISTER_LOOKS, REGISTER_ORDERS, REGISTER_SEARCH_MAX, readGroupChoice } from '@/lib/audit-inventory/register';
-import { RESULTS_LISTED_MAX, RUN_SET_ASIDE_CODES, VALUATION_DECISION_CODES } from '@/lib/audit-inventory/runs';
+import { RESULTS_LISTED_MAX, RUN_PROCEDURES, RUN_SET_ASIDE_CODES, VALUATION_DECISION_CODES } from '@/lib/audit-inventory/runs';
+import { MARGIN_OUTCOMES, MARGIN_PERIODS } from '@/lib/audit-inventory/margin';
 import { AGEING_DAYS_MAX, AGEING_DECISION_CODES, AGEING_FOUND, AGEING_OUTCOMES, MOVEMENT_FILES_MAX } from '@/lib/audit-inventory/ageing';
 import { GROUPS_CHOSEN_MAX, LATER_DAYS_MAX, VALUATION_FOUND, VALUATION_OUTCOMES } from '@/lib/audit-inventory/valuation';
 import { CUTOFF_DAYS_PROPOSED, CUTOFF_DOC_NO_MAX, CUTOFF_FLOWS, CUTOFF_NOTE_MAX } from '@/lib/audit-inventory/cutoff';
@@ -246,7 +247,7 @@ export type AttachInventoryEvidenceInput = z.infer<typeof AttachInventoryEvidenc
 
 // ─── The calculations over whole lists (7c) ───
 
-export const InventoryRunsQuerySchema = z.object({ auditId: id, procedure: z.enum(['VALUATION', 'AGEING', 'COUNT_COMPARISON']) }).strict();
+export const InventoryRunsQuerySchema = z.object({ auditId: id, procedure: z.enum(RUN_PROCEDURES) }).strict();
 export type InventoryRunsQuery = z.infer<typeof InventoryRunsQuerySchema>;
 
 /** Percent, 0 to 99.99. */
@@ -329,13 +330,32 @@ export const MakeComparisonRunSchema = z
     .strict();
 export type MakeComparisonRunInput = z.infer<typeof MakeComparisonRunSchema>;
 
+/** Margin per product and period, from a file of sales and, for the lines without a cost, purchase costs (8a). */
+export const MakeMarginRunSchema = z
+    .object({
+        auditId: id,
+        procedure: z.literal('MARGIN'),
+        /** The sales. */
+        datasetId: id,
+        period: z.enum(MARGIN_PERIODS),
+        /** Null: every product group. In it, null is what has none. */
+        groups: z.array(plainText(ITEM_CODE_MAX, 1).nullable()).min(1).max(GROUPS_CHOSEN_MAX).refine((groups) => new Set(groups).size === groups.length).nullable(),
+        /** For sales whose amounts include VAT, and only for those. */
+        vatRate: percent.nullable(),
+        /** `vatRate` with `includesVat`, and only then. */
+        purchases: z.object({ datasetId: id, includesVat: z.boolean(), vatRate: percent.nullable() }).strict().nullable(),
+        commandKey,
+    })
+    .strict();
+export type MakeMarginRunInput = z.infer<typeof MakeMarginRunSchema>;
+
 /** What `POST …/runs` takes: one of them, by its procedure. */
-export const MakeAnyInventoryRunSchema = z.discriminatedUnion('procedure', [MakeInventoryRunSchema, MakeAgeingRunSchema, MakeComparisonRunSchema]);
+export const MakeAnyInventoryRunSchema = z.discriminatedUnion('procedure', [MakeInventoryRunSchema, MakeAgeingRunSchema, MakeComparisonRunSchema, MakeMarginRunSchema]);
 
 export const SetInventoryRunAsideSchema = z.object({ setAside: z.object({ code: z.enum(RUN_SET_ASIDE_CODES), note: plainText(REASON_MAX).nullable().default(null) }).strict() }).strict();
 export type SetInventoryRunAsideInput = z.infer<typeof SetInventoryRunAsideSchema>;
 
-export const InventoryResultsQuerySchema = z.object({ outcome: z.enum([...VALUATION_OUTCOMES, ...AGEING_OUTCOMES.filter((outcome) => outcome !== 'NOT_TESTED'), ...COMPARISON_OUTCOMES]), /** Only the items with a decision, or only those without. */ decided: z.enum(['yes', 'no']).optional(), /** The rank of the last row shown. */ after: z.string().regex(/^\d{1,5}$/).optional() }).strict();
+export const InventoryResultsQuerySchema = z.object({ outcome: z.enum([...VALUATION_OUTCOMES, ...AGEING_OUTCOMES.filter((outcome) => outcome !== 'NOT_TESTED'), ...COMPARISON_OUTCOMES, ...MARGIN_OUTCOMES]), /** Only the items with a decision, or only those without. */ decided: z.enum(['yes', 'no']).optional(), /** The rank of the last row shown. */ after: z.string().regex(/^\d{1,5}$/).optional() }).strict();
 export type InventoryResultsQuery = z.infer<typeof InventoryResultsQuerySchema>;
 
 export const DecideInventoryResultSchema = z

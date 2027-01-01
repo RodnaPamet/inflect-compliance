@@ -95,14 +95,14 @@ describe('the side menu', () => {
         expect(sidebarLinks('COMPLIANCE')).toEqual(whole);
     });
 
-    it('offers fewer pages in an audit workspace, and one of its own: the inventory register', () => {
+    it('offers fewer pages in an audit workspace, and two of its own: the inventory register and profitability', () => {
         const whole = sidebarLinks(undefined);
         const audit = sidebarLinks('AUDIT');
         expect(audit.length).toBeGreaterThan(0);
         expect(audit.length).toBeLessThan(whole.length);
-        // Infleqt Audit 7a: an entry of the audit edition alone, after the audits it belongs to.
-        expect(audit.filter((href) => !whole.includes(href))).toEqual(['/t/acme/audits/inventory']);
-        expect(audit[audit.indexOf('/t/acme/audits') + 1]).toBe('/t/acme/audits/inventory');
+        // Infleqt Audit 7a and 8a: entries of the audit edition alone, after the audits they belong to.
+        expect(audit.filter((href) => !whole.includes(href))).toEqual(['/t/acme/audits/inventory', '/t/acme/audits/profitability']);
+        expect(audit.slice(audit.indexOf('/t/acme/audits') + 1, audit.indexOf('/t/acme/audits') + 3)).toEqual(['/t/acme/audits/inventory', '/t/acme/audits/profitability']);
     });
 
     it('marks the inventory page as the inventory’s and not the audits’', () => {

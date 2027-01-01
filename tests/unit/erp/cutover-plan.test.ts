@@ -4,9 +4,10 @@ import {
     ERP_CUTOVER_DRILLS, ERP_CUTOVER_FILING_DRILLS, ERP_FIGURE_SECTIONS, capacitiesFor, certificateMonths, cutoverDayRefusal, cutoverLines, cutoverServices,
     firstCloseDay, isLastNumber, isSystemCode, mayCloseAreas, movedSections, notNeededAllowed, sectionsToCompare, type ErpFigures,
 } from '@/lib/erp/cutover/plan';
+import { byHandRefusal } from '@/lib/erp/cutover/setup-kinds';
 
 const codes = (over: Partial<Parameters<typeof cutoverLines>[0]> = {}) =>
-    cutoverLines({ areas: ERP_AREAS, withCrm: false, formerSystem: true, services: ['VAT_RETURN'], ...over }).map((l) => (l.itemSubject ? `${l.itemCode}:${l.itemSubject}` : l.itemCode));
+    cutoverLines({ areas: ERP_AREAS, withCrm: false, formerSystem: true, services: ['VAT_RETURN'], setupKind: 'FULL', ...over }).map((l) => (l.itemSubject ? `${l.itemCode}:${l.itemSubject}` : l.itemCode));
 
 describe('the day of a cutover', () => {
     it('is the first of a month for sales and payroll, and any day for the rest', () => {
@@ -53,10 +54,48 @@ describe('the checklist', () => {
     });
 });
 
+describe('the shorter set-up', () => {
+    const byHand = { setupKind: 'BY_HAND', formerSystem: false } as const;
+
+    it('is nine lines for a company that only files its VAT by hand', () => {
+        const services = cutoverServices(['FILINGS'], { vatRegistered: true, named: [] }, 'BY_HAND');
+        expect(codes({ ...byHand, areas: ['FILINGS'], services })).toEqual([
+            'DRILL:CORRECTION', 'DRILL:REJECTED_FILE', 'SERVICE_SIGN_OFF:VAT_RETURN', 'DEADLINE_OWNER:VAT_RETURN',
+            'RECEIPTS_RESOLVED', 'EFFECTS_SETTLED', 'QUEUES_DRAINED', 'BACKUP_RUNNING', 'RETENTION_DOCUMENTED',
+        ]);
+    });
+
+    it('still asks where the numbers go on, and drops the rejected file where nothing is filed', () => {
+        const sales = codes({ ...byHand, areas: ['SALES'], services: [] });
+        expect(sales).toContain('NUMBERS_CONTINUE');
+        expect(sales.filter((c) => c.startsWith('DRILL:'))).toEqual(['DRILL:CORRECTION']);
+    });
+
+    it('never ends without a tax service to answer for', () => {
+        expect(cutoverServices(['FILINGS'], { vatRegistered: false, named: [] }, 'BY_HAND')).toEqual(['CIT_ANNUAL_RETURN']);
+        expect(cutoverServices(['FILINGS'], { vatRegistered: false, named: ['SAF_T'] }, 'BY_HAND')).toEqual(['SAF_T']);
+    });
+
+    it('asks nothing that the full one does not, and is signed by three', () => {
+        const scope = { areas: ['SALES', 'FILINGS'] as const, formerSystem: false };
+        const full = codes({ ...scope, setupKind: 'FULL' });
+        expect(codes({ ...scope, setupKind: 'BY_HAND' }).filter((c) => !full.includes(c))).toEqual([]);
+        expect(capacitiesFor(['SALES', 'FILINGS'], 'BY_HAND')).toEqual(['OWNER', 'CONTROLLER', 'ACCOUNTANT']);
+    });
+
+    it('does not fit a move of anything else', () => {
+        const move = { areas: ['FILINGS', 'SALES'] as const, formerSystem: false, withCrm: false };
+        expect(byHandRefusal(move)).toBeNull();
+        for (const area of ['PAYMENTS', 'PAYROLL', 'STOCK'] as const) expect(byHandRefusal({ ...move, areas: ['FILINGS', area] })).toBe('ERP_CUTOVER_BY_HAND_AREAS');
+        expect(byHandRefusal({ ...move, formerSystem: true })).toBe('ERP_CUTOVER_BY_HAND_FORMER');
+        expect(byHandRefusal({ ...move, withCrm: true })).toBe('ERP_CUTOVER_BY_HAND_CRM');
+    });
+});
+
 describe('who signs and what is compared', () => {
     it('asks payroll and treasury only where they are moved', () => {
-        expect(capacitiesFor(ERP_AREAS)).toHaveLength(7);
-        expect(capacitiesFor(['SALES'])).toEqual(['OWNER', 'CONTROLLER', 'ACCOUNTANT', 'OPERATIONS_LEAD', 'SECURITY_LEAD']);
+        expect(capacitiesFor(ERP_AREAS, 'FULL')).toHaveLength(7);
+        expect(capacitiesFor(['SALES'], 'FULL')).toEqual(['OWNER', 'CONTROLLER', 'ACCOUNTANT', 'OPERATIONS_LEAD', 'SECURITY_LEAD']);
     });
 
     it('compares everything while the book stands still, and one part once ERP works in it', () => {

@@ -15,6 +15,7 @@ import { readHeldModulesById } from '@/lib/server/module-grants.server';
 import { dateAsDay, dayAsDate, periodOfDay } from '@/lib/erp/books';
 import { ERP_AREAS, ERP_LIVE_AREA_STATES, type ErpArea } from '@/lib/erp/cutover/areas';
 import { ERP_CUTOVER_ABANDON_CODES, ERP_CUTOVER_CLOSED_CODE, cutoverDayRefusal, mayCloseAreas, type ErpCutoverAbandonCode } from '@/lib/erp/cutover/plan';
+import { ERP_CUTOVER_SETUP_KINDS, byHandRefusal, type ErpCutoverSetupKind } from '@/lib/erp/cutover/setup-kinds';
 import { cleanDay } from '../close/support';
 import { assertErpCommandId, assertErpPerson, erpFingerprint } from '../policy';
 import { lockTaxBook, oneOf } from '../tax-support';
@@ -34,6 +35,8 @@ export interface PlanErpCutoverInput {
     formerSystemLabel?: string | null;
     /** CRM hands its accepted sales to this book. Always so when sales move in a workspace that holds CRM. */
     withCrm: boolean;
+    /** BY_HAND is the shorter checklist. Left out, it is the full one. */
+    setupKind?: ErpCutoverSetupKind;
     commandId: string;
 }
 
@@ -42,6 +45,19 @@ function cleanAreas(value: unknown): ErpArea[] {
     const areas = ERP_AREAS.filter((a) => asked.includes(a));
     if (areas.length === 0 || areas.length !== asked.length) throw badRequest('Name one or more areas, each once.', { reason: 'ERP_FIELD_INVALID', field: 'areas' });
     return areas;
+}
+
+/** Why the shorter checklist does not fit the move. */
+function byHandMisfit(move: Parameters<typeof byHandRefusal>[0]): ConflictError | null {
+    switch (byHandRefusal(move)) {
+        case 'ERP_CUTOVER_BY_HAND_AREAS':
+            return new ConflictError('The shorter set-up covers sales and tax filings. Plan the other areas with the full checklist.', { reason: 'ERP_CUTOVER_BY_HAND_AREAS' });
+        case 'ERP_CUTOVER_BY_HAND_FORMER':
+            return new ConflictError('The shorter set-up brings nothing over from a former system. Plan this move with the full checklist.', { reason: 'ERP_CUTOVER_BY_HAND_FORMER' });
+        case 'ERP_CUTOVER_BY_HAND_CRM':
+            return new ConflictError('Sales come from CRM in this workspace, so they move with the full checklist. Tax filings alone can use the shorter one.', { reason: 'ERP_CUTOVER_BY_HAND_CRM' });
+        default: return null;
+    }
 }
 
 function cleanFormerSystem(value: unknown): string | null {
@@ -66,9 +82,11 @@ export async function planErpCutover(ctx: RequestContext, bookId: string, input:
     const cutoverDay = cleanDay(input.cutoverDay, 'cutoverDay');
     const areas = cleanAreas(input.areas);
     const formerSystemLabel = cleanFormerSystem(input.formerSystemLabel);
-    const createFingerprint = erpFingerprint([bookId, cutoverDay, areas, formerSystemLabel, input.withCrm === true, ctx.userId]);
+    const setupKind = oneOf(input.setupKind ?? 'FULL', ERP_CUTOVER_SETUP_KINDS, 'setupKind');
+    const createFingerprint = erpFingerprint([bookId, cutoverDay, areas, formerSystemLabel, input.withCrm === true, ctx.userId, ...(setupKind === 'BY_HAND' ? [setupKind] : [])]);
     // Asked of the workspace, not of the person: somebody without a CRM seat plans too, and CRM could go on issuing elsewhere beside ERP.
     const withCrm = input.withCrm === true || (areas.includes('SALES') && (await readHeldModulesById(ctx.tenantId)).includes('CRM'));
+    const misfit = setupKind === 'BY_HAND' ? byHandMisfit({ areas, formerSystem: formerSystemLabel !== null, withCrm }) : null;
     const out = await runInTenantContext(ctx, async (db) => {
         const book = await readCutoverBookInTx(db, ctx, bookId);
         await lockTaxBook(db, book.id);
@@ -82,6 +100,7 @@ export async function planErpCutover(ctx: RequestContext, bookId: string, input:
             throw new ConflictError('A rehearsal never becomes the real books. Plan the cutover in the company\'s own workspace.', { reason: 'ERP_REHEARSAL_WORKSPACE' });
         }
         if (book.status !== 'OPEN') throw new ConflictError('This book is archived.', { reason: 'ERP_BOOK_ARCHIVED' });
+        if (misfit) throw misfit;
         if (cutoverDayRefusal(cutoverDay, areas)) {
             throw new ConflictError('Sales and payroll change over on the first day of a month, because a month has one sales ledger and one payroll.', { reason: 'ERP_CUTOVER_MONTH_START' });
         }
@@ -94,7 +113,7 @@ export async function planErpCutover(ctx: RequestContext, bookId: string, input:
         const last = await db.erpCutover.findFirst({ where: { tenantId: ctx.tenantId, bookId: book.id }, orderBy: { cutoverNo: 'desc' }, select: { cutoverNo: true } });
         const { id } = await db.erpCutover.create({
             data: {
-                tenantId: ctx.tenantId, bookId: book.id, cutoverNo: (last?.cutoverNo ?? 0) + 1, cutoverDay: dayAsDate(cutoverDay), formerSystemLabel, withCrm,
+                tenantId: ctx.tenantId, bookId: book.id, cutoverNo: (last?.cutoverNo ?? 0) + 1, cutoverDay: dayAsDate(cutoverDay), formerSystemLabel, withCrm, setupKind,
                 createKey, createFingerprint, createdByUserId: ctx.userId as string,
             },
             select: { id: true },
@@ -105,7 +124,7 @@ export async function planErpCutover(ctx: RequestContext, bookId: string, input:
         await logEvent(db, ctx, {
             action: 'ERP_CUTOVER_PLANNED', entityType: 'ErpCutover', entityId: id,
             detailsJson: {
-                category: 'custom', event: 'erp_cutover_planned', bookId: book.id, cutoverNo: cutover.cutoverNo, cutoverDay, areas, withCrm,
+                category: 'custom', event: 'erp_cutover_planned', bookId: book.id, cutoverNo: cutover.cutoverNo, cutoverDay, areas, withCrm, setupKind,
                 formerSystem: formerSystemLabel !== null, lines: items.length,
             },
         });
