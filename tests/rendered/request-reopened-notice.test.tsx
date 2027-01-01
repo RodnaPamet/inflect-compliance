@@ -32,10 +32,13 @@ import { ComparisonClient } from '@/app/t/[tenantSlug]/(app)/audits/inventory/co
 import { CountDetailClient } from '@/app/t/[tenantSlug]/(app)/audits/inventory/counts/[countId]/CountDetailClient';
 import { CutoffClient } from '@/app/t/[tenantSlug]/(app)/audits/inventory/cut-off/[testId]/CutoffClient';
 import { ValuationClient } from '@/app/t/[tenantSlug]/(app)/audits/inventory/valuation/[runId]/ValuationClient';
+import { MarginClient } from '@/app/t/[tenantSlug]/(app)/audits/profitability/[runId]/MarginClient';
+import { marginResultsPath } from '@/app/t/[tenantSlug]/(app)/audits/profitability/_components/margin-ui';
 import type { ReopenedUnder } from '@/lib/audit-datasets/request-reopened';
 import { ageingView } from '../helpers/ageing';
 import { comparisonView } from '../helpers/comparison';
 import { cutoffPage, cutoffView } from '../helpers/cutoff';
+import { marginPage, marginView } from '../helpers/margin';
 import { reopenedUnder } from '../helpers/request-reopened';
 import { countView, sheetView } from '../helpers/stock-count';
 import { runView } from '../helpers/valuation';
@@ -48,6 +51,7 @@ const PAGES: ReadonlyArray<[name: string, answers: (requestsReopened: ReopenedUn
     ['a valuation', (requestsReopened, may) => ({ [RUN]: runView({ requestsReopened, can: { record: may, review: false, export: may } }) }), <ValuationClient key="v" tenantSlug="acme" runId="r-1" />],
     ['slow-moving stock', (requestsReopened, may) => ({ [RUN]: ageingView({ requestsReopened, can: { record: may, review: false, export: may } }) }), <AgeingClient key="a" tenantSlug="acme" runId="r-1" />],
     ['a comparison', (requestsReopened, may) => ({ [RUN]: comparisonView({ requestsReopened, can: { record: may, review: false, export: may } }) }), <ComparisonClient key="m" tenantSlug="acme" runId="r-1" />],
+    ['a margin', (requestsReopened, may) => ({ [RUN]: marginView({ requestsReopened, can: { record: may } }), [marginResultsPath('r-1')]: marginPage() }), <MarginClient key="g" tenantSlug="acme" runId="r-1" />],
     ['a cut-off test', (requestsReopened, may) => ({ '/audits/inventory/cut-off/t-1': cutoffView({ requestsReopened, can: { record: may, review: false, setAside: may } }), '/audits/inventory/cut-off/t-1/documents': cutoffPage() }), <CutoffClient key="t" tenantSlug="acme" testId="t-1" />],
 ];
 const words = () => (mockLocale === 'en' ? en : bg).auditDatasets.reopened;

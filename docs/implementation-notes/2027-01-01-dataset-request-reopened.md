@@ -26,7 +26,7 @@ added, the answer is yes. When something was added it may replace the imported f
 case stays, as information and no longer as a warning.
 
 **Where.** `readRequestsReopened` is the one read: one query for a page, and a second only when a request was accepted
-again. The list of client data, one dataset, a test count, a valuation, slow-moving stock, a comparison, a cut-off test,
+again. The list of client data, one dataset, a test count, a valuation, slow-moving stock, a comparison, a cut-off test, a margin,
 the balance in the accounts and the Inventory page all carry its answer. The Excel files of a count, a valuation, slow-moving
 stock and a comparison have it as a row of their first sheet. A comparison names its count's list too. Work that was set aside
 says nothing, because nobody relies on it.

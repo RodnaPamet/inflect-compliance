@@ -35,13 +35,14 @@ import { getComparisonRun, makeComparisonRun } from '@/app-layer/usecases/audit-
 import { exportComparisonRun } from '@/app-layer/usecases/audit-inventory-comparison-export';
 import { exportInventoryCount } from '@/app-layer/usecases/audit-inventory-count-export';
 import { getInventoryCount, setInventoryCountAside, startInventoryCount } from '@/app-layer/usecases/audit-inventory-counts';
+import { getMarginRun, makeMarginRun } from '@/app-layer/usecases/audit-inventory-margin';
 import { recordInventoryEntry } from '@/app-layer/usecases/audit-inventory-counting';
 import { getCutoffTest, makeCutoffTest } from '@/app-layer/usecases/audit-inventory-cutoff';
 import { listLedgerBalances, recordLedgerBalance } from '@/app-layer/usecases/audit-inventory-ledger';
 import { exportInventoryRun } from '@/app-layer/usecases/audit-inventory-run-export';
 import { getInventoryRun, makeInventoryRun, setInventoryRunAside } from '@/app-layer/usecases/audit-inventory-runs';
 import {
-    MakeAgeingRunSchema, MakeComparisonRunSchema, MakeCutoffTestSchema, MakeInventoryRunSchema, RecordInventoryEntrySchema, RecordLedgerBalanceSchema, SetInventoryCountAsideSchema, SetInventoryRunAsideSchema, StartInventoryCountSchema,
+    MakeAgeingRunSchema, MakeComparisonRunSchema, MakeCutoffTestSchema, MakeInventoryRunSchema, MakeMarginRunSchema, RecordInventoryEntrySchema, RecordLedgerBalanceSchema, SetInventoryCountAsideSchema, SetInventoryRunAsideSchema, StartInventoryCountSchema,
 } from '@/app-layer/schemas/audit-inventory.schemas';
 import type { RequestContext } from '@/app-layer/types';
 
@@ -264,6 +265,20 @@ describe('the work that stands on it', () => {
         expect(now.valuation.map(({ dataset: its }) => its.label)).toEqual(['Stock', 'Prices']);
         expect(now.cutoff.map(({ dataset: its }) => its.label)).toEqual(['Movements']);
         expect(now.count).toHaveLength(1);
+    });
+
+    it('says it of a margin, by its sales and by the purchases its costs come from', async () => {
+        const boughtUnder = await accepted('Purchases');
+        const purchases = await dataset('PURCHASE_COSTS', [{ itemCode: 'B', onDate: '2025-01-02', quantity: '10', amount: '60' }], { label: 'Purchases', from: '2025-01-01', day: '2025-02-28' });
+        const soldUnder = await accepted('Sales');
+        const sales = await dataset('SALES_LINES', [{ itemCode: 'B', onDate: '2025-01-15', quantity: '3', amount: '30' }], { label: 'Sales', from: '2025-01-01', day: '2025-02-28', vatIncluded: false });
+        const made = await makeMarginRun(ann(), MakeMarginRunSchema.parse({ ...key(), procedure: 'MARGIN', datasetId: sales, period: 'MONTH', groups: null, vatRate: null, purchases: { datasetId: purchases, includesVat: false, vatRate: null } }));
+        const of = async () => (await getMarginRun(ann(), made.id)).requestsReopened.map(({ dataset: its, request }) => [its.label, request.title]);
+        expect(await of()).toEqual([]);
+        await reopen(boughtUnder);
+        expect(await of()).toEqual([['Purchases', 'Purchases']]);
+        await reopen(soldUnder);
+        expect(await of()).toEqual([['Sales', 'Sales'], ['Purchases', 'Purchases']]);
     });
 
     it('writes it into each Excel file, and leaves it out while there is nothing to say', async () => {
