@@ -33,12 +33,47 @@ import { refusedBecause, wholeChoice } from '../../datasets/_components/dataset-
 export const FOLLOW_UPS_PATH = '/audits/inventory/follow-ups';
 const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 const TYPES = ['OBSERVATION', 'NONCONFORMITY', 'OPPORTUNITY'] as const;
-const REFUSALS = ['ALREADY_RAISED', 'NOT_AN_EXCEPTION', 'NAMED_TWICE', 'AUDIT_CLOSED', 'COUNT_SET_ASIDE', 'RUN_SET_ASIDE', 'CALCULATION_WAITS', 'COMMAND_KEY_REUSED', 'TITLE_NEEDED', 'NOT_IN_EDITION'];
+const REFUSALS = ['ALREADY_RAISED', 'NOT_AN_EXCEPTION', 'NAMED_TWICE', 'AUDIT_CLOSED', 'COUNT_SET_ASIDE', 'RUN_SET_ASIDE', 'CUTOFF_SET_ASIDE', 'CALCULATION_WAITS', 'COMMAND_KEY_REUSED', 'TITLE_NEEDED', 'NOT_IN_EDITION'];
 
 /** What a table chose, as the act names it and as the description lists it. */
 export type FollowUpAsk =
     | { source: 'COUNT_LINE'; countId: string; rows: Array<{ lineId: string; line: string }> }
-    | { source: 'RESULT'; runId: string; rows: Array<{ outcome: string; rank: number; line: string }> };
+    | { source: 'RESULT'; runId: string; rows: Array<{ outcome: string; rank: number; line: string }> }
+    | { source: 'ITEM'; datasetId: string; rows: Array<{ code: string; line: string }> }
+    | { source: 'LEDGER'; balanceId: string; rows: Array<{ line: string }> }
+    | { source: 'CUTOFF'; testId: string; rows: Array<{ docNo: string; flow: string; bookedOn: string | null; line: string }> };
+
+/** The key of what a follow-up names, as the server keys it. */
+export function keyOfView(one: FollowUpView): FollowUpKey {
+    switch (one.source) {
+        case 'COUNT_LINE':
+            return { source: 'COUNT_LINE', countId: one.countId!, lineId: one.lineId! };
+        case 'RESULT':
+            return { source: 'RESULT', runId: one.runId!, outcome: one.outcome!, rank: one.rank! };
+        case 'ITEM':
+            return { source: 'ITEM', datasetId: one.datasetId!, code: one.itemCode! };
+        case 'LEDGER':
+            return { source: 'LEDGER', balanceId: one.balanceId! };
+        case 'CUTOFF':
+            return { source: 'CUTOFF', testId: one.testId!, docNo: one.docNo!, flow: one.flow!, bookedOn: one.bookedOn };
+    }
+}
+
+/** What the act sends for what was chosen: the exceptions by key, never their text. */
+function exceptionsOf(ask: FollowUpAsk) {
+    switch (ask.source) {
+        case 'COUNT_LINE':
+            return { source: ask.source, countId: ask.countId, lineIds: ask.rows.map(({ lineId }) => lineId) };
+        case 'RESULT':
+            return { source: ask.source, runId: ask.runId, rows: ask.rows.map(({ outcome, rank }) => ({ outcome, rank })) };
+        case 'ITEM':
+            return { source: ask.source, datasetId: ask.datasetId, codes: ask.rows.map(({ code }) => code) };
+        case 'LEDGER':
+            return { source: ask.source, balanceId: ask.balanceId };
+        case 'CUTOFF':
+            return { source: ask.source, testId: ask.testId, documents: ask.rows.map(({ docNo, flow, bookedOn }) => ({ docNo, flow, bookedOn })) };
+    }
+}
 
 /** What of an audit was raised before, live only: a finding in the bin or a cancelled request holds nothing. */
 export function useFollowUps(auditId: string | null) {
@@ -46,14 +81,20 @@ export function useFollowUps(auditId: string | null) {
     const { data, mutate } = read;
     const byKey = useMemo(() => {
         const map = new Map<string, FollowUpView[]>();
+        const items = new Map<string, FollowUpView[]>();
         for (const one of data?.followUps ?? []) {
             if (!one.live) continue;
-            const key = one.source === 'COUNT_LINE' ? keyOf({ source: 'COUNT_LINE', countId: one.countId!, lineId: one.lineId! }) : keyOf({ source: 'RESULT', runId: one.runId!, outcome: one.outcome!, rank: one.rank! });
+            const key = keyOf(keyOfView(one));
             map.set(key, [...(map.get(key) ?? []), one]);
+            // The same item can come back from a count, a calculation and the register.
+            if (one.itemCode !== null) items.set(one.itemCode, [...(items.get(one.itemCode) ?? []), one]);
         }
-        return map;
+        return { map, items };
     }, [data]);
-    return useMemo(() => ({ of: (key: FollowUpKey) => byKey.get(keyOf(key)) ?? [], readAgain: () => void mutate(), truncated: data?.truncated ?? false }), [byKey, mutate, data]);
+    return useMemo(
+        () => ({ of: (key: FollowUpKey) => byKey.map.get(keyOf(key)) ?? [], ofItem: (code: string) => byKey.items.get(code) ?? [], readAgain: () => void mutate(), truncated: data?.truncated ?? false }),
+        [byKey, mutate, data],
+    );
 }
 export type FollowUps = ReturnType<typeof useFollowUps>;
 
@@ -158,6 +199,80 @@ export function RunFollowUpDialog({ at, outcomeWord }: { at: ReturnType<typeof u
     return <FollowUpDialog kind={open.kind} ask={open.ask} proposedTitle={tRun('proposed.RESULT', { outcome: first ? outcomeWord(first.outcome) : '', count: open.ask.rows.length })} onClose={close} onRaised={at.followUps.readAgain} />;
 }
 
+/** What the register's table is given by a page whose viewer may raise. */
+export interface ItemRaise {
+    datasetId: string;
+    followUps: FollowUps;
+    onAsk: (kind: FollowUpKind, ask: FollowUpAsk) => void;
+}
+
+/** The register's batch acts: an item that shows one of the register's looks, each once of a kind. */
+export function useItemFollowUpActions<Row extends { code: string; looks: readonly string[] }>(raise: ItemRaise | undefined, lineOf: (row: Row) => string) {
+    const pick = useCallback(
+        (chosen: Row[], kind: FollowUpKind): FollowUpAsk | null =>
+            raise
+                ? {
+                      source: 'ITEM',
+                      datasetId: raise.datasetId,
+                      rows: chosen
+                          .filter((row) => row.looks.length > 0 && !raise.followUps.of({ source: 'ITEM', datasetId: raise.datasetId, code: row.code }).some((one) => one.kind === kind))
+                          .map((row) => ({ code: row.code, line: lineOf(row) })),
+                  }
+                : null,
+        [raise, lineOf],
+    );
+    return useFollowUpActions<Row>({ enabled: raise !== undefined, pick, onAsk: raise?.onAsk ?? NOTHING });
+}
+
+/** Under an item: whatever of this audit names it, from a count, a calculation or the register. */
+export function ItemRaisedMark({ followUps, code }: { followUps: FollowUps | undefined; code: string }) {
+    if (!followUps) return null;
+    return <RaisedMark raised={followUps.ofItem(code)} />;
+}
+
+/** What a cut-off test's table of documents is given by a page whose viewer may raise. */
+export interface CutoffRaise {
+    testId: string;
+    followUps: FollowUps;
+    onAsk: (kind: FollowUpKind, ask: FollowUpAsk) => void;
+}
+type CutoffDocumentRow = { docNo: string; flow: string; bookedOn: string | null };
+const cutoffKey = (testId: string, row: CutoffDocumentRow): FollowUpKey => ({ source: 'CUTOFF', testId, docNo: row.docNo, flow: row.flow, bookedOn: row.bookedOn });
+
+/** The cut-off test's batch acts: a document whose last check is an error, each once of a kind. */
+export function useCutoffFollowUpActions<Row extends CutoffDocumentRow>(raise: CutoffRaise | undefined, isError: (row: Row) => boolean, lineOf: (row: Row) => string) {
+    const pick = useCallback(
+        (chosen: Row[], kind: FollowUpKind): FollowUpAsk | null =>
+            raise
+                ? {
+                      source: 'CUTOFF',
+                      testId: raise.testId,
+                      rows: chosen
+                          .filter((row) => isError(row) && !raise.followUps.of(cutoffKey(raise.testId, row)).some((one) => one.kind === kind))
+                          .map((row) => ({ docNo: row.docNo, flow: row.flow, bookedOn: row.bookedOn, line: lineOf(row) })),
+                  }
+                : null,
+        [raise, isError, lineOf],
+    );
+    return useFollowUpActions<Row>({ enabled: raise !== undefined, pick, onAsk: raise?.onAsk ?? NOTHING });
+}
+
+export function CutoffRaisedMark({ raise, row }: { raise: CutoffRaise | undefined; row: CutoffDocumentRow }) {
+    if (!raise) return null;
+    return <RaisedMark raised={raise.followUps.of(cutoffKey(raise.testId, row))} />;
+}
+
+/**
+ * The dialog of the register, the accounts or a cut-off test, its title naming what
+ * was found and how many: never an item or a document.
+ */
+export function SourceFollowUpDialog({ dialog, followUps }: { dialog: ReturnType<typeof useFollowUpDialog>; followUps: FollowUps }) {
+    const tSource = useTranslations('auditInventoryExceptionLinks');
+    const { open, close } = dialog;
+    if (!open || (open.ask.source !== 'ITEM' && open.ask.source !== 'LEDGER' && open.ask.source !== 'CUTOFF')) return null;
+    return <FollowUpDialog kind={open.kind} ask={open.ask} proposedTitle={tSource(`proposed.${open.ask.source}`, { count: open.ask.rows.length })} onClose={close} onRaised={followUps.readAgain} />;
+}
+
 export function FollowUpDialog({ kind, ask, proposedTitle, onClose, onRaised }: { kind: FollowUpKind; ask: FollowUpAsk; proposedTitle: string; onClose: () => void; onRaised: () => void }) {
     const t = useTranslations('auditInventoryExceptionLinks');
     const tFinding = useTranslations('findings');
@@ -185,7 +300,7 @@ export function FollowUpDialog({ kind, ask, proposedTitle, onClose, onRaised }: 
         const lacks = new Set<'title' | 'severity'>([...(title.trim() === '' ? (['title'] as const) : []), ...(kind === 'FINDING' && severity === null ? (['severity'] as const) : [])]);
         setMissing(lacks);
         if (lacks.size > 0) return;
-        const exceptions = ask.source === 'COUNT_LINE' ? { source: ask.source, countId: ask.countId, lineIds: ask.rows.map(({ lineId }) => lineId) } : { source: ask.source, runId: ask.runId, rows: ask.rows.map(({ outcome, rank }) => ({ outcome, rank })) };
+        const exceptions = exceptionsOf(ask);
         const asked = { ...exceptions, kind, title: title.trim(), description: description.trim(), ...(kind === 'FINDING' ? { severity, type } : { severity: null }) };
         const body = JSON.stringify(asked);
         if (sent.current?.body !== body) sent.current = { body, key: crypto.randomUUID() };

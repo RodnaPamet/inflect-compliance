@@ -48,6 +48,8 @@ An error of no known value is counted beside the figures, never as a zero.
 
 A second check of a document corrects the first. Every check stays on record.
 
+To make documents found on the wrong side a finding, or ask the client about them, tick them and click **{{ui:auditInventoryExceptionLinks.raiseFinding}}** or **{{ui:auditInventoryExceptionLinks.askClient}}**. Documents nobody booked have the same two buttons. See [Raise a finding or ask the client from the stock work](../../how-to/audit-firm/raise-a-finding-from-inventory.md).
+
 ## Add a document from the paper
 
 Click **{{ui:auditInventoryCutoff.paper.action}}** and type its number and its way. The page looks for it in the file. One that is there is checked where it was booked. One that is not is added as not booked, with what it is worth.

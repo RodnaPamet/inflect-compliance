@@ -59,6 +59,7 @@ import { AuditInventoryCountRepository } from '../repositories/AuditInventoryCou
 import { AuditInventoryCutoffRepository, CUTOFF_TESTS_READ, type StoredCutoffCheck, type StoredCutoffTest } from '../repositories/AuditInventoryCutoffRepository';
 import { AuditInventoryJudgementRepository, type StoredSignOff } from '../repositories/AuditInventoryJudgementRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
+import { holdCutoffTest } from '../services/audit-inventory-hold';
 import type { DocumentRow } from '../repositories/AuditInventoryCutoffSql';
 import { logEvent } from '../events/audit';
 import { factsOf } from '../services/audit-inventory-facts';
@@ -215,7 +216,7 @@ export interface CutoffDocumentsPageView {
     unreadable: NotEnough | null;
 }
 
-function checkFacts(check: StoredCutoffCheck): CutoffCheck {
+export function checkFacts(check: StoredCutoffCheck): CutoffCheck {
     return {
         docNo: check.docNo,
         flow: check.flow as CutoffFlow,
@@ -358,19 +359,7 @@ async function readTest(db: PrismaTx, ctx: RequestContext, testId: string): Prom
 }
 
 /** The test, with its audit held against being completed and the test against being set aside until the end. */
-async function holdTest(db: PrismaTx, ctx: RequestContext, testId: string, how: 'SHARED' | 'ALONE' = 'SHARED') {
-    const found = await AuditInventoryCutoffRepository.get(db, ctx, testId);
-    const audit = found && (await (how === 'ALONE' ? AuditRepository.lockStatus(db, ctx, found.auditId) : AuditRepository.lockStatusShared(db, ctx, found.auditId)));
-    const test = audit && (await AuditInventoryCutoffRepository.get(db, ctx, testId));
-    if (!test) throw notFound('Cut-off test not found');
-    return {
-        test,
-        assertOpen: () => {
-            if (test.setAsideAt !== null) throw new ConflictError('This cut-off test was set aside.', { reason: 'CUTOFF_SET_ASIDE' });
-            if (isAuditReadOnly(audit!.status)) throw new ConflictError('This audit is completed or cancelled, so nothing can be recorded in it.', { reason: 'AUDIT_CLOSED' });
-        },
-    };
-}
+const holdTest = holdCutoffTest;
 
 // ─── The tests of an audit ───
 
