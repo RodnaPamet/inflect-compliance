@@ -59,7 +59,7 @@ After R16 the barrel exposes:
                                           │
                                           ▼
               fall back to existing chart-platform primitives
-              (TimeSeriesChart, FunnelChart, Areas, Bars, ...)
+              (TimeSeriesChart, Areas, Bars, ...)
 ```
 
 ## Picking a series index
@@ -205,11 +205,6 @@ R21 extends the chart family in three directions:
   a new `useHeatScale` hook + `<ChartLegend variant="gradient">`
   primitive. Continuous OKLAB interpolation replaces bucket-step
   palettes; legend paints from the same tokens the cells consume.
-- **Funnel polish** — `FunnelChart` swaps `curveBasis` →
-  `curveCatmullRom`, accepts optional `seriesIndex` for gradient
-  fills (backward-compat with `colorClassName`), adds between-stage
-  conversion-rate annotations + hover-isolate sibling fade + the
-  shared `ChartTooltipContainer` tooltip surface.
 
 ### 3D charts (`<Chart3D>` + `<BarField3D>`)
 

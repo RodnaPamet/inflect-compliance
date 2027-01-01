@@ -6,7 +6,7 @@ import { LEDGER_LISTS_MAX, LEDGER_NOTE_MAX, LEDGER_TEXT_MAX } from '@/lib/audit-
 import { CONCLUSION_MAX, DECISION_CODES_OFFERED, DECISION_NOTE_MAX } from '@/lib/audit-inventory/results';
 import { REGISTER_LOOKS, REGISTER_ORDERS, REGISTER_SEARCH_MAX, readGroupChoice } from '@/lib/audit-inventory/register';
 import { RESULTS_LISTED_MAX, RUN_PROCEDURES, RUN_SET_ASIDE_CODES, VALUATION_DECISION_CODES } from '@/lib/audit-inventory/runs';
-import { MARGIN_OUTCOMES, MARGIN_PERIODS } from '@/lib/audit-inventory/margin';
+import { MARGIN_DECISION_CODES, MARGIN_FOUND, MARGIN_OUTCOMES, MARGIN_PERIODS } from '@/lib/audit-inventory/margin';
 import { AGEING_DAYS_MAX, AGEING_DECISION_CODES, AGEING_FOUND, AGEING_OUTCOMES, MOVEMENT_FILES_MAX } from '@/lib/audit-inventory/ageing';
 import { GROUPS_CHOSEN_MAX, LATER_DAYS_MAX, VALUATION_FOUND, VALUATION_OUTCOMES } from '@/lib/audit-inventory/valuation';
 import { CUTOFF_DAYS_PROPOSED, CUTOFF_DOC_NO_MAX, CUTOFF_FLOWS, CUTOFF_NOTE_MAX } from '@/lib/audit-inventory/cutoff';
@@ -344,6 +344,10 @@ export const MakeMarginRunSchema = z
         vatRate: percent.nullable(),
         /** `vatRate` with `includesVat`, and only then. */
         purchases: z.object({ datasetId: id, includesVat: z.boolean(), vatRate: percent.nullable() }).strict().nullable(),
+        /** A margin under this percent of revenue is thin (8b); the form offers 5. */
+        thinPercent: percent.refine((value) => Number(value) > 0),
+        /** A margin rate that moves by these points or more between two periods moves sharply; the form offers 10. */
+        sharpPoints: z.string().regex(/^(?:0|[1-9]\d{0,2})(?:\.\d{1,2})?$/).refine((value) => Number(value) > 0),
         commandKey,
     })
     .strict();
@@ -400,6 +404,20 @@ export const DecideComparisonResultSchema = z
     })
     .strict()
     .refine(({ code, explained }) => (code === 'ERROR') === (explained === null), { path: ['explained'] });
+/** About a margin exception: of how much of its shortfall is no misstatement, and why (owner decision, 1 January 2027). */
+export const DecideMarginResultSchema = z
+    .object({
+        outcome: z.enum(MARGIN_FOUND),
+        rank: z.number().int().min(1).max(RESULTS_LISTED_MAX),
+        after: z.number().int().min(0),
+        code: z.enum(MARGIN_DECISION_CODES),
+        explained: typedNumber.nullable().default(null),
+        note: plainText(DECISION_NOTE_MAX),
+        commandKey,
+    })
+    .strict()
+    .refine(({ code, explained }) => (code === 'ERROR') === (explained === null), { path: ['explained'] });
+export type DecideMarginResultInput = z.infer<typeof DecideMarginResultSchema>;
 export type DecideInventoryResultInput = z.infer<typeof DecideInventoryResultSchema>;
 export type DecideAgeingResultInput = z.infer<typeof DecideAgeingResultSchema>;
 export type DecideComparisonResultInput = z.infer<typeof DecideComparisonResultSchema>;

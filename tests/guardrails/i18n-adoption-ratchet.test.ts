@@ -337,7 +337,6 @@ const STRING_BUDGET: Readonly<Record<string, number>> = {
     'src/components/dev/swr-devtools.tsx': 6, // 6 jsx; the 3 a11y props left for common.ui (#3209 tranche 4)
     'src/components/ui/ComplianceStatusIndicator.tsx': 4, // no-intl, 4 prop
     'src/components/ui/RichTextEditor.tsx': 1, // partial, 1 jsx
-    'src/components/ui/table-load-more-footer.tsx': 1, // no-intl, 1 jsx
 };
 
 // ─── The ratchet ────────────────────────────────────────────────

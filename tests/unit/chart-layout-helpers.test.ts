@@ -2,7 +2,7 @@
  * Epic 59 — chart layout helpers.
  *
  * Unit coverage for the pure layout + scale helpers every chart
- * composes (`TimeSeriesChart`, `FunnelChart`, future mini/sparkline
+ * composes (`TimeSeriesChart`, future mini/sparkline
  * surfaces). Keeping these helpers visx-free on the type side lets
  * us test them in the node jest project without a DOM.
  */

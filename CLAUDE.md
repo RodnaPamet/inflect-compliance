@@ -1530,6 +1530,14 @@ new tenant-membership creation path).
   2027-01-01); a margin is given only where every line has a revenue and a cost, and otherwise is
   null with the counts, never a zero. Revenue is without VAT, divided once per line. Readiness is
   `marginReadiness` (`NO_SALES`, `NO_COST`), the same codes the usecase refuses with.
+  **Its exceptions** (8b, #6263; owner decisions 2027-01-01) are outcomes of the same run, each
+  with its own 10,000 rows, the largest `shortfall` first: `NEGATIVE` and `THIN` of a product's
+  WHOLE margin over the run, `BELOW_COST` of its sales (quantity above nothing, never a return)
+  below their own cost, and `SHARP_MOVE` the largest move of its rate between two periods one
+  after the other, both with a whole margin on revenue above nothing. The thresholds (`thinPercent`,
+  `sharpPoints`; the form offers 5 and 10) are the auditor's and kept in the run's parameters; a
+  run of formula version 1 has none and found nothing. A decision speaks of the shortfall (a move's
+  has a sign), through the judgement seam's `MARGIN` kit, and the rows are raisable follow-ups.
   Every sign-out goes through `useSignOut` or
   `SignOutForm`, which ask while anything waits; the lint rule
   `local/sign-out-single-seam` holds that.
@@ -9136,8 +9144,8 @@ stands for that PR only — not as a precedent.
   `WorkItemRepository` export and, more generally, any two exported
   classes in the repositories layer that share one object identity —
   so a compatibility shim cannot quietly restore the two-names state.
-  The `Issue*` re-exports in `IssueRepository.ts` are the one remaining
-  alias set, listed there as a downward ratchet.
+  Its allowed-alias list is empty: the last `Issue*` re-exports were
+  deleted with `IssueRepository.ts`, which nothing imported.
 - **A task that will change a record on completion is pointed at it with that
   record's permission.** Completing a task closes its finding, stamps a
   `CONTROL_GAP`'s control, or moves a reminder's policy or evidence review date,

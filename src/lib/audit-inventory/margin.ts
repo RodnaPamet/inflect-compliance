@@ -9,19 +9,45 @@
  * period has a revenue and a cost: otherwise it is null with the reason, never a zero.
  */
 import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
-import { RESULTS_LISTED_MAX } from './runs';
 
-export const MARGIN_FORMULA_VERSION = 1;
+/** 2: the exceptions (8b). A run of 1 found none, and says it was made by rules since changed. */
+export const MARGIN_FORMULA_VERSION = 2;
 
 export const MARGIN_PERIODS = ['MONTH', 'QUARTER', 'YEAR'] as const;
 export type MarginPeriod = (typeof MARGIN_PERIODS)[number];
 
-/** 8a lists products; 8b adds its exceptions as outcomes of their own. */
-export const MARGIN_OUTCOMES = ['LISTED'] as const;
+/**
+ * What a margin finds (8b, owner decisions of 1 January 2027), each of a product over the whole
+ * run unless it says otherwise, and each with its own 10,000 rows, the largest shortfall first:
+ *
+ *   - `NEGATIVE`: it cost more than it sold for.
+ *   - `BELOW_COST`: some of its lines (sales, not returns) sold for less than their own cost,
+ *     whatever the whole says.
+ *   - `THIN`: a margin of nothing or more, but less than the run's share of revenue.
+ *   - `SHARP_MOVE`: between two periods one after the other, its margin rate moved by the
+ *     run's points or more; the largest move of the product.
+ *
+ * A product whose margin is not whole is none of the first three but `BELOW_COST`: a line's own
+ * figures say that much.
+ */
+export const MARGIN_FOUND = ['NEGATIVE', 'BELOW_COST', 'THIN', 'SHARP_MOVE'] as const;
+export type MarginFound = (typeof MARGIN_FOUND)[number];
+export const MARGIN_OUTCOMES = ['LISTED', ...MARGIN_FOUND] as const;
 export type MarginOutcome = (typeof MARGIN_OUTCOMES)[number];
 
+/** What a margin exception is decided as. `ERROR`: it is a misstatement, and the whole shortfall is. */
+export const MARGIN_DECISION_CODES = ['ERROR', 'PROMOTION_OR_DISCOUNT', 'CLEARANCE', 'COST_TIMING', 'COST_ALLOCATION', 'OTHER'] as const;
+export type MarginDecisionCode = (typeof MARGIN_DECISION_CODES)[number];
+
+/** The defaults the form offers (owner decision of 1 January 2027), and the bounds of what it takes. */
+export const MARGIN_THIN_DEFAULT = '5';
+export const MARGIN_SHARP_DEFAULT = '10';
+export const MARGIN_THIN_MAX = 100;
+export const MARGIN_SHARP_MAX = 1000;
+
 /** The products with the largest revenue, each with every period (owner decision of 1 January 2027). */
-export const MARGIN_LISTED_MAX = RESULTS_LISTED_MAX;
+/** `RESULTS_LISTED_MAX` of `runs.ts`, which reads this module's decision codes; a unit test holds the two equal. */
+export const MARGIN_LISTED_MAX = 10_000;
 /** The product groups shown by name; the rest are added up as the other groups. */
 export const MARGIN_GROUPS_SHOWN = 200;
 /** No period of a run is longer than a year, and a run covers at most this many. */
@@ -49,6 +75,11 @@ export interface MarginParameters {
     vatRate: string | null;
     /** A purchase-costs file for the lines without a cost, with its VAT rate when its amounts include it. */
     purchases: null | { datasetId: string; vatRate: string | null };
+    /**
+     * Percent of revenue under which a margin is thin, and percentage points a margin rate moves by
+     * to be a sharp move. Absent on a run of the first rules, which found no exceptions.
+     */
+    thresholds?: { thinPercent: string; sharpPoints: string };
 }
 
 /** The figures of some lines: of a period, a group in a period, or the whole run. Amounts in the sales' currency. */
@@ -87,6 +118,8 @@ export interface MarginFigures {
     /** Groups beyond `MARGIN_GROUPS_SHOWN`, added up. Null when every group is shown. */
     otherGroups: null | { groups: number; all: MarginFigure };
     listed: number;
+    /** Of each exception, how many products it found and how many are kept. Absent on a run of the first rules. */
+    found?: Record<MarginFound, { items: number; kept: number; shortfall: string }>;
 }
 
 const ZERO = BigInt(0);
@@ -157,4 +190,38 @@ export function periodsBetween(from: string, to: string, period: MarginPeriod): 
         start = next.toISOString().slice(0, 10);
     }
     return periods;
+}
+
+const HUNDRED = BigInt(100);
+const MILLION = BigInt(1_000_000);
+const abs = (n: bigint) => (n < ZERO ? -n : n);
+/** `n ÷ d` in whole millionths, half away from zero; `d` above zero. As the statement's `divided`. */
+const dividedMillionths = (n: bigint, d: bigint) => (BigInt(2) * MILLION * n + (n < ZERO ? -d : n > ZERO ? d : ZERO)) / (BigInt(2) * d);
+
+/**
+ * How far a whole margin falls short of `thinPercent` of revenue, or null when it does not:
+ * thin ones only, not a loss, and never on no revenue. Millionths in, millionths out.
+ */
+export function thinShortfall(revenue: string, margin: string, thinPercent: string): string | null {
+    const [r, m, t] = [toMillionths(revenue), toMillionths(margin), toMillionths(thinPercent)];
+    if (r <= ZERO || m < ZERO) return null;
+    // m < t% × r, in millionths: m × 100 × 10⁶ < t × r.
+    const gap = t * r - m * HUNDRED * MILLION;
+    if (gap <= ZERO) return null;
+    return fromMillionths(dividedMillionths(gap, HUNDRED * MILLION * MILLION));
+}
+
+/**
+ * A move of a margin rate between two periods, each with a whole margin on revenue above nothing:
+ * whether it is `sharpPoints` or more, and the margin it made in the later period less what the
+ * earlier rate would have made of the same revenue. Null when either period has no rate.
+ */
+export function marginMove(before: { revenue: string; margin: string | null }, after: { revenue: string; margin: string | null }, sharpPoints: string): { sharp: boolean; shortfall: string } | null {
+    if (before.margin === null || after.margin === null) return null;
+    const [r1, m1, r2, m2] = [toMillionths(before.revenue), toMillionths(before.margin), toMillionths(after.revenue), toMillionths(after.margin)];
+    if (r1 <= ZERO || r2 <= ZERO) return null;
+    const points = toMillionths(sharpPoints);
+    // |m2/r2 − m1/r1| × 100 ≥ points, without dividing: |m2·r1 − m1·r2| × 100 × 10⁶ ≥ points × r1 × r2.
+    const sharp = abs(m2 * r1 - m1 * r2) * HUNDRED * MILLION >= points * r1 * r2;
+    return { sharp, shortfall: fromMillionths(m2 - dividedMillionths(m1 * r2, r1 * MILLION)) };
 }

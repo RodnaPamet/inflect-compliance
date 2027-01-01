@@ -8,6 +8,7 @@ import { agreementOf } from './ledger';
 import type { RegisterLook } from './register';
 import type { LineState } from './count';
 import { COMPARISON_FOUND } from './count-comparison';
+import { MARGIN_FOUND } from './margin';
 import type { RunProcedure } from './runs';
 import { VALUATION_FOUND } from './valuation';
 
@@ -68,8 +69,8 @@ export const RAISABLE_OUTCOMES: Readonly<Record<RunProcedure, readonly string[]>
     VALUATION: VALUATION_FOUND,
     AGEING: AGEING_FOUND,
     COUNT_COMPARISON: COMPARISON_FOUND,
-    // 8b raises its exceptions; a product that is only listed is nothing to raise.
-    MARGIN: [],
+    // A product that is only listed is nothing to raise.
+    MARGIN: MARGIN_FOUND,
 };
 
 /** An item of the register is raised when it shows one of the register's looks. */

@@ -268,6 +268,8 @@ const EXEMPTIONS: Record<string, string> = {
         "One valuation (Infleqt Audit 7c) — the items it lists, the largest first, with one choice above the table: what was found of them.",
     "src/app/t/[tenantSlug]/(app)/audits/profitability/[runId]/MarginClient.tsx":
         "One margin (Infleqt Audit 8a) — its periods, its product groups and its products with the largest revenue, sections of its page, not a browse surface.",
+    "src/app/t/[tenantSlug]/(app)/audits/profitability/[runId]/MarginExceptions.tsx":
+        "One margin's exceptions (Infleqt Audit 8b) — the products one exception lists, the largest shortfall first, with one choice above the table: which exception.",
     "src/app/t/[tenantSlug]/(app)/audits/inventory/ageing/[runId]/AgeingRows.tsx":
         "One ageing (Infleqt Audit 7d) — the items it lists, the largest first, with one choice above the table: what was found of them.",
     "src/app/t/[tenantSlug]/(app)/audits/inventory/cut-off/[testId]/CutoffClient.tsx":
