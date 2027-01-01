@@ -170,7 +170,9 @@ describe('a rule change', () => {
     it('a period no ruleset covers has none', () => {
         expect(rulesetForPeriod('2025-12')?.version).toBe('BG-VAT/2026.1');
         expect(rulesetForPeriod('2025-11')).toBeNull();
-        expect(rulesetForPeriod('2027-01')).toBeNull();
+        expect(rulesetForPeriod('2026-12')?.version).toBe('BG-VAT/2026.1');
+        expect([rulesetForPeriod('2027-01')?.version, rulesetForPeriod('2027-12')?.version]).toEqual(['BG-VAT/2027.1', 'BG-VAT/2027.1']);
+        expect(rulesetForPeriod('2028-01')).toBeNull();
     });
 });
 

@@ -503,7 +503,7 @@ describe('dates', () => {
         const [leva, euro] = [await t.generate(book, 'VAT_RETURN', '2025-12'), await t.generate(book, 'VAT_RETURN', '2026-01')];
         expect([leva.currency, euro.currency]).toEqual(['BGN', 'EUR']);
         for (const p of [leva, euro]) await withdrawErpTaxPackage(clerk, p.id, { expectedVersion: p.version, code: 'OTHER' });
-        for (const outside of ['2025-11', '2027-01']) {
+        for (const outside of ['2025-11', '2028-01']) {
             expect(await reasonOf(rules(outside))).toBe('ERP_TAX_NO_RULES');
             expect(await reasonOf(t.generate(book, 'VAT_RETURN', outside))).toBe('ERP_TAX_NO_RULES');
         }

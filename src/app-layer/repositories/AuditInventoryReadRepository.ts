@@ -351,6 +351,12 @@ export class AuditInventoryReadRepository {
              ORDER BY ${byCode ? empty : sql`f."worth" DESC NULLS LAST,`} f."itemCode" COLLATE "C" OFFSET ${skip} LIMIT ${take}`;
     }
 
+    /** The items of these codes, for raising a finding or a request about them (7f); at most 50 codes, each by the list's key. */
+    static async itemsOfCodes(db: PrismaTx, ctx: Ctx, datasetId: string, codes: readonly string[]): Promise<StoredItem[]> {
+        if (codes.length === 0) return [];
+        return db.$queryRaw<StoredItem[]>`SELECT ${ITEM} FROM "AuditDatasetItem" i WHERE ${itemsOf(ctx, datasetId)} AND i."itemCode" = ANY(${[...codes]}::text[]) ORDER BY ${BY_CODE}`;
+    }
+
     /** How many items there are, how many each look finds, and the product groups, the largest first. One pass over the list. */
     static async facets(db: PrismaTx, ctx: Ctx, datasetId: string, groupsShown: number): Promise<{ items: number; looks: Record<RegisterLook, number>; groups: Array<{ name: string | null; items: number }>; cut: boolean }> {
         const looks = raw((Object.keys(LOOK) as RegisterLook[]).map((look) => `count(*) FILTER (WHERE ${LOOK[look]})::int AS "${look}"`).join(', '));

@@ -236,7 +236,7 @@ describe('ERP books, periods and policies at their edges', () => {
             ['documentSeries', series({ nextNumber: 0 })],
             ['documentSeries', series({ nextNumber: 1.5 })],
             ['documentSeries', series({ nextNumber: 10_000_000_000 })],
-            ['documentSeries', { documentSeries: [SERIES[0], { ...SERIES[0], prefix: 'B' }] }],
+            ['documentSeries', { documentSeries: [SERIES[0], { ...SERIES[0], prefix: '2' }] }],
         ];
         for (const [field, change] of cases) {
             expect(await refusal(draftErpAccountingPolicy(clerk, book.id, wrong<ErpPolicyInput>({ ...good, ...change })))).toEqual(fieldInvalid(field));

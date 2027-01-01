@@ -1,7 +1,8 @@
 /**
- * A FINDING OR A REQUEST FROM INVENTORY EXCEPTIONS (Infleqt Audit 7f, part 1): the
- * auditor ticks up to 50 lines of a test count, or rows of a calculation, and raises
- * them as one finding or asks the client about them in one draft request.
+ * A FINDING OR A REQUEST FROM INVENTORY EXCEPTIONS (Infleqt Audit 7f): the auditor
+ * ticks up to 50 lines of a test count, rows of a calculation, items of the register or
+ * documents of a cut-off test, or takes one balance that does not agree with the lists,
+ * and raises them as one finding or asks the client about them in one draft request.
  *
  *   - One transaction for the finding or request and its links, under the audit's
  *     lock, so a refused link leaves no finding.
@@ -26,24 +27,34 @@ import {
     FOLLOW_UP_TEXT_MAX,
     FOLLOW_UP_TITLE_MAX,
     RAISABLE_OUTCOMES,
+    isRaisableBalance,
+    isRaisableCheck,
+    isRaisableItem,
     isRaisableLine,
     keyOf,
     type FollowUpKey,
     type FollowUpKind,
 } from '@/lib/audit-inventory/follow-ups';
 import type { RunProcedure } from '@/lib/audit-inventory/runs';
+import { judgeCheck } from '@/lib/audit-inventory/cutoff';
+import { sumOf } from '@/lib/audit-inventory/ledger';
+import { looksOf } from '@/lib/audit-inventory/register';
 import { assertCanReadInventory, assertCanRecordInventory } from '../policies/audit-inventory.policies';
 import { assertCanCreateFinding, assertFieldworkFindingLeavesClientFields } from '../policies/finding.policies';
 import { assertCanCreateEvidenceRequest } from '../policies/audit-evidence-request.policies';
 import { AuditInventoryCountRepository } from '../repositories/AuditInventoryCountRepository';
 import { AuditInventoryRunRepository } from '../repositories/AuditInventoryRunRepository';
+import { AuditInventoryReadRepository } from '../repositories/AuditInventoryReadRepository';
+import { AuditInventoryLedgerRepository } from '../repositories/AuditInventoryLedgerRepository';
+import { AuditInventoryCutoffRepository } from '../repositories/AuditInventoryCutoffRepository';
 import { AuditInventoryExceptionLinkRepository, isLive, type FollowUpToAdd, type StoredFollowUp } from '../repositories/AuditInventoryExceptionLinkRepository';
-import { holdCount, holdRun } from '../services/audit-inventory-hold';
+import { holdAudit, holdCount, holdCutoffTest, holdRun } from '../services/audit-inventory-hold';
 import { judgeStoredLines } from '../services/audit-inventory-count-results';
 import { cleanOrNull, cleanText } from '../services/audit-inventory-records';
 import { logEvent } from '../events/audit';
 import { createFindingInTx } from './finding';
 import { createEvidenceRequestInTx } from './audit-evidence-requests';
+import { checkFacts } from './audit-inventory-cutoff';
 import type { InventoryFollowUpsQuery, RaiseInventoryFollowUpInput } from '../schemas/audit-inventory.schemas';
 import type { RequestContext } from '../types';
 
@@ -67,13 +78,22 @@ export interface RaisedFollowUpView {
 
 export interface FollowUpView {
     id: string;
-    source: 'COUNT_LINE' | 'RESULT';
+    source: FollowUpKey['source'];
     countId: string | null;
     lineId: string | null;
     runId: string | null;
     outcome: string | null;
     rank: number | null;
+    /** Of an item of the register. */
+    datasetId: string | null;
     itemCode: string | null;
+    /** Of a balance in the accounts. */
+    balanceId: string | null;
+    /** Of a document of a cut-off test. */
+    testId: string | null;
+    docNo: string | null;
+    flow: string | null;
+    bookedOn: string | null;
     kind: FollowUpKind;
     findingId: string | null;
     requestId: string | null;
@@ -84,13 +104,19 @@ export interface FollowUpView {
 }
 
 export interface FollowUpSource {
-    kind: 'COUNT' | 'RUN';
+    /** A test count, a calculation, a stock list (the register), a balance in the accounts, a cut-off test. */
+    kind: 'COUNT' | 'RUN' | 'LIST' | 'BALANCE' | 'CUTOFF';
     id: string;
-    number: number;
+    /** The audit it is of: the register and the accounts are opened by audit. */
+    auditId: string;
+    /** In its audit; null for a stock list. */
+    number: number | null;
     /** Of a run. */
     procedure: RunProcedure | null;
-    /** Of a count. */
+    /** Of a count, or a stock list. */
     label: string | null;
+    /** A stock list that was deleted since. */
+    deleted: boolean;
 }
 
 export interface FollowUpsView {
@@ -101,10 +127,22 @@ export interface FollowUpsView {
     truncated: boolean;
 }
 
-const keyOfRow = (row: StoredFollowUp): FollowUpKey =>
-    row.source === 'COUNT_LINE'
-        ? { source: 'COUNT_LINE', countId: row.countId!, lineId: row.countLineId! }
-        : { source: 'RESULT', runId: row.runId!, outcome: row.resultOutcome!, rank: row.resultRank! };
+const isoDay = (day: Date | null) => (day === null ? null : day.toISOString().slice(0, 10));
+
+function keyOfRow(row: StoredFollowUp): FollowUpKey {
+    switch (row.source) {
+        case 'COUNT_LINE':
+            return { source: 'COUNT_LINE', countId: row.countId!, lineId: row.countLineId! };
+        case 'RESULT':
+            return { source: 'RESULT', runId: row.runId!, outcome: row.resultOutcome!, rank: row.resultRank! };
+        case 'ITEM':
+            return { source: 'ITEM', datasetId: row.datasetId!, code: row.itemCode! };
+        case 'LEDGER':
+            return { source: 'LEDGER', balanceId: row.ledgerBalanceId! };
+        default:
+            return { source: 'CUTOFF', testId: row.cutoffCheck!.testId, docNo: row.docNo!, flow: row.cutoffCheck!.flow, bookedOn: isoDay(row.cutoffCheck!.bookedOn) };
+    }
+}
 
 const kindOf = (row: StoredFollowUp): FollowUpKind => (row.findingId !== null ? 'FINDING' : 'REQUEST');
 
@@ -116,7 +154,13 @@ const toView = (row: StoredFollowUp): FollowUpView => ({
     runId: row.runId,
     outcome: row.resultOutcome,
     rank: row.resultRank,
+    datasetId: row.datasetId,
     itemCode: row.itemCode,
+    balanceId: row.ledgerBalanceId,
+    testId: row.cutoffCheck?.testId ?? null,
+    docNo: row.docNo,
+    flow: row.cutoffCheck?.flow ?? null,
+    bookedOn: isoDay(row.cutoffCheck?.bookedOn ?? null),
     kind: kindOf(row),
     findingId: row.findingId,
     requestId: row.requestId,
@@ -149,21 +193,72 @@ async function readExceptions(db: PrismaTx, ctx: RequestContext, input: RaiseInv
             rows: lines.map((line) => ({ auditId: count.auditId, key: { source: 'COUNT_LINE', countId: count.id, lineId: line.id }, itemCode: line.itemCode })),
         };
     }
-    const { run, assertOpen } = await holdRun(db, ctx, input.runId);
-    if (new Set(input.rows.map(({ outcome, rank }) => `${outcome}:${rank}`)).size !== input.rows.length) {
-        throw badRequest('An item is named twice.', { reason: 'NAMED_TWICE' });
+    if (input.source === 'RESULT') {
+        const { run, assertOpen } = await holdRun(db, ctx, input.runId);
+        if (new Set(input.rows.map(({ outcome, rank }) => `${outcome}:${rank}`)).size !== input.rows.length) {
+            throw badRequest('An item is named twice.', { reason: 'NAMED_TWICE' });
+        }
+        const found = await AuditInventoryRunRepository.resultsOf(db, ctx, run.id, input.rows);
+        if (found.length !== input.rows.length) throw notFound('Item not found');
+        const raisable = RAISABLE_OUTCOMES[run.procedure as RunProcedure] ?? [];
+        if (found.some(({ outcome }) => !raisable.includes(outcome))) {
+            throw new ConflictError('An item is not one of what the calculation found, so there is nothing to raise about it.', { reason: 'NOT_AN_EXCEPTION' });
+        }
+        return {
+            auditId: run.auditId,
+            assertOpen,
+            rows: found.map((row) => ({ auditId: run.auditId, key: { source: 'RESULT', runId: run.id, outcome: row.outcome, rank: row.rank }, itemCode: row.itemCode })),
+        };
     }
-    const found = await AuditInventoryRunRepository.resultsOf(db, ctx, run.id, input.rows);
-    if (found.length !== input.rows.length) throw notFound('Item not found');
-    const raisable = RAISABLE_OUTCOMES[run.procedure as RunProcedure] ?? [];
-    if (found.some(({ outcome }) => !raisable.includes(outcome))) {
-        throw new ConflictError('An item is not one of what the calculation found, so there is nothing to raise about it.', { reason: 'NOT_AN_EXCEPTION' });
+    if (input.source === 'ITEM') {
+        const list = await AuditInventoryReadRepository.get(db, ctx, input.datasetId);
+        if (!list || list.status === 'DELETED') throw notFound('Stock list not found');
+        const { assertOpen } = await holdAudit(db, ctx, list.auditId);
+        if (new Set(input.codes).size !== input.codes.length) throw badRequest('An item is named twice.', { reason: 'NAMED_TWICE' });
+        const items = await AuditInventoryReadRepository.itemsOfCodes(db, ctx, list.id, input.codes);
+        if (items.length !== input.codes.length) throw notFound('Item not found');
+        if (items.some((item) => !isRaisableItem(looksOf(item)))) {
+            throw new ConflictError('An item shows nothing the register looks for, so there is nothing to raise about it.', { reason: 'NOT_AN_EXCEPTION' });
+        }
+        return {
+            auditId: list.auditId,
+            assertOpen,
+            rows: items.map((item) => ({ auditId: list.auditId, key: { source: 'ITEM', datasetId: list.id, code: item.itemCode }, itemCode: item.itemCode })),
+        };
     }
-    return {
-        auditId: run.auditId,
-        assertOpen,
-        rows: found.map((row) => ({ auditId: run.auditId, key: { source: 'RESULT', runId: run.id, outcome: row.outcome, rank: row.rank }, itemCode: row.itemCode })),
-    };
+    if (input.source === 'LEDGER') {
+        const found = await AuditInventoryLedgerRepository.get(db, ctx, input.balanceId);
+        if (!found) throw notFound('Balance not found');
+        const { assertOpen } = await holdAudit(db, ctx, found.auditId);
+        const listTotal = sumOf(found.lists.map(({ listTotal: total }) => total.toFixed()));
+        const linesWithoutValue = found.lists.reduce((sum, { linesWithoutValue: missing }) => sum + missing, 0);
+        if (!isRaisableBalance({ listTotal, balance: found.balance.toFixed(), linesWithoutValue })) {
+            throw new ConflictError('The stock lists agree with this balance, so there is nothing to raise about it.', { reason: 'NOT_AN_EXCEPTION' });
+        }
+        return { auditId: found.auditId, assertOpen, rows: [{ auditId: found.auditId, key: { source: 'LEDGER', balanceId: found.id }, itemCode: null }] };
+    }
+    const { test, assertOpen } = await holdCutoffTest(db, ctx, input.testId);
+    const documentKey = ({ docNo, flow, bookedOn }: { docNo: string; flow: string; bookedOn: string | null }) => `${flow}:${bookedOn ?? 'none'}:${docNo}`;
+    if (new Set(input.documents.map(documentKey)).size !== input.documents.length) throw badRequest('A document is named twice.', { reason: 'NAMED_TWICE' });
+    const checks = await AuditInventoryCutoffRepository.checksOfNumbers(db, ctx, test.id, [...new Set(input.documents.map(({ docNo }) => docNo))]);
+    // The last check of a document counts.
+    const last = new Map<string, (typeof checks)[number]>();
+    for (const check of checks) {
+        const key = documentKey({ docNo: check.docNo, flow: check.flow, bookedOn: isoDay(check.bookedOn) });
+        const before = last.get(key);
+        if (!before || before.ordinal < check.ordinal) last.set(key, check);
+    }
+    const periodEnd = isoDay(test.periodEndOn)!;
+    const rows: FollowUpToAdd[] = [];
+    for (const document of input.documents) {
+        const check = last.get(documentKey(document));
+        if (!check) throw notFound('Document not found');
+        if (!isRaisableCheck(judgeCheck(checkFacts(check), periodEnd))) {
+            throw new ConflictError('A document was found booked on the right side, so there is nothing to raise about it.', { reason: 'NOT_AN_EXCEPTION' });
+        }
+        rows.push({ auditId: test.auditId, key: { source: 'CUTOFF', testId: test.id, docNo: check.docNo, flow: check.flow, bookedOn: isoDay(check.bookedOn) }, itemCode: null, cutoffCheckId: check.id });
+    }
+    return { auditId: test.auditId, assertOpen, rows };
 }
 
 /** A repeat of an act: the same exceptions and the same person, or a key used for something else. */
@@ -177,7 +272,31 @@ function replayOf(before: readonly StoredFollowUp[], rows: readonly FollowUpToAd
     return { kind: kindOf(first), findingId: first.findingId, requestId: first.requestId, requestNumber: first.request?.number ?? null, raised: before.length, replayed: true };
 }
 
-/** Raise up to 50 exceptions of one count or one calculation as one finding, or ask the client about them in one draft request. */
+/** The record an act is about, by id. */
+function actedOn(input: RaiseInventoryFollowUpInput): string {
+    switch (input.source) {
+        case 'COUNT_LINE':
+            return input.countId;
+        case 'RESULT':
+            return input.runId;
+        case 'ITEM':
+            return input.datasetId;
+        case 'LEDGER':
+            return input.balanceId;
+        case 'CUTOFF':
+            return input.testId;
+    }
+}
+
+const SOURCE_REF: Record<RaiseInventoryFollowUpInput['source'], string> = { COUNT_LINE: 'count', RESULT: 'run', ITEM: 'list', LEDGER: 'balance', CUTOFF: 'cutoff' };
+/** What a finding says it came from: an id, never an item or a document. */
+const sourceRefOf = (input: RaiseInventoryFollowUpInput) => `${SOURCE_REF[input.source]}:${actedOn(input)}`;
+
+const NAMED_IN: Record<RaiseInventoryFollowUpInput['source'], string> = { COUNT_LINE: 'countId', RESULT: 'runId', ITEM: 'datasetId', LEDGER: 'balanceId', CUTOFF: 'testId' };
+/** For the audit row: the record by id. */
+const namedIn = (input: RaiseInventoryFollowUpInput) => ({ [NAMED_IN[input.source]]: actedOn(input) });
+
+/** Raise up to 50 exceptions of one count, calculation, stock list or cut-off test, or one balance, as one finding, or ask the client about them in one draft request. */
 export async function raiseInventoryFollowUp(ctx: RequestContext, input: RaiseInventoryFollowUpInput): Promise<RaisedFollowUpView> {
     assertCanRecordInventory(ctx);
     if (input.kind === 'FINDING') {
@@ -185,7 +304,7 @@ export async function raiseInventoryFollowUp(ctx: RequestContext, input: RaiseIn
         // Nothing of the client's is set from here: no assignee, owner, due date, cause or action.
         assertFieldworkFindingLeavesClientFields(ctx, {});
     } else {
-        await assertCanCreateEvidenceRequest(ctx, input.source === 'COUNT_LINE' ? input.countId : input.runId);
+        await assertCanCreateEvidenceRequest(ctx, actedOn(input));
     }
     await assertInEdition(ctx);
     const title = cleanOrNull(input.title, FOLLOW_UP_TITLE_MAX);
@@ -225,7 +344,7 @@ export async function raiseInventoryFollowUp(ctx: RequestContext, input: RaiseIn
                     title,
                     description: description ?? '',
                     sourceKind: FINDING_SOURCE_KIND,
-                    sourceRef: input.source === 'COUNT_LINE' ? `count:${input.countId}` : `run:${input.runId}`,
+                    sourceRef: sourceRefOf(input),
                 }),
             );
             target = { findingId: finding.id };
@@ -245,7 +364,7 @@ export async function raiseInventoryFollowUp(ctx: RequestContext, input: RaiseIn
                 auditId,
                 kind: input.kind,
                 source: input.source,
-                ...(input.source === 'COUNT_LINE' ? { countId: input.countId } : { runId: input.runId }),
+                ...namedIn(input),
                 exceptions: rows.length,
             },
         });
@@ -260,15 +379,29 @@ export async function raiseInventoryFollowUp(ctx: RequestContext, input: RaiseIn
     });
 }
 
-/** The counts and calculations some follow-ups came from, by number. */
+/** The counts, calculations, lists, balances and cut-off tests some follow-ups came from. */
 async function sourcesOf(db: PrismaTx, ctx: RequestContext, rows: readonly StoredFollowUp[]): Promise<FollowUpSource[]> {
-    const countIds = [...new Set(rows.flatMap(({ countId }) => (countId ? [countId] : [])))];
-    const runIds = [...new Set(rows.flatMap(({ runId }) => (runId ? [runId] : [])))];
-    const [counts, runs] = [await AuditInventoryCountRepository.namesOf(db, ctx, countIds), await AuditInventoryRunRepository.namesOf(db, ctx, runIds)];
-    return [
-        ...counts.map((count) => ({ kind: 'COUNT' as const, id: count.id, number: count.number, procedure: null, label: count.label })),
-        ...runs.map((run) => ({ kind: 'RUN' as const, id: run.id, number: run.number, procedure: run.procedure as RunProcedure, label: null })),
-    ].sort((a, b) => a.kind.localeCompare(b.kind) || a.number - b.number);
+    const idsOf = (of: (row: StoredFollowUp) => string | null | undefined) => [...new Set(rows.flatMap((row) => of(row) ?? []))];
+    const [counts, runs, lists, balances, tests] = [
+        await AuditInventoryCountRepository.namesOf(db, ctx, idsOf(({ countId }) => countId)),
+        await AuditInventoryRunRepository.namesOf(db, ctx, idsOf(({ runId }) => runId)),
+        await AuditInventoryReadRepository.namesOf(db, ctx, idsOf((row) => (row.source === 'ITEM' ? row.datasetId : null))),
+        await AuditInventoryLedgerRepository.numbersOf(db, ctx, idsOf(({ ledgerBalanceId }) => ledgerBalanceId)),
+        await AuditInventoryCutoffRepository.numbersOf(db, ctx, idsOf(({ cutoffCheck }) => cutoffCheck?.testId)),
+    ];
+    // Each source is of one audit; the rows that name it say which.
+    const auditOf = new Map<string, string>();
+    for (const row of rows) for (const id of [row.countId, row.runId, row.source === 'ITEM' ? row.datasetId : null, row.ledgerBalanceId, row.cutoffCheck?.testId]) if (id) auditOf.set(id, row.auditId);
+    const none = { procedure: null, label: null, deleted: false };
+    const sources = [
+        ...counts.map((count) => ({ ...none, kind: 'COUNT' as const, id: count.id, number: count.number, label: count.label })),
+        ...runs.map((run) => ({ ...none, kind: 'RUN' as const, id: run.id, number: run.number, procedure: run.procedure as RunProcedure })),
+        // A list deleted since still names its items: the link keeps the code.
+        ...idsOf((row) => (row.source === 'ITEM' ? row.datasetId : null)).map((id) => ({ ...none, kind: 'LIST' as const, id, number: null, label: lists.get(id)?.label ?? null, deleted: lists.get(id)?.deleted ?? true })),
+        ...balances.map((balance) => ({ ...none, kind: 'BALANCE' as const, id: balance.id, number: balance.ordinal })),
+        ...tests.map((test) => ({ ...none, kind: 'CUTOFF' as const, id: test.id, number: test.number })),
+    ];
+    return sources.map((source) => ({ ...source, auditId: auditOf.get(source.id)! })).sort((a, b) => a.kind.localeCompare(b.kind) || (a.number ?? 0) - (b.number ?? 0) || a.id.localeCompare(b.id));
 }
 
 /** What raised a finding or a request, or everything raised in an audit, the newest first. */

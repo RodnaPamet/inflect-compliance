@@ -112,6 +112,13 @@ function addressOf(value: unknown, field: string): SaftAddress {
     };
 }
 
+/** An address on one line, as a document prints it. The country only when it is not Bulgaria. */
+export function saftAddressLine(a: SaftAddress): string {
+    const street = [a.street, a.number].filter(Boolean).join(' ');
+    const place = [a.postalCode, a.city].filter(Boolean).join(' ');
+    return [street, a.building, a.detail, place, a.country === 'BG' ? null : a.country].filter(Boolean).join(', ');
+}
+
 export function normaliseSaftIban(value: string): string {
     return value.replace(/\s+/g, '').toUpperCase();
 }

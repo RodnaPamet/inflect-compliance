@@ -573,7 +573,9 @@ describe('boundaries', () => {
 
         // An API key holding every scope reads, and never issues, posts or sends.
         const s = await source(await w.ctxOf(w.T1, 'clerk'));
-        const viaKey = await call(salesRoute.POST, 'POST', on('/erp/sales-documents'), w.T1, invoiceInput(s.id));
+        const viaKey = await call(salesRoute.POST, 'POST', on('/erp/sales-documents'), w.T1, {
+            ...invoiceInput(s.id), lines: [{ label: 'Service', netMinor: 10000, vatRateBp: 2000, quantity: '1', unit: 'pc', unitPrice: '100' }],
+        });
         expect(viaKey).toMatchObject({ status: 403, reason: 'ERP_PERSON_REQUIRED' });
         expect((await call(remindersRoute.POST, 'POST', on(`/erp/books/${bookId}/due-reminders`), w.T1, { asOfDay: '2026-05-02' }, { bookId })).reason).toBe('ERP_PERSON_REQUIRED');
         expect(await prisma.erpSalesDocument.count({ where: { tenantId: w.T1, routedSourceId: s.id } })).toBe(0);

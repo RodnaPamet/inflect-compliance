@@ -284,6 +284,19 @@ interface CompositeIndex {
 }
 
 const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
+    // ── Coverage on two dates: the record the database keeps ────────
+    {
+        model: 'CoverageHistoryEvent',
+        fields: ['tenantId', 'subject', 'requirementId', 'controlId', 'id'],
+        justification:
+            'repositories/CoverageHistoryRepository.ts::requirementLinks reads the links of one framework\'s requirements (equality on tenantId and subject, requirementId = ANY, DISTINCT ON requirementId, controlId by id desc). Raw SQL, so no findMany asks for it here.',
+    },
+    {
+        model: 'CoverageHistoryEvent',
+        fields: ['tenantId', 'subject', 'controlId', 'requirementId', 'evidenceId', 'id'],
+        justification:
+            'repositories/CoverageHistoryRepository.ts::controls, ::evidenceLinks and ::evidence read given controls or evidence items the same way; the baseline asks it whether a subject has a row.',
+    },
     // ── One person's saved chats with the assistant ─────────────────
     {
         model: 'AssistantChat',
@@ -1060,6 +1073,11 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/sales-documents.ts::listErpSalesDocuments lists a workspace\'s documents (equality on tenantId, optional ' +
         'bookId/status/kind, ORDER BY createdAt, take 101), served by [tenantId, bookId, status, issueDay]; replays read the ' +
         'unique [tenantId, commandId] and the partial uniques on (bookId, number) and (routedSourceId).',
+    ErpSelfChargeProtocol:
+        'usecases/erp/self-charge-protocols.ts::listErpSelfChargeProtocols lists one book\'s protocols (equality on tenantId and ' +
+        'bookId, optional billId/status, ORDER BY number, take 101): a small company issues tens a month, and the leading ' +
+        'columns of [tenantId, bookId, protocolDay] narrow it to the book; a bill\'s own is read by [tenantId, billId] and a ' +
+        'replay by the unique [tenantId, commandId].',
     ErpAllocation:
         'usecases/erp/open-items.ts reads one book\'s allocations of a set of open items (equality on tenantId and bookId, ' +
         'debitItemId/creditItemId IN, take 2000), served by [tenantId, debitItemId] and [tenantId, creditItemId]; replays read ' +

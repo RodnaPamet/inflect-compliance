@@ -4,8 +4,8 @@
  * paired. It is SQL, so it is held to the code here, on rows the suite makes:
  *
  *   TODAY   `computeInheritedCoverage` and `computeCoverage`, the product.
- *   THEN    `pairedRequirementReach`, which no product code calls yet. With no
- *           pairing it must say exactly what the product says today, so the
+ *   THEN    `pairedRequirementReach`, which no product code asks for a pairing
+ *           yet. With none it must say exactly what the product says today, so the
  *           two answers it is asked for differ by the pairing and nothing else.
  *
  * The statements are lifted out of `deploy/vm-check/remote.sh` and run read

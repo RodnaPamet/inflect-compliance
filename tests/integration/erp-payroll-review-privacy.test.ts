@@ -329,7 +329,7 @@ describe('one person\'s pay', () => {
 
         // The owner's export gives an Owner without the keys none of it either.
         const exported = await exportedWithoutKeys(await reader(owner));
-        expect([amountsIn(exported, theirs), wordsIn(exported)]).toEqual([[], []]);
+        expect([amountsIn(exported, theirs), wordsIn(exported), exported.includes('PAY_RUN')]).toEqual([[], [], false]);
         const bundle = asText(await exportTenantData({ tenantId: team.slug }));
         expect([bundle.length > 2, amountsIn(bundle, theirs), wordsIn(bundle)]).toEqual([true, [], []]);
         expect([...ERP_AGENT_TOOLS, ...READ_TOOLS].map((t) => t.name).filter((n) => /pay|wage|salar|employ/i.test(n))).toEqual([]);

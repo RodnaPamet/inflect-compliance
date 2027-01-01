@@ -113,6 +113,8 @@ export interface RegisterItem {
     value: Figure;
     /** Its value divided by its quantity. Null where the list cannot say (`whyNoUnitCost`). */
     unitCost: string | null;
+    /** What the register's filters find in it, in their order: what a finding can be raised about (7f). */
+    looks: RegisterLook[];
 }
 
 const MILLION = BigInt(1_000_000);
@@ -140,7 +142,21 @@ export function toRegisterItem(item: StoredItem): RegisterItem {
         quantity,
         value,
         unitCost: value.whole && quantity.whole && !severalUnits ? costPerPiece(value.value!, quantity.value!) : null,
+        looks: looksOf(item),
     };
+}
+
+/** The register's looks an item shows, as `AuditInventoryReadRepository` filters by them. */
+export function looksOf(item: Pick<StoredItem, 'valueRows' | 'rowCount' | 'quantity' | 'value' | 'unitVariants'>): RegisterLook[] {
+    const below = (text: string | null) => text !== null && toMillionths(text) < ZERO;
+    const shows: Record<RegisterLook, boolean> = {
+        // `IS DISTINCT FROM`: no row with a value is not every row.
+        COST_MISSING: item.valueRows === null || Number(item.valueRows) !== Number(item.rowCount),
+        ZERO_QUANTITY: item.quantity !== null && toMillionths(item.quantity) === ZERO,
+        BELOW_ZERO: below(item.quantity) || below(item.value),
+        SEVERAL_UNITS: Number(item.unitVariants) > 1,
+    };
+    return REGISTER_LOOKS.filter((look) => shows[look]);
 }
 
 /** Why an item has no average cost. */

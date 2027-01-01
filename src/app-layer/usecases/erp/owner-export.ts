@@ -17,9 +17,12 @@
  * the sort and the last id read (`journal:<id>`), so a page can end with one sort and begin
  * the next. Records that hold whole documents come `FEW` at a time, stored files as many as
  * fit in `FILE_BYTES`, and records with rows under them until those are `ROWS_UNDER`
- * (`owner-export-rows.ts`); one at least.
+ * (`owner-export-rows.ts`); one at least. A page may hold fewer rows than were read, or none,
+ * where another kind hands some of them out; an export has ended only when the cursor is null.
  */
 import { Readable } from 'node:stream';
+
+import { Prisma } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, internal } from '@/lib/errors/types';
@@ -53,6 +56,8 @@ interface Sort {
     readonly few?: true;
     /** Of the ids asked for, how many fit in a page. */
     readonly fit?: (db: PrismaTx, asked: Asked) => Promise<number>;
+    /** Of the rows read, those this kind hands out; the others are another kind's. Absent: all of them. */
+    readonly keeps?: (db: PrismaTx, tenantId: string, rows: readonly Row[]) => Promise<readonly Row[]>;
 }
 
 /** A sort whose rows hold a stored file: their sizes are read first. */
@@ -122,6 +127,41 @@ async function readStockExportFiles(db: PrismaTx, { where, take }: Asked): Promi
     }));
 }
 
+/**
+ * Of these entries of the books, the ones that say what a person earns: a pay run's, the one that pays somebody's
+ * salary or takes it back, and what reverses either. They go out with payroll and not with the books. A match that was
+ * undone is no longer named by the payment it had settled, so it is known by the amount too, which has to be the same.
+ */
+async function entriesOfPay(db: PrismaTx, tenantId: string, rows: readonly Row[]): Promise<ReadonlySet<string>> {
+    if (rows.length === 0) return new Set();
+    const found = await db.$queryRaw<Array<{ id: string }>>`
+        WITH booked AS (
+            SELECT j."id", s."subledger"::text AS "subledger", CASE WHEN s."documentType" = 'BANK_MATCH' THEN s."sourceId" END AS "matchId"
+            FROM "ErpJournal" j
+            JOIN "ErpSourceEvent" s ON s."tenantId" = j."tenantId" AND s."journalId" IN (j."id", j."reversesJournalId")
+            WHERE j."tenantId" = ${tenantId} AND j."id" = ANY(${rows.map((r) => r.id)}::text[])
+        ), target AS (
+            SELECT b."id", t."matchId", t."returnsMatchId", abs(t."signedMinor") AS "amountMinor"
+            FROM booked b
+            JOIN "ErpBankMatchTarget" t ON t."tenantId" = ${tenantId} AND t."matchId" = b."matchId"
+            WHERE t."targetKind" IN ('OTHER', 'RETURN') AND t."customerId" IS NULL AND t."supplierId" IS NULL
+        ), paid AS (
+            SELECT i."settledMatchId", i."amountMinor"
+            FROM "ErpPaymentInstruction" i
+            JOIN "ErpPaymentObligation" o ON o."tenantId" = i."tenantId" AND o."id" = i."obligationId"
+            WHERE i."tenantId" = ${tenantId} AND o."obligationKind" = 'PAYROLL'
+              AND (i."settledMatchId" IN (SELECT "matchId" FROM target UNION SELECT "returnsMatchId" FROM target) OR i."amountMinor" IN (SELECT "amountMinor" FROM target))
+        )
+        SELECT b."id" FROM booked b WHERE b."subledger" = 'PAYROLL'
+        UNION SELECT t."id" FROM target t JOIN paid p ON p."settledMatchId" IN (t."matchId", t."returnsMatchId")
+        UNION SELECT t."id" FROM target t JOIN paid p ON p."amountMinor" = t."amountMinor"`;
+    return new Set(found.map((r) => r.id));
+}
+
+/** The entries `entriesOfPay` can name: their source, or the source of the one they reverse, is a pay run or a bank match. */
+const OF_PAY_OR_BANK = { is: { OR: [{ subledger: 'PAYROLL' }, { documentType: 'BANK_MATCH' }] } } satisfies Prisma.ErpJournalWhereInput['source'];
+const MAY_SAY_PAY = { OR: [{ source: OF_PAY_OR_BANK }, { reverses: { is: { source: OF_PAY_OR_BANK } } }] } satisfies Prisma.ErpJournalWhereInput;
+
 /** The sorts of record in each kind, in the order they are read. */
 export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
     members: [{ record: 'member', read: readMembers }],
@@ -136,7 +176,13 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
         { record: 'book', read: (db, q) => db.erpBook.findMany({ where: q.where, select: shapes.BOOK, orderBy: BY_ID, take: q.take }) },
         { record: 'account', read: (db, q) => db.erpAccount.findMany({ where: q.where, select: shapes.ACCOUNT, orderBy: BY_ID, take: q.take }) },
         { record: 'dimension-value', read: (db, q) => db.erpDimensionValue.findMany({ where: q.where, select: shapes.DIMENSION_VALUE, orderBy: BY_ID, take: q.take }) },
-        wide('journal', (db, q) => db.erpJournal.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpJournal.findMany({ where: q.where, select: shapes.JOURNAL, orderBy: BY_ID, take: q.take })),
+        {
+            ...wide('journal', (db, q) => db.erpJournal.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpJournal.findMany({ where: q.where, select: shapes.JOURNAL, orderBy: BY_ID, take: q.take })),
+            keeps: async (db, tenantId, rows) => {
+                const pay = await entriesOfPay(db, tenantId, rows);
+                return rows.filter((r) => !pay.has(r.id));
+            },
+        },
         { record: 'open-item', read: (db, q) => db.erpOpenItem.findMany({ where: q.where, select: shapes.OPEN_ITEM, orderBy: BY_ID, take: q.take }) },
         { record: 'allocation', read: (db, q) => db.erpAllocation.findMany({ where: q.where, select: shapes.ALLOCATION, orderBy: BY_ID, take: q.take }) },
         { record: 'open-item-dispute', read: (db, q) => db.erpOpenItemDispute.findMany({ where: q.where, select: shapes.OPEN_ITEM_DISPUTE, orderBy: BY_ID, take: q.take }) },
@@ -193,6 +239,7 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
         { record: 'tax-rules-review', read: (db, q) => db.erpTaxRulesetReview.findMany({ where: q.where, select: shapes.TAX_RULES_REVIEW, orderBy: BY_ID, take: q.take }) },
         { record: 'tax-coefficient', read: (db, q) => db.erpTaxCoefficient.findMany({ where: q.where, select: shapes.TAX_COEFFICIENT, orderBy: BY_ID, take: q.take }) },
         { record: 'tax-entry', read: (db, q) => db.erpTaxEntry.findMany({ where: q.where, select: shapes.TAX_ENTRY, orderBy: BY_ID, take: q.take }) },
+        { record: 'self-charge-protocol', read: (db, q) => db.erpSelfChargeProtocol.findMany({ where: q.where, select: shapes.SELF_CHARGE_PROTOCOL, orderBy: BY_ID, take: q.take }) },
         { record: 'tax-package', read: (db, q) => db.erpTaxPackage.findMany({ where: q.where, select: shapes.TAX_PACKAGE, orderBy: BY_ID, take: q.take }), few: true },
         sized(
             'tax-package-file',
@@ -267,6 +314,17 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
         { record: 'pay-terms', read: (db, q) => db.erpPayTerms.findMany({ where: q.where, select: shapes.PAY_TERMS, orderBy: BY_ID, take: q.take }) },
         { record: 'pay-component', read: (db, q) => db.erpPayComponent.findMany({ where: q.where, select: shapes.PAY_COMPONENT, orderBy: BY_ID, take: q.take }) },
         { record: 'pay-run', read: (db, q) => db.erpPayRun.findMany({ where: q.where, select: shapes.PAY_RUN, orderBy: BY_ID, take: q.take }), few: true },
+        {
+            ...wide(
+                'journal',
+                (db, q) => db.erpJournal.findMany({ where: { ...q.where, ...MAY_SAY_PAY }, select: ID, orderBy: BY_ID, take: q.take }),
+                (db, q) => db.erpJournal.findMany({ where: { ...q.where, ...MAY_SAY_PAY }, select: shapes.JOURNAL, orderBy: BY_ID, take: q.take }),
+            ),
+            keeps: async (db, tenantId, rows) => {
+                const pay = await entriesOfPay(db, tenantId, rows);
+                return rows.filter((r) => pay.has(r.id));
+            },
+        },
     ],
     // What a payslip was reckoned from says when somebody fell ill.
     payslips: [
@@ -329,7 +387,7 @@ export async function readErpExportPage(db: PrismaTx, scope: ModuleExportScope, 
         // One past the page, to know whether more follow.
         const found = await sort.read(db, { where, take: want + 1 });
         const page = found.slice(0, want);
-        for (const row of page) rows.push({ record: sort.record, ...shapes.plainRow(row) });
+        for (const row of sort.keeps ? await sort.keeps(db, scope.tenantId, page) : page) rows.push({ record: sort.record, ...shapes.plainRow(row) });
         if (found.length > want) return { rows, nextCursor: `${sort.record}:${page[page.length - 1]!.id}` };
     }
     return { rows, nextCursor: null };

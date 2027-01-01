@@ -1,0 +1,84 @@
+/**
+ * What an invoice, a note and a protocol print, in both languages: every
+ * point ЗДДС чл. 114 ал. 1 lists, read from the words the PDF is drawn from.
+ */
+import { protocolPdfModel } from '@/lib/erp/documents/protocol-pdf';
+import { renderSalesPdf, salesPdfModel, type SalesPdfInput } from '@/lib/erp/documents/sales-pdf';
+import { printedAmount, printedDecimal, printedIban, printedPercent } from '@/lib/erp/documents/format';
+import { saftAddressLine } from '@/lib/erp/saft/profile-rules';
+import type { SalesContent } from '@/lib/erp/sales';
+
+const NBSP = '\u00A0';
+const content: SalesContent = {
+    kind: 'INVOICE', advance: false, documentNumber: '0000000002', relatesToNumber: null, noteReason: null, taxPointDay: '2027-01-29', issueDay: '2027-01-31', dueDay: '2027-02-14',
+    currency: 'EUR', vatRegistered: true, paymentChannel: 'BANK_TRANSFER',
+    seller: { entityLabel: 'Примерна фирма ООД', taxpayerId: '200000613', vatNumber: 'BG200000613', address: 'ул. Примерна 1, 1000 София', iban: 'BG80BNBG96611020345678' },
+    buyer: { customerNumber: 1, legalName: 'Клиент ООД', partyKind: 'COMPANY', countryCode: 'BG', vatNumber: 'BG987654321', companyNumber: '987654321', address: 'бул. Друг 2, 4000 Пловдив' },
+    lines: [
+        { label: 'Консултация', netMinor: 1234500, vatRateBp: 2000, quantity: '164.6', unit: 'час', unitPrice: '75' },
+        { label: 'Наем', netMinor: 45000, vatRateBp: 0, quantity: '1', unit: 'бр.', unitPrice: '500', discountBp: 1000, ground: 'EXEMPT_45' },
+    ],
+};
+const input = (over: Partial<SalesContent> = {}, more: Partial<SalesPdfInput> = {}): SalesPdfInput => ({
+    content: { ...content, ...over }, issuedAt: new Date('2027-01-31T10:00:00Z'), contentHash: 'a'.repeat(64), voided: false, locale: 'bg', ...more,
+});
+
+it('an invoice prints everything the Act lists', () => {
+    const m = salesPdfModel(input());
+    expect([m.title, m.number]).toEqual(['ФАКТУРА', '№ 0000000002']);
+    expect(m.facts).toEqual([`Дата на издаване: 31.01.2027${NBSP}г.`, `Дата на данъчното събитие: 29.01.2027${NBSP}г.`, `Срок за плащане: 14.02.2027${NBSP}г.`]);
+    expect(m.supplier).toMatchObject({ name: 'Примерна фирма ООД', details: ['ЕИК: 200000613', 'ДДС №: BG200000613', 'Адрес: ул. Примерна 1, 1000 София'] });
+    expect(m.buyer.details).toEqual(['ЕИК: 987654321', 'ДДС №: BG987654321', 'Адрес: бул. Друг 2, 4000 Пловдив']);
+    expect(m.rows[0]).toMatchObject({ label: 'Консултация', quantity: '164,6', unit: 'час', unitPrice: '75,00', rate: '20%', net: `12${NBSP}345,00${NBSP}EUR` });
+    expect(m.rows[1]).toMatchObject({ discount: '10%', rate: '0%' });
+    expect(m.totals.map((t) => t.amount)).toEqual([`12${NBSP}795,00${NBSP}EUR`, `2${NBSP}469,00${NBSP}EUR`, `15${NBSP}264,00${NBSP}EUR`]);
+    expect(m.notes[0]).toBe('Основание за неначисляване на ДДС (ред 2): Освободена доставка, чл. 45 от ЗДДС');
+    expect(m.notes.at(-1)).toContain('BG80');
+    expect([m.stamp, m.digest]).toEqual([null, `Контролна сума: ${'a'.repeat(64)}`]);
+});
+
+it('a note names its invoice and its reason, and a voided document says so', () => {
+    const m = salesPdfModel(input({ kind: 'CREDIT_NOTE', relatesToNumber: '0000000001', noteReason: 'DISCOUNT', dueDay: null }, { voided: true, locale: 'en' }));
+    expect(m.title).toBe('CREDIT NOTE');
+    expect(m.facts.slice(0, 2)).toEqual(['Relates to invoice No. 0000000001', 'Reason: discount']);
+    expect(m.stamp).toBe('CANCELLED');
+    expect(m.notes.some((n) => n.includes('IBAN'))).toBe(false);
+});
+
+it('a document of the first layout prints without what it never stated', () => {
+    const plain = content.lines.map(({ label, netMinor, vatRateBp }) => ({ label, netMinor, vatRateBp }));
+    const m = salesPdfModel(input({ advance: true, lines: plain, seller: { entityLabel: 'A', taxpayerId: '1', vatNumber: null }, buyer: { ...content.buyer, countryCode: 'DE', address: undefined } }));
+    expect(m.columns.map((c) => c.key)).toEqual(['no', 'label', 'rate', 'net']);
+    expect(m.facts[0]).toBe('Авансово плащане');
+    expect(m.buyer.details[0]).toContain('Регистрационен №');
+});
+
+it('the same document gives the same bytes', async () => {
+    const [a, b] = [await renderSalesPdf(input()), await renderSalesPdf(input())];
+    expect(a.equals(b)).toBe(true);
+});
+
+it('a protocol prints its ground, the bill and how the base became euro', () => {
+    const m = protocolPdfModel({
+        content: {
+            documentNumber: '0000000002', taxPointDay: '2027-01-31', protocolDay: '2027-02-05', groundCode: 'SERVICE_FROM_OUTSIDE_EU', chargedRateBp: 2000,
+            supplier: { legalName: 'Cloud Inc', countryCode: 'US', vatNumber: null }, book: content.seller,
+            bill: { number: 'US-1', day: '2027-01-31', currency: 'USD', netMinor: 10834, eurRate: '1.0834', eurRateDay: '2027-01-29' },
+            supplyLabel: 'Облачни услуги', baseMinor: 10000, vatMinor: 2000, currency: 'EUR',
+        },
+        contentHash: 'b'.repeat(64), issuedAt: new Date(), voided: false, locale: 'bg',
+    });
+    expect(m.title).toBe('ПРОТОКОЛ');
+    expect(m.facts[0]).toBe('по чл. 117, ал. 1 от ЗДДС');
+    expect(m.rows[0]).toMatchObject({ label: 'Облачни услуги', rate: '20%', base: `100,00${NBSP}EUR`, vat: `20,00${NBSP}EUR` });
+    expect(m.notes[0]).toContain('чл. 82, ал. 2, т. 3');
+    expect(m.notes[1]).toBe(`Преизчислено в евро: 108,34${NBSP}USD, 1 EUR = 1,0834 USD (29.01.2027${NBSP}г.)`);
+});
+
+it('figures are written digit by digit', () => {
+    expect([printedDecimal('1234567.5', 'en', 2), printedDecimal('-0.005', 'bg'), printedDecimal('x', 'en')]).toEqual(['1,234,567.50', '-0,005', 'x']);
+    expect([printedAmount(-5, 'EUR', 'en'), printedPercent(1250, 'bg'), printedPercent(900, 'en')]).toEqual([`-0.05${NBSP}EUR`, '12,5%', '9%']);
+    expect(printedIban('BG80BNBG96611020345678').split(NBSP)).toEqual(['BG80', 'BNBG', '9661', '1020', '3456', '78']);
+    const place = { street: 'ул. Първа', number: '5', detail: 'ап. 2', building: null, city: 'София', postalCode: '1000', region: null };
+    expect([saftAddressLine({ ...place, country: 'BG' }), saftAddressLine({ ...place, country: 'DE' })]).toEqual(['ул. Първа 5, ап. 2, 1000 София', 'ул. Първа 5, ап. 2, 1000 София, DE']);
+});

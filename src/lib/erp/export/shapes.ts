@@ -222,7 +222,8 @@ export const SUPPLIER_BILL = {
     id: true, bookId: true, supplierId: true, fileSha256: true, mimeType: true, sizeBytes: true, ocrProvider: true, readingJson: true,
     captureFlags: true, status: true, duplicateOfBillId: true, billNumber: true, documentDay: true, dueDay: true, currency: true, linesJson: true,
     netMinor: true, vatMinor: true, grossMinor: true, payeeIbanTail: true, expenseAccountCode: true, reviewFlags: true, correctedFields: true,
-    rejectCode: true, decidedByUserId: true, decidedAt: true, journalId: true, uploadedByUserId: true, createdAt: true,
+    rejectCode: true, eurRate: true, eurRateDay: true, decidedByUserId: true, decidedAt: true, journalId: true, uploadedByUserId: true,
+    createdAt: true,
 } satisfies Prisma.ErpSupplierBillSelect;
 
 export const BILL_MATCH = {
@@ -497,6 +498,13 @@ export const TAX_ENTRY = {
     holdCode: true, blockCode: true, exclusionCode: true, correctionBasis: true, decidedByUserId: true, decidedAlone: true, decidedAt: true,
     contentHash: true, createdByUserId: true, createdAt: true,
 } satisfies Prisma.ErpTaxEntrySelect;
+
+/** The protocol by which a book charges itself the VAT of what it bought abroad. */
+export const SELF_CHARGE_PROTOCOL = {
+    id: true, bookId: true, billId: true, seriesPrefix: true, number: true, documentNumber: true, taxPointDay: true, protocolDay: true, groundCode: true,
+    chargedRateBp: true, supplierJson: true, bookJson: true, billJson: true, supplyLabel: true, baseMinor: true, vatMinor: true, currency: true,
+    contentHash: true, protocolStatus: true, voidCode: true, voidedByUserId: true, voidedAt: true, createdByUserId: true, createdAt: true,
+} satisfies Prisma.ErpSelfChargeProtocolSelect;
 
 export const TAX_PACKAGE = {
     id: true, bookId: true, taxService: true, periodCode: true, revision: true, currency: true, packageStatus: true, rulesetVersion: true,
@@ -1010,9 +1018,9 @@ export const SALARY_INSTRUCTION = {
 export const DATE_ONLY: ReadonlySet<string> = new Set([
     'accrualOn', 'acquiredDay', 'acquiredOn', 'actualStartOn', 'adjustmentDay', 'allocationDay', 'alternativeRegimeFrom', 'alternativeRegimeTo', 'asOfDay', 'bookingDay',
     'columnDay', 'correctBy', 'correctionDueDay', 'countDay', 'deadline', 'disposedOn', 'documentDate', 'documentDay', 'dueDay', 'dueOn',
-    'effectiveFrom', 'effectiveOn', 'effectiveTo', 'employeeCopyOn', 'endedOn', 'endsOn', 'entryDate', 'entryDay', 'entryOn',
+    'effectiveFrom', 'effectiveOn', 'effectiveTo', 'employeeCopyOn', 'endedOn', 'endsOn', 'entryDate', 'entryDay', 'entryOn', 'eurRateDay',
     'executionDay', 'expectedDay', 'expiryDay', 'filedOn', 'inServiceOn', 'issueDay', 'lastEntryDay', 'occurredDay', 'occurredOn', 'openingDay', 'orderedDay', 'outcomeDay', 'payOn',
-    'paymentOn', 'periodFrom', 'periodTo', 'presentedOn', 'protocolOn', 'receivedOn', 'refileDueDay', 'registeredStartOn', 'remediateBy',
+    'paymentOn', 'periodFrom', 'periodTo', 'presentedOn', 'protocolDay', 'protocolOn', 'receivedOn', 'refileDueDay', 'registeredStartOn', 'remediateBy',
     'reversesOn', 'scheduledStartOn', 'signedOn', 'startsOn', 'submitBy', 'taxPointDay', 'termEndsOn', 'unmatchDay', 'validFrom', 'validTo',
     'valueDay', 'voucherDay', 'withholdingOn', 'workedOn',
 ]);

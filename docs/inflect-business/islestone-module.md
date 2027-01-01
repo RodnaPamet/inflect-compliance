@@ -9806,12 +9806,15 @@ As built (an Owner takes ERP's records away, #6956), 2026-12-31: the Modules pag
 CRM and Islestone, for as long as ERP is held and until its exit window closes (`inflect-erp-export/1`). It has to stand
 before ERP is sold by card (decision 865).
 
-- **Everything ERP keeps**, in twenty-two areas, drafts and corrections too: 152 tables, and the files of a supplier's bill and of an
+- **Everything ERP keeps**, in twenty-two areas, drafts and corrections too: 153 tables, and the files of a supplier's bill and of an
   approved audit export of the stock. What is not in it is named with its reason in `src/lib/erp/export/left-out.ts`, and a new table
   or column fails a guard until it is decided.
 - **Payroll, medical, bank and treasury records only for an Owner who holds that access** (U20), ten areas of the twenty-two. The
   page names them with what each needs, and an Owner gives themselves the access there, also after the plan has ended.
   A payslip says when somebody fell ill, and a filing to НОИ also where the benefit is paid, so each is an area of its own.
+- **The books say nothing of one person's pay.** A pay run's entry, the one that pays a salary and what takes either back come
+  with payroll and not with the books, so an entry number missing from the books is one of these. A payment that was undone
+  names its match no longer and is known by its amount.
 - **A page ends where the rows under its records are 5,000**, one record at least: a month of depreciation has a line for every asset.
 - **A million records of an area** make one file (#7019). The browser puts it together in pieces, at 85 pages a minute so that the owner's
   other pages keep their share of the read limit: a full one takes about an hour. A lost connection or a release in the middle is

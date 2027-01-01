@@ -113,6 +113,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpTaxPackageFile: 'tests/integration/erp-tax-packages.test.ts',
     ErpTaxPackageEvent: 'tests/integration/erp-tax-packages.test.ts',
     ErpTaxBridgeSignoff: 'tests/integration/erp-tax-packages.test.ts',
+    // The self-charge protocol and the invoice the VAT Act asks for.
+    ErpSelfChargeProtocol: 'tests/integration/erp-vat-month.test.ts',
     // Inflect Business P22 — employment records and attendance.
     ErpEmployment: 'tests/integration/erp-hr-records.test.ts',
     ErpEmployeeStatutoryRecord: 'tests/integration/erp-hr-records.test.ts',
@@ -621,6 +623,9 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     CycleSchedule: 'tests/integration/pm-cycles.test.ts',
     Cycle: 'tests/integration/pm-cycles.test.ts',
     WorkItemTransition: 'tests/integration/pm-cycles.test.ts',
+    // The coverage history: a workspace reads its own rows and never another's,
+    // and app_user may write none.
+    CoverageHistoryEvent: 'tests/integration/coverage-history-capture.test.ts',
     // PM A7a — a project's milestones.
     Milestone: 'tests/integration/pm-milestones.test.ts',
     // PM A7c1 — a project's item templates and their labels.

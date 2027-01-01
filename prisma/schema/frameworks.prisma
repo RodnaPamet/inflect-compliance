@@ -282,3 +282,78 @@ model RequirementMapping {
   @@index([validTo])
   @@schema("public")
 }
+
+/// One change of what a workspace's coverage rests on: a link between evidence
+/// and a control or a control and a requirement, a control's applicability or
+/// deletion, an evidence item's status or dates. Each row is the subject's
+/// picture AFTER the change, so the state on a date is each subject's last row
+/// up to it, by `id`. Ids, states and dates only: no title, no text, no person
+/// (the audit log has who).
+///
+/// Written by database triggers and by nothing else (migration
+/// `20270410100000_coverage_history`): about twenty places write these rows,
+/// and a cascade writes them from none. `app_user` holds SELECT alone, no row
+/// is ever changed, and rows go only with the workspace. The ids are plain
+/// columns with no foreign key, so a row outlives what it names.
+model CoverageHistoryEvent {
+  /// The order things happened in. A BASELINE row's is negative: it comes
+  /// before every change, whichever was written first.
+  id             BigInt                 @id @default(autoincrement())
+  tenantId       String
+  subject        CoverageHistorySubject
+  change         CoverageHistoryChange
+  controlId      String?
+  requirementId  String?
+  evidenceId     String?
+  /// REQUIREMENT_LINK: the link's own override, NULL to follow the control.
+  /// CONTROL: the control's own value.
+  applicability  Applicability?
+  /// CONTROL and EVIDENCE: whether it stood in Recently deleted.
+  deleted        Boolean?
+  evidenceStatus EvidenceStatus?
+  archived       Boolean?
+  expiredAt      DateTime?
+  retentionUntil DateTime?
+  nextReviewDate DateTime?
+  at             DateTime               @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  // One subject's rows lie together, newest first when read backwards: the
+  // state on a date is one pass (`CoverageHistoryRepository`).
+  @@index([tenantId, subject, controlId, requirementId, evidenceId, id], map: "CoverageHistoryEvent_subject_idx")
+  // The links of some requirements, read without the workspace's others.
+  @@index([tenantId, subject, requirementId, controlId, id], map: "CoverageHistoryEvent_requirement_idx")
+  @@schema("public")
+}
+
+/// One change of a cross-framework mapping, as its picture AFTER the change.
+/// GLOBAL, like the mappings: the importer overwrites a strength in place, and
+/// this is the only record of what it was. Written by triggers alone, never
+/// changed and never deleted. Plain ids, no foreign key.
+model RequirementMappingRevision {
+  /// As `CoverageHistoryEvent.id`: a BASELINE row's is negative.
+  id                  BigInt                @id @default(autoincrement())
+  mappingId           String
+  mappingSetId        String
+  sourceRequirementId String
+  targetRequirementId String
+  change              CoverageHistoryChange
+  strength            MappingStrength
+  validFrom           DateTime
+  validTo             DateTime?
+  at                  DateTime              @default(now())
+
+  @@index([targetRequirementId, mappingId, id])
+  @@schema("public")
+}
+
+/// When the two records above began, for the whole deployment: one row,
+/// written once by the migration when everything that existed had its BASELINE
+/// row. Nothing before `startedAt` can be told, so nothing before it is asked.
+model CoverageHistoryCapture {
+  id        String   @id @default("CAPTURE")
+  startedAt DateTime
+
+  @@schema("public")
+}

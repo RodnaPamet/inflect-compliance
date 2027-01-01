@@ -1496,16 +1496,21 @@ new tenant-membership creation path).
   every read (`lib/audit-inventory/cutoff.ts`), net and gross per currency, an error of no
   known value counted apart, never as a zero. `AuditInventoryCutoffRepository` is the one
   writer of its two tables; its sign-offs are the judgement repository's, source `CUTOFF`.
-  **What an exception is raised as** (7f part 1, #6260;
-  `docs/implementation-notes/2026-12-31-audit-inventory-follow-ups.md`): 1 to 50 lines of a
-  count (`isRaisableLine`) or found rows of one calculation (`RAISABLE_OUTCOMES`) become ONE
+  **What an exception is raised as** (7f, #6260;
+  `docs/implementation-notes/2026-12-31-audit-inventory-follow-ups.md` and `…-part-2.md`): 1 to
+  50 lines of a count (`isRaisableLine`), found rows of one calculation (`RAISABLE_OUTCOMES`),
+  items of one stock list that show a look (`looksOf`, the register's own filter, which a new
+  look extends in both places), documents of one cut-off test whose LAST check is an error, or
+  the latest balance that does not agree with its lists (one a time) become ONE
   finding or ONE draft request, written by the same `createFindingInTx` /
   `createEvidenceRequestInTx` the other writers use, in the transaction that adds the links
   (`AuditInventoryExceptionLink`, added and never changed, one writer
   `AuditInventoryExceptionLinkRepository`). Each exception is read from the database, never taken
   from the request, under the count's or the run's own hold and a turn per exception; one held
   by a LIVE follow-up of the same kind (a finding not in the bin, a request not cancelled) is
-  409 `ALREADY_RAISED`. The finding's title names the kind and the count, never an item; the
+  409 `ALREADY_RAISED`; a cut-off document is one exception whichever of its checks a link names.
+  An item's link keeps its code with no foreign key to the list, so a deleted file leaves the
+  way back. The finding's title names the kind and the count, never an item; the
   request names no sample, method or threshold. The audit row names ids and a count only.
   Every sign-out goes through `useSignOut` or
   `SignOutForm`, which ask while anything waits; the lint rule
@@ -2220,6 +2225,18 @@ the path or across passages, refuses the note. A guard that does not answer fail
 the batch (503): a note refused for it would be deleted at the finish.
 No folder, path or text goes in an audit row, a log line or an error. An erasure
 does not search notes; each workspace does, by hand (runbook step 9).
+**What coverage rested on is recorded by the database, from its start date on**
+(owner decision, 2026-12-31; migration `20270410100000_coverage_history`). Triggers
+on `EvidenceControlLink`, `ControlRequirementLink`, `Control`, `Evidence` and
+`RequirementMapping` write `CoverageHistoryEvent` (per workspace) and
+`RequirementMappingRevision` (global): ids, states and dates, never a title or a
+person. Never write either from code: a usecase would miss a cascade, a job and the
+importer. A new column that decides coverage joins its table's trigger, picture and
+baseline in one migration. Order is `id`, not `at` (a baseline row's is negative, so
+a change made while the baseline ran comes after it). Both are append-only for every
+role; a workspace's rows go only once it is deleted (its row's cascade, or the purge,
+which names it in `app.purging_tenant` so that its own deletes are not recorded). Nothing may be said of a date before
+`CoverageHistoryCapture.startedAt`.
 Adding a new model ⇒ classify it in the doc's inventory table (the
 `tests/guardrails/retention-policy-coverage.test.ts` ratchet fails CI until you do).
 
@@ -8360,6 +8377,18 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   approver may be on the payroll, and it is shown. Kept 50 years (U21). The
   brakes are `src/lib/erp/payroll/brakes.ts`; reading and verifying approved
   payslips never stops.
+- **ERP's invoices, bills and protocols of a VAT month**
+  (`docs/implementation-notes/2026-12-31-erp-vat-month.md`). A sales document's
+  lines are priced by the server from quantity, unit price and discount
+  (`src/lib/erp/pricing.ts`, client-safe), never from a stated amount, and it is
+  printed in the layout it was issued in (`artifactRevision`). Seller and buyer
+  addresses come from the SAF-T profiles, and a missing one refuses the invoice
+  BEFORE a number is used. The protocol under чл. 117 is `ErpSelfChargeProtocol`,
+  one writer (`self-charge-protocols.ts`), one live per bill, voided and never
+  deleted; both registers take its number from it. A bill in another currency
+  is approved only with its euro rate. A ruleset is a new version per year:
+  changing `BG_VAT_RULESET_2026` or `_2027` changes its hash, and so asks for a
+  new accountant's review.
 - **ERP's fixed assets, month close and annual statements (P18)**
   (`src/app-layer/usecases/erp/{assets,close,statements}`, pure rules in
   `src/lib/erp/{assets,close,statements}`). Every write is a person's, takes the

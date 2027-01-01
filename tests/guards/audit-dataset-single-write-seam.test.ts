@@ -57,7 +57,7 @@ describe('the tables of imported client data', () => {
         expect(reads).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|TRUNCATE|MERGE)\b|\$executeRaw|\.(?:create|update|upsert|delete)(?:Many|ManyAndReturn)?\(/);
         // Every statement that names items or lines, up to the next method.
         const naming = reads.split('static async ').slice(1).filter((text) => /"AuditDataset(?:Item|StockRow)"/.test(text));
-        expect(naming.map((text) => /^\w+/.exec(text)![0])).toEqual(['listsWithValue', 'items', 'facets', 'item', 'itemLines', 'itemElsewhere']);
+        expect(naming.map((text) => /^\w+/.exec(text)![0])).toEqual(['listsWithValue', 'items', 'itemsOfCodes', 'facets', 'item', 'itemLines', 'itemElsewhere']);
         expect(naming.filter((text) => !/\$\{itemsOf\(ctx, datasetId\)\}|d\."status" = 'COMPLETE'/.test(text))).toEqual([]);
         // The draw of a test count reads the lines through one condition, and joins the names of what it drew.
         const [before] = reads.split('static async ');

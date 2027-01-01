@@ -3,7 +3,7 @@
  * P17.2). Pure: the crosswalk is the ruleset's, and this module only applies
  * it. Amounts are integers in the period's own currency.
  */
-import { vatOf } from '../routing';
+import { vatOf } from '../pricing';
 import {
     PURCHASE_AMOUNT_FIELDS, RETURN_BOXES, SALES_AMOUNT_FIELDS, isOtherMemberStateVat, taxCodeOn,
     type ErpTaxCodeRule, type ErpTaxDeduction, type ErpTaxRegister, type ErpTaxRuleset, type PurchaseField, type ReturnBox,

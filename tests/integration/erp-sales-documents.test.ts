@@ -162,7 +162,7 @@ describe('ERP sales issuance', () => {
         const owner = await w.ctxOf(w.T1, 'owner');
         const extBook = await createErpBook(clerk, { code: 'EXT', entityLabel: 'Other Ltd', taxpayerId: '111222333', openingPeriod: '2026-02' });
         const draft = await draftErpAccountingPolicy(clerk, extBook.id, {
-            effectiveFrom: '2026-01-01', vatStatus: 'REGISTERED', documentSeries: [{ documentKind: 'INVOICE', prefix: 'E', nextNumber: 1 }],
+            effectiveFrom: '2026-01-01', vatStatus: 'REGISTERED', documentSeries: [{ documentKind: 'INVOICE', prefix: '7', nextNumber: 1 }],
         });
         await decideErpAccountingPolicy(owner, draft.id, { decision: 'APPROVE', contentHash: draft.contentHash });
         await createErpIssuerRoute(owner, extBook.id, { issuer: 'EXTERNAL_HANDOFF', effectiveFrom: '2026-01-01' });

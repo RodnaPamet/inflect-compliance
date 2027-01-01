@@ -78,7 +78,17 @@ export function DocumentsView({ scope, periods, filterDefs, strip, notice, rules
                     header: t('erp.tax.documents.colNet'),
                     accessorFn: (r) => r.netMinor * r.sign,
                     cell: ({ row }) => (
-                        <span className="whitespace-nowrap tabular-nums">{taxMoney(row.original.netMinor * row.original.sign, row.original.currency, locale)}</span>
+                        <span className="flex flex-col whitespace-nowrap tabular-nums">
+                            <span>{taxMoney(row.original.netMinor * row.original.sign, row.original.currency, locale)}</span>
+                            {row.original.sentIn && (
+                                <span className="text-xs text-content-muted">
+                                    {t('erp.tax.documents.sentIn', {
+                                        amount: taxMoney(row.original.sentIn.netMinor * row.original.sign, row.original.sentIn.currency, locale),
+                                        rate: row.original.sentIn.eurRate,
+                                    })}
+                                </span>
+                            )}
+                        </span>
                     ),
                 },
                 {

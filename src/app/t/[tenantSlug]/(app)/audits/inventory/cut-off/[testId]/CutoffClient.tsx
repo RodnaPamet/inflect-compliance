@@ -8,6 +8,7 @@
  */
 import { useCallback, useMemo, useState } from 'react';
 import { FilePlus2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ import { MetaStrip } from '@/components/ui/meta-strip';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { createColumns, DataTable } from '@/components/ui/table';
+import { TableTitleButton } from '@/components/ui/table-title-cell';
 import { TextLink } from '@/components/ui/text-link';
 import { Heading } from '@/components/ui/typography';
 import type { CutoffDocumentView, CutoffDocumentsPageView, CutoffTestView } from '@/app-layer/usecases/audit-inventory-cutoff';
@@ -29,6 +31,8 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { datasetHref } from '../../../datasets/_components/dataset-ui';
 import { countHref } from '../../counts/_components/count-ui';
 import { OUTCOME_VARIANT, cutoffDocumentsPath, cutoffTestPath, standingOfCutoff, useCutoffCrumbs, useCutoffWords } from '../_components/cutoff-ui';
+import { CutoffRaisedMark, RaisedMark, SourceFollowUpDialog, useCutoffFollowUpActions, useFollowUpDialog, useFollowUps, type CutoffRaise } from '../../_components/follow-ups';
+import type { FollowUpKind } from '@/lib/audit-inventory/follow-ups';
 import { SetCutoffAside } from './CutoffAside';
 import { CutoffConclusion, type CutoffAt } from './CutoffConclusion';
 import { CutoffDocumentSheet, type OpenDocument } from './CutoffDocumentSheet';
@@ -145,13 +149,41 @@ function useDocuments(testId: string) {
     return { documents: pages.flatMap((page) => page.documents), unreadable: first.data?.unreadable ?? null, error: first.data ? undefined : first.error, loading: !first.data && !first.error, hasMore: next !== null, more, state, readAgain };
 }
 
-function Documents({ test, docs, onOpen }: { test: CutoffTestView; docs: ReturnType<typeof useDocuments>; onOpen: (open: OpenDocument | 'FIND') => void }) {
+/** A document as a finding or a request names it: its number, the days and what the check found. */
+function useDocumentLine(test: CutoffTestView) {
+    const words = useCutoffWords();
+    const { t, day } = words;
+    return useCallback(
+        (r: { docNo: string; flow: string; bookedOn: string | null; check: CutoffDocumentView['check'] }) =>
+            [
+                `${r.docNo}, ${t(`flow.${r.flow}`)}`,
+                r.bookedOn === null ? t('notBooked.title') : `${t('documents.booked')} ${day(r.bookedOn)}`,
+                ...(r.check?.movedOn ? [t('documents.moved', { day: day(r.check.movedOn) })] : []),
+            ].join(', ') + (r.check ? `: ${t(`outcome.${r.check.outcome}`)}${r.check.correction ? `, ${words.correction(r.check.correction, test.currency)}` : ''}` : ''),
+        [t, day, words, test.currency],
+    );
+}
+const isErrorRow = (r: { check: CutoffDocumentView['check'] }) => r.check?.isError ?? false;
+
+function Documents({ test, docs, onOpen, raise }: { test: CutoffTestView; docs: ReturnType<typeof useDocuments>; onOpen: (open: OpenDocument | 'FIND') => void; /** Given to whoever may raise a finding or ask the client. */ raise?: CutoffRaise }) {
     const words = useCutoffWords();
     const { t, tData, day, number } = words;
+    const lineOf = useDocumentLine(test);
+    const batchActions = useCutoffFollowUpActions<CutoffDocumentView>(raise, isErrorRow, lineOf);
     const columns = useMemo(
         () =>
             createColumns<CutoffDocumentView>([
-                { id: 'docNo', header: t('documents.docNo'), accessorFn: (r) => r.docNo, cell: ({ row: { original: r } }) => <span className="font-medium text-content-emphasis wrap-anywhere">{r.docNo}</span> },
+                {
+                    id: 'docNo',
+                    header: t('documents.docNo'),
+                    accessorFn: (r) => r.docNo,
+                    // A button: while rows can be chosen a click on the row chooses it, and this opens the document.
+                    cell: ({ row: { original: r } }) => (
+                        <span className="wrap-anywhere">
+                            <TableTitleButton onClick={() => onOpen({ kind: 'BOOKED', document: r })}>{r.docNo}</TableTitleButton>
+                        </span>
+                    ),
+                },
                 { id: 'flow', header: t('documents.flow'), accessorFn: (r) => r.flow, cell: ({ row: { original: r } }) => t(`flow.${r.flow}`) },
                 {
                     id: 'booked',
@@ -185,11 +217,12 @@ function Documents({ test, docs, onOpen }: { test: CutoffTestView; docs: ReturnT
                                 {t(`outcome.${r.check?.outcome ?? 'NOT_CHECKED'}`)}
                             </StatusBadge>
                             {r.check?.movedOn && <span className="block text-xs text-content-muted">{t('documents.moved', { day: day(r.check.movedOn) })}</span>}
+                            <CutoffRaisedMark raise={raise} row={r} />
                         </span>
                     ),
                 },
             ]),
-        [t, words, day, number, test.currency],
+        [t, words, day, number, test.currency, raise, onOpen],
     );
     return (
         <section className="space-y-default" aria-labelledby="cutoff-documents-heading" id="cutoff-documents">
@@ -216,7 +249,8 @@ function Documents({ test, docs, onOpen }: { test: CutoffTestView; docs: ReturnT
                         columns={columns}
                         getRowId={(r) => `${r.flow} ${r.bookedOn} ${r.docNo}`}
                         onRowClick={(row) => onOpen({ kind: 'BOOKED', document: row.original })}
-                        selectionEnabled={false}
+                        selectionEnabled={raise !== undefined}
+                        batchActions={batchActions}
                         loading={docs.loading}
                         error={docs.error ? extractMutationError(docs.error, tData('loadFailed')) : undefined}
                         resourceName={(plural) => (plural ? t('documents.plural') : t('documents.singular'))}
@@ -239,15 +273,38 @@ function Documents({ test, docs, onOpen }: { test: CutoffTestView; docs: ReturnT
 }
 
 /** The documents nobody booked, added from the paper. */
-function NotBooked({ test }: { test: CutoffTestView }) {
+function NotBooked({ test, raise }: { test: CutoffTestView; raise?: CutoffRaise }) {
     const words = useCutoffWords();
     const { t, day } = words;
+    const tActs = useTranslations('auditInventoryExceptionLinks');
+    const lineOf = useDocumentLine(test);
     if (test.notBooked.length === 0) return null;
+    const markOf = (one: CutoffTestView['notBooked'][number]) => (raise ? raise.followUps.of({ source: 'CUTOFF', testId: test.id, docNo: one.docNo, flow: one.flow, bookedOn: null }) : []);
+    // Each error not raised this way before: all of them at once, as one matter.
+    const unraised = (kind: FollowUpKind) => test.notBooked.filter((one) => one.isError && !markOf(one).some((raised) => raised.kind === kind));
+    const ask = (kind: FollowUpKind) =>
+        raise?.onAsk(kind, { source: 'CUTOFF', testId: test.id, rows: unraised(kind).map((one) => ({ docNo: one.docNo, flow: one.flow, bookedOn: null, line: lineOf({ ...one, bookedOn: null, check: one }) })) });
     return (
         <section className="space-y-default" aria-labelledby="cutoff-not-booked-heading" id="cutoff-not-booked">
-            <Heading level={2} id="cutoff-not-booked-heading">
-                {t('notBooked.title')}
-            </Heading>
+            <div className="flex flex-wrap items-center justify-between gap-tight">
+                <Heading level={2} id="cutoff-not-booked-heading">
+                    {t('notBooked.title')}
+                </Heading>
+                {raise && (
+                    <div className="flex flex-wrap gap-tight">
+                        {unraised('FINDING').length > 0 && (
+                            <Button variant="secondary" size="sm" onClick={() => ask('FINDING')} id="cutoff-not-booked-raise-finding">
+                                {tActs('raiseFinding')}
+                            </Button>
+                        )}
+                        {unraised('REQUEST').length > 0 && (
+                            <Button variant="secondary" size="sm" onClick={() => ask('REQUEST')} id="cutoff-not-booked-ask-client">
+                                {tActs('askClient')}
+                            </Button>
+                        )}
+                    </div>
+                )}
+            </div>
             <ul className="space-y-tight text-sm">
                 {test.notBooked.map((one) => (
                     <ShadedRow as="li" key={`${one.flow} ${one.docNo}`} className="flex flex-wrap items-center justify-between gap-tight">
@@ -256,6 +313,7 @@ function NotBooked({ test }: { test: CutoffTestView }) {
                                 {one.docNo}, {t(`flow.${one.flow}`)}
                             </span>
                             <span className="block text-content-muted">{one.movedOn ? t('check.movedOnSaid', { day: day(one.movedOn) }) : t('check.notProducedSaid')}</span>
+                            <RaisedMark raised={markOf(one)} />
                         </span>
                         <StatusBadge size="sm" variant={OUTCOME_VARIANT[one.outcome]}>
                             {one.isError ? words.correction(one.correction, test.currency) : t(`outcome.${one.outcome}`)}
@@ -273,6 +331,9 @@ export function CutoffClient({ tenantSlug, testId }: { tenantSlug: string; testI
     const { data: test, error, mutate } = useTenantSWR<CutoffTestView>(cutoffTestPath(testId), { keepPreviousData: false });
     const crumbs = useCutoffCrumbs(tenantSlug, test?.audit);
     const docs = useDocuments(testId);
+    const followUps = useFollowUps(test?.audit.id ?? null);
+    const dialog = useFollowUpDialog();
+    const raise = useMemo<CutoffRaise | undefined>(() => (test?.can.record ? { testId, followUps, onAsk: dialog.ask } : undefined), [test?.can.record, testId, followUps, dialog.ask]);
     const [settingAside, setSettingAside] = useState(false);
     const [open, setOpen] = useState<OpenDocument | 'FIND' | null>(null);
     const onTest = useCallback((next: CutoffTestView) => void mutate(next, { revalidate: false }), [mutate]);
@@ -333,8 +394,9 @@ export function CutoffClient({ tenantSlug, testId }: { tenantSlug: string; testI
                     <Found test={test} />
                     <LastDocuments test={test} />
                     <Missing test={test} />
-                    <Documents test={test} docs={docs} onOpen={setOpen} />
-                    <NotBooked test={test} />
+                    <Documents test={test} docs={docs} onOpen={setOpen} raise={raise} />
+                    <NotBooked test={test} raise={raise} />
+                    <SourceFollowUpDialog dialog={dialog} followUps={followUps} />
                     <CutoffConclusion at={at} />
                     {open && (
                         <CutoffDocumentSheet

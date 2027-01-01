@@ -25,6 +25,9 @@ export const ErpListQuery = z
     })
     .strip();
 
+/** The lists of customers and suppliers: a set of books adds each row's numbers and address state there. */
+export const ErpPartyListQuery = ErpListQuery.extend({ bookId: id.optional() });
+
 export const ErpTaxRegistrationBody = z
     .object({
         registrationKind: z.enum(['VAT', 'COMPANY']),
@@ -37,7 +40,13 @@ export const ErpTaxRegistrationBody = z
 export const ErpTaxRegistrationEndBody = z.object({ validTo: date }).strict();
 
 export const ErpCustomerCreateBody = z
-    .object({ legalName: name, partyKind: partyKind.optional(), countryCode, currency: currency.optional() })
+    .object({
+        legalName: name,
+        partyKind: partyKind.optional(),
+        countryCode,
+        currency: currency.optional(),
+        registrations: z.array(ErpTaxRegistrationBody).max(5).optional(),
+    })
     .strict();
 
 export const ErpCustomerUpdateBody = z
@@ -59,6 +68,7 @@ export const ErpSupplierCreateBody = z
         paymentTermsDays: z.number().int().min(0).max(365).optional(),
         vendorId: id.nullable().optional(),
         notTheVendor: z.boolean().optional(),
+        registrations: z.array(ErpTaxRegistrationBody).max(5).optional(),
     })
     .strict();
 

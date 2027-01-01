@@ -4,6 +4,7 @@
  * a body is a 400, never ignored. Amounts are decimal text.
  */
 import { z } from 'zod';
+import { ERP_PROTOCOL_GROUNDS, ERP_PROTOCOL_VOID_CODES } from '@/lib/erp/protocols';
 import { parseSignedMinor } from '@/lib/erp/ledger';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -193,4 +194,13 @@ export const ErpTaxProcessingBody = z
         correctionDueDay: day.optional(),
         commandId,
     })
+    .strict();
+
+/** A self-charge protocol about a bill bought from abroad (ЗДДС чл. 117). Its number, base and tax are ERP's to give. */
+export const ErpProtocolIssueBody = z
+    .object({ commandId, billId: id, groundCode: z.enum(ERP_PROTOCOL_GROUNDS), supplyLabel: z.string().min(1).max(200), taxPointDay: day, protocolDay: day })
+    .strict();
+export const ErpProtocolVoidBody = z.object({ expectedVersion: version, voidCode: z.enum(ERP_PROTOCOL_VOID_CODES) }).strict();
+export const ErpProtocolListQuery = z
+    .object({ bookId: id, status: z.enum(['ISSUED', 'VOIDED']).optional(), billId: id.optional(), cursor: id.optional(), limit })
     .strict();

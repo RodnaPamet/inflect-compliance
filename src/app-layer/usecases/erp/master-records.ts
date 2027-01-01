@@ -27,6 +27,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { erpCountryCode, erpCurrency, erpDecimal, erpNameKey, erpRegistrationNumber } from '@/lib/erp/normalize';
+import { withPartyFactsInTx } from './party-facts';
 import { assertErp, erpPageSize, erpStaleVersion, isErpRecordId } from './policy';
 import { escapeLike } from '@/lib/db/like-text';
 
@@ -211,11 +212,17 @@ export async function insertErpCustomerInTx(
     });
 }
 
-export async function createErpCustomer(ctx: RequestContext, input: ErpPartyInput): Promise<ErpCustomerView> {
+/** The numbers a new party is registered under, written with it or not at all. */
+async function insertRegistrations(db: PrismaTx, ctx: RequestContext, party: ErpPartyRef, inputs: readonly ErpTaxRegistrationInput[] | undefined) {
+    for (const f of (inputs ?? []).slice(0, 5).map(erpRegistrationFields)) await insertErpRegistrationInTx(db, ctx, party, f); // at most five
+}
+
+export async function createErpCustomer(ctx: RequestContext, input: ErpPartyInput & { registrations?: ErpTaxRegistrationInput[] }): Promise<ErpCustomerView> {
     await assertErp(ctx, 'records_manage', 'ErpCustomer');
     const fields = erpPartyFields(input);
     return runInTenantContext(ctx, async (db) => {
         const customer = await insertErpCustomerInTx(db, ctx, fields, 'DIRECT');
+        await insertRegistrations(db, ctx, { customerId: customer.id }, input.registrations);
         await logEvent(db, ctx, {
             action: 'ERP_CUSTOMER_CREATED', entityType: 'ErpCustomer', entityId: customer.id,
             detailsJson: { category: 'custom', event: 'erp_customer_created', customerNumber: customer.customerNumber },
@@ -231,13 +238,18 @@ export interface ErpListQuery {
     pageSize?: number;
 }
 
+/** A list of customers or suppliers. Naming a set of books adds each row's `facts` there. */
+export interface ErpPartyListQuery extends ErpListQuery {
+    bookId?: string;
+}
+
 function pageOf<T extends { id: string }>(rows: T[], take: number): { items: T[]; nextCursor: string | null } {
     const more = rows.length > take;
     const items = more ? rows.slice(0, take) : rows;
     return { items, nextCursor: more ? items[items.length - 1].id : null };
 }
 
-export async function listErpCustomers(ctx: RequestContext, query: ErpListQuery = {}) {
+export async function listErpCustomers(ctx: RequestContext, query: ErpPartyListQuery = {}) {
     await assertErp(ctx, 'view', 'ErpCustomer');
     const take = erpPageSize(query.pageSize);
     const key = query.q ? erpNameKey(query.q) : '';
@@ -253,7 +265,8 @@ export async function listErpCustomers(ctx: RequestContext, query: ErpListQuery 
             take: take + 1,
             select: customerSelect,
         });
-        return pageOf(rows, take);
+        const page = pageOf(rows, take);
+        return { ...page, items: await withPartyFactsInTx(db, ctx, 'CUSTOMER', query.bookId, page.items) };
     });
 }
 
@@ -387,10 +400,11 @@ export async function insertErpSupplierInTx(
     });
 }
 
-export async function createErpSupplier(ctx: RequestContext, input: ErpSupplierInput): Promise<ErpSupplierView> {
+export async function createErpSupplier(ctx: RequestContext, input: ErpSupplierInput & { registrations?: ErpTaxRegistrationInput[] }): Promise<ErpSupplierView> {
     await assertErp(ctx, 'records_manage', 'ErpSupplier');
     return runInTenantContext(ctx, async (db) => {
         const supplier = await insertErpSupplierInTx(db, ctx, input, 'DIRECT');
+        await insertRegistrations(db, ctx, { supplierId: supplier.id }, input.registrations);
         await logEvent(db, ctx, {
             action: 'ERP_SUPPLIER_CREATED', entityType: 'ErpSupplier', entityId: supplier.id,
             detailsJson: { category: 'custom', event: 'erp_supplier_created', supplierNumber: supplier.supplierNumber, vendorId: supplier.vendorId },
@@ -427,7 +441,7 @@ export async function linkErpSupplierToVendor(ctx: RequestContext, supplierId: s
     });
 }
 
-export async function listErpSuppliers(ctx: RequestContext, query: ErpListQuery = {}) {
+export async function listErpSuppliers(ctx: RequestContext, query: ErpPartyListQuery = {}) {
     await assertErp(ctx, 'view', 'ErpSupplier');
     const take = erpPageSize(query.pageSize);
     const key = query.q ? erpNameKey(query.q) : '';
@@ -443,7 +457,8 @@ export async function listErpSuppliers(ctx: RequestContext, query: ErpListQuery 
             take: take + 1,
             select: supplierSelect,
         });
-        return pageOf(rows, take);
+        const page = pageOf(rows, take);
+        return { ...page, items: await withPartyFactsInTx(db, ctx, 'SUPPLIER', query.bookId, page.items) };
     });
 }
 

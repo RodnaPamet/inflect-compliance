@@ -37,6 +37,7 @@ import {
     type ErpControlKindValue,
     type ErpDimensionValueKind,
 } from '@/lib/erp/ledger';
+import { ERP_STARTER_CHART } from '@/lib/erp/starter-chart';
 import { assertErp, assertErpPerson, erpStaleVersion, isErpRecordId } from './policy';
 
 /** The most accounts one list returns; one more is read to say `truncated`. */
@@ -192,6 +193,37 @@ export async function createErpAccount(ctx: RequestContext, bookId: string, inpu
             },
         });
         return { ...accountView(created), replayed: false };
+    });
+}
+
+/**
+ * Add the starter chart to a book: every account of it the book does not have
+ * yet, open from the book's first day. Accounts already there are left alone.
+ */
+export async function installErpStarterChart(ctx: RequestContext, bookId: string) {
+    await assertErpPerson(ctx, 'accounting_manage', 'ErpAccount', bookId);
+    return runInTenantContext(ctx, async (db) => {
+        await readOpenBook(db, ctx, bookId, true);
+        await db.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', `erp-chart:${bookId}`);
+        const first = await db.erpFiscalPeriod.findFirst({ where: { tenantId: ctx.tenantId, bookId }, orderBy: { startsOn: 'asc' }, select: { startsOn: true } });
+        if (!first) throw new ConflictError('Open the book\'s first month first.', { reason: 'ERP_PERIOD_NOT_OPEN' });
+        const held = await db.erpAccount.findMany({
+            where: { tenantId: ctx.tenantId, bookId, code: { in: ERP_STARTER_CHART.map((a) => a.code) } }, select: { code: true }, take: ERP_STARTER_CHART.length,
+        });
+        const has = new Set(held.map((a) => a.code));
+        const missing = ERP_STARTER_CHART.filter((a) => !has.has(a.code));
+        if (missing.length > 0) {
+            await db.erpAccount.createMany({
+                data: missing.map((a) => ({
+                    tenantId: ctx.tenantId, bookId, ...a, kind: 'POSTING' as const, restricted: false, requiredDimensions: [], effectiveFrom: first.startsOn, createdByUserId: ctx.userId ?? null,
+                })),
+            });
+            await logEvent(db, ctx, {
+                action: 'ERP_CHART_STARTED', entityType: 'ErpBook', entityId: bookId,
+                detailsJson: { category: 'custom', event: 'erp_chart_started', codes: missing.map((a) => a.code) },
+            });
+        }
+        return { created: missing.length, kept: has.size };
     });
 }
 

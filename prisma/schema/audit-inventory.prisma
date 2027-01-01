@@ -32,9 +32,10 @@ model AuditInventoryLedgerBalance {
   recordedByUserId     String
   recordedAt           DateTime @default(now())
 
-  tenant Tenant                            @relation(fields: [tenantId], references: [id])
-  audit  Audit                             @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  lists  AuditInventoryLedgerBalanceList[]
+  tenant         Tenant                            @relation(fields: [tenantId], references: [id])
+  audit          Audit                             @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  lists          AuditInventoryLedgerBalanceList[]
+  exceptionLinks AuditInventoryExceptionLink[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, auditId, ordinal])
@@ -656,6 +657,10 @@ model AuditInventoryCutoffCheck {
   tenant Tenant                   @relation(fields: [tenantId], references: [id])
   test   AuditInventoryCutoffTest @relation(fields: [tenantId, testId], references: [tenantId, id], onDelete: Cascade)
 
+  exceptionLinks AuditInventoryExceptionLink[]
+
+  /// For the links that name a check (7f).
+  @@unique([tenantId, id])
   @@unique([tenantId, commandKey])
   // NULLS NOT DISTINCT in the migration: Prisma declares the index and cannot say so.
   @@unique([tenantId, testId, docNo, flow, bookedOn, ordinal], map: "AuditInventoryCutoffCheck_document_ordinal_key")
@@ -691,12 +696,14 @@ model AuditInventoryExceptionLink {
   createdByUserId String
   createdAt       DateTime @default(now())
 
-  tenant  Tenant                   @relation(fields: [tenantId], references: [id])
-  audit   Audit                    @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  line    AuditInventoryCountLine? @relation(fields: [tenantId, countId, countLineId], references: [tenantId, countId, id], onDelete: Cascade)
-  result  AuditInventoryResult?    @relation(fields: [tenantId, runId, resultOutcome, resultRank], references: [tenantId, runId, outcome, rank], onDelete: Cascade)
-  finding Finding?                 @relation(fields: [findingId, tenantId], references: [id, tenantId], onDelete: Cascade)
-  request AuditEvidenceRequest?    @relation(fields: [requestId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  tenant        Tenant                       @relation(fields: [tenantId], references: [id])
+  audit         Audit                        @relation(fields: [auditId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  line          AuditInventoryCountLine?     @relation(fields: [tenantId, countId, countLineId], references: [tenantId, countId, id], onDelete: Cascade)
+  result        AuditInventoryResult?        @relation(fields: [tenantId, runId, resultOutcome, resultRank], references: [tenantId, runId, outcome, rank], onDelete: Cascade)
+  finding       Finding?                     @relation(fields: [findingId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  request       AuditEvidenceRequest?        @relation(fields: [requestId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  ledgerBalance AuditInventoryLedgerBalance? @relation(fields: [tenantId, ledgerBalanceId], references: [tenantId, id], onDelete: Cascade)
+  cutoffCheck   AuditInventoryCutoffCheck?   @relation(fields: [tenantId, cutoffCheckId], references: [tenantId, id], onDelete: Cascade)
 
   @@index([tenantId, findingId])
   @@index([tenantId, requestId])
@@ -704,5 +711,7 @@ model AuditInventoryExceptionLink {
   @@index([tenantId, countId, countLineId])
   @@index([tenantId, runId, resultOutcome, resultRank])
   @@index([tenantId, commandKey])
+  @@index([tenantId, ledgerBalanceId])
+  @@index([tenantId, cutoffCheckId])
   @@schema("public")
 }

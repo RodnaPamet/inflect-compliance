@@ -5,12 +5,24 @@
  * tax point of an invoice and the fiscal treatment are ERP's to decide.
  */
 import { z } from 'zod';
+import { ERP_VAT_GROUNDS } from '@/lib/erp/pricing';
+import { DOCUMENT_LOCALES } from '@/lib/erp/documents/format';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const version = z.number().int().min(1);
 const commandId = z.string().min(8).max(200);
+/** A line states what the VAT Act lists (ЗДДС чл. 114 ал. 1): how much, of what unit, at what price and, with no VAT, why. */
 const line = z
-    .object({ label: z.string().max(200), netMinor: z.number().int(), vatRateBp: z.number().int() })
+    .object({
+        label: z.string().min(1).max(200),
+        netMinor: z.number().int(),
+        vatRateBp: z.number().int(),
+        quantity: z.string().min(1).max(20),
+        unit: z.string().min(1).max(20),
+        unitPrice: z.string().min(1).max(24),
+        discountBp: z.number().int().min(0).max(10000).optional(),
+        ground: z.enum(ERP_VAT_GROUNDS).optional(),
+    })
     .strict();
 const channel = z.enum(['BANK_TRANSFER', 'LICENSED_POSTAL_TRANSFER', 'CASH', 'CARD', 'COURIER_CASH', 'NOT_CLASSIFIED']);
 
@@ -26,8 +38,28 @@ export const ErpSalesInvoiceBody = z
         paymentChannel: channel,
         outletRef: z.string().max(60).nullable().optional(),
         advance: z.boolean().optional(),
+        payToIban: z.string().max(40).nullable().optional(),
     })
     .strict();
+
+/** An invoice written here: its sale is routed and its document issued in one step. */
+export const ErpWrittenInvoiceBody = z
+    .object({
+        commandId,
+        bookId: z.string().max(64),
+        customerId: z.string().max(64),
+        lines: z.array(line).min(1).max(200),
+        taxPointDay: day,
+        issueDay: day,
+        dueDay: day,
+        paymentChannel: channel,
+        advance: z.boolean().optional(),
+        payToIban: z.string().max(40).nullable().optional(),
+    })
+    .strict();
+
+/** The PDF of a document, in Bulgarian unless asked otherwise. */
+export const ErpDocumentPdfQuery = z.object({ lang: z.enum(DOCUMENT_LOCALES).default('bg') }).strict();
 
 export const ErpSalesNoteBody = z
     .object({

@@ -4,11 +4,22 @@
  * body is a 400, never ignored. The route and the hash are ERP's to decide.
  */
 import { z } from 'zod';
+import { ERP_VAT_GROUNDS } from '@/lib/erp/pricing';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const version = z.number().int().min(1);
 const line = z
-    .object({ label: z.string().max(200), netMinor: z.number().int(), vatRateBp: z.number().int() })
+    .object({
+        label: z.string().max(200),
+        netMinor: z.number().int(),
+        vatRateBp: z.number().int(),
+        // What the invoice will state of the line; an invoice issued through the API needs them all.
+        quantity: z.string().min(1).max(20).optional(),
+        unit: z.string().min(1).max(20).optional(),
+        unitPrice: z.string().min(1).max(24).optional(),
+        discountBp: z.number().int().min(0).max(10000).optional(),
+        ground: z.enum(ERP_VAT_GROUNDS).optional(),
+    })
     .strict();
 
 export const ErpRouteCreateBody = z.object({ issuer: z.enum(['EXTERNAL_HANDOFF', 'NATIVE_ERP']), effectiveFrom: day }).strict();

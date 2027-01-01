@@ -394,6 +394,7 @@ describe('paying by card', () => {
         global.fetch = jest.fn(() => new Promise((resolve) => (answer = () => resolve({ ok: true, status: 200, json: async () => ({ url: 'https://pay.example.test/session' }) })))) as unknown as typeof fetch;
         render(<ModulePlansSection plans={paying()} />);
         await user.click(document.getElementById('org-module-plan-CRM-buy') as HTMLElement);
+        await screen.findByTestId('org-module-buy-dialog');
         const submit = document.getElementById('org-module-buy-submit') as HTMLButtonElement;
         await user.click(submit);
         await user.keyboard('{Escape}');
@@ -410,6 +411,7 @@ describe('paying by card', () => {
         stubFetch(() => ({ ok: true, body: { url: 'https://pay.example.test/session' } }));
         render(<ModulePlansSection plans={paying()} />);
         await user.click(document.getElementById('org-module-plan-CRM-buy') as HTMLElement);
+        await screen.findByTestId('org-module-buy-dialog');
         await user.click(document.getElementById('org-module-buy-submit') as HTMLElement);
         await waitFor(() => expect(left).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('navigation') })));
         expect(calls[0].body).toEqual({ offer: 'CRM', seats: 1 });

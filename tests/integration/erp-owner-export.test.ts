@@ -137,13 +137,14 @@ describe('while the plan runs', () => {
             'members/member': await prisma.tenantMembership.count(mine),
             'books/book': 1,
             'books/account': await prisma.erpAccount.count(mine),
-            'books/journal': await prisma.erpJournal.count(mine),
             'documents/supplier-bill': 1,
             'bank/bank-account': 1,
             'payments/payee': (await prisma.erpPayee.count(mine)) - (await prisma.erpPayee.count(employees)),
             'payroll-payments/payee': await prisma.erpPayee.count(employees),
             'employment/employment': 4,
             'payroll/pay-run': await prisma.erpPayRun.count(mine),
+            // The only entry of these books is a pay run's (`erp-owner-export-pay.test.ts`).
+            'payroll/journal': await prisma.erpJournal.count(mine),
             'declarations/declaration': 1,
         });
         // The amounts to pay are in the two kinds, none in both and none in neither.

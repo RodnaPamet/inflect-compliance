@@ -48,6 +48,12 @@ const FrameworkComparePanel = dynamic(
     { ssr: false, loading: () => <SkeletonCard lines={3} /> },
 );
 
+// Most workspaces have it switched off, so it says nothing while it loads.
+const CoverageHistoryPanel = dynamic(
+    () => import('@/components/frameworks/CoverageHistoryPanel').then((m) => m.CoverageHistoryPanel),
+    { ssr: false },
+);
+
 type Tab = 'requirements' | 'packs' | 'coverage' | 'builder';
 
 // framework → getFramework (framework/catalog.ts)
@@ -574,6 +580,10 @@ export default function FrameworkDetailPage() {
                         days. Admins only and behind the workspace's switch; it
                         decides both itself and changes no figure above. */}
                     <EvidenceGapPanel tenantSlug={tenantSlug} frameworkKey={frameworkKey} />
+
+                    {/* The same framework on two earlier days, from the record
+                        the database keeps. Behind the workspace's switch. */}
+                    <CoverageHistoryPanel tenantSlug={tenantSlug} frameworkKey={frameworkKey} />
 
                     {/* The SOC 2 and NIS2 estimate is worked out from ISO
                         27001 controls, so it lives on ISO 27001's Coverage

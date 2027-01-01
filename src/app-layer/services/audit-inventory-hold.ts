@@ -3,6 +3,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import { ConflictError, notFound } from '@/lib/errors/types';
 import { AuditInventoryCountRepository, type StoredCount } from '../repositories/AuditInventoryCountRepository';
+import { AuditInventoryCutoffRepository, type StoredCutoffTest } from '../repositories/AuditInventoryCutoffRepository';
 import { AuditInventoryRunRepository, type StoredRun } from '../repositories/AuditInventoryRunRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
 import type { RequestContext } from '../types';
@@ -40,6 +41,32 @@ export async function holdRun(db: PrismaTx, ctx: RequestContext, runId: string, 
         assertOpen: () => {
             if (run.setAsideAt !== null) throw new ConflictError('This calculation was set aside.', { reason: 'RUN_SET_ASIDE' });
             if (isAuditReadOnly(audit!.status)) throw new ConflictError('This audit is completed or cancelled, so nothing can be recorded in it.', { reason: 'AUDIT_CLOSED' });
+        },
+    };
+}
+
+/** A cut-off test (7e), held the same way. */
+export async function holdCutoffTest(db: PrismaTx, ctx: RequestContext, testId: string, how: 'SHARED' | 'ALONE' = 'SHARED'): Promise<{ test: StoredCutoffTest; assertOpen: () => void }> {
+    const found = await AuditInventoryCutoffRepository.get(db, ctx, testId);
+    const audit = found && (await (how === 'ALONE' ? AuditRepository.lockStatus(db, ctx, found.auditId) : AuditRepository.lockStatusShared(db, ctx, found.auditId)));
+    const test = audit && (await AuditInventoryCutoffRepository.get(db, ctx, testId));
+    if (!test) throw notFound('Cut-off test not found');
+    return {
+        test,
+        assertOpen: () => {
+            if (test.setAsideAt !== null) throw new ConflictError('This cut-off test was set aside.', { reason: 'CUTOFF_SET_ASIDE' });
+            if (isAuditReadOnly(audit!.status)) throw new ConflictError('This audit is completed or cancelled, so nothing can be recorded in it.', { reason: 'AUDIT_CLOSED' });
+        },
+    };
+}
+
+/** An audit, held while something about it is recorded: refused once it is completed or cancelled. */
+export async function holdAudit(db: PrismaTx, ctx: RequestContext, auditId: string): Promise<{ assertOpen: () => void }> {
+    const audit = await AuditRepository.lockStatusShared(db, ctx, auditId);
+    if (!audit) throw notFound('Audit not found');
+    return {
+        assertOpen: () => {
+            if (isAuditReadOnly(audit.status)) throw new ConflictError('This audit is completed or cancelled, so nothing can be recorded in it.', { reason: 'AUDIT_CLOSED' });
         },
     };
 }
