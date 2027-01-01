@@ -22,6 +22,7 @@ import { prismaTestClient } from '../helpers/db';
 import { makeRequestContext } from '../helpers/make-context';
 import { deleteAuditRowsForTenants, deleteAuditRowsForUsers } from '../helpers/audit-cleanup';
 import { nextSofiaClockChange } from '../helpers/sofia-clock-change';
+import { withSeatsFor } from '../helpers/module-seats';
 import { hashForLookup } from '@/lib/security/encryption';
 import { resolveTenantContext } from '@/lib/tenant-context';
 import type { RequestContext } from '@/app-layer/types';
@@ -450,6 +451,51 @@ describe('the customer’s link', () => {
         }
     });
 
+    it('still cancels a confirmed meeting once its host has left, cannot move it, and shows the team who is without a host (#7022)', async () => {
+        const seller = await ctxOf(T1, user.seller);
+        const s = await setup();
+        const other = await setup();
+        const ana = await person();
+        const held = await hold(s, ana.id, on(5, 9));
+        const waiting = await hold(s, ana.id, on(5, 14));
+        const staying = await hold(other, ana.id, on(5, 9));
+        const { links } = await actOnCrmBookingLink(held.confirmLink!.token, {});
+        const move = links.find((l) => l.purpose === 'RESCHEDULE')!.token;
+        const cancel = links.find((l) => l.purpose === 'CANCEL')!.token;
+        expect((await readCrmBookingLink(move)).can.reschedule).toBe(true);
+        expect((await getCrmBooking(seller, held.booking.id)).hostAway).toBe(false);
+
+        // First they lose the right to read CRM, then they leave altogether.
+        await prisma.tenantMembership.update({ where: { tenantId_userId: { tenantId: T1, userId: s.hostUserId } }, data: { role: Role.AUDITOR } });
+        expect((await readCrmBookingLink(move)).can).toEqual({ confirm: false, reschedule: false, cancel: false });
+        await prisma.tenantMembership.delete({ where: { tenantId_userId: { tenantId: T1, userId: s.hostUserId } } });
+
+        // The link to move says that the meeting stands and offers no time; posting to it changes nothing.
+        expect(await readCrmBookingLinkPage(move)).toEqual({ opens: true, locale: 'en' });
+        expect(await readCrmBookingLink(move)).toMatchObject({ upcoming: true, linkUsed: false, slots: null, can: { reschedule: false } });
+        expect(await reasonOf(actOnCrmBookingLink(move, { startsAt: on(5, 12).toISOString() }))).toEqual({ status: 409, reason: 'CRM_BOOKING_LINK_CLOSED' });
+        expect(await bookingRow(held.booking.id)).toMatchObject({ status: 'CONFIRMED' });
+        // Nobody confirms a time of a host who is gone.
+        expect(await reasonOf(actOnCrmBookingLink(waiting.confirmLink!.token, {}))).toEqual({ status: 404, reason: 'CRM_BOOKING_LINK_NOT_FOUND' });
+
+        // The team sees which coming bookings have no host, in the list, in its view and on the booking.
+        const mine = [held.booking.id, waiting.booking.id, staying.booking.id];
+        const listed = (await listCrmBookings(seller, { personId: ana.id })).items;
+        expect(listed.map((b) => [b.id, b.hostAway]).sort()).toEqual([[mine[0], true], [mine[1], true], [mine[2], false]].sort());
+        const needing = await listCrmBookings(seller, { personId: ana.id, conflictsOnly: true });
+        expect(needing.items.map((b) => b.id).sort()).toEqual([mine[0], mine[1]].sort());
+        expect((await getCrmBooking(seller, held.booking.id)).hostAway).toBe(true);
+
+        // The customer cancels it themselves, and it says so.
+        const view = await readCrmBookingLink(cancel);
+        expect(view).toMatchObject({ purpose: 'CANCEL', upcoming: true, can: { cancel: true } });
+        for (const secret of [ana.fullName, s.hostUserId, s.calendarId, user.seller]) expect(JSON.stringify(view)).not.toContain(secret);
+        expect((await actOnCrmBookingLink(cancel, {})).view).toMatchObject({ upcoming: false, booking: { status: 'CANCELLED' } });
+        expect(await bookingRow(held.booking.id)).toMatchObject({ status: 'CANCELLED', cancelledBy: 'CUSTOMER', cancelReason: 'CUSTOMER_REQUEST' });
+        // A booking that no longer stands needs nobody.
+        expect((await getCrmBooking(seller, held.booking.id)).hostAway).toBeNull();
+    });
+
     it('moves a confirmed booking only to a time on offer, keeps it when the move is refused, and frees the old time', async () => {
         const s = await setup();
         const ana = await person();
@@ -748,6 +794,9 @@ describe('who may book whom', () => {
             reason: 'CRM_BOOKING_SCHEDULE_HOURS_INVALID',
         });
         expect(await reasonOf(createCrmBookingSchedule(manager, { ...base, hostUserId: user.seller2 }))).toEqual({ status: 400, reason: 'CRM_BOOKING_HOST_NOT_ELIGIBLE' });
+        // A host needs a seat, where CRM is bought by the seat (#6939).
+        expect(await withSeatsFor(prisma, manager.tenantId, 'CRM', [user.manager], () => reasonOf(createCrmBookingSchedule(manager, base))))
+            .toEqual({ status: 400, reason: 'CRM_PERSON_WITHOUT_SEAT' });
 
         const v1 = await getCrmBookingSchedule(manager, s.scheduleId);
         const paused = await updateCrmBookingSchedule(manager, s.scheduleId, { expectedVersion: v1.version, status: 'PAUSED' });
@@ -757,6 +806,9 @@ describe('who may book whom', () => {
             reason: 'CRM_STALE_VERSION',
         });
         expect((await listCrmBookingSlots(manager, s.scheduleId, { fromDate: localDate(on(13, 12)) })).state).toBe('SCHEDULE_PAUSED');
+        // It is not opened again for a host whose seat went, and says so.
+        expect(await withSeatsFor(prisma, manager.tenantId, 'CRM', [user.manager], () =>
+            reasonOf(updateCrmBookingSchedule(manager, s.scheduleId, { expectedVersion: paused.version, status: 'ACTIVE' })))).toEqual({ status: 400, reason: 'CRM_PERSON_WITHOUT_SEAT' });
         expect(await reasonOf(listCrmBookingSlots(seller, s.scheduleId, {}))).toEqual({ status: 404, reason: 'CRM_BOOKING_SCHEDULE_NOT_FOUND' });
         expect(await reasonOf(hold(s, ana.id, on(13, 9)))).toEqual({ status: 409, reason: 'CRM_BOOKING_SCHEDULE_CLOSED' });
         expect((await listCrmBookingSchedules(seller)).items.map((x) => x.id)).not.toContain(s.scheduleId);

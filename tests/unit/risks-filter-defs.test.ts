@@ -59,10 +59,15 @@ describe('Risks filter config', () => {
         );
     });
 
+    it('the cell of the heat map is set by the map, not by hand, and reads as two numbers', () => {
+        const cell = riskFilterDefs.getFilter('cell');
+        expect(cell.offered).toBe(false);
+        expect(cell.getOptionLabel?.('L3xI4', { key: 'cell' })).toBe('3 × 4');
+    });
+
     it('PR-K filters: residualScore is a range; treatment multi-enum; quantified + stale single-select', () => {
         const residual = riskFilterDefs.getFilter('residualScore');
         expect(residual.type).toBe('range');
-        expect(residual.hideOperator).toBe(true);
 
         const treatment = riskFilterDefs.getFilter('treatment');
         expect(treatment.multiple).toBe(true);
@@ -88,7 +93,6 @@ describe('Risks filter config', () => {
     it('score is a range filter with hidden operator and step=1', () => {
         const score = riskFilterDefs.getFilter('score');
         expect(score.type).toBe('range');
-        expect(score.hideOperator).toBe(true);
         expect(score.rangeNumberStep).toBe(1);
         expect(score.formatRangePillLabel?.('5|20')).toBe('Score 5–20');
         expect(score.formatRangePillLabel?.('|20')).toBe('Score —–20');

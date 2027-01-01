@@ -1512,14 +1512,6 @@ new tenant-membership creation path).
   An item's link keeps its code with no foreign key to the list, so a deleted file leaves the
   way back. The finding's title names the kind and the count, never an item; the
   request names no sample, method or threshold. The audit row names ids and a count only.
-  **Its hardening** (7H, #6261; `docs/implementation-notes/2027-01-01-audit-inventory-hardening.md`):
-  every page and calculation is timed at a million items by `npm run test:inventory-volume`
-  (`tests/inventory-volume/`, run by hand, never in CI). Run it again before changing a statement
-  of the inventory work, and keep its figures in that note. A statement whose CTEs are materialized
-  runs with nested loops and merge joins off (`prepare`, `movementFacts`): the planner takes each
-  CTE for one row, and the warnings read of an ageing scanned the list once per movement, 119 s at
-  100,000 items. What the page says cannot be done and what the procedure refuses are one code
-  on the same data (`audit-inventory-unavailable.test.ts`), a blank column as a missing one.
   Every sign-out goes through `useSignOut` or
   `SignOutForm`, which ask while anything waits; the lint rule
   `local/sign-out-single-seam` holds that.

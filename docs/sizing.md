@@ -11,10 +11,12 @@ This doc lists what shares the machine, which settings bound its capacity, the
 signal that says each one is short, and what to change first.
 
 > **What is measured.** No load test has been run against the production VM,
-> so this doc gives no capacity figure for it. The only load data in the repo
-> is the nightly k6 smoke ([below](#the-k6-baseline)). It runs on a CI runner,
-> without most of the production stack, and as of 2026-10-25 it crosses its own
-> thresholds. Where the repo has no figure, this doc says what to measure.
+> so this doc gives no capacity figure for it. The load data in the repo
+> is the nightly k6 smoke ([below](#the-k6-baseline)) and the weekly launch day
+> of the project module (`PM launch load`; what it found stands in the
+> [module map](inflect-business/islestone-module.md), "As built (9.2c, …)").
+> Both run on a CI runner, without most of the production stack, and as of
+> 2026-10-25 the k6 smoke crosses its own thresholds. Where the repo has no figure, this doc says what to measure.
 
 ## What runs on the VM
 
@@ -215,6 +217,32 @@ medium: extrapolated — untested; today's VM with setting changes; where the ba
 large: extrapolated — untested; a larger machine type running the same compose file
 enterprise: extrapolated — untested; more than one VM; no deployment shape for it in this repo
 -->
+
+### People at work in Islestone
+
+The project module has a load test of its own, because its screens ask more of the server than a list does:
+200 people at once in 50 workspaces, each taking a turn every ten seconds or so (owner decision 871). It was
+measured on 31 December 2026 with the app held to production's own limits (1.5 CPUs, 2 GB, a 1280 MB heap) on
+a test machine, not on the VM, with Postgres beside it and no PgBouncer:
+
+| What they wait for | 95 of 100 within | Limit |
+|---|---:|---:|
+| A page: My Work, a board, a project, an item | 561 ms | 2,000 ms |
+| A list, the Inbox, a search | 270 ms | 1,000 ms |
+| A change | 239 ms | 1,000 ms |
+| A sign-in, while people arrive over five minutes | 482 ms | 3,000 ms |
+
+The app's memory stayed near 1.3 GB. What runs out first is the one thread that runs the app's JavaScript. It
+was busy for 55 to 66 % of the time, and above about 85 % waits grow from tenths of a second to seconds. Its
+work is mostly the number of database statements a screen needs, not their weight, so a larger machine helps
+little; fewer statements, or a second `app` container, do. Signing in is the exception: a password check takes
+close to half a second of a CPU on purpose. When the same 200 people signed in within one minute, half of them
+waited nine seconds or longer, and pages were slow until the last was in.
+
+`PM launch load` (`.github/workflows/pm-launch-load.yml`) repeats the test every Sunday on a GitHub-hosted
+runner, without the container limits. That machine is slower, so everything is closer to its limit there: on 31
+December 2026 pages took up to 1,474 ms, lists 571 ms and changes 973 ms (95 of 100), and all of it was in time.
+`npm run perf:pm-launch` runs it against any server that holds the seed.
 
 ## The k6 baseline
 

@@ -12,6 +12,7 @@
  * Each module's status is its own read, named in a record over every module,
  * so a module added to `GrantedModuleId` fails `tsc` here until it is read.
  */
+import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
@@ -23,9 +24,13 @@ import type { ModuleExportStatus } from '@/app-layer/usecases/module-owner-expor
 
 import { ModuleExportRow } from './ModuleExportRow';
 
-/** An export the owner can see: open, or its window closed. */
-function isShown(status: ModuleExportStatus | undefined): status is ModuleExportStatus {
-    return status !== undefined && (status.open || status.reason === 'MODULE_EXPORT_WINDOW_CLOSED');
+/**
+ * An export the owner can see: open, its window closed, or closed another way while the
+ * owner still holds access taken for it. `changed`: the owner changed that access just now,
+ * and the row stays to say what came of it.
+ */
+function isShown(status: ModuleExportStatus | undefined, changed: boolean): status is ModuleExportStatus {
+    return status !== undefined && (status.open || status.reason === 'MODULE_EXPORT_WINDOW_CLOSED' || status.ownAccess !== undefined || changed);
 }
 
 export function ModuleRecordsSection() {
@@ -37,8 +42,13 @@ export function ModuleRecordsSection() {
         PM: useTenantSWR<ModuleExportStatus>('/admin/module-exports/PM'),
     };
 
+    const [changed, setChanged] = useState<readonly GrantedModuleId[]>([]);
+
     const failed = GRANTED_MODULES.filter((m) => reads[m].error);
-    const shown = GRANTED_MODULES.map((m) => reads[m].data).filter(isShown);
+    const shown = GRANTED_MODULES.flatMap((m) => {
+        const status = reads[m].data;
+        return isShown(status, changed.includes(m)) ? [status] : [];
+    });
     if (failed.length === 0 && shown.length === 0) return null;
 
     return (
@@ -68,7 +78,15 @@ export function ModuleRecordsSection() {
             {shown.length > 0 && (
                 <ul className="space-y-default">
                     {shown.map((status) => (
-                        <ModuleExportRow key={status.module} status={status} />
+                        <ModuleExportRow
+                            key={status.module}
+                            status={status}
+                            accessChanged={changed.includes(status.module)}
+                            onChanged={() => {
+                                setChanged((before) => [...before, status.module]);
+                                void reads[status.module].mutate();
+                            }}
+                        />
                     ))}
                 </ul>
             )}

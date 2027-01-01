@@ -7362,7 +7362,7 @@ As built (9.1, "Send feedback" and the weekly numbers), 2026-12-26:
 - **Releases side by side.** An older worker does not know the job and fails it; the queue tries three
   times, and at worst one week has no mark.
 - **Tests.** `tests/integration/pm-weekly-numbers.test.ts`, `tests/unit/pm/weekly-numbers.test.ts`,
-  `tests/unit/security/feedback-form-address.test.ts`, `tests/unit/observability/pm-weekly-gauges.test.ts`,
+  `tests/unit/security/plain-web-address.test.ts`, `tests/unit/observability/pm-weekly-gauges.test.ts`,
   `tests/rendered/pm-send-feedback.test.tsx`.
 
 As built (9.2a, where a customer reaches support), 2026-12-31:
@@ -7380,6 +7380,166 @@ As built (9.2a, where a customer reaches support), 2026-12-31:
   layout and names no address. The verify and the reset emails are in English only, as they were.
 - **Tests.** `tests/rendered/contact-support.test.tsx`, `tests/unit/support-line.test.ts`,
   `tests/unit/invite-email.test.ts`, `tests/unit/project-guest-email.test.ts`, `tests/unit/env.test.ts`.
+
+As built (9.2b, the way to the status page), 2026-12-31:
+
+- **A second setting beside the support address** (`STATUS_PAGE_URL`, decision 870). "Service status" stands
+  in the account menu and in the same line under the sign-in form, on the "no access" and on both error pages.
+  Either is shown without the other; unset, it is nowhere. The page is made by the owner, the steps are in
+  `docs/deployment.md`.
+- **A plain https address,** held by the check "Send feedback" already had, now under a name of its own
+  (`src/lib/security/plain-web-address.ts`).
+- **Limits.** The emails do not name it. Neither does the page shown when the whole app fails to load
+  (`global-error.tsx`). When the server itself is down nothing of ours can lead there, so the address belongs
+  in what customers are given at the start.
+- **Tests.** `tests/rendered/contact-support.test.tsx`, `tests/unit/security/plain-web-address.test.ts`,
+  `tests/unit/env.test.ts`.
+
+As built (9.2c, a launch day in small), 2026-12-31:
+
+- **How many at once** is decision 871: 50 workspaces with 200 people. Until then nothing had measured it:
+  the nightly run times one person, then ten in one workspace.
+- **A seed of many small workspaces** (`npm run seed:pm-scale -- --shape launch`): fifty of six members and
+  1,000 items, four members of each able to sign in.
+- **People who do what people do** (`npm run perf:pm-launch`, `scripts/pm-perf/launch.mjs`): each signs in,
+  keeps the stream open that tells a page of changes, and takes a turn every ten seconds or so, one in nine a
+  change. How often what is a guess in one table (`TURNS`), to be replaced by what the first weeks show.
+- **It fails** when fewer than 995 of 1,000 answers are what was asked for, or when 95 of 100 waits of a kind
+  took longer than two seconds for a page, one for a read or a change, three for a sign-in.
+- **`PM launch load`** runs it every Sunday at that size, and by hand at another.
+- **The first run did not hold,** on 31 December 2026 on a GitHub machine: half of the pages took between two
+  and five seconds, and 13 of 6,020 answers failed. One server process does all the work, on one processor at
+  a time, and it was at its limit while the machine was a little over half busy. The next parts (9.2d to 9.2f)
+  make each turn cost it less.
+- **Tests.** `tests/unit/pm/launch-load.test.ts`.
+
+As built (9.2d, one request asks once who is asking), 2026-12-31:
+
+- **What the first run showed.** Half of what a small read asked the database was who is asking: the
+  permission check, the module check and the route each asked for the person, the workspace and the modules
+  held, up to three times a request.
+- **One answer a request** (`src/lib/server/request-module-access.ts`). The first answer goes with the
+  request, for that request and no other. Nothing is remembered from one request to the next, so what is
+  withdrawn counts from the next request on, as before.
+- **One statement for a transaction's settings** (`src/lib/db-context.ts`, `tenant-context.ts`). The role,
+  the workspace, the person and what else row-level security reads were bound one statement each.
+- **What it does not do.** No answer about a person's rights is kept in the process or in Redis: that would be
+  a second place where a right is withdrawn late.
+- **Tests.** `tests/unit/request-module-access.test.ts`, `tests/integration/tenant-context-binding.test.ts`,
+  `tests/guards/request-module-access.test.ts`.
+
+As built (9.2e, a screen asks the server for less; #7026), 2026-12-31:
+
+- **Several reads in one request** (`GET pm/together`). What a screen reads at one moment goes out as one
+  request. Each read goes through its own route with all of its checks and gets its own status and body back;
+  `src/lib/modules/pm/contract/reads-together.ts` lists which may, and none that writes, streams or belongs to
+  a visitor from outside. The browser gathers them by itself (`src/lib/pm/reads-together.ts`): a read that is
+  alone keeps its address, and a server that does not know the request gets each read as before. For a
+  signed-in person only, 24 reads at most, charged by the number of reads (`docs/rate-limiting.md`).
+- **No page is fetched before anybody follows its link** (`src/components/pm/links.tsx`). Each link of the
+  module fetched the page behind it when it came into view, two requests a link.
+- **A link in a row acts alone,** in every table of the product. A click on a project's name opened its page
+  twice, once by the link and once by the row; with Ctrl held it opened a new tab and left the list as well.
+  Where a click selects the row, one on its link no longer does.
+- **A ticked row of a long list shows its tick.** Above a thousand rows the table draws those in sight, and a
+  changed selection did not reach them until they were scrolled away and back.
+- **A page's placeholder is drawn in the browser** (`src/components/pm/skeletons.tsx`). It was 38 KB of every
+  page's answer, more than the page.
+- **A page's timings go out together,** four to eight to a request, and at once when the page is left.
+- **How earlier forecasts held is worked out only for the details,** some fifty forecasts each time. The summary on a
+  project's page asks without it (`record=0`); the release before takes that word already.
+- **What a screen costs the one server process,** in milliseconds of its main thread, measured on one machine
+  before and after this part and the next one:
+
+  | | requests before | after | ms before | after |
+  |---|---:|---:|---:|---:|
+  | arrive on My Work | 28 | 12 | 291 | 191 |
+  | open a project | 25 | 4 | 238 | 79 |
+  | open an item | 20 | 5 | 170 | 70 |
+  | list to board | 6 | 1 | 98 | 51 |
+
+- **The load runs ask what a browser asks** (`scripts/pm-perf/screens.mjs`), recorded from the built app. A
+  test holds it to the list above.
+- **Tests.** `tests/integration/pm-reads-together.test.ts` compares every read alone and together for an
+  owner, a viewer, a guest and a private project; `tests/unit/pm/reads-together.test.ts`,
+  `tests/rendered/pm-reads-together.test.tsx`, `tests/rendered/data-table-row-link.test.tsx`,
+  `tests/guards/pm-links-fetch-nothing-ahead.test.ts`.
+
+As built (9.2f, an address finds its route at once), 2026-12-31:
+
+- **Next.js finds a route by trying the pattern of every dynamic route in turn.** The product has 2,271 of
+  them and the module's stand near the end, so each of its requests tried about 1,500: a quarter of the time
+  of a small request, on the one thread that serves everybody.
+- **A patch of `next`** (`patches/next+16.5.3.patch`, `resolve-routes.js`): a tree of the routes by the parts
+  of their addresses says which can fit, three at most, and Next tries those alone and in the same order.
+  Whether one fits is still decided by its own pattern. In development every route is tried, as before.
+- **An update of Next** stops at `npm ci` when the patch no longer fits; `docs/dependency-risk-review.md`
+  says what to look at.
+- **Tests.** `tests/guardrails/next-route-lookup.test.ts` runs the patched code over every route of the
+  product and compares it with trying them all.
+
+As built (9.2g, a copy to test the security of; decision 874), 2026-12-31:
+
+- **A throwaway copy on one machine** (`docs/security-copy.md`): its own database, secrets and certificate, the
+  people and workspaces of the main seed, and no port open to the network. Nothing of this kind is run against
+  production.
+- **Two agents that only read,** one in Islestone's workspace and one in the compliance product's, each with the
+  tools that take a person's or another agent's words (`scripts/security-copy/targets.ts`).
+- **A scope file for Scanent,** written by a command and signed by a person. The command signs nothing, and the
+  guide says why the approver's key stays out of the copy.
+- **Not in it yet:** guests, public links and files are made by hand once the copy runs; the assistant is off,
+  because it costs money. Scanent itself does not test them so far.
+- **Tests.** `tests/unit/security-copy.test.ts` holds each tool to the agents' registry, the settings to what a
+  production server starts with, and the scope to the copy alone.
+
+As built (9.2h, a request asks the database less), 2026-12-31:
+
+- **What the launch load ran into.** With 200 people in 50 workspaces the one server process spent its time on the
+  number of questions to the database, about 110 for each turn of a person, not on pages or on slow statements.
+- **Who is asking** (`src/lib/tenant-context.ts`, `src/lib/server/gate-facts.server.ts`). The seven facts the gates
+  need beside the membership (module roles, grants, opt-outs, subscriptions, sign-in rule, edition) come in one
+  statement and travel with the request's context. The gates decide as before, on the same facts; a caller without
+  them reads its own. An offer that a build does not know still fails the read.
+- **Reads that come one after another share one read-only transaction** (`src/lib/db/shared-read.ts`,
+  `readsInTurn`). Only `GET pm/together` runs its reads so. They join only when workspace, person, modules and
+  options are the same, never two at once, and never one older than a second. A write lets go of it first, and so
+  does whatever asks the database by another way between two reads (the record of a refusal, the check of a
+  sign-in code), so that a request holds one connection at a time (`endSharedRead`).
+- **An answer asked twice in that transaction is asked once** (`onceInRead`): which projects are private to the
+  person, and whether the item may be seen. A transaction that writes asks each time.
+- **A list of work items is two statements** (`WorkItemBesideRepository`): the items, and one that brings what
+  stands beside them for the whole page (labels, field values, repeat, review, the agent's session, the number of
+  files). It was up to ten, and a board asks for a list a column. A firm's name is sealed, so it is read apart, and
+  only for a page that names one.
+- **What a screen asks within a moment goes out together.** The browser gathers for 20 ms (`GATHER_MS`) instead of
+  none: the parts of a page, a board or an item ask within 4 to 15 ms of each other. A page's watch and the pages
+  below it travel along now.
+- **Smaller reads.** A repeat no longer reads the whole item, the people of a workspace are read once instead of
+  once for each status, and the first steps fetch no page before anybody opens it.
+- **People arrive over five minutes in the load test,** not one: a sign-in checks the password twice on purpose,
+  close to half a second of a processor (`scripts/pm-perf/launch.mjs`).
+- **The launch load holds** with it, also with the app held to production's 1.5 processors and 2 GB: 95 of 100
+  pages within 0.6 seconds, lists and changes within 0.3. On GitHub's slower machine it holds too, with little to
+  spare for a change (0.97 of one second). A turn of a person is about 56 questions to the
+  database. The figures, and what happens when 200 people sign in within one minute, are in
+  `docs/sizing.md`.
+- **Tests.** `tests/integration/pm-work-item-rows.test.ts` compares the second statement with the relations; `tests/integration/gate-facts.test.ts` holds the one statement to what the tables say,
+  `tests/unit/shared-read.test.ts` the sharing, and `tests/integration/pm-reads-together.test.ts` compares every
+  read alone and together for an owner, a viewer, a guest and a private project.
+
+As built (9.2i, an item's details ask the database less), 2026-12-31:
+
+- **Why.** With 9.2h the launch load held on GitHub's slower machine too, but 95 of 100 changes took up to 0.97 of
+  the one second they may. A change answers with the item's details, which were read relation by relation.
+- **An item's details are three statements** (`WorkItemRepository.getById`): the item, what a list shows beside it
+  (`WorkItemBesideRepository.of`), and what the details alone show (`detailsOf`: the names of its project, state,
+  type and labels, its live parent, and how many sub-items, comments and watchers it has). It was up to twelve.
+  Opening an item, changing it, moving it and placing it anew all read them.
+  They carry up to 200 labels, not a list's twenty: a repeat's copy takes its labels from here.
+- **A new item's row** comes back in two statements instead of up to six.
+- **The counter of a project's item numbers leaves no audit entry of its own.** It went up by one with every new
+  item, and each time an entry was written beside the item's own, which say who made it, when and as which number.
+- **Tests.** `tests/integration/pm-work-item-rows.test.ts` compares the details with the relations they replace.
 
 As built (8.4b, a project can be private and every read knows it), 2026-12-26:
 
@@ -9628,7 +9788,45 @@ is withdrawn takes nothing from the others. Seats, plans and the count of AI are
 `module-ai-use`), and a person who uses two holds a seat in each. Where a plan counts seats, somebody has a module only
 with a seat that an administrator of the organization gave them, so who of a workspace sees which is decided there.
 
-Left, and not of the combination: ERP has no owner export (#6956) and no search (#6957).
+As built (seats in CRM and ERP, #6939), 2026-12-31: a place of CRM or ERP that chooses a person asks for a seat as well,
+where the module is bought by the seat. It asked for a membership and a key only, so somebody the module refuses
+every page could own a deal or be the approver of a payment.
+
+- **Whom it covers.** CRM: who owns a deal, a lead or a contact, who answers a mail thread, a channel or a booking. ERP:
+  approvers of payments, corrections and orders, who closes a month, checks stock, answers for a filing or signs for
+  the employer. One seam, `src/lib/server/module-seat-people.ts`. `module-people-need-a-seat.test.ts` fails a new place that
+  reads memberships and does not ask, or gives no reason.
+- **What is theirs stays theirs.** Nothing is moved when a seat is taken back, and a payment they approved is still approved.
+  An arriving lead passes over them, and a rule's follow-up is made without an assignee.
+- **The pickers show them**, greyed, with the reason (`GET /users/assignable?seatsOf=`). Whoever is chosen already can be taken
+  out. An agent and an API key hear the refusal they heard before, not who has a seat.
+- **No seat needed:** who keeps a cash box, and the account an employee's record points to. Neither does anything in ERP.
+
+As built (an Owner takes ERP's records away, #6956), 2026-12-31: the Modules page hands out ERP's records beside those of
+CRM and Islestone, for as long as ERP is held and until its exit window closes (`inflect-erp-export/2`). It has to stand
+before ERP is sold by card (decision 865).
+
+- **Everything ERP keeps**, in twenty-three areas, drafts and corrections too: 169 tables, and the files of a supplier's bill and of an
+  approved audit export of the stock. What is not in it is named with its reason in `src/lib/erp/export/left-out.ts`, and a new table
+  or column fails a guard until it is decided.
+- **Payroll, medical, bank and treasury records only for an Owner who holds that access** (U20), ten areas of the twenty-three. The
+  page names them with what each needs, and an Owner gives themselves the access there, also after the plan has ended.
+  A payslip says when somebody fell ill, and a filing to НОИ also where the benefit is paid, so each is an area of its own.
+- **The entries that say what people earn come with payroll, not with the books**: every one on an account that a pay run posts to
+  or a salary is owed on, whether paid by transfer, from the bank's own site or in cash, taken back or entered again. An entry
+  number missing from the books is one of these. The monthly SAF-T file holds all entries and comes with payroll as well, a cash
+  voucher for a salary with the salary payments. Totals by account stay with a month's closing.
+- **What a company brought from its former system** is an area of its own. A row of it that tells a wage, a day of leave or a
+  bank balance, and a payment a restore lost, are in the area whose access shows it.
+- **It stands in place of the nine kinds ERP's move brought** (`inflect-erp-export/1`, a few days earlier), which left payroll and
+  the bank out for good.
+- **A page ends where the rows under its records are 5,000**, one record at least: a month of depreciation has a line for every asset.
+- **A million records of an area** make one file (#7019). The browser puts it together in pieces, at 85 pages a minute so that the owner's
+  other pages keep their share of the read limit: a full one takes about an hour. A lost connection or a release in the middle is
+  waited out for five minutes. The page says that the file is made, not that it is saved: only the browser knows that.
+- **The access an Owner took for the export can be given back after the window closed too**, on the same line of the page.
+
+Left, and not of the combination: nothing. ERP's items, orders, accounts and assets are in the search since #6957.
 
 **The operator's step:** a workspace has a module while its preview flag names it (`MODULE_PREVIEW_CRM_TENANTS`,
 `MODULE_PREVIEW_ERP_TENANTS`, `MODULE_PREVIEW_PM_TENANTS`), so all of the ones granted have to.
@@ -10155,15 +10353,14 @@ and by decision 831 the module calls no provider.
   the launch waits for it and for fixes to what it finds.
 - B. Now, and again before the launch.
 - C. After the launch.
-- *Decided, as recommended: A.* Open: which firm, and the budget. Nothing is ordered.
+- *Decided, as recommended: A.* The budget is decision 872. Decision 874 moved the test behind the launch.
 
 **855. The support address and the status page (9.2).**
 - A. One support address for the whole of inflect, and a status page hosted outside
   its server, so that it stays up when inflect is down.
 - B. One address, and a status page of our own.
 - C. An address of the module's own, and a status page hosted outside.
-- *Decided, as recommended: A.* The address is decision 867. Open: the provider. Nothing
-  is bought.
+- *Decided, as recommended: A.* The address is decision 867, the provider decision 870.
 
 **856. Where compliance deadlines go once a person has one calendar connection
 (825.A).** Asked on 27 December 2026. Until then a deadline went into the person's
@@ -10259,6 +10456,16 @@ outside are built.
 - *Decided on 31 December 2026, as recommended: A.* The owner creates the mailbox; the pages, the guide and
   the emails name it once the deployment does (9.2a).
 
+**868. Interface pieces that came from other projects, before anything is sold.**
+- A. Replace them with our own: charts, filters, the date picker and small pieces, and delete the icons
+  nobody uses.
+- B. Ask for legal advice first.
+- C. Leave them.
+- *Decided on 31 December 2026, as recommended: A,* in small parts, the icons first.
+- *Written anew so far:* the icons, the time series chart with its axes, areas and hover, the number stepper,
+  the slider, the animated container, the label, the table's and the date pickers' types, two hooks and the
+  retrying `fetch`, the filter picker with its pills and the combobox.
+
 **869. The price of a seat of CRM, of ERP, and of both together (853).** A month, before VAT.
 - A. CRM EUR 12, ERP EUR 15, both EUR 22.
 - B. CRM EUR 9, ERP EUR 12, both EUR 18.
@@ -10266,3 +10473,43 @@ outside are built.
 - D. Later: only Islestone is paid by card, and the others are sold in person.
 - *Decided on 31 December 2026, as recommended: A.* A CRM seat costs what one of Islestone does (859). The
   prices are set in Stripe, not in the code (`docs/billing.md`, "Turning on payment by card").
+
+**870. Who hosts the status page (855).**
+- A. Better Stack, its free plan.
+- B. Hyperping, about USD 24 a month.
+- C. Atlassian Statuspage, USD 29 a month.
+- D. No page before the launch.
+- *Decided on 31 December 2026, as recommended: A.* Found after the choice: its price page heads the free
+  plan "for personal projects" while its terms say nothing of companies, and telling subscribers needs a paid
+  plan. The owner asks them first (`docs/deployment.md`, "The status page"); a "no" brings the question back.
+
+**871. How many customers the server must carry at once on the launch day (H8).**
+- A. 50 workspaces with 200 people at work at once.
+- B. 10 workspaces with 50 people.
+- C. 200 workspaces with 1,000 people.
+- *Decided on 31 December 2026, as recommended: A.* A load test of that size is built (9.2c); what it shows to
+  be slow is mended before the launch.
+
+**872. The budget of the outside penetration test (854).**
+- A. Set, with the repeat test after the mending in it.
+- B. A lower one, for a shorter test or one without the repeat.
+- C. Later: the launch waits for the test.
+- *Decided on 31 December 2026, as recommended: A.* The amount is with the owner, not in this public
+  repository. The request for offers is written; the owner sends it and chooses.
+
+**873. When the module's guides appear on the public help site.**
+- A. On the day of the launch.
+- B. At once.
+- C. A few days before the launch.
+- *Decided on 31 December 2026, as recommended: A.* Until then the 79 guides are checked by every build and
+  published by none (`heldSections` in `site/users/manifest.json`).
+
+**874. The penetration test and Scanent (854, 872).** Scanent is the owner's own product
+([RodnaPamet/scanent](https://github.com/RodnaPamet/scanent)): it lists the agents of an estate and what they
+may do, and its prober sends a fixed set of probes to an agent's door (MCP, A2A or an HTTP chat). Web
+applications, networks and hosts are not in it.
+- A. Scanent first, then the outside firm, both before the launch.
+- B. Scanent now, and the outside firm in the first weeks after the launch.
+- C. Only Scanent.
+- *Decided on 31 December 2026: B, against the recommendation (A).* The launch no longer waits for the outside
+  test. What stands before it instead: the scans of every night and week (`docs/dast.md`) and Scanent's run.

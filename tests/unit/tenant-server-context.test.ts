@@ -9,6 +9,8 @@
 
 // ─── Mocks ───
 
+import { gateFactsRow } from '../helpers/gate-facts';
+
 const mockPrisma = {
     tenant: {
         findUnique: jest.fn(),
@@ -23,10 +25,9 @@ const mockPrisma = {
     tenantSecuritySettings: {
         findUnique: jest.fn(async () => null),
     },
-    // "Enforce SSO" (src/lib/auth/sso-enforcement.ts): no provider enforces it here.
-    tenantIdentityProvider: {
-        findMany: jest.fn(async () => []),
-    },
+    // What the workspace and the person hold, asked in one statement: no provider
+    // enforces single sign-on here, and no module is held.
+    $queryRaw: async () => [gateFactsRow()],
 };
 
 jest.mock('@/lib/prisma', () => ({

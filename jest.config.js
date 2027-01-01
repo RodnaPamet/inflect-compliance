@@ -315,9 +315,6 @@ const nodeProject = {
         // database: its own config, `jest.pm-perf.config.js` (Islestone module
         // map, F3).
         '<rootDir>/tests/pm-perf/',
-        // The inventory work at a million items (Infleqt Audit 7H): it takes minutes and measures time, so it
-        // runs only when asked, `npm run test:inventory-volume`, against the test database, as the stress suite does.
-        ...(process.env.JEST_INVENTORY_VOLUME === '1' ? [] : ['<rootDir>/tests/inventory-volume/']),
     ],
     // Companion to the `.claude/` entry above. `testPathIgnorePatterns`
     // stops Jest RUNNING the worktree copies; the haste map crawls

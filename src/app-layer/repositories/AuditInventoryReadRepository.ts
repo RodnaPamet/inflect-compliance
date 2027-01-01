@@ -284,11 +284,7 @@ export class AuditInventoryReadRepository {
 
     /** What an ageing's warnings are said from, read before it. */
     static async movementFacts(db: PrismaTx, ctx: Ctx, run: Parameters<typeof movementFactsSql>[1]): Promise<MovementFacts> {
-        // Its CTEs are materialized, and the planner takes each for one row: with nested loops it scanned the whole list
-        // once for every line of movements, 119 s for 100,000 items (7H). Hash joins, as the calculation after it is made with.
-        await db.$queryRaw`SELECT set_config('enable_nestloop', 'off', true), set_config('enable_mergejoin', 'off', true)`;
         const [facts] = await db.$queryRaw<MovementFacts[]>(movementFactsSql(ctx, run));
-        await db.$queryRaw`SELECT set_config('enable_nestloop', 'on', true), set_config('enable_mergejoin', 'on', true)`;
         return facts!;
     }
 

@@ -402,7 +402,7 @@ const SHARED_SEED_ALLOWLIST: ReadonlyArray<{ file: string; reason: string }> = [
     // (org + ORG_ADMIN/AUDITOR + child-tenant create) for ciso-portfolio.
     { file: 'ai-risk-assessment.spec.ts', reason: 'applies AI suggestions → writes risks to shared tenant; pinned mode:serial so its own tests never race. Isolate later (risk-seed + framework-install factory)' },
     { file: 'ciso-portfolio.spec.ts', reason: 'creates a child tenant in the seeded org; pinned mode:serial. Isolate later (org-topology factory)' },
-    { file: 'org-initiatives.spec.ts', reason: 'seeded acme-org ORG_OWNER (ciso@acme.com) — org-level surface, pinned mode:serial; adds one initiative to the org per run, which no other spec reads' },
+    { file: 'org-initiatives.spec.ts', reason: 'seeded acme-org ORG_ADMIN (ciso@acme.com) — org-level surface, serial; no shared-tenant DATA mutation beyond the org\'s own initiatives' },
 ];
 
 describe('E2E test isolation — shared-seed specs are allowlisted (fullyParallel safety)', () => {
@@ -448,8 +448,8 @@ describe('E2E test isolation — shared-seed specs are allowlisted (fullyParalle
         expect(stale).toEqual([]);
     });
 
-    it('the known shared-seed mutators are pinned mode:serial (no self-race under fullyParallel)', () => {
-        for (const f of ['ai-risk-assessment.spec.ts', 'ciso-portfolio.spec.ts', 'org-initiatives.spec.ts']) {
+    it('the two known shared-seed mutators are pinned mode:serial (no self-race under fullyParallel)', () => {
+        for (const f of ['ai-risk-assessment.spec.ts', 'ciso-portfolio.spec.ts']) {
             const src = codeOf(fs.readFileSync(path.join(E2E_DIR, f), 'utf8'));
             expect(src).toMatch(/test\.describe\.configure\(\{\s*mode:\s*'serial'\s*\}\)/);
         }

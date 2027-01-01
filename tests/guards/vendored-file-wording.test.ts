@@ -100,8 +100,9 @@ describe('vendored files carry no compliance vocabulary', () => {
         // a few hundred files, and the findings list names each line anyway.
         // The floor keeps it from passing on an empty population. It was 300
         // until #5772 deleted the Nucleo set (271 files, 105 glyphs back),
-        // which left 231; the floor moved down with it, keeping a margin.
-        expect(MIRRORED.length).toBeGreaterThan(200);
+        // which left 231, and then to 160, when the icons no page draws were
+        // deleted (owner decision 868), which left 173.
+        expect(MIRRORED.length).toBeGreaterThan(160);
         expect(MIRRORED.flatMap(hits)).toEqual([]);
     });
 

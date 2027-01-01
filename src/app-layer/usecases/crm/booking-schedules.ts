@@ -44,6 +44,7 @@ import {
     type BookingWindow,
     type TakenInterval,
 } from '@/lib/crm/booking-slots';
+import { assertSeatsInTx, seatedOf } from '@/lib/server/module-seat-people';
 import { readCalendarBusyInTx, type CrmCalendarFreshness } from './calendar-sync';
 import { assertCrm, assertCrmChannelManager, isCrmChannelManager, isRecordId } from './policy';
 import { staleVersion } from './records';
@@ -222,8 +223,9 @@ function closedDatesField(value: unknown): string[] {
 }
 
 /**
- * Whether a host may host now: an ACTIVE member who can read CRM, named on a
- * calendar connection of this workspace that is not revoked.
+ * Whether a host may host now: an ACTIVE member who can read CRM and has a
+ * seat in it, named on a calendar connection of this workspace that is not
+ * revoked.
  */
 export async function hostMayHostInTx(
     db: PrismaTx,
@@ -231,18 +233,26 @@ export async function hostMayHostInTx(
     hostUserId: string,
     connectionId: string,
 ): Promise<boolean> {
-    const [membership, connection] = await Promise.all([
-        db.tenantMembership.findFirst({
-            where: { tenantId: ctx.tenantId, userId: hostUserId, status: 'ACTIVE' },
-            select: { role: true, restrictedAccess: true, customRole: { select: { permissionsJson: true, baseRole: true } } },
-        }),
-        db.crmChannelConnection.findFirst({
-            where: { id: connectionId, tenantId: ctx.tenantId, kind: 'CALENDAR', revokedAt: null },
-            select: { assigneeUserIds: true },
-        }),
-    ]);
-    if (!membership || !connection) return false;
-    return permissionsForMembership(membership).crm.view && connection.assigneeUserIds.includes(hostUserId);
+    const connection = await db.crmChannelConnection.findFirst({
+        where: { id: connectionId, tenantId: ctx.tenantId, kind: 'CALENDAR', revokedAt: null },
+        select: { assigneeUserIds: true },
+    });
+    if (!connection?.assigneeUserIds.includes(hostUserId)) return false;
+    return !(await hostsAwayInTx(db, ctx.tenantId, [hostUserId])).has(hostUserId);
+}
+
+/** Of these hosts, those who can no longer open CRM: no ACTIVE member, without the right to read it, or without a seat in it. */
+export async function hostsAwayInTx(db: PrismaTx, tenantId: string, hostUserIds: readonly string[]): Promise<Set<string>> {
+    const ids = [...new Set(hostUserIds)];
+    if (ids.length === 0) return new Set();
+    const members = await db.tenantMembership.findMany({
+        where: { tenantId, userId: { in: ids }, status: 'ACTIVE' },
+        select: { userId: true, role: true, restrictedAccess: true, customRole: { select: { permissionsJson: true, baseRole: true } } },
+        take: ids.length,
+    });
+    const readers = members.filter((m) => permissionsForMembership(m).crm.view).map((m) => m.userId);
+    const here = new Set(await seatedOf(db, tenantId, 'CRM', readers));
+    return new Set(ids.filter((id) => !here.has(id)));
 }
 
 // ─── Reads ───────────────────────────────────────────────────────────────
@@ -329,10 +339,12 @@ export async function createCrmBookingSchedule(ctx: RequestContext, input: CrmBo
             throw badRequest('Choose a calendar connection that is not revoked.', { reason: 'CRM_BOOKING_CALENDAR_INVALID', field: 'connectionId' });
         }
         if (!(await hostMayHostInTx(db, ctx, input.hostUserId, input.connectionId))) {
-            throw badRequest('Choose a member who is active here, can read CRM and is named on the calendar.', {
+            const notEligible = badRequest('Choose a member who is active here, can read CRM and is named on the calendar.', {
                 reason: 'CRM_BOOKING_HOST_NOT_ELIGIBLE',
                 field: 'hostUserId',
             });
+            await assertSeatsInTx(db, ctx, 'CRM', [input.hostUserId], notEligible);
+            throw notEligible;
         }
         const live = await db.crmBookingSchedule.count({ where: { tenantId: ctx.tenantId, status: { not: 'RETIRED' } } });
         if (live >= CRM_BOOKING_SCHEDULES_MAX) {
@@ -437,7 +449,9 @@ export async function updateCrmBookingSchedule(
         if (effective.length === 0) return viewOf(ctx, before);
         if (data.status === 'ACTIVE' && before.status !== 'ACTIVE') {
             if (!(await hostMayHostInTx(db, ctx, before.hostUserId, before.connectionId))) {
-                throw new ConflictError('The host can no longer host on this calendar.', { reason: 'CRM_BOOKING_HOST_UNAVAILABLE' });
+                const unavailable = new ConflictError('The host can no longer host on this calendar.', { reason: 'CRM_BOOKING_HOST_UNAVAILABLE' });
+                await assertSeatsInTx(db, ctx, 'CRM', [before.hostUserId], unavailable);
+                throw unavailable;
             }
         }
         const moved = await db.crmBookingSchedule.updateMany({

@@ -21,6 +21,7 @@ import { NextRequest } from 'next/server';
 import { Role, type PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { asDate, openHrWorkspace, todayPlus, type HrWorkspace } from '../helpers/erp-hr-fixtures';
+import { exportedWithoutKeys } from '../helpers/erp-owner-export';
 import type { RequestContext } from '@/app-layer/types';
 import type { EmploymentEventView, SubmissionStepInput } from '@/lib/erp/hr/wire';
 import { isValidEgn } from '@/lib/erp/hr/identifiers';
@@ -261,11 +262,7 @@ async function sharedSurfaces(ctx: RequestContext, words: string[]): Promise<Rec
         dashboard: await answerOf(() => getDashboardData(ctx)),
         recentActivity: await answerOf(() => getDashboardRecentActivity(ctx)),
         executive: await answerOf(() => getExecutiveDashboard(ctx)),
-        moduleExport: await answerOf(async () => {
-            const pages = [];
-            for (const kind of ERP_EXPORT_KINDS) pages.push(await exportModuleRecordsPage(ctx, 'ERP', kind, null));
-            return pages;
-        }),
+        moduleExport: await answerOf(() => exportModuleRecordsPage(ctx, 'ERP', 'books', null)),
     };
     // The hits alone: a search repeats the reader's own words back.
     for (const [i, w] of words.entries()) {
@@ -468,7 +465,8 @@ describe('the planted values', () => {
             }
             expect({ name, saw: found((await answerOf(() => listAuditLogPage(ctx))).text) }).toEqual({ name, saw: [] });
         }
-        expect(await reasonOf(() => exportModuleRecordsPage(keeper, 'ERP', 'employments', null))).toBe('400 MODULE_EXPORT_UNKNOWN_KIND');
+        // The owner's export gives an Owner without the keys none of it.
+        expect(found(await exportedWithoutKeys(await ws.ctxOf(await ws.addMember('exporter', Role.OWNER))))).toEqual([]);
         const bundle = JSON.stringify(await exportTenantData({ tenantId: ws.tenantId }));
         expect(found(bundle)).toEqual([]);
         for (const id of refused.taskIds) {

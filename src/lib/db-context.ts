@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import { TENANT_TX_OPTIONS } from '@/lib/db/concurrency-limits';
+import { TENANT_TX_OPTIONS, TENANT_TX_TIMEOUT_MS } from '@/lib/db/concurrency-limits';
 import { prisma, prismaRead } from './prisma';
 import type { RequestContext } from '@/app-layer/types';
 import {
@@ -9,6 +9,7 @@ import {
 } from './audit-context';
 import { KEK_BYPASS_SOURCES, isKekBypassSource } from './db/kek-bypass-sources';
 import { heldModulesSetting, modulesReadableBy } from '@/lib/modules/gate';
+import { endSharedRead, inReadTransaction, JOIN_WITHIN_MS } from '@/lib/db/shared-read';
 import { taskAudiencesOf, taskAudiencesSetting } from '@/lib/modules/task-audiences';
 
 export type PrismaTx = Omit<
@@ -161,6 +162,8 @@ export async function runInTenantContext<T>(
     if (options?.timeout) txOptions.timeout = options.timeout;
     if (options?.maxWait) txOptions.maxWait = options.maxWait;
 
+    await endSharedRead();
+
     // Bind full audit context so middleware can access tenantId, userId, requestId
     return runWithAuditContext(
         {
@@ -171,21 +174,21 @@ export async function runInTenantContext<T>(
         },
         () =>
             p.$transaction(async (tx) => {
-                await tx.$executeRaw`SET LOCAL ROLE app_user`;
-                // PR3 perf: combine the two GUC writes into ONE round-trip
-                // (was two separate `SELECT set_config(...)` calls). RLS
-                // isolation is unchanged — same transaction-local
-                // `app.tenant_id` (the RLS predicate) + `app.request_id`
-                // (audit correlation), same `app_user` role. Cuts per-context
-                // RLS setup from 3 round-trips to 2; the executive dashboard
-                // alone opens ~6 such contexts, removing ~6 round-trips/load.
+                // ONE round-trip for the whole binding (PR3 perf, and the launch
+                // load of PM's part 9): `set_config('role', …, true)` is
+                // `SET LOCAL ROLE` in a form that can stand beside the others.
+                // RLS isolation is unchanged: the same transaction-local
+                // `app_user` role, `app.tenant_id` (the RLS predicate) and
+                // `app.request_id` (audit correlation), set before the first
+                // statement that touches a table. A page opens several such
+                // contexts, and every one of them paid three round-trips.
                 // P02.2a: the request's held modules ride the same round trip,
                 // for the task engine's `module_visibility` row policy. P05.1a:
                 // only those whose `view` key the person holds
                 // (`modulesReadableBy`), and the person, for `task_visible_to`
                 // (a module task private to one person). P22: the audiences the
                 // request belongs to, for `task_audience` (a group's task).
-                await tx.$executeRaw`SELECT set_config('app.tenant_id', ${ctx.tenantId}, true), set_config('app.request_id', ${ctx.requestId}, true), set_config('app.held_modules', ${heldModulesSetting(modulesReadableBy(ctx.heldModules, ctx.appPermissions))}, true), set_config('app.user_id', ${ctx.userId ?? ''}, true), set_config('app.task_audiences', ${taskAudiencesSetting(taskAudiencesOf(ctx))}, true)`;
+                await tx.$executeRaw`SELECT set_config('role', 'app_user', true), set_config('app.tenant_id', ${ctx.tenantId}, true), set_config('app.request_id', ${ctx.requestId}, true), set_config('app.held_modules', ${heldModulesSetting(modulesReadableBy(ctx.heldModules, ctx.appPermissions))}, true), set_config('app.user_id', ${ctx.userId ?? ''}, true), set_config('app.task_audiences', ${taskAudiencesSetting(taskAudiencesOf(ctx))}, true)`;
                 // RE-BOUND INSIDE THE TRANSACTION, because `tx` does not exist
                 // until here. The outer binding carries the identifiers middleware
                 // needs before the transaction opens; this adds the one thing that
@@ -223,7 +226,9 @@ export async function runInTenantContext<T>(
  *
  * NEVER use for read-after-write, auth, session, or billing reads — those
  * MUST stay on the primary via `runInTenantContext`. See
- * docs/database-routing.md.
+ * docs/database-routing.md. A read that a screen repeats right after its own
+ * write, and that never writes itself, may say `primary: true`: the same
+ * read-only transaction, on the primary.
  *
  * ```ts
  * export async function getControlDashboard(ctx: RequestContext) {
@@ -234,7 +239,7 @@ export async function runInTenantContext<T>(
 export async function runInTenantReadContext<T>(
     ctx: RequestContext,
     callback: (db: PrismaTx) => Promise<T>,
-    options?: { timeout?: number; maxWait?: number }
+    options?: { timeout?: number; maxWait?: number; primary?: boolean }
 ): Promise<T> {
     // Defaults DECLARED, not inherited (#3266). `{}` here meant Prisma's
     // 2000 ms `maxWait` at 1010 of 1018 call sites; a per-call override
@@ -242,6 +247,8 @@ export async function runInTenantReadContext<T>(
     const txOptions: { timeout?: number; maxWait?: number } = { ...TENANT_TX_OPTIONS };
     if (options?.timeout) txOptions.timeout = options.timeout;
     if (options?.maxWait) txOptions.maxWait = options.maxWait;
+    // One and the same client while no replica is configured.
+    const client = options?.primary ? prisma : prismaRead;
 
     return runWithAuditContext(
         {
@@ -250,18 +257,27 @@ export async function runInTenantReadContext<T>(
             requestId: ctx.requestId,
             source: 'api',
         },
-        () =>
-            prismaRead.$transaction(async (tx) => {
-                await tx.$executeRaw`SET LOCAL ROLE app_user`;
-                // READ ONLY before the first data statement — SET ROLE
-                // above doesn't count as one. set_config() is allowed in a
-                // read-only tx (it mutates session state, not tables).
-                await tx.$executeRaw`SET TRANSACTION READ ONLY`;
-                // The same bindings as `runInTenantContext` (P02.2a, P05.1a, P22).
-                await tx.$executeRaw`SELECT set_config('app.tenant_id', ${ctx.tenantId}, true), set_config('app.request_id', ${ctx.requestId}, true), set_config('app.held_modules', ${heldModulesSetting(modulesReadableBy(ctx.heldModules, ctx.appPermissions))}, true), set_config('app.user_id', ${ctx.userId ?? ''}, true), set_config('app.task_audiences', ${taskAudiencesSetting(taskAudiencesOf(ctx))}, true)`;
-                return callback(tx);
-            }, txOptions)
-    ) as Promise<T>;
+        () => {
+            const held = heldModulesSetting(modulesReadableBy(ctx.heldModules, ctx.appPermissions));
+            const audiences = taskAudiencesSetting(taskAudiencesOf(ctx));
+            const open = (use: (tx: PrismaTx) => Promise<unknown>, shared: boolean): Promise<unknown> =>
+                client.$transaction(async (tx) => {
+                    // The same bindings as `runInTenantContext` (P02.2a, P05.1a, P22),
+                    // and `transaction_read_only`, which is SET TRANSACTION READ ONLY
+                    // in the form that shares the round-trip: from here on Postgres
+                    // refuses a write, and nothing can turn it off again once a table
+                    // has been read. set_config() itself is allowed in a read-only
+                    // transaction (it changes session state, not tables).
+                    await tx.$executeRaw`SELECT set_config('role', 'app_user', true), set_config('transaction_read_only', 'on', true), set_config('app.tenant_id', ${ctx.tenantId}, true), set_config('app.request_id', ${ctx.requestId}, true), set_config('app.held_modules', ${held}, true), set_config('app.user_id', ${ctx.userId ?? ''}, true), set_config('app.task_audiences', ${audiences}, true)`;
+                    return use(tx);
+                }, shared ? { ...txOptions, timeout: (txOptions.timeout ?? TENANT_TX_TIMEOUT_MS) + JOIN_WITHIN_MS } : txOptions);
+            // Every value bound above is in it, so a read only ever joins a
+            // transaction bound to exactly what it would bind itself. Whoever
+            // asks for limits of its own has a transaction of its own.
+            const bound = JSON.stringify([ctx.tenantId, ctx.requestId, held, ctx.userId ?? '', audiences, client === prismaRead, options?.timeout ?? null, options?.maxWait ?? null]);
+            return inReadTransaction(bound, open, callback);
+        }
+    );
 }
 
 /**

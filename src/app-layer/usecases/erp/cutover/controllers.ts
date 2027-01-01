@@ -5,6 +5,7 @@
 import type { PrismaTx } from '@/lib/db-context';
 import { permissionsForMembership } from '@/lib/permissions';
 import type { UnsettledAccess } from '@/lib/erp/cutover/unsettled';
+import { seatedOf } from '@/lib/server/module-seat-people';
 
 const MEMBERS_MAX = 500;
 
@@ -15,7 +16,7 @@ export interface ErpController {
     readonly may: Readonly<Record<UnsettledAccess, boolean>>;
 }
 
-/** Everybody who reads the books, whoever joined first in front. */
+/** Everybody who reads the books and can open ERP, whoever joined first in front. */
 export async function readErpControllersInTx(db: PrismaTx, tenantId: string): Promise<ErpController[]> {
     const rows = await db.tenantMembership.findMany({
         where: { tenantId, status: 'ACTIVE' },
@@ -23,9 +24,10 @@ export async function readErpControllersInTx(db: PrismaTx, tenantId: string): Pr
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: MEMBERS_MAX,
     });
+    const seated = new Set(await seatedOf(db, tenantId, 'ERP', rows.map((m) => m.userId)));
     return rows.flatMap((m) => {
         const keys = permissionsForMembership(m);
-        if (!keys.erp_accounting.view) return [];
+        if (!keys.erp_accounting.view || !seated.has(m.userId)) return [];
         const payroll = keys.erp.payroll_view;
         return [{
             userId: m.userId, approves: keys.erp_accounting.accounting_approve,
