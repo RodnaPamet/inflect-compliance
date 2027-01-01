@@ -24,7 +24,7 @@ jest.mock('@/components/ui/charts', () => ({
         yScale: (v: number) => 200 - v * 2,
         width: 400,
         height: 200,
-        leftAxisMargin: 40,
+        margin: { top: 12, right: 5, bottom: 32, left: 45 },
     }),
 }));
 
@@ -45,12 +45,12 @@ describe('Epic 41 — TargetLine', () => {
 
         const line = root?.querySelector('line');
         expect(line).not.toBeNull();
-        // y-projection: 200 - 50*2 = 100
-        expect(line?.getAttribute('y1')).toBe('100');
-        expect(line?.getAttribute('y2')).toBe('100');
-        // Spans from leftAxisMargin (40) to width (400)
-        expect(line?.getAttribute('x1')).toBe('40');
-        expect(line?.getAttribute('x2')).toBe('400');
+        // y-projection: 200 - 50*2 = 100, below the margin of 12
+        expect(line?.getAttribute('y1')).toBe('112');
+        expect(line?.getAttribute('y2')).toBe('112');
+        // Spans the plot: from the left margin (45), 400 wide
+        expect(line?.getAttribute('x1')).toBe('45');
+        expect(line?.getAttribute('x2')).toBe('445');
         expect(line?.getAttribute('stroke-dasharray')).toBe('4 4');
     });
 
