@@ -17,9 +17,10 @@
  * 2026-12-18, shown to admins only, behind a per-tenant switch that is off by
  * default.
  *
- * WHY FORWARD ONLY. A past state cannot be reconstructed: evidence↔control
- * links are hard-deleted and mapping strength is overwritten in place. Only
- * "now" and a FUTURE instant are faithful, and the future instant is faithful
+ * WHY FORWARD ONLY. These reads are of the live rows, where evidence↔control
+ * links are hard-deleted and mapping strength is overwritten in place: a past
+ * date is `CoverageHistoryEvent`'s to answer, never theirs. Here only "now" and
+ * a FUTURE instant are faithful, and the future instant is faithful
  * only because what changes evidence on its own is known. The coverage
  * predicate reads `expiredAt` against a supplied instant, and TWO scheduled
  * sweeps take an item out of it:

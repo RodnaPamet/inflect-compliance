@@ -4878,3 +4878,24 @@ enum ErpSalaryInstructionWithdrawal {
 
   @@schema("public")
 }
+
+/// What a `CoverageHistoryEvent` is about.
+enum CoverageHistorySubject {
+  EVIDENCE_LINK // an evidence item linked to a control
+  REQUIREMENT_LINK // a control linked to a requirement, with its override
+  CONTROL // the control's own applicability, and whether it is deleted
+  EVIDENCE // the evidence item's status and dates
+
+  @@schema("public")
+}
+
+/// What happened to the subject of a `CoverageHistoryEvent`, or to a mapping
+/// (`RequirementMappingRevision`).
+enum CoverageHistoryChange {
+  BASELINE // it was there when the record began
+  ADDED
+  CHANGED
+  REMOVED
+
+  @@schema("public")
+}

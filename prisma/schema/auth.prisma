@@ -179,6 +179,7 @@ model Tenant {
   controlContributors                  ControlContributor[]
   controlEvidenceLinks                 ControlEvidenceLink[]
   evidenceControlLinks                 EvidenceControlLink[]
+  coverageHistoryEvents                CoverageHistoryEvent[]
   evidenceRiskLinks                    EvidenceRiskLink[]
   evidenceAssetLinks                   EvidenceAssetLink[]
   evidenceTags                         EvidenceTag[]
@@ -2800,6 +2801,13 @@ model TenantSecuritySettings {
   /// `usecases/framework/evidence-gaps.ts`, which answers `{ enabled: false }`
   /// and computes nothing while it is off.
   evidenceGapPanelEnabled Boolean  @default(false)
+
+  /// Whether a framework's Coverage tab compares two dates of the coverage
+  /// history (`usecases/framework/coverage-history.ts`). Off, it answers
+  /// `{ enabled: false }` and works nothing out; the history is recorded either
+  /// way. Written and audited as the switch above
+  /// (`COVERAGE_HISTORY_SWITCH_CHANGED`).
+  coverageHistoryEnabled Boolean @default(false)
 
   /// ─── PER-TENANT AI FEATURE TOGGLES ────────────────────────────────
   ///

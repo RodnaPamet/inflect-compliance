@@ -77,6 +77,8 @@ export const UpdateTenantSecuritySettingsInput = z
          * admins (owner decision, 2026-12-18). Default off. A plain boolean.
          */
         evidenceGapPanelEnabled: z.boolean().optional(),
+        /** Whether that tab compares two dates of the coverage history. Default off. */
+        coverageHistoryEnabled: z.boolean().optional(),
         /**
          * The API-key rotation age the credential-hygiene pass applies, in
          * whole days (#3708). Null clears it, and the pass then applies the
