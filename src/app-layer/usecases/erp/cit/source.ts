@@ -97,7 +97,7 @@ async function readResultInTx(db: PrismaTx, tenantId: string, bookId: string, ta
         where: { tenantId, bookId, code: { in: codes } }, select: { id: true, code: true }, orderBy: { code: 'asc' }, take: codes.length,
     });
     const of = (journal: Prisma.ErpJournalWhereInput): Promise<Sums> => sums(db, {
-        tenantId, bookId, accountId: { in: held.map((a) => a.id) }, journal: { status: 'POSTED', currency, entryDate: inYear, ...journal },
+        tenantId, bookId, accountId: { in: held.map((a) => a.id) }, journal: { bookId, status: 'POSTED', currency, entryDate: inYear, ...journal },
     });
     // Either one taken back by hand leaves both sides out, as the frozen result does.
     const closeEntry = (documentType: string): Prisma.ErpJournalWhereInput => {

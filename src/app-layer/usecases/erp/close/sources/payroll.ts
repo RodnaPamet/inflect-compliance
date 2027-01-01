@@ -54,7 +54,7 @@ async function bookedInTx(db: PrismaTx, scope: CloseScope): Promise<Map<string, 
         where: {
             tenantId: scope.tenantId, bookId: scope.bookId,
             journal: {
-                status: 'POSTED', currency: scope.currency, entryDate: { gte: scope.startsOn, lte: scope.endsOn },
+                bookId: scope.bookId, status: 'POSTED', currency: scope.currency, entryDate: { gte: scope.startsOn, lte: scope.endsOn },
                 OR: [{ source }, { reverses: { is: { source } } }],
             },
         },

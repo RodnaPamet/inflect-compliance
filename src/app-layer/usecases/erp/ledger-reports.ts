@@ -103,7 +103,7 @@ async function sumsByAccount(
 ): Promise<Map<string, Sums>> {
     const groups = await db.erpJournalLine.groupBy({
         by: ['accountId'],
-        where: { tenantId: ctx.tenantId, bookId, ...extra, journal: { status: 'POSTED', ...journal } },
+        where: { tenantId: ctx.tenantId, bookId, ...extra, journal: { bookId, status: 'POSTED', ...journal } },
         _sum: { debitMinor: true, creditMinor: true },
         orderBy: { accountId: 'asc' },
     });
@@ -250,7 +250,7 @@ export async function getErpAccountLedger(ctx: RequestContext, accountId: string
         if (query.cursor) {
             if (!isErpRecordId(query.cursor)) invalid('cursor', 'Not a line id.');
             const c = await db.erpJournalLine.findFirst({
-                where: { ...base, id: query.cursor, journal: { status: 'POSTED' } },
+                where: { ...base, id: query.cursor, journal: { bookId: account.bookId, status: 'POSTED' } },
                 select: { lineNo: true, journal: { select: { entryDate: true, number: true } } },
             });
             if (!c || c.journal.number === null) invalid('cursor', 'Not a line of this ledger.');
@@ -259,7 +259,7 @@ export async function getErpAccountLedger(ctx: RequestContext, accountId: string
         for (const currency of currencies) { // guardrail-allow: n+1 — a few sums per currency; a book holds at most BGN and EUR (the 2026 changeover).
             const sum = async (journal: Prisma.ErpJournalWhereInput, extra: Prisma.ErpJournalLineWhereInput = {}) => {
                 const a = await db.erpJournalLine.aggregate({
-                    where: { ...base, ...extra, journal: { status: 'POSTED', currency, ...journal } },
+                    where: { ...base, ...extra, journal: { bookId: account.bookId, status: 'POSTED', currency, ...journal } },
                     _sum: { debitMinor: true, creditMinor: true },
                 });
                 return { debitMinor: a._sum.debitMinor ?? 0, creditMinor: a._sum.creditMinor ?? 0 };
@@ -289,7 +289,7 @@ export async function getErpAccountLedger(ctx: RequestContext, accountId: string
         const rows: LedgerLineRow[] = await db.erpJournalLine.findMany({
             where: {
                 ...base,
-                journal: { status: 'POSTED', entryDate: inWindow },
+                journal: { bookId: account.bookId, status: 'POSTED', entryDate: inWindow },
                 ...(after ? { NOT: beforeLine(after), id: { not: query.cursor } } : {}),
             },
             select: ledgerLineSelect,
@@ -409,7 +409,7 @@ export async function getErpSubledgerReconciliation(ctx: RequestContext, bookId:
                 const ledger = await sumsByAccount(db, ctx, bookId, journal, { accountId: { in: ids } });
                 const items = await db.erpOpenItem.groupBy({
                     by: ['accountId'],
-                    where: { tenantId: ctx.tenantId, bookId, accountId: { in: ids }, journal: { status: 'POSTED', ...journal } },
+                    where: { tenantId: ctx.tenantId, bookId, accountId: { in: ids }, journal: { bookId, status: 'POSTED', ...journal } },
                     _sum: { signedMinor: true },
                     orderBy: { accountId: 'asc' },
                 });
