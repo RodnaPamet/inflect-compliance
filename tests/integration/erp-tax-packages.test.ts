@@ -189,7 +189,7 @@ describe('decisions about documents', () => {
 
 describe('VIES', () => {
     it('carries a qualifying supply to an EU VAT number, and the sale itself has no Bulgarian VAT', async () => {
-        // ERP does not issue a cross-border invoice itself, so the supply arrives as a typed line.
+        // A sale from outside ERP arrives as a typed line; ERP's own are in erp-sell-abroad.
         const line = {
             register: 'SALES' as const, documentCode: '01', documentNumber: '0000009001', documentDay: '2026-09-09', taxPointDay: '2026-09-09',
             counterparty: { legalName: 'Buyer GmbH', countryCode: 'DE', vatNumber: 'DE123456788' }, lines: [{ taxCode: 'OUT_EU_SERVICE', baseMinor: 100000, vatMinor: 0, deduction: null }],

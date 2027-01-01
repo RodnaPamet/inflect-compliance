@@ -209,11 +209,15 @@ export async function saleRateInTx(db: PrismaTx, sale: { currency: string; perio
     return { eurRate, eurRateDay, eurRateSource: sale.eurRateSource === 'ECB' ? 'ECB' : 'TYPED' };
 }
 
+/** The rate a document was issued at; null on one in lev or euro, and on one written before rates were kept. */
+function storedRate(d: Pick<ErpSalesDocumentRow, 'eurRate' | 'eurRateDay' | 'eurRateSource'>): SaleRate | null {
+    if (!d.eurRate || !d.eurRateDay || !d.eurRateSource) return null;
+    return { eurRate: d.eurRate, eurRateDay: dateAsDay(d.eurRateDay), eurRateSource: d.eurRateSource === 'ECB' ? 'ECB' : 'TYPED' };
+}
+
 /** The rate a note takes over from its invoice. */
 export function rateOfInvoice(invoice: ErpSalesDocumentRow, periodCurrency: string): SaleRate | null {
-    const rate = invoice.eurRate && invoice.eurRateDay && invoice.eurRateSource
-        ? { eurRate: invoice.eurRate, eurRateDay: dateAsDay(invoice.eurRateDay), eurRateSource: invoice.eurRateSource === 'ECB' ? 'ECB' as const : 'TYPED' as const }
-        : null;
+    const rate = storedRate(invoice);
     if (invoice.currency !== periodCurrency && !(rate && periodCurrency === 'EUR')) {
         throw new ConflictError('A note is in its invoice\'s currency, which is not the period\'s.', { reason: 'ERP_SALES_NOTE_CURRENCY' });
     }
@@ -948,7 +952,7 @@ async function checkedDocument(ctx: RequestContext, documentId: string) {
             noteReason: d.noteReason, taxPointDay: dateAsDay(d.taxPointDay), issueDay: dateAsDay(d.issueDay),
             dueDay: d.dueDay ? dateAsDay(d.dueDay) : null, currency: d.currency,
             seller: d.sellerJson as unknown as FrozenSeller, buyer: d.buyerJson as unknown as FrozenBuyer, lines: d.linesJson as unknown as SaleLine[], vatRegistered: d.vatRegistered,
-            paymentChannel: d.paymentChannel,
+            paymentChannel: d.paymentChannel, ...(storedRate(d) ?? {}),
         };
         const rehearsal = await isErpRehearsalInTx(db, ctx.tenantId);
         const text = renderSalesDocument(content, d.artifactRevision as SalesLayout, rehearsal);
