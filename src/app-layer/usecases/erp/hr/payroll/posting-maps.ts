@@ -33,12 +33,13 @@ const COLUMN = {
     PROFESSIONAL_PENSION: 'professionalPensionAccountId',
     HEALTH_INSURANCE: 'healthInsuranceAccountId',
     NET_DEDUCTIONS: 'netDeductionsAccountId',
+    VOUCHER_TAX: 'voucherTaxAccountId',
 } as const satisfies Record<PayrollPostingRole, string>;
 
 const mapSelect = {
     id: true, mapNumber: true, wagesExpenseAccountId: true, contributionsExpenseAccountId: true, netPayAccountId: true,
     incomeTaxAccountId: true, stateInsuranceAccountId: true, supplementaryPensionAccountId: true, professionalPensionAccountId: true,
-    healthInsuranceAccountId: true, netDeductionsAccountId: true, preparedByUserId: true, preparedAt: true,
+    healthInsuranceAccountId: true, netDeductionsAccountId: true, voucherTaxAccountId: true, preparedByUserId: true, preparedAt: true,
 } satisfies Prisma.ErpPayrollPostingMapSelect;
 type MapRow = Prisma.ErpPayrollPostingMapGetPayload<{ select: typeof mapSelect }>;
 
@@ -53,7 +54,8 @@ export interface PostingAccount {
     readonly label: string;
     readonly restricted: boolean;
 }
-export type PostingAccounts = Readonly<Record<PayrollPostingRole, PostingAccount>>;
+/** Every part has an account, but the tax on food vouchers on a map set before there was one. */
+export type PostingAccounts = Readonly<Record<Exclude<PayrollPostingRole, 'VOUCHER_TAX'>, PostingAccount>> & { readonly VOUCHER_TAX: PostingAccount | null };
 
 /** A map, as a run posts with it. */
 export interface PostingMapInUse extends MapRow {
@@ -68,9 +70,6 @@ async function accountsInTx(db: PrismaTx, tenantId: string, bookId: string, ids:
     return new Map(rows.map((a) => [a.id, a]));
 }
 
-const byRole = <T>(of: (role: PayrollPostingRole) => T): Record<PayrollPostingRole, T> =>
-    Object.fromEntries(PAYROLL_POSTING_ROLES.map((role) => [role, of(role)])) as Record<PayrollPostingRole, T>;
-
 /** The map in use: the highest number, or null before one is set. */
 export async function postingMapInTx(db: PrismaTx, tenantId: string, bookId: string): Promise<PostingMapInUse | null> {
     const row = await db.erpPayrollPostingMap.findFirst({ where: { tenantId, bookId }, orderBy: { mapNumber: 'desc' }, select: mapSelect });
@@ -81,6 +80,15 @@ export async function postingMapInTx(db: PrismaTx, tenantId: string, bookId: str
 export async function assertPostingMapInTx(db: PrismaTx, tenantId: string, bookId: string): Promise<void> {
     const map = await db.erpPayrollPostingMap.findFirst({ where: { tenantId, bookId }, select: { id: true } });
     if (!map) throw postingMapMissing();
+}
+
+/** A run that withholds tax on food vouchers has to have somewhere to book it, or it could never be posted. */
+export async function assertVoucherAccountInTx(db: PrismaTx, tenantId: string, bookId: string, voucherTaxMinor: number): Promise<void> {
+    if (voucherTaxMinor === 0) return;
+    const map = await db.erpPayrollPostingMap.findFirst({ where: { tenantId, bookId }, orderBy: { mapNumber: 'desc' }, select: { voucherTaxAccountId: true } });
+    if (!map?.voucherTaxAccountId) {
+        throw new ConflictError('Choose the account for the tax on food vouchers first.', { reason: 'ERP_PAYROLL_VOUCHER_ACCOUNT_MISSING' });
+    }
 }
 
 export const postingMapMissing = () =>
@@ -97,13 +105,18 @@ export async function pinnedPostingMapInTx(
 }
 
 async function withAccountsInTx(db: PrismaTx, tenantId: string, bookId: string, row: MapRow): Promise<PostingMapInUse> {
-    const known = await accountsInTx(db, tenantId, bookId, PAYROLL_POSTING_ROLES.map((role) => row[COLUMN[role]]));
-    const accounts = byRole((role) => {
-        const a = known.get(row[COLUMN[role]]);
+    const known = await accountsInTx(db, tenantId, bookId, PAYROLL_POSTING_ROLES.flatMap((role) => row[COLUMN[role]] ?? []));
+    const accountOf = (id: string): PostingAccount => {
+        const a = known.get(id);
         if (!a) throw internal('A payroll posting map names an account that is gone.');
         return { accountId: a.id, code: a.code, label: a.label, restricted: a.restricted };
-    });
-    return { ...row, accounts, restricted: Object.values(accounts).some((a) => a.restricted) };
+    };
+    const { VOUCHER_TAX: _later, ...columns } = COLUMN;
+    const accounts: PostingAccounts = {
+        ...(Object.fromEntries(Object.entries(columns).map(([role, column]) => [role, accountOf(row[column])])) as Omit<PostingAccounts, 'VOUCHER_TAX'>),
+        VOUCHER_TAX: row.voucherTaxAccountId === null ? null : accountOf(row.voucherTaxAccountId),
+    };
+    return { ...row, accounts, restricted: Object.values(accounts).some((a) => a?.restricted === true) };
 }
 
 export interface PostingMapView {
@@ -190,7 +203,7 @@ export async function setErpPayrollPostingMap(
                     contributionsExpenseAccountId: EMPLOYER_CONTRIBUTIONS_EXPENSE, netPayAccountId: owed.NET_PAY, incomeTaxAccountId: owed.INCOME_TAX,
                     stateInsuranceAccountId: owed.STATE_INSURANCE, supplementaryPensionAccountId: owed.SUPPLEMENTARY_PENSION,
                     professionalPensionAccountId: owed.PROFESSIONAL_PENSION, healthInsuranceAccountId: owed.HEALTH_INSURANCE,
-                    netDeductionsAccountId: owed.NET_DEDUCTIONS, preparedByUserId: actorId(ctx),
+                    netDeductionsAccountId: owed.NET_DEDUCTIONS, voucherTaxAccountId: owed.VOUCHER_TAX, preparedByUserId: actorId(ctx),
                 },
                 select: { id: true },
             });

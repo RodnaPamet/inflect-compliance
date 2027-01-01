@@ -69,16 +69,18 @@ const REQUIRED: Record<ParallelCheckKind, readonly string[]> = {
     BANK: [],
     CLOSE: ['CLOSING.DEBIT', 'CLOSING.CREDIT', 'RESULT_BEFORE_TAX'],
 };
+/** What payroll has only from January 2027: asked for, and a month of either side without it is one with none. */
+const OPTIONAL: readonly string[] = ['VOUCHER_TAX'];
 /** The kinds that also have one line per account code. */
 const BY_ACCOUNT: readonly ParallelCheckKind[] = ['STOCK', 'TRIAL_BALANCE', 'BANK'];
 /** The kinds whose documents in another currency have lines of their own, `USD.INVOICE.NET`. */
 const BY_CURRENCY: readonly ParallelCheckKind[] = ['SALES', 'PURCHASES'];
 
-export const parallelLineCodes = (kind: ParallelCheckKind): readonly string[] => REQUIRED[kind];
+export const parallelLineCodes = (kind: ParallelCheckKind): readonly string[] => (isPayrollCheck(kind) ? [...REQUIRED[kind], ...OPTIONAL] : REQUIRED[kind]);
 export const parallelTakesAccounts = (kind: ParallelCheckKind): boolean => BY_ACCOUNT.includes(kind);
 
 export function isParallelLine(kind: ParallelCheckKind, code: string): boolean {
-    if (REQUIRED[kind].includes(code)) return true;
+    if (parallelLineCodes(kind).includes(code)) return true;
     if (BY_ACCOUNT.includes(kind)) return ACCOUNT_CODE.test(code);
     return BY_CURRENCY.includes(kind) && /^[A-Z]{3}\./.test(code) && code !== `${code.slice(0, 4)}VOIDED.COUNT` && REQUIRED[kind].includes(code.slice(4));
 }

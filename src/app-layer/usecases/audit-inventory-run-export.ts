@@ -33,7 +33,7 @@ import { AuditInventoryRunRepository } from '../repositories/AuditInventoryRunRe
 import { logEvent } from '../events/audit';
 import { toResultRows, toRunView, type DamagedAtCount, type FileOfRun, type ResultRow, type RunConclusionView, type RunDecisionView, type RunView } from '../services/audit-inventory-runs';
 import type { RequestContext } from '../types';
-import { amountCell, atUtc, nameOf, sheetOf, type Column } from './audit-inventory-count-export';
+import { amountCell, atUtc, nameOf, reopenedRows, sheetOf, type Column } from './audit-inventory-count-export';
 
 async function assertInEdition(ctx: RequestContext): Promise<void> {
     if ((await readTenantEdition({ tenantId: ctx.tenantId })) !== 'AUDIT') {
@@ -193,6 +193,7 @@ function recordSheet(book: Workbook, words: Words): XlsxSheet {
         [r('state'), r(view.setAside ? 'setAside' : 'inUse')],
         ...(view.setAside ? ([[r('setAsideBy'), byAt(view.setAside)], [r('setAsideWhy'), [tRun(`aside.code.${view.setAside.code}`), view.setAside.note].filter(Boolean).join('. ')]] as Row[]) : []),
         [r('madeBy'), byAt({ by: view.madeBy, at: view.madeAt })],
+        ...reopenedRows(view.requestsReopened, words.tData),
         ...whatWasCompared(book, words),
         ...whatItFound(book, words),
         ...(last

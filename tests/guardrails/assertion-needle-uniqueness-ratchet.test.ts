@@ -715,9 +715,11 @@ const HIGH_MULTIPLICITY = 5;
 // assistant, which nothing used, and the source read for it left too. Measured.
 // 1074 -> 1072 on 2027-01-01. Two source files nothing imported were removed,
 // and the guard reads that named them went with them. Measured.
-// 1072 -> 1054 on 2026-12-31. The filter picker and its pills were written anew.
+// 1072 -> 1044 on 2026-12-31. The filter picker and its pills were written anew.
 // What they do is asserted by rendering them, and the source reads went. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1054;
+// 1056 -> 1046 the same day: the source scan of the combobox went with the code it
+// read; what it held is asserted by opening the picker. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1044;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
@@ -1385,8 +1387,9 @@ const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 138;
 // The ZIP import's source scans, as above. Measured on 2026-12-26.
 // 1355 -> 1354 on 2026-12-27 (#6731). `p2-tests-ui-hardening` reads the
 // unlinking of evidence in its own handler's block. Measured.
-// 1348 -> 1346 on 2026-12-31. Two of the filter picker's reads, as above. Measured.
-const UNANALYSABLE_READ_BASELINE = 1346;
+// 1348 -> 1341 on 2026-12-31. Two of the filter picker's reads, as above. Measured.
+// 1352 -> 1347 the same day: the same scan of the combobox. Measured.
+const UNANALYSABLE_READ_BASELINE = 1341;
 
 /**
  * Floor on the share of whole-file reads whose needle is recovered.

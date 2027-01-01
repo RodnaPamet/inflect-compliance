@@ -16,8 +16,10 @@ import { earnedLeaveDays, leaveBalance } from '@/lib/erp/hr/leave';
 import { parseAmountMinor } from '@/lib/erp/ledger';
 import { sicknessEpisodesForMonth, sicknessSpells, type SicknessCertificate } from '@/lib/erp/payroll/episodes';
 import { monthOfDay } from '@/lib/erp/payroll/deadlines';
+import { reliefsForMonth } from '@/lib/erp/payroll/reliefs';
+import { payrollEngineOf } from '@/lib/erp/payroll/rulesets';
 import {
-    PAYROLL_ENGINE_VERSION, type AgreedMonth, type ContractSegment, type PayrollInput, type PayrollRuleset, type PayslipFigures,
+    type AgreedMonth, type ContractSegment, type PayrollInput, type PayrollRuleset, type PayslipFigures,
 } from '@/lib/erp/payroll/types';
 import { addCalendarDays } from '@/lib/working-days';
 import { employedFrom } from '../leave-ledger';
@@ -25,6 +27,7 @@ import { timeMonthContentHash } from '../months';
 import { readTimeEmploymentsInTx, type TimeEmployment } from '../time-employments';
 import { componentsInForceInTx } from './components';
 import { payTermsInForceInTx } from './pay-terms';
+import { reliefsInForceInTx } from './reliefs';
 
 /** As many as one time approval covers. */
 export const PAY_RUN_PEOPLE_MAX = 2_000;
@@ -249,6 +252,12 @@ export async function freezePayrollInputsInTx(db: PrismaTx, tenantId: string, f:
     const money = await moneyTermsInTx(db, tenantId, ids);
     const terms = await payTermsInForceInTx(db, tenantId, ids, month.periodCode);
     const components = await componentsInForceInTx(db, tenantId, ids, month.periodCode);
+    // A month whose rules give no reliefs freezes nothing about them, so its inputs are what they were.
+    const reliefs = ruleset.childRelief === undefined ? null : await reliefsInForceInTx(db, tenantId, ids, month.periodCode);
+    const reliefsOf = (id: string) => {
+        const stated = reliefs?.get(id);
+        return stated ? reliefsForMonth(stated.facts, month.periodCode, stated.id) : null;
+    };
     const absences = bounded(await db.erpAbsence.findMany({
         where: {
             tenantId, employmentId: { in: ids }, absenceStatus: 'APPROVED', startsOn: { lte: dayAsDate(month.endsOn) },
@@ -295,7 +304,7 @@ export async function freezePayrollInputsInTx(db: PrismaTx, tenantId: string, f:
         const start = employedFrom(e);
         const leave = carried.get(figuresKey(e.id, previous))?.carry;
         return {
-            engine: PAYROLL_ENGINE_VERSION,
+            engine: payrollEngineOf(ruleset),
             employmentId: e.id,
             periodCode: month.periodCode,
             // Without recorded terms the empty id isolates the person before any other value is read.
@@ -318,6 +327,7 @@ export async function freezePayrollInputsInTx(db: PrismaTx, tenantId: string, f:
             leaveBaseMonthDays: leave?.leaveBaseMonthDays ?? null,
             unusedLeaveDays: unused.get(e.id) ?? 0,
             secondEmployment: doubled.has(e.id),
+            ...(reliefs === null ? {} : { reliefs: reliefsOf(e.id) }),
         };
     });
 }

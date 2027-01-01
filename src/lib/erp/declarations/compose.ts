@@ -31,6 +31,8 @@ export interface ComposeInput {
     readonly leftOut: readonly string[];
     /** What the payroll says is owed, over every run read. */
     readonly payroll: D6Amounts;
+    /** The runs read withheld tax on food vouchers. No source says which declaration carries it. */
+    readonly voucherTax: boolean;
     /** A pay run of the month is prepared and not decided. */
     readonly runWaiting: boolean;
     /** Everything filed before for this kind and month, in order. */
@@ -85,6 +87,7 @@ export function composeDeclaration(i: ComposeInput): ComposedDeclaration {
     }
     for (const employmentId of i.leftOut) warn('PERSON_LEFT_OUT', employmentId);
     if (i.runWaiting) warn('PAY_RUN_WAITING');
+    if (i.voucherTax && i.kind === 'TAX') warn('VOUCHER_TAX_APART');
 
     const fields = FIELDS_OF_KIND[i.kind];
     const owed: D6Amounts = i.kind === 'TAX' ? { ...ZERO_D6, incomeTaxMinor: i.payroll.incomeTaxMinor } : sumD6([...desired.values()].map(contributionsOf));

@@ -18,6 +18,7 @@ import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { extractMutationError } from '@/lib/mutations';
 
 import { datasetHref } from '../../../datasets/_components/dataset-ui';
+import { RequestsReopened } from '../../../datasets/_components/RequestReopenedNotice';
 import { standingOfConclusion } from '../../counts/_components/count-ui';
 import { keepInAddress } from '../../_components/inventory-ui';
 import { runPath, useValuationCrumbs, useValuationWords, valuationHref, valuationsPath, type Which } from '../_components/valuation-ui';
@@ -96,6 +97,7 @@ export function ValuationClient({ tenantSlug, runId, ...address }: { tenantSlug:
                                 {t(run.audit.status === 'CANCELLED' ? 'closed.CANCELLED' : 'closed.COMPLETED')}
                             </p>
                         )}
+                        <RequestsReopened tenantSlug={tenantSlug} reopened={run.requestsReopened} mayImport={run.can.record} />
                         {run.formulasChanged && (
                             <InlineNotice variant="warning" id="valuation-formulas-changed">
                                 {t('result.formulasChanged')}

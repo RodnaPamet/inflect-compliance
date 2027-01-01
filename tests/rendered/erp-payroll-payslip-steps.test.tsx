@@ -9,7 +9,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { api, resetApi } from '../helpers/erp-hr-time-doubles';
 import { eur, language, slipOf } from '../helpers/erp-payroll-screens';
-import { component, days, figuresOf, july, segment } from '../unit/erp/payroll/fixtures';
+import { component, days, figuresOf, january, july, segment } from '../unit/erp/payroll/fixtures';
 import { PAYROLL_NOTICES, PAYSLIP_LINE_CODES } from '@/lib/erp/payroll/engine';
 import { withoutSicknessDetail, withoutSicknessInput } from '@/app-layer/usecases/erp/hr/payroll/medical-redaction';
 import { payslipDelta } from '@/lib/erp/payroll/delta';
@@ -44,9 +44,16 @@ const AMENDED = july({
     leaveBaseMonthDays: 22,
     unusedLeaveDays: 1,
 });
+/** January 2027: vouchers over the untaxed amount, two children and a reduced working capacity. */
+const JANUARY = january({
+    segments: [segment({ from: '2027-01-01', to: '2027-01-31', scheduledDays: 20, salaryMinor: 300_000 })],
+    components: [component('FOOD_VOUCHER', 20_000)],
+    reliefs: { statementId: 's1', children: 2, disabledChildren: 1, reducedCapacity: true },
+});
 const INPUTS: ReadonlyArray<[string, PayrollInput]> = [
     ['a month with everything in it', FULL],
     ['a month whose pay changed', AMENDED],
+    ['January 2027 with reliefs and vouchers', JANUARY],
     ['an average that was not adjusted', july({ segments: [segment({ absentDays: 5 })], time: { REGULAR: days(18), PAID_LEAVE: days(5) }, leaveDailyMinor: 5_227 })],
 ];
 
@@ -57,7 +64,7 @@ beforeEach(() => {
 
 describe('the steps', () => {
     it('are all met by these months', () => {
-        const met = new Set(INPUTS.flatMap(([, input]) => figuresOf(input).lines.map((l) => l.code)));
+        const met = new Set(INPUTS.flatMap(([, input]) => slipOf(input).lines.map((l) => l.code)));
         expect(PAYSLIP_LINE_CODES.filter((code) => !met.has(code))).toEqual([]);
     });
 

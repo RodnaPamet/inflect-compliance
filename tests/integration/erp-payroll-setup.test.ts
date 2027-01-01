@@ -19,6 +19,7 @@ import { postingMapInTx, readErpPayrollPostingMap, setErpPayrollPostingMap } fro
 import {
     decideErpPayrollProfile, listErpPayrollProfiles, profileInForceInTx, proposeErpPayrollProfile, type EmployerProfileInput,
 } from '@/app-layer/usecases/erp/hr/payroll/profiles';
+import { listErpReliefStatements, recordErpReliefStatement, reliefsInForceInTx, type ReliefStatementInput } from '@/app-layer/usecases/erp/hr/payroll/reliefs';
 import { approvingReviewInTx, listErpPayrollRulesets, reviewErpPayrollRuleset } from '@/app-layer/usecases/erp/hr/payroll/rule-reviews';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { PAYROLL_POSTING_ROLES, type PayrollPostingRole } from '@/lib/erp/payroll/posting';
@@ -87,6 +88,9 @@ const component = (over: Partial<PayComponentInput> = {}): PayComponentInput => 
     componentKind: 'PERMANENT_ALLOWANCE', label: 'Synthetic allowance', amount: '123.4', fromPeriod: '2026-08', sourceReference: 'SYN-COMP-1',
     commandId: randomUUID(), ...over,
 });
+const reliefs = (over: Partial<ReliefStatementInput> = {}): ReliefStatementInput => ({
+    effectiveFrom: '2027-01', children: [{ bornOn: '2015-03-09', disabled: false }], reducedCapacity: null, sourceReference: 'SYN-RELIEFS-1', expectedNumber: 0, ...over,
+});
 const newEmployment = async (name: string) => (await ws.employ({ employeeId: await ws.addEmployee(name), startOn: todayPlus(-40) })).id;
 
 let accountSeq = 0;
@@ -108,12 +112,14 @@ describe('who', () => {
             map: () => readErpPayrollPostingMap(ctx, bookId),
             terms: () => listErpPayTerms(ctx, employment),
             components: () => listErpPayComponents(ctx, employment),
+            reliefs: () => listErpReliefStatements(ctx, employment),
         },
         writes: {
             propose: () => proposeErpPayrollProfile(ctx, bookId, profile()),
             setMap: () => setErpPayrollPostingMap(ctx, bookId, { expectedMapNumber: 0, accounts: everyRole('no-account') }),
             recordTerms: () => recordErpPayTerms(ctx, employment, terms()),
             addComponent: () => addErpPayComponent(ctx, employment, component()),
+            recordReliefs: () => recordErpReliefStatement(ctx, employment, reliefs()),
             endComponent: () => endErpPayComponent(ctx, employment, 'no-component', { expectedVersion: 1, toPeriod: '2026-08' }),
         },
         decisions: {
@@ -134,6 +140,7 @@ describe('who', () => {
         maps: await prisma.erpPayrollPostingMap.count({ where: { tenantId: ws.tenantId } }),
         terms: await prisma.erpPayTerms.count({ where: { tenantId: ws.tenantId } }),
         components: await prisma.erpPayComponent.count({ where: { tenantId: ws.tenantId } }),
+        reliefs: await prisma.erpReliefStatement.count({ where: { tenantId: ws.tenantId } }),
         reviews: await prisma.erpPayrollRuleReview.count({ where: { tenantId: ws.tenantId } }),
     });
 
@@ -154,7 +161,7 @@ describe('who', () => {
         expect(await said(byReader.reads)).toEqual(['accepted']);
         expect(await said(byReader.writes)).toEqual(['ERP_HR_PAYROLL_PREPARE_REQUIRED']);
         expect(await said(byReader.decisions)).toEqual(['ERP_HR_PAYROLL_APPROVE_REQUIRED']);
-        expect(await prisma.auditLog.count({ where: { tenantId: ws.tenantId, action: 'AUTHZ_DENIED', userId: owner.userId } })).toBe(12);
+        expect(await prisma.auditLog.count({ where: { tenantId: ws.tenantId, action: 'AUTHZ_DENIED', userId: owner.userId } })).toBe(14);
         expect(await wrote()).toEqual(before);
     });
 
@@ -164,6 +171,7 @@ describe('who', () => {
         expect((await readErpPayrollPostingMap(reader, ws.bookId)).can.set).toBe(false);
         expect((await listErpPayTerms(reader, employmentId)).can.record).toBe(false);
         expect((await listErpPayComponents(reader, employmentId)).can.add).toBe(false);
+        expect((await listErpReliefStatements(reader, employmentId)).can.record).toBe(false);
 
         const across = acts(stranger, ws.bookId, employmentId);
         for (const [name, act] of Object.entries({ ...across.reads, ...across.writes, ...across.decisions })) {
@@ -251,7 +259,7 @@ describe('the employer’s values', () => {
         // The ceiling moved in August.
         expect(await problems({ effectiveFrom: '2026-07', occupationFloors: { '1': '2200.00' } })).toEqual(['FLOOR_ABOVE_MAXIMUM_BASE']);
         expect(await problems({ occupationFloors: { '1': '2200.00' } })).toBeUndefined();
-        expect(await reasonOf(proposeErpPayrollProfile(preparer, ws.bookId, profile({ effectiveFrom: '2027-01' })))).toBe('ERP_PAYROLL_NO_RULES');
+        expect(await reasonOf(proposeErpPayrollProfile(preparer, ws.bookId, profile({ effectiveFrom: '2028-01' })))).toBe('ERP_PAYROLL_NO_RULES');
         expect(await reasonOf(proposeErpPayrollProfile(preparer, ws.bookId, profile({ occupationFloors: { '1': '1e3' } })))).toBe('ERP_FIELD_INVALID');
     });
 
@@ -296,6 +304,22 @@ describe('the posting accounts', () => {
         });
     });
 
+    it('of a map set before 2027 have none for the tax on food vouchers, and the next map names one', async () => {
+        const plain = await account(other);
+        const theirs = await other.ctxOf(await other.addMember('accountant', Role.OWNER, ['erp.payroll_view']));
+        await prisma.erpPayrollPostingMap.create({
+            data: {
+                tenantId: other.tenantId, bookId: other.bookId, mapNumber: 1, wagesExpenseAccountId: plain, contributionsExpenseAccountId: plain, netPayAccountId: plain,
+                incomeTaxAccountId: plain, stateInsuranceAccountId: plain, supplementaryPensionAccountId: plain, professionalPensionAccountId: plain,
+                healthInsuranceAccountId: plain, netDeductionsAccountId: plain, preparedByUserId: theirs.userId as string,
+            },
+        });
+        expect(await readErpPayrollPostingMap(theirs, other.bookId)).toMatchObject({ mapNumber: 1, accounts: { VOUCHER_TAX: null, NET_PAY: { accountId: plain } } });
+        const set = (accounts: Record<PayrollPostingRole, string>) => setErpPayrollPostingMap(theirs, other.bookId, { expectedMapNumber: 1, accounts });
+        expect((await refusal(set({ ...everyRole(plain), VOUCHER_TAX: '' }))).details?.field).toBe('accounts.VOUCHER_TAX');
+        expect(await set(everyRole(plain))).toMatchObject({ mapNumber: 2, replayed: false, accounts: { VOUCHER_TAX: { accountId: plain } } });
+    });
+
     it('need the accounting key as well', async () => {
         const { appPermissions } = preparer;
         const payrollOnly = { ...preparer, appPermissions: { ...appPermissions, erp_accounting: { ...appPermissions.erp_accounting, accounting_manage: false } } };
@@ -311,6 +335,8 @@ describe('one person’s payroll details', () => {
         const added = await addErpPayComponent(preparer, mine.id, component());
         expect(await reasonOf(recordErpPayTerms(self, mine.id, terms()))).toBe('ERP_HR_OWN_RECORD');
         expect(await reasonOf(addErpPayComponent(self, mine.id, component()))).toBe('ERP_HR_OWN_RECORD');
+        expect(await reasonOf(recordErpReliefStatement(self, mine.id, reliefs()))).toBe('ERP_HR_OWN_RECORD');
+        expect((await listErpReliefStatements(self, mine.id)).can.record).toBe(false);
         expect(await reasonOf(endErpPayComponent(self, mine.id, added.id, { expectedVersion: 1, toPeriod: '2026-08' }))).toBe('ERP_HR_OWN_RECORD');
         // Naming a colleague's employment around their own component finds nothing.
         expect(await reasonOf(endErpPayComponent(self, employmentId, added.id, { expectedVersion: 1, toPeriod: '2026-08' }))).toBe('ERP_HR_NOT_FOUND');
@@ -318,6 +344,43 @@ describe('one person’s payroll details', () => {
         expect([seen.can.add, seen.components.map((c) => c.can.end)]).toEqual([false, [false]]);
         expect((await listErpPayTerms(self, mine.id)).can.record).toBe(false);
         expect(await prisma.erpPayTerms.count({ where: { employmentId: mine.id } })).toBe(0);
+    });
+
+    it('say which tax reliefs they stated, by month, and keep no birth day outside the statement', async () => {
+        const id = await newEmployment('Synthetic Parent');
+        const record = (over: Partial<ReliefStatementInput> = {}, ctx = preparer) => recordErpReliefStatement(ctx, id, reliefs(over));
+        const inForce = async (month: string) => (await inTx((db) => reliefsInForceInTx(db, ws.tenantId, [id], month))).get(id)?.facts ?? null;
+        expect(await record()).toMatchObject({ latestNumber: 1, replayed: false, can: { record: true }, statements: [{ children: [{ bornOn: '2015-03-09', disabled: false }], replaced: false }] });
+        expect(await record()).toMatchObject({ latestNumber: 1, replayed: true });
+        // A page that did not see the first statement is told its number, and nothing of what it says.
+        const stale = await refusal(record({ children: [] }));
+        expect([stale.details?.reason, stale.details?.latest]).toEqual(['ERP_STALE_VERSION', { latestNumber: 1 }]);
+        expect(JSON.stringify([stale.message, stale.details])).not.toContain('2015');
+
+        const corrected = await record({ children: [{ bornOn: '2016-03-09', disabled: true }], expectedNumber: 1 }, approver);
+        expect(corrected.statements.map((x) => [x.statementNumber, x.replaced])).toEqual([[2, false], [1, true]]);
+        await record({ effectiveFrom: '2027-04', children: [], reducedCapacity: { throughPeriod: '2027-06' }, expectedNumber: 2 });
+        expect([await inForce('2026-12'), await inForce('2027-01'), await inForce('2027-03'), await inForce('2027-04')]).toEqual([
+            null, { children: [{ bornOn: '2016-03-09', disabled: true }], reducedCapacity: null }, { children: [{ bornOn: '2016-03-09', disabled: true }], reducedCapacity: null },
+            { children: [], reducedCapacity: { throughPeriod: '2027-06' } },
+        ]);
+
+        const next = { expectedNumber: 3 };
+        expect(await reasonOf(record({ ...next, effectiveFrom: '2026-12' }))).toBe('ERP_PAYROLL_NO_RELIEFS_THEN');
+        expect(await reasonOf(record({ ...next, children: [{ bornOn: '2099-01-01', disabled: false }] }))).toBe('ERP_FIELD_INVALID');
+        expect(await reasonOf(record({ ...next, children: [{ bornOn: '2015-02-30', disabled: false }] }))).toBe('ERP_FIELD_INVALID');
+        expect(await reasonOf(record({ ...next, effectiveFrom: '2027-07', reducedCapacity: { throughPeriod: '2027-06' } }))).toBe('ERP_FIELD_INVALID');
+        expect(await reasonOf(record({ ...next, children: Array.from({ length: 16 }, () => ({ bornOn: '2015-03-09', disabled: false })) }))).toBe('ERP_FIELD_INVALID');
+
+        // The statement is sealed in the row, and the trail says that it changed and who read it.
+        const stored = await prisma.$queryRaw<{ reliefFacts: string }[]>`SELECT "reliefFacts" FROM "ErpReliefStatement" WHERE "employmentId" = ${id}`;
+        expect(stored).toHaveLength(3);
+        expect(stored.every((x) => /^v[12]:/.test(x.reliefFacts))).toBe(true);
+        await listErpReliefStatements(reader, id);
+        const trail = await prisma.auditLog.findMany({ where: { tenantId: ws.tenantId, createdAt: { gte: new Date(Date.now() - 600_000) } }, select: { action: true, entityId: true, userId: true, details: true, detailsJson: true, diffJson: true } });
+        expect(trail.filter((a) => a.action === 'ERP_PAY_RELIEFS_STATED' && a.entityId === id)).toHaveLength(3);
+        expect(trail.some((a) => a.action === 'ERP_PAY_READ' && a.entityId === id && a.userId === reader.userId)).toBe(true);
+        expect(JSON.stringify(trail)).not.toMatch(/201[56]-03-09|bornOn|disabled|throughPeriod/);
     });
 
     it('say how they are insured, by month, the latest number deciding', async () => {

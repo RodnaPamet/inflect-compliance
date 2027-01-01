@@ -57,7 +57,7 @@ const all = (text: string, id: string) => expect(byId(id)?.textContent?.replace(
 
 const READY = INVENTORY_PROCEDURES.map((procedure) => ({ procedure, why: null, without: [] }));
 const list = (over: Partial<StockListView> = {}): StockListView => ({
-    id: 'd-1', label: 'Stock at year end', day: '2025-12-31', currency: 'EUR', total: '2500000', lines: 41_200, linesWithoutValue: 0, why: null, contentHash: 'h1', fileKey: 'f1', importedAt: '2026-01-10T09:00:00.000Z', rowsRemoved: null, readiness: READY as StockListView['readiness'], valuation: null, ...over,
+    id: 'd-1', label: 'Stock at year end', day: '2025-12-31', currency: 'EUR', total: '2500000', lines: 41_200, linesWithoutValue: 0, why: null, contentHash: 'h1', fileKey: 'f1', importedAt: '2026-01-10T09:00:00.000Z', rowsRemoved: null, requestReopened: null, readiness: READY as StockListView['readiness'], valuation: null, ...over,
 });
 const view = (over: Partial<InventoryReadinessView> = {}): InventoryReadinessView => ({
     audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false, lists: [list()], withoutList: [], counts: { all: 0, withoutConclusion: 0, conclusionOutOfDate: 0, notReviewed: 0 }, valuations: { all: 0, withoutConclusion: 0, conclusionOutOfDate: 0, notReviewed: 0 }, can: { record: true, import: true, request: true }, ...over,
@@ -65,7 +65,7 @@ const view = (over: Partial<InventoryReadinessView> = {}): InventoryReadinessVie
 const lineFound = (over: Partial<InventoryItemView['counts'][number]['lines'][number]>): InventoryItemView['counts'][number]['lines'][number] => ({ place: 'Main', unit: 'pcs', bookQuantity: '7', state: 'COUNTED', counted: null, why: null, difference: null, differenceValue: null, error: null, decision: null, ...over });
 const balance = (over: Partial<LedgerBalanceView> = {}): LedgerBalanceView => ({
     id: 'b-1', number: 1, day: '2025-12-31', currency: 'EUR', balance: '2512000', accounts: '302, 303', readFrom: 'TB 31.12', note: null, recordedAt: '2026-01-11T10:00:00.000Z', recordedBy: { id: 'u', name: 'Ana' },
-    lists: [{ datasetId: 'd-1', label: 'Stock at year end', contentHash: 'h1', total: '2500000', linesWithoutValue: 0, deleted: false }], listTotal: '2500000', difference: '-12000', ...over,
+    lists: [{ datasetId: 'd-1', label: 'Stock at year end', contentHash: 'h1', total: '2500000', linesWithoutValue: 0, deleted: false }], requestsReopened: [], listTotal: '2500000', difference: '-12000', ...over,
 });
 const ITEMS = [
     { code: 'K-1', name: 'Kettle', group: 'Kitchen', unit: 'pcs', severalUnits: false, lines: 1, quantity: { value: '7', whole: true }, value: { value: '21.5', whole: true }, unitCost: '3.071429', tested: null },
@@ -485,6 +485,19 @@ describe('what the page does', () => {
         removed({ file: { itemId: 'item-9' }, againId: 'd-2' });
         expect([byId('inventory-import-again'), byId('inventory-ask-again')]).toEqual([null, null]);
         expect(byId('inventory-open-again')).not.toBeNull();
+    });
+
+    it('says when the request of the list was reopened after the import, and of the other lists of the balance', () => {
+        const back = (number: number, id: string, label: string) => ({ dataset: { id, label }, request: { id: `rq-${number}`, number, title: 'Stock' }, state: 'SENT_BACK' as const, on: '2026-01-14T09:00:00.000Z', added: 0 });
+        const { dataset: _own, ...own } = back(1, 'd-1', 'Stock at year end');
+        answers[READINESS] = view({ lists: [list({ requestReopened: own })] });
+        answers[LEDGER] = { balances: [balance({ requestsReopened: [back(1, 'd-1', 'Stock at year end'), back(2, 'd-2', 'Shop')] })] };
+        show();
+        // The list on the page once, and the balance's other list by its name.
+        expect([...document.querySelectorAll('[id^="request-reopened"]')].map(({ id }) => id)).toEqual(['request-reopened', 'request-reopened-d-2']);
+        all('R-1 (Stock)', 'request-reopened');
+        all('Shop. ', 'request-reopened-d-2');
+        noKeys();
     });
 
     it('offers nothing to record, import or ask for to somebody who only reads', () => {

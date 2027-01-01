@@ -1,5 +1,7 @@
 /**
- * The national payroll rules and who reviewed them (Inflect Business P23).
+ * The national payroll rules and who reviewed them (Inflect Business P23),
+ * and beside them the rules for a due day that is a day off (P29). A review of
+ * the latter is kept as evidence; no run waits for it.
  *
  * The rules ship with the product. No run uses them until somebody who may
  * approve payroll records a review of their exact content, by its hash, and
@@ -12,9 +14,10 @@ import { runInTenantContext, runInTenantReadContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { ConflictError, notFound } from '@/lib/errors/types';
-import { payrollRulesetHash } from '@/lib/erp/payroll/ruleset-hash';
+import { payrollRulesetHash, taxDayRulesHash } from '@/lib/erp/payroll/ruleset-hash';
 import { PAYROLL_RULESETS, rulesetByCode } from '@/lib/erp/payroll/rulesets';
 import type { PayrollRuleset } from '@/lib/erp/payroll/types';
+import { TAX_DAY_RULES } from '@/lib/erp/tax-days';
 import { actorId, memberNamesInTx } from '../records';
 import { asPayrollRefusal, assertPayrollApprove, assertPayrollRead, lockPayrollInTx } from './gate';
 import { mayApprovePayroll, readPayrollBookInTx, requireOneOf, requireReference } from './setup';
@@ -45,9 +48,17 @@ export interface PayrollRulesetView {
     readonly approved: boolean;
 }
 
+export interface TaxDayRulesView {
+    readonly rules: typeof TAX_DAY_RULES;
+    readonly rulesetHash: string;
+    readonly latestReview: RuleReviewView | null;
+    readonly approved: boolean;
+}
+
 export interface PayrollRulesetsView {
     readonly bookId: string;
     readonly rulesets: PayrollRulesetView[];
+    readonly taxDays: TaxDayRulesView;
     readonly can: { readonly review: boolean };
 }
 
@@ -60,29 +71,32 @@ export async function listErpPayrollRulesets(ctx: RequestContext, bookId: string
 async function rulesetsInTx(db: PrismaTx, ctx: RequestContext, bookId: string): Promise<PayrollRulesetsView> {
     const book = await readPayrollBookInTx(db, ctx, bookId, false);
     const shipped = PAYROLL_RULESETS.map((rules) => ({ rules, rulesetHash: payrollRulesetHash(rules) }));
+    const taxDays = { rules: TAX_DAY_RULES, rulesetHash: taxDayRulesHash() };
+    const hashes = [...shipped.map((s) => s.rulesetHash), taxDays.rulesetHash];
     const latest = await db.erpPayrollRuleReview.findMany({
-        where: { tenantId: ctx.tenantId, bookId, rulesetHash: { in: shipped.map((s) => s.rulesetHash) } },
+        where: { tenantId: ctx.tenantId, bookId, rulesetHash: { in: hashes } },
         distinct: ['rulesetHash'],
         orderBy: [...LATEST_REVIEW],
         select: reviewSelect,
-        take: shipped.length,
+        take: hashes.length,
     });
     const names = await memberNamesInTx(db, ctx.tenantId, latest.map((r) => r.reviewedByUserId));
+    const reviewOf = (code: string, rulesetHash: string): Pick<PayrollRulesetView, 'latestReview' | 'approved'> => {
+        const r = latest.find((x) => x.rulesetHash === rulesetHash && x.rulesetCode === code);
+        return {
+            latestReview: r
+                ? {
+                    id: r.id, verdict: r.verdict, evidenceReference: r.evidenceReference,
+                    reviewedByName: names.get(r.reviewedByUserId) ?? null, reviewedAt: r.reviewedAt.toISOString(),
+                }
+                : null,
+            approved: r?.verdict === 'APPROVED',
+        };
+    };
     return {
         bookId,
-        rulesets: shipped.map((s) => {
-            const r = latest.find((x) => x.rulesetHash === s.rulesetHash && x.rulesetCode === s.rules.code);
-            return {
-                ...s,
-                latestReview: r
-                    ? {
-                        id: r.id, verdict: r.verdict, evidenceReference: r.evidenceReference,
-                        reviewedByName: names.get(r.reviewedByUserId) ?? null, reviewedAt: r.reviewedAt.toISOString(),
-                    }
-                    : null,
-                approved: r?.verdict === 'APPROVED',
-            };
-        }),
+        rulesets: shipped.map((s) => ({ ...s, ...reviewOf(s.rules.code, s.rulesetHash) })),
+        taxDays: { ...taxDays, ...reviewOf(taxDays.rules.code, taxDays.rulesetHash) },
         can: { review: book.open && mayApprovePayroll(ctx) },
     };
 }
@@ -103,9 +117,9 @@ export async function reviewErpPayrollRuleset(
     await assertPayrollApprove(ctx, 'ErpPayrollRuleReview');
     const verdict = requireOneOf(input.verdict, VERDICTS, 'verdict');
     const evidenceReference = requireReference(input.evidenceReference, 'evidenceReference');
-    const ruleset = rulesetByCode(input.rulesetCode);
+    const ruleset = input.rulesetCode === TAX_DAY_RULES.code ? TAX_DAY_RULES : rulesetByCode(input.rulesetCode);
     if (!ruleset) throw notFound('Payroll rules not found.', { reason: 'ERP_PAYROLL_RULES_UNKNOWN' });
-    const rulesetHash = payrollRulesetHash(ruleset);
+    const rulesetHash = ruleset === TAX_DAY_RULES ? taxDayRulesHash() : payrollRulesetHash(ruleset as PayrollRuleset);
     if (input.rulesetHash !== rulesetHash) {
         throw new ConflictError('These rules changed since they were read. Read them again before you review them.', {
             reason: 'ERP_PAYROLL_RULES_CHANGED', rulesetCode: ruleset.code, rulesetHash,

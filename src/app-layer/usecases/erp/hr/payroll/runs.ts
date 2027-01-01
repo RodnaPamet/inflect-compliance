@@ -16,14 +16,14 @@ import { badRequest, ConflictError } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
 import { ERP_PAYROLL_PREPARE_ACTIVE } from '@/lib/erp/payroll/brakes';
 import { monthOfDay } from '@/lib/erp/payroll/deadlines';
-import { PAYROLL_ENGINE_VERSION } from '@/lib/erp/payroll/types';
+import { payrollEngineOf } from '@/lib/erp/payroll/rulesets';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { assertErpCommandId } from '../../policy';
 import { actorId, lockTimeMonthsInTx, requireDay } from '../records';
 import { calculateSlip, correctionSlips, runInputsHash, runResultsHash, runRulesInTx, runTotals, type RunRules, type RunSlip } from './calculation';
 import { asPayrollRefusal, assertPayrollPrepare, lockPayrollInTx } from './gate';
 import { approvedMonthInTx, freezePayrollInputsInTx, payMonth, type ApprovedMonth, type PayMonth } from './inputs';
-import { assertPostingMapInTx } from './posting-maps';
+import { assertPostingMapInTx, assertVoucherAccountInTx } from './posting-maps';
 import { approvedAmountsInTx, payRunReceipt, payRunSelect, slipData, type PayRunReceipt, type PayRunRow } from './run-records';
 import { invalidField, readPayrollBookInTx, requireMonth } from './setup';
 
@@ -100,8 +100,9 @@ async function insertRunInTx(db: PrismaTx, ctx: RequestContext, asked: Asked, p:
     const { tenantId } = ctx;
     const last = await db.erpPayRun.findFirst({ where: { tenantId, bookId: asked.bookId }, orderBy: { runNumber: 'desc' }, select: { runNumber: true } });
     const totals = runTotals(p.slips);
+    await assertVoucherAccountInTx(db, tenantId, asked.bookId, totals.totals.voucherTaxMinor ?? 0);
     const inputsHash = runInputsHash({
-        bookId: asked.bookId, periodCode: asked.month.periodCode, rulesetHash: p.rules.rulesetHash, profile: p.rules.profile,
+        bookId: asked.bookId, periodCode: asked.month.periodCode, engine: payrollEngineOf(p.rules.ruleset), rulesetHash: p.rules.rulesetHash, profile: p.rules.profile,
         timeContentHash: p.time.contentHash,
     }, p.slips);
     // The payslips go in with the run, and only the id comes back: the audit
@@ -113,7 +114,7 @@ async function insertRunInTx(db: PrismaTx, ctx: RequestContext, asked: Asked, p:
             accrualOn: dayAsDate(asked.accrualOn), paymentOn: dayAsDate(asked.paymentOn), withholdingOn: dayAsDate(asked.withholdingOn),
             rulesetCode: p.rules.ruleset.code, rulesetHash: p.rules.rulesetHash, ruleReviewId: p.rules.ruleReviewId, profileId: p.rules.profileId,
             rulesJson: p.rules.ruleset as unknown as Prisma.InputJsonValue, profileJson: p.rules.profile as unknown as Prisma.InputJsonValue,
-            timeRevision: p.time.revision, timeContentHash: p.time.contentHash, engineVersion: PAYROLL_ENGINE_VERSION,
+            timeRevision: p.time.revision, timeContentHash: p.time.contentHash, engineVersion: payrollEngineOf(p.rules.ruleset),
             inputsHash, resultsHash: runResultsHash(inputsHash, p.slips, totals),
             peopleCount: p.slips.length, isolatedCount: p.slips.filter((s) => s.figures === null).length,
             totalsJson: totals as unknown as Prisma.InputJsonValue, preparedByUserId: actorId(ctx), commandId: asked.commandId, runNote: asked.note,

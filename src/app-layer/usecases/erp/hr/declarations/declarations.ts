@@ -21,7 +21,7 @@ import {
     D6_LIABILITY, DECLARATION_DISCARD_CODES, DECLARATION_KINDS, FIELDS_OF_KIND, INCREASE_BASES, warningCodesOf,
     type DeclarationDiscardCode, type DeclarationKind, type DeclarationStatus, type IncreaseBasis,
 } from '@/lib/erp/declarations/contract';
-import { DECLARATION_RULES } from '@/lib/erp/declarations/deadlines';
+import { declarationRulesOf } from '@/lib/erp/declarations/deadlines';
 import { DECLARATION_PAYMENT_SOURCE, declarationPaymentKey } from '@/lib/erp/declarations/payments';
 import { keyOf } from '@/lib/erp/declarations/record';
 import { ERP_PAYROLL_DECLARATIONS_ACTIVE } from '@/lib/erp/payroll/brakes';
@@ -132,7 +132,7 @@ export async function prepareDeclaration(ctx: RequestContext, input: PrepareDecl
         const { id } = await db.erpDeclaration.create({
             data: {
                 tenantId: ctx.tenantId, bookId: book.id, declarationKind: kind, periodLabel, sequence: (last?.sequence ?? 0) + 1, declarationStatus: 'DRAFT', dueOn: dayAsDate(made.dueOn),
-                sourceHash: source.sourceHash, contentHash: contentHashOf(month, made), rulesCode: DECLARATION_RULES.code, rulesHash: erpFingerprint(DECLARATION_RULES),
+                sourceHash: source.sourceHash, contentHash: contentHashOf(month, made), rulesCode: declarationRulesOf(periodLabel).code, rulesHash: erpFingerprint(declarationRulesOf(periodLabel)),
                 sourceRunIds: [...source.runIds], peopleCount: source.peopleCount, recordCount: made.records.length, columnCount: made.columns.length,
                 findingsJson: made.findings as unknown as Prisma.InputJsonValue, blockerCount: blockers.length, warningCodes: warningCodesOf(made.findings), acceptedWarnings: [],
                 increaseBasis, permissionReference, preparedByUserId: actorId(ctx), commandId, commandHash,

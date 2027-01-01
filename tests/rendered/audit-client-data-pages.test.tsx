@@ -104,6 +104,7 @@ function dataset(over: Partial<DatasetDetailView> = {}): DatasetDetailView {
         summary: { status: 'READY', failureCode: null, at: '2027-01-05T09:02:00.000Z', triedAgain: false, waitsUntil: null },
         audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' },
         request: { id: 'r-1', number: 4, title: 'Sales by line' },
+        requestReopened: null,
         sourceFile: { deletedAt: null, keptYears: null },
         sameAs: null,
         can: { import: true, readRefusals: true, cancel: false, remove: true, removeLines: false, summariseAgain: false },
@@ -309,6 +310,31 @@ describe('one import', () => {
         answers['/audits/datasets/d-1'] = dataset({ status: 'REFUSED', failureCode: 'NO_ROWS' });
         rerender(view());
         expect(line.textContent).toBe(words.detail.refusedTitle);
+    });
+
+    it('says when its request was reopened after the import, and what to do next only to whoever imports', () => {
+        const back = { request: { id: 'r-1', number: 4, title: 'Sales by line' }, state: 'SENT_BACK', on: '2027-01-09T09:00:00.000Z', added: 0 } as const;
+        const draw = (over: Partial<DatasetDetailView>) => {
+            cleanup();
+            answers['/audits/datasets/d-1'] = dataset(over);
+            render(<DatasetDetailClient tenantSlug="acme" datasetId="d-1" />);
+            return byId('request-reopened');
+        };
+        expect(draw({})).toBeNull();
+        const notice = draw({ requestReopened: back })!;
+        expect(notice.textContent).toContain(words.reopened.title);
+        expect(notice.textContent).toContain('Request R-4 (Sales by line) was reopened after the import of this data started. It was last sent back to the client on ');
+        expect(notice.textContent).toContain(words.reopened.next.SENT_BACK);
+        // It is about the data on this page, so it neither names it nor speaks of work done with it.
+        expect([...notice.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/t/acme/audits/requests/r-1']);
+        expect(notice.textContent).not.toContain(words.reopened.next.work);
+        expect(draw({ requestReopened: back, can: { ...dataset().can, import: false } })!.textContent).not.toContain(words.reopened.next.SENT_BACK);
+        expect(draw({ requestReopened: { ...back, state: 'ACCEPTED_AGAIN', added: 1 } })!.textContent).toContain('and accepted again on 09 Jan 2027');
+
+        cleanup();
+        answers['/audits/datasets?auditId=a-1'] = { datasets: [dataset({ requestReopened: back }), dataset({ id: 'd-2', label: 'Stock' })], nextCursor: null };
+        render(<DatasetsClient tenantSlug="acme" mayImport />);
+        expect(document.body.textContent!.split(words.reopened.short)).toHaveLength(2);
     });
 
     it('says what each warning is about', () => {

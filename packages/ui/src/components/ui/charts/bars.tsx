@@ -114,8 +114,8 @@ export function Bars({
             const x = xScale(d.date) ?? 0;
 
             const sortedSeries = activeSeries
-              .filter((s) => s.valueAccessor(d) > 0)
-              .sort((a, b) => b.valueAccessor(d) - a.valueAccessor(d));
+              .filter((s) => (s.valueAccessor(d) ?? 0) > 0)
+              .sort((a, b) => (b.valueAccessor(d) ?? 0) - (a.valueAccessor(d) ?? 0));
 
             const bars = sortedSeries.reduce((acc, s) => {
               const stackHeight = acc.reduce((sum, b) => sum + b.height, 0);

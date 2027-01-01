@@ -5,31 +5,20 @@
  * An obligation nobody can date is said to have no date: the deadline of an
  * on-demand file is the one НАП names in its request.
  */
-import { addCalendarDays, isWorkingDay } from '@/lib/working-days';
+import { taxDay, type TaxDay } from '@/lib/erp/tax-days';
 import { nextPeriodCode } from '../books';
 import { datasetKindOf, filingPeriodBounds, type ErpPacketService } from './contract';
 
-export interface FilingDeadline {
-    /** The day the law names. */
-    readonly nominalDay: string;
-    /** The last day that still counts, past days that are not working days (ДОПК чл. 22 ал. 7). */
-    readonly dueDay: string;
-    readonly moved: boolean;
-}
-
-function onWorkingDay(nominalDay: string): FilingDeadline {
-    let dueDay = nominalDay;
-    while (!isWorkingDay(dueDay)) dueDay = addCalendarDays(dueDay, 1);
-    return { nominalDay, dueDay, moved: dueDay !== nominalDay };
-}
+/** Both move past days that are not working days (ДОПК чл. 22 ал. 7). */
+export type FilingDeadline = TaxDay;
 
 /**
  * Article 92 (ЗКПО) and the annual SAF-T file: 30 June of the next year. The
- * monthly SAF-T file (ДОПК чл. 71и): the last day of the following month.
+ * monthly SAF-T file (ДОПК чл. 71к ал. 1): the last day of the following month.
  */
 export function filingDeadline(service: ErpPacketService, periodLabel: string): FilingDeadline | null {
     const kind = datasetKindOf(service, periodLabel);
-    if (kind === 'ANNUAL_RETURN' || kind === 'ANNUAL') return onWorkingDay(`${Number(periodLabel) + 1}-06-30`);
-    if (kind === 'MONTHLY') return onWorkingDay(filingPeriodBounds(nextPeriodCode(periodLabel)).endsOn);
+    if (kind === 'ANNUAL_RETURN' || kind === 'ANNUAL') return taxDay(`${Number(periodLabel) + 1}-06-30`);
+    if (kind === 'MONTHLY') return taxDay(filingPeriodBounds(nextPeriodCode(periodLabel)).endsOn);
     return null;
 }

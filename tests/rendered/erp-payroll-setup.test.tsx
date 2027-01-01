@@ -9,6 +9,7 @@ import { api, resetApi, settle } from '../helpers/erp-hr-time-doubles';
 import { language } from '../helpers/erp-payroll-screens';
 import { PAYROLL_POSTING_ROLES } from '@/lib/erp/payroll/posting';
 import { PAYROLL_RULESETS } from '@/lib/erp/payroll/rulesets';
+import { TAX_DAY_RULES } from '@/lib/erp/tax-days';
 
 jest.mock('next-intl', () => jest.requireActual('../helpers/erp-payroll-screens').payrollIntlDouble);
 jest.mock('next/navigation', () => jest.requireActual('../helpers/erp-payroll-screens').recordedNavigationDouble);
@@ -24,6 +25,7 @@ jest.mock('@/components/ui/tooltip', () => jest.requireActual('../helpers/erp-hr
 import { AccountsPanel } from '@/app/t/[tenantSlug]/(app)/erp/hr/payroll/setup/AccountsPanel';
 import { EmployerPanel } from '@/app/t/[tenantSlug]/(app)/erp/hr/payroll/setup/EmployerPanel';
 import { RulesPanel } from '@/app/t/[tenantSlug]/(app)/erp/hr/payroll/setup/RulesPanel';
+import { ReliefsSection } from '@/app/t/[tenantSlug]/(app)/erp/hr/[employmentId]/ReliefsSection';
 import { PayrollDetailsSection } from '@/app/t/[tenantSlug]/(app)/erp/hr/[employmentId]/PayrollDetailsSection';
 
 const API = '/api/t/acme/erp/hr/payroll';
@@ -44,7 +46,8 @@ beforeEach(() => {
 describe('the legal rates', () => {
     const rules = PAYROLL_RULESETS[0];
     const PATH = '/erp/hr/payroll/rules?bookId=b-1';
-    const viewOf = (over = {}, review = true) => ({ bookId: 'b-1', can: { review }, rulesets: [{ rules, rulesetHash: 'c'.repeat(64), latestReview: null, approved: false, ...over }] });
+    const taxDays = { rules: TAX_DAY_RULES, rulesetHash: 'e'.repeat(64), latestReview: null, approved: false };
+    const viewOf = (over = {}, review = true) => ({ bookId: 'b-1', can: { review }, taxDays, rulesets: [{ rules, rulesetHash: 'c'.repeat(64), latestReview: null, approved: false, ...over }] });
 
     it('says that nobody confirmed them and records a review of exactly these figures', async () => {
         api.stored.set(PATH, viewOf());
@@ -67,6 +70,81 @@ describe('the legal rates', () => {
         render(<RulesPanel bookId="b-1" />);
         expect(byId(`erp-payroll-rules-${rules.code}-review`)).toBeNull();
         expect(byId('erp-payroll-rules')).not.toHaveTextContent('has not confirmed');
+    });
+
+    it('shows what 2027 brought, and nothing of it beside the rules of 2026', () => {
+        const year = PAYROLL_RULESETS.find((r) => r.code === 'BG-2027-01')!;
+        api.stored.set(PATH, { ...viewOf(), rulesets: [{ rules, rulesetHash: 'c'.repeat(64), latestReview: null, approved: false }, { rules: year, rulesetHash: 'f'.repeat(64), latestReview: null, approved: false }] });
+        render(<RulesPanel bookId="b-1" />);
+        const card = (code: string) => byId(`erp-payroll-rules-${code}`)!.closest('section')!;
+        for (const text of ['660.00', '3.98', '2,400.00', '416.66', '833.33', '1,250.00', '1,000.00', '440.00', '102.26', '7%']) {
+            expect(card('BG-2027-01')).toHaveTextContent(text);
+            expect([text, card(rules.code).textContent!.includes(text)]).toEqual([text, false]);
+        }
+    });
+
+    it('records a review of what happens to a day off, by its own figures', async () => {
+        api.stored.set(PATH, viewOf());
+        render(<RulesPanel bookId="b-1" />);
+        await press(`erp-payroll-rules-${TAX_DAY_RULES.code}-review`);
+        await press('erp-payroll-review-REJECTED');
+        type('erp-payroll-review-evidence', 'The 25th moves as well');
+        api.answers.push({ status: 201, body: {} });
+        await press('erp-payroll-review-submit');
+        expect(api.sent[0].body).toEqual({ bookId: 'b-1', rulesetCode: TAX_DAY_RULES.code, rulesetHash: 'e'.repeat(64), verdict: 'REJECTED', evidenceReference: 'The 25th moves as well' });
+    });
+});
+
+describe('what a person stated for tax reliefs', () => {
+    const PATH = '/erp/hr/payroll/employments/e-1/reliefs';
+    const statement = (over = {}) => ({
+        id: 's-1', statementNumber: 1, effectiveFrom: '2027-01', children: [{ bornOn: '2015-03-09', disabled: false }], reducedCapacity: null, sourceReference: 'Statement of 4 January', replaced: false,
+        recordedByName: 'Petya Ivanova', recordedAt: NOW, ...over,
+    });
+    const view = (over = {}) => ({ employmentId: 'e-1', employmentNumber: 'E-0001', latestNumber: 1, statements: [statement()], can: { record: true }, ...over });
+    const TIMERS = ['setTimeout', 'setInterval', 'setImmediate', 'nextTick', 'queueMicrotask', 'clearTimeout', 'clearInterval', 'clearImmediate', 'performance', 'hrtime', 'requestAnimationFrame', 'cancelAnimationFrame'] as const;
+    // The months on offer are counted from today.
+    beforeEach(() => jest.useFakeTimers({ now: new Date('2027-02-08T09:00:00Z'), doNotFake: [...TIMERS] }));
+    afterEach(() => jest.useRealTimers());
+
+    it('says everything again, from the statement in force', async () => {
+        api.stored.set(PATH, view());
+        render(<ReliefsSection employmentId="e-1" />);
+        await press('erp-hr-reliefs-record');
+        expect(screen.getByTestId('erp-hr-reliefs-born-0')).toHaveValue('2015-03-09');
+        await press('erp-hr-reliefs-add');
+        type('erp-hr-reliefs-reference', 'Statement of 8 February');
+        await press('erp-hr-reliefs-form-submit');
+        expect(api.sent).toEqual([]); // the second birth day is missing
+        choose('erp-hr-reliefs-born-1', '2026-12-30');
+        await press('erp-hr-reliefs-disabled-1');
+        choose('erp-hr-reliefs-from', '2027-01');
+        await press('erp-hr-reliefs-capacity');
+        choose('erp-hr-reliefs-through', '2027-06');
+        api.answers.push({ status: 201, body: {} });
+        await press('erp-hr-reliefs-form-submit');
+        expect(api.sent).toEqual([{
+            url: `/api/t/acme${PATH}`, method: 'POST',
+            body: {
+                effectiveFrom: '2027-01', children: [{ bornOn: '2015-03-09', disabled: false }, { bornOn: '2026-12-30', disabled: true }], reducedCapacity: { throughPeriod: '2027-06' },
+                sourceReference: 'Statement of 8 February', expectedNumber: 1,
+            },
+        }]);
+        expect(byId('erp-hr-reliefs-form')).toBeNull();
+    });
+
+    it('offers no month before the rules that give the reliefs, and nothing to somebody who only reads', async () => {
+        api.stored.set(PATH, view({ statements: [], latestNumber: 0 }));
+        const { unmount } = render(<ReliefsSection employmentId="e-1" />);
+        await press('erp-hr-reliefs-record');
+        const months = [...screen.getByTestId('erp-hr-reliefs-from').querySelectorAll('option')].map((o) => o.value).filter(Boolean);
+        expect(months.length).toBeGreaterThan(0);
+        expect(months.every((m) => m >= '2027-01' && m <= '2027-12')).toBe(true);
+        unmount();
+        api.stored.set(PATH, view({ can: { record: false }, statements: [statement({ id: 's-2', statementNumber: 2, children: [] }), statement({ replaced: true })] }));
+        render(<ReliefsSection employmentId="e-1" />);
+        expect(byId('erp-hr-reliefs-record')).toBeNull();
+        expect(byId('erp-hr-reliefs')).toHaveTextContent('Petya Ivanova');
     });
 });
 

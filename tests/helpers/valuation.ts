@@ -33,7 +33,7 @@ export const runView = (over: Partial<RunView> = {}): RunView => ({
     },
     warnings: [], decided: { ABOVE_SELLING_PRICE: NO_DECISIONS, ABOVE_LAST_PURCHASE: NO_DECISIONS, DOES_NOT_MULTIPLY: NO_DECISIONS },
     conclusion: null, setAside: null, madeAt: AT, madeBy: ANA,
-    audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false, newer: null, formulasChanged: false,
+    audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false, newer: null, formulasChanged: false, requestsReopened: [],
     damaged: [], conclusions: [], conclusionOutOfDate: false, changedSince: null, lastSignOff: 0, standsOn: 'stand-1', can: { record: true, review: false, export: true }, ...over,
 });
 

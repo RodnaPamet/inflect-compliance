@@ -64,6 +64,9 @@ Rules:
   on `colorClassName`. Never hardcode hex in call sites.
 - **Leave axes off** if the chart is a compact sparkline — reach for
   `MiniAreaChart` instead unless you actually need hover/tooltip.
+- **A missing value is `null`, never `0`.** A series' `valueAccessor`
+  may return `null` where it has no value: an area leaves a gap there
+  and a bar is not drawn. Drawing a zero says something was measured.
 - **Empty-state handling is built in.** Pass a custom `emptyState` when
   the default "No data for this range" is too loud for the surface (e.g.
   sparklines inside cards should use a soft baseline instead).
