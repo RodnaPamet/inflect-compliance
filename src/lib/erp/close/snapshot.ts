@@ -36,7 +36,8 @@ export function freezeClose(input: Pick<FrozenClose, 'bookId' | 'periodCode' | '
         contract: ERP_PROVISIONAL_CLOSE_CONTRACT,
         bookId: input.bookId, periodCode: input.periodCode, currency: input.currency,
         trialBalance: [...input.trialBalance].sort((a, b) => order(`${a.currency}:${a.accountCode}`, `${b.currency}:${b.accountCode}`)),
-        sources: input.sources,
+        // A warning changes nothing about the figures.
+        sources: input.sources.map(({ warnings: _warnings, ...source }) => source),
         unresolved: input.sources.filter((s) => s.applies && !s.agrees).map((s) => s.code),
         resultBeforeTaxMinor: input.resultBeforeTaxMinor,
     };

@@ -18,9 +18,10 @@ import { expectedFilings, monthsOf } from '@/lib/erp/filing/register-rules';
 import { taxDeadline } from '@/lib/erp/vat/deadline';
 import { rulesetForPeriod } from '@/lib/erp/vat/ruleset';
 import { assertErp, holdsErpKey, isErpPerson } from '../policy';
+import { changedReturnsInTx, viesStandingsInTx } from '../tax-standing';
 import { readTaxBook, sofiaDay } from '../tax-support';
 import type { attemptView } from './attempt-support';
-import { standingsInTx, type PacketStanding } from './standing';
+import { acceptedMonthlyFilesInTx, standingsInTx, type PacketStanding } from './standing';
 import { escapeLike } from '@/lib/db/like-text';
 
 export interface FilingCalendarRow {
@@ -41,6 +42,8 @@ export interface FilingCalendarRow {
     /** By when a refused filing is replaced. */
     readonly correctionDueDay: string | null;
     readonly settled: boolean;
+    /** Filed, and the month holds something else since. Whether it is filed again is for a person to decide. */
+    readonly changedSinceFiled: boolean;
     readonly overdue: boolean;
     readonly nextStep: FilingNextStep;
 }
@@ -76,16 +79,19 @@ export async function getErpFilingCalendar(ctx: RequestContext, query: { bookId:
         const onDemand = [...asked.map((p) => p.periodLabel), ...filings.filter((f) => f.service === 'SAF_T' && f.periodLabel.includes('..')).map((f) => f.periodLabel)];
         const expected = expectedFilings(year, first ? dateAsDay(first.startsOn) : null, onDemand);
         const standing = await standingsInTx(db, ctx, book.id, [...new Set(expected.map((e) => e.periodLabel))], now);
+        const filesChanged = new Set((await acceptedMonthlyFilesInTx(db, ctx.tenantId, book.id, monthsOf(year))).filter((f) => f.booksChanged).map((f) => f.periodLabel));
         const rows: FilingCalendarRow[] = expected.map((e) => {
             const { position, packet, attempt, correctionDueDay, nextStep } = standing(e.service, e.periodLabel);
             const filing = filingOf.get(`${e.service}|${e.periodLabel}`) ?? null;
             const due = dates(e.deadline, filing);
             const owedAgain = owedDespiteRegister(filing?.status, position);
             const settled = position === 'OUT_OF_SCOPE' || (!owedAgain && filing !== null && DONE.includes(filing.status) && correctionDueDay === null);
+            const changedSinceFiled = e.service === 'SAF_T' && e.datasetKind === 'MONTHLY' && filesChanged.has(e.periodLabel);
             const by = correctionDueDay ?? due.dueDay;
             return {
                 service: e.service, datasetKind: e.datasetKind, periodLabel: e.periodLabel, position, ...due, filing, packet, taxPackage: null, attempt, ownerUserId: attempt?.ownerUserId ?? null,
-                correctionDueDay, settled, overdue: position === 'IN_SCOPE' && !settled && by !== null && by < today, nextStep: owedAgain ? 'REOPEN_FILING' : filing?.status === 'NOT_REQUIRED' ? 'NONE' : nextStep,
+                correctionDueDay, settled, changedSinceFiled, overdue: position === 'IN_SCOPE' && !settled && by !== null && by < today,
+                nextStep: owedAgain ? 'REOPEN_FILING' : filing?.status === 'NOT_REQUIRED' ? 'NONE' : settled && changedSinceFiled && nextStep === 'NONE' ? 'CHECK_CHANGED' : nextStep,
             };
         });
 
@@ -96,6 +102,8 @@ export async function getErpFilingCalendar(ctx: RequestContext, query: { bookId:
             where: { ...where, periodCode: { startsWith: escapeLike(String(year)) }, packageStatus: { notIn: ['INVALIDATED', 'WITHDRAWN'] } }, orderBy: { revision: 'desc' },
             distinct: ['taxService', 'periodCode'], take: 100, select: { id: true, taxService: true, periodCode: true, revision: true, packageStatus: true },
         });
+        const vies = await viesStandingsInTx(db, where, monthsOf(year));
+        const returnsChanged = await changedReturnsInTx(db, where, monthsOf(year));
         for (const month of monthsOf(year)) {
             const bounds = periodBounds(month);
             if (first && dayAsDate(bounds.endsOn) < first.startsOn) continue;
@@ -104,14 +112,16 @@ export async function getErpFilingCalendar(ctx: RequestContext, query: { bookId:
             for (const service of ['VAT_RETURN', 'VIES_RETURN'] as const) {
                 const filing = filingOf.get(`${service}|${month}`) ?? null;
                 const pack = packages.find((p) => p.taxService === service && p.periodCode === month) ?? null;
-                // Whether a VIES statement is owed depends on the month's supplies, which its package works out.
-                if (!filing && !pack && !(service === 'VAT_RETURN' && registered)) continue;
+                // A VIES statement is owed for the month's supplies, by a book that is registered: no other can prepare one.
+                const expected = registered && (service === 'VAT_RETURN' || vies.get(month)?.required === true);
+                if (!filing && !pack && !expected) continue;
                 const due = dates(ruleset ? taxDeadline(ruleset, month) : null, filing);
                 const settled = (filing !== null && DONE.includes(filing.status)) || pack?.packageStatus === 'ACCEPTED';
+                const changedSinceFiled = service === 'VAT_RETURN' ? returnsChanged.has(month) : vies.get(month)?.changedSinceFiled === true;
                 rows.push({
-                    service, datasetKind: null, periodLabel: month, position: 'IN_SCOPE', ...due, filing, packet: null, attempt: null, ownerUserId: null, correctionDueDay: null, settled,
+                    service, datasetKind: null, periodLabel: month, position: 'IN_SCOPE', ...due, filing, packet: null, attempt: null, ownerUserId: null, correctionDueDay: null, settled, changedSinceFiled,
                     taxPackage: pack ? { id: pack.id, revision: pack.revision, packageStatus: pack.packageStatus } : null, overdue: !settled && due.dueDay !== null && due.dueDay < today,
-                    nextStep: settled ? 'NONE' : bounds.endsOn < today ? 'USE_TAX_PACKAGES' : 'WAIT_FOR_PERIOD_END',
+                    nextStep: settled ? (changedSinceFiled ? 'CHECK_CHANGED' : 'NONE') : bounds.endsOn < today ? 'USE_TAX_PACKAGES' : 'WAIT_FOR_PERIOD_END',
                 });
             }
         }

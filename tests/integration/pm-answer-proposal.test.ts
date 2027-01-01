@@ -384,12 +384,12 @@ describeFn('an answer an agent drafts, with what it rests on', () => {
                 (await review(await propose(key, sources, { answer, by: olive(), over: { askedInAssistant: true } }), reader)).answer.nowhere;
             expect(await nowhere(`Within 30 days, so by 15 March 2027, as ${prefix}-99999 says.`)).toEqual(['30', '15 March 2027', `${prefix}-99999`]);
 
-            // A figure of a text that is not named has nobody to vouch for it.
-            // No "5,000": that may be a 5 as well, and a record made in the hour after 5 o'clock, morning or afternoon, holds one.
-            const other = await world.item('Large refunds', { description: 'Above 45000lev the bank is asked.' });
-            const large = 'Above 45,000 lev the bank is asked.';
-            expect(await nowhere(large)).toEqual(['45,000']);
-            const named = from('WorkItem', other, 'Above 45000lev the bank is asked.');
+            // A figure of a text that is not named has nobody to vouch for it. One no clock can show:
+            // "5,000" may also be a 5, and an item made between five and six o'clock says one.
+            const other = await world.item('Large refunds', { description: 'Above 75250lev the bank is asked.' });
+            const large = 'Above 75,250 lev the bank is asked.';
+            expect(await nowhere(large)).toEqual(['75,250']);
+            const named = from('WorkItem', other, 'Above 75250lev the bank is asked.');
             expect(await nowhere(large, [rule(), named])).toEqual([]);
 
             // What the question says, the key of a text's record, the day a comment was written, and a count.

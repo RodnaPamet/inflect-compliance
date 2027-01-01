@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * The month for payroll (Inflect Business P22.3): what is in the way, the
- * hours and days approving would hand over, and approving or reopening it.
+ * The month for payroll (Inflect Business P22.3): what is in the way, who was
+ * to start and is not in the month, the hours and days approving would hand over, and approving or reopening it.
  * An approval names the revision and the contents on screen, so what is
  * approved is what was read; when either moved, the month is read again and
  * the person decides again.
@@ -20,6 +20,7 @@ import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import {
     ERP_STALE,
     groupBlockers,
+    type BlockerGroup,
     hrTimePath,
     mayOfferMonthApproval,
     MONTH_APPROVAL_PAUSED,
@@ -30,7 +31,7 @@ import { useHrSend, useHrTimeT } from '../_time/use-hr-time';
 import { MonthLinesTable } from './MonthLinesTable';
 import { ReopenMonthModal } from './ReopenMonthModal';
 
-type MonthSummary = Omit<MonthView, 'lines' | 'blockers'>;
+type MonthSummary = Omit<MonthView, 'lines' | 'blockers' | 'warnings'>;
 type Notice = { tone: 'success' | 'error'; text: string } | null;
 /** How many days a blocker names before it counts the rest. */
 const DAYS_NAMED = 5;
@@ -67,6 +68,27 @@ export function MonthsPanel({ access, month, controls, onMonth }: { access: HrAc
                 </div>
             </ListPageShell.Body>
         </>
+    );
+}
+
+function BlockerItems({ items, testId }: { items: readonly BlockerGroup[]; testId: string }) {
+    const t = useHrTimeT();
+    return (
+        <ul className="space-y-tight text-sm" data-testid={testId}>
+            {items.map((item) => (
+                <li key={item.key}>
+                    {item.employmentNumber && <span className="font-medium">{item.employmentNumber}: </span>}
+                    {t(`erp.hrTime.month.blocker.${item.code}`)}
+                    {item.days.length > 0 && (
+                        <span className="text-content-muted">
+                            {' '}
+                            {item.days.length === 1 ? formatDate(item.days[0]) : item.days.slice(0, DAYS_NAMED).map((day) => formatDateShort(day)).join(', ')}
+                            {item.days.length > DAYS_NAMED && ` ${t('erp.hrTime.month.moreDays', { count: item.days.length - DAYS_NAMED })}`}
+                        </span>
+                    )}
+                </li>
+            ))}
+        </ul>
     );
 }
 
@@ -108,6 +130,7 @@ function MonthDetail({ month, approvalOpen, onChanged }: { month: string; approv
     if (!data) return <p className="text-sm text-content-muted">{t('erp.hrTime.month.reading')}</p>;
 
     const blockers = groupBlockers(data.blockers);
+    const warnings = groupBlockers(data.warnings);
     const settled = data.state === 'APPROVED';
     return (
         <div className="space-y-section" data-testid="hr-month-detail">
@@ -166,22 +189,13 @@ function MonthDetail({ month, approvalOpen, onChanged }: { month: string; approv
                     <Heading level={3} id="hr-month-blockers-heading">
                         {t('erp.hrTime.month.blockers')}
                     </Heading>
-                    <ul className="space-y-tight text-sm" data-testid="hr-month-blockers">
-                        {blockers.map((blocker) => (
-                            <li key={blocker.key}>
-                                {blocker.employmentNumber && <span className="font-medium">{blocker.employmentNumber}: </span>}
-                                {t(`erp.hrTime.month.blocker.${blocker.code}`)}
-                                {blocker.days.length > 0 && (
-                                    <span className="text-content-muted">
-                                        {' '}
-                                        {blocker.days.length === 1 ? formatDate(blocker.days[0]) : blocker.days.slice(0, DAYS_NAMED).map((day) => formatDateShort(day)).join(', ')}
-                                        {blocker.days.length > DAYS_NAMED && ` ${t('erp.hrTime.month.moreDays', { count: blocker.days.length - DAYS_NAMED })}`}
-                                    </span>
-                                )}
-                            </li>
-                        ))}
-                    </ul>
+                    <BlockerItems items={blockers} testId="hr-month-blockers" />
                 </section>
+            )}
+            {warnings.length > 0 && (
+                <InlineNotice variant="warning" id="hr-month-warnings" title={t('erp.hrTime.month.warnings')}>
+                    <BlockerItems items={warnings} testId="hr-month-warnings-list" />
+                </InlineNotice>
             )}
 
             <section className="space-y-compact" aria-labelledby="hr-month-lines-heading">
@@ -198,7 +212,7 @@ function MonthDetail({ month, approvalOpen, onChanged }: { month: string; approv
                 }}
                 tone="info"
                 title={t('erp.hrTime.month.approveTitle', { month: name })}
-                description={t('erp.hrTime.month.approveBody')}
+                description={[t('erp.hrTime.month.approveBody'), ...((asking?.warnings.length ?? 0) > 0 ? [t('erp.hrTime.month.approveWithout')] : [])].join(' ')}
                 confirmLabel={t('erp.hrTime.month.approve')}
                 cancelLabel={t('erp.hrTime.common.goBack')}
                 onConfirm={approve}

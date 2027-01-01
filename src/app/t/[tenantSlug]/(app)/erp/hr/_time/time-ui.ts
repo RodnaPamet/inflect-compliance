@@ -4,7 +4,7 @@
  * reason somebody is away. Pure, so the pages and the client use the same rules.
  */
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
-import { MONTH_BLOCKER_CODES } from '@/lib/erp/hr/months';
+import { MONTH_BLOCKER_CODES, MONTH_WARNING_CODES } from '@/lib/erp/hr/months';
 import type {
     AbsenceKind,
     AbsenceStatus,
@@ -112,6 +112,8 @@ export function shiftWorkedMinutes(shift: Pick<ShiftView, 'startsAt' | 'endsAt' 
     return Math.round((Date.parse(shift.endsAt) - Date.parse(shift.startsAt)) / 60_000) - shift.breakMinutes;
 }
 
+const KNOWN_CODES: readonly string[] = [...MONTH_BLOCKER_CODES, ...MONTH_WARNING_CODES];
+
 export interface BlockerGroup {
     readonly key: string;
     /** A code this screen has a sentence for, else `OTHER`. */
@@ -120,11 +122,11 @@ export interface BlockerGroup {
     readonly days: string[];
 }
 
-/** One entry for each thing in the way and employment, with its days together. */
+/** One entry for each thing in the way, or worth knowing, and employment, with its days together. */
 export function groupBlockers(blockers: readonly MonthBlockerView[]): BlockerGroup[] {
     const groups = new Map<string, BlockerGroup>();
     for (const blocker of blockers) {
-        const code = (MONTH_BLOCKER_CODES as readonly string[]).includes(blocker.code) ? blocker.code : 'OTHER';
+        const code = KNOWN_CODES.includes(blocker.code) ? blocker.code : 'OTHER';
         const key = `${code}:${blocker.employmentId ?? ''}`;
         const group = groups.get(key) ?? { key, code, employmentNumber: blocker.employmentNumber, days: [] };
         if (blocker.day) group.days.push(blocker.day);

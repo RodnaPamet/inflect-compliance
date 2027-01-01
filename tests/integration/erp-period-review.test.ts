@@ -363,7 +363,7 @@ describe('a filed year with an error in it', () => {
         expect(await reasonOf(decide(c.owner))).toBe('ERP_REOPENING_SELF_APPROVAL');
         expect((await c.period(DECEMBER)).status).toBe('CLOSED');
         const { effects } = await decide(c.controller);
-        expect(effects).toEqual({ packagesInvalidated: [], packagesToCorrect: [{ id: vat.id, taxService: 'VAT_RETURN', packageStatus: 'APPROVED' }], statementsInvalidated: [], statementsToCorrect: [first.id] });
+        expect(effects).toEqual({ packagesInvalidated: [], packagesToCorrect: [{ id: vat.id, taxService: 'VAT_RETURN', packageStatus: 'APPROVED' }], statementsInvalidated: [], statementsToCorrect: [first.id], filesToCheck: [] });
         const trail = await prisma.auditLog.findMany({ where: { tenantId: w.T1, entityId: asked.id, action: { notIn: ['CREATE', 'UPDATE'] } }, orderBy: { createdAt: 'asc' }, select: { action: true, userId: true } });
         expect(trail).toEqual([
             { action: 'ERP_PERIOD_REOPENING_REQUESTED', userId: w.user.owner }, { action: 'AUTHZ_DENIED', userId: w.user.owner }, { action: 'ERP_PERIOD_REOPENED', userId: w.user.controller },

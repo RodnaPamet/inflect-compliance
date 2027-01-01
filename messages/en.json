@@ -35852,6 +35852,7 @@
           "approve": "Approve month",
           "approveTitle": "Approve {month}?",
           "approveBody": "Payroll will use the hours and days shown here. To change them later, the month has to be reopened.",
+          "approveWithout": "It leaves out whoever was to start by the end of the month and is not in it.",
           "approved": "{month} is approved.",
           "approveFailed": "The month could not be approved. Check whether it is approved before trying again.",
           "approvedBy": "Approved by {who}, {when} (approval {revision}).",
@@ -35878,9 +35879,12 @@
             "LEAVE_NOT_DECIDED": "A leave request is not decided.",
             "SHIFT_DURING_ABSENCE": "A shift is recorded during an absence.",
             "DAY_UNACCOUNTED": "A working day has no shift and no absence.",
+            "HIRE_NOT_REGISTERED": "The hire is not in the employment register yet.",
+            "HIRE_COPY_NOT_GIVEN": "The hire is registered, but the person has not been given their copy yet.",
             "OTHER": "Something else needs settling. Ask your administrator."
           },
           "moreDays": "and {count} more",
+          "warnings": "Was to start by the end of the month and is not in it",
           "linesPreview": "Hours and days if approved now",
           "linesApproved": "Approved hours and days",
           "changeValue": "{hours}, days {days}",
@@ -39917,6 +39921,7 @@
         },
         "standing": {
           "OVERDUE": "Overdue",
+          "CHANGED": "Changed since it was filed",
           "TO_DECIDE": "Needs a decision",
           "OPEN": "Open",
           "DONE": "Done",
@@ -39942,6 +39947,7 @@
           "RECORD_DECISION": "Record the NRA’s decision",
           "CORRECT_REJECTION": "Correct what was rejected",
           "USE_TAX_PACKAGES": "Continue on the VAT page",
+          "CHECK_CHANGED": "Check whether it needs to be filed again",
           "NONE": "Nothing to do",
           "TELL_NAP_IN_WRITING": "Tell the NRA in writing",
           "REOPEN_FILING": "Open it again: it is owed"
@@ -40222,6 +40228,7 @@
           "approvedBy": "Approved by",
           "noHandoff": "This packet cannot be handed off now",
           "approvedAloneNote": "One person prepared and approved this packet. That stays on record.",
+          "changedSinceFiled": "Something was posted in this month, or before it, after the file was prepared. Check whether it needs to be filed again.",
           "noContent": "The packet is not finished yet",
           "noContentHint": "Finish it to see what it holds.",
           "warningAccepted": "Accepted at approval",
@@ -44208,7 +44215,8 @@
           "packagesInvalidated": "Tax returns not filed yet, to be prepared again: {count}",
           "packagesToCorrect": "Tax returns already filed, to be corrected: {count}",
           "statementsInvalidated": "Financial statements to be prepared again: {count}",
-          "statementsToCorrect": "Financial statements already filed, to be corrected: {count}"
+          "statementsToCorrect": "Financial statements already filed, to be corrected: {count}",
+          "filesToCheck": "SAF-T files the NRA accepted, to be checked once the month is closed again: {count}"
         },
         "item": {
           "UNPOSTED": "Documents not posted",
@@ -44248,6 +44256,7 @@
         "nothingThisMonth": "The month holds nothing of this kind, so there is nothing to check or sign.",
         "differs": "The ledger and the source do not agree. Correct the one that is wrong, then read the sources again.",
         "changedSinceSigned": "Something here changed after it was signed. Check it and sign it again.",
+        "warnings": "This does not stop the close",
         "signedBy": "Signed by {name}, {when}",
         "task": "Task: {name}",
         "figures": {
@@ -44319,6 +44328,9 @@
           "STOCK_LAYERS_DIFFER": "For some items the deliveries still in stock do not add up to the value of the item. Ask support for help.",
           "PAY_RUN_NOT_POSTED": "Some approved pay runs are not in the ledger yet, or their entry waits for a second person. Finish entering them.",
           "PAY_RUN_NOT_APPROVED": "Some pay runs that belong to this month are not approved yet. Approve them or discard them.",
+          "VIES_NOT_PREPARED": "The month has sales to businesses in other EU countries, and no VIES statement is prepared for it. Prepare it.",
+          "VIES_CHANGED": "The filed VIES statement holds other sales than the month does now. Check whether it needs to be corrected.",
+          "PAY_RUN_PEOPLE_LEFT_OUT": "An approved pay run of this month left somebody out, so these figures do not hold their pay. Check that it is handled separately.",
           "PAYROLL_MISSING": "People were employed this month, but no regular pay run for it is approved. Approve one in Payroll. If the company runs payroll outside ERP, enter its balances instead.",
           "BANK_MATCH_NOT_APPROVED": "Some bank matches wait for approval. Approve them or reject them.",
           "BANK_UNMATCH_NOT_APPROVED": "Someone asked to undo a bank match. Approve it or reject it.",
