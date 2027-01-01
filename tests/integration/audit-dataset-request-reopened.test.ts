@@ -272,7 +272,7 @@ describe('the work that stands on it', () => {
         const purchases = await dataset('PURCHASE_COSTS', [{ itemCode: 'B', onDate: '2025-01-02', quantity: '10', amount: '60' }], { label: 'Purchases', from: '2025-01-01', day: '2025-02-28' });
         const soldUnder = await accepted('Sales');
         const sales = await dataset('SALES_LINES', [{ itemCode: 'B', onDate: '2025-01-15', quantity: '3', amount: '30' }], { label: 'Sales', from: '2025-01-01', day: '2025-02-28', vatIncluded: false });
-        const made = await makeMarginRun(ann(), MakeMarginRunSchema.parse({ ...key(), procedure: 'MARGIN', datasetId: sales, period: 'MONTH', groups: null, vatRate: null, purchases: { datasetId: purchases, includesVat: false, vatRate: null } }));
+        const made = await makeMarginRun(ann(), MakeMarginRunSchema.parse({ ...key(), procedure: 'MARGIN', datasetId: sales, period: 'MONTH', groups: null, vatRate: null, thinPercent: '10', sharpPoints: '10', purchases: { datasetId: purchases, includesVat: false, vatRate: null } }));
         const of = async () => (await getMarginRun(ann(), made.id)).requestsReopened.map(({ dataset: its, request }) => [its.label, request.title]);
         expect(await of()).toEqual([]);
         await reopen(boughtUnder);
