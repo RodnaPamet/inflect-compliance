@@ -2,7 +2,7 @@
  * Framework Provider — Runtime adapter for YAML-backed framework data.
  *
  * This module replaces direct imports from `@/data/frameworks`, `@/data/clauses`,
- * and `@/data/annex-a` with a unified provider that:
+ * and the retired `@/data/annex-a` with a unified provider that:
  *
  * 1. Prefers YAML-backed library data (loaded once, cached in-process)
  * 2. Falls back to legacy hardcoded data if YAML libraries aren't available

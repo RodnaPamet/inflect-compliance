@@ -112,8 +112,7 @@ describe('useColumnsDropdown', () => {
     test('`alwaysVisible: true` columns are excluded from setVisibility writes', () => {
         // The dropdown checklist hides alwaysVisible columns. Verify the
         // underlying contract: defaults still mark them visible, and
-        // setVisibility forces them visible on any update via the
-        // useColumnVisibility `fixed` mechanism.
+        // setVisibility forces them visible on any update.
         const { result } = renderHook(() =>
             useColumnsDropdown({
                 storageKey: 'test:col-vis:always',

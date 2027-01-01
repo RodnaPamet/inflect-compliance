@@ -7,8 +7,10 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { FormField } from '@/components/ui/form-field';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Input } from '@/components/ui/input';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { cutoversPath, needsMonthStart, type CutoverRow } from '@/lib/erp/cutover/cutover-ui';
 import type { ErpArea } from '@/lib/erp/cutover/areas';
+import { ERP_BY_HAND_AREAS, ERP_CUTOVER_SETUP_KINDS, type ErpCutoverSetupKind } from '@/lib/erp/cutover/setup-kinds';
 import { newErpCommandId } from '@/lib/erp/ledger-ui';
 import { ActModal } from '../_shared/ActModal';
 import { DayField } from '../close/fields';
@@ -27,20 +29,26 @@ export function CheckField({ id, label, hint, checked, onChange }: { id: string;
     );
 }
 
+const SETUP_WORDS = { FULL: 'setupFull', BY_HAND: 'setupByHand' } as const satisfies Record<ErpCutoverSetupKind, string>;
+
 export function PlanModal({ bookId, freeAreas, onClose, onRefused, onDone }: { bookId: string; freeAreas: readonly ErpArea[]; onClose: () => void; onRefused: () => void; onDone: (cutoverId: string) => void }) {
     const t = useTranslations('modules');
     const act = useCutoverSend(onClose, onRefused);
     const [day, setDay] = useState('');
+    const [setupKind, setSetupKind] = useState<ErpCutoverSetupKind>('FULL');
     const [areas, setAreas] = useState<ErpArea[]>([]);
     const [former, setFormer] = useState('');
     const [withCrm, setWithCrm] = useState(false);
     const [command, setCommand] = useState(() => ({ id: newErpCommandId('cutover-plan'), of: '' }));
 
-    const chosen = freeAreas.filter((a) => areas.includes(a));
+    const byHand = setupKind === 'BY_HAND';
+    const byHandAreas = freeAreas.filter((a) => (ERP_BY_HAND_AREAS as readonly ErpArea[]).includes(a));
+    const offered = byHand ? byHandAreas : freeAreas;
+    const chosen = offered.filter((a) => areas.includes(a));
     const monthStart = needsMonthStart(day, chosen);
 
     async function submit() {
-        const input = { cutoverDay: day, areas: chosen, formerSystemLabel: former.trim() || null, withCrm };
+        const input = { cutoverDay: day, areas: chosen, formerSystemLabel: byHand ? null : former.trim() || null, withCrm: !byHand && withCrm, setupKind };
         // The same input sent again is the same command; changed input is a new one.
         const of = JSON.stringify(input);
         const commandId = command.of === '' || command.of === of ? command.id : newErpCommandId('cutover-plan');
@@ -60,10 +68,26 @@ export function PlanModal({ bookId, freeAreas, onClose, onRefused, onDone }: { b
             onConfirm={() => void submit()}
             onClose={onClose}
         >
+            {byHandAreas.length > 0 && (
+                <div className="space-y-compact">
+                    <p id="erp-cutover-plan-setup" className="text-sm font-medium text-content-emphasis">{t('erp.cutover.plan.setup')}</p>
+                    <RadioGroup className="grid gap-compact" aria-labelledby="erp-cutover-plan-setup" value={setupKind} onValueChange={(v) => setSetupKind(v as ErpCutoverSetupKind)}>
+                        {ERP_CUTOVER_SETUP_KINDS.map((kind) => (
+                            <label key={kind} className="flex cursor-pointer items-start gap-compact text-sm">
+                                <RadioGroupItem value={kind} id={`erp-cutover-plan-${kind}`} />
+                                <span className="min-w-0">
+                                    <span className="block text-content-default">{t(`erp.cutover.plan.${SETUP_WORDS[kind]}`)}</span>
+                                    <span className="block text-xs text-content-muted">{t(`erp.cutover.plan.${SETUP_WORDS[kind]}Hint`)}</span>
+                                </span>
+                            </label>
+                        ))}
+                    </RadioGroup>
+                </div>
+            )}
             <DayField id="erp-cutover-plan-day" label={t('erp.cutover.plan.day')} description={t('erp.cutover.plan.dayHint')} value={day} onChange={setDay} />
             <div role="group" aria-labelledby="erp-cutover-plan-areas" className="space-y-compact">
                 <p id="erp-cutover-plan-areas" className="text-sm font-medium text-content-emphasis">{t('erp.cutover.plan.areas')}</p>
-                {freeAreas.map((area) => (
+                {offered.map((area) => (
                     <CheckField
                         key={area}
                         id={`erp-cutover-plan-${area}`}
@@ -75,10 +99,14 @@ export function PlanModal({ bookId, freeAreas, onClose, onRefused, onDone }: { b
                 ))}
             </div>
             {monthStart && <InlineNotice variant="warning" id="erp-cutover-plan-month">{t('erp.cutover.refusal.ERP_CUTOVER_MONTH_START')}</InlineNotice>}
-            <FormField label={t('erp.cutover.plan.former')} description={t('erp.cutover.plan.formerHint')}>
-                <Input id="erp-cutover-plan-former" value={former} maxLength={80} onChange={(e) => setFormer(e.target.value)} />
-            </FormField>
-            <CheckField id="erp-cutover-plan-crm" label={t('erp.cutover.plan.withCrm')} hint={t('erp.cutover.plan.withCrmHint')} checked={withCrm} onChange={setWithCrm} />
+            {!byHand && (
+                <>
+                    <FormField label={t('erp.cutover.plan.former')} description={t('erp.cutover.plan.formerHint')}>
+                        <Input id="erp-cutover-plan-former" value={former} maxLength={80} onChange={(e) => setFormer(e.target.value)} />
+                    </FormField>
+                    <CheckField id="erp-cutover-plan-crm" label={t('erp.cutover.plan.withCrm')} hint={t('erp.cutover.plan.withCrmHint')} checked={withCrm} onChange={setWithCrm} />
+                </>
+            )}
         </ActModal>
     );
 }

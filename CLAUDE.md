@@ -1530,6 +1530,14 @@ new tenant-membership creation path).
   2027-01-01); a margin is given only where every line has a revenue and a cost, and otherwise is
   null with the counts, never a zero. Revenue is without VAT, divided once per line. Readiness is
   `marginReadiness` (`NO_SALES`, `NO_COST`), the same codes the usecase refuses with.
+  **Its exceptions** (8b, #6263; owner decisions 2027-01-01) are outcomes of the same run, each
+  with its own 10,000 rows, the largest `shortfall` first: `NEGATIVE` and `THIN` of a product's
+  WHOLE margin over the run, `BELOW_COST` of its sales (quantity above nothing, never a return)
+  below their own cost, and `SHARP_MOVE` the largest move of its rate between two periods one
+  after the other, both with a whole margin on revenue above nothing. The thresholds (`thinPercent`,
+  `sharpPoints`; the form offers 5 and 10) are the auditor's and kept in the run's parameters; a
+  run of formula version 1 has none and found nothing. A decision speaks of the shortfall (a move's
+  has a sign), through the judgement seam's `MARGIN` kit, and the rows are raisable follow-ups.
   Every sign-out goes through `useSignOut` or
   `SignOutForm`, which ask while anything waits; the lint rule
   `local/sign-out-single-seam` holds that.
@@ -8628,6 +8636,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   - A workspace is marked a REHEARSAL before its first book and never unmarked.
     Its numbers start with `TEST`, its papers are watermarked, and SEND is
     refused. Real records never go into it.
+  - A cutover has a set-up kind, fixed when it is planned (trigger). BY_HAND is
+    the shorter checklist of a company that brings no records over and uploads
+    its own files: SALES and FILINGS only, no former system, no CRM (usecase,
+    CHECK and trigger). It leaves lines out and nothing else: the freeze, the
+    signatures, the accountant's review of the rules and a second person's
+    approval of each return are the full move's. Never move one of those into it.
   - A migration pack is frozen once signed (trigger): a mistake is a new pack,
     never an edited row. A row ends LOADED, HELD or SET_ASIDE, and a second
     person accepts once the records read back equal what was signed. Amounts in
@@ -9143,8 +9157,8 @@ stands for that PR only — not as a precedent.
   `WorkItemRepository` export and, more generally, any two exported
   classes in the repositories layer that share one object identity —
   so a compatibility shim cannot quietly restore the two-names state.
-  The `Issue*` re-exports in `IssueRepository.ts` are the one remaining
-  alias set, listed there as a downward ratchet.
+  Its allowed-alias list is empty: the last `Issue*` re-exports were
+  deleted with `IssueRepository.ts`, which nothing imported.
 - **A task that will change a record on completion is pointed at it with that
   record's permission.** Completing a task closes its finding, stamps a
   `CONTROL_GAP`'s control, or moves a reminder's policy or evidence review date,

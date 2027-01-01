@@ -927,11 +927,14 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // earned: "Work it out", the one commit of the form that makes a margin, and the
 // set-aside dialog's commit, which `modal-action-order` asks for. The list's header
 // button is secondary.
+// 2027-01-01 — Infleqt Audit 8b, the exceptions of a margin: 396 -> 399. Three are
+// earned, as an ageing's are: the save of the one decision form beside the list, and
+// the conclusion's two acts, review and conclude, shown one at a time.
 //
-// 2027-01-01 — the company papers list (Inflect Business P38): 396 -> 398. The
+// 2027-01-01 — the company papers list (Inflect Business P38): 399 -> 401. The
 // commit of each of its two dialogs: setting up the list, and recording that a
 // paper does not apply. Every opener on the page is secondary or a link.
-const MAX_PRIMARY_COUNT = 398;
+const MAX_PRIMARY_COUNT = 401;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

@@ -56,6 +56,7 @@ async function readFreezeInTx(db: PrismaTx, ctx: RequestContext, book: CutoverBo
     const cutoverDay = dateAsDay(cutover.cutoverDay);
     const content = freezeContent({
         cutoverId: cutover.id, frozenAt: (cutover.frozenAt as Date).toISOString(), cutoverDay, areas: areasOf(cutover),
+        ...(cutover.setupKind === 'BY_HAND' ? { setupKind: 'BY_HAND' as const } : {}),
         figures: await readErpFiguresInTx(db, ctx.tenantId, book.id, cutoverDay),
         checklist: items.map((i) => ({
             itemCode: i.itemCode as never, itemSubject: i.itemSubject, itemStatus: i.itemStatus, evidenceReference: i.evidenceReference, validUntil: dayOrNull(i.validUntil),

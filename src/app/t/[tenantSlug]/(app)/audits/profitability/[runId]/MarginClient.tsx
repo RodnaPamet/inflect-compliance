@@ -1,9 +1,10 @@
 'use client';
 
 /**
- * ONE MARGIN (Infleqt Audit 8a): the whole, each period, each product group, and the products
- * with the largest revenue, each with every period it sold in. Everything shown is what the
- * run stored; nothing is worked out here but a percentage of two stored figures.
+ * ONE MARGIN (Infleqt Audit 8a, 8b): the whole, what it found and what the auditor decides and
+ * concludes of it, each period, each product group, and the products with the largest revenue,
+ * each with every period it sold in. Everything shown is what the run stored; nothing is worked
+ * out here but a percentage of two stored figures.
  */
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -32,7 +33,9 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { datasetHref } from '../../datasets/_components/dataset-ui';
 import { runPath } from '../../inventory/valuation/_components/valuation-ui';
+import { standingOfConclusion } from '../../inventory/counts/_components/count-ui';
 import { marginHref, marginResultsPath, useMarginCrumbs, useMarginWords, type MarginWords } from '../_components/margin-ui';
+import { MarginExceptions } from './MarginExceptions';
 
 type GroupRow = MarginFigure & { key: string; group: string | null };
 
@@ -305,6 +308,9 @@ export function MarginClient({ tenantSlug, runId }: { tenantSlug: string; runId:
     // Another calculation's address opened here is not a margin.
     const notMargin = run !== undefined && run.procedure !== 'MARGIN';
     const purchases = run?.sources.find(({ role }) => role === 'PURCHASES');
+    const concluded = run && standingOfConclusion(run.conclusion);
+    const onRun = useCallback((next: MarginRunView) => void mutate(next, { revalidate: false }), [mutate]);
+    const readRun = useCallback(() => void mutate(), [mutate]);
     return (
         <EntityDetailLayout
             id="margin-detail"
@@ -319,6 +325,7 @@ export function MarginClient({ tenantSlug, runId }: { tenantSlug: string; runId:
                     <MetaStrip
                         items={[
                             { kind: 'status', label: t('list.setAside'), value: run.setAside ? t('list.setAside') : t(`period.${run.parameters.period}`), variant: run.setAside ? 'neutral' : 'success', id: 'margin-state' },
+                            ...(run.setAside || !run.parameters.thresholds ? [] : [{ kind: 'status' as const, label: words.tCount('conclusion.title'), value: words.tCount(`conclusion.state.${concluded!.key}`), variant: concluded!.variant, id: 'margin-concluded' }]),
                         ]}
                     />
                 )
@@ -365,6 +372,7 @@ export function MarginClient({ tenantSlug, runId }: { tenantSlug: string; runId:
                         </div>
                     </div>
                     <Whole run={run} />
+                    <MarginExceptions at={{ run, onRun, readAgain: readRun }} />
                     <Periods run={run} />
                     <Groups run={run} />
                     <Products run={run} />
