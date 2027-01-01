@@ -26,6 +26,13 @@ export const ErpSaleLineBody = z
     .strict();
 const channel = z.enum(['BANK_TRANSFER', 'LICENSED_POSTAL_TRANSFER', 'CASH', 'CARD', 'COURIER_CASH', 'NOT_CLASSIFIED']);
 
+/** On an invoice in another currency than lev or euro: its units per euro, and the day of that rate. */
+const rateFields = {
+    eurRate: z.string().max(20).nullable().optional(),
+    eurRateDay: day.nullable().optional(),
+    eurRateSource: z.enum(['ECB', 'TYPED']).nullable().optional(),
+};
+
 export const ErpSalesInvoiceBody = z
     .object({
         commandId,
@@ -39,6 +46,7 @@ export const ErpSalesInvoiceBody = z
         outletRef: z.string().max(60).nullable().optional(),
         advance: z.boolean().optional(),
         payToIban: z.string().max(40).nullable().optional(),
+        ...rateFields,
     })
     .strict();
 
@@ -55,6 +63,8 @@ export const ErpWrittenInvoiceBody = z
         paymentChannel: channel,
         advance: z.boolean().optional(),
         payToIban: z.string().max(40).nullable().optional(),
+        currency: z.string().length(3).optional(),
+        ...rateFields,
     })
     .strict();
 

@@ -29,6 +29,15 @@
  * the ground for charging no VAT (ЗДДС чл. 114 ал. 1), and is refused while
  * one is missing. The API asks every new document for them.
  *
+ * From 1 July 2028 every document names an account of the company's, and is
+ * refused before it takes a number while none is on file (чл. 114 ал. 1 т. 16).
+ *
+ * An invoice may be in another currency. It then states how many units one
+ * euro was, on a day no later than its tax point, and prints its base and VAT
+ * in euro at that rate (чл. 114 ал. 5); its notes keep the currency and rate.
+ * Abroad only a service to a business is issued: goods, a private person and a
+ * payment by cash or card are each refused by their own code.
+ *
  * A note relates to an issued invoice of the same book and buyer; a credit
  * note never credits more, per VAT rate, than the invoice and its debit notes
  * less earlier credit notes. A document is voided, keeping its number, only
@@ -48,7 +57,7 @@ import { dateAsDay, dayAsDate, isCalendarDay, periodBounds, periodOfDay } from '
 import { REHEARSAL_NUMBER_PREFIX } from '@/lib/erp/cutover/areas';
 import { ERP_FISCAL_RECEIPT_CHANNELS_ACTIVE, ERP_ISSUANCE_ACTIVE } from '@/lib/erp/issuance-brake';
 import { ERP_SOURCE_CONTRACT, priceSale, sourceContentHash, type SaleLine } from '@/lib/erp/routing';
-import { groundBuyerProblem, isDetailed } from '@/lib/erp/pricing';
+import { eurRateMicro, groundBuyerProblem, ibanRequired, isDetailed, needsEurRate, type SaleRate } from '@/lib/erp/pricing';
 import { isOtherMemberStateVat, vatPrefixOfCountry } from '@/lib/erp/vat/ruleset';
 import { renderSalesPdf } from '@/lib/erp/documents/sales-pdf';
 import type { DocumentLocale } from '@/lib/erp/documents/format';
@@ -80,6 +89,7 @@ import { readPolicyInForceInTx } from './books';
 import { appendRequestAnswer } from './request-answers';
 import { assertNoLostEffectInTx } from './cutover/lost-effects';
 import { bindErpSourceInTx, cleanLines } from './routing';
+import { isPublishedRateInTx } from './reference-rates';
 import { newestSaftPartiesInTx, newestSaftProfileInTx } from './saft/profile';
 import { reportedInFrozenPackageInTx } from './tax-support';
 import {
@@ -106,7 +116,7 @@ const documentSelect = {
     currency: true, customerId: true, sellerJson: true, buyerJson: true, linesJson: true, netMinor: true, vatMinor: true, grossMinor: true,
     vatRegistered: true, paymentChannel: true, fiscalTreatment: true, outletRef: true, holdCode: true, contentHash: true,
     artifactRevision: true, artifactSha256: true, commandId: true, commandHash: true, voidCode: true, voidedByUserId: true, voidedAt: true,
-    journalId: true, createdByUserId: true, issuedAt: true, version: true, createdAt: true,
+    journalId: true, createdByUserId: true, issuedAt: true, version: true, createdAt: true, eurRate: true, eurRateDay: true, eurRateSource: true,
 } satisfies Prisma.ErpSalesDocumentSelect;
 
 export type ErpSalesDocumentRow = Prisma.ErpSalesDocumentGetPayload<{ select: typeof documentSelect }>;
@@ -118,6 +128,7 @@ export function salesDocumentView(d: ErpSalesDocumentRow) {
         taxPointDay: dateAsDay(d.taxPointDay),
         issueDay: dateAsDay(d.issueDay),
         dueDay: d.dueDay ? dateAsDay(d.dueDay) : null,
+        eurRateDay: d.eurRateDay ? dateAsDay(d.eurRateDay) : null,
         lines: d.linesJson as unknown as SaleLine[],
         buyer: d.buyerJson as unknown as FrozenBuyer,
         seller: d.sellerJson as unknown as FrozenSeller,
@@ -154,6 +165,64 @@ function cleanOutlet(value: unknown): string | null {
     }
     return value;
 }
+
+/** How far before its tax point a sale's rate may be from: the month a bill's rate has. */
+const RATE_DAYS_BEFORE = 31;
+
+export interface ErpSaleRateInput {
+    /** For a currency other than the euro and the lev: how many of its units one euro was. */
+    eurRate?: string | null;
+    eurRateDay?: string | null;
+    eurRateSource?: 'ECB' | 'TYPED' | null;
+}
+
+/** The rate as it was asked, for the command's fingerprint: nothing at all when none was. */
+export function rateAsked(input: ErpSaleRateInput): { eurRate?: string; eurRateDay?: string; eurRateSource?: 'ECB' | 'TYPED' } {
+    if (!input.eurRate && !input.eurRateDay) return {};
+    return {
+        ...(input.eurRate ? { eurRate: input.eurRate } : {}), ...(input.eurRateDay ? { eurRateDay: input.eurRateDay } : {}),
+        eurRateSource: input.eurRateSource === 'ECB' ? 'ECB' : 'TYPED',
+    };
+}
+
+/**
+ * The rate a sale states: none in the period's own currency, and one of
+ * another currency for a tax point from 2026 on, since a rate is per euro.
+ */
+export async function saleRateInTx(db: PrismaTx, sale: { currency: string; periodCurrency: string; taxPointDay: string } & ErpSaleRateInput): Promise<SaleRate | null> {
+    const { eurRate, eurRateDay } = sale;
+    if (sale.currency === sale.periodCurrency) {
+        if (eurRate || eurRateDay) throw badRequest('An invoice in lev or euro has no rate to state.', { reason: 'ERP_FIELD_INVALID', field: 'eurRate' });
+        return null;
+    }
+    if (!needsEurRate(sale.currency) || sale.periodCurrency !== 'EUR') throw new ConflictError('The source currency is not the period\'s.', { reason: 'ERP_SOURCE_CURRENCY' });
+    if (!eurRate && !eurRateDay) throw badRequest('Say how many units of the invoice\'s currency one euro was.', { reason: 'ERP_INVOICE_RATE_NEEDED', field: 'eurRate' });
+    if (typeof eurRate !== 'string' || eurRateMicro(eurRate) === null) {
+        throw badRequest('A euro rate is a positive number with at most six decimals.', { reason: 'ERP_FIELD_INVALID', field: 'eurRate' });
+    }
+    if (typeof eurRateDay !== 'string' || !isCalendarDay(eurRateDay) || eurRateDay > sale.taxPointDay || eurRateDay < addDays(sale.taxPointDay, -RATE_DAYS_BEFORE)) {
+        throw badRequest('The day of the rate is YYYY-MM-DD, on the tax point or within a month before it.', { reason: 'ERP_FIELD_INVALID', field: 'eurRateDay' });
+    }
+    if (sale.eurRateSource === 'ECB' && !(await isPublishedRateInTx(db, sale.currency, eurRateDay, eurRate))) {
+        throw new ConflictError('That is not the rate the European Central Bank published on that day.', { reason: 'ERP_INVOICE_RATE_NOT_PUBLISHED', field: 'eurRate' });
+    }
+    return { eurRate, eurRateDay, eurRateSource: sale.eurRateSource === 'ECB' ? 'ECB' : 'TYPED' };
+}
+
+/** The rate a note takes over from its invoice. */
+export function rateOfInvoice(invoice: ErpSalesDocumentRow, periodCurrency: string): SaleRate | null {
+    const rate = invoice.eurRate && invoice.eurRateDay && invoice.eurRateSource
+        ? { eurRate: invoice.eurRate, eurRateDay: dateAsDay(invoice.eurRateDay), eurRateSource: invoice.eurRateSource === 'ECB' ? 'ECB' as const : 'TYPED' as const }
+        : null;
+    if (invoice.currency !== periodCurrency && !(rate && periodCurrency === 'EUR')) {
+        throw new ConflictError('A note is in its invoice\'s currency, which is not the period\'s.', { reason: 'ERP_SALES_NOTE_CURRENCY' });
+    }
+    return rate;
+}
+
+/** The account a note names: its invoice's once the law asks for one, and the company's first before that, as until now. */
+export const noteAccount = (invoice: ErpSalesDocumentRow, issueDay: string): string | null =>
+    ibanRequired(issueDay) ? (invoice.sellerJson as unknown as FrozenSeller).iban ?? null : null;
 
 async function readDocument(db: PrismaTx, ctx: RequestContext, documentId: string) {
     if (!isErpRecordId(documentId)) throw notFound('Sales document not found.');
@@ -212,18 +281,38 @@ function abroadFacts(buyer: FrozenBuyer) {
     return { countryCode: buyer.countryCode, isBusiness: buyer.partyKind === 'COMPANY', euVatNumber: isOtherMemberStateVat(euVatNumberOf(buyer)) };
 }
 
+type Profile = NonNullable<NonNullable<Awaited<ReturnType<typeof newestSaftProfileInTx>>>['profile']>;
+
+async function profileOf(db: PrismaTx, ctx: RequestContext, bookId: string, issueDay: string): Promise<Profile> {
+    const own = (await newestSaftProfileInTx(db, ctx.tenantId, bookId))?.profile;
+    if (own && own.ibans.length > 0) return own;
+    if (ibanRequired(issueDay)) {
+        throw new ConflictError('Add the company\'s address and bank account first: from 1 July 2028 every invoice and note names the account.', { reason: 'ERP_INVOICE_IBAN_MISSING' });
+    }
+    throw new ConflictError('Add the company\'s address and bank account first: an invoice prints them.', { reason: 'ERP_SALES_SELLER_DETAILS' });
+}
+
+/**
+ * The account a document names: the one asked for. A note names its invoice's,
+ * or the company's first when that one has been closed since.
+ */
+function accountOf(own: Profile, asked: string | null, isNote: boolean): string {
+    const iban = asked ?? own.ibans[0];
+    if (own.ibans.includes(iban)) return iban;
+    if (isNote) return own.ibans[0];
+    throw badRequest('The account to pay into is one of the company\'s own.', { reason: 'ERP_FIELD_INVALID', field: 'payToIban' });
+}
+
 /**
  * What a full document says of both sides besides their numbers. The company's
  * address and accounts, and each customer's address, are the ones kept once
  * for every file (`ErpSaftProfile`, `ErpSaftParty`).
  */
 async function withAddresses(
-    db: PrismaTx, ctx: RequestContext, bookId: string, customerId: string, seller: FrozenSeller, buyer: FrozenBuyer, payToIban: string | null,
+    db: PrismaTx, ctx: RequestContext, { bookId, customerId, seller, buyer, payToIban, issueDay, relatesTo }: PartiesInput,
 ): Promise<{ seller: FrozenSeller; buyer: FrozenBuyer }> {
-    const own = (await newestSaftProfileInTx(db, ctx.tenantId, bookId))?.profile;
-    if (!own) throw new ConflictError('Add the company\'s address and bank account first: an invoice prints them.', { reason: 'ERP_SALES_SELLER_DETAILS' });
-    const iban = payToIban ?? own.ibans[0];
-    if (!own.ibans.includes(iban)) throw badRequest('The account to pay into is one of the company\'s own.', { reason: 'ERP_FIELD_INVALID', field: 'payToIban' });
+    const own = await profileOf(db, ctx, bookId, issueDay);
+    const iban = accountOf(own, payToIban, relatesTo !== null);
     const party = (await newestSaftPartiesInTx(db, ctx.tenantId, bookId, 'CUSTOMER', [{ id: customerId, countryCode: buyer.countryCode }])).get(customerId)?.details;
     if (!party) throw new ConflictError('Add the customer\'s address first: an invoice prints it.', { reason: 'ERP_SALES_BUYER_ADDRESS' });
     return {
@@ -238,6 +327,12 @@ function assertGroundsFit(lines: readonly SaleLine[], vatRegistered: boolean, bu
         throw badRequest('Only a book not registered for VAT gives that as its ground, and it gives no other.', { reason: 'ERP_SALES_GROUND', field: 'lines', problem: 'REGISTRATION' });
     }
     const problem = groundBuyerProblem(lines, abroadFacts(buyer));
+    if (problem === 'BUYER_NOT_A_BUSINESS') {
+        throw badRequest('This customer is a private person in another country. The product does not cover such a sale yet: VAT may be due in the customer\'s country.', { reason: 'ERP_SALES_PRIVATE_BUYER_ABROAD', field: 'lines', problem });
+    }
+    if (problem === 'GOODS_ABROAD') {
+        throw badRequest('To a business in another country only a service supplied where it is established can be invoiced here. The product does not cover goods sent abroad yet.', { reason: 'ERP_SALES_GOODS_ABROAD', field: 'lines', problem });
+    }
     if (problem) throw badRequest('The ground for charging no VAT does not fit this customer.', { reason: 'ERP_SALES_GROUND', field: 'lines', problem });
 }
 
@@ -294,6 +389,8 @@ interface WriteInput {
     issueDay: string;
     dueDay: string | null;
     currency: string;
+    /** On a document of another currency than the period's. */
+    rate: SaleRate | null;
     customerId: string;
     buyer: FrozenBuyer;
     seller: FrozenSeller;
@@ -313,6 +410,8 @@ interface WriteInput {
     refuseHold: boolean;
 }
 
+type PartiesInput = Pick<WriteInput, 'bookId' | 'customerId' | 'seller' | 'buyer' | 'payToIban' | 'issueDay' | 'relatesTo'>;
+
 /** The number a lost document had, in the series in force. */
 function numberAgain(prefix: string, number: number) {
     const documentNumber = formatDocumentNumber(prefix, number);
@@ -326,20 +425,24 @@ function contentOf(w: Omit<WriteInput, 'commandId' | 'commandHash' | 'series' | 
         kind: w.kind, advance: w.advance, documentNumber, relatesToNumber: w.relatesTo?.documentNumber ?? null,
         noteReason: w.noteReason, taxPointDay: w.taxPointDay, issueDay: w.issueDay, dueDay: w.dueDay, currency: w.currency, seller: {
             entityLabel: w.seller.entityLabel, taxpayerId: w.seller.taxpayerId, vatNumber: w.seller.vatNumber,
-            ...(w.layout === SALES_LAYOUT_FULL ? { address: w.seller.address, iban: w.seller.iban } : {}),
+            ...(w.layout === SALES_LAYOUT_FULL ? { address: w.seller.address, iban: w.seller.iban } : ibanRequired(w.issueDay) ? { iban: w.seller.iban } : {}),
         },
-        buyer: w.buyer, lines: w.lines, vatRegistered: w.vatRegistered, paymentChannel: w.channel,
+        buyer: w.buyer, lines: w.lines, vatRegistered: w.vatRegistered, paymentChannel: w.channel, ...(w.rate ?? {}),
     };
 }
 
-/** The layout, the parties and the refusals of a full document; a plain one is written as it was given. */
-async function completed<T extends Pick<WriteInput, 'bookId' | 'customerId' | 'seller' | 'buyer' | 'lines' | 'vatRegistered' | 'payToIban'>>(
+/** The layout, the parties and the refusals of a full document; a plain one is written as it was given, and names an account once the law asks it. */
+async function completed<T extends PartiesInput & Pick<WriteInput, 'lines' | 'vatRegistered'>>(
     db: PrismaTx, ctx: RequestContext, w: T,
 ): Promise<T & { layout: SalesLayout }> {
     const layout = layoutFor(w.lines);
-    if (layout !== SALES_LAYOUT_FULL) return { ...w, layout };
+    if (layout !== SALES_LAYOUT_FULL) {
+        if (!ibanRequired(w.issueDay)) return { ...w, layout };
+        const iban = accountOf(await profileOf(db, ctx, w.bookId, w.issueDay), w.payToIban, w.relatesTo !== null);
+        return { ...w, layout, seller: { ...w.seller, iban } };
+    }
     assertGroundsFit(w.lines, w.vatRegistered, w.buyer);
-    return { ...w, layout, ...(await withAddresses(db, ctx, w.bookId, w.customerId, w.seller, w.buyer, w.payToIban)) };
+    return { ...w, layout, ...(await withAddresses(db, ctx, w)) };
 }
 
 /** Write a document held or numbered, with its content hash and rendering. */
@@ -351,6 +454,9 @@ async function writeDocument(db: PrismaTx, ctx: RequestContext, given: WriteInpu
         receiptChannelsActive: ERP_FISCAL_RECEIPT_CHANNELS_ACTIVE,
         ...(w.layout === SALES_LAYOUT_FULL ? { abroad: { lines: w.lines, ...abroadFacts(w.buyer) } } : {}),
     });
+    if (hold && w.refuseHold && (w.channel === 'CASH' || w.channel === 'CARD')) {
+        throw new ConflictError('A sale paid by cash or card needs a fiscal receipt. ERP prints none, and the product does not cover such a sale yet.', { reason: 'ERP_SALES_CASH_OR_CARD', field: 'paymentChannel', holdCode: hold });
+    }
     if (hold && w.refuseHold) {
         throw new ConflictError('ERP cannot issue this sale.', { reason: 'ERP_SALES_WOULD_BE_HELD', holdCode: hold });
     }
@@ -362,6 +468,7 @@ async function writeDocument(db: PrismaTx, ctx: RequestContext, given: WriteInpu
             routedSourceId: w.routedSourceId, relatesToDocumentId: w.relatesTo?.id ?? null, noteReason: w.noteReason,
             seriesPrefix: numbered?.prefix ?? null, number: numbered?.number ?? null, documentNumber: numbered?.documentNumber ?? null,
             taxPointDay: dayAsDate(w.taxPointDay), issueDay: dayAsDate(w.issueDay), dueDay: w.dueDay ? dayAsDate(w.dueDay) : null, currency: w.currency, customerId: w.customerId,
+            ...(w.rate ? { eurRate: w.rate.eurRate, eurRateDay: dayAsDate(w.rate.eurRateDay), eurRateSource: w.rate.eurRateSource } : {}),
             sellerJson: content.seller as unknown as Prisma.InputJsonValue, buyerJson: w.buyer as unknown as Prisma.InputJsonValue, linesJson: w.lines as unknown as Prisma.InputJsonValue,
             netMinor: priced.netMinor, vatMinor: priced.vatMinor, grossMinor: priced.grossMinor, vatRegistered: w.vatRegistered,
             paymentChannel: w.channel, fiscalTreatment: fiscalTreatmentOf(w.channel, w.kind), outletRef: w.outletRef, holdCode: hold,
@@ -393,7 +500,7 @@ async function byCommand(db: PrismaTx, ctx: RequestContext, commandId: string, c
 
 // ─── Invoices ─────────────────────────────────────────────────────────────
 
-export interface ErpSalesInvoiceInput {
+export interface ErpSalesInvoiceInput extends ErpSaleRateInput {
     commandId: string;
     routedSourceId: string;
     /** The source revision's lines, as routed: they must hash to the binding. */
@@ -433,7 +540,7 @@ async function issueInvoiceInTx(db: PrismaTx, ctx: RequestContext, input: ErpSal
     const payToIban = input.payToIban ?? null;
     const request = {
         kind: 'INVOICE', routedSourceId: input.routedSourceId, lines, customerId: input.customerId, crmAccountId,
-        issueDay: input.issueDay, dueDay, paymentChannel: channel, outletRef, advance, ...(payToIban ? { payToIban } : {}),
+        issueDay: input.issueDay, dueDay, paymentChannel: channel, outletRef, advance, ...(payToIban ? { payToIban } : {}), ...rateAsked(input),
     };
     const commandHash = erpFingerprint(request);
 
@@ -495,7 +602,7 @@ async function issueInvoiceInTx(db: PrismaTx, ctx: RequestContext, input: ErpSal
     const seller = await readSeller(db, ctx, binding.bookId);
     if (seller.status !== 'OPEN') throw new ConflictError('This book is archived.', { reason: 'ERP_BOOK_ARCHIVED' });
     const period = await readOpenPeriod(db, ctx, binding.bookId, documentDay);
-    if (period.currency !== binding.currency) throw new ConflictError('The source currency is not the period\'s.', { reason: 'ERP_SOURCE_CURRENCY' });
+    const rate = await saleRateInTx(db, { ...rateAsked(input), currency: binding.currency, periodCurrency: period.currency, taxPointDay: documentDay });
     const { series, vatRegistered } = await readNumbering(db, ctx, binding.bookId, documentDay);
     assertVatFits(lines, vatRegistered);
     await assertNoLostEffectInTx(db, ctx.tenantId, { bookId: binding.bookId, sourceReference: binding.sourceRef, kind: 'SALES_DOCUMENT' });
@@ -503,7 +610,7 @@ async function issueInvoiceInTx(db: PrismaTx, ctx: RequestContext, input: ErpSal
     const { rehearsal } = await assertErpEffectsOpenInTx(db, ctx, { bookId: binding.bookId, domain: 'SALES', act: 'ISSUE' });
     const row = await writeDocument(db, ctx, {
         bookId: binding.bookId, kind: 'INVOICE', advance, routedSourceId: binding.id, relatesTo: null, noteReason: null,
-        taxPointDay: documentDay, issueDay: input.issueDay, dueDay, currency: binding.currency, customerId: input.customerId, buyer, seller,
+        taxPointDay: documentDay, issueDay: input.issueDay, dueDay, currency: binding.currency, rate, customerId: input.customerId, buyer, seller,
         lines, vatRegistered, channel, outletRef, commandId, commandHash, series, rehearsal, payToIban, refuseHold,
     });
     await appendRequestAnswer(db, ctx, row, binding.sourceKind);
@@ -518,16 +625,18 @@ const WRITTEN_REF = 'written-';
 const isWrittenSaleRef = (ref: string | null): boolean => ref !== null && /^written-[0-9a-f]{24}$/.test(ref);
 
 /** Route a written invoice's sale. The same reference and content again answers with the same source. */
-function bindWrittenSaleInTx(db: PrismaTx, ctx: RequestContext, sale: { bookId: string; ref: string; taxPointDay: string; lines: SaleLine[] }) {
+function bindWrittenSaleInTx(db: PrismaTx, ctx: RequestContext, sale: { bookId: string; ref: string; taxPointDay: string; currency?: string; lines: SaleLine[] }) {
     return bindErpSourceInTx(db, ctx, {
         bookId: sale.bookId, eventId: `written-invoice:${sale.ref.slice(WRITTEN_REF.length)}`, sourceKind: 'MANUAL_ENTRY', sourceRef: sale.ref, sourceRevision: 1,
-        contractVersion: ERP_SOURCE_CONTRACT, documentDay: sale.taxPointDay, currency: periodBounds(periodOfDay(sale.taxPointDay)).currency, lines: sale.lines,
+        contractVersion: ERP_SOURCE_CONTRACT, documentDay: sale.taxPointDay, currency: sale.currency ?? periodBounds(periodOfDay(sale.taxPointDay)).currency, lines: sale.lines,
     });
 }
 
-export interface ErpWrittenInvoiceInput {
+export interface ErpWrittenInvoiceInput extends ErpSaleRateInput {
     commandId: string;
     bookId: string;
+    /** The period's when absent. Another one states its rate. */
+    currency?: string;
     customerId: string;
     /** Every line with its quantity, unit, unit price and, with no VAT, its ground. */
     lines: SaleLine[];
@@ -557,10 +666,11 @@ export async function writeErpSalesInvoice(ctx: RequestContext, input: ErpWritte
     if (!isCalendarDay(input.taxPointDay)) throw badRequest('The tax point is YYYY-MM-DD.', { reason: 'ERP_FIELD_INVALID', field: 'taxPointDay' });
     const ref = `${WRITTEN_REF}${erpFingerprint({ writtenInvoice: commandId }).slice(0, 24)}`;
     return runInTenantContext(ctx, async (db) => {
-        const source = await bindWrittenSaleInTx(db, ctx, { bookId: input.bookId, ref, taxPointDay: input.taxPointDay, lines });
+        const source = await bindWrittenSaleInTx(db, ctx, { bookId: input.bookId, ref, taxPointDay: input.taxPointDay, currency: input.currency, lines });
         return issueInvoiceInTx(db, ctx, {
             commandId, routedSourceId: source.id, lines, customerId: input.customerId, issueDay: input.issueDay, dueDay: input.dueDay,
             paymentChannel: input.paymentChannel, advance: input.advance, payToIban: input.payToIban,
+            eurRate: input.eurRate, eurRateDay: input.eurRateDay, eurRateSource: input.eurRateSource,
         }, true);
     });
 }
@@ -622,9 +732,7 @@ export async function issueErpSalesNote(ctx: RequestContext, invoiceId: string, 
         const seller = await readSeller(db, ctx, fresh.bookId);
         if (seller.status !== 'OPEN') throw new ConflictError('This book is archived.', { reason: 'ERP_BOOK_ARCHIVED' });
         const period = await readOpenPeriod(db, ctx, fresh.bookId, input.taxPointDay);
-        if (period.currency !== fresh.currency) {
-            throw new ConflictError('A note is in its invoice\'s currency, which is not the period\'s.', { reason: 'ERP_SALES_NOTE_CURRENCY' });
-        }
+        const rate = rateOfInvoice(fresh, period.currency);
         const { series, vatRegistered } = await readNumbering(db, ctx, fresh.bookId, input.taxPointDay);
         assertVatFits(lines, vatRegistered);
         if (input.kind === 'CREDIT_NOTE') {
@@ -646,9 +754,9 @@ export async function issueErpSalesNote(ctx: RequestContext, invoiceId: string, 
         const row = await writeDocument(db, ctx, {
             bookId: fresh.bookId, kind: input.kind, advance: false, routedSourceId: null,
             relatesTo: { id: fresh.id, documentNumber: fresh.documentNumber }, noteReason: input.noteReason,
-            taxPointDay: input.taxPointDay, issueDay: input.issueDay, dueDay, currency: fresh.currency, customerId: fresh.customerId,
+            taxPointDay: input.taxPointDay, issueDay: input.issueDay, dueDay, currency: fresh.currency, rate, customerId: fresh.customerId,
             buyer: fresh.buyerJson as unknown as FrozenBuyer, seller, lines, vatRegistered, channel, outletRef, commandId, commandHash, series, rehearsal,
-            payToIban: null, refuseHold: isDetailed(lines),
+            payToIban: noteAccount(fresh, input.issueDay), refuseHold: isDetailed(lines),
         });
         return { row, replayed: false };
     });

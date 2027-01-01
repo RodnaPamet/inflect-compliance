@@ -50073,7 +50073,7 @@
           "GROUND_FOR_ANOTHER_COUNTRY": "The reason for no VAT does not fit the country of this customer. Choose the one that names it.",
           "BUYER_NOT_A_BUSINESS": "This reason is only for customers that are businesses, and this customer is a private person.",
           "EU_VAT_NUMBER_MISSING": "For a business in the EU the invoice must show its EU VAT number. Add it to the customer first.",
-          "ABROAD_NOT_SUPPORTED": "Inflect issues only services to businesses abroad, without VAT. This sale needs your accountant’s advice."
+          "GOODS_ABROAD": "Only services to businesses abroad can be invoiced here for now. Goods sold abroad are not covered yet: issue this one elsewhere, with your accountant’s advice."
         },
         "refusal": {
           "ERP_SALES_SELLER_DETAILS": "Add your company’s address and bank account first: the invoice prints them.",

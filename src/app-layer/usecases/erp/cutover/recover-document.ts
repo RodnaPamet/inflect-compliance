@@ -50,19 +50,21 @@ import { assertErpPerson, erpFingerprint, erpStaleVersion, isErpRecordId } from 
 import { erpManifestOf, openErpHoldInTx } from '../restore-hold';
 import { cleanLines } from '../routing';
 import {
-    abroadFacts, assertVatFits, bindWrittenSaleInTx, cleanChannel, cleanDueDay, cleanOutlet, completed, contentOf, documentSelect, ERP_SALES_SOURCE_SYSTEM,
-    getErpSalesDocument, isWrittenSaleRef, readBuyer, readDocument, readNumbering, readOpenPeriod, readSeller, salesDocumentView, writeDocument, type ErpSalesDocumentRow, type ErpSalesDocumentView, type ErpSalesWriteInput,
+    abroadFacts, assertVatFits, bindWrittenSaleInTx, cleanChannel, cleanDueDay, cleanOutlet, completed, contentOf, documentSelect, ERP_SALES_SOURCE_SYSTEM, noteAccount, rateAsked, rateOfInvoice, saleRateInTx,
+    getErpSalesDocument, isWrittenSaleRef, readBuyer, readDocument, readNumbering, readOpenPeriod, readSeller, salesDocumentView, writeDocument, type ErpSaleRateInput, type ErpSalesDocumentRow, type ErpSalesDocumentView, type ErpSalesWriteInput,
 } from '../sales-documents';
 import { reportedInFrozenPackageInTx } from '../tax-support';
 import { isErpRehearsalInTx } from './authority';
 import { isLostDocument, lockLostEffectInTx, lostEffectSettled, lostEffectView, numberTaken, settleLostEffectInTx, type ErpLostEffectRow } from './lost-effects';
 
 /** The lost invoice, as it was issued. Its issue day and number are the lost effect's own. */
-export interface ErpLostInvoiceInput {
+export interface ErpLostInvoiceInput extends ErpSaleRateInput {
     readonly kind: 'INVOICE';
     /** The source it was made from. An invoice written here lost its source with it, and gives its tax point instead. */
     readonly routedSourceId?: string;
     readonly taxPointDay?: string;
+    /** The currency an invoice written here was in, when it was not the period's. */
+    readonly currency?: string;
     readonly lines: SaleLine[];
     readonly customerId: string;
     readonly crmAccountId?: string | null;
@@ -178,7 +180,7 @@ async function recoveredBefore(db: PrismaTx, ctx: RequestContext, effect: ErpLos
 
 function sameDocument(d: CleanInvoice | CleanNote, row: ErpSalesDocumentRow): boolean {
     if (d.kind !== 'INVOICE') return commandHashOf(d) === row.commandHash;
-    const { taxPointDay, ...asked } = d;
+    const { taxPointDay, currency: _sale, ...asked } = d;
     return (taxPointDay === null || taxPointDay === dateAsDay(row.taxPointDay)) && commandHashOf({ ...asked, routedSourceId: d.routedSourceId ?? row.routedSourceId }) === row.commandHash;
 }
 
@@ -232,7 +234,8 @@ function cleanInvoice(d: ErpLostInvoiceInput, issueDay: string) {
     return {
         kind: 'INVOICE' as const, routedSourceId: d.routedSourceId ?? null, taxPointDay: d.taxPointDay ?? null, lines: cleanLines(d.lines), customerId: d.customerId, crmAccountId: d.crmAccountId ?? null,
         issueDay, dueDay: cleanDueDay(issueDay, d.dueDay), paymentChannel: cleanChannel(d.paymentChannel), outletRef: cleanOutlet(d.outletRef), advance: d.advance === true,
-        ...(d.payToIban ? { payToIban: d.payToIban } : {}),
+        ...(d.payToIban ? { payToIban: d.payToIban } : {}), ...rateAsked(d),
+        ...(d.currency ? { currency: d.currency } : {}),
     };
 }
 
@@ -249,7 +252,7 @@ function cleanNote(d: ErpLostNoteInput, issueDay: string) {
 }
 
 /** The hash `issueErpSalesInvoice` and `issueErpSalesNote` give the same request. */
-const commandHashOf = (d: Omit<CleanInvoice, 'taxPointDay'> | CleanNote): string => erpFingerprint(d);
+const commandHashOf = (d: Omit<CleanInvoice, 'taxPointDay' | 'currency'> | CleanNote): string => erpFingerprint(d);
 
 function assertIssueDay(taxPointDay: string, issueDay: string, kind: ErpSalesWriteInput['kind']): void {
     if (!issueDayAllowed(taxPointDay, issueDay, kind)) {
@@ -272,11 +275,11 @@ async function sourceAgain(db: PrismaTx, ctx: RequestContext, effect: ErpLostEff
     const ref = effect.sourceReference;
     if (ref === null || !isWrittenSaleRef(ref)) return null;
     if (d.taxPointDay === null) throw badRequest('Say the tax point the invoice printed.', { reason: 'ERP_FIELD_INVALID', field: 'taxPointDay' });
-    return (await bindWrittenSaleInTx(db, ctx, { bookId: effect.bookId, ref, taxPointDay: d.taxPointDay, lines: d.lines })).id;
+    return (await bindWrittenSaleInTx(db, ctx, { bookId: effect.bookId, ref, taxPointDay: d.taxPointDay, currency: d.currency, lines: d.lines })).id;
 }
 
 async function invoiceAgain(db: PrismaTx, ctx: RequestContext, effect: ErpLostEffectRow, d: CleanInvoice): Promise<WriteAgain> {
-    const { taxPointDay: _printed, ...asked } = d;
+    const { taxPointDay: _printed, currency: _sale, ...asked } = d;
     const routedSourceId = await sourceAgain(db, ctx, effect, d);
     const binding = isErpRecordId(routedSourceId)
         ? await db.erpRoutedSource.findFirst({
@@ -316,12 +319,12 @@ async function invoiceAgain(db: PrismaTx, ctx: RequestContext, effect: ErpLostEf
     assertIssueDay(documentDay, d.issueDay, 'INVOICE');
     const seller = await sellerOf(db, ctx, effect.bookId);
     const period = await readOpenPeriod(db, ctx, effect.bookId, documentDay);
-    if (period.currency !== binding.currency) throw new ConflictError('The source currency is not the period\'s.', { reason: 'ERP_SOURCE_CURRENCY' });
+    const rate = await saleRateInTx(db, { ...rateAsked(d), currency: binding.currency, periodCurrency: period.currency, taxPointDay: documentDay });
     const { series, vatRegistered } = await readNumbering(db, ctx, effect.bookId, documentDay);
     assertVatFits(d.lines, vatRegistered);
     return {
         bookId: effect.bookId, kind: 'INVOICE', advance: d.advance, routedSourceId: binding.id, relatesTo: null, noteReason: null, taxPointDay: documentDay, issueDay: d.issueDay,
-        dueDay: d.dueDay, currency: binding.currency, customerId: d.customerId, buyer: await readBuyer(db, ctx, d.customerId, documentDay), seller, lines: d.lines, vatRegistered,
+        dueDay: d.dueDay, currency: binding.currency, rate, customerId: d.customerId, buyer: await readBuyer(db, ctx, d.customerId, documentDay), seller, lines: d.lines, vatRegistered,
         channel: d.paymentChannel, outletRef: d.outletRef, commandHash: commandHashOf({ ...asked, routedSourceId: binding.id }),
         prefix: series.prefix, payToIban: d.payToIban ?? null, refuseHold: false,
     };
@@ -338,7 +341,7 @@ async function noteAgain(db: PrismaTx, ctx: RequestContext, effect: ErpLostEffec
     assertIssueDay(d.taxPointDay, d.issueDay, d.kind);
     const seller = await sellerOf(db, ctx, effect.bookId);
     const period = await readOpenPeriod(db, ctx, effect.bookId, d.taxPointDay);
-    if (period.currency !== invoice.currency) throw new ConflictError('A note is in its invoice\'s currency, which is not the period\'s.', { reason: 'ERP_SALES_NOTE_CURRENCY' });
+    const rate = rateOfInvoice(invoice, period.currency);
     const { series, vatRegistered } = await readNumbering(db, ctx, effect.bookId, d.taxPointDay);
     assertVatFits(d.lines, vatRegistered);
     if (d.kind === 'CREDIT_NOTE') {
@@ -352,9 +355,9 @@ async function noteAgain(db: PrismaTx, ctx: RequestContext, effect: ErpLostEffec
     }
     return {
         bookId: effect.bookId, kind: d.kind, advance: false, routedSourceId: null, relatesTo: { id: invoice.id, documentNumber: invoice.documentNumber }, noteReason: d.noteReason,
-        taxPointDay: d.taxPointDay, issueDay: d.issueDay, dueDay: d.dueDay, currency: invoice.currency, customerId: invoice.customerId,
+        taxPointDay: d.taxPointDay, issueDay: d.issueDay, dueDay: d.dueDay, currency: invoice.currency, rate, customerId: invoice.customerId,
         buyer: storedBuyer(invoice.buyerJson), seller, lines: d.lines, vatRegistered, channel: d.paymentChannel, outletRef: d.outletRef,
-        commandHash: commandHashOf(d), prefix: series.prefix, payToIban: null, refuseHold: false,
+        commandHash: commandHashOf(d), prefix: series.prefix, payToIban: noteAccount(invoice, d.issueDay), refuseHold: false,
     };
 }
 

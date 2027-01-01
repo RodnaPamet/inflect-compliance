@@ -228,7 +228,7 @@ describe('the sentences', () => {
             said(invoiceRefusalKey('ERP_FIELD_INVALID', { field }));
         }
         for (const problem of ['QUANTITY', 'UNIT', 'UNIT_PRICE', 'DISCOUNT', 'NET_DIFFERS', 'GROUND_MISSING', 'GROUND_NOT_EXPECTED']) said(invoiceRefusalKey('ERP_LINE_DETAILS', { problem }));
-        for (const problem of ['REGISTRATION', 'GROUND_FOR_ANOTHER_COUNTRY', 'BUYER_NOT_A_BUSINESS', 'EU_VAT_NUMBER_MISSING', 'ABROAD_NOT_SUPPORTED']) said(invoiceRefusalKey('ERP_SALES_GROUND', { problem }));
+        for (const problem of ['REGISTRATION', 'GROUND_FOR_ANOTHER_COUNTRY', 'BUYER_NOT_A_BUSINESS', 'EU_VAT_NUMBER_MISSING', 'GOODS_ABROAD']) said(invoiceRefusalKey('ERP_SALES_GROUND', { problem }));
         for (const holdCode of HOLD_CODES) said(invoiceRefusalKey('ERP_SALES_WOULD_BE_HELD', { holdCode }));
     });
 
