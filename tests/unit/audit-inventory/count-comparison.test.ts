@@ -162,6 +162,29 @@ describe('the days', () => {
     });
 });
 
+describe('a surplus, worked by hand (7H)', () => {
+    // Counted 140 on 8 January at the end of the day. Between the list's day, 31 December,
+    // and the count: +40 on the 3rd, −25 on the 5th, −10 on the 8th, net +5, taken back as −5
+    // (`moved` has the sign it is applied with). So 140 − 5 = 135 were there at the end of 31 December, against 120 in the list: 15 too many. The list
+    // holds 120 pieces worth 240, two a piece, so the 15 are worth 30.
+    const moves = [move('A', '2027-01-03', 'IN', '40'), move('A', '2027-01-05', 'OUT', '-25'), move('A', '2027-01-08', 'OUT', '-10')];
+    const book = (more: Partial<LineToCompare> = {}) => line('A', [part('140', '2027-01-08')], '120', { list: { quantity: '120', value: '240', unit: 'pcs' }, ...more });
+
+    it('is 15 too many, worth 30, and never a shortage', () => {
+        const [one] = compareCount(count([book()], moves)).lines;
+        expect(one).toMatchObject({ outcome: 'SURPLUS', moved: '-5', atListDay: '135', listQuantity: '120', difference: '15', differenceValue: '30', comparedBy: 'ITEM' });
+    });
+
+    it('sits beside a shortage in the figures, each with its own sign', () => {
+        // B: counted 45 on 31 December itself, 50 in the list worth 50: 5 short, worth −5.
+        const short = line('B', [part('45', '2026-12-31')], '50');
+        const figures = comparisonFiguresOf(compareCount(count([book(), short], moves)), moves, '2027-01-08');
+        expect(figures.outcomes.SURPLUS).toEqual({ lines: 1, value: '30', withoutValue: 0 });
+        expect(figures.outcomes.SHORTAGE).toEqual({ lines: 1, value: '-5', withoutValue: 0 });
+        expect(figures.outcomes.EQUAL).toEqual({ lines: 0, value: '0', withoutValue: 0 });
+    });
+});
+
 describe('the figures', () => {
     it('count the lines by outcome and the movements used and left out', () => {
         const moves = [move('A', '2027-01-03', 'IN', '40'), move('A', '2027-01-05', 'OUT', '-25', { ticked: true })];
