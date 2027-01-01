@@ -23,6 +23,13 @@
  * (`services/inherited-requirement-coverage.ts`), so the two surfaces cannot
  * disagree about which controls reach a requirement.
  *
+ * NIS2'S MAPPINGS COUNT HERE (owner decision, 1 January 2027). They are written
+ * against the library's twelve rows, and a workspace's controls sit on the
+ * directive's articles; `services/paired-requirement-reach.ts` joins the two for
+ * what a mapping reaches. Never for `DIRECT`: that stays what `computeCoverage`
+ * counts, so a control on a library row is no article's own, and no percentage,
+ * Statement of Applicability or readiness figure moves.
+ *
  * Read-only. No audit event: it reads links other seams wrote.
  */
 import { runInTenantContext } from '@/lib/db-context';
@@ -42,7 +49,7 @@ import {
     loadInheritedCoverage,
     type InheritedCoverage,
 } from '../../services/inherited-requirement-coverage';
-import { findUnalignedMappings, type UnalignedMappings } from '../../services/unaligned-mappings';
+import { resolvePairedLibraryRows } from '../../services/paired-library-rows';
 import {
     INHERITED_REACH_CANDIDATE_CAP,
     INHERITED_REQUIREMENT_CAP,
@@ -102,17 +109,10 @@ export interface InheritedCoverageReport {
      */
     readonly truncated: boolean;
     /**
-     * Which read was cut, when `truncated`: the requirement read, the
-     * mapping-edge read, or both. Empty exactly when nothing was.
+     * Which read was cut, when `truncated`: a requirement read (the framework's
+     * own, or the library rows they stand under), the mapping-edge read, or both. Empty exactly when nothing was.
      */
     readonly truncatedBy: readonly InheritedReportCut[];
-    /**
-     * Mappings this report does not follow, because they are written against
-     * other requirement codes. The panel names them: a report that is silent
-     * about them reads as "nothing reaches it". Absent when only the figures
-     * were asked for.
-     */
-    readonly unalignedMappings?: UnalignedMappings;
 }
 
 const byStrengthThenSource = (a: InheritedCoverage, b: InheritedCoverage) =>
@@ -140,9 +140,10 @@ function classifyRequirement(
 export async function computeInheritedCoverage(
     ctx: RequestContext,
     frameworkKey: string,
-    opts: { now?: Date; /** For the list's hint, which shows no names. */ figuresOnly?: boolean } = {},
+    opts: { now?: Date; /** A smaller limit, for tests. */ requirementCap?: number } = {},
 ): Promise<InheritedCoverageReport> {
     const now = opts.now ?? new Date();
+    const cap = opts.requirementCap ?? REQUIREMENT_CAP;
     assertCanViewFrameworks(ctx);
 
     return runInTenantContext(ctx, async (db) => {
@@ -156,10 +157,9 @@ export async function computeInheritedCoverage(
             where: { frameworkId: fw.id, deprecatedAt: null },
             select: { id: true, code: true, title: true, section: true, category: true },
             orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
-            take: REQUIREMENT_CAP + 1,
+            take: cap + 1,
         });
-        const requirementsTruncated = read.length > REQUIREMENT_CAP;
-        const requirements = requirementsTruncated ? read.slice(0, REQUIREMENT_CAP) : read;
+        const requirements = read.slice(0, cap);
 
         // Every row, in either representation of this framework, that means
         // each requirement: the mapping edges land on library rows, a tenant
@@ -173,6 +173,17 @@ export async function computeInheritedCoverage(
             else idsByOwnRequirement.set(ownId, [anyId]);
         }
 
+        // And every library row a requirement stands under, for what a mapping
+        // reaches alone: never in `aliases`, which decides what is its own.
+        const paired = await resolvePairedLibraryRows(db, fw, requirements, cap);
+        const underRows = new Map<string, { id: string; part: boolean }[]>();
+        for (const [id, { under }] of paired.rows) {
+            for (const { requirementId, part } of under) {
+                underRows.set(requirementId, [...(underRows.get(requirementId) ?? []), { id, part }]);
+            }
+        }
+        const requirementsTruncated = read.length > cap || paired.truncated;
+
         const catalogue = await loadFrameworkCatalogue(db);
         const [directControls, inherited] = await Promise.all([
             loadControlsByRequirement(db, ctx, aliases.lookupIds),
@@ -183,14 +194,11 @@ export async function computeInheritedCoverage(
                 requirements.map((r) => ({
                     key: r.id,
                     requirementIds: idsByOwnRequirement.get(r.id) ?? [r.id],
+                    underRows: underRows.get(r.id),
                 })),
                 now,
             ),
         ]);
-
-        const unalignedMappings = opts.figuresOnly
-            ? undefined
-            : await findUnalignedMappings(db, ctx, fw, requirements, aliases.lookupIds, now);
 
         const summary = { direct: 0, partiallyCovered: 0, reviewNeeded: 0, notCovered: 0 };
         const reachedBySource = new Map<string, { key: string; name: string; codes: Set<string> }>();
@@ -243,7 +251,6 @@ export async function computeInheritedCoverage(
                 ...(inherited.truncated ? (['MAPPING_EDGES'] as const) : []),
                 ...(requirementsTruncated ? (['REQUIREMENTS'] as const) : []),
             ],
-            unalignedMappings,
         };
     });
 }
@@ -346,7 +353,7 @@ export async function summariseInheritedReach(
 
     const chosen = candidates.slice(0, INHERITED_REACH_CANDIDATE_CAP);
     const settled = await Promise.allSettled(
-        chosen.map((key) => computeInheritedCoverage(ctx, key, { now, figuresOnly: true })),
+        chosen.map((key) => computeInheritedCoverage(ctx, key, { now })),
     );
 
     const reach: Record<string, number> = {};

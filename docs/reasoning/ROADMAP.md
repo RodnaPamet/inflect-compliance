@@ -62,14 +62,13 @@
   read stopped at its limit, never "showing the first N results": the number is of mappings, requirements or
   frameworks read, not of anything listed. Each of the three bounds is tested over real rows
   (`tests/integration/inherited-coverage-edge-cap.test.ts`).
-- **NIS2's mappings are named, not followed, beside coverage.** NIS2's two catalogue representations share no
-  requirement code, so inherited coverage and the evidence-gap panel reach nothing through its mappings. Both say so
-  when the workspace holds a control that one of those mappings starts from
-  (`src/app-layer/services/unaligned-mappings.ts`). Counting them would change inherited figures. The owner
-  decided on 31 December that they shall count, after seeing the figures before and after ("What the owner decided",
-  below); the mapping reports, which count nothing, already join the two.
-  The `VM check` workflow has a counts-only check of what would move, `nis-pairing-effect`; it waits for the owner's
-  approval of a run and has not been run.
+- **Both of NIS2's representations count in what a mapping reaches** (1 January 2027). They share no requirement
+  code, so until then inherited coverage reached nothing through NIS2's mappings. The pairing table of the mapping
+  reports now serves inherited coverage, the Frameworks list's hint, coverage on two dates and the evidence-gap panel
+  too, by one rule (`src/app-layer/services/paired-requirement-reach.ts`), for all fifteen paired articles. An article
+  that is part of a library row composes its strength, so it says less. A control on a library row is not an article's
+  own control: the coverage percentage, readiness and the Statement of Applicability do not move. The owner said yes
+  after reading the production figures ("What the owner decided", below). The check that counted them has been removed.
 - **History, from its start date on** (31 December 2026). Links between evidence, controls and requirements are still
   hard-deleted, and the importer still overwrites a mapping's strength in place. The database now records each change
   beside them, by trigger: `CoverageHistoryEvent` for a workspace and `RequirementMappingRevision` for the mappings, as
@@ -139,7 +138,7 @@ that the text was corrected. The gate rows are in
 | # | What was wrong | Status | Package |
 |---|---|---|---|
 | F1-1 | "Compare with another framework" reported nothing reached from ISO 27001, SOC 2 and twelve more, because it walked only from the row a user can open and the mappings hang off the library row. | Fixed | F1 |
-| F1-2 | NIS2's two rows share no code, so its Traceability sheet and any comparison with it said no mapping existed. | Fixed for the two reports; coverage unchanged | F1 |
+| F1-2 | NIS2's two rows share no code, so its Traceability sheet and any comparison with it said no mapping existed. | Fixed for the two reports (F1). Inherited coverage follows since 1 January 2027, by owner decision | F1 |
 | F1-3 | A chain of overlapping mappings was reported as an overlap, so "Partially reached" was too high. | Fixed (owner decision: such a chain reads Related) | F1 |
 | F1-4 | One comparison made up to several hundred reads, more at once than the connection pool holds, and ran again on window focus. | Fixed: at most four reads | F1 |
 | F1-5 | The notice for a cut mapping read called every count a lower bound, though "Not reached" is then too high. | Fixed | F1 |
@@ -158,7 +157,7 @@ that the text was corrected. The gate rows are in
 | F2-9 | The help site mentioned neither the panel nor its switch. | Fixed | F2 |
 | F2-10 | The first wording of the re-review list offered a new review as a remedy, which moves no date (found while fixing F2-1). | Fixed. The owner decided on 31 December that an approval does not move the review date | F2 |
 | F2-11 | A control that reached a requirement only through a mapping stood under the badge "Linked directly" when another control was linked to it. In the same way, one mapping spoke for a control that another mapping brought. | Fixed: each control's own route is in the answer, and a mapped control says so when the badge names another way | FC2 |
-| F2-12 | A workspace on NIS2 alone was told that what its other frameworks reach is not shown, though it held nothing there. | Fixed | FC2 |
+| F2-12 | A workspace on NIS2 alone was told that what its other frameworks reach is not shown, though it held nothing there. | Fixed. The notice is gone since 1 January 2027: those mappings are followed | FC2 |
 | F3-1 | More than 200 entries under way hid every gap on the evidence chain sheet, those with a complete read included. | Fixed | F3 |
 | F3-2 | An entry whose invoice was refused or never sent, and never tried again, was no gap. | Fixed (owner decision: a gap after 14 days) | F3 |
 | F3-3 | A failed refresh kept the earlier verdict on screen with no error and no time. | Fixed | F3 |
@@ -313,12 +312,20 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 | ERP also issues an invoice for an entry: may it still be issued through the accounting connection? | No. Issuing there is blocked until finance settles it or ERP voids its invoice, and the screen names the ERP invoice | Yes, on 31 December, in the change after that one |
 | May the two counts of real gaps run in production? | Yes, both. The owner approves each run | Both ran on 31 December ("What the counts found", below) |
 | Should approving evidence again move its review date (F2-10)? | No. The date stays set by hand | Nothing to build: it works that way |
-| Should coverage follow NIS2's mappings? | Yes, both copies of NIS2 count. First the owner sees the figures before and after. Nothing changes for a customer until the owner says yes | Not in this change |
+| Should coverage follow NIS2's mappings? | Yes, both copies of NIS2 count. The owner saw the production figures on 1 January 2027 and said yes, for all fifteen paired articles. Only what is reached through a mapping moves, never the main percentage | Yes, on 1 January 2027 (figures below the table) |
 | Is history worth a schema change? | Yes. It is kept for the life of the workspace | Yes. The comparison of two days is built too, and is off by default |
 | Which workspaces get the pilot? | None yet. After the counts the owner chose to wait for customers | Nothing to build |
 | An Editor and a Reader can open ERP's books, and see there what customers owe. Should that change? | No. The user guide says how to give a seller a custom role without ERP | Nothing to build |
 | Six repairs were found by F4's first slice. Are they built? | Yes, all six | Yes, in the change that carries this line (1 January 2027) |
 | Are counted tests and seeded random tests accepted where they replaced human or live ones? | Yes, as final. Reviews by people stay open | Nothing to build |
+
+**NIS2's mappings, in production** (`VM check`, run 53061321609, 1 January 2027, six live workspaces, counts only).
+In one workspace of the six, requirements change status: fourteen more, of other frameworks, are reached, ten as
+partly covered and four as review needed. One more workspace sees extra controls listed beside requirements and nothing
+else. The other four see no change. Requirements reached go from 9 to 23, partly covered from 9 to 19. Requirements
+with a control of their own are 133 before and after. No status changes on NIS2's own page in any workspace. Counting
+only the ten articles that are all of a library row gives the same figures as counting all fifteen. No read met its
+limit.
 
 ### What the counts found (31 December 2026)
 
@@ -643,14 +650,15 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 | The framework comparison, repaired (F1, #6769) | F4's follow-up: a bill a second person moved is accepted only as far as its tax is claimed | **The owner:** accept or refuse the replacements still marked "Not asked" above |
 | The evidence-gap panel, repaired (F2, #6776), off by default | — | — |
 | The invoice evidence chain, repaired (F3, #6781) | F3, order 1: show a test that a request reopened after its import is missed today, then say it on the page | **Customers:** the owner waits for them before choosing CRM pilot workspaces and where the panel is switched on |
-| Every scenario F0, F1, F2 and C4 named (FC1, #6794) | Work out coverage with both copies of NIS2 counted, beside today's figures, and show the owner | **Customers:** run `evidence-gap-prevalence` and `evidence-chain-prevalence` again once a real workspace uses CRM or holds more evidence |
-| Accepted quotes that never reached finance (FC2) | — | **The owner:** say yes to the NIS2 figures before any customer sees them |
+| Every scenario F0, F1, F2 and C4 named (FC1, #6794) | — | **Customers:** run `evidence-gap-prevalence` and `evidence-chain-prevalence` again once a real workspace uses CRM or holds more evidence |
+| Accepted quotes that never reached finance (FC2) | — | — |
 | Sellers see an invoice's payment state and no amount (F5.H) | Tell the assistant's rules and the sales brief template what `FINANCE_ONLY` means. The answer carries the code today, and the rules do not explain it. Their text is tied to a paid evaluation, so it goes with the next one | — |
 | An invoice ERP also issued is named, and blocks a second one until it is settled (F5) | — | — |
 | The offline half of F3 (FC2), compared with the product's own count; what the product does itself is removed | — | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study, and after it real workspaces to measure review time on; a finance reviewer for F5; an owner with an operator for F6; a controller, a tax lead and a payroll reviewer for F4's fixtures |
 | The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2) | — | **Other work:** F3 on an audit firm that uses the product; real refusals in F5 on a real accounting provider |
 | F4's first slice, run, and the six gaps it found, repaired | — | — |
 | History of links and mapping strength, and coverage on two dates, off by default | — | **The owner:** keep or change three defaults: the panel is off, everyone who sees the framework sees it, a day ends at midnight UTC |
+| Both of NIS2's representations count in inherited coverage, coverage on two dates and the evidence-gap panel | — | — |
 | A help guide for the evidence chain | — | — |
 | The evidence chain's side doors, tested: search, the sales, pipeline and migration reports and exports, the owner's export and CRM's agent read tools return no gap code, no next step and no entry the asker may not open (`tests/integration/crm-evidence-chain-side-doors.test.ts`) | — | — |
 | A counts-only production check of the evidence chain and of cut reads, `evidence-chain-prevalence`, compared with the chain's own answer by a test. It does not count `REVISION_NOT_RECONCILED`. It ran on 31 December and found no workspace with CRM | — | — |

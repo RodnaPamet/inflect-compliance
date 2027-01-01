@@ -3,6 +3,7 @@
  * replay itself (tests/integration/coverage-over-time.test.ts) holds the
  * figures to the product's own at the time.
  */
+import { NIS2_FAMILY_URN } from '@/app-layer/domain/mapping-report-alignment';
 import type { FamilyRequirementAliases } from '@/app-layer/services/framework-representation-aliases';
 import { compareCoverage, type CoverageCatalogue, type CoverageFacts } from '@/app-layer/services/coverage-over-time';
 
@@ -79,6 +80,41 @@ describe('coverage on two dates', () => {
     it('a mapping says nothing about a requirement with a control of its own on both dates', () => {
         const held = { requirementLinks: [link('c', 'R2'), link('c', 'S1')], controls: [control('c')] };
         expect(compareCoverage(catalogue, facts(0, { ...held, mappings: [mapping('EQUAL')] }), facts(1, { ...held, mappings: [mapping('RELATED')] })).changes).toEqual([]);
+    });
+
+    describe('a mapping that starts at NIS2’s library row, with controls on its articles', () => {
+        const withNis2: CoverageCatalogue = {
+            ...catalogue,
+            obligations: new Map([
+                ...catalogue.obligations,
+                ...['NIS2-RE', 'Art.23(1)', 'Art.23(2)'].map((code) => [code, { family: NIS2_FAMILY_URN, code }] as const),
+            ]),
+        };
+        const held = (strength: 'EQUAL' | 'SUPERSET' | 'RELATED', ...on: string[]): Partial<CoverageFacts> => ({
+            requirementLinks: on.map((code) => link(`c-${code}`, code)), controls: on.map((code) => control(`c-${code}`)),
+            mappings: [{ mappingId: 'm', sourceRequirementId: 'NIS2-RE', targetRequirementId: 'R2', strength }],
+        });
+        const routes = (before: Partial<CoverageFacts>, after: Partial<CoverageFacts>) =>
+            compareCoverage(withNis2, facts(0, before), facts(1, after)).changes.flatMap((c) => c.routes).map(({ from: _from, ...route }) => route);
+
+        it('names both when a control on the row joined one on an article as the mapping changed', () => {
+            // The mapping alone would have lowered this to RELATED.
+            expect(routes(held('EQUAL', 'Art.23(1)'), held('SUPERSET', 'Art.23(1)')))
+                .toEqual([{ before: 'SUBSET', after: 'RELATED', because: 'MAPPING', linkedCodes: ['Art.23(1)'] }]);
+            expect(routes(held('EQUAL', 'Art.23(1)'), held('SUPERSET', 'Art.23(1)', 'NIS2-RE')))
+                .toEqual([{ before: 'SUBSET', after: 'SUPERSET', because: 'BOTH', linkedCodes: ['Art.23(1)', 'NIS2-RE'] }]);
+        });
+
+        it('names both when the first control came on an article as the mapping changed', () => {
+            expect(routes(held('EQUAL'), held('SUPERSET', 'Art.23(1)')))
+                .toEqual([{ before: null, after: 'RELATED', because: 'BOTH', linkedCodes: ['Art.23(1)'] }]);
+        });
+
+        it('names the controls when they alone moved, and no article when none held any', () => {
+            expect(routes(held('EQUAL', 'Art.23(2)'), held('EQUAL', 'NIS2-RE')))
+                .toEqual([{ before: 'SUBSET', after: 'EQUAL', because: 'CONTROLS', linkedCodes: ['Art.23(2)', 'NIS2-RE'] }]);
+            expect(routes(held('EQUAL'), held('EQUAL', 'NIS2-RE'))).toEqual([{ before: null, after: 'EQUAL', because: 'CONTROLS' }]);
+        });
     });
 
     it('a mapping whose other end nobody holds moves nothing', () => {

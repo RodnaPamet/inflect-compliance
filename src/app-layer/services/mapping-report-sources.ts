@@ -7,24 +7,16 @@
  * (`withoutReferenceTwins`). A walk from the browsable row's own requirements
  * therefore finds no edge at all, and "Compare with…" said ISO 27001 reaches
  * nothing in SOC 2. `resolveFamilyRequirementAliases` collapses the two for
- * every family whose codes agree; `alignedLibraryRow` adds the one whose codes
- * do not (NIS2), for the mapping reports only.
+ * every family whose codes agree; `resolvePairedLibraryRows` adds the one whose
+ * codes do not (NIS2).
  */
 import type { PrismaTx } from '@/lib/db-context';
-import { frameworkFamilyId, type FrameworkIdentity } from '../domain/framework-representation';
-import { alignedLibraryRow } from '../domain/mapping-report-alignment';
+import type { FrameworkIdentity } from '../domain/framework-representation';
 import { resolveFamilyRequirementAliases } from './framework-representation-aliases';
-
-/** Bound on the aligned rows read; the one table has twelve library codes. */
-const ALIGNED_ROW_CAP = 500;
+import { resolvePairedLibraryRows, type RequirementUnderRow } from './paired-library-rows';
 
 /** One of the framework's own requirements a source row stands for. */
-export interface MappingReportSource {
-    readonly requirementId: string;
-    readonly requirementCode: string;
-    /** TRUE when that requirement is one part of what the source row covers. */
-    readonly part: boolean;
-}
+export type MappingReportSource = RequirementUnderRow;
 
 /** Source row id → the own requirements it stands for, in the order given. */
 export async function resolveMappingReportSources(
@@ -39,25 +31,7 @@ export async function resolveMappingReportSources(
         sources.set(rowId, [{ requirementId: ownId, requirementCode: codeById.get(ownId) ?? '', part: false }]);
     }
 
-    const family = frameworkFamilyId(fw);
-    const byLibraryCode = new Map<string, MappingReportSource[]>();
-    for (const r of requirements) {
-        const row = alignedLibraryRow(family, r.code);
-        if (!row) continue;
-        const source = { requirementId: r.id, requirementCode: r.code, part: row.part };
-        byLibraryCode.set(row.code, [...(byLibraryCode.get(row.code) ?? []), source]);
-    }
-    if (byLibraryCode.size === 0) return sources;
-
-    const rows = await db.frameworkRequirement.findMany({
-        where: {
-            code: { in: [...byLibraryCode.keys()] },
-            deprecatedAt: null,
-            framework: { sourceUrn: family },
-        },
-        select: { id: true, code: true },
-        take: ALIGNED_ROW_CAP,
-    });
-    for (const row of rows) sources.set(row.id, byLibraryCode.get(row.code) ?? []);
+    const paired = await resolvePairedLibraryRows(db, fw, requirements);
+    for (const [rowId, { under }] of paired.rows) sources.set(rowId, [...under]);
     return sources;
 }
