@@ -1,5 +1,6 @@
-/** The pure rules of a margin (Infleqt Audit 8a), worked by hand. */
-import { marginPercent, periodEndOf, periodStartOf, periodsBetween, whyNoMargin, withoutVat } from '@/lib/audit-inventory/margin';
+/** The pure rules of a margin (Infleqt Audit 8a) and its exceptions (8b), worked by hand. */
+import { MARGIN_LISTED_MAX, marginMove, marginPercent, periodEndOf, periodStartOf, periodsBetween, thinShortfall, whyNoMargin, withoutVat } from '@/lib/audit-inventory/margin';
+import { RESULTS_LISTED_MAX } from '@/lib/audit-inventory/runs';
 
 const whole = { lines: 3, revenueLines: 3, costedLines: 3 };
 
@@ -59,5 +60,31 @@ describe('periods', () => {
             { startOn: '2024-01-01', endOn: '2024-12-31', partial: true },
             { startOn: '2025-01-01', endOn: '2025-12-31', partial: true },
         ]);
+    });
+});
+
+describe('the exceptions of a margin, by hand (8b)', () => {
+    it('says how far a margin falls short of the thin share, and nothing for a loss or none', () => {
+        expect(thinShortfall('100', '3', '5')).toBe('2');
+        expect(thinShortfall('100', '5', '5')).toBeNull();
+        expect(thinShortfall('10', '0', '5')).toBe('0.5');
+        expect(thinShortfall('10', '-1', '5')).toBeNull();
+        expect(thinShortfall('0', '0', '5')).toBeNull();
+        // 3.5% of 0.07 is 0.00245; less the margin of 0.001, 0.00145, half away from zero at the millionth.
+        expect(thinShortfall('0.07', '0.001', '3.5')).toBe('0.00145');
+    });
+
+    it('measures a move of the rate, and the margin it made against the earlier rate', () => {
+        expect(marginMove({ revenue: '100', margin: '40' }, { revenue: '50', margin: '10' }, '10')).toEqual({ sharp: true, shortfall: '-10' });
+        expect(marginMove({ revenue: '100', margin: '50' }, { revenue: '100', margin: '40' }, '10')).toEqual({ sharp: true, shortfall: '-10' });
+        expect(marginMove({ revenue: '100', margin: '50' }, { revenue: '100', margin: '41' }, '10')).toEqual({ sharp: false, shortfall: '-9' });
+        // A third of 10 is 3.333333…, so 3.333333 would be made; 7 was, 3.666667 more.
+        expect(marginMove({ revenue: '3', margin: '1' }, { revenue: '10', margin: '7' }, '10')).toEqual({ sharp: true, shortfall: '3.666667' });
+        expect(marginMove({ revenue: '100', margin: null }, { revenue: '100', margin: '40' }, '10')).toBeNull();
+        expect(marginMove({ revenue: '0', margin: '0' }, { revenue: '100', margin: '40' }, '10')).toBeNull();
+    });
+
+    it('keeps as many of each exception as a run keeps of anything', () => {
+        expect(MARGIN_LISTED_MAX).toBe(RESULTS_LISTED_MAX);
     });
 });

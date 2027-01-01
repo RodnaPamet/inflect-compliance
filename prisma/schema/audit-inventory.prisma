@@ -570,6 +570,14 @@ model AuditInventoryResult {
   purchaseCostedLines Int?
   /// Each period it sold in: `MarginCell[]` of `lib/audit-inventory/margin.ts`.
   periods             Json?
+  // MARGIN exceptions (8b)
+  /// What a decision speaks of: the loss, how far lines fell short of their cost or the margin of the thin share, or a move's margin.
+  shortfall           Decimal? @db.Decimal(50, 6)
+  /// BELOW_COST: of its lines, those sold below their own cost.
+  belowCostLines      Int?
+  /// SHARP_MOVE: the first days of the two periods its margin rate moved between.
+  movedFromOn         DateTime? @db.Date
+  movedToOn           DateTime? @db.Date
 
   run       AuditInventoryRun             @relation(fields: [tenantId, runId, procedure], references: [tenantId, id, procedure], onDelete: Cascade)
   decisions AuditInventoryDecision[]
