@@ -287,7 +287,7 @@ function SetMarginAside({ run, onClose, onSetAside }: { run: MarginRunView; onCl
                     <Button variant="ghost" onClick={onClose} disabled={saving}>
                         {tc('cancel')}
                     </Button>
-                    <Button variant="secondary" onClick={() => void save()} loading={saving} disabled={saving} id="margin-aside-save">
+                    <Button variant="primary" onClick={() => void save()} loading={saving} disabled={saving} id="margin-aside-save">
                         {t('aside.confirm')}
                     </Button>
                 </Modal.Actions>
