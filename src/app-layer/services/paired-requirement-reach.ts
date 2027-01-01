@@ -17,10 +17,13 @@
  * `traceRequirement` and `analyzeGaps` compose it.
  *
  * WHAT IS A REQUIREMENT'S OWN IS NOT MOVED. A control on the library row is not
- * an article's own control, here or anywhere: the owner's decision moves what
- * mappings reach and no percentage, and `DIRECT` must mean what `computeCoverage`,
- * the Statement of Applicability and readiness count. Such a control still starts
- * the library row's own mappings into other frameworks, as it always has.
+ * an article's own control for anything that counts coverage: the owner's decision
+ * moves what mappings reach and no percentage, and `DIRECT` must mean what
+ * `computeCoverage`, the Statement of Applicability and readiness count. The one
+ * place that does list it beside the article's own is the comparison of two
+ * frameworks (`usecases/framework/mapping-reports.ts`), which counts no coverage.
+ * Such a control still starts the library row's own mappings into other
+ * frameworks, as it always has.
  *
  * WHO READS THIS. The live loader (`inherited-requirement-coverage.ts`), the
  * evidence-gap projection and, through `pairedRequirementReach`, coverage on two

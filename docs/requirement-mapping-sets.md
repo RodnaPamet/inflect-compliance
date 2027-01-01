@@ -430,10 +430,11 @@ mapping reaches: all four surfaces above, the evidence-gap panel and coverage on
 two dates (owner decision, 1 January 2027;
 `services/paired-requirement-reach.ts`). Three articles make up `NIS2-RE` and two
 `NIS2-GOV`, so each such article is marked as a part of its row and the part-of
-step is composed into the strength. A requirement's OWN controls are not joined:
-the coverage percentage, the SoA and readiness do not read the table, and a
-control on a library row is no article's own. Five articles have no library row
-and no shipped mapping reaches them.
+step is composed into the strength. Coverage does not join a requirement's OWN
+controls: the percentage, the SoA and readiness do not read the table, and a
+control on a library row is not counted as an article's own. The comparison of
+two frameworks, which counts no coverage, does list it under the article. Five
+articles have no library row and no shipped mapping reaches them.
 
 The first two resolve the source and target as framework FAMILIES (both representations,
 both code spellings), count only routes the tenant holds a control on, and cap

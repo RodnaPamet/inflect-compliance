@@ -320,10 +320,12 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 | Are counted tests and seeded random tests accepted where they replaced human or live ones? | Yes, as final. Reviews by people stay open | Nothing to build |
 
 **NIS2's mappings, in production** (`VM check`, run 53061321609, 1 January 2027, six live workspaces, counts only).
-One workspace of the six changes. There, fourteen more requirements of other frameworks are reached: ten as partly
-covered, four as review needed. Requirements reached go from 9 to 23, partly covered from 9 to 19. Requirements with a
-control of their own are 133 before and after. NIS2's own page does not change in any workspace. Counting only the ten
-articles that are all of a library row gives the same figures as counting all fifteen. No read met its limit.
+In one workspace of the six, requirements change status: fourteen more, of other frameworks, are reached, ten as
+partly covered and four as review needed. One more workspace sees extra controls listed beside requirements and nothing
+else. The other four see no change. Requirements reached go from 9 to 23, partly covered from 9 to 19. Requirements
+with a control of their own are 133 before and after. No status changes on NIS2's own page in any workspace. Counting
+only the ten articles that are all of a library row gives the same figures as counting all fifteen. No read met its
+limit.
 
 ### What the counts found (31 December 2026)
 

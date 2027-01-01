@@ -23,7 +23,7 @@ One rule, in `paired-requirement-reach.ts`:
 |---|---|
 | A framework's "Coverage from your other frameworks" | `inherited-requirement-coverage.ts`, the live loader |
 | The Frameworks list's hint, and agent coverage | the same loader |
-| Coverage on two dates | `pairedRequirementReach`, over the recorded links |
+| Coverage on two dates | `pairedRequirementReach`, over the recorded links; it names the articles too |
 | The evidence-gap panel | the same helpers, in the projection's mapping layer |
 | Traceability and the comparison of two frameworks | unchanged: they joined the two already |
 
@@ -38,13 +38,15 @@ Their code is not touched.
 
 | | Before | After |
 |---|---|---|
-| Workspaces that change | | 1 of 6 |
+| Workspaces where requirements change status | | 1 of 6 |
+| Workspaces where only extra controls are listed beside requirements | | 1 of 6 |
+| Workspaces with no change | | 4 of 6 |
 | Requirements reached | 9 | 23 |
 | of these, partly covered | 9 | 19 |
 | Requirements with a control of their own | 133 | 133 |
 
-The fourteen new ones are in other frameworks: ten partly covered, four review needed. NIS2's own page does not change in
-any workspace. Counting only the ten articles that are all of a row gives the same figures. No read met its limit.
+The fourteen new ones are in one workspace and in other frameworks: ten partly covered, four review needed. No status
+changes on NIS2's own page in any workspace. Counting only the ten articles that are all of a row gives the same figures. No read met its limit.
 
 ## Files
 
@@ -55,7 +57,7 @@ any workspace. Counting only the ten articles that are all of a row gives the sa
 | `src/app-layer/services/inherited-requirement-coverage.ts`, `usecases/framework/inherited-coverage.ts` | The live report |
 | `src/app-layer/services/coverage-over-time.ts`, `usecases/framework/coverage-history.ts` | Coverage on two dates |
 | `src/app-layer/services/evidence-gap-projection.ts` | The evidence-gap panel's mapping layer |
-| `src/components/frameworks/InheritedCoveragePanel.tsx` | Names the articles the controls are linked to |
+| `src/components/frameworks/InheritedCoveragePanel.tsx`, `CoverageHistoryPanel.tsx` | Name the articles the controls are linked to |
 | `unaligned-mappings.ts`, `UnalignedMappingsNotice.tsx` | Removed: nothing is left unfollowed |
 | `deploy/vm-check/`, `vm-check.yml` | `nis-pairing-effect` removed: it has done its job |
 
@@ -71,6 +73,10 @@ any workspace. Counting only the ten articles that are all of a row gives the sa
   and lists each control once. A control on the row itself brings the mapping as it is written.
 - **The panel names the articles.** The mapping names a topic the workspace never links anything to, so the line also
   says which articles its controls are on.
+- **Two dates name what moved by which codes held controls.** Asking only whether any did would call a control added on the
+  library row beside one on an article "the mapping changed", when both did. The line names the codes of either date.
+- **The comparison of two frameworks is not touched.** It lists a control on a library row beside the article's own. It did
+  so before, and it counts no coverage.
 - **The reads are bounded as before.** The library rows are read one past the requirements' limit. A cut names itself.
 
 ### Where somebody could see less than before

@@ -12718,6 +12718,7 @@
           "CONTROLS": "Your controls on {framework} {code} changed, so what its mapping brings here did too: {before} → {after}",
           "BOTH": "The mapping from {framework} {code} and your controls on it changed: {before} → {after}"
         },
+        "routeLinkedTo": "Through your controls on {codes}.",
         "strength": {
           "EQUAL": "equivalent",
           "SUPERSET": "broader",

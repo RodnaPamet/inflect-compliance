@@ -12718,6 +12718,7 @@
           "CONTROLS": "Контролите ви по {framework} {code} са се променили, а с тях и това, което съпоставянето носи тук: {before} → {after}",
           "BOTH": "Съпоставянето от {framework} {code} и контролите ви по него са се променили: {before} → {after}"
         },
+        "routeLinkedTo": "Чрез контролите ви по {codes}.",
         "strength": {
           "EQUAL": "равностойно",
           "SUPERSET": "по-широко",

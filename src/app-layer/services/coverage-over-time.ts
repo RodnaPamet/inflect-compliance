@@ -86,6 +86,11 @@ export interface MappedRouteChange {
     readonly after: MappingStrengthValue | null;
     /** What moved: the mapping, or the workspace's controls on the other end. */
     readonly because: 'MAPPING' | 'CONTROLS' | 'BOTH';
+    /**
+     * Where the workspace's controls were linked, on either date. Present only
+     * when that is not `from` alone: an article under the library row it names.
+     */
+    readonly linkedCodes?: readonly string[];
 }
 
 export interface RequirementChange {
@@ -166,10 +171,10 @@ function assess(catalogue: CoverageCatalogue, facts: CoverageFacts) {
             reach: reach.get(r.code)!.status,
         };
     };
-    /** Whether the workspace held a control a mapping from this obligation starts at. */
-    const holds = ({ family, code }: ObligationRef) =>
-        withArticles(family, code).some((start) => (byObligation.get(keyOf({ family, code: start.code }))?.size ?? 0) > 0);
-    return { controls, links, items, own, state, holds, routes: (code: string) => reach.get(code)!.routes };
+    /** Which of the codes a mapping from this obligation starts at held a control. Not only whether one did: an article says less than its row. */
+    const heldOn = ({ family, code }: ObligationRef) =>
+        withArticles(family, code).map((start) => start.code).filter((start) => (byObligation.get(keyOf({ family, code: start }))?.size ?? 0) > 0);
+    return { controls, links, items, own, state, heldOn, routes: (code: string) => reach.get(code)!.routes };
 }
 
 type Assessed = ReturnType<typeof assess>;
@@ -225,9 +230,14 @@ export function compareCoverage(catalogue: CoverageCatalogue, before: CoverageFa
                 const [reachedBefore, reachedAfter] = [a?.reached ?? null, b?.reached ?? null];
                 if (reachedBefore === reachedAfter) continue;
                 const mappingMoved = a?.mapped !== b?.mapped;
-                const heldMoved = then.holds(from) !== now.holds(from);
+                const [heldBefore, heldAfter] = [then.heldOn(from), now.heldOn(from)];
+                const heldMoved = heldBefore.join() !== heldAfter.join();
+                const linkedCodes = [...new Set([...heldBefore, ...heldAfter])];
                 const because = mappingMoved && heldMoved ? 'BOTH' : mappingMoved ? 'MAPPING' : 'CONTROLS';
-                routes.push({ from, before: reachedBefore, after: reachedAfter, because });
+                routes.push({
+                    from, before: reachedBefore, after: reachedAfter, because,
+                    ...(linkedCodes.some((code) => code !== from.code) ? { linkedCodes } : {}),
+                });
             }
         }
 

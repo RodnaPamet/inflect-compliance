@@ -184,7 +184,7 @@ describe('coverage on two dates', () => {
                 applicabilityChanged: [{ ...control, applicable: false }, { ...control, controlId: 'c3', applicable: true }],
                 evidenceGained: [evidence],
                 evidenceLost: (['DELETED', 'UNLINKED', 'EXPIRED', 'ARCHIVED', 'STATUS'] as const).map((cause, i) => ({ ...evidence, evidenceId: `l${i}`, title: cause === 'DELETED' ? null : 'Q4 export', cause })),
-                routes: (['MAPPING', 'CONTROLS', 'BOTH'] as const).map((because, i) => ({ framework: { key: 'SOC2', name: 'SOC 2' }, code: `CC${i}`, title: 't', before: 'EQUAL', after: null, because })),
+                routes: (['MAPPING', 'CONTROLS', 'BOTH'] as const).map((because, i) => ({ framework: { key: 'SOC2', name: 'SOC 2' }, code: `CC${i}`, title: 't', before: 'EQUAL', after: null, because, ...(i === 1 ? { linkedCodes: ['Art.23(1)', 'Art.23(2)'] } : {}) })),
             }],
         }));
         show();
@@ -197,6 +197,8 @@ describe('coverage on two dates', () => {
         expect(lines).toHaveLength(14);
         expect(lines).toContain(words.controlRemoved.CONTROL_DELETED.replace('<control></control>', words.deletedControl));
         expect(lines[13]).toBe(words.route.BOTH.replace('{framework}', 'SOC 2').replace('{code}', 'CC2').replace('{before}', words.strength.EQUAL).replace('{after}', words.noRoute));
+        // The articles the controls are on, where the mapping names another code.
+        expect(lines.filter((line) => line!.endsWith(words.routeLinkedTo.replace('{codes}', 'Art.23(1), Art.23(2)')))).toEqual([lines[12]]);
         // Nothing is left untranslated or unfilled.
         expect(item.textContent).not.toMatch(/[<>{}]|frameworks\./);
     });

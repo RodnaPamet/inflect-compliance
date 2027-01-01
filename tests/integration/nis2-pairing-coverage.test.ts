@@ -280,21 +280,42 @@ describeFn('NIS2 counted in both of its representations', () => {
             const until = await clock();
             const compared = await runInTenantContext(ctx, (db: PrismaTx) => compareInstants(db, ctx, fw, [before, until]));
             if (compared.status !== 'COMPARED') throw new Error(compared.status);
-            expect(compared.changes.map((c) => [c.code, c.direction, c.routes.map((r) => [r.code, r.before, r.after, r.because])])).toEqual([
-                ['5.3', 'UP', [['NIS2-GOV', null, 'SUBSET', 'CONTROLS']]],
-                ['5.4', 'UP', [['NIS2-GOV', null, 'RELATED', 'CONTROLS']]],
-                ['5.6', 'UP', [['NIS2-GOV', null, 'SUBSET', 'CONTROLS']]],
+            expect(compared.changes.map((c) => [c.code, c.direction, c.routes.map((r) => [r.code, r.before, r.after, r.because, r.linkedCodes])])).toEqual([
+                ['5.3', 'UP', [['NIS2-GOV', null, 'SUBSET', 'CONTROLS', ['Art.20(1)']]]],
+                ['5.4', 'UP', [['NIS2-GOV', null, 'RELATED', 'CONTROLS', ['Art.20(1)']]]],
+                ['5.6', 'UP', [['NIS2-GOV', null, 'SUBSET', 'CONTROLS', ['Art.20(1)']]]],
             ]);
+        });
+
+        it('does not follow a mapping onto a library row that was retired', async () => {
+            const [retired, from] = [await fx.framework(`${P}-retired`, ['NIS2-SC'], NIS2_FAMILY_URN), await fx.framework(`${P}-to-retired`, ['OLD'])];
+            await fx.mappings(from, retired, [['to-retired', 'OLD', 'NIS2-SC', 'EQUAL']]);
+            const T = id('retired');
+            await fx.tenant(T);
+            await fx.control(T, 'C', [R('to-retired:OLD')]);
+            const reached = async () => (await live('retired', 'cat')).requirements.map((r) => r.code);
+            expect(await reached()).toEqual(['Art.21(2)(d)']);
+            await prisma.frameworkRequirement.update({ where: { id: R('retired:NIS2-SC') }, data: { deprecatedAt: new Date() } });
+            expect(await reached()).toEqual([]);
         });
 
         describe('a read that is cut', () => {
             it('says so when more library rows stand over the articles than the limit', async () => {
                 const page = (requirementCap: number) => computeInheritedCoverage(fx.ctx(id('articles')), `${P}-cat`, { requirementCap });
                 // Seventeen articles, five rows over them: at seventeen nothing is cut.
+                const dated = async () => {
+                    const ctx = fx.ctx(id('articles'));
+                    const fw = await prisma.framework.findUniqueOrThrow({ where: { key: `${P}-cat` } });
+                    const [{ at }] = await prisma.$queryRawUnsafe<{ at: Date }[]>(`SELECT clock_timestamp() AT TIME ZONE 'UTC' AS at`);
+                    return runInTenantContext(ctx, (db: PrismaTx) => compareInstants(db, ctx, fw, [new Date(at.getTime() - 1), at], { requirements: ARTICLES.length }));
+                };
                 expect((await page(ARTICLES.length)).truncatedBy).toEqual([]);
+                expect((await dated()).status).toBe('COMPARED');
                 const twins = Array.from({ length: 13 }, (_, i) => `${P}-twin-${i}`);
                 for (const key of twins) await fx.framework(key, ['NIS2-RM'], NIS2_FAMILY_URN);
                 expect((await page(ARTICLES.length)).truncatedBy).toEqual(['REQUIREMENTS']);
+                // Coverage on two dates gives no comparison at all from part of them.
+                expect(await dated()).toEqual({ status: 'INCOMPLETE', read: 'requirements', cap: ARTICLES.length });
                 // The limit the product reads under is the one its banner names.
                 expect((await page(INHERITED_REQUIREMENT_CAP)).truncatedBy).toEqual([]);
                 await prisma.frameworkRequirement.deleteMany({ where: { framework: { key: { in: twins } } } });
@@ -304,7 +325,7 @@ describeFn('NIS2 counted in both of its representations', () => {
             it('says so when more mappings land on the library’s rows than the limit, and not at it', async () => {
                 const big = await fx.framework(`${P}-big`, Array.from({ length: MAPPING_EDGE_CAP }, (_, i) => `X${i}`));
                 const lib = await prisma.framework.findUniqueOrThrow({ where: { key: `${P}-lib` } });
-                const landing = await prisma.requirementMapping.count({ where: { targetRequirement: { framework: { sourceUrn: NIS2_FAMILY_URN } }, validTo: null } });
+                const landing = await prisma.requirementMapping.count({ where: { targetRequirement: { deprecatedAt: null, framework: { sourceUrn: NIS2_FAMILY_URN } }, validTo: null } });
                 const fill = MAPPING_EDGE_CAP - landing;
                 await fx.mappings(big, lib, Array.from({ length: fill }, (_, i) => [`zz-${i}`, `X${i}`, 'NIS2-BC', 'RELATED'] as const));
                 expect((await live('articles', 'cat')).truncatedBy).toEqual([]);

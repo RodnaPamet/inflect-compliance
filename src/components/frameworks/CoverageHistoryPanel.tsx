@@ -73,6 +73,8 @@ interface Change {
         before: Strength | null;
         after: Strength | null;
         because: 'MAPPING' | 'CONTROLS' | 'BOTH';
+        /** Where the controls were linked, when that is not `code` alone. */
+        linkedCodes?: string[];
     }[];
 }
 type Comparison = { from: string; to: string } & (
@@ -270,6 +272,7 @@ function ChangeItem({ tenantSlug, change }: { tenantSlug: string; change: Change
                 {change.routes.map((r) => (
                     <li key={`m${r.framework.key}${r.code}`}>
                         {t(`route.${r.because}`, { framework: r.framework.name, code: r.code, before: strength(r.before), after: strength(r.after) })}
+                        {r.linkedCodes && <span className="block text-content-subtle">{t('routeLinkedTo', { codes: r.linkedCodes.join(', ') })}</span>}
                     </li>
                 ))}
             </ul>
