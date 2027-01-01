@@ -78,3 +78,14 @@ it('says that nothing was sent when nobody received it, and never fails the act'
     mockSend.mockRejectedValue(new Error('SMTP down'));
     expect(await sendProjectGuestEmail(mail, NOW)).toEqual({ sent: false });
 });
+
+it('ends with the support address, where the deployment names one', async () => {
+    process.env.SUPPORT_EMAIL = 'help@example.com';
+    try {
+        const { text, html } = await sent();
+        expect(text.split('\n').at(-1)).toBe('Questions, or something wrong? Write to help@example.com.');
+        expect(html).toContain('Write to help@example.com.');
+    } finally {
+        delete process.env.SUPPORT_EMAIL;
+    }
+});
