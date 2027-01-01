@@ -37,6 +37,7 @@ jest.mock('@/app-layer/usecases/erp/hr/payroll/profiles', () => mockUsecases('pr
 jest.mock('@/app-layer/usecases/erp/hr/payroll/posting-maps', () => mockUsecases('posting-maps', jest.requireActual('@/app-layer/usecases/erp/hr/payroll/posting-maps')));
 jest.mock('@/app-layer/usecases/erp/hr/payroll/pay-terms', () => mockUsecases('pay-terms', jest.requireActual('@/app-layer/usecases/erp/hr/payroll/pay-terms')));
 jest.mock('@/app-layer/usecases/erp/hr/payroll/components', () => mockUsecases('components', jest.requireActual('@/app-layer/usecases/erp/hr/payroll/components')));
+jest.mock('@/app-layer/usecases/erp/hr/payroll/reliefs', () => mockUsecases('reliefs', jest.requireActual('@/app-layer/usecases/erp/hr/payroll/reliefs')));
 jest.mock('@/app-layer/usecases/erp/hr/payroll/runs', () => mockUsecases('runs', jest.requireActual('@/app-layer/usecases/erp/hr/payroll/runs')));
 jest.mock('@/app-layer/usecases/erp/hr/payroll/run-views', () => mockUsecases('run-views', jest.requireActual('@/app-layer/usecases/erp/hr/payroll/run-views')));
 jest.mock('@/app-layer/usecases/erp/hr/payroll/run-decisions', () => mockUsecases('run-decisions', jest.requireActual('@/app-layer/usecases/erp/hr/payroll/run-decisions')));

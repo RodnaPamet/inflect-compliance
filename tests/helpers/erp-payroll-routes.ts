@@ -39,6 +39,9 @@ const profile = {
 const terms = {
     effectiveFrom: '2026-07', workerKind: 'STANDARD', labourCategory: 'III', pensionCohort: 'BORN_FROM_1960', sourceReference: 'SYN-TERMS', expectedNumber: 0,
 };
+const reliefs = {
+    effectiveFrom: '2027-01', children: [{ bornOn: '2015-03-09', disabled: false }], reducedCapacity: null, sourceReference: 'SYN-RELIEFS', expectedNumber: 0,
+};
 const component = { componentKind: 'BONUS', label: 'Bonus', amount: '100.00', fromPeriod: '2026-07', toPeriod: '2026-07', sourceReference: 'SYN-BONUS', commandId };
 const run = { bookId, periodCode: '2026-07', paymentOn: '2026-07-31', withholdingOn: '2026-07-31', accrualOn: '2026-07-31', note: null, commandId };
 const approval = { expectedVersion: 2, resultsHash: HASH, acknowledgeIsolated: true, acknowledgeSmallGroup: false };
@@ -69,6 +72,11 @@ export const PAYROLL_ROUTES: readonly PayrollRoute[] = [
     },
     { method: 'GET', path: 'employments/[employmentId]/terms', keys: VIEW, usecase: 'pay-terms.listErpPayTerms', args: [employmentId] },
     { method: 'POST', path: 'employments/[employmentId]/terms', keys: PREPARE, usecase: 'pay-terms.recordErpPayTerms', body: terms, args: [employmentId, terms], creates: true },
+    { method: 'GET', path: 'employments/[employmentId]/reliefs', keys: VIEW, usecase: 'reliefs.listErpReliefStatements', args: [employmentId] },
+    {
+        method: 'POST', path: 'employments/[employmentId]/reliefs', keys: PREPARE, usecase: 'reliefs.recordErpReliefStatement',
+        body: reliefs, args: [employmentId, reliefs], creates: true,
+    },
     { method: 'GET', path: 'employments/[employmentId]/components', keys: VIEW, usecase: 'components.listErpPayComponents', args: [employmentId] },
     {
         method: 'POST', path: 'employments/[employmentId]/components', keys: PREPARE, usecase: 'components.addErpPayComponent',

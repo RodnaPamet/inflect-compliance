@@ -100,7 +100,7 @@ export const FINDING_FIX: Readonly<Record<DeclarationFindingCode, FindingFix>> =
     IDENTITY_MISSING: 'person', NAME_NOT_DIVIDED: 'name', WORKER_NOT_SUPPORTED: null, ACTIVITY_CODE_NOT_FOUR_DIGITS: 'person', ACTIVITY_ROW_MISSING: 'employer',
     DAYS_DO_NOT_ADD_UP: 'person', SAME_PERSON_TWICE: 'person', PAYROLL_DIFFERS: 'runs', NEGATIVE_AMOUNT: 'runs',
     INCREASE_BASIS_NEEDED: null, COLUMN_STATED_TWICE: null, TOO_MANY_COLUMNS: null, PERMISSION_NEEDED: null,
-    PERSON_LEFT_OUT: 'person', PAY_RUN_WAITING: 'runs', UNPAID_LEAVE_COUNT: 'person', OVERDUE: null,
+    PERSON_LEFT_OUT: 'person', PAY_RUN_WAITING: 'runs', UNPAID_LEAVE_COUNT: 'person', VOUCHER_TAX_APART: null, OVERDUE: null,
 };
 
 /** What preparing again has to be told, read from what stopped the last one. */

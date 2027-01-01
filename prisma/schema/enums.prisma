@@ -4798,6 +4798,7 @@ enum ErpPayComponentKind {
   NET_DEDUCTION
   TAX_RELIEF
   INSURABLE_ELSEWHERE
+  FOOD_VOUCHER
 
   @@schema("public")
 }
@@ -4857,6 +4858,7 @@ enum ErpPayrollLiability {
   PROFESSIONAL_PENSION
   HEALTH_INSURANCE
   NET_DEDUCTIONS
+  VOUCHER_TAX
 
   @@schema("public")
 }

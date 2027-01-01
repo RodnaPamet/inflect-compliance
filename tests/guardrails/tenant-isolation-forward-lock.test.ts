@@ -168,6 +168,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpPayrollPostingMap: 'tests/integration/erp-payroll-schema.test.ts',
     ErpPayTerms: 'tests/integration/erp-payroll-schema.test.ts',
     ErpPayComponent: 'tests/integration/erp-payroll-schema.test.ts',
+    ErpReliefStatement: 'tests/integration/erp-payroll-schema.test.ts',
     ErpPayRun: 'tests/integration/erp-payroll-schema.test.ts',
     ErpPayslip: 'tests/integration/erp-payroll-schema.test.ts',
     ErpPayrollObligation: 'tests/integration/erp-payroll-schema.test.ts',

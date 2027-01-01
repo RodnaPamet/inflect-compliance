@@ -4,7 +4,7 @@
  * person froze the figures and a third may read who entered what.
  *
  * Entered means recorded: an addition or a deduction, or its end, the pay
- * terms, or a contract version. Only what no approved run used before counts,
+ * terms, a statement of tax reliefs, or a contract version. Only what no approved run used before counts,
  * so somebody who wrote a contract years ago is not named every month.
  */
 import type { PrismaTx } from '@/lib/db-context';
@@ -26,19 +26,22 @@ interface Entered {
 
 /** The records one person's pay was worked out from. */
 const usedIds = (input: PayrollInput): string[] =>
-    [input.worker.payTermsId, ...input.segments.map((s) => s.contractVersionId), ...input.components.map((c) => c.id)].filter((id) => id !== '');
+    [
+        input.worker.payTermsId, ...input.segments.map((s) => s.contractVersionId), ...input.components.map((c) => c.id), input.reliefs?.statementId ?? '',
+    ].filter((id) => id !== '');
 
 async function enteredByInTx(db: PrismaTx, tenantId: string, userId: string, slips: readonly StoredSlip[]): Promise<Entered[]> {
     const employmentId = { in: slips.map((s) => s.employmentId) };
     const recorded = { where: { tenantId, employmentId, recordedByUserId: userId }, select: { id: true, employmentId: true, recordedAt: true }, take: ROWS_MAX };
     const components = await db.erpPayComponent.findMany(recorded);
     const terms = await db.erpPayTerms.findMany(recorded);
+    const reliefs = await db.erpReliefStatement.findMany(recorded);
     const versions = await db.erpEmploymentContractVersion.findMany({
         where: { tenantId, employmentId, createdByUserId: userId }, select: { id: true, employmentId: true, createdAt: true }, take: ROWS_MAX,
     });
     const used = new Set(slips.flatMap((s) => (s.input === null ? [] : usedIds(s.input))));
     return [
-        ...[...components, ...terms].map((r) => ({ id: r.id, employmentId: r.employmentId, at: r.recordedAt })),
+        ...[...components, ...terms, ...reliefs].map((r) => ({ id: r.id, employmentId: r.employmentId, at: r.recordedAt })),
         ...versions.map((v) => ({ id: v.id, employmentId: v.employmentId, at: v.createdAt })),
     ].filter((e) => used.has(e.id));
 }

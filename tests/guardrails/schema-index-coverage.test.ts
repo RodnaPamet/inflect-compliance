@@ -1401,6 +1401,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpPayTerms:
         'usecases/erp/hr/payroll/pay-terms.ts reads named employments\' pay terms (equality on tenantId, employmentId one or a ' +
         'bounded set, ORDER BY termsNumber or effectiveFrom, bounded), served by [tenantId, employmentId] and the unique [employmentId, termsNumber].',
+    ErpReliefStatement:
+        'usecases/erp/hr/payroll/reliefs.ts reads named employments\' relief statements (equality on tenantId, employmentId one or a ' +
+        'bounded set, ORDER BY statementNumber or effectiveFrom, bounded), served by [tenantId, employmentId] and the unique [employmentId, statementNumber].',
     ErpPayRun:
         'usecases/erp/hr/payroll/run-views.ts and runs.ts list one book\'s runs (equality on tenantId and bookId, optionally the month ' +
         'and the status, ORDER BY runNumber or sequence, bounded), served by [tenantId, bookId, periodCode, runStatus] and the unique [bookId, runNumber].',

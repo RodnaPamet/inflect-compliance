@@ -14,7 +14,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { runInTenantContext, runInTenantReadContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
-import { ConflictError } from '@/lib/errors/types';
+import { ConflictError, internal } from '@/lib/errors/types';
 import { dateAsDay } from '@/lib/erp/books';
 import { minorAsText } from '@/lib/erp/ledger';
 import { PAY_RUN_DOCUMENT_TYPE, planPayrollJournal, type PayrollJournalLine } from '@/lib/erp/payroll/posting';
@@ -52,13 +52,20 @@ async function sourceOfInTx(db: PrismaTx, tenantId: string, run: Pick<PayRunRow,
     return event && { journalId: event.journalId, revision: event.revision, status: event.journal.status };
 }
 
+function accountCodeOf(map: PostingMapInUse, role: PayrollJournalLine['role']): string {
+    const account = map.accounts[role];
+    // A run that withholds this tax is not prepared under a map without the account.
+    if (account === null) throw internal('A pay run has an amount its posting map names no account for.');
+    return account.code;
+}
+
 async function post(ctx: RequestContext, run: PayRunRow, lines: readonly PayrollJournalLine[], map: PostingMapInUse, revision: number): Promise<PostedSource> {
     const journal = await postErpSourceEvent(ctx, run.bookId, {
         eventId: revision === 1 ? `erp:${run.id}:payroll_accrual` : `erp:${run.id}:payroll_accrual:${revision}`,
         sourceSystem: 'ERP', documentType: PAY_RUN_DOCUMENT_TYPE, sourceId: run.id, revision, effectType: 'PAYROLL_ACCRUAL',
         subledger: 'PAYROLL', entryDate: dateAsDay(run.accrualOn), memo: `Payroll ${run.periodCode}, run ${run.runNumber}`,
         lines: lines.map((l) => ({
-            accountCode: map.accounts[l.role].code, side: l.debitMinor > 0 ? 'DEBIT' : 'CREDIT',
+            accountCode: accountCodeOf(map, l.role), side: l.debitMinor > 0 ? 'DEBIT' : 'CREDIT',
             amount: minorAsText(l.debitMinor > 0 ? l.debitMinor : l.creditMinor), memo: l.memo,
         })),
         precondition: async (db) => {

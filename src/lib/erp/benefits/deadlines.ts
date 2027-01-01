@@ -3,8 +3,9 @@
  *
  * The clock runs from the day the employee handed the paper over, never from
  * the day it was issued: a note of 31 July handed over on 3 August is due by
- * 10 September. No rule was found that moves a 10th off a day off, so the
- * legal day stays the 10th and `fileBy` names the last working day before it.
+ * 10 September. No rule was found that moves a 10th off a day off (see
+ * `lib/erp/tax-days`), so the legal day stays the 10th and `fileBy` names the
+ * last working day before it.
  *
  * @module lib/erp/benefits/deadlines
  */

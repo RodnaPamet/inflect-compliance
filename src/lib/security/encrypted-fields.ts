@@ -955,6 +955,7 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // court or a creditor; the frozen input, the figures and the change are the
     // whole payslip, and each hash beside them is keyed.
     ErpPayComponent: ['componentLabel', 'componentAmount'],
+    ErpReliefStatement: ['reliefFacts'],
     ErpPayRun: ['runNote', 'specialistNote'],
     ErpPayslip: ['frozenInput', 'payslipFigures', 'payslipDelta'],
     ErpSalaryInstruction: ['instructionAmount', 'instructionIban', 'instructionPayee'],

@@ -12,7 +12,7 @@ import type { PayrollPostingRole } from '@/lib/erp/payroll/posting';
 
 const ACCOUNTS: Record<PayrollPostingRole, string> = {
     WAGES_EXPENSE: '604', EMPLOYER_CONTRIBUTIONS_EXPENSE: '605', NET_PAY: '421', INCOME_TAX: '454', STATE_INSURANCE: '455',
-    SUPPLEMENTARY_PENSION: '456', PROFESSIONAL_PENSION: '457', HEALTH_INSURANCE: '458', NET_DEDUCTIONS: '499',
+    SUPPLEMENTARY_PENSION: '456', PROFESSIONAL_PENSION: '457', HEALTH_INSURANCE: '458', NET_DEDUCTIONS: '499', VOUCHER_TAX: '459',
 };
 const PAYROLL = new Set(['421', '454', '455', '456', '457', '458', '499']);
 /** Employer's and employee's part of each liability; one that is not named is zero, as approval writes it. */

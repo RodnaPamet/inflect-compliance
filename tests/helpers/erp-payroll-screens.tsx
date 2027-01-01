@@ -11,7 +11,7 @@ import type { SpecialistPayslip } from '@/app-layer/usecases/erp/hr/payroll/pays
 import type { PayslipFigures, PayrollInput } from '@/lib/erp/payroll/types';
 import { runLiabilities } from '@/lib/erp/payroll/posting';
 import { sumPayAmounts } from '@/lib/erp/payroll/delta';
-import { figuresOf, july } from '../unit/erp/payroll/fixtures';
+import { figuresOf, july, PROFILE, PROFILE_2027 } from '../unit/erp/payroll/fixtures';
 import { navigationDouble, swrDouble } from './erp-hr-time-doubles';
 
 type Values = Record<string, unknown>;
@@ -150,7 +150,7 @@ export function runOf(over: Partial<PayRunView> = {}): PayRunView {
 }
 
 export function slipOf(input: PayrollInput, over: Partial<SpecialistPayslip> = {}): SpecialistPayslip {
-    const figures = figuresOf(input);
+    const figures = figuresOf(input, input.engine === 'payroll-engine/2' ? PROFILE_2027 : PROFILE);
     return {
         id: 'slip-1',
         runId: 'run-1',

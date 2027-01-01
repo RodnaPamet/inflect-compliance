@@ -32,7 +32,7 @@ export function PeoplePanel({ run, onOpen }: { run: PayRunView; onOpen: (employm
                 ),
             },
             money('gross', (x) => x.cashGrossMinor, t('erp.payroll.total.cashGrossMinor')),
-            money('withheld', (x) => x.employeeContributionsMinor + x.incomeTaxMinor + x.netDeductionsMinor, t('erp.payroll.people.withheld')),
+            money('withheld', (x) => x.employeeContributionsMinor + x.incomeTaxMinor + (x.voucherTaxMinor ?? 0) + x.netDeductionsMinor, t('erp.payroll.people.withheld')),
             money('net', (x) => x.netPayMinor, t('erp.payroll.total.netPayMinor')),
             money('cost', (x) => x.employerCostMinor, t('erp.payroll.total.employerCostMinor')),
             {

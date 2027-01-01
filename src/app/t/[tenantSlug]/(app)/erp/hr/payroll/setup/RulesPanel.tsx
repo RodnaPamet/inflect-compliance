@@ -27,6 +27,7 @@ import { monthInText, nightRateText, PAYROLL_PATH, rateText } from '../payroll-u
 import { usePayrollWords } from '../use-payroll';
 
 type RulesetRow = PayrollRulesetsView['rulesets'][number];
+type Reviewed = Pick<RulesetRow, 'latestReview' | 'approved'>;
 
 export function RulesPanel({ bookId }: { bookId: string }) {
     const { t } = usePayrollWords();
@@ -34,57 +35,97 @@ export function RulesPanel({ bookId }: { bookId: string }) {
     const [reviewing, setReviewing] = useState<string | null>(null);
     if (error && !data) return <InlineNotice variant="error">{t('erp.hr.common.loadFailed')}</InlineNotice>;
     if (!data) return <p className="text-sm text-content-muted">{t('erp.hr.common.loading')}</p>;
-    const asked = data.rulesets.find((r) => r.rules.code === reviewing);
+    const asked = [...data.rulesets, data.taxDays].find((r) => r.rules.code === reviewing);
     return (
         <div className="space-y-section" id="erp-payroll-rules">
             <p className="text-sm text-content-muted">{t('erp.payroll.rules.intro')}</p>
             {data.rulesets.map((row) => (
                 <RulesetCard key={row.rules.code} row={row} mayReview={data.can.review} onReview={() => setReviewing(row.rules.code)} />
             ))}
-            {asked && <ReviewModal bookId={bookId} row={asked} onClose={() => setReviewing(null)} onReread={() => void mutate()} />}
+            <TaxDaysCard row={data.taxDays} mayReview={data.can.review} onReview={() => setReviewing(data.taxDays.rules.code)} />
+            {asked && <ReviewModal bookId={bookId} code={asked.rules.code} rulesetHash={asked.rulesetHash} onClose={() => setReviewing(null)} onReread={() => void mutate()} />}
         </div>
+    );
+}
+
+/** The title of a card, whether an accountant confirmed what is in it, and the button to say so. */
+function ReviewHead({ id, title, row, mayReview, onReview }: { id: string; title: string; row: Reviewed; mayReview: boolean; onReview: () => void }) {
+    const { t } = usePayrollWords();
+    const state = row.approved ? 'approved' : row.latestReview?.verdict === 'REJECTED' ? 'rejected' : 'waiting';
+    return (
+        <div className="flex flex-wrap items-center justify-between gap-compact">
+            <span className="flex flex-wrap items-center gap-compact">
+                <Heading level={2} id={id}>
+                    {title}
+                </Heading>
+                <StatusBadge variant={state === 'approved' ? 'success' : state === 'rejected' ? 'error' : 'warning'} size="sm">
+                    {t(`erp.payroll.rules.state.${state}`)}
+                </StatusBadge>
+            </span>
+            {mayReview && (
+                <Button variant="secondary" size="sm" onClick={onReview} id={`${id}-review`}>
+                    {t('erp.payroll.rules.review')}
+                </Button>
+            )}
+        </div>
+    );
+}
+
+function LatestReview({ row: { latestReview } }: { row: Reviewed }) {
+    const { t } = usePayrollWords();
+    if (!latestReview) return null;
+    return (
+        <p className="text-sm text-content-muted">
+            {t(`erp.payroll.rules.reviewed.${latestReview.verdict}`, {
+                name: latestReview.reviewedByName ?? t('erp.payroll.common.unknownPerson'),
+                day: formatDate(latestReview.reviewedAt),
+                evidence: latestReview.evidenceReference,
+            })}
+        </p>
+    );
+}
+
+/** What happens to a due day nobody works on. A review of it is evidence: no pay run waits for it. */
+function TaxDaysCard({ row, mayReview, onReview }: { row: PayrollRulesetsView['taxDays']; mayReview: boolean; onReview: () => void }) {
+    const { t } = usePayrollWords();
+    const id = `erp-payroll-rules-${row.rules.code}`;
+    return (
+        <section className={cn(cardVariants(), 'space-y-default')} aria-labelledby={id}>
+            <ReviewHead id={id} title={t('erp.payroll.taxDays.title')} row={row} mayReview={mayReview} onReview={onReview} />
+            <LatestReview row={row} />
+            <Facts
+                items={[
+                    { label: t('erp.payroll.taxDays.moves'), value: row.rules.moves.map((duty) => t(`erp.payroll.taxDays.duty.${duty}`)).join(', ') },
+                    { label: t('erp.payroll.taxDays.warns'), value: row.rules.warns.map((w) => t('erp.payroll.taxDays.onDay', { duty: t(`erp.payroll.taxDays.duty.${w.duty}`), day: w.day })).join(', ') },
+                    { label: t('erp.payroll.rules.code'), value: row.rules.code },
+                ]}
+            />
+            <p className="text-sm text-content-muted">{t('erp.payroll.taxDays.hint')}</p>
+        </section>
     );
 }
 
 function RulesetCard({ row, mayReview, onReview }: { row: RulesetRow; mayReview: boolean; onReview: () => void }) {
     const { t, locale, amount } = usePayrollWords();
-    const { rules, latestReview } = row;
+    const { rules } = row;
     const id = `erp-payroll-rules-${rules.code}`;
-    const state = row.approved ? 'approved' : latestReview?.verdict === 'REJECTED' ? 'rejected' : 'waiting';
+    const { childRelief, foodVouchers, accidentBpByDivision } = rules;
     return (
         <section className={cn(cardVariants(), 'space-y-default')} aria-labelledby={id}>
-            <div className="flex flex-wrap items-center justify-between gap-compact">
-                <span className="flex flex-wrap items-center gap-compact">
-                    <Heading level={2} id={id}>
-                        {t('erp.payroll.rules.months', { from: formatMonthYear(`${rules.validFrom}-01`), to: monthInText(rules.validTo) })}
-                    </Heading>
-                    <StatusBadge variant={state === 'approved' ? 'success' : state === 'rejected' ? 'error' : 'warning'} size="sm">
-                        {t(`erp.payroll.rules.state.${state}`)}
-                    </StatusBadge>
-                </span>
-                {mayReview && (
-                    <Button variant="secondary" size="sm" onClick={onReview} id={`${id}-review`}>
-                        {t('erp.payroll.rules.review')}
-                    </Button>
-                )}
-            </div>
+            <ReviewHead
+                id={id} title={t('erp.payroll.rules.months', { from: formatMonthYear(`${rules.validFrom}-01`), to: monthInText(rules.validTo) })}
+                row={row} mayReview={mayReview} onReview={onReview}
+            />
             {!row.approved && (
                 <InlineNotice variant="warning" title={t('erp.payroll.rules.notReviewedTitle')}>
                     {t('erp.payroll.rules.notReviewed')}
                 </InlineNotice>
             )}
-            {latestReview && (
-                <p className="text-sm text-content-muted">
-                    {t(`erp.payroll.rules.reviewed.${latestReview.verdict}`, {
-                        name: latestReview.reviewedByName ?? t('erp.payroll.common.unknownPerson'),
-                        day: formatDate(latestReview.reviewedAt),
-                        evidence: latestReview.evidenceReference,
-                    })}
-                </p>
-            )}
+            <LatestReview row={row} />
             <Facts
                 items={[
                     { label: t('erp.payroll.rule.minimumWageMinor'), value: amount(rules.minimumWageMinor) },
+                    ...(rules.minimumHourlyMinor === undefined ? [] : [{ label: t('erp.payroll.rule.minimumHourlyMinor'), value: amount(rules.minimumHourlyMinor) }]),
                     { label: t('erp.payroll.rule.maximumBaseMinor'), value: amount(rules.maximumBaseMinor) },
                     { label: t('erp.payroll.rule.selfInsuredMinimumMinor'), value: amount(rules.selfInsuredMinimumMinor) },
                     { label: t('erp.payroll.rule.incomeTaxBp'), value: rateText(rules.incomeTaxBp, locale) },
@@ -95,10 +136,32 @@ function RulesetCard({ row, mayReview, onReview }: { row: RulesetRow; mayReview:
                     { label: t('erp.payroll.rule.minimumHolidayBp'), value: rateText(rules.minimumHolidayBp, locale) },
                     { label: t('erp.payroll.rule.minimumNightPerHourMilli'), value: nightRateText(rules.minimumNightPerHourMilli, locale) },
                     { label: t('erp.payroll.rule.workAccident'), value: t('erp.payroll.rules.range', { from: rateText(rules.workAccidentMinBp, locale), to: rateText(rules.workAccidentMaxBp, locale) }) },
+                    ...(childRelief
+                        ? [
+                              { label: t('erp.payroll.rule.childRelief'), value: childRelief.byChildrenMinor.map((minor) => amount(minor)).join(', ') },
+                              { label: t('erp.payroll.rule.disabledChild'), value: amount(childRelief.disabledChildMinor) },
+                          ]
+                        : []),
+                    ...(rules.reducedCapacityReliefMinor === undefined ? [] : [{ label: t('erp.payroll.rule.reducedCapacityReliefMinor'), value: amount(rules.reducedCapacityReliefMinor) }]),
+                    ...(foodVouchers
+                        ? [{ label: t('erp.payroll.rule.foodVouchers'), value: t('erp.payroll.rules.vouchers', { untaxed: amount(foodVouchers.untaxedMinor), maximum: amount(foodVouchers.maximumMinor), rate: rateText(foodVouchers.taxBp, locale) }) }]
+                        : []),
                     { label: t('erp.payroll.rules.code'), value: rules.code },
                 ]}
             />
             <Accordion type="multiple">
+                {accidentBpByDivision && (
+                    <AccordionItem value="accident">
+                        <AccordionTrigger>{t('erp.payroll.rules.accident')}</AccordionTrigger>
+                        <AccordionContent>
+                            <ul className="space-y-tight text-sm text-content-muted">
+                                {[...Map.groupBy(Object.entries(accidentBpByDivision), ([, bp]) => bp)].sort(([a], [b]) => a - b).map(([bp, of]) => (
+                                    <li key={bp}>{t('erp.payroll.rules.accidentRow', { rate: rateText(bp, locale), divisions: of.map(([division]) => division).sort().join(', ') })}</li>
+                                ))}
+                            </ul>
+                        </AccordionContent>
+                    </AccordionItem>
+                )}
                 <AccordionItem value="schedules">
                     <AccordionTrigger>{t('erp.payroll.rules.schedules')}</AccordionTrigger>
                     <AccordionContent>
@@ -145,24 +208,24 @@ function RulesetCard({ row, mayReview, onReview }: { row: RulesetRow; mayReview:
     );
 }
 
-function ReviewModal({ bookId, row, onClose, onReread }: { bookId: string; row: RulesetRow; onClose: () => void; onReread: () => void }) {
+function ReviewModal({ bookId, code, rulesetHash, onClose, onReread }: { bookId: string; code: string; rulesetHash: string; onClose: () => void; onReread: () => void }) {
     const { t } = usePayrollWords();
     const send = useHrSend();
     const [verdict, setVerdict] = useState('');
     const [evidence, setEvidence] = useState('');
     // The figures on screen when the dialog opened: a review is of these and no others.
-    const [hash] = useState(row.rulesetHash);
+    const [hash] = useState(rulesetHash);
     return (
         <HrDialog
             id="erp-payroll-review"
-            title={t('erp.payroll.rules.reviewTitle', { code: row.rules.code })}
+            title={t('erp.payroll.rules.reviewTitle', { code })}
             description={t('erp.payroll.rules.reviewDesc')}
             submitLabel={t('erp.payroll.rules.reviewSubmit')}
             version={null}
             send={() => {
                 if (!verdict) return t('erp.payroll.rules.verdictMissing');
                 if (evidence.trim().length < 3) return t('erp.payroll.common.referenceMissing');
-                return send(`${PAYROLL_PATH}/rules`, { bookId, rulesetCode: row.rules.code, rulesetHash: hash, verdict, evidenceReference: evidence.trim() });
+                return send(`${PAYROLL_PATH}/rules`, { bookId, rulesetCode: code, rulesetHash: hash, verdict, evidenceReference: evidence.trim() });
             }}
             onDone={() => {
                 onReread();

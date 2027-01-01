@@ -16,7 +16,7 @@ import { payrollRulesetHash } from '@/lib/erp/payroll/ruleset-hash';
 import { employerProfileProblems, rulesetForPeriod } from '@/lib/erp/payroll/rulesets';
 import type { PaySlipAmounts } from '@/lib/erp/payroll/reconcile';
 import {
-    PAYROLL_ENGINE_VERSION, type PayrollEmployerProfile, type PayrollInput, type PayrollIsolation, type PayrollRuleset,
+    type PayrollEmployerProfile, type PayrollEngine, type PayrollInput, type PayrollIsolation, type PayrollRuleset,
     type PayrollOutcome, type PayslipDelta, type PayslipFigures,
 } from '@/lib/erp/payroll/types';
 import { keyedChangeDigest } from '@/lib/security/encryption';
@@ -106,6 +106,8 @@ const byEmployment = <T extends { readonly employmentId: string }>(slips: readon
 export interface RunSource {
     readonly bookId: string;
     readonly periodCode: string;
+    /** The calculation the month's rules name. */
+    readonly engine: PayrollEngine;
     readonly rulesetHash: string;
     readonly profile: PayrollEmployerProfile;
     readonly timeContentHash: string;
@@ -114,7 +116,7 @@ export interface RunSource {
 /** The source of a run: the same rules, profile, time and frozen inputs give the same hash, whoever prepares it. */
 export function runInputsHash(source: RunSource, slips: ReadonlyArray<Pick<RunSlip, 'employmentId' | 'inputHash'>>): string {
     return digest('erp-payroll-run-inputs', {
-        ...source, engine: PAYROLL_ENGINE_VERSION, slips: byEmployment(slips).map((s) => [s.employmentId, s.inputHash]),
+        ...source, slips: byEmployment(slips).map((s) => [s.employmentId, s.inputHash]),
     });
 }
 
@@ -159,15 +161,16 @@ export interface InputParts {
     readonly time: string;
     /** The insurance terms, the contract and its schedule, leave, and what earlier months carry. */
     readonly contract: string;
+    /** Additions, deductions, and the reliefs somebody stated. */
     readonly components: string;
 }
 
 export function inputPartsOf(input: PayrollInput): InputParts {
-    const { time, sickness, components, ...contract } = input;
+    const { time, sickness, components, reliefs, ...contract } = input;
     return {
         time: digest('erp-payroll-input-time', { time, sickness }),
         contract: digest('erp-payroll-input-contract', contract),
-        components: digest('erp-payroll-input-components', components),
+        components: digest('erp-payroll-input-components', reliefs === undefined ? components : { components, reliefs }),
     };
 }
 

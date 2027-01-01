@@ -101,12 +101,14 @@ export async function declarationSourceInTx(
     if (approved.length === 0) return null;
 
     let payroll = ZERO_D6;
+    let voucherTax = false;
     const profiles = new Map<string, PayrollEmployerProfile>();
     for (const r of approved) {
         // One read a run: a run's content is whole, and a month has a few.
         const { totals, rules } = await readRunContentInTx(db, tenantId, r.id);
         const owed = new Map(runLiabilities(totals).map((l) => [l.liability, l.amountMinor]));
         payroll = addD6(payroll, Object.fromEntries(D6_FIELDS.map((f) => [f, owed.get(D6_LIABILITY[f]) ?? 0])) as unknown as D6Amounts);
+        voucherTax ||= (owed.get('VOUCHER_TAX') ?? 0) !== 0;
         profiles.set(r.id, rules.profile);
     }
 
@@ -124,7 +126,7 @@ export async function declarationSourceInTx(
             filed: filed.map((f) => [f.id, f.records.map((r) => r.accepted), f.columns.map((c) => c.accepted)]),
         }),
         compose: {
-            kind: m.kind, periodLabel: m.periodLabel, today, payroll, runWaiting: runs.length > approved.length,
+            kind: m.kind, periodLabel: m.periodLabel, today, payroll, voucherTax, runWaiting: runs.length > approved.length,
             runs: approved.map((r) => ({ runKind: r.runKind, accrualOn: dateAsDay(r.accrualOn) })),
             people: people?.people ?? [], leftOut: people?.leftOut ?? [],
             filedRecords: filed.flatMap((f) => f.records), filedColumns: filed.flatMap((f) => f.columns), ...choices,
