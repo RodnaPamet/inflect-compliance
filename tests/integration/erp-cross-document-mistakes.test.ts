@@ -4,9 +4,9 @@
  * database and through the product's usecases. Each test names the check that
  * says it, by its code. A mistake no check says is recorded here by a test
  * whose name begins with NOT CAUGHT, which passes while the gap is there and is
- * meant to fail on the day it is closed. There is one: tax of a moved bill that
- * nobody claims. The ordinary year holds every check to saying nothing where
- * nothing is wrong. The payroll half is in erp-cross-document-payroll.test.ts.
+ * meant to fail on the day it is closed. There is one: a late bill taken back
+ * while a later month still claims its tax. The ordinary year holds every check
+ * to saying nothing where nothing is wrong. The payroll half is in erp-cross-document-payroll.test.ts.
  *
  * Synthetic companies and numbers only, and nothing leaves: the two switches
  * that keep a SAF-T file here are opened by this file to reach what comes after
@@ -94,6 +94,8 @@ const complaintsOf = (rows: readonly CloseSourceReading[]) => rows.filter((r) =>
 ]);
 /** What the month's close says somebody should know, and which holds nothing. */
 const warningsOf = (rows: readonly CloseSourceReading[]) => rows.flatMap((r) => (r.warnings ?? []).map((w) => w.code));
+/** What the close says of the tax of moved bills that no month claims: each bill, the sum of all of them, and how many there are. */
+const notClaimedOf = (reading: CloseSourceReading) => (reading.warnings ?? []).filter((w) => w.code === 'VAT_NOT_CLAIMED').map((w) => `${w.ref} ${w.amountMinor ?? 'not known'} of ${w.count}`);
 const calendarOf = async (book: AssetBook, periodLabel: string, service: string) =>
     (await getErpFilingCalendar(await t.as('owner'), { bookId: book.bookId, year: 2026 })).rows.find((r) => r.service === service && r.periodLabel === periodLabel);
 /** Whether the product's own comparison, which it does not make for an answered file, still finds the file the same. */
@@ -478,9 +480,42 @@ describe('a month that is filed and not closed yet', () => {
         const again = await t.bill(b, seller, '0000000402', '2026-02-20', 8_000);
         await claimInMarch(b, again.id);
         expect(await february()).toEqual([]);
-        // Moved by a second person instead, it is objected to although the books are right. Claiming it straight is the way round.
+        // The same when a second person moves it.
         await moveOn(b, again.id, 'FULL');
-        expect(await february()).toEqual(['VAT.VAT_MOVEMENT -1600']);
+        expect(await february()).toEqual([]);
+        await centOnVat(b, '2026-02-26', 'DEBIT');
+        expect(await february()).toEqual(['VAT.VAT_MOVEMENT 1']);
+    });
+
+    it('a smaller bill moved beside one taken back stands for its own tax and no more', async () => {
+        let first = '';
+        const b = await filedFebruary('CDB', '200000952', async (book) => {
+            first = (await t.bill(book, seller, '0000000451', '2026-02-20', 8_000)).id;
+            await claimInMarch(book, first);
+        });
+        const posted = await prisma.erpJournal.findFirstOrThrow({ where: { bookId: b.bookId, source: { sourceId: first } } });
+        const back = await reverseErpJournal(await t.as('clerk'), posted.id, { commandId: t.cmd(), entryDate: '2026-02-25' });
+        await postErpJournal(await t.as('controller'), back.id, { expectedVersion: back.version });
+        await leaveOut(b, first);
+        await moveOn(b, (await t.bill(b, seller, '0000000452', '2026-02-20', 2_000)).id, 'FULL');
+        expect(complaintsOf(await closeOf(b, '2026-02'))).toEqual(['VAT.VAT_MOVEMENT -1200']);
+    });
+
+    it('NOT CAUGHT: a late bill taken back while the next month still claims its tax', async () => {
+        const b = await filedFebruary('CDC', '200000945');
+        const late = await t.bill(b, seller, '0000000461', '2026-02-24', 8_000);
+        await claimInMarch(b, late.id);
+        const posted = await prisma.erpJournal.findFirstOrThrow({ where: { bookId: b.bookId, source: { sourceId: late.id } } });
+        const back = await reverseErpJournal(await t.as('clerk'), posted.id, { commandId: t.cmd(), entryDate: '2026-02-25' });
+        await postErpJournal(await t.as('controller'), back.id, { expectedVersion: back.version });
+        const rows = await closeOf(b, '2026-02');
+        expect([complaintsOf(rows), warningsOf(rows)]).toEqual([[], []]);
+        const draft = await t.generate(b, 'VAT_RETURN', '2026-03');
+        // March's return lists the claim as a correction of an earlier month for a person to sign, as it lists every late claim.
+        expect(draft).toMatchObject({ findings: [], boxes: { '40': 1_600, '41': 1_600 }, bridge: { needsSignoff: ['PRIOR_CORRECTION'] } });
+        await t.approve(draft);
+        const march = await closeOf(b, '2026-03');
+        expect([complaintsOf(march), warningsOf(march)]).toEqual([[], []]);
     });
 
     /** The bill is decided for its own month, where the filed return holds it, and a second person moves it. */
@@ -491,23 +526,76 @@ describe('a month that is filed and not closed yet', () => {
     const recordTwoFifths = async (b: AssetBook) =>
         recordErpTaxCoefficient(await t.as('controller'), { bookId: b.bookId, taxYear: 2026, coefficientBp: 4000, calculationRef: 'Calc 1' });
 
-    it('NOT CAUGHT: a late bill a second person moved is taken whole, when none of its tax is claimed there or only a part', async () => {
+    it('says how much tax of a bill a second person moved is claimed in no month, and the month does not wait for it', async () => {
         const b = await filedFebruary('CD7', '200000906');
-        const february = async () => complaintsOf(await closeOf(b, '2026-02'));
+        const vat = () => vatOf(b, '2026-02');
+        const quiet = await vat();
+        expect(quiet).not.toHaveProperty('warnings');
         const late = await t.bill(b, seller, '0000000501', '2026-02-24', 8_000);
+        /** The month agrees whatever is said of the bill, and a signature made before stays good. */
+        let watermark: string | null = null;
+        const says = async () => {
+            const reading = await vat();
+            expect(reading.agrees).toBe(true);
+            watermark ??= reading.watermark;
+            expect(reading.watermark).toBe(watermark);
+            return notClaimedOf(reading);
+        };
         // €16.00 stands as tax to recover, and March claims nothing of it.
         await moveOn(b, late.id, 'NONE');
-        expect(await february()).toEqual([]);
-        // March claims €6.40, and €9.60 stands in the books for nobody to claim.
+        expect(await says()).toEqual(['0000000501 1600 of 1']);
+        // How much March may claim of it is not known before the year's share is recorded, and that is no zero.
         await moveOn(b, late.id, 'PARTIAL');
+        expect(await says()).toEqual(['0000000501 not known of 1']);
         await recordTwoFifths(b);
-        expect(await february()).toEqual([]);
+        expect(await says()).toEqual(['0000000501 960 of 1']);
         expect(await t.generate(b, 'VAT_RETURN', '2026-03')).toMatchObject(PARTLY);
-        // The same bill claimed straight in March is taken only as far as it is claimed.
+        // It is said of the month the bill stands in, not of the one that claims it.
+        expect(notClaimedOf(await vatOf(b, '2026-03'))).toEqual([]);
+        // A second bill, and a third that March claims in full.
+        const other = await t.bill(b, seller, '0000000502', '2026-02-24', 1_000);
+        await moveOn(b, other.id, 'NONE');
+        await moveOn(b, (await t.bill(b, seller, '0000000503', '2026-02-24', 3_000)).id, 'FULL');
+        // A sale's own document, moved too, is not one of them.
+        const sale = await prisma.erpSalesDocument.findFirstOrThrow({ where: { bookId: b.bookId, kind: 'INVOICE' } });
+        await asLate(await t.classify(b, 'SALES_DOCUMENT', (await t.creditNote(sale.id, '2026-02-26', 4_000)).id, 'OUT_DOM_20'), 'DISCOVERY_PERIOD', '2026-03');
+        expect(notClaimedOf(await vat())).toEqual(['0000000501 1160 of 2', '0000000502 1160 of 2']);
+        // Claimed in full, each has nothing to say.
+        await moveOn(b, late.id, 'FULL');
+        expect(notClaimedOf(await vat())).toEqual(['0000000502 200 of 1']);
+        await moveOn(b, other.id, 'FULL');
+        expect(await vat()).not.toHaveProperty('warnings');
+        // Claimed straight in March, a bill is taken only as far as it is claimed: the difference says it, and the month waits.
         await claimInMarch(b, late.id, 'PARTIAL');
-        expect(await february()).toEqual(['VAT.VAT_MOVEMENT 960']);
-        await claimInMarch(b, late.id, 'NONE');
-        expect(await february()).toEqual(['VAT.VAT_MOVEMENT 1600']);
+        expect(complaintsOf([await vat()])).toEqual(['VAT.VAT_MOVEMENT 960']);
+        expect(notClaimedOf(await vat())).toEqual([]);
+    });
+
+    it('a month signed and locked with that warning stays as it was locked', async () => {
+        const b = await filedFebruary('CDD', '200000959');
+        const late = await t.bill(b, seller, '0000000511', '2026-02-24', 8_000);
+        await moveOn(b, late.id, 'PARTIAL');
+        await closeAgain(b, '2026-02');
+        const locked = async () => {
+            const run = await prisma.erpCloseRun.findFirstOrThrow({ where: { bookId: b.bookId, periodCode: '2026-02', closeStatus: 'LOCKED' } });
+            return getErpCloseRun(await t.as('owner'), b.bookId, run.id);
+        };
+        const before = await locked();
+        await recordTwoFifths(b);
+        expect(notClaimedOf(await vatOf(b, '2026-02'))).toEqual(['0000000511 960 of 1']);
+        expect(await locked()).toEqual(before);
+        expect(before.items.find((i) => i.itemCode === 'VAT')).toMatchObject({ itemStatus: 'SIGNED', current: true });
+    });
+
+    it('a moved bill taken back in the later month stands nowhere, and is not warned of', async () => {
+        const b = await filedFebruary('CDE', '200000966');
+        const late = await t.bill(b, seller, '0000000521', '2026-02-24', 8_000);
+        await moveOn(b, late.id, 'NONE');
+        expect(notClaimedOf(await vatOf(b, '2026-02'))).toEqual(['0000000521 1600 of 1']);
+        const posted = await prisma.erpJournal.findFirstOrThrow({ where: { bookId: b.bookId, source: { sourceId: late.id } } });
+        const back = await reverseErpJournal(await t.as('clerk'), posted.id, { commandId: t.cmd(), entryDate: '2026-03-05' });
+        await postErpJournal(await t.as('controller'), back.id, { expectedVersion: back.version });
+        expect(await vatOf(b, '2026-02')).not.toHaveProperty('warnings');
     });
 
     it('no journal and no closing entry takes that rest off the VAT account, and the filed month is not prepared again for it', async () => {
@@ -552,10 +640,13 @@ describe('a month that is filed and not closed yet', () => {
         await postErpSupplierBill(clerk, cost.id, { ...asCost, expectedVersion: cost.version });
         await moveOn(b, cost.id, 'NONE');
         expect(await february()).toEqual([]);
+        expect(await vatOf(b, '2026-02')).not.toHaveProperty('warnings');
 
         const late = await t.bill(b, seller, '0000000702', '2026-02-24', 8_000);
         await claimInMarch(b, late.id, 'NONE');
         expect(await february()).toEqual(['VAT.VAT_MOVEMENT 1600']);
+        await moveOn(b, late.id, 'NONE');
+        expect(notClaimedOf(await vatOf(b, '2026-02'))).toEqual(['0000000702 1600 of 1']);
         const posted = await prisma.erpJournal.findFirstOrThrow({ where: { bookId: b.bookId, source: { sourceId: late.id } } });
         const back = await reverseErpJournal(clerk, posted.id, { commandId: t.cmd(), entryDate: '2026-02-25' });
         await postErpJournal(await t.as('controller'), back.id, { expectedVersion: back.version });
@@ -568,6 +659,7 @@ describe('a month that is filed and not closed yet', () => {
         await postErpSupplierBill(clerk, again.id, { ...asCost, expectedVersion: again.version });
         await leaveOut(b, again.id);
         expect(await february()).toEqual([]);
+        expect(await vatOf(b, '2026-02')).not.toHaveProperty('warnings');
         await closeAgain(b, '2026-02');
         expect((await prisma.erpFiscalPeriod.findFirstOrThrow({ where: { bookId: b.bookId, periodCode: '2026-02' } })).status).toBe('CLOSED');
         const onVat = await prisma.erpJournalLine.aggregate({ where: { account: { code: '4531' }, journal: { bookId: b.bookId, status: 'POSTED' } }, _sum: { debitMinor: true, creditMinor: true } });

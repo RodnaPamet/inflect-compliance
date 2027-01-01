@@ -46293,6 +46293,7 @@
           "STOCK_LAYERS_DIFFER": "For some items the deliveries still in stock do not add up to the value of the item. Ask support for help.",
           "PAY_RUN_NOT_POSTED": "Some approved pay runs are not in the ledger yet, or their entry waits for a second person. Finish entering them.",
           "PAY_RUN_NOT_APPROVED": "Some pay runs that belong to this month are not approved yet. Approve them or discard them.",
+          "VAT_NOT_CLAIMED": "{amount} of the VAT on bills moved to a later month is claimed in no month. It stays on the VAT account.",
           "VIES_NOT_PREPARED": "The month has sales to businesses in other EU countries, and no VIES statement is prepared for it. Prepare it.",
           "VIES_CHANGED": "The filed VIES statement holds other sales than the month does now. Check whether it needs to be corrected.",
           "PAY_RUN_PEOPLE_LEFT_OUT": "An approved pay run of this month left somebody out, so these figures do not hold their pay. Check that it is handled separately.",
@@ -46305,6 +46306,7 @@
           "BANK_TRANSACTIONS_OPEN": "Some bank transactions are not in the books of this month yet. Match them, with a day in the month.",
           "BANK_OTHER_CURRENCY": "This bank account holds entries in a currency it is not kept in. Reverse them and post them again."
         },
+        "vatClaimNotKnown": "VAT on a bill moved to a later month may be claimed in no month. How much is not known until the year's share of partial credit is recorded.",
         "blockerNamed": "Concerns: {names}",
         "blockerNamedMore": "Concerns: {names} and {more} more",
         "blockerCount": "Records: {count}",
