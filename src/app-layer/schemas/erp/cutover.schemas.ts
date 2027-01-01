@@ -11,6 +11,7 @@ import {
     ERP_CUTOVER_CAPACITIES,
     ERP_LAST_NUMBER_MAX,
 } from '@/lib/erp/cutover/plan';
+import { ERP_CUTOVER_SETUP_KINDS } from '@/lib/erp/cutover/setup-kinds';
 import {
     ERP_LOST_DOCUMENT_KINDS,
     ERP_LOST_DOCUMENT_VOIDS,
@@ -38,6 +39,7 @@ export const ErpCutoverPlanBody = z
         areas: z.array(z.enum(ERP_AREAS)).min(1).max(ERP_AREAS.length),
         formerSystemLabel: z.string().trim().min(1).max(80).nullable().optional(),
         withCrm: z.boolean(),
+        setupKind: z.enum(ERP_CUTOVER_SETUP_KINDS).optional(),
         commandId: z.string().min(8).max(200),
     })
     .strict();

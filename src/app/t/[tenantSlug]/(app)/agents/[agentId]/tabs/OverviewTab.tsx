@@ -155,9 +155,7 @@ const DRIVER_VARIANT: Record<string, StatusBadgeVariant> = {
 };
 
 /**
- * One row of the governing profile. A hand-rolled `<dl>` rather than
- * `<MetadataBar>`: that primitive has no call site anywhere in the product,
- * and a tab is a poor place to become its first adopter.
+ * One row of the governing profile, as a hand-rolled `<dl>`.
  */
 function Fact({
     label,

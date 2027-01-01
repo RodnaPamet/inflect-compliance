@@ -27,7 +27,7 @@
  */
 
 import React from 'react';
-import { render, fireEvent, act, within } from '@testing-library/react';
+import { render, fireEvent, act, screen, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
 
 // Range picker uses next-auth-free popover + media query — stub
@@ -44,6 +44,8 @@ jest.mock('next/navigation', () => ({
     }),
 }));
 
+
+import { Calendar } from '@/components/ui/date-picker/calendar';
 
 import { DatePicker } from '@/components/ui/date-picker/date-picker';
 
@@ -283,6 +285,62 @@ describe('DatePicker — single-date', () => {
 
 // ─── DateRangePicker ─────────────────────────────────────────────────
 
+describe('a first and a last day', () => {
+    const day = (testid: HTMLElement, iso: string) =>
+        testid.querySelector<HTMLButtonElement>(`[data-day="${iso}"] button`);
+
+    it('a day outside them cannot be chosen, in either picker, and the months end there', () => {
+        const onChange = jest.fn();
+        const { getByTestId, unmount } = render(
+            <DatePicker
+                value={new Date(Date.UTC(2030, 4, 15))}
+                onChange={onChange}
+                fromDate={new Date(2030, 4, 10)}
+                toDate={new Date(2030, 5, 5)}
+                disabledDays={new Date(2030, 4, 20)}
+                aria-label="Ends on"
+                placeholder="Pick"
+            />,
+        );
+        fireEvent.click(document.querySelector('[aria-label="Ends on"]')!);
+        const calendar = getByTestId('calendar');
+        expect(day(calendar, '2030-05-09')).toBeDisabled();
+        expect(day(calendar, '2030-05-10')).toBeEnabled();
+        expect(day(calendar, '2030-05-20')).toBeDisabled();
+        expect(getByTestId('calendar-prev-month')).toBeDisabled();
+        fireEvent.click(getByTestId('calendar-next-month'));
+        expect(day(getByTestId('calendar'), '2030-06-05')).toBeEnabled();
+        expect(day(getByTestId('calendar'), '2030-06-06')).toBeDisabled();
+        expect(getByTestId('calendar-next-month')).toBeDisabled();
+        fireEvent.click(day(getByTestId('calendar'), '2030-06-05')!);
+        expect(onChange).toHaveBeenCalledWith(new Date(Date.UTC(2030, 5, 5)));
+        unmount();
+
+        render(
+            <DateRangePicker
+                value={{ from: new Date(Date.UTC(2030, 4, 12)), to: null }}
+                onChange={onChange}
+                fromDate={new Date(2030, 4, 10)}
+                aria-label="Between"
+            />,
+        );
+        fireEvent.click(document.querySelector('[aria-label="Between"]')!);
+        expect(day(document.body, '2030-05-09')).toBeDisabled();
+        expect(day(document.body, '2030-05-10')).toBeEnabled();
+    });
+
+    it('opens at the first month that has a day to choose', () => {
+        const nextYear = new Date().getFullYear() + 1;
+        const { getByTestId } = render(
+            <DatePicker fromDate={new Date(nextYear, 6, 3)} toDate={new Date(nextYear, 8, 3)} aria-label="Ends on" />,
+        );
+        fireEvent.click(document.querySelector('[aria-label="Ends on"]')!);
+        expect(getByTestId('calendar-heading')).toHaveTextContent(`July ${nextYear}`);
+        fireEvent.click(getByTestId('calendar-next-month'));
+        expect(getByTestId('calendar-heading')).toHaveTextContent(`August ${nextYear}`);
+    });
+});
+
 describe('DateRangePicker — two-day selection', () => {
     it('shows the placeholder while no range is set', () => {
         const { container } = render(
@@ -470,6 +528,40 @@ describe('DateRangePicker — two-day selection', () => {
 });
 
 // ─── What a screen reader is told ────────────────────────────────────
+
+describe('the calendar of two months', () => {
+    it('keeps a place for the days it leaves out, reads in the middle of a range, and goes back and forward', () => {
+        render(
+            <Calendar
+                mode="range"
+                numberOfMonths={2}
+                defaultMonth={new Date(2026, 9, 1)}
+                selected={{ from: new Date(2026, 9, 8), to: new Date(2026, 9, 12) }}
+            />,
+        );
+        // 1 October 2026 is a Thursday. The three cells before it are empty, and
+        // as wide as the names of the days above them.
+        const first = document.querySelector('[data-day="2026-10-01"]')!;
+        const row = [...first.parentElement!.children];
+        expect(row.indexOf(first)).toBe(3);
+        for (const cell of row) expect(cell).toHaveClass('w-10', 'shrink-0');
+        const names = [...document.querySelector('thead tr')!.children];
+        expect(names[3]).toHaveTextContent(/^Th/);
+        for (const name of names) expect(name).toHaveClass('w-10');
+
+        // In the middle of the range the text of the chosen ends would be unreadable.
+        expect(document.querySelector('[data-day="2026-10-09"]')).toHaveClass('[&_button]:text-content-emphasis!');
+        expect(document.querySelector('[data-day="2026-10-08"]')).not.toHaveClass('[&_button]:text-content-emphasis!');
+
+        const [october, november] = screen.getAllByTestId('calendar-caption');
+        expect(within(october!).queryByTestId('calendar-next-month')).toBeNull();
+        expect(within(november!).queryByTestId('calendar-prev-month')).toBeNull();
+        fireEvent.click(within(november!).getByTestId('calendar-next-month'));
+        expect(screen.getAllByTestId('calendar-heading').map((h) => h.textContent)).toEqual(['November 2026', 'December 2026']);
+        fireEvent.click(screen.getByTestId('calendar-prev-month'));
+        expect(screen.getAllByTestId('calendar-heading')[0]).toHaveTextContent('October 2026');
+    });
+});
 
 describe('a date field says its name, its day and that it is required', () => {
     const DAY = new Date(Date.UTC(2026, 9, 29));

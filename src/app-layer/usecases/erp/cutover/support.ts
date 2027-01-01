@@ -16,7 +16,7 @@ export const cutoverDomainSelect = {
 export type CutoverDomainRow = Prisma.ErpCutoverDomainGetPayload<{ select: typeof cutoverDomainSelect }>;
 
 export const cutoverSelect = {
-    id: true, bookId: true, cutoverNo: true, cutoverDay: true, cutoverStatus: true, formerSystemLabel: true, withCrm: true, certificateId: true,
+    id: true, bookId: true, cutoverNo: true, cutoverDay: true, cutoverStatus: true, formerSystemLabel: true, withCrm: true, setupKind: true, certificateId: true,
     freezeJson: true, freezeHash: true, frozenByUserId: true, frozenAt: true, endedByUserId: true, endedAt: true, endedCode: true,
     createdByUserId: true, version: true, createdAt: true,
     domains: { select: cutoverDomainSelect, orderBy: { domain: 'asc' }, take: 10 },

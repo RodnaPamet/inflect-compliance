@@ -713,7 +713,9 @@ const HIGH_MULTIPLICITY = 5;
 // `sheet-popover` find `<Dialog.Title` and `<Drawer.Title` there once. Measured.
 // 1075 -> 1074 on 2027-01-01. The filter picker no longer offers to ask an
 // assistant, which nothing used, and the source read for it left too. Measured.
-const AMBIGUOUS_NEEDLE_BASELINE = 1074;
+// 1074 -> 1072 on 2027-01-01. Two source files nothing imported were removed,
+// and the guard reads that named them went with them. Measured.
+const AMBIGUOUS_NEEDLE_BASELINE = 1072;
 
 // 1303 (2026-09-21, #2246 batch 7 merge): +1, and a RISE here is a finding, so
 // here is the finding. It is the measured COST of fixing a prose-satisfied
@@ -1380,7 +1382,7 @@ const HIGHLY_AMBIGUOUS_NEEDLE_BASELINE = 140;
 // The ZIP import's source scans, as above. Measured on 2026-12-26.
 // 1355 -> 1354 on 2026-12-27 (#6731). `p2-tests-ui-hardening` reads the
 // unlinking of evidence in its own handler's block. Measured.
-const UNANALYSABLE_READ_BASELINE = 1354;
+const UNANALYSABLE_READ_BASELINE = 1348;
 
 /**
  * Floor on the share of whole-file reads whose needle is recovered.

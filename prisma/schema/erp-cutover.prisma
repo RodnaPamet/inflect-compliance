@@ -309,6 +309,8 @@ model ErpCutover {
   formerSystemLabel String?
   /// CRM hands its accepted sales to this book.
   withCrm           Boolean   @default(false)
+  /// FULL, or BY_HAND: the shorter checklist, where nothing is brought over.
+  setupKind         String    @default("FULL")
   certificateId     String?
   /// The records as they stood when new effects were stopped.
   freezeJson        Json?
