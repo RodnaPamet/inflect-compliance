@@ -6,9 +6,9 @@
  * out a document decided for the month since, or still holds one taken back,
  * is out of date even where the two sums agree. A document of this month that
  * came after the return and is reported in a later one is that month's: a
- * document a second person moved there, or a bill whose tax is claimed there,
- * as far as the claim and the books say the same. What it posted here is
- * explained, not a difference. A month outside registration
+ * document a second person moved there, whole, or a bill claimed there with no
+ * second person, as far as the claim and the books say the same. What it
+ * posted here is explained, not a difference. A month outside registration
  * must hold nothing on the VAT accounts. What is wrong with the month's VIES
  * statement is said beside them and holds nothing.
  */
@@ -40,6 +40,12 @@ export async function registeredInMonth(db: PrismaTx, scope: Pick<CloseScope, 't
 /**
  * What documents a second person moved to another month put on the VAT
  * accounts of this one after its return was prepared, a debit positive.
+ *
+ * A bill is taken whole even where not all its tax is claimed in the other
+ * month. Nothing in ERP takes the rest off a VAT account once it is posted, so
+ * holding the month for it would leave it open for good, and this move is the
+ * only way out that changes no filed return
+ * (docs/implementation-notes/2027-01-01-moved-bill-claimed-part.md).
  */
 async function movedElsewhere(db: PrismaTx, scope: CloseScope, preparedAt: Date): Promise<bigint> {
     const { tenantId, bookId } = scope;

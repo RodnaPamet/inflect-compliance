@@ -4,9 +4,9 @@
  * database and through the product's usecases. Each test names the check that
  * says it, by its code. A mistake no check says is recorded here by a test
  * whose name begins with NOT CAUGHT, which passes while the gap is there and is
- * meant to fail on the day it is closed. There is none now. The ordinary year
- * holds every check to saying nothing where nothing is wrong. The payroll half
- * is in erp-cross-document-payroll.test.ts.
+ * meant to fail on the day it is closed. There is one: tax of a moved bill that
+ * nobody claims. The ordinary year holds every check to saying nothing where
+ * nothing is wrong. The payroll half is in erp-cross-document-payroll.test.ts.
  *
  * Synthetic companies and numbers only, and nothing leaves: the two switches
  * that keep a SAF-T file here are opened by this file to reach what comes after
@@ -32,6 +32,7 @@ import { months, saftWorld } from '../helpers/erp-saft-world';
 import type { AssetBook } from '../helpers/erp-assets-fixture';
 import { closeErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
 import { readCloseReadingsInTx } from '@/app-layer/usecases/erp/close/items';
+import { proposeErpCloseAdjustment } from '@/app-layer/usecases/erp/close/adjustments';
 import { freezeErpCloseRun, lockErpCloseRun } from '@/app-layer/usecases/erp/close/lock';
 import { decideErpPeriodReopening, requestErpPeriodReopening } from '@/app-layer/usecases/erp/close/reopenings';
 import { getErpCloseRun, startErpCloseRun } from '@/app-layer/usecases/erp/close/runs';
@@ -42,7 +43,7 @@ import { recordErpFilingDecision, recordErpFilingReceipt } from '@/app-layer/use
 import { handOffErpFilingAttempt, prepareErpFilingAttempt } from '@/app-layer/usecases/erp/filing/attempts';
 import { filingPacketIsCurrentInTx, getErpFilingPacket, readFilingPacketInTx, withdrawErpFilingPacket } from '@/app-layer/usecases/erp/filing/packets';
 import { getErpFilingCalendar } from '@/app-layer/usecases/erp/filing/register';
-import { postErpSourceEvent, postErpJournal, reverseErpJournal } from '@/app-layer/usecases/erp/journals';
+import { draftErpJournal, postErpSourceEvent, postErpJournal, reverseErpJournal } from '@/app-layer/usecases/erp/journals';
 import { voidErpSalesDocument } from '@/app-layer/usecases/erp/sales-documents';
 import { frozenPackagesInTx } from '@/app-layer/usecases/erp/tax-support';
 import { updateErpCustomer } from '@/app-layer/usecases/erp/master-records';
@@ -477,6 +478,102 @@ describe('a month that is filed and not closed yet', () => {
         const again = await t.bill(b, seller, '0000000402', '2026-02-20', 8_000);
         await claimInMarch(b, again.id);
         expect(await february()).toEqual([]);
+        // Moved by a second person instead, it is objected to although the books are right. Claiming it straight is the way round.
+        await moveOn(b, again.id, 'FULL');
+        expect(await february()).toEqual(['VAT.VAT_MOVEMENT -1600']);
+    });
+
+    /** The bill is decided for its own month, where the filed return holds it, and a second person moves it. */
+    const moveOn = async (b: AssetBook, billId: string, deduction: 'FULL' | 'PARTIAL' | 'NONE', to = '2026-03') =>
+        asLate(await t.classify(b, 'SUPPLIER_BILL', billId, 'IN_DOM_20', { periodCode: '2026-02', lines: [{ lineNo: 1, taxCode: 'IN_DOM_20', deduction }] }), 'DISCOVERY_PERIOD', to);
+
+    const PARTLY = { boxes: { '40': 640 } };
+    const recordTwoFifths = async (b: AssetBook) =>
+        recordErpTaxCoefficient(await t.as('controller'), { bookId: b.bookId, taxYear: 2026, coefficientBp: 4000, calculationRef: 'Calc 1' });
+
+    it('NOT CAUGHT: a late bill a second person moved is taken whole, when none of its tax is claimed there or only a part', async () => {
+        const b = await filedFebruary('CD7', '200000906');
+        const february = async () => complaintsOf(await closeOf(b, '2026-02'));
+        const late = await t.bill(b, seller, '0000000501', '2026-02-24', 8_000);
+        // €16.00 stands as tax to recover, and March claims nothing of it.
+        await moveOn(b, late.id, 'NONE');
+        expect(await february()).toEqual([]);
+        // March claims €6.40, and €9.60 stands in the books for nobody to claim.
+        await moveOn(b, late.id, 'PARTIAL');
+        await recordTwoFifths(b);
+        expect(await february()).toEqual([]);
+        expect(await t.generate(b, 'VAT_RETURN', '2026-03')).toMatchObject(PARTLY);
+        // The same bill claimed straight in March is taken only as far as it is claimed.
+        await claimInMarch(b, late.id, 'PARTIAL');
+        expect(await february()).toEqual(['VAT.VAT_MOVEMENT 960']);
+        await claimInMarch(b, late.id, 'NONE');
+        expect(await february()).toEqual(['VAT.VAT_MOVEMENT 1600']);
+    });
+
+    it('holding the month for that rest would leave it open: no journal and no closing entry takes it off the VAT account', async () => {
+        const b = await filedFebruary('CD8', '200000913');
+        const february = async () => complaintsOf(await closeOf(b, '2026-02'));
+        const late = await t.bill(b, seller, '0000000601', '2026-02-24', 8_000);
+        await recordTwoFifths(b);
+        await claimInMarch(b, late.id, 'PARTIAL');
+        expect(await february()).toEqual(['VAT.VAT_MOVEMENT 960']);
+
+        // The €9.60 belongs to the cost. No journal and no closing entry may put it there.
+        const clerk = await t.as('clerk');
+        const lines = [{ accountCode: '602', side: 'DEBIT' as const, amount: '9.60' }, { accountCode: '4531', side: 'CREDIT' as const, amount: '9.60' }];
+        expect(await reasonOf(draftErpJournal(clerk, b.bookId, { commandId: t.cmd(), entryDate: '2026-02-26', memo: 'Tax to cost', lines }))).toBe('ERP_CONTROL_ACCOUNT_PROTECTED');
+        const people = await s.close.companyOf(b.bookId);
+        const run = await startErpCloseRun(people.owner, { bookId: b.bookId, periodCode: '2026-02', commandId: closeCommand() });
+        expect(await reasonOf(proposeErpCloseAdjustment(people.owner, b.bookId, run.id, {
+            adjustmentKind: 'ACCRUAL', lines, reversesOn: '2026-03-01', evidenceReference: 'NOTE-1', commandId: closeCommand(),
+        }))).toBe('ERP_CLOSE_ACCOUNT_CONTROL');
+        // February's accepted return is not prepared again for a bill that is not in it, and March waits for February.
+        expect(await reasonOf(t.generate(b, 'VAT_RETURN', '2026-02'))).toBe('ERP_TAX_PERIOD_FILED');
+        expect(await reasonOf(startErpCloseRun(people.owner, { bookId: b.bookId, periodCode: '2026-03', commandId: closeCommand() }))).toBe('ERP_PERIOD_EARLIER_OPEN');
+
+        // The one way that leaves НАП's files alone is the second person's move. Held to the claim, it would be none.
+        await moveOn(b, late.id, 'PARTIAL');
+        expect(await february()).toEqual([]);
+        // The other claims the tax in February itself, and a changed return goes to НАП.
+        await claimInMarch(b, late.id, 'PARTIAL');
+        await asLate(await t.classify(b, 'SUPPLIER_BILL', late.id, 'IN_DOM_20', { periodCode: '2026-02', lines: [{ lineNo: 1, taxCode: 'IN_DOM_20', deduction: 'PARTIAL' }] }), 'WRITTEN_NOTICE');
+        expect(await february()).toContain('VAT_RETURN_OUTDATED');
+        expect(await t.approved(b, 'VAT_RETURN', '2026-02')).toMatchObject(PARTLY);
+        expect(await february()).toEqual([]);
+    });
+
+    it('a bill once posted with its tax to recover is neither posted again nor entered again under its number', async () => {
+        const b = await filedFebruary('CD9', '200000920');
+        const february = async () => complaintsOf(await closeOf(b, '2026-02'));
+        // Posted as a cost from the start, tax that may not be deducted is on no VAT account, and there is nothing to explain.
+        const clerk = await t.as('clerk');
+        const asCost = { payableAccount: '401', vatRecoverable: false };
+        const cost = await t.bill(b, seller, '0000000701', '2026-02-24', 8_000, 2000, { post: false });
+        await postErpSupplierBill(clerk, cost.id, { ...asCost, expectedVersion: cost.version });
+        await moveOn(b, cost.id, 'NONE');
+        expect(await february()).toEqual([]);
+
+        const late = await t.bill(b, seller, '0000000702', '2026-02-24', 8_000);
+        await claimInMarch(b, late.id, 'NONE');
+        expect(await february()).toEqual(['VAT.VAT_MOVEMENT 1600']);
+        const posted = await prisma.erpJournal.findFirstOrThrow({ where: { bookId: b.bookId, source: { sourceId: late.id } } });
+        const back = await reverseErpJournal(clerk, posted.id, { commandId: t.cmd(), entryDate: '2026-02-25' });
+        await postErpJournal(await t.as('controller'), back.id, { expectedVersion: back.version });
+        const { version } = await prisma.erpSupplierBill.findUniqueOrThrow({ where: { id: late.id } });
+        expect(await reasonOf(postErpSupplierBill(clerk, late.id, { ...asCost, expectedVersion: version }))).toBe('ERP_SOURCE_PAYLOAD_CHANGED');
+        expect(await reasonOf(t.bill(b, seller, '0000000702', '2026-02-24', 8_000))).toBe('ERP_BILL_DUPLICATE');
+    });
+
+    it('a moved bill is counted once, however often it is moved or decided, and never for a cent beside it', async () => {
+        const b = await filedFebruary('CDA', '200000938');
+        const february = async () => complaintsOf(await closeOf(b, '2026-02'));
+        const late = await t.bill(b, seller, '0000000801', '2026-02-24', 8_000);
+        for (const decide of [() => moveOn(b, late.id, 'FULL'), () => claimInMarch(b, late.id), () => moveOn(b, late.id, 'FULL', '2026-04'), () => claimInMarch(b, late.id)]) {
+            await decide();
+            expect(await february()).toEqual([]);
+        }
+        await centOnVat(b, '2026-02-22', 'DEBIT');
+        expect(await february()).toEqual(['VAT.VAT_MOVEMENT 1']);
     });
 });
 
