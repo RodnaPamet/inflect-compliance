@@ -342,6 +342,7 @@
       "auditTestCount": "Test count",
       "auditValuations": "Valuation",
       "auditAgeings": "Slow-moving stock",
+      "auditMargins": "Margins",
       "auditClientData": "Client data",
       "nis2External": "External assessments",
       "crmAccounts": "CRM accounts",
@@ -610,6 +611,7 @@
     "policies": "Policy",
     "audits": "Audit",
     "inventory": "Inventory",
+    "profitability": "Profitability",
     "findings": "Findings",
     "issues": "Issues",
     "tasks": "Plan",
@@ -27877,6 +27879,7 @@
       "stopKeep": "Let it go on",
       "stopped": "Import stopped",
       "usedByAgeing": "Slow-moving stock {number}. If it is not needed, set it aside first.",
+      "usedByMargin": "Margin {number}. If it is not needed, set it aside first.",
       "usedByComparison": "Comparison {number}. If it is not needed, set it aside first.",
       "usedByCutoff": "Cut-off test {number}. If it is not needed, set it aside first."
     },
@@ -29528,6 +29531,141 @@
       "purchase": "The unit costs in the file of the purchases show {decimals} decimals. Up to half of the last one, {half} for each piece, is only rounding, so such a difference is not listed.",
       "purchaseAmount": "Where the file gives an amount for a quantity, its rounding is up to {half} for that quantity.",
       "own": "The unit costs of the stock list show {decimals} decimals. Up to {half} for each piece between quantity by unit cost and the amount is only rounding, so it is not listed."
+    }
+  },
+  "auditProfitability": {
+    "title": "Profitability",
+    "description": "Margin per product and period, worked out from the client's sales and, for lines without a cost, its purchase costs.",
+    "newAction": "Margin",
+    "resourceSingular": "margin",
+    "resourcePlural": "margins",
+    "yours": "Every figure here is worked out from the client's data. What it means for the audit is yours to judge.",
+    "name": "Margin {number}",
+    "items": "{count, plural, one {{items} product} other {{items} products}}",
+    "groups": "{count, plural, one {{groups} group} other {{groups} groups}}",
+    "noGroup": "No group",
+    "period": {
+      "MONTH": "By month",
+      "QUARTER": "By quarter",
+      "YEAR": "By year"
+    },
+    "closed": {
+      "COMPLETED": "This audit is completed, so no margin can be worked out in it.",
+      "CANCELLED": "This audit is cancelled, so no margin can be worked out in it."
+    },
+    "why": {
+      "NO_SALES": "This audit has no sales whose rows can be read. Import the client's sales first.",
+      "NO_COST": "The sales give no cost on any line, and there are no purchase costs to take it from. Import either first.",
+      "DATASET_NOT_COMPLETE": "The client's sales are still being imported.",
+      "DATASET_LINES_REMOVED": "The rows of the client's sales were removed. Import the file again to work out a margin."
+    },
+    "empty": {
+      "title": "No margin yet",
+      "text": "Work out the margin of every product in every period of the client's sales.",
+      "read": "Nobody has worked out a margin in this audit.",
+      "closed": "No margin was worked out before this audit closed."
+    },
+    "list": {
+      "name": "Margin",
+      "sales": "Sales",
+      "figures": "Revenue and margin",
+      "made": "Made",
+      "setAside": "Set aside",
+      "withPurchases": "Cost from purchases where a line has none",
+      "someGroups": "Some product groups"
+    },
+    "form": {
+      "title": "Work out a margin",
+      "description": "Revenue is taken without VAT. A line's cost is its own; where it has none, and you choose purchase costs, it is the average cost of the same product's purchases in the same period.",
+      "sales": "Sales",
+      "period": "Periods",
+      "vatRate": "VAT rate the sales include (%)",
+      "vatHint": "These sales include VAT. It is taken out of every line before it is added up.",
+      "purchases": "Purchase costs",
+      "purchasesHint": "Used only for the lines whose sales give no cost, and only purchases of the same product in the same period.",
+      "withoutPurchases": "Do not use purchase costs",
+      "purchasesIncludeVat": "These purchase costs include VAT",
+      "purchasesVatRate": "VAT rate the purchase costs include (%)",
+      "costFromPurchasesOnly": "These sales give no cost on any line, so the cost of every line comes from purchases.",
+      "make": "Work it out",
+      "making": "Working it out…",
+      "stop": "Stop waiting",
+      "waiting": {
+        "ANOTHER_CALCULATION": "Another calculation is running in this workspace. This one starts when it is done.",
+        "CLIENT_DATA": "Client data is being imported or added up. This one starts when that is done.",
+        "LOST": "The answer did not arrive. Asking again, with the same request."
+      },
+      "gaveUp": "This took too long. Nothing was lost: try again in a few minutes.",
+      "stopped": "You stopped waiting. If the margin was made, it is in the list."
+    },
+    "run": {
+      "figures": "The whole",
+      "revenue": "Revenue",
+      "cost": "Cost",
+      "margin": "Margin",
+      "marginPercent": "Margin %",
+      "quantity": "Sold",
+      "lines": "{costed} of {lines} lines have a cost",
+      "fromPurchases": "{count, plural, one {# from purchases} other {# from purchases}}",
+      "periods": "Periods",
+      "groups": "Product groups",
+      "products": "Products",
+      "productsListed": "The {listed} products with the largest revenue, each with every period it sold in.",
+      "period": "Period",
+      "group": "Group",
+      "product": "Product",
+      "partial": "The sales cover part of it",
+      "otherGroups": "{count, plural, one {# more group} other {# more groups}}, together",
+      "marginNotGiven": {
+        "COST_INCOMPLETE": "Not given: some lines have no cost",
+        "REVENUE_INCOMPLETE": "Not given: some lines have no revenue",
+        "NO_REVENUE": "No rate: no revenue"
+      },
+      "more": "Show more",
+      "sales": "Sales: {label}, to {day}",
+      "purchases": "Purchase costs: {label}",
+      "madeBy": "Made {moment} by {name}",
+      "newer": "A newer margin over the same sales is margin {number}.",
+      "formulasChanged": "This margin was worked out with rules that have since changed. Work it out again to use the new ones.",
+      "setAsideSaid": "Set aside {moment} by {name}.",
+      "setAside": "Set aside",
+      "warning": {
+        "LEV_AND_EURO_COMPARED": "The purchase costs are in another currency. They were turned into the sales' currency at the fixed rate of 1.95583 levs to the euro.",
+        "COST_HEADER_SAYS_VAT": "The header of the purchase costs says they include VAT, but no rate was given, so they were taken as they are."
+      }
+    },
+    "aside": {
+      "title": "Set this margin aside",
+      "text": "It stays as it is and can still be read. The client data it read can then be deleted.",
+      "why": "Why",
+      "code": {
+        "WRONG_DATA": "It was worked out from the wrong data",
+        "WRONG_SETTINGS": "It was worked out with the wrong settings",
+        "OTHER_REASON": "Another reason"
+      },
+      "note": "Note",
+      "confirm": "Set aside"
+    },
+    "refused": {
+      "VAT_RATE_NEEDED": "These amounts include VAT. Give the rate.",
+      "VAT_RATE_NOT_NEEDED": "These amounts do not include VAT, so they need no rate.",
+      "NO_COST": "These sales give no cost on any line. Choose purchase costs to take the cost from.",
+      "NO_SALES": "This audit has no sales whose rows can be read.",
+      "WRONG_KIND_OF_DATA": "This client data is of another kind than the one you chose it for.",
+      "TOO_MANY_PERIODS": "A margin has up to {max} periods. Choose longer ones.",
+      "GROUP_NOT_IN_SALES": "The sales have nothing in these product groups.",
+      "CURRENCY_MISSING": "These sales say no currency, so their amounts cannot be added up.",
+      "CURRENCIES_DIFFER": "The two files are in different currencies. Only the lev and the euro are turned into each other, at the fixed rate.",
+      "DATASET_NOT_COMPLETE": "This client data was not imported completely.",
+      "DATASET_LINES_REMOVED": "The rows of this client data were removed. Import the client's file again.",
+      "AUDIT_CLOSED": "This audit is completed or cancelled, so nothing can be recorded in it.",
+      "RUNS_MAX_LIVE": "An audit holds up to {max} margins. Set one aside first.",
+      "RUNS_MAX_KEPT": "An audit keeps up to {max} calculations over whole files, those set aside included.",
+      "CALCULATION_TOO_LONG": "This calculation took too long and was stopped. Choose fewer product groups, or try again later.",
+      "CODE_NEEDED": "Say why.",
+      "NOTE_NEEDED": "Say why this margin is set aside.",
+      "NOT_FOUND": "This margin is not there any more.",
+      "OTHER": "That did not work. Try again."
     }
   },
   "auditInventoryAgeing": {
@@ -42779,7 +42917,12 @@
           "former": "Former system",
           "formerHint": "Its name, as your people call it. Leave it empty if there was none.",
           "withCrm": "Together with CRM",
-          "withCrmHint": "Sales come from CRM, so the checklist also asks that CRM hands them over. Where this workspace has CRM and sales move, it always asks."
+          "withCrmHint": "Sales come from CRM, so the checklist also asks that CRM hands them over. Where this workspace has CRM and sales move, it always asks.",
+          "setup": "Checklist",
+          "setupFull": "Full checklist",
+          "setupFullHint": "For a company that moves from another program. It asks for the former records, a trial month and every drill.",
+          "setupByHand": "Shorter checklist, files uploaded by hand",
+          "setupByHandHint": "For a company that brings no earlier records over and uploads its own files to the tax agency. It covers sales and tax filings. The accountant still reviews the rules, and two people still approve each return, unless the owner allows one."
         },
         "unconfirmed": {
           "description": "Everything that left ERP and has no confirmed outcome.",
@@ -43119,6 +43262,9 @@
           "loadingAria": "Loading the move to ERP",
           "crm": "CRM",
           "crmYes": "Moves together with it",
+          "setup": "Checklist",
+          "setupFull": "Full",
+          "setupByHand": "Shorter, files uploaded by hand",
           "crmNo": "Not part of the move",
           "formerFallback": "the former way of working",
           "tabChecklist": "Checklist",
@@ -43414,6 +43560,9 @@
           "ERP_CUTOVER_COMMAND_REUSED": "This request was already used for another move. Close the window and start again.",
           "ERP_CUTOVER_MONTH_START": "Sales and payroll move on the first day of a month, because a month has one sales ledger and one payroll.",
           "ERP_CUTOVER_AREA_TAKEN": "One of these areas is already in ERP or in another move of this book.",
+          "ERP_CUTOVER_BY_HAND_AREAS": "The shorter checklist covers sales and tax filings. Plan the other areas with the full one.",
+          "ERP_CUTOVER_BY_HAND_FORMER": "The shorter checklist brings nothing over from a former program. Plan this move with the full one.",
+          "ERP_CUTOVER_BY_HAND_CRM": "Sales come from CRM in this workspace, so they move with the full checklist. Tax filings alone can use the shorter one.",
           "ERP_CUTOVER_ACTIVE": "ERP already writes in an area of this move. Give the areas back instead.",
           "ERP_CUTOVER_FINISHED": "This move is finished.",
           "ERP_CUTOVER_AREA_NOT_WAITING": "Only an area that still waits, in a move that already started, is left out.",

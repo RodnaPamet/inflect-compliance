@@ -73,6 +73,33 @@ every state, because the parallel month needs them.
 7. Tell the people who used the former system that it is read only for these
    areas. Close the cutover once the first month in ERP is locked.
 
+### 2.1 The shorter checklist, when files are uploaded by hand
+
+A company that brings no records over and uploads its own files to the tax
+agency can plan its cutover with the shorter checklist. It covers SALES and
+FILINGS only. It needs no section 1: no records to bring over, no parallel month
+and no rehearsal workspace.
+
+It leaves out the trial month, the room for the work and eight of the ten
+drills. It keeps:
+
+- two drills: `CORRECTION` (correct a return that was already accepted) and
+  `REJECTED_FILE` (the portal refuses the file), the second where filings move;
+- for each tax service in use, the proof that it works and who keeps its
+  deadlines, with a backup;
+- what the tax agency has not answered, what left and was not confirmed,
+  waiting work, the backups and where earlier records are kept;
+- the last number used, where sales move.
+
+The owner, the controller and the accountant sign. Everything after that is the
+same as the full move, steps 3 to 7. A return still needs the accountant's review
+of the year's rules and a second person's approval. Tax filings alone can start
+on any day, also one that has passed, so a whole month can be filed from ERP.
+
+Use the full checklist where a former system's records come over, where CRM
+issues the sales, and for payments, payroll or stock. An area left out now is
+planned later in a cutover of its own.
+
 Bank payments, filing channels and the SAF-T checker each have a switch and an
 approval of their own. Moving an area to ERP does not turn them on.
 

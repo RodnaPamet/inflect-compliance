@@ -60,6 +60,15 @@
 #   audit-firm                   the same report, then, only if it passed, the
 #                                change (`--confirm`), which is one row on the
 #                                organization's audit trail
+#   erp-on-preflight             in the app container, whether ERP can be
+#                                switched on for the one workspace named in
+#                                scripts/erp-on.ts (`node dist/erp-on.mjs`): its
+#                                organization's edition, grant and plan, and
+#                                whether the release flag names it. Writes
+#                                nothing
+#   erp-on                       the same report, then, only if it passed, the
+#                                change (`--confirm`): the grant and, where no
+#                                plan was ever decided, the plan
 #   prune-images                 #6178: remove every image no container,
 #                                running or stopped, uses, except Docling's
 #                                (its container exists only in the nightly
@@ -260,6 +269,22 @@ audit_firm() {
 audit_firm_lines() {
     awk '
         /^\[audit-firm\] / { print; seen = 1; next }
+        { n++ }
+        END {
+            if (n > 0) printf "  [%d line(s) withheld: this log is public]\n", n
+            if (!seen) { print "no report: the command failed, or the app image is older than this action"; exit 1 }
+        }'
+}
+
+# The ERP switch, in the running app container, held exactly as the audit firm's
+# command is: the only word passed is `--confirm`, its lines start `[erp-on] `
+# and carry a slug, states and counts, and anything else is counted and withheld.
+erp_on() {
+    compose -f docker-compose.prod.yml exec -T app node dist/erp-on.mjs "$@" 2>&1 | erp_on_lines
+}
+erp_on_lines() {
+    awk '
+        /^\[erp-on\] / { print; seen = 1; next }
         { n++ }
         END {
             if (n > 0) printf "  [%d line(s) withheld: this log is public]\n", n
@@ -778,6 +803,14 @@ audit-firm)
     # The report, then the change only if it passed (set -e).
     audit_firm
     audit_firm --confirm
+    ;;
+erp-on-preflight)
+    erp_on
+    ;;
+erp-on)
+    # The report, then the change only if it passed (set -e).
+    erp_on
+    erp_on --confirm
     ;;
 prune-images)
     # #6178: the disk held images nothing runs. A fixed list, decided here,

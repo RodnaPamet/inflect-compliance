@@ -247,7 +247,7 @@ describe('who writes what, and the moves', () => {
         expect(byId('erp-cutover-plan-error')?.textContent).toMatch(/No answer arrived/);
         await press('erp-cutover-plan-confirm');
         expect(sent(0).url).toBe(`${API}/erp/books/b1/cutovers`);
-        expect(sent(0).body).toEqual({ cutoverDay: '2026-07-01', areas: ['PAYROLL'], formerSystemLabel: 'Ajur', withCrm: false, commandId: expect.any(String) });
+        expect(sent(0).body).toEqual({ cutoverDay: '2026-07-01', areas: ['PAYROLL'], formerSystemLabel: 'Ajur', withCrm: false, setupKind: 'FULL', commandId: expect.any(String) });
         expect(sent(1).body).toEqual(sent(0).body);
         await press('erp-cutover-plan-STOCK');
         await press('erp-cutover-plan-confirm');
@@ -256,6 +256,28 @@ describe('who writes what, and the moves', () => {
         expect(sent(2).body.areas).toEqual(['PAYROLL', 'STOCK']);
         expect(sent(2).body.commandId).not.toBe(sent(0).body.commandId);
         expect(mockPush).toHaveBeenCalledWith('/t/acme/erp/cutover/c9');
+    });
+
+    it('plans the shorter checklist for sales and filings alone, and asks nothing about a former program or CRM', async () => {
+        fetchMock.mockReturnValueOnce(respond(201, { cutover: { id: 'c9' } }));
+        renderList(null, { list: moves({ freeAreas: ['SALES', 'FILINGS', 'PAYROLL'] }) });
+        await press('erp-cutover-new');
+        type('erp-cutover-plan-former', 'Ajur');
+        await press('erp-cutover-plan-crm');
+        await press('erp-cutover-plan-PAYROLL');
+        await press('erp-cutover-plan-BY_HAND');
+        for (const gone of ['PAYROLL', 'former', 'crm']) expect(byId(`erp-cutover-plan-${gone}`)).toBeNull();
+        choose('erp-cutover-plan-day', '2026-07-15');
+        expect(isOff('erp-cutover-plan-confirm')).toBe(true);
+        await press('erp-cutover-plan-FILINGS');
+        await press('erp-cutover-plan-confirm');
+        expect(sent(0).body).toEqual({ cutoverDay: '2026-07-15', areas: ['FILINGS'], formerSystemLabel: null, withCrm: false, setupKind: 'BY_HAND', commandId: expect.any(String) });
+    });
+
+    it('does not offer the shorter checklist where neither of its areas is free', async () => {
+        renderList(null, { list: moves({ freeAreas: ['PAYMENTS', 'STOCK'] }) });
+        await press('erp-cutover-new');
+        expect(byId('erp-cutover-plan-BY_HAND')).toBeNull();
     });
 });
 
