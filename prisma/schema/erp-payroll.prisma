@@ -32,10 +32,11 @@ model ErpPayrollRuleReview {
   reviewedByUserId  String
   reviewedAt        DateTime          @default(now())
 
-  book   ErpBook     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  book   ErpBook     @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
   runs   ErpPayRun[]
   tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@unique([tenantId, id])
   @@index([tenantId, bookId, rulesetHash, reviewedAt])
   @@index([bookId])
   @@schema("public")
@@ -71,10 +72,11 @@ model ErpPayrollEmployerProfile {
   commandId         String?
   version           Int                     @default(1)
 
-  book   ErpBook     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  book   ErpBook     @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
   runs   ErpPayRun[]
   tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@unique([tenantId, id])
   @@unique([bookId, profileNumber])
   @@unique([tenantId, commandId])
   @@index([tenantId, bookId, profileStatus, effectiveFrom])
@@ -100,7 +102,7 @@ model ErpPayrollPostingMap {
   preparedByUserId              String
   preparedAt                    DateTime @default(now())
 
-  book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  book   ErpBook @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
   tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([bookId, mapNumber])
@@ -127,7 +129,7 @@ model ErpPayTerms {
   recordedByUserId String
   recordedAt       DateTime             @default(now())
 
-  employment ErpEmployment @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  employment ErpEmployment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Cascade)
   tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([employmentId, termsNumber])
@@ -159,7 +161,7 @@ model ErpPayComponent {
   commandId        String?
   version          Int                   @default(1)
 
-  employment ErpEmployment @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  employment ErpEmployment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Cascade)
   tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, commandId])
@@ -244,17 +246,19 @@ model ErpPayRun {
   smallGroupAcknowledged Boolean?
   version                Int               @default(1)
 
-  book               ErpBook                   @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  ruleReview         ErpPayrollRuleReview      @relation(fields: [ruleReviewId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  profile            ErpPayrollEmployerProfile @relation(fields: [profileId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  original           ErpPayRun?                @relation("ErpPayRunDeltas", fields: [originalRunId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  book               ErpBook                   @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
+  ruleReview         ErpPayrollRuleReview      @relation(fields: [tenantId, ruleReviewId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
+  profile            ErpPayrollEmployerProfile @relation(fields: [tenantId, profileId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
+  original           ErpPayRun?                @relation("ErpPayRunDeltas", fields: [tenantId, originalRunId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
   deltas             ErpPayRun[]               @relation("ErpPayRunDeltas")
-  journal            ErpJournal?               @relation(fields: [postedJournalId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  journal            ErpJournal?               @relation(fields: [tenantId, postedJournalId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
   payslips           ErpPayslip[]
   obligations        ErpPayrollObligation[]
   salaryInstructions ErpSalaryInstruction[]
   tenant             Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@unique([tenantId, postedJournalId])
+  @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@unique([bookId, runNumber])
   @@unique([postedJournalId])
@@ -288,8 +292,8 @@ model ErpPayslip {
   figuresHash    String?
   createdAt      DateTime         @default(now())
 
-  run        ErpPayRun     @relation(fields: [runId], references: [id], onDelete: Cascade)
-  employment ErpEmployment @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  run        ErpPayRun     @relation(fields: [tenantId, runId], references: [tenantId, id], onDelete: Cascade)
+  employment ErpEmployment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Cascade)
   tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([runId, employmentId])
@@ -312,7 +316,7 @@ model ErpPayrollObligation {
   amountMinor   Int
   createdAt     DateTime            @default(now())
 
-  run    ErpPayRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  run    ErpPayRun @relation(fields: [tenantId, runId], references: [tenantId, id], onDelete: Cascade)
   tenant Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([runId, liability])
@@ -345,8 +349,8 @@ model ErpSalaryInstruction {
   version           Int                             @default(1)
   createdAt         DateTime                        @default(now())
 
-  run        ErpPayRun     @relation(fields: [runId], references: [id], onDelete: Cascade)
-  employment ErpEmployment @relation(fields: [employmentId], references: [id], onDelete: Cascade)
+  run        ErpPayRun     @relation(fields: [tenantId, runId], references: [tenantId, id], onDelete: Cascade)
+  employment ErpEmployment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Cascade)
   tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, instructionKey])

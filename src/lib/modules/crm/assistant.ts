@@ -238,7 +238,8 @@ export const CRM_ASSISTANT: ModuleAssistant = {
         { key: 'ordersUndelivered', permission: 'crm.view', on: ORDERS },
         { key: 'ordersPartly', permission: 'crm.view', on: ORDERS },
         { key: 'reportsSummary', permission: 'crm.view', on: REPORTS },
-        { key: 'reportsUnpaid', permission: 'crm.view', on: REPORTS },
+        // How much is owed is finance's to read: nobody else is offered a question with no answer for them.
+        { key: 'reportsUnpaid', permission: 'crm.finance_review', on: REPORTS },
         { key: 'anyOpenValue', permission: 'crm.view', on: ELSEWHERE },
         { key: 'anyMine', permission: 'crm.view', on: ELSEWHERE },
         { key: 'anyOverdue', permission: 'crm.view', on: ELSEWHERE },

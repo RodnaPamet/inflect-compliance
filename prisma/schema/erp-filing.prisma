@@ -246,6 +246,7 @@ model ErpFilingPacket {
   parts    ErpFilingPacketPart[]
   attempts ErpFilingAttempt[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@unique([tenantId, bookId, filingService, periodLabel, revision])
   @@index([tenantId, bookId, periodLabel])
@@ -268,7 +269,7 @@ model ErpFilingPacketPart {
   createdAt        DateTime @default(now())
 
   tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  packet ErpFilingPacket @relation(fields: [packetId], references: [id], onDelete: NoAction)
+  packet ErpFilingPacket @relation(fields: [tenantId, packetId], references: [tenantId, id], onDelete: NoAction)
 
   @@unique([packetId, partKind, partNo])
   @@index([tenantId, packetId])
@@ -313,9 +314,10 @@ model ErpFilingAttempt {
   createdAt          DateTime  @default(now())
 
   tenant Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  packet ErpFilingPacket         @relation(fields: [packetId], references: [id], onDelete: NoAction)
+  packet ErpFilingPacket         @relation(fields: [tenantId, packetId], references: [tenantId, id], onDelete: NoAction)
   events ErpFilingAttemptEvent[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@unique([tenantId, filingId, attemptNo])
   @@index([tenantId, packetId])
@@ -354,7 +356,7 @@ model ErpFilingAttemptEvent {
   createdAt        DateTime @default(now())
 
   tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  attempt ErpFilingAttempt @relation(fields: [attemptId], references: [id], onDelete: NoAction)
+  attempt ErpFilingAttempt @relation(fields: [tenantId, attemptId], references: [tenantId, id], onDelete: NoAction)
 
   @@unique([tenantId, commandId])
   @@unique([attemptId, attemptVersion])

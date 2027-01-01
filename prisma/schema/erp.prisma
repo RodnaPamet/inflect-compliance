@@ -313,6 +313,7 @@ model ErpBook {
   noiCertificates     ErpNoiCertificate[]
   tenant              Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@unique([tenantId, id])
   @@unique([tenantId, code])
   @@index([tenantId, status])
   @@schema("public")
@@ -337,10 +338,11 @@ model ErpFiscalPeriod {
   closedByUserId  String?
   createdAt       DateTime        @default(now())
 
-  book     ErpBook      @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  book     ErpBook      @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
   tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   journals ErpJournal[]
 
+  @@unique([tenantId, id])
   @@unique([bookId, periodCode])
   @@index([tenantId, bookId, startsOn])
   @@schema("public")
@@ -371,7 +373,7 @@ model ErpAccountingPolicy {
   rejectionCode      String?
   createdAt          DateTime        @default(now())
 
-  book   ErpBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  book   ErpBook @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
   tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([bookId, revision])
@@ -418,8 +420,8 @@ model ErpFilingObligation {
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
-  book      ErpBook          @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  authority ErpNapAuthority? @relation(fields: [authorityId], references: [id], onDelete: Restrict)
+  book      ErpBook          @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
+  authority ErpNapAuthority? @relation(fields: [tenantId, authorityId], references: [tenantId, id], onDelete: Restrict)
   tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([bookId, service, periodLabel])
@@ -467,6 +469,7 @@ model ErpNapAuthority {
   employmentSubmissions ErpEmploymentSubmission[]
   tenant                Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@unique([tenantId, id])
   @@index([tenantId, taxpayerId, status])
   @@schema("public")
 }
@@ -481,7 +484,7 @@ model ErpIssuerRoute {
   tenantId        String
   tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   bookId          String
-  book            ErpBook           @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  book            ErpBook           @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
   revision        Int
   issuer          ErpIssuer
   effectiveFrom   DateTime          @db.Date
@@ -489,6 +492,7 @@ model ErpIssuerRoute {
   createdAt       DateTime          @default(now())
   sources         ErpRoutedSource[]
 
+  @@unique([tenantId, id])
   @@unique([bookId, revision])
   @@unique([bookId, effectiveFrom])
   @@index([tenantId, bookId, effectiveFrom])
@@ -507,9 +511,9 @@ model ErpRoutedSource {
   tenantId              String
   tenant                Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   bookId                String
-  book                  ErpBook          @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  book                  ErpBook          @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
   routeId               String
-  route                 ErpIssuerRoute   @relation(fields: [routeId], references: [id], onDelete: Restrict)
+  route                 ErpIssuerRoute   @relation(fields: [tenantId, routeId], references: [tenantId, id], onDelete: Restrict)
   issuer                ErpIssuer
   sourceKind            ErpSourceKind
   sourceRef             String
@@ -538,6 +542,7 @@ model ErpRoutedSource {
 
   salesDocuments ErpSalesDocument[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, sourceKind, sourceRef, sourceRevision])
   @@unique([tenantId, eventId])
   @@index([tenantId, bookId, status])

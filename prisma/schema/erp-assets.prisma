@@ -37,6 +37,7 @@ model ErpAssetClass {
   tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   assets FixedAsset[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, bookId, code])
   @@schema("public")
 }
@@ -84,13 +85,14 @@ model FixedAsset {
   createdAt               DateTime  @default(now())
 
   tenant      Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  assetClass  ErpAssetClass          @relation(fields: [classId], references: [id], onDelete: NoAction)
+  assetClass  ErpAssetClass          @relation(fields: [tenantId, classId], references: [tenantId, id], onDelete: NoAction)
   components  FixedAssetComponent[]
   schedules   FixedAssetSchedule[]
   allocations FixedAssetAllocation[]
   events      FixedAssetEvent[]
   lines       ErpDepreciationLine[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@unique([tenantId, bookId, assetNumber])
   @@index([tenantId, bookId, assetStatus, createdAt])
@@ -110,10 +112,11 @@ model FixedAssetComponent {
   createdAt   DateTime @default(now())
 
   tenant    Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  asset     FixedAsset            @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  asset     FixedAsset            @relation(fields: [tenantId, assetId], references: [tenantId, id], onDelete: Cascade)
   schedules FixedAssetSchedule[]
   lines     ErpDepreciationLine[]
 
+  @@unique([tenantId, id])
   @@unique([assetId, componentNo])
   @@index([tenantId])
   @@schema("public")
@@ -151,8 +154,8 @@ model FixedAssetSchedule {
   createdAt             DateTime @default(now())
 
   tenant    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  asset     FixedAsset          @relation(fields: [assetId], references: [id], onDelete: Cascade)
-  component FixedAssetComponent @relation(fields: [componentId], references: [id], onDelete: Cascade)
+  asset     FixedAsset          @relation(fields: [tenantId, assetId], references: [tenantId, id], onDelete: Cascade)
+  component FixedAssetComponent @relation(fields: [tenantId, componentId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([componentId, schedulePurpose, revision])
   @@index([assetId])
@@ -173,7 +176,7 @@ model FixedAssetAllocation {
   createdAt  DateTime @default(now())
 
   tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  asset  FixedAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  asset  FixedAsset @relation(fields: [tenantId, assetId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([assetId, revision])
   @@index([tenantId])
@@ -207,7 +210,7 @@ model FixedAssetEvent {
   createdAt         DateTime  @default(now())
 
   tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  asset  FixedAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  asset  FixedAsset @relation(fields: [tenantId, assetId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([tenantId, commandId])
   @@unique([assetId, eventNo])
@@ -246,6 +249,7 @@ model ErpDepreciationRun {
   tenant Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   lines  ErpDepreciationLine[]
 
+  @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@unique([tenantId, bookId, periodCode, runNo])
   @@schema("public")
@@ -267,9 +271,9 @@ model ErpDepreciationLine {
   createdAt       DateTime @default(now())
 
   tenant    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  run       ErpDepreciationRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
-  asset     FixedAsset          @relation(fields: [assetId], references: [id], onDelete: Cascade)
-  component FixedAssetComponent @relation(fields: [componentId], references: [id], onDelete: Cascade)
+  run       ErpDepreciationRun  @relation(fields: [tenantId, runId], references: [tenantId, id], onDelete: Cascade)
+  asset     FixedAsset          @relation(fields: [tenantId, assetId], references: [tenantId, id], onDelete: Cascade)
+  component FixedAssetComponent @relation(fields: [tenantId, componentId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([runId, componentId, schedulePurpose])
   @@index([assetId])

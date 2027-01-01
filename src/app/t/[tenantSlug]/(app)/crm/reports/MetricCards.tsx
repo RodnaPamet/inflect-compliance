@@ -6,8 +6,9 @@
  * first, never converted; won and accepted value say they are not money
  * received. A figure that cannot stand says why (nothing to divide by, a
  * balance never read or older than a day, more records than a report reads)
- * instead of showing a zero, and gives what is known beside it. Each card
- * opens the records it counts.
+ * instead of showing a zero, and gives what is known beside it. What is owed
+ * and received is finance's: anybody else sees how many invoices are paid,
+ * partly paid and unpaid. Each card opens the records it counts.
  */
 import type { ReactNode } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -159,9 +160,39 @@ function AcceptedValue({ m }: { m: Metrics['accepted_value'] }) {
     );
 }
 
+/** The issued invoices by payment state, for a reader who is given no amount. */
+function InvoicesByPayment({ m }: { m: Metrics['outstanding_invoices'] }) {
+    const t = useCrmT();
+    if (m.reason === 'TOO_MANY_RECORDS') {
+        return (
+            <InlineNotice variant="warning" id="crm-report-outstanding-unavailable">
+                {t('crm.reports.unavailable.TOO_MANY_RECORDS')}
+            </InlineNotice>
+        );
+    }
+    return (
+        <div className="space-y-default" id="crm-report-outstanding-by-payment">
+            <StatusBreakdown
+                size="sm"
+                ariaLabel={t('crm.reports.outstanding.byPayment')}
+                items={[
+                    { id: 'paid', label: t('crm.finance.standing.payment.PAID'), value: m.paid, variant: 'success' as const },
+                    { id: 'partly-paid', label: t('crm.finance.standing.payment.PARTIAL'), value: m.partlyPaid, variant: 'info' as const },
+                    { id: 'unpaid', label: t('crm.finance.standing.payment.UNPAID'), value: m.unpaid, variant: 'warning' as const },
+                    { id: 'not-observed', label: t('crm.reports.standing.NOT_OBSERVED'), value: m.notObserved.count, variant: 'neutral' as const },
+                    { id: 'stale', label: t('crm.reports.standing.STALE'), value: m.stale.count, variant: 'neutral' as const },
+                    { id: 'voided', label: t('crm.reports.standing.VOID'), value: m.voided, variant: 'neutral' as const },
+                ]}
+            />
+            <Muted id="crm-report-outstanding-withheld">{t('crm.common.financeSeesAmounts')}</Muted>
+        </div>
+    );
+}
+
 function OutstandingInvoices({ m }: { m: Metrics['outstanding_invoices'] }) {
     const t = useCrmT();
     if (m.issued === 0 && m.state !== 'UNAVAILABLE') return <Muted id="crm-report-outstanding-value">{t('crm.reports.outstanding.noneIssued')}</Muted>;
+    if (m.outstanding === null || m.settled === null) return <InvoicesByPayment m={m} />;
     return (
         <div className="space-y-default">
             {m.state === 'UNAVAILABLE' && m.reason && (
@@ -212,6 +243,12 @@ function body(id: CrmSalesMetricId, m: Metrics) {
     }
 }
 
+/** What the figure is, as this reader is given it. */
+function helpOf(id: CrmSalesMetricId, m: Metrics, t: ReturnType<typeof useCrmT>): string {
+    if (id === 'outstanding_invoices' && m.outstanding_invoices.amounts === 'FINANCE_ONLY') return t('crm.reports.outstanding.helpByPayment');
+    return t(`crm.reports.metric.${id}.help`);
+}
+
 function MetricCard({ id, report, open, onOpen }: { id: CrmSalesMetricId; report: CrmSalesReportRow; open: boolean; onOpen: () => void }) {
     const t = useCrmT();
     const tui = useTranslations('common.ui');
@@ -226,7 +263,7 @@ function MetricCard({ id, report, open, onOpen }: { id: CrmSalesMetricId; report
                 <InfoTooltip
                     aria-label={tui('moreInfoAbout', { title })}
                     iconClassName="h-3.5 w-3.5"
-                    content={<p>{t(`crm.reports.metric.${id}.help`)}</p>}
+                    content={<p>{helpOf(id, report.metrics, t)}</p>}
                 />
             </div>
             <div className="flex-1">{body(id, report.metrics)}</div>

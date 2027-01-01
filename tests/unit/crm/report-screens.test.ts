@@ -6,6 +6,7 @@
  * records are also worked in.
  */
 import {
+    currenciesOf,
     customPeriodRefusal,
     dealLinkOf,
     exportPath,
@@ -22,6 +23,7 @@ import {
     restoredQuery,
     roundDays,
     savedFiltersOf,
+    type CrmSalesReportRow,
 } from '@/app/t/[tenantSlug]/(app)/crm/reports/report-ui';
 import { CRM_METRIC_PERIOD_MAX_DAYS, CRM_SALES_METRIC_IDS, CRM_SALES_METRIC_DICTIONARY } from '@/lib/crm/sales-metrics';
 
@@ -163,5 +165,20 @@ describe('days', () => {
         expect(roundDays(3)).toBe(3);
         expect(roundDays(2.25)).toBe(2.3);
         expect(roundDays(0.04)).toBe(0);
+    });
+});
+
+describe('the currency filter', () => {
+    it('offers a currency only an issued invoice is in, to a reader who is given no amount', () => {
+        const none = { totals: [] };
+        const report = {
+            metrics: {
+                open_value: none,
+                closed_win_rate: { wonTotals: [], lostTotals: [] },
+                accepted_value: { totals: [{ currency: 'EUR', count: 1, sumMinor: '100', sum: '1.00' }] },
+                outstanding_invoices: { amounts: 'FINANCE_ONLY', currencies: ['USD'], outstanding: null, settled: null, notObserved: { count: 0, gross: null } },
+            },
+        } as unknown as CrmSalesReportRow;
+        expect(currenciesOf(report)).toEqual(['EUR', 'USD']);
     });
 });

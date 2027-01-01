@@ -160,7 +160,7 @@ export async function salaryInstructionRowsInTx(
         }
         if (!ERP_PAYROLL_PAYOUT_ACTIVE) continue;
         rows.push({
-            tenantId, employmentId, instructionKey: nextInstructionKey(run.id, employmentId, instructions), payOn: run.paymentOn,
+            employmentId, instructionKey: nextInstructionKey(run.id, employmentId, instructions), payOn: run.paymentOn,
             instructionAmount: minorAsText(amountMinor), instructionIban: bank.bankIban, instructionPayee: bank.statutoryName,
         });
     }
