@@ -23,7 +23,7 @@ import { assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPage
 import { asJson, cleanPeriodCode, cleanTaxRef, lockTaxBook, oneOf, readTaxBook } from '../tax-support';
 import { buildAdjustmentInTx, recomputeAdjustmentInTx, type AdjustmentContent, type AdjustmentInput } from './adjustment-content';
 import { CLOSE_ADJUSTMENTS_MAX } from './foreign-balances';
-import { refreshCloseRunInTx } from './items';
+import { CLOSE_TX, refreshCloseRunInTx } from './items';
 import { readCloseScopeInTx } from './scope';
 import { assertVersion, assertWorking, commandReused, readCloseRunInTx, workingRunOfPeriodInTx } from './support';
 import { approvedAloneInTx } from './approver';
@@ -116,7 +116,7 @@ export async function proposeErpCloseAdjustment(
         });
         await refreshCloseRunInTx(db, ctx, run, new Date());
         return { ...adjustmentView(row), replayed: false };
-    });
+    }, CLOSE_TX);
     await moduleTasksChanged(ctx);
     return result;
 }
@@ -154,7 +154,7 @@ async function closeProposal(
         });
         await refreshLiveRun(db, ctx, bookId, row.periodCode, now);
         return { ...adjustmentView(closed), replayed: false };
-    });
+    }, CLOSE_TX);
     if ('notYours' in result) {
         await recordErpDenial(ctx, 'ErpCloseAdjustment', adjustmentId, 'ERP_CLOSE_NOT_PROPOSER');
         throw forbidden('Only the person who proposed the entry withdraws it.', { reason: 'ERP_CLOSE_NOT_PROPOSER' });
@@ -216,7 +216,7 @@ export async function decideErpCloseAdjustment(
         if (row.version !== expectedVersion) throw erpStaleVersion('closing entry', adjustmentView(row));
         if ((await approvedAloneInTx(db, ctx, bookId, row.proposedByUserId)) === null) return { selfApproval: true as const };
         return { row };
-    });
+    }, CLOSE_TX);
     if ('done' in asked) return { ...asked.done, replayed: true };
     if ('selfApproval' in asked) return refuseOwnEntry(ctx, adjustmentId);
     const { row } = asked;
@@ -251,7 +251,7 @@ export async function decideErpCloseAdjustment(
         });
         await refreshLiveRun(db, ctx, bookId, row.periodCode, now);
         return { ...adjustmentView(posted), replayed: false };
-    });
+    }, CLOSE_TX);
     await moduleTasksChanged(ctx);
     return result;
 }
@@ -310,7 +310,7 @@ export async function postDueErpCloseReversals(ctx: RequestContext, bookId: stri
         if (!period) throw notFound('Period not found.');
         if (period.status !== 'OPEN') throw new ConflictError('This period is closed.', { reason: 'ERP_PERIOD_CLOSED' });
         return db.erpCloseAdjustment.findMany({ where, orderBy: [{ reversesOn: 'asc' }, { id: 'asc' }], take: REVERSALS_PER_CALL, select: adjustmentSelect });
-    });
+    }, CLOSE_TX);
     const reversed: Array<{ adjustmentId: string; journalId: string }> = [];
     const awaiting: Array<{ adjustmentId: string; journalId: string; journalStatus: string }> = [];
     for (const row of rows) {
@@ -330,14 +330,14 @@ export async function postDueErpCloseReversals(ctx: RequestContext, bookId: stri
                 action: 'ERP_CLOSE_ADJUSTMENT_REVERSED', entityType: 'ErpCloseAdjustment', entityId: row.id,
                 detailsJson: adjustmentAudit('erp_close_adjustment_reversed', done, { reversalJournalId: journal.id }),
             });
-        });
+        }, CLOSE_TX);
         reversed.push({ adjustmentId: row.id, journalId: journal.id });
     }
     const remaining = await runInTenantContext(ctx, async (db) => {
         await lockTaxBook(db, bookId);
         await refreshLiveRun(db, ctx, bookId, periodCode, new Date());
         return db.erpCloseAdjustment.count({ where });
-    });
+    }, CLOSE_TX);
     await moduleTasksChanged(ctx);
     return { periodCode, reversed, awaiting, remaining };
 }
@@ -351,5 +351,5 @@ export async function listErpCloseAdjustments(ctx: RequestContext, bookId: strin
             where: { tenantId: ctx.tenantId, closeRunId: run.id }, orderBy: { adjustmentNo: 'desc' }, take: take + 1, select: adjustmentSelect,
         });
         return { adjustments: rows.slice(0, take).map(adjustmentView), truncated: rows.length > take };
-    });
+    }, CLOSE_TX);
 }
