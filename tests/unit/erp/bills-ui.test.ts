@@ -19,7 +19,7 @@ const supplier = (countryCode: string, paymentTermsDays = 14) =>
     ({ id: 's1', supplierNumber: 1, legalName: 'Supplier', countryCode, paymentTermsDays }) as BillWire['supplier'];
 
 const good: BillDraft = {
-    billNumber: 'INV-7', documentDay: '2026-12-03', dueDay: '2026-12-17', dueDayChosen: false, currency: 'EUR', eurRate: '', eurRateDay: '',
+    billNumber: 'INV-7', documentDay: '2026-12-03', dueDay: '2026-12-17', dueDayChosen: false, currency: 'EUR', eurRate: '', eurRateDay: '', eurRateSource: 'TYPED',
     lines: [{ key: 'a', vatRateBp: 2000, net: '1 200,50' }], total: '1440,60', iban: '', expenseAccountCode: '602',
 };
 const none: ReadonlySet<string> = new Set();

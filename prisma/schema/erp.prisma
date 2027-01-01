@@ -311,6 +311,7 @@ model ErpBook {
   sickDocuments       ErpSickDocument[]
   noiMandates         ErpNoiMandate[]
   noiCertificates     ErpNoiCertificate[]
+  dutyRecords         ErpDutyRecord[]
   tenant              Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, id])

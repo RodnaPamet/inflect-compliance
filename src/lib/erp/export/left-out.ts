@@ -20,6 +20,8 @@ export const MODELS_LEFT_OUT: Readonly<Record<string, string>> = {
     ErpCostEvent: 'Movements that wait to be valued. The movements are in `stock`, and what each was valued at in `stock-value`.',
     ErpCostingState: 'How far the valuing of the stock has come. What was valued is in `stock-value`.',
     ErpStockExportPart: 'A working copy while the files of an audit export are built, emptied once they are stored.',
+    ErpReferenceRateRead: 'When the published rates were read. They are the same for everybody.',
+    ErpReferenceRate: 'The rates the European Central Bank publishes, the same for everybody. The one a bill was booked at is in the bill.',
     ErpImportBatch: 'What an import did with each line. The records it made are in the export.',
 };
 

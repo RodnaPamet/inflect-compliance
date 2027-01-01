@@ -47,6 +47,12 @@ export const SUPPLIER = {
     },
 } satisfies Prisma.ErpSupplierSelect;
 
+export const VAT_NUMBER_CHECK = {
+    id: true, bookId: true, partyKind: true, partyId: true, registrationId: true, viesCountryCode: true, checkedNumber: true, requesterCountryCode: true,
+    requesterNumber: true, checkSource: true, outcome: true, serviceCode: true, consultationNumber: true, answeredOn: true, viesAnswerText: true,
+    answerHash: true, nameDiffers: true, requestedByUserId: true, requestedAt: true, settledAt: true,
+} satisfies Prisma.ErpVatNumberCheckSelect;
+
 export const UNIT = {
     id: true, unitCode: true, unitLabel: true, quantityDecimals: true, active: true, createdByUserId: true, createdAt: true, updatedAt: true,
 } satisfies Prisma.ErpUnitSelect;
@@ -222,7 +228,7 @@ export const SUPPLIER_BILL = {
     id: true, bookId: true, supplierId: true, fileSha256: true, mimeType: true, sizeBytes: true, ocrProvider: true, readingJson: true,
     captureFlags: true, status: true, duplicateOfBillId: true, billNumber: true, documentDay: true, dueDay: true, currency: true, linesJson: true,
     netMinor: true, vatMinor: true, grossMinor: true, payeeIbanTail: true, expenseAccountCode: true, reviewFlags: true, correctedFields: true,
-    rejectCode: true, eurRate: true, eurRateDay: true, decidedByUserId: true, decidedAt: true, journalId: true, uploadedByUserId: true,
+    rejectCode: true, eurRate: true, eurRateDay: true, eurRateSource: true, decidedByUserId: true, decidedAt: true, journalId: true, uploadedByUserId: true,
     createdAt: true,
 } satisfies Prisma.ErpSupplierBillSelect;
 
@@ -578,6 +584,11 @@ export const FILING_ATTEMPT = {
         orderBy: { attemptVersion: 'asc' },
     },
 } satisfies Prisma.ErpFilingAttemptSelect;
+
+export const DUTY_RECORD = {
+    id: true, bookId: true, dutyCode: true, periodLabel: true, recordNo: true, dutyState: true, authorityReference: true, doneOn: true,
+    recordedByUserId: true, createdAt: true,
+} satisfies Prisma.ErpDutyRecordSelect;
 
 export const PROFIT_TAX_YEAR = {
     id: true, bookId: true, taxYear: true, citFactsJson: true, statedByUserId: true, updatedByUserId: true, createdAt: true, updatedAt: true,
@@ -1101,8 +1112,8 @@ export const LOST_EFFECT = {
 
 /** The columns that hold a date without a time. The guard holds the list against the schema's `@db.Date`. */
 export const DATE_ONLY: ReadonlySet<string> = new Set([
-    'accrualOn', 'acquiredDay', 'acquiredOn', 'actualStartOn', 'adjustmentDay', 'allocationDay', 'alternativeRegimeFrom', 'alternativeRegimeTo', 'asOfDay', 'bookingDay',
-    'columnDay', 'correctBy', 'correctionDueDay', 'countDay', 'cutoverDay', 'deadline', 'disposedOn', 'documentDate', 'documentDay', 'dueDay', 'dueOn',
+    'accrualOn', 'acquiredDay', 'acquiredOn', 'actualStartOn', 'adjustmentDay', 'allocationDay', 'alternativeRegimeFrom', 'alternativeRegimeTo', 'answeredOn', 'asOfDay', 'bookingDay',
+    'columnDay', 'correctBy', 'correctionDueDay', 'countDay', 'cutoverDay', 'deadline', 'disposedOn', 'documentDate', 'documentDay', 'doneOn', 'dueDay', 'dueOn',
     'effectiveFrom', 'effectiveOn', 'effectiveTo', 'employeeCopyOn', 'endedOn', 'endsOn', 'entryDate', 'entryDay', 'entryOn', 'eurRateDay',
     'executionDay', 'expectedDay', 'expiryDay', 'filedOn', 'happenedOn', 'inServiceOn', 'issueDay', 'lastEntryDay', 'nativeFrom', 'occurredDay', 'occurredOn', 'openingDay', 'orderedDay', 'outcomeDay', 'payOn',
     'paymentOn', 'periodFrom', 'periodTo', 'presentedOn', 'protocolDay', 'protocolOn', 'receivedOn', 'refileDueDay', 'registeredStartOn', 'remediateBy',

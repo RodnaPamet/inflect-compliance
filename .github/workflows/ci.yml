@@ -410,6 +410,68 @@ jobs:
               - '.github/workflows/ci.yml'
 
   # ═══════════════════════════════════════════════════════════════
+  #  Job 0b: Tested in the merge queue — saves a third full run
+  #
+  #  A merge reaches main through the queue, which fast-forwards main to
+  #  the very commit its candidate run tested. The push to main then ran
+  #  Lint, Typecheck, every Test shard, Ratchets and Flue again on that
+  #  same commit: the third full run of one change (PR, queue, push),
+  #  which can only ever repeat the queue's answer.
+  #
+  #  On a push, this job asks whether a `merge_group` run of THIS
+  #  workflow on THIS commit concluded success with each of those jobs
+  #  successful by name. Only then do they skip (and the two rollups over
+  #  them). A direct push, a run that cannot be read, a failed or missing
+  #  queue run, or any job absent from it answers `false`, and everything
+  #  runs as before. It never runs on a pull request or in the queue, so
+  #  no required check can be skipped by it. The daily schedule still
+  #  runs the whole suite on main, and so does a manual dispatch.
+  # ═══════════════════════════════════════════════════════════════
+  queue-tested:
+    name: Tested in the merge queue
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    # The queue merges once its REQUIRED checks pass, so its run can still
+    # be finishing the coverage gate when this push arrives. The step waits
+    # up to 20 minutes for it, and then answers `false` if it has no answer.
+    timeout-minutes: 25
+    outputs:
+      tested: ${{ steps.look.outputs.tested }}
+    permissions:
+      actions: read # list this commit's queue runs and their jobs
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          # Every job this answer lets skip, by its name in the queue run.
+          WANT: '["Lint","Typecheck","Test","Ratchets","Flue runtime","Coverage (≥60%)"]'
+        run: |
+          tested=false
+          deadline=$((SECONDS + 1200))
+          while :; do
+            runs=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=merge_group&head_sha=$SHA&per_page=20" \
+              --jq '.workflow_runs[] | "\(.id) \(.status)"') || runs=""
+            open=0
+            while read -r id status; do
+              [ -n "$id" ] || continue
+              passed=$(gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" \
+                --jq '[.jobs[] | select(.conclusion == "success") | .name]') || continue
+              if echo "$passed" | jq -e --argjson want "$WANT" '($want - .) == []' > /dev/null; then
+                echo "Merge-queue run $id tested this commit, and each of $WANT passed there."
+                tested=true
+                break 2
+              fi
+              [ "$status" = "completed" ] || open=1
+            done <<< "$runs"
+            if [ "$open" -eq 0 ] || [ "$SECONDS" -ge "$deadline" ]; then break; fi
+            sleep 30
+          done
+          [ "$tested" = true ] || echo "No merge-queue run passed every job of $WANT on this commit; running them."
+          echo "tested=$tested" >> "$GITHUB_OUTPUT"
+
+  # ═══════════════════════════════════════════════════════════════
   #  Job 1: Lint — ESLint + Next.js lint rules
   #  Fast, no DB needed. Fails immediately on lint errors.
   # ═══════════════════════════════════════════════════════════════
@@ -558,6 +620,13 @@ jobs:
 
   lint:
     name: Lint
+    # Skipped on a push to main that the merge queue already tested (see
+    # `queue-tested`). On every other event the first term is true and the job
+    # runs as it always did; a status function in the expression stops GitHub
+    # from adding its implicit `success()`, which would skip this job whenever
+    # `queue-tested` itself is skipped.
+    needs: [queue-tested]
+    if: ${{ github.event_name != 'push' || (!cancelled() && needs.queue-tested.outputs.tested != 'true') }}
     runs-on: ubuntu-latest
     # Budget = observed max + the npm-ci RETRY path. The 2026-08-03
     # sweep (#1782) scored every job by ceiling / observed maximum and
@@ -614,6 +683,13 @@ jobs:
   # ═══════════════════════════════════════════════════════════════
   typecheck:
     name: Typecheck
+    # Skipped on a push to main that the merge queue already tested (see
+    # `queue-tested`). On every other event the first term is true and the job
+    # runs as it always did; a status function in the expression stops GitHub
+    # from adding its implicit `success()`, which would skip this job whenever
+    # `queue-tested` itself is skipped.
+    needs: [queue-tested]
+    if: ${{ github.event_name != 'push' || (!cancelled() && needs.queue-tested.outputs.tested != 'true') }}
     runs-on: ubuntu-latest
     # Budget = observed max + the npm-ci RETRY path. The 2026-08-03
     # sweep (#1782) scored every job by ceiling / observed maximum and
@@ -736,6 +812,13 @@ jobs:
   # ═══════════════════════════════════════════════════════════════
   test:
     name: "Test (shard ${{ matrix.shard }}/${{ matrix.total }})"
+    # Skipped on a push to main that the merge queue already tested (see
+    # `queue-tested`). On every other event the first term is true and the job
+    # runs as it always did; a status function in the expression stops GitHub
+    # from adding its implicit `success()`, which would skip this job whenever
+    # `queue-tested` itself is skipped.
+    needs: [queue-tested]
+    if: ${{ github.event_name != 'push' || (!cancelled() && needs.queue-tested.outputs.tested != 'true') }}
     runs-on: ${{ vars.LARGE_RUNNER || 'ubuntu-latest' }}
     # A safety net for a run that is stuck, so it stands well above the
     # slowest healthy shard. At 35 it was not: on 2026-12-25 the longest shard
@@ -1115,6 +1198,13 @@ jobs:
   # ═══════════════════════════════════════════════════════════════
   ratchets:
     name: Ratchets
+    # Skipped on a push to main that the merge queue already tested (see
+    # `queue-tested`). On every other event the first term is true and the job
+    # runs as it always did; a status function in the expression stops GitHub
+    # from adding its implicit `success()`, which would skip this job whenever
+    # `queue-tested` itself is skipped.
+    needs: [queue-tested]
+    if: ${{ github.event_name != 'push' || (!cancelled() && needs.queue-tested.outputs.tested != 'true') }}
     runs-on: ${{ vars.LARGE_RUNNER || 'ubuntu-latest' }}
     # 20, not 10, and the difference is the npm ci retry path rather
     # than the suite. The old value paired "~35s locally" with a
@@ -1241,6 +1331,13 @@ jobs:
   # ═══════════════════════════════════════════════════════════════
   flue:
     name: Flue runtime
+    # Skipped on a push to main that the merge queue already tested (see
+    # `queue-tested`). On every other event the first term is true and the job
+    # runs as it always did; a status function in the expression stops GitHub
+    # from adding its implicit `success()`, which would skip this job whenever
+    # `queue-tested` itself is skipped.
+    needs: [queue-tested]
+    if: ${{ github.event_name != 'push' || (!cancelled() && needs.queue-tested.outputs.tested != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -1283,7 +1380,9 @@ jobs:
     # green.
     needs: [test, ratchets, flue]
     runs-on: ubuntu-latest
-    if: ${{ !cancelled() }}
+    # Skipped with the shards when the merge queue already tested this push
+    # (`queue-tested`); the shards never skip on any other event.
+    if: ${{ !cancelled() && needs.test.result != 'skipped' }}
     # The sweep's other finding: this was the ONLY job in the workflow
     # with no ceiling at all, which means it inherited GitHub's default
     # of 360 minutes. It reads `needs.test.result` and exits — observed
@@ -1366,8 +1465,9 @@ jobs:
     # `needs` alone would skip this job when any shard fails, and a
     # skipped required check reads as "not failing". Run whenever the
     # producing jobs were not cancelled, so a failed shard still
-    # surfaces here as a failed gate.
-    if: ${{ !cancelled() }}
+    # surfaces here as a failed gate. Skipped with the shards on a push
+    # the merge queue already tested (`queue-tested`).
+    if: ${{ !cancelled() && needs.test.result != 'skipped' }}
     timeout-minutes: 10
 
     steps:
@@ -1810,7 +1910,18 @@ jobs:
           # system-wide `free -m`. That cannot distinguish "one process holds 14.5 GB"
           # from "the compile holds 9 GB and something else holds 5 GB", and those have
           # opposite fixes. Stop proposing levers until the curve says which it is.
-          NODE_OPTIONS: "--max-old-space-size=8192"
+          #
+          # ── 2027-01-01: 9216 ──
+          #
+          # The same build now keeps about 7.4 GB alive while webpack compiles
+          # (Mark-Compact lines of two failed runs), so an 8192 heap left it a few
+          # hundred MB: main ran out on two pushes and passed on others by luck,
+          # collecting garbage nearly all the time (the compile went from about 4 to
+          # about 10 minutes in a week). 9216, not 10240: the heap, about 0.9 GB the
+          # process holds outside it and about 1.2 GB of runner stay under
+          # MEM_CEILING_MB together. The Dockerfile and every workflow that builds
+          # the app carry the same number (app-build-heap-bound.test.ts).
+          NODE_OPTIONS: "--max-old-space-size=9216"
           NODE_ENV: production
 
       # The worker/scheduler bundle. Until 2026-08-25 this ran in exactly ONE
@@ -2183,7 +2294,8 @@ jobs:
           # `build` for the measurements. This job has ~2.3 GB more headroom than
           # `Build` and was not itself at risk.
           # 8192 — matched to `build` per the "BOTH jobs changed together" principle.
-          NODE_OPTIONS: "--max-old-space-size=8192"
+          # 9216 since 2027-01-01, with `build`: see the dated note there.
+          NODE_OPTIONS: "--max-old-space-size=9216"
           NODE_ENV: production
           NEXT_TEST_MODE: "1"
           # NEXT_PUBLIC_* is inlined at BUILD time, so it must be set on
@@ -2753,6 +2865,8 @@ jobs:
             npx next build --webpack
           fi
         env:
+          # As in `build` (see its 2027-01-01 note): this is the same build.
+          NODE_OPTIONS: "--max-old-space-size=9216"
           NODE_ENV: production
 
       - name: Start app (background)

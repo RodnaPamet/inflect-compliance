@@ -121,6 +121,7 @@ const RAIL_GLYPH: Record<string, NavGlyph> = {
     'erp/bank': MoneyBills2,
     'erp/tax': CirclePercentage,
     'erp/close': Lock,
+    'erp/deadlines': CalendarIcon,
     'erp/filings': Calendar6,
     'erp/financial-statements': FileContent,
     'erp/hr': Users,

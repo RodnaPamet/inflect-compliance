@@ -97,11 +97,16 @@ beforeAll(async () => {
     mockBillingMode = 'SAAS';
     const clerk = await ctxOf(boss);
     const supplier = await createErpSupplier(clerk, { legalName: 'Seller EOOD', countryCode: 'BG' });
+    // One duty anybody with ERP may read of, and one that says somebody was hurt.
+    for (const [dutyCode, authorityReference] of [['REGISTER_CHANGE', 'REG-77120'], ['WORK_ACCIDENT', 'ACC-77121']]) {
+        await prisma.erpDutyRecord.create({ data: { tenantId: world.slug, bookId: world.s.w.bookId, dutyCode, periodLabel: '2026-03-10', recordNo: 1, dutyState: 'DONE', authorityReference, doneOn: new Date('2026-03-12'), recordedByUserId: clerk.userId, commandId: randomUUID() } });
+    }
     billId = (await captureErpSupplierBill(clerk, { bookId: world.s.w.bookId, supplierId: supplier.id, commandId: randomUUID(), mimeType: 'text/plain', bytes: FILE })).bill.id;
 });
 
 afterAll(async () => {
     if (world) {
+        await prisma.erpDutyRecord.deleteMany({ where: { tenantId: world.slug } });
         await prisma.erpSupplierBill.deleteMany({ where: { tenantId: world.slug } });
         await prisma.fileRecord.deleteMany({ where: { tenantId: world.slug } });
         await prisma.erpSupplier.deleteMany({ where: { tenantId: world.slug } });
@@ -146,6 +151,8 @@ describe('while the plan runs', () => {
             // The only entry of these books is a pay run's (`erp-owner-export-pay.test.ts`).
             'payroll/journal': await prisma.erpJournal.count(mine),
             'declarations/declaration': 1,
+            'filings/duty-record': 1,
+            'absence/duty-record': 1,
         });
         // The amounts to pay are in the two kinds, none in both and none in neither.
         expect((found['payments/payment-obligation'] ?? 0) + (found['payroll-payments/payment-obligation'] ?? 0)).toBe(await prisma.erpPaymentObligation.count(mine));
@@ -190,11 +197,12 @@ describe('while the plan runs', () => {
         let text = '';
         for (const kind of OPEN) text += JSON.stringify(await taken(bare, kind));
         expect(text.length).toBeGreaterThan(1000);
+        expect([text.includes('REG-77120'), text.includes('ACC-77121')]).toEqual([true, false]);
         expect(world.planted.filter((word) => text.includes(word) || text.includes(JSON.stringify(word).slice(1, -1)))).toEqual([]);
         // They are in the export of an Owner who holds the keys, so their absence says something.
         let sealed = '';
         for (const { kind } of WITHHELD) sealed += JSON.stringify(await taken(boss, kind as ErpExportKind));
-        for (const word of [world.egn, 'Marzipan', 'OKONJOVSKI', 'BG80BNBG96611020345678']) expect([word, sealed.includes(word)]).toEqual([word, true]);
+        for (const word of [world.egn, 'ACC-77121', 'Marzipan', 'OKONJOVSKI', 'BG80BNBG96611020345678']) expect([word, sealed.includes(word)]).toEqual([word, true]);
     });
 
     it('refuses each of those kinds to an Owner without the key, and records it', async () => {

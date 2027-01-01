@@ -241,10 +241,14 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         //
         // Updated 2026-12-29: one entry added for `evaluation-switches.yml:read`,
         // the dispatch-only read of the three evaluation switches. 61 keys, +5/-0.
+        //
+        // Updated 2027-01-01: `ci.yml:queue-tested` added after
+        // `ci.yml:collector-image`, the push-only job that lets main skip the
+        // jobs the merge queue already passed. 63 keys, +5/-0.
         // Updated 2026-12-31 for the PM module's weekly launch load:
         // `pm-launch-load.yml:launch` before `pm-perf.yml:latency` ('l' < 'p').
-        // 62 keys, one mid-file insert, +5/-0.
-        keyOrderSha: '831023d5df5e95aae4912edbdc0e293cf008237fef46e0064622ca1b03679d1c',
+        // 64 keys, one mid-file insert, +5/-0.
+        keyOrderSha: '5b2830e90da738e636c9a4b4e210c1a381d3ac55afe2d2707a351b71f58fd7e2',
     },
     'docs/_status/doc-classification.json': {
         indent: 4,

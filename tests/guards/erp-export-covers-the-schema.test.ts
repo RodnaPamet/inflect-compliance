@@ -33,6 +33,7 @@ const coverage = exportCoverage({
  * as in the file that goes to the tax office, and masked on its page.
  */
 const SEALED: readonly string[] = [
+    'parties-and-items: ErpVatNumberCheck.viesAnswerText',
     'sales: ErpSalesOrder.orderClosingNote',
     'purchasing: ErpBillOrderStatement.orderStatementNote',
     'tax: ErpTaxFilerProfile.taxFilerJson',

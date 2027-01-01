@@ -25,6 +25,7 @@ import type { Prisma } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
 import { badRequest, internal } from '@/lib/errors/types';
+import { PRIVATE_DUTIES } from '@/lib/erp/duties/catalogue';
 import * as shapes from '@/lib/erp/export/shapes';
 import { ERP_EXPORT_KINDS, type ErpExportKind } from '@/lib/modules/erp/exports';
 import type { ModuleExportedBytes, ModuleExportPage, ModuleExportScope } from '@/lib/modules/export-types';
@@ -154,6 +155,8 @@ const SAFT_BOOKS = { partKind: 'SAFT_XML', packet: { is: { datasetKind: 'MONTHLY
 const BROUGHT = { bank: 'BANK_CUTOFFS', employment: 'LEAVE_BALANCES', payroll: 'PAYROLL_YTD' } as const;
 /** What a restore lost: a document or a filing is the books', a batch of payments the treasury's, and everything else payroll's. */
 const LOST = { books: ['SALES_DOCUMENT', 'FILING'], payments: 'PAYMENT_BATCH' } as const;
+/** A record of these duties says that somebody was ill or hurt (`PRIVATE_DUTIES`), so it is beside the medical papers and not in `filings`. */
+const HEALTH = [...PRIVATE_DUTIES];
 
 /** The sorts of record in each kind, in the order they are read. */
 export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
@@ -164,6 +167,7 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
         { record: 'unit', read: (db, q) => db.erpUnit.findMany({ where: q.where, select: shapes.UNIT, orderBy: BY_ID, take: q.take }) },
         { record: 'item', read: (db, q) => db.erpItem.findMany({ where: q.where, select: shapes.ITEM, orderBy: BY_ID, take: q.take }) },
         { record: 'crm-link', read: (db, q) => db.erpCrmMapping.findMany({ where: q.where, select: shapes.CRM_LINK, orderBy: BY_ID, take: q.take }) },
+        { record: 'vat-number-check', read: (db, q) => db.erpVatNumberCheck.findMany({ where: q.where, select: shapes.VAT_NUMBER_CHECK, orderBy: BY_ID, take: q.take }) },
     ],
     books: [
         { record: 'book', read: (db, q) => db.erpBook.findMany({ where: q.where, select: shapes.BOOK, orderBy: BY_ID, take: q.take }) },
@@ -245,6 +249,7 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
             (db, q) => db.erpFilingPacketPart.findMany({ where: { ...q.where, NOT: SAFT_BOOKS }, select: shapes.FILING_PACKET_PART, orderBy: BY_ID, take: q.take }),
         ),
         { record: 'filing-attempt', read: (db, q) => db.erpFilingAttempt.findMany({ where: q.where, select: shapes.FILING_ATTEMPT, orderBy: BY_ID, take: q.take }) },
+        { record: 'duty-record', read: (db, q) => db.erpDutyRecord.findMany({ where: { ...q.where, dutyCode: { notIn: HEALTH } }, select: shapes.DUTY_RECORD, orderBy: BY_ID, take: q.take }) },
         { record: 'profit-tax-year', read: (db, q) => db.erpCitYear.findMany({ where: q.where, select: shapes.PROFIT_TAX_YEAR, orderBy: BY_ID, take: q.take }) },
         { record: 'profit-tax-entry', read: (db, q) => db.erpCitEntry.findMany({ where: q.where, select: shapes.PROFIT_TAX_ENTRY, orderBy: BY_ID, take: q.take }) },
         { record: 'saft-profile', read: (db, q) => db.erpSaftProfile.findMany({ where: q.where, select: shapes.SAFT_PROFILE, orderBy: BY_ID, take: q.take }) },
@@ -308,6 +313,7 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
         wide('time-month', (db, q) => db.erpTimeMonthApproval.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpTimeMonthApproval.findMany({ where: q.where, select: shapes.TIME_MONTH, orderBy: BY_ID, take: q.take })),
         { record: 'sick-document', read: (db, q) => db.erpSickDocument.findMany({ where: q.where, select: shapes.SICK_DOCUMENT, orderBy: BY_ID, take: q.take }) },
         { record: 'sick-pay-mandate', read: (db, q) => db.erpNoiMandate.findMany({ where: q.where, select: shapes.SICK_PAY_MANDATE, orderBy: BY_ID, take: q.take }) },
+        { record: 'duty-record', read: (db, q) => db.erpDutyRecord.findMany({ where: { ...q.where, dutyCode: { in: HEALTH } }, select: shapes.DUTY_RECORD, orderBy: BY_ID, take: q.take }) },
     ],
     payroll: [
         { record: 'migration-row', read: (db, q) => db.erpMigrationRow.findMany({ where: { ...q.where, rowKind: BROUGHT.payroll }, select: shapes.MIGRATION_ROW, orderBy: BY_ID, take: q.take }) },
