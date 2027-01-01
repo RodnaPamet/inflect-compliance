@@ -33,19 +33,33 @@ are the same code. What differs is the statement and its rows.
   product group in every period (the 200 groups with the largest revenue, the rest added up as
   "other groups", said so), in `figures`. As rows: the 10,000 products with the largest revenue
   over the whole run (outcome `LISTED`, ranked by revenue, then code in byte order), each with its
-  total in `AuditInventoryResult` and each of its periods in `AuditInventoryResultPeriod`. 8b's
-  exceptions are outcomes of their own with their own 10,000.
+  total in `AuditInventoryResult` and its periods in that row's `periods` (JSON, one cell per
+  period it sold in). 8b's exceptions are outcomes of their own with their own 10,000.
 - **Rounding.** Every figure is kept in whole millionths, as Phase 7's are, and shown to the cent;
   a percentage is rounded half away from zero to one decimal, on the page only.
 
 ## Files
 
-FILES
+| File | Role |
+| --- | --- |
+| `prisma/migrations/20270411100000_audit_inventory_margin/migration.sql` | The margin columns on a result row, and the CHECKs written again with `MARGIN` |
+| `src/lib/audit-inventory/margin.ts` | The rules: periods, the margin rate, revenue without VAT, what a run keeps |
+| `src/lib/audit-datasets/column-uses.ts` | `marginReadiness`: `NO_SALES`, `NO_COST` |
+| `src/app-layer/repositories/AuditInventoryMarginSql.ts` | The one statement |
+| `src/app-layer/usecases/audit-inventory-margin.ts` | Make, list, read and set aside a margin |
+| `src/app-layer/services/audit-inventory-margin-runs.ts` | What a page reads of one |
+| `src/app/t/[tenantSlug]/(app)/audits/profitability/` | The list, the form and a margin's page |
+| `tests/helpers/margin-reference.ts` | The rules walked plainly, line by line |
 
 ## Decisions
 
 - **The run table, not a table of its own.** Every act the auditor has on a valuation is keyed on
   the run and its result rows; a second table would need a second copy of each.
+- **A JSON column of periods, not a table.** A product's periods are read only with the product,
+  never searched, and at most sixty; a table would need its own row policy, index and purge class
+  for what one column holds.
+- **Quantity and cost kept as the lines add them.** Returns are lines below zero and are netted
+  in; a return without a cost leaves the margin out like any other line without one.
 - **The same period only, for a purchase average.** Goods bought in January and sold in March
   have no cost from purchases in March. Borrowing an earlier period's average would be a guess of
   how the client holds stock; the row says `COST_INCOMPLETE` instead, and the auditor can ask the
