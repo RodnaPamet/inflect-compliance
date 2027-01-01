@@ -142,14 +142,15 @@ export async function listMarginResults(ctx: RequestContext, runId: string, quer
         if (!outcome) throw badRequest('A margin has no such outcome.', { reason: 'OUTCOME_UNKNOWN' });
         if (outcome === 'LISTED' && query.decided !== undefined) throw badRequest('Nothing is decided about the products a margin only lists.', { reason: 'NOTHING_DECIDED' });
         const audit = await readAudit(db, ctx, run.auditId);
-        const found = await AuditInventoryRunRepository.results(db, ctx, run.id, outcome, Number(query.after ?? 0), RESULTS_PAGE + 1, query.decided === undefined ? undefined : query.decided === 'yes');
+        const group = query.group === undefined ? undefined : query.group === '-' ? null : query.group.slice(1);
+        const found = await AuditInventoryRunRepository.results(db, ctx, run.id, outcome, Number(query.after ?? 0), RESULTS_PAGE + 1, query.decided === undefined ? undefined : query.decided === 'yes', group);
         const page = found.slice(0, RESULTS_PAGE);
         const mayDecide = outcome !== 'LISTED' && !isAuditReadOnly(audit.status) && run.setAsideAt === null && mayRecordInventory(ctx);
         const figures = marginFiguresOf(run);
         return {
             rows: await toMarginRows(db, ctx, run, page, mayDecide),
             nextAfter: found.length > RESULTS_PAGE ? String(page.at(-1)!.rank) : null,
-            listed: outcome === 'LISTED' ? figures.listed : (figures.found?.[outcome]?.kept ?? 0),
+            listed: group !== undefined ? await AuditInventoryRunRepository.countInGroup(db, ctx, run.id, outcome, group) : outcome === 'LISTED' ? figures.listed : (figures.found?.[outcome]?.kept ?? 0),
         };
     });
 }

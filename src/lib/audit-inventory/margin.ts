@@ -113,8 +113,11 @@ export interface MarginFigures {
     /** `items`: the products sold; `groups`: the product groups, the lines without one counted as one. */
     all: MarginFigure & { items: number; groups: number };
     periods: MarginPeriodFigure[];
-    /** The groups with the largest revenue, each over the periods; `group` null for the lines that name none. */
-    groups: Array<{ group: string | null; all: MarginFigure; periods: MarginCell[] }>;
+    /**
+     * The groups with the largest revenue, each over the periods; `group` null for the lines that name none.
+     * `items`: the products with a line in it (8c); absent on a run made before.
+     */
+    groups: Array<{ group: string | null; items?: number; all: MarginFigure; periods: MarginCell[] }>;
     /** Groups beyond `MARGIN_GROUPS_SHOWN`, added up. Null when every group is shown. */
     otherGroups: null | { groups: number; all: MarginFigure };
     listed: number;

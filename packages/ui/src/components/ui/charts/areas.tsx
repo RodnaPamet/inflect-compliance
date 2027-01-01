@@ -46,7 +46,8 @@ export function Areas({ seriesStyles, showLatestValueCircle = true }: AreasProps
     /** The outline and the filled shape of a series, with its values at the heights `yOf` gives. */
     const shapesOf = ({ valueAccessor }: Series, yOf: (value: number) => number) => {
         const x = (datum: TimeSeriesDatum) => dateToX(xScale, datum.date);
-        const y = (datum: TimeSeriesDatum) => yOf(valueAccessor(datum));
+        // Asked only where `defined` holds, so never of a gap.
+        const y = (datum: TimeSeriesDatum) => yOf(valueAccessor(datum) ?? 0);
         const defined = (datum: TimeSeriesDatum) => valueAccessor(datum) != null;
         return {
             outline: line<TimeSeriesDatum>({ x, y, defined })(data) ?? '',

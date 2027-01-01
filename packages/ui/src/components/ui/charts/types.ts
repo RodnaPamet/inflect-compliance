@@ -44,7 +44,8 @@ export interface Series<T extends Datum = AnyValues, V = number> {
   id: string;
   /** Shapes draw a series only when this is `true`. */
   isActive?: boolean;
-  valueAccessor: AccessorFn<T, V>;
+  /** Null where the series has no value: an area leaves a gap there, and a bar is not drawn. */
+  valueAccessor: AccessorFn<T, V | null>;
   /** A `text-*` token class. The shapes paint with `currentColor`. */
   colorClassName?: string;
 }

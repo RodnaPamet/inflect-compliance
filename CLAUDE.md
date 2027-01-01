@@ -1538,6 +1538,12 @@ new tenant-membership creation path).
   `sharpPoints`; the form offers 5 and 10) are the auditor's and kept in the run's parameters; a
   run of formula version 1 has none and found nothing. A decision speaks of the shortfall (a move's
   has a sign), through the judgement seam's `MARGIN` kit, and the rows are raisable follow-ups.
+  **Its trends** (8c, #6264) are drawn from the stored run alone, on the chart platform: a rate is
+  a stored margin over a stored revenue (`marginPercent`), and a period with no whole margin, or a
+  group that sold nothing in it, is a gap (a series' value may be `null`), never a zero. A group
+  opened lists its products through the results route's `group` (`=` and a name, or `-`); a
+  product is listed under the group it was LAST sold in, while a group's figures and its `items`
+  count every line sold in it, and the page says so.
   Every sign-out goes through `useSignOut` or
   `SignOutForm`, which ask while anything waits; the lint rule
   `local/sign-out-single-seam` holds that.

@@ -1,10 +1,11 @@
 'use client';
 
 /**
- * ONE MARGIN (Infleqt Audit 8a, 8b): the whole, what it found and what the auditor decides and
- * concludes of it, each period, each product group, and the products with the largest revenue,
- * each with every period it sold in. Everything shown is what the run stored; nothing is worked
- * out here but a percentage of two stored figures.
+ * ONE MARGIN (Infleqt Audit 8a, 8b, 8c): the whole, what it found and what the auditor decides and
+ * concludes of it, the trend of its margin rate, each period, each product group (opened, with its
+ * own trend, periods and products), and the products with the largest revenue, each with every
+ * period it sold in. Everything shown is what the run stored; nothing is worked out here but a
+ * percentage of two stored figures.
  */
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -22,10 +23,10 @@ import { createColumns, DataTable } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
 import { Textarea } from '@/components/ui/textarea';
 import { Heading } from '@/components/ui/typography';
-import type { MarginResultRow, MarginResultsPageView, MarginRunView } from '@/app-layer/usecases/audit-inventory-margin';
-import { apiGet, apiPatch } from '@/lib/api-client';
+import type { MarginRunView } from '@/app-layer/usecases/audit-inventory-margin';
+import { apiPatch } from '@/lib/api-client';
 import { REASON_MAX } from '@/lib/audit-inventory/count';
-import type { MarginCell, MarginFigure, MarginPeriodFigure } from '@/lib/audit-inventory/margin';
+import type { MarginFigure, MarginPeriodFigure } from '@/lib/audit-inventory/margin';
 import { RUN_SET_ASIDE_CODES, type RunSetAsideCode } from '@/lib/audit-inventory/runs';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { extractMutationError } from '@/lib/mutations';
@@ -34,32 +35,12 @@ import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import { datasetHref } from '../../datasets/_components/dataset-ui';
 import { runPath } from '../../inventory/valuation/_components/valuation-ui';
 import { standingOfConclusion } from '../../inventory/counts/_components/count-ui';
-import { marginHref, marginResultsPath, useMarginCrumbs, useMarginWords, type MarginWords } from '../_components/margin-ui';
+import { marginHref, useMarginCrumbs, useMarginWords } from '../_components/margin-ui';
 import { MarginExceptions } from './MarginExceptions';
+import { figureColumns, Products } from './MarginParts';
+import { GroupSheet, MarginTrends } from './MarginTrends';
 
 type GroupRow = MarginFigure & { key: string; group: string | null };
-
-/** Revenue, cost, margin and its rate, as every table here shows them. */
-function figureColumns<T extends MarginFigure>(words: MarginWords, currency: string | null) {
-    const { t, cents, number } = words;
-    return [
-        { id: 'revenue', header: t('run.revenue'), accessorFn: (r: T) => Number(r.revenue), cell: ({ row: { original: r } }: { row: { original: T } }) => <span className="tabular-nums">{cents(r.revenue, currency)}</span> },
-        {
-            id: 'cost',
-            header: t('run.cost'),
-            accessorFn: (r: T) => Number(r.cost),
-            cell: ({ row: { original: r } }: { row: { original: T } }) => (
-                <span className="block tabular-nums">
-                    {cents(r.cost, currency)}
-                    {r.costedLines < r.lines && <span className="block text-xs text-content-muted">{t('run.lines', { costed: number(r.costedLines), lines: number(r.lines) })}</span>}
-                    {r.purchaseCostedLines > 0 && <span className="block text-xs text-content-muted">{t('run.fromPurchases', { count: r.purchaseCostedLines })}</span>}
-                </span>
-            ),
-        },
-        { id: 'margin', header: t('run.margin'), accessorFn: (r: T) => (r.margin === null ? null : Number(r.margin)), cell: ({ row: { original: r } }: { row: { original: T } }) => <span className="tabular-nums">{r.margin === null ? '—' : cents(r.margin, currency)}</span> },
-        { id: 'percent', header: t('run.marginPercent'), accessorFn: (r: T) => r.margin, cell: ({ row: { original: r } }: { row: { original: T } }) => <span className="tabular-nums">{words.percent(r)}</span> },
-    ];
-}
 
 function Whole({ run }: { run: MarginRunView }) {
     const words = useMarginWords();
@@ -120,7 +101,7 @@ function Periods({ run }: { run: MarginRunView }) {
     );
 }
 
-function Groups({ run }: { run: MarginRunView }) {
+function Groups({ run, onOpen }: { run: MarginRunView; onOpen: (group: string | null) => void }) {
     const words = useMarginWords();
     const { t } = words;
     const rows = useMemo<GroupRow[]>(
@@ -139,101 +120,17 @@ function Groups({ run }: { run: MarginRunView }) {
             <Heading level={2} id="margin-groups-heading">
                 {t('run.groups')}
             </Heading>
-            <DataTable data-testid="margin-groups-table" data={rows} columns={columns} getRowId={(r) => r.key} selectionEnabled={false} resourceName={(plural) => t(plural ? 'run.groups' : 'run.group')} />
-        </section>
-    );
-}
-
-function Products({ run }: { run: MarginRunView }) {
-    const words = useMarginWords();
-    const { t, tData, number } = words;
-    const apiUrl = useTenantApiUrl();
-    const first = useTenantSWR<MarginResultsPageView>(marginResultsPath(run.id), { keepPreviousData: false });
-    const [more, setMore] = useState<{ rows: MarginResultRow[]; nextAfter: string | null } | null>(null);
-    const [reading, setReading] = useState(false);
-    const [failed, setFailed] = useState<string | null>(null);
-    const rows = useMemo(() => [...(first.data?.rows ?? []), ...(more?.rows ?? [])], [first.data, more]);
-    const nextAfter = more ? more.nextAfter : (first.data?.nextAfter ?? null);
-    const readMore = useCallback(async () => {
-        if (nextAfter === null) return;
-        setReading(true);
-        setFailed(null);
-        try {
-            const page = await apiGet<MarginResultsPageView>(apiUrl(marginResultsPath(run.id, nextAfter)));
-            setMore((was) => ({ rows: [...(was?.rows ?? []), ...page.rows], nextAfter: page.nextAfter }));
-        } catch (err) {
-            setFailed(extractMutationError(err, tData('loadFailed')));
-        } finally {
-            setReading(false);
-        }
-    }, [apiUrl, run.id, nextAfter, tData]);
-    const columns = useMemo(
-        () =>
-            createColumns<MarginResultRow>([
-                {
-                    id: 'product',
-                    header: t('run.product'),
-                    accessorFn: (r) => r.rank,
-                    cell: ({ row: { original: r } }) => (
-                        <span className="block min-w-0 wrap-anywhere md:max-w-xs md:whitespace-normal">
-                            <span className="block font-medium text-content-emphasis">{r.code}</span>
-                            {r.name && <span className="block text-xs text-content-muted">{r.name}</span>}
-                            <span className="block text-xs text-content-muted">{words.group(r.group)}</span>
-                        </span>
-                    ),
-                },
-                { id: 'quantity', header: t('run.quantity'), meta: { cardHidden: true }, accessorFn: (r) => Number(r.quantity), cell: ({ row: { original: r } }) => <span className="tabular-nums">{words.pieces(r.quantity, r.unit)}</span> },
-                ...figureColumns<MarginResultRow>(words, run.list.currency),
-                {
-                    id: 'periods',
-                    header: t('run.periods'),
-                    meta: { cardHidden: true },
-                    accessorFn: (r) => r.periods.length,
-                    cell: ({ row: { original: r } }) => <PeriodsOf cells={r.periods} run={run} words={words} />,
-                },
-            ]),
-        [t, words, run],
-    );
-    return (
-        <section className="space-y-default" aria-labelledby="margin-products-heading">
-            <Heading level={2} id="margin-products-heading">
-                {t('run.products')}
-            </Heading>
-            <p className="text-sm text-content-muted">{t('run.productsListed', { listed: number(run.figures.listed) })}</p>
+            <p className="text-sm text-content-muted">{t('trends.openGroup')}</p>
             <DataTable
-                data-testid="margin-products-table"
+                data-testid="margin-groups-table"
                 data={rows}
                 columns={columns}
-                getRowId={(r) => String(r.rank)}
+                getRowId={(r) => r.key}
                 selectionEnabled={false}
-                loading={!first.data && !first.error}
-                error={first.error ? extractMutationError(first.error, tData('loadFailed')) : undefined}
-                resourceName={(plural) => t(plural ? 'resourcePlural' : 'resourceSingular')}
+                onRowClick={(row) => row.original.key !== 'others' && onOpen(row.original.group)}
+                resourceName={(plural) => t(plural ? 'run.groups' : 'run.group')}
             />
-            {failed && (
-                <InlineNotice variant="error" id="margin-products-failed">
-                    {failed}
-                </InlineNotice>
-            )}
-            {nextAfter !== null && (
-                <Button variant="secondary" size="sm" onClick={() => void readMore()} loading={reading} disabled={reading} id="margin-products-more">
-                    {t('run.more')}
-                </Button>
-            )}
         </section>
-    );
-}
-
-/** A product's periods, one line each: revenue and margin. */
-function PeriodsOf({ cells, run, words }: { cells: MarginCell[]; run: MarginRunView; words: MarginWords }) {
-    return (
-        <ul className="space-y-0.5 text-xs text-content-muted tabular-nums">
-            {cells.map((cell) => (
-                <li key={cell.startOn}>
-                    {words.periodName(cell.startOn, run.parameters.period)}: {words.cents(cell.revenue, run.list.currency)} · {words.percent(cell)}
-                </li>
-            ))}
-        </ul>
     );
 }
 
@@ -305,6 +202,7 @@ export function MarginClient({ tenantSlug, runId }: { tenantSlug: string; runId:
     const { data: run, error, mutate } = useTenantSWR<MarginRunView>(runPath(runId), { keepPreviousData: false });
     const crumbs = useMarginCrumbs(tenantSlug, run?.audit);
     const [settingAside, setSettingAside] = useState(false);
+    const [opened, setOpened] = useState<{ group: string | null } | null>(null);
     // Another calculation's address opened here is not a margin.
     const notMargin = run !== undefined && run.procedure !== 'MARGIN';
     const purchases = run?.sources.find(({ role }) => role === 'PURCHASES');
@@ -373,9 +271,11 @@ export function MarginClient({ tenantSlug, runId }: { tenantSlug: string; runId:
                     </div>
                     <Whole run={run} />
                     <MarginExceptions at={{ run, onRun, readAgain: readRun }} />
+                    <MarginTrends run={run} />
                     <Periods run={run} />
-                    <Groups run={run} />
+                    <Groups run={run} onOpen={(group) => setOpened({ group })} />
                     <Products run={run} />
+                    {opened && <GroupSheet run={run} group={opened.group} onClose={() => setOpened(null)} />}
                     {settingAside && (
                         <SetMarginAside
                             run={run}
