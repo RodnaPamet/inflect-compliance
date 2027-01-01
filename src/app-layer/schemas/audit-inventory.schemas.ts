@@ -451,11 +451,20 @@ const followUpText = {
 };
 const followUpRows = <T extends z.ZodTypeAny>(row: T) => z.array(row).min(1).max(FOLLOW_UPS_PER_ACT);
 
-/** Raise up to 50 exceptions of one count, or of one calculation, as one finding or one request. */
+/** Raise up to 50 exceptions of one count, one calculation, one stock list or one cut-off test, or one balance, as one finding or one request. */
 export const RaiseInventoryFollowUpSchema = z
     .discriminatedUnion('source', [
         z.object({ source: z.literal('COUNT_LINE'), countId: id, lineIds: followUpRows(id), ...followUpText }).strict(),
         z.object({ source: z.literal('RESULT'), runId: id, rows: followUpRows(z.object({ outcome: plainText(40, 1), rank: z.number().int().min(1) }).strict()), ...followUpText }).strict(),
+        z.object({ source: z.literal('ITEM'), datasetId: id, codes: followUpRows(plainText(200, 1)), ...followUpText }).strict(),
+        // One balance an act: a difference to the accounts is one matter.
+        z.object({ source: z.literal('LEDGER'), balanceId: id, ...followUpText }).strict(),
+        z.object({
+            source: z.literal('CUTOFF'),
+            testId: id,
+            documents: followUpRows(z.object({ docNo: plainText(CUTOFF_DOC_NO_MAX, 1), flow: z.enum(CUTOFF_FLOWS), bookedOn: calendarDay.nullable() }).strict()),
+            ...followUpText,
+        }).strict(),
     ])
     .refine(({ kind, severity }) => kind !== 'FINDING' || severity !== null, { message: 'Choose how serious the finding is.', path: ['severity'] });
 export type RaiseInventoryFollowUpInput = z.infer<typeof RaiseInventoryFollowUpSchema>;

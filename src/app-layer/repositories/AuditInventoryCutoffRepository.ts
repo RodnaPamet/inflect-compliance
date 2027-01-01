@@ -86,6 +86,12 @@ export class AuditInventoryCutoffRepository {
         });
     }
 
+    /** The number of each in its audit, for the way back from a finding or a request (7f). */
+    static async numbersOf(db: PrismaTx, ctx: Ctx, testIds: readonly string[]): Promise<Array<{ id: string; number: number }>> {
+        if (testIds.length === 0) return [];
+        return db.auditInventoryCutoffTest.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...testIds] } }, select: { id: true, number: true }, take: testIds.length });
+    }
+
     static async get(db: PrismaTx, ctx: Ctx, testId: string): Promise<StoredCutoffTest | null> {
         return db.auditInventoryCutoffTest.findFirst({ where: { id: testId, tenantId: ctx.tenantId, audit: { deletedAt: null } } });
     }

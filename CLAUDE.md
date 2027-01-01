@@ -1496,16 +1496,21 @@ new tenant-membership creation path).
   every read (`lib/audit-inventory/cutoff.ts`), net and gross per currency, an error of no
   known value counted apart, never as a zero. `AuditInventoryCutoffRepository` is the one
   writer of its two tables; its sign-offs are the judgement repository's, source `CUTOFF`.
-  **What an exception is raised as** (7f part 1, #6260;
-  `docs/implementation-notes/2026-12-31-audit-inventory-follow-ups.md`): 1 to 50 lines of a
-  count (`isRaisableLine`) or found rows of one calculation (`RAISABLE_OUTCOMES`) become ONE
+  **What an exception is raised as** (7f, #6260;
+  `docs/implementation-notes/2026-12-31-audit-inventory-follow-ups.md` and `…-part-2.md`): 1 to
+  50 lines of a count (`isRaisableLine`), found rows of one calculation (`RAISABLE_OUTCOMES`),
+  items of one stock list that show a look (`looksOf`, the register's own filter, which a new
+  look extends in both places), documents of one cut-off test whose LAST check is an error, or
+  the latest balance that does not agree with its lists (one a time) become ONE
   finding or ONE draft request, written by the same `createFindingInTx` /
   `createEvidenceRequestInTx` the other writers use, in the transaction that adds the links
   (`AuditInventoryExceptionLink`, added and never changed, one writer
   `AuditInventoryExceptionLinkRepository`). Each exception is read from the database, never taken
   from the request, under the count's or the run's own hold and a turn per exception; one held
   by a LIVE follow-up of the same kind (a finding not in the bin, a request not cancelled) is
-  409 `ALREADY_RAISED`. The finding's title names the kind and the count, never an item; the
+  409 `ALREADY_RAISED`; a cut-off document is one exception whichever of its checks a link names.
+  An item's link keeps its code with no foreign key to the list, so a deleted file leaves the
+  way back. The finding's title names the kind and the count, never an item; the
   request names no sample, method or threshold. The audit row names ids and a count only.
   Every sign-out goes through `useSignOut` or
   `SignOutForm`, which ask while anything waits; the lint rule
@@ -8011,8 +8016,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   never restores a withdrawn grant (the reader intersects it, from P12.1b).
   ONE writer, `recordModuleBillingEvent`, reached only by the platform
   operator's route (`admin/organizations/[slug]/module-subscriptions`,
-  platform key, `SANDBOX` / `OPERATOR` events; no `STRIPE` caller while U07
-  is open). Under the organization's advisory lock it logs every event with
+  platform key, `SANDBOX` / `OPERATOR` events) and, for what a card pays
+  for, by the Stripe webhook and once a day by the lifecycle job through
+  `applyCardPayments` (`STRIPE`, 8.7a: the customer's subscriptions as Stripe
+  holds them now, never the event's; a daily reading writes a difference only;
+  `docs/billing.md`, "How a card pays for modules"; paid checkout itself is
+  off while U07 is open). Under the organization's advisory lock it logs every event with
   its outcome beside the subscription it moved: the same provider and id
   again replays the first outcome, the same id with other content is 409
   `MODULE_BILLING_EVENT_ID_REUSED`, an event no later than the
