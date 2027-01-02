@@ -31,6 +31,9 @@ export interface AssetSchedule {
     readonly lifeMonths: number | null;
     /** TAX: the annual rate in basis points, on the component's cost. */
     readonly annualRateBp: number | null;
+    /** TAX: the last month of that rate and the one after it, when the law's rule ends. */
+    readonly rateThroughPeriod?: string | null;
+    readonly laterRateBp?: number | null;
     /** Everything written off before `firstPeriod`. */
     readonly priorMinor: number;
     readonly firstPeriod: string;
@@ -70,8 +73,15 @@ export function chargedAfter(schedule: AssetSchedule, costMinor: number, months:
         const life = schedule.lifeMonths ?? 1;
         return months >= life ? schedule.depreciableMinor : Number((base * BigInt(months)) / BigInt(life));
     }
-    const byRate = (BigInt(costMinor) * BigInt(schedule.annualRateBp ?? 0) * BigInt(months)) / BigInt(120_000);
+    const atFirst = schedule.rateThroughPeriod ? Math.min(months, periodsThrough(schedule.firstPeriod, schedule.rateThroughPeriod)) : months;
+    const rateMonths = BigInt(schedule.annualRateBp ?? 0) * BigInt(atFirst) + BigInt(schedule.laterRateBp ?? 0) * BigInt(months - atFirst);
+    const byRate = (BigInt(costMinor) * rateMonths) / BigInt(120_000);
     return Number(byRate < base ? byRate : base);
+}
+
+/** The annual tax rate a schedule charges in a month. */
+export function annualRateIn(schedule: Pick<AssetSchedule, 'annualRateBp' | 'rateThroughPeriod' | 'laterRateBp'>, periodCode: string): number | null {
+    return schedule.rateThroughPeriod && periodCode > schedule.rateThroughPeriod ? schedule.laterRateBp ?? null : schedule.annualRateBp;
 }
 
 /** The revision in force in a period: the newest one that has begun. */

@@ -34,6 +34,9 @@ function ScheduleFacts({ schedule, currency }: { schedule: AssetScheduleWire; cu
                               now.annualRateBp
                                   ? { label: t('erp.assetRegister.detail.annualRate'), value: percentText(now.annualRateBp, locale) }
                                   : { label: t('erp.assetRegister.detail.life'), value: now.lifeMonths ? t('erp.assetRegister.detail.months', { months: now.lifeMonths }) : null },
+                              ...(now.rateThroughPeriod && now.laterRateBp
+                                  ? [{ label: t('erp.assetRegister.detail.rateAfter', { period: now.rateThroughPeriod }), value: percentText(now.laterRateBp, locale) }]
+                                  : []),
                               { label: t('erp.assetRegister.detail.chargedFrom'), value: now.firstPeriod },
                               ...(schedule.purpose === 'BOOK' ? [{ label: t('erp.assetRegister.detail.residual'), value: money(now.residualMinor) }] : []),
                           ]
@@ -71,6 +74,7 @@ function ComponentCard({ component, currency }: { component: AssetComponentWire;
 
 export function AssetFacts({ asset, viewer }: { asset: AssetDetailWire; viewer: AssetViewer }) {
     const t = useTranslations('modules');
+    const locale = useLocale();
     const { tenantSlug } = useTenantContext();
     const journal = (id: string | null) =>
         id && (
@@ -87,6 +91,8 @@ export function AssetFacts({ asset, viewer }: { asset: AssetDetailWire; viewer: 
                     items={[
                         { label: t('erp.assetRegister.register.colClass'), value: `${asset.assetClass.code} · ${asset.assetClass.label}` },
                         { label: t('erp.assetRegister.classes.taxCategory'), value: t(`erp.assetRegister.taxCategory.${asset.assetClass.taxCategory}`) },
+                        ...(asset.taxRegime === 'ORDINARY' ? [] : [{ label: t('erp.assetRegister.taxRegime.label'), value: t(`erp.assetRegister.taxRegime.kind.${asset.taxRegime}`) }]),
+                        ...(asset.belowTaxAssetFrom ? [{ label: t('erp.assetRegister.detail.taxValue'), value: t('erp.assetRegister.detail.belowTaxFrom', { amount: assetMoney(asset.taxAssetFromMinor, asset.currency, locale) }) }] : []),
                         { label: t('erp.assetRegister.acquiredOn'), value: formatDate(asset.acquiredOn) },
                         { label: t('erp.assetRegister.inServiceOn'), value: formatDate(asset.inServiceOn) },
                         { label: t('erp.assetRegister.detail.disposedOn'), value: asset.disposedOn && formatDate(asset.disposedOn) },

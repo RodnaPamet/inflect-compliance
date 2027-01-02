@@ -14,7 +14,7 @@ import type { CitEntryKind } from '@/lib/erp/cit/contract';
 export const CIT_FACT_PARTS = ['year', 'donations', 'interest', 'nextYear'] as const;
 export type CitFactPart = (typeof CIT_FACT_PARTS)[number];
 
-export type CitDialog = { kind: 'facts'; part: CitFactPart } | { kind: 'entry'; entryKind: CitEntryKind };
+export type CitDialog = { kind: 'facts'; part: CitFactPart } | { kind: 'entry'; entryKind: CitEntryKind } | { kind: 'company' };
 
 export function useCitDialog(refresh: () => void) {
     const t = useTranslations('modules.erp.corporateTax');

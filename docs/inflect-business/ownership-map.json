@@ -658,6 +658,7 @@
     "erp-statements.prisma": "ERP",
     "erp-stock.prisma": "ERP",
     "erp-tax.prisma": "ERP",
+    "erp-year-end.prisma": "ERP",
     "erp.prisma": "ERP",
     "evals.prisma": "PLATFORM",
     "evidence.prisma": "GRC",

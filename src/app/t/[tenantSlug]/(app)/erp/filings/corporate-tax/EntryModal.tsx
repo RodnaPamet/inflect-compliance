@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { CIT_MONTHS, citAmountInput, citEntriesPath, citLossYears, isCitAmount, isCitFigure } from '@/lib/erp/cit/cit-ui';
 import { factMinor, type CitEntryKind } from '@/lib/erp/cit/contract';
+import { CIT_EXPENSE_KINDS } from '@/lib/erp/cit/expense-tax';
 import { CIT_ROW_OF, CIT_STATED_ROWS } from '@/lib/erp/cit/rows';
 import { isCloseRef } from '@/lib/erp/close/close-ui';
 import { newErpCommandId } from '@/lib/erp/ledger-ui';
@@ -58,6 +59,7 @@ export function EntryModal({
         if (entryKind === 'ADJUSTMENT') {
             return CIT_STATED_ROWS.map((r) => ({ value: r.code, label: `${labelOf(r.code, r.label)} · ${t(`columnShort.${r.column}`)} · ${r.code}` }));
         }
+        if (entryKind === 'EXPENSE_TAX') return CIT_EXPENSE_KINDS.map((k) => ({ value: k, label: t(`expenseKind.${k}`) })).filter((o) => !taken.has(o.value));
         const codes = entryKind === 'LOSS' ? citLossYears(Number(year)).map((y) => ({ value: y, label: y })) : CIT_MONTHS.map((m) => ({ value: m, label: t(`part.${m}`) }));
         return codes.filter((o) => !taken.has(o.value));
     }, [entryKind, labelOf, t, taken, year]);
@@ -67,7 +69,8 @@ export function EntryModal({
     const zeroAnswers = rule?.zeroAnswers === true;
     const usedMinor = factMinor(citAmountInput(used));
     const amountMinor = factMinor(citAmountInput(amount));
-    const usedTooHigh = entryKind === 'LOSS' && usedMinor !== null && amountMinor !== null && BigInt(usedMinor) > BigInt(amountMinor);
+    const takesUsed = entryKind === 'LOSS' || entryKind === 'EXPENSE_TAX';
+    const usedTooHigh = takesUsed && usedMinor !== null && amountMinor !== null && BigInt(usedMinor) > BigInt(amountMinor);
     const shaWrong = proofSha256.trim() !== '' && !isStatementSha(proofSha256);
     const refWrong = proofRef.trim() !== '' && !isCloseRef(proofRef);
     const complete =
@@ -75,7 +78,7 @@ export function EntryModal({
         isCitAmount(amount, zeroAnswers) &&
         isCloseRef(proofRef) &&
         !shaWrong &&
-        (entryKind !== 'LOSS' || (isCitFigure(used) && !usedTooHigh)) &&
+        (!takesUsed || (isCitFigure(used) && !usedTooHigh)) &&
         (entryKind !== 'ADVANCE' || occurredOn !== '') &&
         (entryKind !== 'ADJUSTMENT' || explanation.trim() !== '') &&
         (!onTop || addition);
@@ -87,7 +90,7 @@ export function EntryModal({
             entryKind,
             entryCode,
             amount: citAmountInput(amount),
-            ...(entryKind === 'LOSS' ? { used: citAmountInput(used) } : {}),
+            ...(takesUsed ? { used: citAmountInput(used) } : {}),
             ...(entryKind === 'ADVANCE' ? { occurredOn } : {}),
             proofRef: proofRef.trim(),
             ...(proofSha256.trim() ? { proofSha256: statementSha(proofSha256) } : {}),
@@ -130,15 +133,15 @@ export function EntryModal({
                 value={amount}
                 onChange={setAmount}
             />
-            {entryKind === 'LOSS' && (
+            {takesUsed && (
                 <AmountField
                     id="erp-cit-entry-used"
-                    label={t('field.used')}
-                    description={t('entry.usedHint')}
+                    label={t(entryKind === 'LOSS' ? 'field.used' : 'expenseTax.less')}
+                    description={t(entryKind === 'LOSS' ? 'entry.usedHint' : 'expenseTax.lessHint')}
                     currency={currency}
                     value={used}
                     onChange={setUsed}
-                    problem={usedTooHigh ? t('entry.usedTooHigh') : undefined}
+                    problem={usedTooHigh ? t(entryKind === 'LOSS' ? 'entry.usedTooHigh' : 'expenseTax.lessTooHigh') : undefined}
                 />
             )}
             {entryKind === 'ADVANCE' && <DayField id="erp-cit-entry-day" label={t('field.occurredOn')} value={occurredOn} onChange={setDay} from={`${year}-01-01`} to={today} />}

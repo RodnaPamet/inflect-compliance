@@ -7,6 +7,7 @@ import { z } from 'zod';
 import {
     ACTIVITY_STATUSES, ATTACHED_COMPONENTS, ENTITY_SIZES, GROUP_POSITIONS, OMISSION_CODES, REPORTING_COMPONENTS, REPORTING_FRAMEWORKS, SIGNER_ROLES,
 } from '@/lib/erp/statements/profile';
+import { PUBLICATION_ROUTES } from '@/lib/erp/statements/publication';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const id = z.string().min(1).max(64);
@@ -60,7 +61,7 @@ export const ErpStatementMappingBody = z.object({ accountCode, cashFlowLine: lin
 export const ErpStatementSignatureBody = z.object({ signerRole: z.enum(SIGNER_ROLES), contentHash: sha256, signedOn: day, evidenceReference: ref, evidenceSha256: sha256 }).strict();
 
 export const ErpPublicationPackageBody = z.object({
-    commandId, setId: id, adoption: z.object({ ...evidence, adoptedOn: day }).strict(), representative: z.object(evidence).strict(),
+    commandId, setId: id, route: z.enum(PUBLICATION_ROUTES).optional(), adoption: z.object({ ...evidence, adoptedOn: day }).strict(), representative: z.object(evidence).strict(),
     attachments: z.array(z.object({ component: z.enum(ATTACHED_COMPONENTS), ...evidence }).strict()).max(ATTACHED_COMPONENTS.length),
 }).strict();
 export const ErpPublicationFiledBody = z.object({ expectedVersion: version, externalReference: ref, filedOn: day }).strict();

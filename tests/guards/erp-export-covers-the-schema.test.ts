@@ -41,6 +41,7 @@ const SEALED: readonly string[] = [
     'filings: ErpFilingPacketPart.filingPartBase64',
     'payroll (payroll): ErpFilingPacketPart.filingPartBase64',
     'filings: ErpCitEntry.citExplanation',
+    'filings: ErpCitProfile.citProfileJson',
     'filings: ErpSaftProfile.saftProfileJson',
     'filings: ErpSaftParty.saftPartyJson',
     'cutover: ErpMigrationRow.migrationContent',

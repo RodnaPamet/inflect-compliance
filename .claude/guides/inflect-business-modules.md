@@ -2585,6 +2585,25 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   - Payroll's, medical and restricted records give everybody without the key the same
     answer for every month. `PRIVATE_DUTIES` follow the medical key in the list, the
     history, the record, the task and the audit row.
+- **A Bulgarian year's end (P35)** (`erp-year-end.prisma`, `src/lib/erp/{activity-report,year-end}`,
+  `src/lib/erp/cit/{expense-tax,profile,xml}`, `usecases/erp/year-end`, page
+  `/erp/year-end`). It records the yearly count, the activity report's number, the
+  owner's decision and the route of the published statements. It sends and posts
+  nothing.
+  - A corporate tax packet is blocked until the statistics' number stands.
+    `activity-standing.ts` is its one reader; "no activity" in the year's facts is
+    the one exception. Never take a number from anywhere else.
+  - A worksheet is bound to the approved statements' hash. Taking them back closes
+    an unfiled one (INVALIDATED) in the same transaction and marks a filed one to be
+    corrected; the return then waits for the correction or a recorded reason.
+  - НАП's layout is generated from its schema (`scripts/erp-cit-schema.ts`, pinned
+    hash) and never edited by hand. A year with none of its own is a rehearsal
+    file, refused at handoff. A new year is a new generated layout.
+  - Personal numbers live encrypted in `ErpCitProfile`, are shown by four digits and
+    are written into the file alone.
+  - A tax regime of an asset (double rate for AI equipment, electric cars, the
+    1,000 euro threshold) belongs to the day it was ACQUIRED, and a calculated month
+    keeps the rule it was calculated under.
 - **Change class**: the files that decide module access (edition rule, the
   files directly in `src/lib/modules/`, `app-layer/context.ts`,
   `lib/auth/guard.ts`, the `(app)` layout, the ownership map) are SIGNIFICANT,

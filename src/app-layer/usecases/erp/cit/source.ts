@@ -12,16 +12,20 @@ import { ConflictError } from '@/lib/errors/types';
 import type { EventContent } from '@/lib/erp/assets/events';
 import { dueLines } from '@/lib/erp/assets/register';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
-import type { CitBasis, CitCloseFacts, CitComputation, CitContent, CitFacts } from '@/lib/erp/cit/contract';
+import { citFinding, type CitBasis, type CitCloseFacts, type CitComputation, type CitContent, type CitFacts } from '@/lib/erp/cit/contract';
 import { computeCit, type CitInput } from '@/lib/erp/cit/compute';
+import type { CitProfile } from '@/lib/erp/cit/profile';
 import { citYearFindings, type CitYearChecks } from '@/lib/erp/cit/findings';
 import type { CitRuleset } from '@/lib/erp/cit/ruleset';
 import { ERP_CLOSE_SOURCE_SYSTEM, ERP_CLOSING_TRANSFER_DOCUMENT } from '@/lib/erp/close/contract';
 import type { FilingFinding } from '@/lib/erp/filing/contract';
 import { contentHashOf } from '@/lib/erp/vat/hash';
+import { statedNoActivity, storedCitFacts } from '@/lib/erp/stored-json';
 import { REGISTER_ASSETS_MAX, requireRegisterInTx } from '../assets/register';
 import { readProvisionalCloseInTx } from '../close/snapshot';
 import { readYearClosesInTx, type MonthClose } from '../close/year';
+import { newestCitProfileInTx } from './profile';
+import { readActivityStandingInTx } from '../year-end/activity-standing';
 
 const ZERO = BigInt(0);
 export const CIT_ENTRIES_MAX = 500;
@@ -162,7 +166,7 @@ async function readAssetsInTx(db: PrismaTx, tenantId: string, bookId: string, ta
     for (const l of dueLines(assets, to)) if (l.purpose === 'TAX') due.set(l.assetNumber, (due.get(l.assetNumber) ?? ZERO) + BigInt(l.amountMinor));
     const cars = await db.fixedAssetSchedule.findMany({
         where: { tenantId, schedulePurpose: 'TAX', taxCategory: 'V', annualRateBp: { gt: ruleset.cars.maxRateBp }, assetId: { in: assets.map((a) => a.id) } },
-        select: { assetId: true, annualRateBp: true }, distinct: ['assetId'], orderBy: { assetId: 'asc' }, take: CARS_MAX,
+        select: { assetId: true, annualRateBp: true, taxRegime: true }, distinct: ['assetId'], orderBy: { assetId: 'asc' }, take: CARS_MAX,
     });
     const inService = new Map(assets.map((a) => [a.id, a.inServiceOn]));
     const rows: CitInput['assets'] = [
@@ -176,7 +180,7 @@ async function readAssetsInTx(db: PrismaTx, tenantId: string, bookId: string, ta
         taxDue: [...due].map(([assetNumber, amountMinor]) => ({ assetNumber, amountMinor })),
         chargedInDisposalMonth: late.filter((l) => l.periodCode >= (leftIn.get(l.assetId) as string))
             .map((l) => ({ assetNumber: numberOf.get(l.assetId) ?? 0, periodCode: l.periodCode, amountMinor: BigInt(l._sum.amountMinor ?? 0) })),
-        categoryV: cars.map((c) => ({ assetNumber: numberOf.get(c.assetId) ?? 0, annualRateBp: c.annualRateBp ?? 0, inServiceOn: inService.get(c.assetId) ?? '' })),
+        categoryV: cars.map((c) => ({ assetNumber: numberOf.get(c.assetId) ?? 0, annualRateBp: c.annualRateBp ?? 0, inServiceOn: inService.get(c.assetId) ?? '', electric: c.taxRegime === 'ELECTRIC_CAR' })),
     };
 }
 
@@ -204,6 +208,9 @@ export interface CitYearSource {
     readonly basis: CitBasis;
     readonly close: CitCloseFacts;
     readonly computation: CitComputation;
+    readonly facts: CitFacts | null;
+    /** The company's details for НАП's file: people and their numbers, so they never go into the figures. */
+    readonly profile: CitProfile | null;
     /** The computation's own and what the closed year has to agree with. */
     readonly findings: readonly FilingFinding[];
     readonly sourceHash: string;
@@ -251,6 +258,9 @@ export async function readCitYearSourceInTx(
     const statements = await db.erpStatementSet.findFirst({
         where: { tenantId, bookId, fiscalYear: taxYear, statementBasis: 'FINAL', setStatus: 'APPROVED' }, select: { id: true, contentHash: true, correctionRequiredAt: true },
     });
+    const activityReport = await readActivityStandingInTx(db, tenantId, bookId, taxYear);
+    const noActivity = statedNoActivity(facts?.citFactsJson) && !result.resultMoved;
+    const details = await newestCitProfileInTx(db, tenantId, bookId);
     const frozen = last && snapshot
         ? { periodCode: last.periodCode, closeRunId: snapshot.runId, frozenHash: snapshot.frozenHash, resultBeforeTaxMinor: snapshot.frozen.resultBeforeTaxMinor } : null;
 
@@ -260,26 +270,31 @@ export async function readCitYearSourceInTx(
         ruleset, taxYear, incomeMinor: result.incomeMinor, netSalesMinor: result.netSalesMinor, expenseMinor: result.expenseMinor, resultMoved: result.resultMoved,
         financialExpenseMinor: result.financialExpenseMinor, assets: assets.rows, adjustments: stated('ADJUSTMENT'), advances: stated('ADVANCE'),
         losses: ofKind('LOSS').map((e) => ({ year: Number(e.entryCode), amountMinor: BigInt(e.amountMinor), usedMinor: BigInt(e.usedMinor ?? 0) })),
-        facts: facts ? facts.citFactsJson as unknown as CitFacts : null,
+        expenseBases: ofKind('EXPENSE_TAX').map((e) => ({ id: e.id, kind: e.entryCode, amountMinor: BigInt(e.amountMinor), lessMinor: BigInt(e.usedMinor ?? 0) })),
+        facts: storedCitFacts(facts?.citFactsJson),
     });
     const own = citYearFindings(ruleset, {
         basis: standing.basis, resultMinor: result.incomeMinor - result.expenseMinor - result.otherTaxMinor, frozenResultMinor: BigInt(frozen?.resultBeforeTaxMinor ?? '0'),
         taxDueMinor: BigInt(computation.taxDueMinor), bookedTaxMinor: result.bookedTaxMinor, deferredTaxMinor: result.deferredTaxMinor, otherTaxMinor: result.otherTaxMinor, openedMinor: result.openedMinor,
         ledgerDepreciationMinor: result.depreciationMinor, registerDepreciationMinor: assets.registerDepreciationMinor, taxDue: assets.taxDue,
         chargedInDisposalMonth: assets.chargedInDisposalMonth, categoryV: assets.categoryV, statements: statements ? { toCorrect: statements.correctionRequiredAt !== null } : null,
-        losses: computation.losses.years, priorLosses,
+        activityReport: activityReport ?? (noActivity ? 'NOT_OWED' : null), losses: computation.losses.years, priorLosses,
     });
+    const refunded = storedCitFacts(facts?.citFactsJson)?.overpaidUse === 'REFUND' && computation.balanceMinor.startsWith('-');
+    const aboutFile = standing.basis !== 'LOCKED' ? [] : !details?.profile ? [citFinding('CIT_PROFILE_MISSING')] : refunded && !details.profile.refund ? [citFinding('CIT_REFUND_ACCOUNT_MISSING')] : [];
     return {
-        basis: standing.basis, computation, findings: [...own, ...computation.findings],
+        basis: standing.basis, computation, facts: storedCitFacts(facts?.citFactsJson), profile: details?.profile ?? null,
+        findings: [...own, ...computation.findings, ...aboutFile],
         close: {
             basis: standing.basis, frozen, bookedTaxMinor: result.bookedTaxMinor.toString(), deferredTaxMinor: result.deferredTaxMinor.toString(),
             approvedStatements: statements?.contentHash ? { setId: statements.id, contentHash: statements.contentHash } : null,
+            activityReport,
         },
-        contributorUserIds: [...new Set([...(facts ? [facts.statedByUserId, facts.updatedByUserId] : []), ...entries.map((e) => e.statedByUserId), ...removers])].sort(),
+        contributorUserIds: [...new Set([...(details ? [details.changedByUserId] : []), ...(facts ? [facts.statedByUserId, facts.updatedByUserId] : []), ...entries.map((e) => e.statedByUserId), ...removers])].sort(),
         sourceHash: contentHashOf(plain({
             taxYear, months: standing.closes.map((m) => [m.periodCode, m.periodStatus, m.closeStatus, m.frozenHash, m.hasPostings]), result, assets,
             facts: facts?.citFactsJson ?? null, entries: entries.map((e) => [e.id, e.entryKind, e.entryCode, e.amountMinor, e.usedMinor]), priorLosses,
-            statements: statements ? [statements.id, statements.contentHash, statements.correctionRequiredAt !== null] : null, frozen,
+            statements: statements ? [statements.id, statements.contentHash, statements.correctionRequiredAt !== null] : null, frozen, activityReport, profileRevision: details?.revision ?? null,
         })),
     };
 }

@@ -24393,7 +24393,24 @@
       "ERP_PAY_RELIEFS_STATED": "Tax reliefs stated for payroll",
       "ERP_VAT_NUMBER_CHECKED": "VAT number checked in VIES",
       "ERP_VAT_CHECK_RECORDED": "VIES check recorded by hand",
-      "ERP_DUTY_RECORDED": "Duty recorded"
+      "ERP_DUTY_RECORDED": "Duty recorded",
+      "ERP_ACTIVITY_REPORT_PREPARED": "Activity report worksheet prepared",
+      "ERP_ACTIVITY_REPORT_SUBMITTED": "Activity report worksheet sent for approval",
+      "ERP_ACTIVITY_REPORT_APPROVED": "Activity report worksheet approved",
+      "ERP_ACTIVITY_REPORT_RETURNED": "Activity report worksheet sent back",
+      "ERP_ACTIVITY_REPORT_WITHDRAWN": "Activity report worksheet withdrawn",
+      "ERP_ACTIVITY_REPORT_SUPERSEDED": "Activity report replaced by its correction",
+      "ERP_ACTIVITY_REPORT_INVALIDATED": "Activity report worksheet no longer matches the statements",
+      "ERP_ACTIVITY_REPORT_FILED": "Incoming number of the activity report recorded",
+      "ERP_ACTIVITY_REPORT_TO_CORRECT": "Filed activity report marked to be corrected",
+      "ERP_ACTIVITY_REPORT_KEPT": "Filed activity report kept without a correction",
+      "ERP_ACTIVITY_REPORT_DOWNLOADED": "Activity report worksheet downloaded",
+      "ERP_CIT_PROFILE_SAVED": "Company details for the corporate tax return saved",
+      "ERP_OWNER_DECISION_RECORDED": "Owner’s decision on the year’s result recorded",
+      "ERP_OWNER_DECISION_REMOVED": "Owner’s decision on the year’s result removed",
+      "ERP_YEAR_INVENTORY_STATED": "Yearly inventory count stated",
+      "ERP_YEAR_INVENTORY_APPROVED": "Yearly inventory count confirmed",
+      "ERP_YEAR_INVENTORY_DECLINED": "Yearly inventory count refused"
     },
     "entity": {
       "access_review": "Access review",
@@ -25193,7 +25210,11 @@
       "erp_vat_number_check": "VAT number check",
       "erp_duty_record": "Duty record",
       "erp_reference_rate": "Reference rate",
-      "erp_reference_rate_read": "Reading of reference rates"
+      "erp_reference_rate_read": "Reading of reference rates",
+      "erp_activity_report": "Activity report",
+      "erp_year_inventory": "Yearly count",
+      "erp_owner_decision": "Owner's decision",
+      "erp_cit_profile": "Company details for the tax return"
     }
   },
   "workspaceText": {
@@ -35857,7 +35878,8 @@
         "suppliers": "Suppliers",
         "books": "Company books",
         "receivables": "Receivables",
-        "deadlines": "Deadlines"
+        "deadlines": "Deadlines",
+        "yearEnd": "Year end"
       },
       "overview": {
         "title": "ERP",
@@ -40205,7 +40227,8 @@
           "amounts": "Go to the amounts",
           "close": "Go to the month close",
           "assets": "Go to the asset register",
-          "statements": "Go to the financial statements"
+          "statements": "Go to the financial statements",
+          "yearEnd": "To the year end"
         },
         "annex": {
           "1011": "Annex 1 (form 1011)",
@@ -40243,7 +40266,11 @@
           "CIT_STATEMENTS_TO_CORRECT": "The approved financial statements need a correction",
           "CIT_FORM_NOT_PUBLISHED": "The form for this year is not published",
           "generic": "Something to check",
-          "CIT_DEFERRED_TAX": "Deferred tax was booked at the close"
+          "CIT_DEFERRED_TAX": "Deferred tax was booked at the close",
+          "CIT_ACTIVITY_REPORT_NOT_FILED": "The activity report has no number yet",
+          "CIT_ACTIVITY_REPORT_TO_CORRECT": "The activity report no longer matches the statements",
+          "CIT_PROFILE_MISSING": "The details of the company are not stated",
+          "CIT_REFUND_ACCOUNT_MISSING": "There is no account for the refund"
         },
         "finding": {
           "moreAssets": "{about}: this also holds for {more} more assets.",
@@ -40272,12 +40299,16 @@
           "CIT_OPENING_RESULT": "{amount} of the year’s result came in with opening balances, so its entries are not in this book.",
           "CIT_DEPRECIATION_OUTSIDE_REGISTER": "The ledger shows {ledger} of depreciation and the asset register {register}. The line follows the ledger.",
           "CIT_DISPOSAL_MONTH_CHARGED": "Asset {about} was charged {amount} for {periodCode}, the month it was disposed of. Check whether that month may be charged for tax.",
-          "CIT_CAR_RATE": "Car {about} is charged at {ratePercent}% a year. The highest rate for a car is {maxPercent}%, unless a higher one applies to an electric car.",
+          "CIT_CAR_RATE": "Car {about} is charged at {ratePercent}% a year. The highest rate for a car is {maxPercent}%. Only an electric car acquired since 2026 may have up to 50%.",
           "CIT_STATEMENTS_NOT_APPROVED": "The return rests on the year’s financial statements, and none is approved yet.",
           "CIT_STATEMENTS_TO_CORRECT": "The year changed after the statements were approved. Prepare a new revision.",
           "CIT_FORM_NOT_PUBLISHED": "The form for {about} is not published yet. The line numbers follow the last known form and may change.",
           "generic": "A check found something this page has no words for yet. Ask your accountant before filing.",
-          "CIT_DEFERRED_TAX": "{amount} of the tax booked at the close is deferred tax. It is not part of the tax due and is not compared with it. Check that it was meant as deferred tax."
+          "CIT_DEFERRED_TAX": "{amount} of the tax booked at the close is deferred tax. It is not part of the tax due and is not compared with it. Check that it was meant as deferred tax.",
+          "CIT_ACTIVITY_REPORT_NOT_FILED": "The return names the number of the activity report filed with the National Statistical Institute. File that report first and record its number.",
+          "CIT_ACTIVITY_REPORT_TO_CORRECT": "The statements changed after the report with number {about} was filed. Correct it, or record why no correction is filed.",
+          "CIT_PROFILE_MISSING": "The file for the tax agency names the company, who represents it and who prepared the statements. State them under the amounts.",
+          "CIT_REFUND_ACCOUNT_MISSING": "Overpaid tax is asked back, so the return names a bank account. Add it to the details of the company."
         },
         "rows": {
           "title": "From accounting result to tax due",
@@ -40445,6 +40476,20 @@
             "proof": "The number of the payment order or bank statement.",
             "confirm": "Add advance",
             "added": "Advance added."
+          },
+          "EXPENSE_TAX": {
+            "title": "Expenses with a tax of their own",
+            "desc": "What the company spent over the year on each kind, before the tax.",
+            "add": "Expense",
+            "noEntries": "No such expenses yet",
+            "noEntriesHint": "Add hospitality, benefits in kind or private use of company things, each as one amount for the year.",
+            "formTitle": "Add an expense with a tax of its own",
+            "formDesc": "The whole amount for {year}, with the document it comes from.",
+            "code": "Kind",
+            "amount": "Spent over the year",
+            "proof": "The number of the calculation or ledger report it comes from.",
+            "confirm": "Add expense",
+            "added": "Expense added."
           }
         },
         "entry": {
@@ -40625,7 +40670,11 @@
           "ANNEX_1012": "Annex 2 (form 1012)",
           "ANNEX_1013": "Annex 3 (form 1013)",
           "STATISTICS": "Statistical data",
-          "generic": "Another part of the return ({code})"
+          "generic": "Another part of the return ({code})",
+          "PART_VI": "Part VI: dealings with related parties",
+          "PART_VII": "Part VII: hidden distribution of profit",
+          "PART_IX": "Part IX: choice of tax for income in kind",
+          "PART_X": "Part X: owners of a foreign company with a place of business here"
         },
         "row": {
           "1000": "Foreign profits, decrease",
@@ -40714,6 +40763,8 @@
           "8200": "Reorganisation (Article 157)",
           "8210": "Tax loss deducted",
           "8211": "of which from a source in Bulgaria",
+          "8212": "of which from abroad, exemption with progression",
+          "8213": "of which from abroad, tax credit",
           "8220": "Other decreases",
           "8230": "Hybrid mismatches",
           "8240": "Unemployed people hired",
@@ -40730,6 +40781,92 @@
           "0700": "Total increases",
           "0800": "Total decreases",
           "0900": "Foreign profits, increase"
+        },
+        "expenseTax": {
+          "title": "Tax on expenses",
+          "desc": "A separate tax on hospitality, on benefits in kind and on company things used privately. It is declared in the same return.",
+          "noTaxes": "No taxed expenses yet",
+          "noTaxesHint": "Add them under the amounts if the company had any.",
+          "spent": "Spent",
+          "less": "Less",
+          "lessHint": "What the person paid back or the income from it. Enter 0 if there was none.",
+          "lessTooHigh": "It cannot be more than what was spent.",
+          "base": "Taxed amount",
+          "tax": "Tax at {rate}%",
+          "total": "Tax on expenses in total"
+        },
+        "expenseKind": {
+          "REPRESENTATION": "Hospitality",
+          "SOCIAL_IN_KIND": "Benefits in kind for staff",
+          "PRIVATE_USE": "Private use of company things"
+        },
+        "company": {
+          "title": "The company",
+          "desc": "The details the tax agency's file asks for. They are stored encrypted.",
+          "name": "Name",
+          "number": "Company number (EIK)",
+          "kind": "Kind of company",
+          "kindOf": {
+            "NON_FINANCIAL": "Non-financial company",
+            "FINANCIAL": "Financial company",
+            "INSURER": "Insurer",
+            "PARTNERSHIP": "Partnership without legal personality",
+            "NON_PROFIT": "Non-profit organization"
+          },
+          "address": "Address",
+          "representatives": "Who represents the company",
+          "accountant": "Who prepared the statements",
+          "accountantKind": "Accountant",
+          "accountantOf": {
+            "PERSON": "A person",
+            "FIRM": "An accounting firm"
+          },
+          "tie": "How the person works for the company",
+          "tieOf": {
+            "EMPLOYED": "Employed",
+            "CONTRACT": "Under a services contract"
+          },
+          "activity": "Main activity",
+          "activityHint": "The code of the activity (KID), digits only, such as 6210.",
+          "placeAbroad": "The company has a place of business abroad",
+          "incomeAbroad": "The company had income from abroad",
+          "refund": "Account for a refund",
+          "refundHint": "Needed only when overpaid tax is asked back.",
+          "saved": "Version {revision}, saved on {day}.",
+          "notStatedHint": "The file for the tax agency cannot be made until these are stated.",
+          "formTitle": "Details of the company",
+          "formDesc": "As they stand in the Commercial Register. They go into the return and nowhere else.",
+          "confirm": "Save details",
+          "done": "The details are saved.",
+          "numberHint": "EGN, LNCh or the number the tax agency gave. A saved one shows its last four digits.",
+          "addPerson": "Person",
+          "removePerson": "Remove {name}",
+          "problem": {
+            "REQUIRED": "Fill this in.",
+            "TOO_LONG": "This is too long.",
+            "NOT_VALID": "This is not valid. Check it."
+          },
+          "field": {
+            "companyName": "Name",
+            "entityKind": "Kind of company",
+            "region": "Region",
+            "municipality": "Municipality",
+            "city": "Town",
+            "street": "Street and number",
+            "postalCode": "Postal code",
+            "representatives": "Who represents the company",
+            "personName": "Name of the person",
+            "personalNumber": "Personal number",
+            "accountantName": "Name of the accountant",
+            "companyNumber": "Company number (EIK) of the firm",
+            "tie": "How the person works for the company",
+            "activityCode": "Activity code",
+            "activityName": "Name of the activity",
+            "bankName": "Bank",
+            "iban": "IBAN",
+            "bic": "BIC",
+            "generic": "One of the fields"
+          }
         }
       },
       "filings": {
@@ -41212,7 +41349,8 @@
         "file": {
           "SAFT_XML": "SAF-T file (XML)",
           "CIT_SCHEDULE": "Tax schedule",
-          "CIT_SCHEDULE_CSV": "Tax schedule for a spreadsheet (CSV)"
+          "CIT_SCHEDULE_CSV": "Tax schedule for a spreadsheet (CSV)",
+          "CIT_RETURN_XML": "Return for the tax portal (XML)"
         },
         "attempt": {
           "name": "Submission {no}",
@@ -45434,7 +45572,10 @@
           "ERP_PUBLICATION_EXISTS": "These statements already have a package. File it or withdraw it first.",
           "ERP_PUBLICATION_STATE": "This package is already filed or withdrawn.",
           "NO_ANSWER": "No answer came back, so it may or may not have been saved. Send it again as it is: it will not be recorded twice.",
-          "generic": "This could not be done. Reload the page and try again."
+          "generic": "This could not be done. Reload the page and try again.",
+          "ERP_PUBLICATION_LIMIT": "The entry point takes two packages for a year, and both are filed.",
+          "ERP_PUBLICATION_REPORT_MISSING": "The institute makes the statements from the activity report. Record the number of that report first, or attach your own statements.",
+          "ERP_PUBLICATION_REPORT_TO_CORRECT": "The activity report no longer matches the statements. File its correction first, or attach your own statements."
         },
         "tab": {
           "statements": "Statements",
@@ -45579,7 +45720,15 @@
             "REGISTRY_AGENCY_G2": "Registry Agency, application G2",
             "SINGLE_ENTRY_POINT": "Single entry point"
           },
-          "packagesWhen": "One can be prepared once final statements are approved and signed."
+          "packagesWhen": "One can be prepared once final statements are approved and signed.",
+          "route": "How the statements get there",
+          "routeDesc": "The single entry point takes the statements in two ways.",
+          "routeOf": {
+            "GENERATED_BY_NSI": "The statistical institute makes them from the activity report",
+            "ATTACHED": "Our own statements are attached"
+          },
+          "report": "Number of the activity report",
+          "noReport": "Not recorded"
         },
         "filed": {
           "action": "Record filing",
@@ -46004,7 +46153,8 @@
           "taxRateCap": "The tax rate is above what the category allows.",
           "prior": "Earlier depreciation is an amount like 100.00.",
           "share": "Enter the share as a percentage.",
-          "sharesTotal": "The shares make 100% together."
+          "sharesTotal": "The shares make 100% together.",
+          "taxRegime": "This rule does not apply on these days. Choose another."
         },
         "source": {
           "label": "Comes from",
@@ -46156,7 +46306,10 @@
           "lastForecast": "Fully depreciated in",
           "ownWork": "You prepared this asset, so another person with approval rights approves or rejects it.",
           "changeWaits": "A change to this asset waits for a decision. See Changes.",
-          "approval": "Approval"
+          "approval": "Approval",
+          "rateAfter": "Rate after {period}",
+          "taxValue": "For tax",
+          "belowTaxFrom": "Costs less than {amount}, so it need not be a tax fixed asset"
         },
         "schedule": {
           "description": "Only the accounting depreciation is posted to the ledger. A dash means nothing is charged that month.",
@@ -46238,7 +46391,18 @@
           }
         },
         "approveAlone": "You also prepared this. It will be marked as approved by one person.",
-        "approvedAlone": "Approved by one person"
+        "approvedAlone": "Approved by one person",
+        "taxRegime": {
+          "label": "Rule for the tax rate",
+          "hint": "Shown when the days and the category allow more than one. Your accountant confirms that the conditions are met.",
+          "option": "{rule}, up to {rate} a year",
+          "kind": {
+            "ORDINARY": "Ordinary rate of the category",
+            "AI_DOUBLE": "Double rate for AI and high-performance computing",
+            "ELECTRIC_CAR": "Electric car"
+          }
+        },
+        "taxAssetFrom": "For tax, an asset bought on this day counts as a fixed asset from {amount}."
       },
       "stockValue": {
         "title": "Stock value",
@@ -51379,7 +51543,8 @@
           "STATEMENTS": "Open financial statements",
           "PAYROLL": "Open payroll",
           "BENEFITS": "Open sick and maternity papers",
-          "EMPLOYMENT": "Open employment"
+          "EMPLOYMENT": "Open employment",
+          "YEAR_END": "Open year end"
         },
         "sheet": {
           "when": "When and why",
@@ -51497,6 +51662,359 @@
           "link": "Open the NRA’s portal",
           "credentials": "The VAT return, VIES, the annual tax return, SAF-T and the request for an API key take an electronic signature (KEP). The social insurance declarations and the employment register also take a PIK. An API key of the NRA is valid for 365 days.",
           "secrets": "Never enter a password, a PIN, a PIK or the signature itself here. Inflect keeps only the name of the place where it is kept."
+        }
+      },
+      "yearEnd": {
+        "title": "Year end",
+        "description": "The five steps that close a tax year in Bulgaria, in the order they are done.",
+        "loadFailed": "The year could not be read. Reload the page.",
+        "rehearsal": "This book is a rehearsal. Nothing here is meant to be filed.",
+        "noPeriods": "No years yet",
+        "noPeriodsDesc": "A tax year appears here once the book has its months.",
+        "stale": "Somebody changed this meanwhile. The page now shows the current state.",
+        "steps": "Steps of the year",
+        "stepNumbered": "{number}. {step}",
+        "reason": "Reason",
+        "proof": "Document",
+        "undo": "Undo",
+        "approvedAlone": "Approved by one person",
+        "newestOnly": "Showing the newest {count}.",
+        "notReviewed": "No accountant has confirmed yet how the statements are mapped to this form. Check the figures before you file them.",
+        "badAmount": "Enter an amount like 1250.00.",
+        "badNumber": "Use letters, digits, spaces and . _ : / # № -, starting with a letter or digit.",
+        "badThousands": "Enter whole thousands, such as 12.",
+        "filters": {
+          "book": "Company book",
+          "bookDesc": "The company whose year is shown",
+          "year": "Tax year",
+          "yearDesc": "The year being closed"
+        },
+        "step": {
+          "INVENTORY": "Yearly count",
+          "ACTIVITY": "Activity report",
+          "TAX_RETURN": "Corporate tax return",
+          "OWNER_DECISION": "Owner's decision",
+          "STATEMENTS": "Published statements"
+        },
+        "stepDesc": {
+          "INVENTORY": "What the company has and owes, compared with its books.",
+          "ACTIVITY": "The yearly report to the National Statistical Institute, in thousands of euro. It is filed before the tax return.",
+          "TAX_RETURN": "The return to the National Revenue Agency. It names the number of the activity report.",
+          "OWNER_DECISION": "Where the profit goes, or how the loss is covered. A decision of a sole owner needs no notary.",
+          "STATEMENTS": "The annual statements, filed in the Commercial Register."
+        },
+        "standing": {
+          "DONE": "Done",
+          "WAITING": "In progress",
+          "ATTENTION": "Needs attention",
+          "TODO": "To do",
+          "NOT_NEEDED": "Not needed"
+        },
+        "next": {
+          "title": "Next: {step}",
+          "allDone": "{year} is done",
+          "allDoneDesc": "Every step of the year is recorded.",
+          "INVENTORY": "Record what the count showed, or that the company is too small to owe one.",
+          "ACTIVITY": "Prepare the figures, file them with the institute, then record the number it gives.",
+          "TAX_RETURN": "Open the tax page to check the tax and prepare the return.",
+          "OWNER_DECISION": "Record what the signed decision says about the result.",
+          "STATEMENTS": "Open the statements to prepare the papers for publication."
+        },
+        "inventory": {
+          "add": "Count",
+          "countedOn": "Counted on {day}",
+          "notOwed": "No count is owed: sales are within the limit",
+          "adjustedBy": "Put right by {amount}",
+          "netSales": "Net sales",
+          "limitUnknown": "A company with net sales up to {limit} owes no yearly count. Sales are known once the statements are prepared.",
+          "limitBelow": "Net sales are {sales}, within the limit of {limit}, so no yearly count is owed. One may still be recorded.",
+          "limitAbove": "Net sales are {sales}, above the limit of {limit}, so a yearly count is owed.",
+          "noRecords": "No count recorded yet",
+          "noRecordsHint": "Record what each part of the count showed. Another person confirms it.",
+          "stated": "The record is saved and waits for a decision.",
+          "formTitle": "Yearly count for {year}",
+          "formDesc": "Inflect keeps what the count showed and where its papers are. It does not change the books.",
+          "confirm": "Save record",
+          "kind": "What to record",
+          "kindOf": {
+            "COUNTED": "A count was made",
+            "EXEMPT_SMALL": "No count is owed this year"
+          },
+          "day": "Day of the count",
+          "dayDesc": "The last day, if it took several.",
+          "adjusted": "Put right by",
+          "adjustedDesc": "With a minus when less was found than the books say.",
+          "paperCounted": "The protocol of the count",
+          "paperExempt": "The paper that states it",
+          "approve": {
+            "title": "Confirm this record?",
+            "description": "It becomes the count of the year. An earlier confirmed one is replaced.",
+            "confirm": "Confirm record",
+            "done": "The record is confirmed."
+          },
+          "decline": {
+            "title": "Reject this record?",
+            "description": "It stays in the history and does not count for the year.",
+            "confirm": "Reject record",
+            "done": "The record is rejected."
+          }
+        },
+        "inventoryStatus": {
+          "PROPOSED": "Waits for a decision",
+          "APPROVED": "Confirmed",
+          "DECLINED": "Rejected",
+          "REPLACED": "Replaced",
+          "generic": "Unknown"
+        },
+        "area": {
+          "FIXED_ASSETS": "Fixed assets",
+          "STOCK": "Stock",
+          "CASH": "Cash",
+          "BANK": "Bank accounts",
+          "RECEIVABLES": "Receivables",
+          "PAYABLES": "Payables",
+          "OTHER": "Other"
+        },
+        "outcome": {
+          "AGREES": "Agrees with the books",
+          "ADJUSTED": "The books were put right",
+          "NOTHING_HELD": "The company has none"
+        },
+        "activity": {
+          "add": "Worksheet",
+          "worksheetNo": "Worksheet {number}",
+          "outsideNo": "Record {number}, filed without a worksheet",
+          "toCorrect": "The statements changed after this report was filed. Prepare a correction, or record why none is filed.",
+          "blockers": "{count, plural, one {# thing stops} other {# things stop}} this worksheet. Open it to see what.",
+          "number": "Incoming number",
+          "filedOn": "Filed on",
+          "read": "Open figures",
+          "recordNumber": "Record number",
+          "recordOutside": "Record a report filed elsewhere",
+          "notOwed": "The company is stated to have had no activity in {year}, so it owes no activity report.",
+          "form": "Form",
+          "dueOn": "Last day",
+          "correctableUntil": "Can be corrected until",
+          "formUnknown": "The form for {year} is not known here. File the report in the institute's own system and record its number.",
+          "noReports": "No activity report yet",
+          "noReportsHint": "Prepare a worksheet to see every figure by the form's own code.",
+          "statementsFirst": "A worksheet is made from the approved statements of the year. Approve them first, or record a report filed elsewhere.",
+          "numberSaved": "The number is recorded.",
+          "numberTitle": "Number of the activity report for {year}",
+          "numberDesc": "Record it once the institute has accepted the figures of this worksheet.",
+          "numberOutsideDesc": "For a report filed without a worksheet from here. Its figures are not kept, only its number.",
+          "numberConfirm": "Record number",
+          "numberCorrects": "This corrects the report filed under number {number}.",
+          "numberHint": "As it stands on the institute's receipt.",
+          "receipt": "The receipt",
+          "prepared": "The worksheet is ready.",
+          "formTitle": "Activity report for {year}",
+          "formDesc": "Most figures come from the approved statements. Enter only what the accounts do not hold, in whole thousands.",
+          "confirm": "Prepare worksheet",
+          "nothingToState": "The statements answer every figure. Nothing needs to be entered.",
+          "left": "{year}: {left} of {total} thousand still to place.",
+          "adds": "{year}: the lines make {total} thousand together.",
+          "within": "{year}: each line is a part of {total} thousand.",
+          "figureFor": "{label}, {year}",
+          "thousands": "In thousands",
+          "notStated": "Not stated",
+          "sheetDesc": "Copy these figures into the institute's system. Inflect does not send them.",
+          "altered": "This worksheet is not the one that was prepared. Do not use it.",
+          "findings": "To check",
+          "stops": "Must be fixed",
+          "look": "Check",
+          "file": "Download for a spreadsheet (CSV)",
+          "filledOnly": "Only filled lines",
+          "showAll": "All lines",
+          "priorEmptyHint": "There are no statements for the year before, so its column is empty.",
+          "section": {
+            "ASSETS": "Assets",
+            "FUNDING": "Equity and liabilities",
+            "EXPENSES": "Expenses",
+            "INCOME": "Income"
+          },
+          "leftOut": "Not included",
+          "leftOutDesc": "Fill these parts directly in the institute's system.",
+          "submit": {
+            "action": "Submit for approval",
+            "title": "Submit this worksheet?",
+            "description": "Another person checks the figures before they are filed.",
+            "confirm": "Submit worksheet",
+            "done": "The worksheet waits for approval."
+          },
+          "approve": {
+            "action": "Approve",
+            "title": "Approve this worksheet?",
+            "description": "Its figures may then be filed with the institute.",
+            "confirm": "Approve worksheet",
+            "done": "The worksheet is approved. File it and record the number."
+          },
+          "return": {
+            "action": "Return",
+            "title": "Return this worksheet?",
+            "description": "The person who prepared it makes a new one.",
+            "confirm": "Return worksheet",
+            "done": "The worksheet is returned."
+          },
+          "withdraw": {
+            "action": "Withdraw",
+            "title": "Withdraw this worksheet?",
+            "description": "It stays in the history. A new one can be prepared.",
+            "confirm": "Withdraw worksheet",
+            "done": "The worksheet is withdrawn."
+          },
+          "withdrawNumber": {
+            "action": "Number recorded by mistake",
+            "title": "Withdraw this number?",
+            "description": "The tax return is blocked again until the right number is recorded. What you filed with the institute does not change.",
+            "confirm": "Withdraw number",
+            "done": "The number is withdrawn."
+          },
+          "keep": {
+            "action": "No correction is filed",
+            "title": "Keep the report as filed?",
+            "description": "Say why no correction follows. The tax return can then be prepared.",
+            "confirm": "Keep report",
+            "done": "The report stays as filed."
+          }
+        },
+        "activityStatus": {
+          "DRAFT": "Draft",
+          "PENDING_APPROVAL": "Waits for approval",
+          "APPROVED": "Approved, to be filed",
+          "FILED": "Filed",
+          "SUPERSEDED": "Corrected",
+          "RETURNED": "Returned",
+          "WITHDRAWN": "Withdrawn",
+          "INVALIDATED": "Out of date",
+          "generic": "Unknown"
+        },
+        "closed": {
+          "FIGURES_WRONG": "Figures are wrong",
+          "DETAIL_WRONG": "The details entered by hand are wrong",
+          "OTHER": "Another reason",
+          "PREPARED_IN_ERROR": "Prepared by mistake",
+          "RECORDED_IN_ERROR": "The number was recorded by mistake",
+          "REPLACED": "Replaced by a newer worksheet",
+          "CORRECTED": "A correction was filed",
+          "STATEMENTS_TAKEN_BACK": "The statements it was made from were taken back",
+          "STATEMENTS_CORRECTED": "The statements it was made from were corrected",
+          "generic": "No longer in use"
+        },
+        "keep": {
+          "NO_FIGURE_CHANGED": "No figure of the report changed",
+          "CORRECTION_WINDOW_CLOSED": "The time for a correction has passed",
+          "generic": "Kept as filed"
+        },
+        "finding": {
+          "ACTIVITY_DETAIL_MISSING": "Code {code} is {total} thousand in {year} and has to be divided among its lines. Prepare the worksheet again and enter them.",
+          "ACTIVITY_DETAIL_DOES_NOT_ADD": "The lines of code {code} make {stated} thousand in {year}, and the statements show {total}.",
+          "ACTIVITY_DETAIL_ABOVE_PARENT": "Code {code} is {stated} thousand in {year}, more than the {total} thousand it is a part of.",
+          "ACTIVITY_TOTALS_DIFFER": "Two totals that should be equal differ in {year}: {left} and {right} thousand (codes {code}).",
+          "ACTIVITY_DETAIL_NOT_STATED": "These lines are left empty. Enter them if the company has such amounts: {code}.",
+          "ACTIVITY_MATURITY_NOT_STATED": "It is not stated which part is due within a year and which later: {code}.",
+          "ACTIVITY_ROUNDING_DIFFERS": "Because of rounding the result of {year} is {balance} thousand on the balance sheet and {income} on the income statement.",
+          "ACTIVITY_INVENTORY_NOT_RECORDED": "No yearly count is confirmed for this year.",
+          "generic": "Something to check ({code})"
+        },
+        "tax": {
+          "open": "Open tax page",
+          "blocked": "The return cannot be marked ready until the number of the activity report is recorded.",
+          "blockedCorrection": "The return cannot be marked ready until the activity report is corrected or kept as filed.",
+          "packet": "Return",
+          "noPacket": "Not prepared",
+          "openPacket": "Open version {revision}"
+        },
+        "publish": {
+          "open": "Open statements",
+          "inactiveHint": "A company with no activity files a declaration instead of statements. Your accountant files it in the Commercial Register.",
+          "toCorrect": "The approved statements no longer match the books. Correct them before they are published.",
+          "set": "Statements",
+          "noSet": "Not prepared",
+          "package": "Package",
+          "noPackage": "Not prepared"
+        },
+        "decision": {
+          "add": "Decision",
+          "loss": "Loss for the year",
+          "profit": "Profit for the year",
+          "noDecisions": "No decision recorded yet",
+          "noDecisionsHint": "Record the signed decision: what it says about the result and where the paper is.",
+          "statementsFirst": "The result comes from the approved statements. Approve them first.",
+          "decidedOn": "Decided on {day}",
+          "outdated": "The statements changed after this decision. Remove it and record the new one.",
+          "dividendNote": "A dividend carries a tax of its own. Inflect does not declare or pay it from here.",
+          "remove": "Remove decision",
+          "removed": "Decision {number} is removed",
+          "recorded": "The decision is recorded.",
+          "formTitle": "Owner's decision on {year}",
+          "formDesc": "Enter what the signed paper says. Nothing is posted in the books.",
+          "confirm": "Save decision",
+          "day": "Day of the decision",
+          "nothingToPlace": "The result of the year is zero, so there is nothing to divide.",
+          "allPlaced": "All {total} are placed.",
+          "left": "{left} of {total} still to place.",
+          "paper": "The signed decision"
+        },
+        "decisionStatus": {
+          "ACTIVE": "In force",
+          "REMOVED": "Removed",
+          "generic": "Unknown"
+        },
+        "allocation": {
+          "DIVIDEND": "Dividend",
+          "RESERVES": "To reserves",
+          "COVER_LOSSES": "Covers earlier losses",
+          "RETAINED": "Kept as retained profit",
+          "CARRIED_FORWARD": "Left uncovered",
+          "FROM_RESERVES": "Covered from reserves",
+          "FROM_PROFITS": "Covered from earlier profits",
+          "OWNER_CONTRIBUTION": "Covered by the owner"
+        },
+        "allocationHint": {
+          "DIVIDEND": "Paid to the owner.",
+          "RESERVES": "Set aside in the company.",
+          "COVER_LOSSES": "Used against losses of earlier years.",
+          "RETAINED": "Stays undivided for a later decision.",
+          "CARRIED_FORWARD": "Carried into the next years.",
+          "FROM_RESERVES": "Taken from what was set aside.",
+          "FROM_PROFITS": "Taken from undivided profits.",
+          "OWNER_CONTRIBUTION": "Paid in by the owner."
+        },
+        "refusal": {
+          "ERP_STALE_VERSION": "Somebody changed this meanwhile. The page shows the current state. Check it and try again.",
+          "ERP_COMMAND_REUSED": "Your first try was already saved. Close this window and check the list.",
+          "ERP_FIELD_INVALID": "One of the fields was not accepted. Check them and try again.",
+          "ERP_SECRET_REFUSED": "The text looks like a password or a key. Remove it and try again.",
+          "ERP_PERSON_REQUIRED": "Only a signed-in person can do this.",
+          "ERP_BOOK_ARCHIVED": "This book is archived and takes no changes.",
+          "ERP_ACTIVITY_IN_REVIEW": "A worksheet of this year waits for a decision or for its number. Decide or withdraw it first.",
+          "ERP_ACTIVITY_NOTHING_TO_CORRECT": "There is nothing to correct for this year.",
+          "ERP_ACTIVITY_ALREADY_FILED": "A report is already filed for this year. Reload the page to correct it.",
+          "ERP_ACTIVITY_CORRECTION_TAKEN": "The report of this year was already corrected once, and the institute takes one correction.",
+          "ERP_ACTIVITY_FORM_UNKNOWN": "The form of this year is not known here. File it in the institute's system and record its number.",
+          "ERP_ACTIVITY_NOT_OWED": "The year is stated to have had no activity, so no report is owed.",
+          "ERP_ACTIVITY_STATEMENTS_MISSING": "Approve the final statements of the year first.",
+          "ERP_ACTIVITY_STATEMENTS_CHANGED": "The statements changed. Prepare the worksheet again.",
+          "ERP_ACTIVITY_STATE": "The report is no longer at this step. The page shows where it stands.",
+          "ERP_ACTIVITY_SELF_APPROVAL": "You prepared or submitted this worksheet, so another person approves it.",
+          "ERP_ACTIVITY_ALTERED": "The stored worksheet is not the one that was prepared. Withdraw it and prepare a new one.",
+          "ERP_ACTIVITY_BLOCKED": "Something in the worksheet still has to be fixed. Open it to see what.",
+          "ERP_ACTIVITY_CORRECTION_CLOSED": "The last day for a correction has passed.",
+          "ERP_ACTIVITY_FIGURES_DIFFER": "At least one figure differs from the filed report, or its figures are not kept here. File a correction.",
+          "ERP_ACTIVITY_STILL_CORRECTABLE": "This report can still be corrected.",
+          "ERP_STATEMENTS_ALTERED": "The stored statements are not the ones that were approved. Do not use them.",
+          "ERP_INVENTORY_IN_REVIEW": "A record of this year already waits for a decision.",
+          "ERP_INVENTORY_SALES_UNKNOWN": "Prepare the statements first. The limit is compared with their net sales.",
+          "ERP_INVENTORY_NOT_EXEMPT": "Net sales are above the limit, so a count is owed.",
+          "ERP_INVENTORY_STATE": "This record was already decided.",
+          "ERP_INVENTORY_SELF_APPROVAL": "You made this record, so another person confirms it.",
+          "ERP_OWNER_DECISION_EXISTS": "This year already has a decision. Remove it first if it was entered wrong.",
+          "ERP_OWNER_DECISION_STATEMENTS_MISSING": "Approve the final statements of the year first.",
+          "ERP_OWNER_DECISION_PARTS": "The amounts do not make the whole result.",
+          "ERP_OWNER_DECISION_STATE": "This decision was already removed.",
+          "NO_ANSWER": "No answer came. Check your connection and send it again. It is recorded only once.",
+          "generic": "That could not be done. Reload the page and try again."
         }
       }
     },

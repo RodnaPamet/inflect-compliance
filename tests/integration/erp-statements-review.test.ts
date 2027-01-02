@@ -9,6 +9,8 @@
 import type { PrismaClient } from '@prisma/client';
 import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
+import { approvedWorksheet, proofOf } from '../helpers/erp-year-end';
+import { getErpActivityReport, recordErpActivityReportFiled } from '@/app-layer/usecases/erp/year-end/activity-reports';
 import { closeCommand, closeLine, closeWorld, type CloseCompany } from '../helpers/erp-close';
 import { command, line, sha, statementsFixture } from '../helpers/erp-statements-fixture';
 import { closeErpFiscalPeriod, openErpFiscalPeriod } from '@/app-layer/usecases/erp/books';
@@ -76,7 +78,7 @@ const sign = (c: CloseCompany, set: { id: string; contentHash: string }, signerR
     signerRole, contentHash: set.contentHash, signedOn: today(), evidenceReference: `DMS-SIGN-${signerRole}`, evidenceSha256: sha(signerRole),
 });
 const publish = (c: CloseCompany, setId: string) => prepareErpPublicationPackage(c.owner, c.bookId, {
-    commandId: command(), setId, adoption: { evidenceReference: 'DMS-ADOPT-1', sha256: sha('adoption'), adoptedOn: today() },
+    commandId: command(), setId, route: 'ATTACHED' as const, adoption: { evidenceReference: 'DMS-ADOPT-1', sha256: sha('adoption'), adoptedOn: today() },
     representative: { evidenceReference: 'DMS-POWER-1', sha256: sha('power') },
     attachments: [{ component: 'NOTES', evidenceReference: 'DMS-NOTES-1', sha256: sha('notes') }, { component: 'ACTIVITY_REPORT', evidenceReference: 'DMS-REPORT-1', sha256: sha('report') }],
 });
@@ -118,11 +120,19 @@ describe('a whole year through the product\'s own steps', () => {
         expect(first.closeRunIds).toHaveLength(12);
         await sign(c, first, 'PREPARER');
         await sign(c, first, 'MANAGER');
+        // In thousands: 1 of capital, 1 of sales, 2 of cash.
+        const stated = { '05120': { now: '1' }, '15130': { now: '1' }, '03411': { now: '2' } };
+        const sheet = await approvedWorksheet(c, stated);
+        expect(sheet).toMatchObject({ reportStatus: 'APPROVED', setId: first.id, blockerCount: 0 });
         const pack = await publish(c, first.id);
         expect((await getErpPublicationPackage(c.owner, c.bookId, pack.id)).outdated).toBe(false);
 
         await reopen(c, '2026-12');
         expect(await getErpStatements(c.reader, c.bookId, first.id)).toMatchObject({ setStatus: 'APPROVED', integrity: 'VERIFIED', correctionRequiredAt: expect.anything() });
+        // One closing entry is enough: the approved worksheet of the activity report goes back with the statements it rests on.
+        expect(await getErpActivityReport(c.reader, c.bookId, sheet.id)).toMatchObject({ reportStatus: 'INVALIDATED', closedCode: 'STATEMENTS_TAKEN_BACK', integrity: 'VERIFIED' });
+        expect(await reasonOf(recordErpActivityReportFiled(c.owner, c.bookId, sheet.id, { expectedVersion: sheet.version + 1, incomingNumber: 'SYN-1', filedOn: today(), proof: proofOf('DMS-NSI-1') }))).toBe('ERP_ACTIVITY_STATE');
+        expect(await reasonOf(approvedWorksheet(c, stated))).toBe('ERP_ACTIVITY_STATEMENTS_MISSING');
         // Nothing made for the old figures may leave any more.
         expect(await getErpPublicationPackage(c.owner, c.bookId, pack.id)).toMatchObject({ integrity: 'VERIFIED', outdated: true });
         await withdrawErpPublicationPackage(c.owner, c.bookId, pack.id, { expectedVersion: 1, code: 'STATEMENTS_CORRECTED' });
@@ -136,6 +146,7 @@ describe('a whole year through the product\'s own steps', () => {
         const second = await approve(c);
         expect(second.revision).toBe(thrown.revision + 1);
         expect(second.priorSetId).toBe(first.id);
+        expect(await approvedWorksheet(c, stated)).toMatchObject({ reportStatus: 'APPROVED', setId: second.id, revision: 2 });
         expect(second.differences).toContainEqual({ line: 'PL.RESULT', priorMinor: '100000', minor: '97000', changeMinor: '-3000' });
         // The second transfer moved the difference only, and equity shows neither.
         expect([equityOf(second, 'RESULT'), equityOf(second, 'INCREASES'), equityOf(second, 'DECREASES')]).toEqual(['97000', '100000', '0']);

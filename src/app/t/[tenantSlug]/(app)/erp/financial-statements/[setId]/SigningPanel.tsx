@@ -50,6 +50,8 @@ function PackageCard({ made, thisSet, onFiled, onWithdraw }: { made: Publication
             <dl className="grid grid-cols-1 gap-compact sm:grid-cols-2">
                 <Fact label={t('publication.preparedOn')} value={formatDate(made.createdAt)} />
                 <Fact label={t('publication.adoptedOn')} value={formatDate(made.manifest.adoption.adoptedOn)} />
+                {made.manifest.route && <Fact label={t('publication.route')} value={t(`publication.routeOf.${made.manifest.route}`)} />}
+                {made.manifest.activityReport && <Fact label={t('publication.report')} value={made.manifest.activityReport.incomingNumber} />}
                 {made.externalReference && <Fact label={t('filed.reference')} value={made.externalReference} />}
                 {made.filedOn && <Fact label={t('filed.day')} value={formatDate(made.filedOn)} />}
             </dl>
@@ -148,6 +150,7 @@ export function SigningPanel({
                     <dl className="grid grid-cols-1 gap-default sm:grid-cols-2" id="erp-statement-publication-facts">
                         <Fact label={t('publication.where')} value={t(`publication.channel.${facts.channel}`)} />
                         <Fact label={t('publication.deadline')} value={facts.deadline ? t('publication.deadlineToConfirm', { day: formatDate(facts.deadline) }) : t('publication.deadlineUnknown')} />
+                        {facts.channel === 'SINGLE_ENTRY_POINT' && <Fact label={t('publication.report')} value={publications.activityReport ? publications.activityReport.incomingNumber : t('publication.noReport')} />}
                     </dl>
                 ) : (
                     <InlineNotice variant="warning">{t('publication.factsMissing', { year: String(set.fiscalYear) })}</InlineNotice>

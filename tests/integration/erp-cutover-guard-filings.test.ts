@@ -167,7 +167,7 @@ it('prepares the publication of the annual statements only where ERP files', asy
         await recordErpStatementSignature(c.owner, c.bookId, set.id, { signerRole, contentHash: set.contentHash, signedOn: today, evidenceReference: `DMS-SIGN-${signerRole}`, evidenceSha256: sha(signerRole) });
     }
     const input = {
-        commandId: command(), setId: set.id, adoption: { evidenceReference: 'DMS-ADOPT-1', sha256: sha('adoption'), adoptedOn: today },
+        commandId: command(), setId: set.id, route: 'ATTACHED' as const, adoption: { evidenceReference: 'DMS-ADOPT-1', sha256: sha('adoption'), adoptedOn: today },
         representative: { evidenceReference: 'DMS-POWER-1', sha256: sha('power') },
         attachments: [
             { component: 'NOTES' as const, evidenceReference: 'DMS-NOTES-1', sha256: sha('notes') },

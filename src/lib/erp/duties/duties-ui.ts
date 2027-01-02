@@ -49,7 +49,7 @@ export const dutyKey = (row: Pick<DutyRowWire, 'code' | 'period'>) => `${row.cod
 
 /** Where ERP keeps the state of a duty it keeps itself. */
 export const KEEPER_PAGE = {
-    TAX: '/erp/tax', FILINGS: '/erp/filings', STATEMENTS: '/erp/financial-statements', PAYROLL: '/erp/hr/payroll', BENEFITS: '/erp/hr/benefits', EMPLOYMENT: '/erp/hr',
+    TAX: '/erp/tax', FILINGS: '/erp/filings', STATEMENTS: '/erp/financial-statements', YEAR_END: '/erp/year-end', PAYROLL: '/erp/hr/payroll', BENEFITS: '/erp/hr/benefits', EMPLOYMENT: '/erp/hr',
 } as const satisfies Record<NonNullable<DutyRowWire['keeper']>, string>;
 
 export function deadlineYears(today: string): string[] {

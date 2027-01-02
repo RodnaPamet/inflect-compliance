@@ -8,8 +8,8 @@
  * Client-safe: no server import.
  */
 import { minorAsText, parseSignedMinor } from '../ledger';
-import { FULL_SHARE_BP } from './depreciation';
-import { ASSET_TAX_RULESET, taxRateFor, type TaxAssetCategory } from './tax-ruleset';
+import { firstTaxPeriod, FULL_SHARE_BP } from './depreciation';
+import { ASSET_TAX_REGIMES, ASSET_TAX_RULESET, regimeCapBp, taxTermsFor, type AssetTaxRegime, type TaxAssetCategory, type TaxTermsInput } from './tax-ruleset';
 import type { AssetSourceKind } from './register-ui';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -105,13 +105,15 @@ export interface AssetForm {
     reference: string;
     acquiredOn: string;
     inServiceOn: string;
+    /** The rule the tax rate is taken under; the category's own unless another is chosen. */
+    taxRegime?: AssetTaxRegime;
     components: readonly ComponentForm[];
     shares: readonly ShareForm[];
 }
 
 export const ASSET_FORM_NEEDS = [
     'label', 'classId', 'billId', 'journalId', 'accountCode', 'openingPeriod', 'reference', 'acquiredOn', 'inServiceOn', 'datesOrder', 'openingOrder', 'cost', 'lifeMonths',
-    'openingLife', 'residual', 'aboveCost', 'taxRate', 'taxRateRequired', 'taxRateCap', 'prior', 'share', 'sharesTotal',
+    'openingLife', 'residual', 'aboveCost', 'taxRate', 'taxRateRequired', 'taxRateCap', 'taxRegime', 'prior', 'share', 'sharesTotal',
 ] as const;
 export type AssetFormNeed = (typeof ASSET_FORM_NEEDS)[number];
 
@@ -123,7 +125,7 @@ function sourceBody(form: AssetForm) {
 }
 
 /** One component as the route takes it. `opening` states what was written off before, and the months left. */
-function componentBody(c: ComponentForm, assetLabel: string, opening: boolean, category: TaxAssetCategory): Built<Record<string, unknown>, AssetFormNeed> {
+function componentBody(c: ComponentForm, assetLabel: string, opening: boolean, terms: Omit<TaxTermsInput, 'statedBp'>): Built<Record<string, unknown>, AssetFormNeed> {
     const cost = amountOf(c.cost);
     if (!cost) return missing('cost');
     const lifeMonths = c.lifeMonths.trim() === '' ? null : monthsOf(c.lifeMonths);
@@ -137,8 +139,8 @@ function componentBody(c: ComponentForm, assetLabel: string, opening: boolean, c
     if (residual + priorBook > cost || priorTax > cost) return missing('aboveCost');
     const stated = c.taxRate.trim() === '' ? null : percentOf(c.taxRate);
     if (c.taxRate.trim() !== '' && stated === null) return missing('taxRate');
-    const rate = taxRateFor(category, stated);
-    if ('refused' in rate) return missing(rate.refused === 'RATE_REQUIRED' ? 'taxRateRequired' : 'taxRateCap');
+    const rate = taxTermsFor({ ...terms, statedBp: stated });
+    if ('refused' in rate) return missing(rate.refused === 'RATE_REQUIRED' ? 'taxRateRequired' : rate.refused === 'REGIME_NOT_FOR_IT' ? 'taxRegime' : 'taxRateCap');
     return {
         ok: true,
         body: {
@@ -166,9 +168,11 @@ export function assetDraftBody(form: AssetForm, category: TaxAssetCategory | nul
     if (form.inServiceOn < form.acquiredOn) return missing('datesOrder');
     const opening = form.sourceKind === 'OPENING';
     if (opening && form.inServiceOn.slice(0, 7) >= form.openingPeriod) return missing('openingOrder');
+    const regime = form.taxRegime ?? 'ORDINARY';
+    const terms = { category, regime, acquiredOn: form.acquiredOn, inServiceOn: form.inServiceOn, firstPeriod: opening ? form.openingPeriod : firstTaxPeriod(form.inServiceOn) };
     const components: Array<Record<string, unknown>> = [];
     for (const [i, c] of form.components.entries()) {
-        const built = componentBody(c, label, opening, category);
+        const built = componentBody(c, label, opening, terms);
         if (!built.ok) return missing(built.missing, i + 1);
         components.push(built.body);
     }
@@ -178,6 +182,7 @@ export function assetDraftBody(form: AssetForm, category: TaxAssetCategory | nul
         ok: true,
         body: {
             commandId, label, classId: form.classId, source, reference: form.reference.trim(), acquiredOn: form.acquiredOn, inServiceOn: form.inServiceOn, components,
+            ...(regime === 'ORDINARY' ? {} : { taxRegime: regime }),
             ...(shares.body.length > 0 ? { shares: shares.body } : {}),
         },
     };
@@ -196,10 +201,20 @@ export function componentsCost(components: readonly ComponentForm[]): number | n
 }
 
 /** The largest annual tax rate of a category, and whether it must be stated. */
-export const taxRateRule = (category: TaxAssetCategory) => ({
-    capBp: ASSET_TAX_RULESET.maxAnnualRateBp[category],
+export const taxRateRule = (category: TaxAssetCategory, capBp: number = ASSET_TAX_RULESET.maxAnnualRateBp[category]) => ({
+    capBp,
     required: ASSET_TAX_RULESET.rateMustBeStated.includes(category),
 });
+
+/** The rules an asset of these days and category may be written off under, each with its largest rate. Nothing until the days are typed. */
+export function taxRegimesFor(form: Pick<AssetForm, 'acquiredOn' | 'inServiceOn' | 'sourceKind' | 'openingPeriod'>, category: TaxAssetCategory | null): ReadonlyArray<{ readonly regime: AssetTaxRegime; readonly capBp: number }> {
+    if (!category || !DAY.test(form.acquiredOn) || !DAY.test(form.inServiceOn)) return [];
+    const firstPeriod = form.sourceKind === 'OPENING' ? form.openingPeriod : firstTaxPeriod(form.inServiceOn);
+    return ASSET_TAX_REGIMES.flatMap((regime) => {
+        const capBp = regimeCapBp(regime, { category, acquiredOn: form.acquiredOn, inServiceOn: form.inServiceOn, firstPeriod });
+        return capBp === null ? [] : [{ regime, capBp }];
+    });
+}
 
 // ─── A change to an asset ─────────────────────────────────────────────────
 
