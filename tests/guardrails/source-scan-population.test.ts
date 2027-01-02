@@ -34,7 +34,10 @@
  *      halves are proved on a throwaway git repo built by the test, with the
  *      inclusions asserted alongside the exclusion so neither can pass
  *      because the command returned nothing.
- *   2. A structural ratchet: no guard hands the repo root to a directory
+ *   2. Whoever asks git for a list of files says how long it may be. Node's
+ *      own limit for a child's output is 1 MB, and the list of this repo
+ *      reached it (#7088).
+ *   3. A structural ratchet: no guard hands the repo root to a directory
  *      read. The detector is mutation-proved in this same file against
  *      synthetic sources, so an empty result is evidence rather than silence.
  */
@@ -44,7 +47,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { REPO_ROOT, listGitFiles, repoFiles, repoRelativeFiles } from '../helpers/repo-files';
-import { codeOf } from '../helpers/source-blocks';
+import { allCallExpressionsOf, codeOf } from '../helpers/source-blocks';
 
 describe('repo file population — what a source scan is allowed to see', () => {
     it('excludes what .gitignore excludes, and still sees an untracked file (proved on a throwaway repo)', () => {
@@ -134,6 +137,33 @@ describe('repo file population — what a source scan is allowed to see', () => 
         );
         expect(appLayer).toEqual([]);
         expect(repoFiles({ under: 'src/app-layer' }).length).toBeGreaterThan(0);
+    });
+});
+
+// ─── A list of files needs room ──────────────────────────────────────
+
+/** The calls in a file that take a list of files from git and leave its length to Node's limit of 1 MB. */
+function listsWithoutRoom(src: string): string[] {
+    return ['execFileSync', 'execSync', 'spawnSync']
+        .flatMap((callee) => allCallExpressionsOf(src, callee))
+        .filter((call) => call.includes('ls-files') && !call.includes('maxBuffer'));
+}
+
+describe('a list of files from git has room to grow', () => {
+    it('finds a call that gives it none, and only such a call', () => {
+        const asks = "const out = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT";
+        expect(listsWithoutRoom(`${asks} });`)).toHaveLength(1);
+        expect(listsWithoutRoom(`${asks}, maxBuffer: 64 * 1024 * 1024 });`)).toEqual([]);
+        expect(listsWithoutRoom("execFileSync('git', ['init', '-q'], { cwd: tmp });")).toEqual([]);
+    });
+
+    it('every such call in the tests and the scripts says how long the list may be', () => {
+        const asking = ['tests', 'scripts', 'eslint-rules']
+            .flatMap((under) => repoFiles({ under, extensions: ['.ts', '.tsx', '.js', '.mjs', '.cjs'] }))
+            .map((abs) => ({ file: path.relative(REPO_ROOT, abs), src: fs.readFileSync(abs, 'utf8') }))
+            .filter(({ src }) => src.includes('ls-files'));
+        expect(asking.length).toBeGreaterThan(5);
+        expect(asking.filter(({ src }) => listsWithoutRoom(src).length > 0).map(({ file }) => file)).toEqual([]);
     });
 });
 
