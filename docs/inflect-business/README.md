@@ -79,3 +79,4 @@ P00 depends on none of U19 to U22.
 | P03–P13 | CRM, ending with the CRM-only release on external books |
 | P14–P26 | ERP: accounting, VAT, close, SAF-T, finance, HR and payroll, inventory |
 | P27 | Native books cutover and the ERP release |
+| P28–P38 | Running a Bulgarian services company: VAT by hand, 2027 rules, direct filing, and the company's own papers (P38, on the compliance side, works with CRM and ERP off) |

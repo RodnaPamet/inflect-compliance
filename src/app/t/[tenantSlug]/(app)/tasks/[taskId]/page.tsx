@@ -7,6 +7,8 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useSWRConfig } from 'swr';
 import { textLinkVariants } from '@/components/ui/typography';
+import type { CompanyPaperKey } from '@/lib/company-papers/catalogue';
+import { CompanyPaperNotice } from './CompanyPaperNotice';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantMutation } from '@/lib/hooks/use-tenant-mutation';
 import { CACHE_KEYS } from '@/lib/swr-keys';
@@ -259,6 +261,8 @@ interface TaskDetail {
         asset: { id: string; name: string } | null;
     }[];
     _count: { evidence: number; links: number; comments: number };
+    /** The company paper this task is a round of (P38), or null. */
+    companyPaper?: CompanyPaperKey | null;
 }
 
 // Comments tab — TaskCommentRepository.listByTask (include createdBy).
@@ -1203,6 +1207,9 @@ export default function TaskDetailPage() {
                     <p className="text-sm text-content-muted">{source.why}</p>
                 </div>
             )}
+
+            {/* A company paper's task: what belongs on it, and what never does. */}
+            {task.companyPaper && <CompanyPaperNotice paper={task.companyPaper} />}
 
             {/* Assignee / reviewer / watcher cards belong to the Overview
                 tab — previously they rendered on every tab (evidence, links,

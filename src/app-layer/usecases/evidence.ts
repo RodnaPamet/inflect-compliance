@@ -22,6 +22,7 @@ import { evidenceContentRole, isEvidenceContentEditable } from '@/lib/evidence-c
 import { CONFINED_ROLES } from '@/lib/roles';
 import { sanitizePlainText, sanitizeUrlText } from '@/lib/security/sanitize';
 import { resolveTenantSlugForLinks, tenantPageLink } from '../notifications/tenant-link';
+import { assertPaperEvidenceNamesNobody } from './company-papers-evidence';
 import { refuseModuleTaskWrite } from './task-module';
 
 /**
@@ -315,9 +316,10 @@ export async function updateEvidence(ctx: RequestContext, id: string, data: z.in
         // is the server-side half of that gate, because the API is public.
         const existing = await db.evidence.findFirst({
             where: { id, tenantId: ctx.tenantId },
-            select: { type: true, status: true, content: true, ownerUserId: true },
+            select: { type: true, status: true, content: true, ownerUserId: true, taskId: true },
         });
         if (!existing) throw notFound('Evidence not found');
+        await assertPaperEvidenceNamesNobody(db, ctx, existing.taskId, [title, data.content, description, data.folder, category, owner], id);
 
         // EP-3 — `controlIds` reconciles the links to exactly that set; omitted
         // ⇒ links untouched. The diff is taken BEFORE any write because a
@@ -1169,6 +1171,7 @@ export async function recordEvidenceFileInTx(db: PrismaTx, ctx: RequestContext, 
         ?? 'unnamed';
 
     await assertEvidenceUploadTargets(db, ctx, metadata);
+    await assertPaperEvidenceNamesNobody(db, ctx, taskId, [title, originalName, metadata.description, metadata.folder, metadata.category, metadata.owner]);
 
     // ─── SHA-256 Dedup ───
     const existingFile = await FileRepository.findBySha256(db, ctx.tenantId, stored.sha256);
@@ -1435,7 +1438,7 @@ export async function replaceEvidenceFile(ctx: RequestContext, evidenceId: strin
 export async function readReplaceableEvidence(db: PrismaTx, ctx: RequestContext, evidenceId: string) {
     const ev = await db.evidence.findFirst({
         where: { id: evidenceId, tenantId: ctx.tenantId, deletedAt: null },
-        select: { type: true, status: true, fileRecordId: true, fileVersion: true },
+        select: { type: true, status: true, fileRecordId: true, fileVersion: true, taskId: true },
     });
     if (!ev) throw notFound('Evidence not found');
     if (ev.type !== 'FILE') throw badRequest('NOT_FILE_EVIDENCE', 'Only FILE-type evidence can have its file replaced');
@@ -1464,6 +1467,7 @@ export async function recordEvidenceReplacementInTx(
     // the bytes are on their way, and two replacements chain one after the other.
     await EvidenceRepository.lockForReview(db, ctx, [evidenceId]);
     const target = await readReplaceableEvidence(db, ctx, evidenceId);
+    await assertPaperEvidenceNamesNobody(db, ctx, target.taskId, [originalName], evidenceId);
     const fileSubmitted = CHANGED_CONTENT_AWAITS_REVIEW.has(target.status);
 
     // New FileRecord, chained to the one it supersedes.

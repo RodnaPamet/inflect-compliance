@@ -151,6 +151,7 @@ export const SECTION_LABEL_KEYS: Readonly<Record<string, string>> = {
     '/audits': 'audits',
     '/calendar': 'calendar',
     '/clauses': 'clauses',
+    '/company-papers': 'companyPapers',
     '/controls': 'controls',
     '/coverage': 'coverage',
     '/dashboard': 'dashboard',
@@ -604,6 +605,7 @@ const PARENT_MAP: Record<string, CanonicalParent> = {
     '/vulnerabilities': { href: '/risks', labelKey: 'parentLabels.riskRegister' },
 
     // Tasks
+    '/company-papers': { href: '/tasks', labelKey: 'sections.tasks' },
     '/tasks/[taskId]': { href: '/tasks', labelKey: 'sections.tasks' },
     '/tasks/dashboard': { href: '/tasks', labelKey: 'sections.tasks' },
     '/tasks/new': { href: '/tasks', labelKey: 'sections.tasks' },

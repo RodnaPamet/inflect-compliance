@@ -6,38 +6,17 @@
  * @module lib/erp/hr/identifiers
  */
 
+import { egnBirthDay, isValidEgn } from '@/lib/personal-number/egn';
+
+export { egnBirthDay, isValidEgn };
+
 export type PersonalIdentifierKind = 'EGN' | 'LNCH' | 'NAP_SERVICE_NUMBER';
 
 const TEN_DIGITS = /^\d{10}$/;
-const EGN_WEIGHTS = [2, 4, 8, 5, 10, 9, 7, 3, 6] as const;
 const LNCH_WEIGHTS = [21, 19, 17, 13, 11, 9, 7, 3, 1] as const;
 
 function weighted(digits: string, weights: readonly number[]): number {
     return weights.reduce((sum, w, i) => sum + w * Number(digits[i]), 0);
-}
-
-/** The birth day an ЕГН encodes, or null when it is no real day. */
-export function egnBirthDay(egn: string): string | null {
-    const yy = Number(egn.slice(0, 2));
-    let mm = Number(egn.slice(2, 4));
-    const dd = Number(egn.slice(4, 6));
-    let century = 1900;
-    if (mm > 40) {
-        mm -= 40;
-        century = 2000;
-    } else if (mm > 20) {
-        mm -= 20;
-        century = 1800;
-    }
-    const d = new Date(Date.UTC(century + yy, mm - 1, dd));
-    if (d.getUTCMonth() !== mm - 1 || d.getUTCDate() !== dd || mm < 1) return null;
-    return d.toISOString().slice(0, 10);
-}
-
-/** A well-formed ЕГН: ten digits, a real birth day and the right check digit. */
-export function isValidEgn(value: string): boolean {
-    if (!TEN_DIGITS.test(value) || egnBirthDay(value) === null) return false;
-    return (weighted(value, EGN_WEIGHTS) % 11) % 10 === Number(value[9]);
 }
 
 /** A well-formed ЛНЧ: ten digits and the right check digit. */
