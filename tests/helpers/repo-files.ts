@@ -79,11 +79,10 @@ export function listGitFiles(cwd: string): string[] {
             {
                 cwd,
                 encoding: 'utf-8',
-                // The repo is ~6k paths (~250 KB of NUL-separated names); the
-                // default 1 MB buffer is already enough, but a generated tree
-                // could push past it and a truncated list is a silently
-                // shrunken denominator — the thing this module exists to
-                // prevent. Give it room it will never need.
+                // The list came within 1.4 KB of Node's default of 1 MB on
+                // 2027-01-02, with 20,400 files (#7088). Past it the call
+                // stops with ENOBUFS, in every pull request at once. Give it
+                // room it will never need.
                 maxBuffer: 64 * 1024 * 1024,
                 stdio: ['ignore', 'pipe', 'pipe'],
             },

@@ -184,7 +184,6 @@ function listTrackedFiles(): string[] {
     const out = execFileSync('git', ['ls-files', '-z'], {
         cwd: REPO_ROOT,
         encoding: 'utf8',
-        // The list passed Node's default of 1 MiB on 2027-01-02.
         maxBuffer: 64 * 1024 * 1024,
     });
     return out.split('\0').filter(Boolean);
@@ -372,7 +371,6 @@ describe('GAP-16 — no tracked .env files (filename guard)', () => {
         const tracked = execFileSync('git', ['ls-files', '-z'], {
             encoding: 'utf8',
             cwd: REPO_ROOT,
-            // The list passed Node's default of 1 MiB on 2027-01-02.
             maxBuffer: 64 * 1024 * 1024,
         })
             .split('\0')
