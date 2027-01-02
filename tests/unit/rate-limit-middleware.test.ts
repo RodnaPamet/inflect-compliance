@@ -56,6 +56,7 @@ import {
     CRM_INTAKE_READ_LIMIT,
     SCIM_REINVITE_LIMIT,
     CRM_QUOTE_DOCUMENT_READ_LIMIT,
+    DSAR_EXPORT_LINK_LIMIT,
     CRM_BOOKING_LINK_READ_LIMIT,
     CRM_BOOKING_LINK_ACT_LIMIT,
     WEBHOOK_INBOUND_LIMIT,
@@ -570,6 +571,7 @@ describe('Preset policy sanity', () => {
         // A customer opens a quote link a handful of times (P06.3a); a token
         // is 256 random bits, so the budget is about a link passed around.
         ['CRM_QUOTE_DOCUMENT_READ_LIMIT', CRM_QUOTE_DOCUMENT_READ_LIMIT, 30, 60 * 1000, undefined],
+        ['DSAR_EXPORT_LINK_LIMIT', DSAR_EXPORT_LINK_LIMIT, 10, 60 * 1000, undefined],
         // A customer opens a booking link a handful of times and spends it
         // once (P08.3b); the use budget bounds racing a reschedule.
         ['CRM_BOOKING_LINK_READ_LIMIT', CRM_BOOKING_LINK_READ_LIMIT, 30, 60 * 1000, undefined],
