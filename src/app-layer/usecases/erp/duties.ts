@@ -497,7 +497,7 @@ const TASK_TITLES: Record<DutyCode, string> = {
     WAGE_TAX_YEAR_END: 'Settle the year\'s wage tax', WAGE_TAX_YEAR_END_PAYMENT: 'Pay tax from the yearly settlement', INCOME_STATEMENTS: 'File the statement of income paid to people',
     PROFIT_TAX_ADVANCE_DECLARATION: 'Declare corporate tax advances', PROFIT_TAX_RETURN: 'File the corporate tax return', PROFIT_TAX_PAYMENT: 'Pay corporate tax', SAFT_YEAR: 'File the yearly SAF-T file',
     BENEFIT_CERTIFICATES: 'Send benefit certificates to the social security institute', WORK_ACCIDENT: 'Declare a work accident', ACTIVITY_REPORT: 'File the annual activity report with the statistics institute',
-    EMPLOYMENT_HIRE: 'Register new contracts', EMPLOYMENT_AMENDMENT: 'Register changed contracts', EMPLOYMENT_TERMINATION: 'Register ended contracts', ANNUAL_STATEMENTS: 'Publish the annual financial statements',
+    EMPLOYMENT_HIRE: 'Register new contracts', EMPLOYMENT_AMENDMENT: 'Register changed contracts', EMPLOYMENT_TERMINATION: 'Register ended contracts', OVERTIME_REPORT: 'Report the year\'s overtime to the labour inspectorate', ANNUAL_STATEMENTS: 'Publish the annual financial statements',
     NO_ACTIVITY_DECLARATION: 'Declare a year without activity', REGISTER_CHANGE: 'File a change in the Commercial Register', BENEFICIAL_OWNER_CHANGE: 'File a change of beneficial owner',
 };
 

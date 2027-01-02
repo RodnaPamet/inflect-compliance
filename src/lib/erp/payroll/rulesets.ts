@@ -158,11 +158,35 @@ const RULES_2027: PayrollRuleset = {
     sources: sourcesOf2027(),
 };
 
-/** Every rule set, oldest first. */
+const LABOUR_CODE = 'kik-info.com/normativna-baza/kodeksi/kt/';
+const SOURCES_2027_R2: readonly RuleSource[] = [
+    source('minimumOvertimeBp', 'Labour Code art. 262(1), point 1: 50% on a working day', LABOUR_CODE),
+    source('minimumRestDayOvertimeBp', 'Labour Code art. 262(1), point 2: 75% on a day of rest', LABOUR_CODE),
+    source('minimumHolidayBp', 'Labour Code art. 262(1), point 3, and art. 264: a public holiday pays at least double, overtime or not', LABOUR_CODE),
+    source('leaveBase', 'Labour Code art. 177 and 224; Ordinance on the structure and organisation of wages art. 17, 18 and 19(2)', PAY_ORDINANCE),
+];
+
+/**
+ * 2027 read again (P32.3): the same figures, with the overtime rate of each
+ * kind of day and leave pay by the ordinance. It is a revision of its own and
+ * not an edit, because a review names a hash and a reviewed one must not move.
+ */
+const RULES_2027_R2: PayrollRuleset = {
+    ...RULES_2027,
+    code: 'BG-2027-01-R2',
+    engine: 'payroll-engine/3',
+    minimumRestDayOvertimeBp: 7_500,
+    sources: [...SOURCES_2027_R2, ...RULES_2027.sources.filter((s) => !SOURCES_2027_R2.some((again) => again.rule === s.rule))],
+};
+
+/** Rule sets another one took the place of before any month was paid by them. Kept as they were reviewed, and no month uses them. */
+export const REPLACED_RULESETS: readonly PayrollRuleset[] = [RULES_2027];
+
+/** Every rule set a month is worked out by, oldest first. */
 export const PAYROLL_RULESETS: readonly PayrollRuleset[] = [
     { code: 'BG-2026-01', validFrom: '2026-01', validTo: '2026-07', maximumBaseMinor: 211_164, selfInsuredMinimumMinor: 55_066, ...RULES_2026 },
     { code: 'BG-2026-08', validFrom: '2026-08', validTo: '2026-12', maximumBaseMinor: 230_000, selfInsuredMinimumMinor: 62_020, ...RULES_2026 },
-    RULES_2027,
+    RULES_2027_R2,
 ];
 
 /** The calculation a rule set's months are worked out with. */
@@ -186,7 +210,7 @@ export function rulesetForPeriod(periodCode: string): PayrollRuleset | null {
 
 /** A shipped rule set by its code. */
 export function rulesetByCode(code: string): PayrollRuleset | null {
-    return PAYROLL_RULESETS.find((r) => r.code === code) ?? null;
+    return [...PAYROLL_RULESETS, ...REPLACED_RULESETS].find((r) => r.code === code) ?? null;
 }
 
 export const EMPLOYER_PROFILE_PROBLEMS = [

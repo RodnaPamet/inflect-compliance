@@ -30,7 +30,7 @@ import { assertNotForSelf, assertNotOwnRecord } from './own';
 import { assertErpHr, assertPayrollView, holdsPayrollView, openEmploymentWhere } from './policy';
 import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, pageGone, requireDay, todayIn } from './records';
 import { restrictStepsInTx } from './steps';
-import { checkStatutory, lockStatutoryInTx, sameStatutory, statutoryRecordInTx, writeStatutoryInTx } from './statutory';
+import { assertMinorLeaveInTx, checkStatutory, lockStatutoryInTx, sameStatutory, statutoryRecordInTx, writeStatutoryInTx } from './statutory';
 import { escapeLike } from '@/lib/db/like-text';
 
 /** The only kind of employment this build may keep: a private-sector labour contract. */
@@ -201,6 +201,8 @@ export async function createEmployment(ctx: RequestContext, input: EmploymentCre
                     reason: 'ERP_HR_STATUTORY_EXISTS',
                 });
             }
+
+            await assertMinorLeaveInTx(db, ctx, person.id, terms, statutory);
 
             const employmentNumber = await nextNumberInTx(db, ctx.tenantId);
             const employment = await db.erpEmployment.create({

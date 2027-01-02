@@ -23,11 +23,13 @@ export interface PayrollRoute {
     readonly args: readonly unknown[];
     /** The answer is a 201 when it wrote something, and a 200 when it had already. */
     readonly creates?: true;
+    /** The answer is a file, not JSON. */
+    readonly file?: true;
 }
 
 const HASH = 'a'.repeat(64);
-export const PAYROLL_IDS = { profileId: 'profile-1', employmentId: 'employment-1', componentId: 'component-1', runId: 'run-1', payslipId: 'payslip-1', instructionId: 'instruction-1' } as const;
-const { profileId, employmentId, componentId, runId, payslipId, instructionId } = PAYROLL_IDS;
+export const PAYROLL_IDS = { profileId: 'profile-1', employmentId: 'employment-1', componentId: 'component-1', runId: 'run-1', payslipId: 'payslip-1', instructionId: 'instruction-1', agreementId: 'agreement-1' } as const;
+const { profileId, employmentId, componentId, runId, payslipId, instructionId, agreementId } = PAYROLL_IDS;
 const bookId = 'book-1';
 const commandId = 'command-0001';
 const accounts = Object.fromEntries(PAYROLL_POSTING_ROLES.map((r) => [r, `account-${r}`]));
@@ -47,6 +49,7 @@ const run = { bookId, periodCode: '2026-07', paymentOn: '2026-07-31', withholdin
 const approval = { expectedVersion: 2, resultsHash: HASH, acknowledgeIsolated: true, acknowledgeSmallGroup: false };
 const discard = { expectedVersion: 1, discardCode: 'OTHER', note: 'Asked twice' };
 
+const agreement = { fromYear: 2027, yearHours: 200, sourceReference: 'SYN-AGREEMENT', expectedNumber: 0 };
 const payments = { instructionKeys: ['key-1'], commandId };
 const withdrawal = { expectedVersion: 1, withdrawalCode: 'WRONG_ACCOUNT', confirmNotPaid: true };
 
@@ -64,6 +67,20 @@ export const PAYROLL_ROUTES: readonly PayrollRoute[] = [
     {
         method: 'POST', path: 'profiles/[profileId]/decision', keys: APPROVE, usecase: 'profiles.decideErpPayrollProfile',
         body: { expectedVersion: 1, decision: 'APPROVED' }, args: [profileId, { expectedVersion: 1, decision: 'APPROVED' }],
+    },
+    { method: 'GET', path: 'overtime-agreements', keys: VIEW, usecase: 'overtime-agreements.listErpOvertimeAgreements', query: { bookId }, args: [bookId] },
+    {
+        method: 'POST', path: 'overtime-agreements', keys: PREPARE, usecase: 'overtime-agreements.proposeErpOvertimeAgreement',
+        body: { bookId, ...agreement }, args: [bookId, agreement], creates: true,
+    },
+    {
+        method: 'POST', path: 'overtime-agreements/[agreementId]/decision', keys: APPROVE, usecase: 'overtime-agreements.decideErpOvertimeAgreement',
+        body: { expectedVersion: 1, decision: 'APPROVED' }, args: [agreementId, { expectedVersion: 1, decision: 'APPROVED' }],
+    },
+    { method: 'GET', path: 'overtime-book', keys: VIEW, usecase: 'overtime-book.readErpOvertimeBook', query: { bookId, year: '2027' }, args: [bookId, 2027] },
+    {
+        method: 'GET', path: 'overtime-book/export', keys: VIEW, usecase: 'overtime-book.exportErpOvertimeBook', query: { bookId, year: '2027', form: 'BOOK_CSV' },
+        args: [bookId, { year: 2027, form: 'BOOK_CSV' }, 'en'], file: true,
     },
     { method: 'GET', path: 'posting-map', keys: VIEW, usecase: 'posting-maps.readErpPayrollPostingMap', query: { bookId }, args: [bookId] },
     {

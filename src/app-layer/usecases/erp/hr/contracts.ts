@@ -29,6 +29,7 @@ import { correctionsOf, syncCorrectionOwedInTx } from './register-terms';
 import { assertNotOwnRecord } from './own';
 import { assertErpHr, assertPayrollView } from './policy';
 import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, requireDay, todayIn } from './records';
+import { assertMinorLeaveInTx } from './statutory';
 
 /** The checked terms of one version; the pay beside them is null when left out. */
 export interface CheckedTerms {
@@ -275,6 +276,7 @@ export async function changeContract(ctx: RequestContext, employmentId: string, 
             }
             const about = corrected ? await eventOfVersionInTx(db, ctx.tenantId, rootOf(versions, corrected).id) : null;
             if (terms.signedOn > todayIn(e.timeZone, now)) throw badRequest('A contract is recorded once it is signed.', invalid('signedOn'));
+            await assertMinorLeaveInTx(db, ctx, e.employeeId, terms, null);
             assertSignedInOrder(versions, terms, corrected);
             assertFitsHistory(e, versions, terms, corrected);
             if (!corrected || !sameWorkingTime(terms, corrected)) {

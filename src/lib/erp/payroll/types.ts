@@ -13,9 +13,10 @@
  * one its months are worked out with, so a December 2026 correction made in
  * 2027 still runs the calculation December was paid by, and proves the same.
  * `/2` (from January 2027) adds the reliefs an employee states to the employer,
- * food vouchers and the minimum-wage check (P29).
+ * food vouchers and the minimum-wage check (P29). `/3` pays overtime by the day
+ * it fell on and holds leave pay to the ordinance (P32.3).
  */
-export const PAYROLL_ENGINES = ['payroll-engine/1', 'payroll-engine/2'] as const;
+export const PAYROLL_ENGINES = ['payroll-engine/1', 'payroll-engine/2', 'payroll-engine/3'] as const;
 export type PayrollEngine = (typeof PAYROLL_ENGINES)[number];
 
 export type LabourCategory = 'I' | 'II' | 'III';
@@ -96,7 +97,10 @@ export interface PayrollRuleset {
      * rate and rounded once for each side, then divided among the funds.
      */
     readonly roundedTogether: readonly PayrollFund[];
+    /** For a working day. */
     readonly minimumOvertimeBp: number;
+    /** For a day of weekly rest (КТ чл. 262, ал. 1, т. 2). Absent where the time does not say which day it was. */
+    readonly minimumRestDayOvertimeBp?: number;
     readonly minimumHolidayBp: number;
     /** Thousandths of a cent per night hour: 93030 is 93.03 cents. */
     readonly minimumNightPerHourMilli: number;
@@ -229,6 +233,12 @@ export interface PayrollInput {
      * month's working days, so leave never pays a monthly salary short.
      */
     readonly leaveBaseMonthDays?: number | null;
+    /**
+     * The scheduled working days of the whole calendar year. Where no month
+     * gives a leave base, the agreed pay is divided by their monthly average
+     * (НСОРЗ чл. 18, ал. 1). Only for a calculation that reads it.
+     */
+    readonly yearScheduledDays?: number;
     /** Working days of leave paid out because the employment ended in this month. */
     readonly unusedLeaveDays: number;
     /**

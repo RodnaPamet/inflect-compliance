@@ -560,6 +560,13 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
             "usecases/erp/hr/payroll/profiles.ts finds the approved values in force for a month (equality on tenantId, bookId and "
             + 'profileStatus, range and ORDER BY on effectiveFrom), and lists a book\'s values on the same prefix (take bounded).',
     },
+    {
+        model: 'ErpOvertimeAgreement',
+        fields: ['tenantId', 'bookId', 'agreementStatus', 'fromYear'],
+        justification:
+            "usecases/erp/hr/overtime-agreements.ts finds the approved hours in force in a year (equality on tenantId, bookId and "
+            + 'agreementStatus, range and ORDER BY on fromYear), and lists a book\'s agreements on the same prefix (take bounded).',
+    },
     // ── The PM module's work items (Islestone module A2b) ──────────
     // Each shape is plan-checked nightly on the 10k seed (tests/pm-perf/plan-checked-queries.ts).
     {
@@ -1399,6 +1406,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpLeaveEntry:
         'usecases/erp/hr/absences.ts reads one employment\'s leave ledger (equality on tenantId and employmentId, ORDER BY entryOn, take 1000), ' +
         'served by [tenantId, employmentId, entryOn].',
+    ErpLabourRecord:
+        'usecases/erp/hr/labour-records.ts reads named employments\' records of one or two kinds (equality on tenantId, employmentId one or a ' +
+        'bounded set, recordKind, bounded), served by [tenantId, employmentId, recordKind] and the unique [employmentId, recordKind, subjectKey, recordNo].',
     ErpTimeMonthApproval:
         'usecases/erp/hr/months.ts reads one month\'s approvals (equality on tenantId and periodCode, ORDER BY revision, bounded), ' +
         'served by [tenantId, periodCode] and the unique [bookId, periodCode, revision].',

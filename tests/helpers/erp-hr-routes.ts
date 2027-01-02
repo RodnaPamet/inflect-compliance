@@ -77,6 +77,11 @@ export const ROUTES: readonly Route[] = [
     { method: 'POST', path: `${E}/end`, key: 'manage', body: () => STALE },
     { method: 'GET', path: `${E}/leave`, key: 'view' },
     { method: 'POST', path: `${E}/leave`, key: 'manage', body: () => ({ openingDays: 3, asOf: LONG_AGO }) },
+    { method: 'GET', path: `${E}/leave/statements`, key: 'view' },
+    {
+        method: 'POST', path: `${E}/leave/statements`, key: 'manage',
+        body: () => ({ statement: 'OPENING_YEARS', years: [{ year: 2019, days: 1 }], evidence: 'SYN-LEAVE', expectedNo: 0 }),
+    },
     { method: 'GET', path: `${E}/pay`, key: 'view', extra: 'payroll' },
     { method: 'POST', path: `${E}/restrict`, key: 'manage', body: () => STALE },
     { method: 'POST', path: `${E}/start`, key: 'manage', body: () => ({ actualStartOn: todayPlus(-1), ...STALE }) },
@@ -107,6 +112,10 @@ export const ROUTES: readonly Route[] = [
     { method: 'POST', path: 'shifts/approvals', key: 'approve', body: (w) => ({ shiftIds: [w.shiftId] }) },
     { method: 'POST', path: 'shifts/confirmations', key: 'manage', body: (w) => ({ shiftIds: [w.shiftId] }) },
     { method: 'POST', path: 'shifts/[shiftId]/void', key: 'manage', body: () => STALE },
+    {
+        method: 'POST', path: 'shifts/[shiftId]/overtime-case', key: 'manage',
+        body: () => ({ overtimeCase: 5, orderNumber: 'SYN-1', orderedOn: LONG_AGO, person: 'NOT_PROTECTED', agreedOn: null, restDayOn: null, expectedNo: 0 }),
+    },
     { method: 'GET', path: 'months', key: 'view', query: (w) => `?bookId=${w.bookId}` },
     { method: 'GET', path: 'months/[period]', key: 'view', query: (w) => `?bookId=${w.bookId}` },
     {
@@ -114,6 +123,11 @@ export const ROUTES: readonly Route[] = [
         body: (w) => ({ bookId: w.bookId, expectedRevision: 0, contentHash: '0'.repeat(64) }),
     },
     { method: 'POST', path: 'months/[period]/reopen', key: 'approve', body: (w) => ({ bookId: w.bookId, reopenCause: 'LATE_TIME_ENTRY', ...STALE }) },
+    { method: 'GET', path: 'months/[period]/overtime', key: 'view', query: (w) => `?bookId=${w.bookId}` },
+    {
+        method: 'POST', path: 'months/[period]/overtime/[employmentId]', key: 'approve',
+        body: () => ({ findingsHash: '0'.repeat(64), reason: 'Urgent repair', expectedNo: 0 }),
+    },
     { method: 'GET', path: 'absences', key: 'view', query: (w) => `?employmentId=${w.employmentId}` },
     {
         method: 'POST', path: 'absences', key: 'manage', extra: 'medical',
@@ -141,6 +155,7 @@ export const REACH: Readonly<Record<string, string>> = {
     'POST employments/[employmentId]/contracts': '409 ERP_STALE_VERSION',
     'POST employments/[employmentId]/end': '409 ERP_STALE_VERSION',
     'POST employments/[employmentId]/leave': '409 ERP_HR_OPENING_DAY',
+    'POST employments/[employmentId]/leave/statements': '409 ERP_LABOUR_NO_OPENING',
     'POST employments/[employmentId]/restrict': '409 ERP_STALE_VERSION',
     'POST employments/[employmentId]/start': '409 ERP_STALE_VERSION',
     'POST employments/[employmentId]/steps/[taskId]/complete': '200',
@@ -149,9 +164,11 @@ export const REACH: Readonly<Record<string, string>> = {
     'POST events/[eventId]/escalation': '409 ERP_STALE_VERSION',
     'POST events/[eventId]/submissions': '201',
     'POST months/[period]/approval': '409 ERP_HR_MONTH_BLOCKED',
+    'POST months/[period]/overtime/[employmentId]': '409 ERP_LABOUR_NOTHING_TO_ANSWER',
     'POST months/[period]/reopen': '409 ERP_HR_MONTH_NOT_APPROVED',
     'POST my/leave': '404 ERP_HR_NO_LINKED_EMPLOYMENT',
     'POST shifts': '409 ERP_HR_SHIFT_BEFORE_REGISTERED_START',
+    'POST shifts/[shiftId]/overtime-case': '409 ERP_LABOUR_NO_OVERTIME',
     'POST shifts/[shiftId]/void': '409 ERP_STALE_VERSION',
     'POST shifts/approvals': '200',
     'POST shifts/confirmations': '200',
@@ -165,8 +182,8 @@ export const REACH: Readonly<Record<string, string>> = {
 type Handler = (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 export const handlers = new Map<string, Handler>();
 
-/** Areas whose own suites ask every handler: payroll in `erp-payroll-routes.ts`, benefits in `erp-benefits-documents`, declarations in `erp-declaration-handlers`. */
-export const SWEPT_APART = ['payroll', 'benefits', 'declarations', 'filing-attempts'] as const;
+/** Areas whose own suites ask every handler: payroll in `erp-payroll-routes.ts`, benefits in `erp-benefits-documents`, declarations and their files in `erp-declaration-handlers`. */
+export const SWEPT_APART = ['payroll', 'benefits', 'declarations', 'filing-attempts', 'official-files'] as const;
 /** Every handler git lists under the module's employment routes, those apart. */
 export async function loadHandlers(): Promise<string[]> {
     const found: string[] = [];

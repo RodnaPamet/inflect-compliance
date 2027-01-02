@@ -17,7 +17,7 @@ function weighted(digits: string, weights: readonly number[]): number {
 }
 
 /** The birth day an ЕГН encodes, or null when it is no real day. */
-function egnBirthDay(egn: string): string | null {
+export function egnBirthDay(egn: string): string | null {
     const yy = Number(egn.slice(0, 2));
     let mm = Number(egn.slice(2, 4));
     const dd = Number(egn.slice(4, 6));

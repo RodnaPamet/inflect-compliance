@@ -73,12 +73,12 @@ describe('the legal rates', () => {
     });
 
     it('shows what 2027 brought, and nothing of it beside the rules of 2026', () => {
-        const year = PAYROLL_RULESETS.find((r) => r.code === 'BG-2027-01')!;
+        const year = PAYROLL_RULESETS.find((r) => r.code === 'BG-2027-01-R2')!;
         api.stored.set(PATH, { ...viewOf(), rulesets: [{ rules, rulesetHash: 'c'.repeat(64), latestReview: null, approved: false }, { rules: year, rulesetHash: 'f'.repeat(64), latestReview: null, approved: false }] });
         render(<RulesPanel bookId="b-1" />);
         const card = (code: string) => byId(`erp-payroll-rules-${code}`)!.closest('section')!;
         for (const text of ['660.00', '3.98', '2,400.00', '416.66', '833.33', '1,250.00', '1,000.00', '440.00', '102.26', '7%']) {
-            expect(card('BG-2027-01')).toHaveTextContent(text);
+            expect(card('BG-2027-01-R2')).toHaveTextContent(text);
             expect([text, card(rules.code).textContent!.includes(text)]).toEqual([text, false]);
         }
     });

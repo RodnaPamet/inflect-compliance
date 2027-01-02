@@ -312,6 +312,7 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
     absence: [
         { record: 'absence', read: (db, q) => db.erpAbsence.findMany({ where: q.where, select: shapes.ABSENCE, orderBy: BY_ID, take: q.take }) },
         wide('time-month', (db, q) => db.erpTimeMonthApproval.findMany({ where: q.where, select: ID, orderBy: BY_ID, take: q.take }), (db, q) => db.erpTimeMonthApproval.findMany({ where: q.where, select: shapes.TIME_MONTH, orderBy: BY_ID, take: q.take })),
+        { record: 'labour-record', read: (db, q) => db.erpLabourRecord.findMany({ where: q.where, select: shapes.LABOUR_RECORD, orderBy: BY_ID, take: q.take }) },
         { record: 'sick-document', read: (db, q) => db.erpSickDocument.findMany({ where: q.where, select: shapes.SICK_DOCUMENT, orderBy: BY_ID, take: q.take }) },
         { record: 'sick-pay-mandate', read: (db, q) => db.erpNoiMandate.findMany({ where: q.where, select: shapes.SICK_PAY_MANDATE, orderBy: BY_ID, take: q.take }) },
         { record: 'duty-record', read: (db, q) => db.erpDutyRecord.findMany({ where: { ...q.where, dutyCode: { in: HEALTH } }, select: shapes.DUTY_RECORD, orderBy: BY_ID, take: q.take }) },
@@ -321,6 +322,7 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
         { record: 'payroll-history-month', read: (db, q) => db.erpPayrollHistoryMonth.findMany({ where: q.where, select: shapes.PAYROLL_HISTORY_MONTH, orderBy: BY_ID, take: q.take }) },
         { record: 'lost-effect', read: (db, q) => db.erpLostEffect.findMany({ where: { ...q.where, effectKind: { notIn: [...LOST.books, LOST.payments] } }, select: shapes.LOST_EFFECT, orderBy: BY_ID, take: q.take }) },
         { record: 'payroll-employer', read: (db, q) => db.erpPayrollEmployerProfile.findMany({ where: q.where, select: shapes.PAYROLL_EMPLOYER, orderBy: BY_ID, take: q.take }) },
+        { record: 'overtime-agreement', read: (db, q) => db.erpOvertimeAgreement.findMany({ where: q.where, select: shapes.OVERTIME_AGREEMENT, orderBy: BY_ID, take: q.take }) },
         { record: 'payroll-posting', read: (db, q) => db.erpPayrollPostingMap.findMany({ where: q.where, select: shapes.PAYROLL_POSTING, orderBy: BY_ID, take: q.take }) },
         { record: 'payroll-rules-review', read: (db, q) => db.erpPayrollRuleReview.findMany({ where: q.where, select: shapes.PAYROLL_RULES_REVIEW, orderBy: BY_ID, take: q.take }) },
         { record: 'pay-terms', read: (db, q) => db.erpPayTerms.findMany({ where: q.where, select: shapes.PAY_TERMS, orderBy: BY_ID, take: q.take }) },

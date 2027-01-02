@@ -41,6 +41,8 @@ const DB_REFUSALS = [
     'ERP_LEAVE_WRITTEN_ONCE',
     'ERP_TIME_MONTH_STEP',
     'ERP_TIME_MONTH_FIXED',
+    'ERP_LABOUR_RECORD_STEP',
+    'ERP_LABOUR_RECORD_FIXED',
 ] as const;
 export type HrDbRefusal = (typeof DB_REFUSALS)[number];
 

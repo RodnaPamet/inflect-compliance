@@ -15,6 +15,12 @@
 import type { CalendarDay } from '@/lib/working-days';
 import { eachDay, versionInForce, type ContractTerms } from './contracts';
 
+/** Days of leave given for one calendar year. */
+export interface YearDays {
+    readonly year: number;
+    readonly days: number;
+}
+
 export interface LeaveMovement {
     readonly entryKind: 'OPENING' | 'TAKEN' | 'RETURNED';
     /** Signed: TAKEN is negative. */
@@ -30,15 +36,15 @@ export interface LeaveBalance {
     readonly through: CalendarDay;
 }
 
-/** The days of paid leave earned from `startOn` through `through`. */
-export function earnedLeaveDays(
+/** The days of paid leave earned from `startOn` through `through`, year by year. */
+export function earnedLeaveByYear(
     versions: readonly ContractTerms[],
     startOn: CalendarDay,
     endedOn: CalendarDay | null,
     through: CalendarDay,
-): number {
+): YearDays[] {
     const last = endedOn !== null && endedOn < through ? endedOn : through;
-    let total = 0;
+    const years: YearDays[] = [];
     for (let year = Number(startOn.slice(0, 4)); year <= Number(last.slice(0, 4)); year++) {
         const from = startOn > `${year}-01-01` ? startOn : `${year}-01-01`;
         const to = last < `${year}-12-31` ? last : `${year}-12-31`;
@@ -49,9 +55,16 @@ export function earnedLeaveDays(
             return !terms || (terms.termEndsOn !== null && d > terms.termEndsOn) ? n : n + terms.annualLeaveDays;
         }, 0);
         const yearDays = eachDay(`${year}-01-01`, `${year}-12-31`).length;
-        total += Math.floor((2 * sum + yearDays) / (2 * yearDays));
+        years.push({ year, days: Math.floor((2 * sum + yearDays) / (2 * yearDays)) });
     }
-    return total;
+    return years;
+}
+
+/** The days of paid leave earned from `startOn` through `through`. */
+export function earnedLeaveDays(
+    versions: readonly ContractTerms[], startOn: CalendarDay, endedOn: CalendarDay | null, through: CalendarDay,
+): number {
+    return earnedLeaveByYear(versions, startOn, endedOn, through).reduce((n, y) => n + y.days, 0);
 }
 
 /** The balance through a day, from the ledger and what was earned. */

@@ -24383,7 +24383,13 @@
       "ERP_PAY_RELIEFS_STATED": "Декларирани данъчни облекчения за заплатите",
       "ERP_VAT_NUMBER_CHECKED": "Проверен ДДС номер в системата на ЕС",
       "ERP_VAT_CHECK_RECORDED": "Ръчно записана проверка на ДДС номер",
-      "ERP_DUTY_RECORDED": "Записано задължение"
+      "ERP_DUTY_RECORDED": "Записано задължение",
+      "ERP_OVERTIME_CASE_RECORDED": "Записано основание за извънреден труд",
+      "ERP_OVERTIME_ACKNOWLEDGED": "Приети с обяснение нарушени граници на извънредния труд",
+      "ERP_OVERTIME_AGREEMENT_PROPOSED": "Подготвена годишна граница за извънредния труд",
+      "ERP_OVERTIME_AGREEMENT_DECIDED": "Решена годишна граница за извънредния труд",
+      "ERP_LEAVE_STATED": "Записани данни за платения отпуск",
+      "ERP_OVERTIME_BOOK_READ": "Прочетена книга за извънредния труд"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -25184,7 +25190,9 @@
       "erp_duty_record": "Запис за задължение",
       "erp_reference_rate": "Референтен курс",
       "erp_reference_rate_read": "Прочит на референтни курсове",
-      "erp_official_file": "Официален файл за подаване"
+      "erp_official_file": "Официален файл за подаване",
+      "erp_labour_record": "Запис за работното време или отпуска",
+      "erp_overtime_agreement": "Годишна граница за извънредния труд"
     }
   },
   "workspaceText": {
@@ -36462,7 +36470,8 @@
             "DAY_UNACCOUNTED": "Има работен ден без смяна и без отсъствие.",
             "HIRE_NOT_REGISTERED": "Назначаването още не е вписано в регистъра на заетостта.",
             "HIRE_COPY_NOT_GIVEN": "Назначаването е вписано, но лицето още не е получило копието си.",
-            "OTHER": "Има друга пречка. Обърнете се към администратора."
+            "OTHER": "Има друга пречка. Обърнете се към администратора.",
+            "OVERTIME_NOT_ACKNOWLEDGED": "Извънредният труд надхвърля граница по закон или няма записано основание. Отворете „Извънреден труд“ и дайте обяснение."
           },
           "moreDays": "и още {count}",
           "warnings": "Трябвало е да започнат до края на месеца, но не са в него",
@@ -36532,7 +36541,9 @@
           "REGULAR": "Редовно време",
           "OVERTIME": "Извънреден труд",
           "NIGHT": "Нощен труд",
-          "HOLIDAY": "Труд на официален празник"
+          "HOLIDAY": "Труд на официален празник",
+          "OVERTIME_REST_DAY": "Извънреден труд в почивен ден",
+          "OVERTIME_HOLIDAY": "Извънреден труд на официален празник"
         },
         "need": {
           "person": "Изберете служител.",
@@ -36553,7 +36564,8 @@
           "view": {
             "shifts": "Смени",
             "absences": "Отсъствия",
-            "months": "Месец за ведомостта"
+            "months": "Месец за ведомостта",
+            "overtime": "Извънреден труд"
           }
         },
         "shifts": {
@@ -36833,7 +36845,9 @@
           "FOOD_VOUCHER": "Ваучери за храна",
           "REDUCED_CAPACITY_RELIEF": "Облекчение при намалена работоспособност",
           "CHILD_RELIEF": "Облекчение за деца",
-          "VOUCHER_TAX": "Данък върху ваучерите за храна"
+          "VOUCHER_TAX": "Данък върху ваучерите за храна",
+          "OVERTIME_REST_DAY": "Извънреден труд в почивен ден",
+          "OVERTIME_HOLIDAY": "Извънреден труд на официален празник"
         },
         "how": {
           "SALARY": "{salaryMinor} на месец за {monthScheduledDays} работни дни по {dailyMinutes}. Отработени: {workedMinutes}.",
@@ -36868,7 +36882,11 @@
           "CHILD_RELIEF": "{children, plural, one {1 дете} other {# деца}}: {childrenMinor} на месец, но не повече от оставащите за облагане {baseMinor}.",
           "CHILD_RELIEF_DISABLED": "{children, plural, one {1 дете} other {# деца}}: {childrenMinor}. С увреждане: {disabledChildren}, за още {disabledMinor}. Общо не повече от оставащите за облагане {baseMinor}.",
           "VOUCHER_TAX": "{vouchersMinor} ваучери − {untaxedMinor} без данък = {taxedMinor} × {rateBp}.",
-          "NET_PAY_VOUCHERS": "{cashGrossMinor} брутно − {employeeContributionsMinor} лични осигуровки − {incomeTaxMinor} данък − {voucherTaxMinor} данък върху ваучерите − {netDeductionsMinor} други удръжки."
+          "NET_PAY_VOUCHERS": "{cashGrossMinor} брутно − {employeeContributionsMinor} лични осигуровки − {incomeTaxMinor} данък − {voucherTaxMinor} данък върху ваучерите − {netDeductionsMinor} други удръжки.",
+          "OVERTIME_REST_DAY": "{minutes} по {hourlyMinor} на час с увеличение {supplementBp}.",
+          "OVERTIME_HOLIDAY": "{minutes} по {hourlyMinor} на час с увеличение {supplementBp}. Увеличението за официален празник не се добавя втори път.",
+          "LEAVE_AGREED_YEAR": "{days, plural, one {1 ден} other {# дни}} × {dailyMinor} на ден. Денят е от уговореното възнаграждение {agreedMonthlyMinor} за средния месец на година с {yearScheduledDays} работни дни.",
+          "LEAVE_MINIMUM": "{days, plural, one {1 ден} other {# дни}} × {dailyMinor} на ден. Денят е увеличен до минималната работна заплата {minimumWageMinor} на месец."
         },
         "fund": {
           "PENSIONS": "Фонд „Пенсии“",
@@ -37299,7 +37317,8 @@
           "childRelief": "Облекчение за едно, две и три или повече деца, на месец",
           "disabledChild": "Облекчение за всяко дете с увреждане, на месец",
           "reducedCapacityReliefMinor": "Облекчение при намалена работоспособност, на месец",
-          "foodVouchers": "Ваучери за храна, на месец"
+          "foodVouchers": "Ваучери за храна, на месец",
+          "minimumRestDayOvertimeBp": "Извънреден труд в почивен ден, най-малко"
         },
         "profile": {
           "intro": "Това, което зависи от работодателя: дейността, минималният осигурителен доход по квалификационни групи и доплащанията. Един човек ги въвежда, друг ги одобрява.",
@@ -37352,7 +37371,8 @@
             "reference": "Например законът и приложението му или вътрешните правила за заплатите.",
             "activityCode2025": "Четири цифри от КИД-2025, класификацията в сила от 2025 г.",
             "workAccidentIs": "Законът определя {rate} за тази дейност.",
-            "nightAtLeast": "Най-малко {rate} за този месец. До три знака след запетаята."
+            "nightAtLeast": "Най-малко {rate} за този месец. До три знака след запетаята.",
+            "overtime": "За работен ден. От 2027 г. извънредният труд в почивен ден се плаща най-малко с по-високото увеличение по закон, а на официален празник с увеличението за празник."
           },
           "problem": {
             "ACTIVITY_CODE_MISSING": "Въведете код на икономическа дейност.",
@@ -51023,7 +51043,8 @@
           "NOI": "НОИ",
           "NSI": "НСИ",
           "EMPLOYMENT_REGISTER": "Регистър на заетостта",
-          "COMMERCIAL_REGISTER": "Търговски регистър"
+          "COMMERCIAL_REGISTER": "Търговски регистър",
+          "LABOUR_INSPECTORATE": "Инспекция по труда"
         },
         "duty": {
           "VAT_RETURN": "Справка-декларация и дневници по ДДС",
@@ -51057,7 +51078,8 @@
           "BENEFICIAL_OWNER_CHANGE": "Промяна на действителния собственик",
           "WAGE_TAX_DECLARATION": "Декларация обр. 6 за данъка върху заплатите",
           "PERSONAL_TAX_DECLARATION": "Декларация за данък, удържан от хора",
-          "FOREIGN_TAX_DECLARATION": "Декларация за данък, удържан от чужди фирми"
+          "FOREIGN_TAX_DECLARATION": "Декларация за данък, удържан от чужди фирми",
+          "OVERTIME_REPORT": "Отчет за извънредния труд през годината"
         },
         "when": {
           "VAT_RETURN": "Всеки месец, докато фирмата е регистрирана по ДДС, и когато няма какво да се отчете.",
@@ -51091,7 +51113,8 @@
           "BENEFICIAL_OWNER_CHANGE": "До седем дни, когато собствениците не са хората, вписани като съдружници.",
           "WAGE_TAX_DECLARATION": "Когато през предходния месец са платени заплати.",
           "PERSONAL_TAX_DECLARATION": "Когато през тримесечието е удържан данък от дивиденти или граждански договори.",
-          "FOREIGN_TAX_DECLARATION": "Когато през тримесечието е удържан данък от плащания към чужди фирми."
+          "FOREIGN_TAX_DECLARATION": "Когато през тримесечието е удържан данък от плащания към чужди фирми.",
+          "OVERTIME_REPORT": "Само за година, в която е полаган извънреден труд. Обобщението е в „Работно време“, раздел „Извънреден труд“."
         },
         "shown": {
           "OVERDUE": "Просрочено",

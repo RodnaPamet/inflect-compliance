@@ -77,8 +77,8 @@ const children = (bornOn: string[], expectedNumber: number) => recordErpReliefSt
 });
 const reviewJanuary = async (verdict: 'APPROVED' | 'REJECTED') => {
     const { rulesets } = await listErpPayrollRulesets(shop.approver, shop.ws.bookId);
-    const of = rulesets.find((r) => r.rules.code === 'BG-2027-01');
-    await reviewErpPayrollRuleset(shop.approver, shop.ws.bookId, { rulesetCode: 'BG-2027-01', rulesetHash: of?.rulesetHash as string, verdict, evidenceReference: `SYN-${randomUUID().slice(0, 8)}` });
+    const of = rulesets.find((r) => r.rules.code === 'BG-2027-01-R2');
+    await reviewErpPayrollRuleset(shop.approver, shop.ws.bookId, { rulesetCode: 'BG-2027-01-R2', rulesetHash: of?.rulesetHash as string, verdict, evidenceReference: `SYN-${randomUUID().slice(0, 8)}` });
 };
 
 beforeAll(async () => {
@@ -123,7 +123,7 @@ it('pays January by its own rules, from the hours to the ledger', async () => {
 
     january = await shop.pay(JANUARY);
     const run = await getErpPayRun(shop.approver, january.runId);
-    expect(run).toMatchObject({ rulesetCode: 'BG-2027-01', peopleCount: 3, isolatedCount: 0, reconciled: true });
+    expect(run).toMatchObject({ rulesetCode: 'BG-2027-01-R2', peopleCount: 3, isolatedCount: 0, reconciled: true });
     expect([await figuresOf(january.runId, parent), await figuresOf(january.runId, withVouchers), await figuresOf(january.runId, plain)])
         .toEqual([HAND.children, HAND.vouchers, HAND.plain]);
 
@@ -184,7 +184,7 @@ it('a child\'s birth day, corrected, changes January alone', async () => {
     expect(await reasonOf(correct(DECEMBER))).toBe('ERP_PAYROLL_NOTHING_TO_CORRECT');
     const run = await shop.decide(await correct(JANUARY), ACK);
     const view = await getErpPayRun(shop.approver, run.id);
-    expect(view).toMatchObject({ rulesetCode: 'BG-2027-01', peopleCount: 1, originalRunId: january.runId });
+    expect(view).toMatchObject({ rulesetCode: 'BG-2027-01-R2', peopleCount: 1, originalRunId: january.runId });
     // By hand: 1,595.07 less 416.66 is 1,178.41, and its tax 117.84 where 76.17 was withheld.
     expect(await figuresOf(run.id, parent)).toEqual([185_000, 11_784, 0, 147_723]);
     expect([view.totals.incomeTaxMinor, view.totals.netPayMinor, view.totals.cashGrossMinor]).toEqual([4_167, -4_167, 0]);

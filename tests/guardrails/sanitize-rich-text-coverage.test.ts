@@ -383,6 +383,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     ErpEmploymentContractVersion: { usecases: ['src/app-layer/usecases/erp/hr/contracts.ts'], sanitizer: 'sanitizePlainText' },
     ErpEmploymentSubmission: { usecases: ['src/app-layer/usecases/erp/hr/submissions.ts'], sanitizer: 'sanitizePlainText' },
     ErpAbsence: { usecases: ['src/app-layer/usecases/erp/hr/absences.ts'], sanitizer: 'sanitizePlainText' },
+    // P32.3 — an overtime order's number and why a limit was passed, each through `labourText`.
+    ErpLabourRecord: { usecases: ['src/app-layer/usecases/erp/hr/labour-records.ts'], sanitizer: 'sanitizePlainText' },
     // P23 — what a payroll specialist typed: a pay component's label, and the
     // notes on a run.
     ErpPayComponent: { usecases: ['src/app-layer/usecases/erp/hr/payroll/components.ts'], sanitizer: 'sanitizePlainText' },

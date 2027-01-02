@@ -954,6 +954,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     ErpEmploymentContractVersion: ['baseSalary'],
     ErpEmploymentSubmission: ['registerPayload', 'registerRefusalText'],
     ErpAbsence: ['medicalCertificateRef', 'medicalNote'],
+    // P32.3: why somebody worked past a limit, whether they agreed to it, and
+    // when they first worked. Which protected group a person is in is never
+    // written, and that they may not work overtime is near enough to it.
+    ErpLabourRecord: ['labourFacts'],
     // P23 — what somebody is paid, and where. A component's label can name a
     // court or a creditor; the frozen input, the figures and the change are the
     // whole payslip, and each hash beside them is keyed.

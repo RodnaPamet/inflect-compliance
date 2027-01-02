@@ -13,6 +13,7 @@
 import type { ErpPayCodeName as ErpPayCode } from './months';
 import type { StartBlocker, SubmissionKind, SubmissionStatus } from './submissions';
 import type { EmploymentEventKind } from './deadlines';
+import type { LeaveNotice, LeaveYear } from './leave-years';
 
 export type EmploymentStatus = 'PREPARING' | 'READY_TO_START' | 'ACTIVE' | 'ENDED' | 'CANCELLED';
 export type EventStatus = 'OPEN' | 'REGISTERED' | 'CANCELLED';
@@ -342,8 +343,13 @@ export interface LeaveBalanceView {
     readonly earned: number;
     readonly taken: number;
     readonly requested: number;
+    /** What lapsed and can be used no more (КТ чл. 176а). */
+    readonly lapsed: number;
     readonly available: number;
     readonly openingRecorded: boolean;
+    /** Each year's leave, the oldest first, and when what is left of it lapses. */
+    readonly years: readonly LeaveYear[];
+    readonly notices: readonly LeaveNotice[];
 }
 
 /** One person reporting to the caller now, and the dates they are away. */

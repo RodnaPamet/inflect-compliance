@@ -166,6 +166,9 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpShift',
     'ErpTimeMonthApproval',
     'ErpTimeMonthLine',
+    // P32.3: what the Labour Code asks about overtime and leave.
+    'ErpLabourRecord',
+    'ErpOvertimeAgreement',
     // P23 (U21): the payroll itself, its rules, its results and what it owes.
     // Foreign keys only to the Tenant tombstone, the retained book, employment
     // and journal, and each other; people and accounts are plain ids.

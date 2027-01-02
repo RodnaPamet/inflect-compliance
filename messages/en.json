@@ -24383,7 +24383,13 @@
       "ERP_PAY_RELIEFS_STATED": "Tax reliefs stated for payroll",
       "ERP_VAT_NUMBER_CHECKED": "VAT number checked in VIES",
       "ERP_VAT_CHECK_RECORDED": "VIES check recorded by hand",
-      "ERP_DUTY_RECORDED": "Duty recorded"
+      "ERP_DUTY_RECORDED": "Duty recorded",
+      "ERP_OVERTIME_CASE_RECORDED": "Reason for overtime recorded",
+      "ERP_OVERTIME_ACKNOWLEDGED": "Passed overtime limits accepted with a reason",
+      "ERP_OVERTIME_AGREEMENT_PROPOSED": "Yearly overtime limit prepared",
+      "ERP_OVERTIME_AGREEMENT_DECIDED": "Yearly overtime limit decided",
+      "ERP_LEAVE_STATED": "Statement about paid leave recorded",
+      "ERP_OVERTIME_BOOK_READ": "Book of overtime read"
     },
     "entity": {
       "access_review": "Access review",
@@ -25184,7 +25190,9 @@
       "erp_duty_record": "Duty record",
       "erp_reference_rate": "Reference rate",
       "erp_reference_rate_read": "Reading of reference rates",
-      "erp_official_file": "Official file of a filing"
+      "erp_official_file": "Official file of a filing",
+      "erp_labour_record": "Statement about working time or leave",
+      "erp_overtime_agreement": "Yearly overtime limit"
     }
   },
   "workspaceText": {
@@ -36462,7 +36470,8 @@
             "DAY_UNACCOUNTED": "A working day has no shift and no absence.",
             "HIRE_NOT_REGISTERED": "The hire is not in the employment register yet.",
             "HIRE_COPY_NOT_GIVEN": "The hire is registered, but the person has not been given their copy yet.",
-            "OTHER": "Something else needs settling. Ask your administrator."
+            "OTHER": "Something else needs settling. Ask your administrator.",
+            "OVERTIME_NOT_ACKNOWLEDGED": "Overtime passes a limit of the law or has no recorded reason. Open Overtime and answer for it."
           },
           "moreDays": "and {count} more",
           "warnings": "Was to start by the end of the month and is not in it",
@@ -36532,7 +36541,9 @@
           "REGULAR": "Regular hours",
           "OVERTIME": "Overtime",
           "NIGHT": "Night work",
-          "HOLIDAY": "Work on a public holiday"
+          "HOLIDAY": "Work on a public holiday",
+          "OVERTIME_REST_DAY": "Overtime on a day of rest",
+          "OVERTIME_HOLIDAY": "Overtime on a public holiday"
         },
         "need": {
           "person": "Choose a person.",
@@ -36553,7 +36564,8 @@
           "view": {
             "shifts": "Shifts",
             "absences": "Absences",
-            "months": "Month for payroll"
+            "months": "Month for payroll",
+            "overtime": "Overtime"
           }
         },
         "shifts": {
@@ -36833,7 +36845,9 @@
           "FOOD_VOUCHER": "Food vouchers",
           "REDUCED_CAPACITY_RELIEF": "Relief for reduced working capacity",
           "CHILD_RELIEF": "Relief for children",
-          "VOUCHER_TAX": "Tax on food vouchers"
+          "VOUCHER_TAX": "Tax on food vouchers",
+          "OVERTIME_REST_DAY": "Overtime on a day of rest",
+          "OVERTIME_HOLIDAY": "Overtime on a public holiday"
         },
         "how": {
           "SALARY": "{salaryMinor} a month for {monthScheduledDays} working days of {dailyMinutes}. Worked: {workedMinutes}.",
@@ -36868,7 +36882,11 @@
           "CHILD_RELIEF": "{children, plural, one {1 child} other {# children}}: {childrenMinor} a month, and not more than the {baseMinor} left to tax.",
           "CHILD_RELIEF_DISABLED": "{children, plural, one {1 child} other {# children}}: {childrenMinor}. With a disability: {disabledChildren}, for {disabledMinor} more. Together not more than the {baseMinor} left to tax.",
           "VOUCHER_TAX": "{vouchersMinor} of vouchers − {untaxedMinor} untaxed = {taxedMinor} × {rateBp}.",
-          "NET_PAY_VOUCHERS": "{cashGrossMinor} gross − {employeeContributionsMinor} employee contributions − {incomeTaxMinor} tax − {voucherTaxMinor} tax on food vouchers − {netDeductionsMinor} other deductions."
+          "NET_PAY_VOUCHERS": "{cashGrossMinor} gross − {employeeContributionsMinor} employee contributions − {incomeTaxMinor} tax − {voucherTaxMinor} tax on food vouchers − {netDeductionsMinor} other deductions.",
+          "OVERTIME_REST_DAY": "{minutes} at {hourlyMinor} an hour plus {supplementBp}.",
+          "OVERTIME_HOLIDAY": "{minutes} at {hourlyMinor} an hour plus {supplementBp}. The public holiday supplement is not added again.",
+          "LEAVE_AGREED_YEAR": "{days, plural, one {1 day} other {# days}} × {dailyMinor} a day. The day is the agreed pay of {agreedMonthlyMinor} over the average month of a year with {yearScheduledDays} working days.",
+          "LEAVE_MINIMUM": "{days, plural, one {1 day} other {# days}} × {dailyMinor} a day. The day is raised to the minimum wage of {minimumWageMinor} a month."
         },
         "fund": {
           "PENSIONS": "Pensions Fund",
@@ -37299,7 +37317,8 @@
           "childRelief": "Relief for one, two, and three or more children, a month",
           "disabledChild": "Relief for each child with a disability, a month",
           "reducedCapacityReliefMinor": "Relief for reduced working capacity, a month",
-          "foodVouchers": "Food vouchers, a month"
+          "foodVouchers": "Food vouchers, a month",
+          "minimumRestDayOvertimeBp": "Overtime on a day of rest, at least"
         },
         "profile": {
           "intro": "What depends on the employer: its activity, the minimum insurable income by occupational group, and the supplements it pays. One person enters them and another approves them.",
@@ -37352,7 +37371,8 @@
             "reference": "For example the law and its annex, or the company pay rules.",
             "activityCode2025": "Four digits of KID-2025, the classification in force since 2025.",
             "workAccidentIs": "The law sets {rate} for this activity.",
-            "nightAtLeast": "At least {rate} for this month. Up to three decimals."
+            "nightAtLeast": "At least {rate} for this month. Up to three decimals.",
+            "overtime": "For a working day. From 2027 overtime on a day of rest is paid at least at the law’s higher rate, and on a public holiday at the rate for holidays."
           },
           "problem": {
             "ACTIVITY_CODE_MISSING": "Enter the economic activity code.",
@@ -51023,7 +51043,8 @@
           "NOI": "NSSI (social security)",
           "NSI": "NSI (statistics)",
           "EMPLOYMENT_REGISTER": "Employment Register",
-          "COMMERCIAL_REGISTER": "Commercial Register"
+          "COMMERCIAL_REGISTER": "Commercial Register",
+          "LABOUR_INSPECTORATE": "Labour Inspectorate"
         },
         "duty": {
           "VAT_RETURN": "VAT return and ledgers",
@@ -51057,7 +51078,8 @@
           "BENEFICIAL_OWNER_CHANGE": "Change of beneficial owner",
           "WAGE_TAX_DECLARATION": "Declaration 6 for wage tax",
           "PERSONAL_TAX_DECLARATION": "Declaration of tax withheld from people",
-          "FOREIGN_TAX_DECLARATION": "Declaration of tax withheld from companies abroad"
+          "FOREIGN_TAX_DECLARATION": "Declaration of tax withheld from companies abroad",
+          "OVERTIME_REPORT": "Report on the year's overtime"
         },
         "when": {
           "VAT_RETURN": "Every month while the company is registered for VAT, also with nothing to report.",
@@ -51091,7 +51113,8 @@
           "BENEFICIAL_OWNER_CHANGE": "Within seven days, when the owners are not the people entered as partners.",
           "WAGE_TAX_DECLARATION": "When wages were paid in the month before.",
           "PERSONAL_TAX_DECLARATION": "When tax was withheld in that quarter on dividends or civil contracts.",
-          "FOREIGN_TAX_DECLARATION": "When tax was withheld in that quarter on payments to companies abroad."
+          "FOREIGN_TAX_DECLARATION": "When tax was withheld in that quarter on payments to companies abroad.",
+          "OVERTIME_REPORT": "Only for a year in which somebody worked overtime. The totals are under Time, on the Overtime tab."
         },
         "shown": {
           "OVERDUE": "Overdue",

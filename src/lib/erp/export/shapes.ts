@@ -886,6 +886,10 @@ export const TIME_MONTH = {
     },
 } satisfies Prisma.ErpTimeMonthApprovalSelect;
 
+export const LABOUR_RECORD = {
+    id: true, employmentId: true, recordKind: true, subjectKey: true, recordNo: true, labourFacts: true, recordedByUserId: true, recordedAt: true,
+} satisfies Prisma.ErpLabourRecordSelect;
+
 export const SICK_DOCUMENT = {
     id: true, bookId: true, employmentId: true, absenceId: true, documentKind: true, documentStatus: true, presentedOn: true, dueOn: true,
     sickDocumentDetails: true, sickDocumentHash: true, insuredServiceStatement: true, serviceStatedByUserId: true, serviceStatedAt: true,
@@ -913,6 +917,11 @@ export const PAYROLL_EMPLOYER = {
     holidayBp: true, nightPerHourMilli: true, sourceReference: true, contentHash: true, profileStatus: true, preparedByUserId: true, preparedAt: true,
     decidedByUserId: true, decidedAt: true,
 } satisfies Prisma.ErpPayrollEmployerProfileSelect;
+
+export const OVERTIME_AGREEMENT = {
+    id: true, bookId: true, agreementNumber: true, fromYear: true, yearHours: true, sourceReference: true, agreementStatus: true, preparedByUserId: true,
+    preparedAt: true, decidedByUserId: true, decidedAt: true,
+} satisfies Prisma.ErpOvertimeAgreementSelect;
 
 export const PAYROLL_POSTING = {
     id: true, bookId: true, mapNumber: true, wagesExpenseAccountId: true, contributionsExpenseAccountId: true, netPayAccountId: true,
@@ -1140,7 +1149,7 @@ export const INSTANTS: ReadonlySet<string> = new Set(['authorities.validFrom', '
 
 /** Encrypted text that holds a JSON document. */
 export const DOCUMENTS: ReadonlySet<string> = new Set([
-    'certificatePayload', 'columnPayload', 'frozenInput', 'historyFigures', 'insuredDetails', 'insuredServiceStatement', 'migrationContent', 'payslipDelta', 'payslipFigures',
+    'certificatePayload', 'columnPayload', 'frozenInput', 'historyFigures', 'insuredDetails', 'insuredServiceStatement', 'labourFacts', 'migrationContent', 'payslipDelta', 'payslipFigures',
     'recordPayload', 'registerPayload', 'reliefFacts', 'sickDocumentDetails',
 ]);
 

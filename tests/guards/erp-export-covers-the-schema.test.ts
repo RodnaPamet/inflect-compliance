@@ -60,6 +60,7 @@ const SEALED: readonly string[] = [
     'payments (treasury): ErpCashCount.countNote',
     'employment (payroll): ErpEmploymentSubmission.registerPayload, registerRefusalText',
     'absence (payroll, medical): ErpAbsence.medicalCertificateRef, medicalNote',
+    'absence (payroll, medical): ErpLabourRecord.labourFacts',
     'absence (payroll, medical): ErpSickDocument.sickDocumentDetails, insuredServiceStatement, sickHoldReference',
     'payroll (payroll): ErpPayrollHistoryMonth.historyFigures',
     'payroll (payroll): ErpPayComponent.componentLabel, componentAmount',
