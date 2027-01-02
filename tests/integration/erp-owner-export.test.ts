@@ -204,7 +204,7 @@ describe('while the plan runs', () => {
         // They are in the export of an Owner who holds the keys, so their absence says something.
         let sealed = '';
         for (const { kind } of WITHHELD) sealed += JSON.stringify(await taken(boss, kind as ErpExportKind));
-        for (const word of [world.egn, 'ACC-77121', 'Marzipan', 'OKONJOVSKI', 'BG80BNBG96611020345678']) expect([word, sealed.includes(word)]).toEqual([word, true]);
+        for (const word of [world.egn, 'ACC-77121', 'Marzipan', 'ОКОНЬОВСКИ', 'BG80BNBG96611020345678']) expect([word, sealed.includes(word)]).toEqual([word, true]);
     });
 
     it('refuses each of those kinds to an Owner without the key, and records it', async () => {
