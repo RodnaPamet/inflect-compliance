@@ -85,10 +85,9 @@ it.each([
 ])('a service outside the EU issued on %s says reverse charge: %s', (issueDay, says) => {
     const line = { label: 'Услуга', netMinor: 90000, vatRateBp: 0, quantity: '10', unit: 'час', unitPrice: '90', ground: 'SERVICE_OUTSIDE_EU' as const };
     const printed = input({ lines: [line], taxPointDay: '2027-01-04', issueDay });
-    for (const text of [salesPdfModel(printed).notes.join(' '), renderSalesDocument(printed.content, 2)]) {
-        expect(text).toContain('чл. 21, ал. 2 от ЗДДС');
-        expect(text.includes('обратно начисляване')).toBe(says);
-    }
+    const texts = [salesPdfModel(printed).notes.join(' '), renderSalesDocument(printed.content, 2)];
+    expect(texts.map((text) => text.includes('чл. 21, ал. 2 от ЗДДС'))).toEqual([true, true]);
+    expect(texts.map((text) => text.includes('обратно начисляване'))).toEqual([says, says]);
 });
 
 it('from 1 July 2028 a credit note names the account too', () => {
