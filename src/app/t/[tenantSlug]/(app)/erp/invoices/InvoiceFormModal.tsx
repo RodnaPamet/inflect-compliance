@@ -126,6 +126,7 @@ export function InvoiceFormModal({ bookId, today, canAddCustomers, onClose, onDo
                         ...(ready.advance ? [[t('erp.invoices.field.advance'), t('erp.invoices.yes')] as const] : []),
                     ]}
                     lines={ready.lines}
+                    issueDay={ready.issueDay}
                     currency={currency}
                     eurRate={ready.eurRate}
                 />

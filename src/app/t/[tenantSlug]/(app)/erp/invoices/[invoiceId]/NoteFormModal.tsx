@@ -90,6 +90,7 @@ export function NoteFormModal({ invoice, policies, today, onClose, onDone }: {
                         ...(ready.dueDay ? [[t('erp.invoices.field.dueDay'), formatDate(ready.dueDay)] as const] : []),
                     ]}
                     lines={ready.lines}
+                    issueDay={ready.issueDay}
                     currency={currencyOf(ready.taxPointDay)}
                     eurRate={invoice.eurRate}
                 />

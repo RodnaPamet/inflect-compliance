@@ -4,7 +4,7 @@ import {
     saleInEuro, storedBillLines, unitPriceMicro, type SaleLine,
 } from '@/lib/erp/pricing';
 import { convertMinor } from '@/lib/erp/ledger';
-import { ERP_GROUND_TEXT } from '@/lib/erp/ground-text';
+import { ERP_GROUND_TEXT, groundTextOn, REVERSE_CHARGE_ABROAD_FROM } from '@/lib/erp/ground-text';
 import { protocolDayAllowed, protocolGroundsFor } from '@/lib/erp/protocols';
 
 const line = (over: Partial<SaleLine> = {}): SaleLine => ({ label: 'Услуга', netMinor: 15000, vatRateBp: 2000, quantity: '10', unit: 'час', unitPrice: '15.00', ...over });
@@ -70,7 +70,15 @@ describe('the ground for charging no VAT', () => {
 
     it('every ground has its words in both languages, and the reverse charge the exact ones the Act asks for', () => {
         for (const g of ERP_VAT_GROUNDS) expect(ERP_GROUND_TEXT[g].bg && ERP_GROUND_TEXT[g].en).toBeTruthy();
-        expect(ERP_GROUND_TEXT.SERVICE_TO_EU.bg).toContain('обратно начисляване');
+        for (const g of ['SERVICE_TO_EU', 'SERVICE_OUTSIDE_EU'] as const) {
+            expect(ERP_GROUND_TEXT[g].bg).toMatch(/^обратно начисляване, чл\. 21, ал\. 2 от ЗДДС/);
+        }
+    });
+
+    it('a document issued before the words changed keeps the ones it was issued with', () => {
+        expect(groundTextOn('SERVICE_OUTSIDE_EU', '2027-01-05').bg).toBe('място на изпълнение извън територията на страната, чл. 21, ал. 2 от ЗДДС');
+        expect(groundTextOn('SERVICE_OUTSIDE_EU', REVERSE_CHARGE_ABROAD_FROM)).toBe(ERP_GROUND_TEXT.SERVICE_OUTSIDE_EU);
+        expect(groundTextOn('SERVICE_TO_EU', '2027-01-05')).toBe(ERP_GROUND_TEXT.SERVICE_TO_EU);
     });
 });
 

@@ -9,7 +9,7 @@ import { REHEARSAL_MARK } from '@/lib/erp/cutover/test-mark';
 import { saftAddressLine } from '@/lib/erp/saft/profile-rules';
 import { cancellationPdfModel, renderCancellationPdf } from '@/lib/erp/documents/cancellation-pdf';
 import { cancellationProtocolEnded, protocolOptional } from '@/lib/erp/cancellation';
-import type { SalesContent } from '@/lib/erp/sales';
+import { renderSalesDocument, type SalesContent } from '@/lib/erp/sales';
 
 const NBSP = '\u00A0';
 const content: SalesContent = {
@@ -77,6 +77,17 @@ it('a service outside the EU prints no rate and says that the tax is nothing', (
     const m = salesPdfModel(input({ lines: [line] }));
     expect(m.rows[0].rate).toBe('-');
     expect(m.totals[1]).toMatchObject({ label: 'ДДС', amount: `0,00${NBSP}EUR` });
+});
+
+it.each([
+    ['2027-01-05', false],
+    ['2027-01-06', true],
+])('a service outside the EU issued on %s says reverse charge: %s', (issueDay, says) => {
+    const line = { label: 'Услуга', netMinor: 90000, vatRateBp: 0, quantity: '10', unit: 'час', unitPrice: '90', ground: 'SERVICE_OUTSIDE_EU' as const };
+    const printed = input({ lines: [line], taxPointDay: '2027-01-04', issueDay });
+    const texts = [salesPdfModel(printed).notes.join(' '), renderSalesDocument(printed.content, 2)];
+    expect(texts.map((text) => text.includes('чл. 21, ал. 2 от ЗДДС'))).toEqual([true, true]);
+    expect(texts.map((text) => text.includes('обратно начисляване'))).toEqual([says, says]);
 });
 
 it('from 1 July 2028 a credit note names the account too', () => {

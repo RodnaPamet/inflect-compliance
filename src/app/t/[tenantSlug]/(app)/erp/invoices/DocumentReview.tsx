@@ -6,7 +6,7 @@ import { useLocale } from 'next-intl';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { Heading } from '@/components/ui/typography';
-import { ERP_GROUND_TEXT } from '@/lib/erp/ground-text';
+import { groundTextOn } from '@/lib/erp/ground-text';
 import { decimalShown, invoiceMoney } from '@/lib/erp/invoices-ui';
 import { priceSale, type SaleLine } from '@/lib/erp/pricing';
 import { Facts } from '../_shared/RecordSheet';
@@ -14,11 +14,13 @@ import { useErpT } from '../_shared/use-erp-ui';
 import { EuroTotals } from './EuroTotals';
 import { InvoiceTotals } from './InvoiceTotals';
 
-export function DocumentReview({ id, notice, facts, lines, currency, eurRate = null }: {
+export function DocumentReview({ id, notice, facts, lines, issueDay, currency, eurRate = null }: {
     id: string;
     notice: string;
     facts: ReadonlyArray<readonly [label: string, value: ReactNode]>;
     lines: readonly SaleLine[];
+    /** The words for charging no VAT are those of the day the document is issued. */
+    issueDay: string;
     currency: string;
     /** The units of that currency per euro, where it is neither euro nor lev. */
     eurRate?: string | null;
@@ -42,7 +44,7 @@ export function DocumentReview({ id, notice, facts, lines, currency, eurRate = n
                                         quantity: decimalShown(l.quantity ?? '1', locale), unit: l.unit ?? '', price: decimalShown(l.unitPrice ?? '', locale), currency,
                                     })}
                                 </p>
-                                {l.ground && <p className="break-words text-content-muted">{ERP_GROUND_TEXT[l.ground][language]}</p>}
+                                {l.ground && <p className="break-words text-content-muted">{groundTextOn(l.ground, issueDay)[language]}</p>}
                             </div>
                             <p className="tabular-nums text-content-default">{invoiceMoney(l.netMinor, currency, locale)}</p>
                         </ShadedRow>

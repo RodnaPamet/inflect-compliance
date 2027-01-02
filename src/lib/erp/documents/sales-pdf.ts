@@ -11,7 +11,7 @@
 import { REHEARSAL_MARK } from '@/lib/erp/cutover/test-mark';
 import type { TableColumn } from '@/lib/pdf/types';
 import { CONTENT_WIDTH } from '@/lib/pdf/pdfKitFactory';
-import { ERP_GROUND_TEXT } from '../ground-text';
+import { groundTextOn } from '../ground-text';
 import { ibanRequired, isDetailed, priceSale, saleInEuro, type ErpVatGround, type PricedSale } from '../pricing';
 import type { SalesContent } from '../sales';
 import { printedAmount, printedDay, printedDecimal, printedIban, printedPercent, type DocumentLocale } from './format';
@@ -81,7 +81,7 @@ function groundNotes(input: SalesPdfInput): string[] {
     });
     return [...byGround].map(([ground, rows]) => {
         const which = byGround.size > 1 || rows.length < input.content.lines.length ? ` (${w.line} ${rows.join(', ')})` : '';
-        return `${w.noVat}${which}: ${ERP_GROUND_TEXT[ground][input.locale]}`;
+        return `${w.noVat}${which}: ${groundTextOn(ground, input.content.issueDay)[input.locale]}`;
     });
 }
 
