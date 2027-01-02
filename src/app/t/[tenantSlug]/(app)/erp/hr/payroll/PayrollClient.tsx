@@ -4,6 +4,7 @@
  * Payroll for one employer at a time (Inflect Business P23).
  *
  *   Pay runs   each month's runs and corrections, newest first
+ *   Year end   each person's year of income tax, and the papers made from it
  *   Rules      the statutory figures, with their sources, and who reviewed them
  *   Employer   the figures only the employer knows, proposed by one person and
  *              approved by another
@@ -29,6 +30,7 @@ import { RunsView } from './RunsView';
 import { AccountsPanel } from './setup/AccountsPanel';
 import { EmployerPanel } from './setup/EmployerPanel';
 import { RulesPanel } from './setup/RulesPanel';
+import { YearView } from './year/YearView';
 
 interface Props {
     books: readonly PayrollBook[];
@@ -118,6 +120,7 @@ function PayrollInner({ books, initialBookId, initialView, today, filters }: Pro
                     {view !== 'runs' && (
                         <ListPageShell.Body>
                             <div className="space-y-section md:min-h-0 md:flex-1 md:overflow-y-auto" key={bookId}>
+                                {view === 'year' && <YearView bookId={bookId} today={today} />}
                                 {view === 'rules' && <RulesPanel bookId={bookId} />}
                                 {view === 'employer' && <EmployerPanel bookId={bookId} today={today} />}
                                 {view === 'accounts' && <AccountsPanel bookId={bookId} />}

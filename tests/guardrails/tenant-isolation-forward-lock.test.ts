@@ -200,6 +200,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     // Inflect Business P32.3 — the Labour Code's limits.
     ErpLabourRecord: 'tests/integration/erp-labour-limits.test.ts',
     ErpOvertimeAgreement: 'tests/integration/erp-labour-limits.test.ts',
+    ErpYearSettlement: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpYearStatement: 'tests/integration/erp-declaration-tables-isolation.test.ts',
     ErpDeclarationProtocol: 'tests/integration/erp-declaration-tables-isolation.test.ts',
     ErpSickDocument: 'tests/integration/erp-declaration-tables-isolation.test.ts',
     ErpNoiMandate: 'tests/integration/erp-declaration-tables-isolation.test.ts',

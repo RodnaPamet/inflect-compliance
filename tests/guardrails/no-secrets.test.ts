@@ -373,6 +373,7 @@ describe('GAP-16 — no tracked .env files (filename guard)', () => {
             encoding: 'utf8',
             maxBuffer: 64 * 1024 * 1024,
             cwd: REPO_ROOT,
+            maxBuffer: 64 * 1024 * 1024,
         })
             .split('\0')
             .filter(Boolean);

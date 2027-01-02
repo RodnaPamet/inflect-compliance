@@ -152,6 +152,7 @@ async function assertMayRead(ctx: RequestContext, subject: OfficialFileSubject, 
     switch (subject) {
         case 'DECLARATION': return assertPayrollRead(ctx, 'ErpDeclaration', subjectId);
         case 'EMPLOYMENT_RECORD': return assertPayrollView(ctx, 'ErpEmploymentSubmission', subjectId);
+        case 'YEAR_STATEMENT': return assertPayrollRead(ctx, 'ErpYearStatement', subjectId);
         default: throw notFound('File not found.', { reason: 'ERP_HR_NOT_FOUND' });
     }
 }

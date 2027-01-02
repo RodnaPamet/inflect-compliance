@@ -576,6 +576,8 @@ model Tenant {
   erpOfficialFiles                ErpOfficialFile[]
   erpLabourRecords                ErpLabourRecord[]
   erpOvertimeAgreements           ErpOvertimeAgreement[]
+  erpYearSettlements              ErpYearSettlement[]
+  erpYearStatements               ErpYearStatement[]
   erpSickDocuments                ErpSickDocument[]
   erpNoiMandates                  ErpNoiMandate[]
   erpNoiCertificates              ErpNoiCertificate[]

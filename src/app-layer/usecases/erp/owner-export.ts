@@ -339,6 +339,14 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
     payslips: [
         { record: 'payslip', read: (db, q) => db.erpPayslip.findMany({ where: q.where, select: shapes.PAYSLIP, orderBy: BY_ID, take: q.take }) },
         { record: 'relief-statement', read: (db, q) => db.erpReliefStatement.findMany({ where: q.where, select: shapes.RELIEF_STATEMENT, orderBy: BY_ID, take: q.take }) },
+        // The year says who has a reduced capacity or a child with a disability, as a relief does.
+        { record: 'year-settlement', read: (db, q) => db.erpYearSettlement.findMany({ where: q.where, select: shapes.YEAR_SETTLEMENT, orderBy: BY_ID, take: q.take }) },
+        { record: 'year-statement', read: (db, q) => db.erpYearStatement.findMany({ where: q.where, select: shapes.YEAR_STATEMENT, orderBy: BY_ID, take: q.take }), few: true },
+        sized(
+            'official-file',
+            (db, q) => db.erpOfficialFile.findMany({ where: { ...q.where, fileSubject: 'YEAR_STATEMENT' }, select: { id: true, byteLength: true }, orderBy: BY_ID, take: q.take }),
+            (db, q) => db.erpOfficialFile.findMany({ where: { ...q.where, fileSubject: 'YEAR_STATEMENT' }, select: shapes.OFFICIAL_FILE, orderBy: BY_ID, take: q.take }),
+        ),
     ],
     declarations: [
         { record: 'declaration-employer', read: (db, q) => db.erpDeclarationEmployerDetail.findMany({ where: q.where, select: shapes.DECLARATION_EMPLOYER, orderBy: BY_ID, take: q.take }) },
@@ -353,8 +361,8 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
         ),
         sized(
             'official-file',
-            (db, q) => db.erpOfficialFile.findMany({ where: { ...q.where, fileSubject: { not: 'NOI_CERTIFICATE' } }, select: { id: true, byteLength: true }, orderBy: BY_ID, take: q.take }),
-            (db, q) => db.erpOfficialFile.findMany({ where: { ...q.where, fileSubject: { not: 'NOI_CERTIFICATE' } }, select: shapes.OFFICIAL_FILE, orderBy: BY_ID, take: q.take }),
+            (db, q) => db.erpOfficialFile.findMany({ where: { ...q.where, fileSubject: { notIn: ['NOI_CERTIFICATE', 'YEAR_STATEMENT'] } }, select: { id: true, byteLength: true }, orderBy: BY_ID, take: q.take }),
+            (db, q) => db.erpOfficialFile.findMany({ where: { ...q.where, fileSubject: { notIn: ['NOI_CERTIFICATE', 'YEAR_STATEMENT'] } }, select: shapes.OFFICIAL_FILE, orderBy: BY_ID, take: q.take }),
         ),
     ],
     // What goes to НОИ for a sick note or a maternity leave, with the account the benefit is paid to.

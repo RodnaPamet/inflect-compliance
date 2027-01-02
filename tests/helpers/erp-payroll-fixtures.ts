@@ -78,6 +78,8 @@ export async function openPayrollShop(prisma: PrismaClient, label: string, perio
     const approver = await ws.ctxOf(approverId);
     const hr = await ws.ctxOf(await ws.addMember('hr', Role.ADMIN));
     const owner = preparer.userId as string;
+    /** The employer's values and everybody's terms are in force from July, or from an earlier month asked for. */
+    const from = periods[0] < '2026-07' ? periods[0] : '2026-07';
 
     const nature = (role: PayrollPostingRole): ErpAccountNature => (role.endsWith('EXPENSE') ? 'DEBIT' : 'CREDIT');
     const accounts = {} as Record<PayrollPostingRole, string>;
@@ -106,7 +108,7 @@ export async function openPayrollShop(prisma: PrismaClient, label: string, perio
         });
     }
     const profile = await proposeErpPayrollProfile(preparer, bookId, {
-        effectiveFrom: '2026-07', economicActivityCode: '6920', workAccidentBp: 40, occupationFloors: { '2': '1200.00' },
+        effectiveFrom: from, economicActivityCode: '6920', workAccidentBp: 40, occupationFloors: { '2': '1200.00' },
         overtimeBp: 5_000, holidayBp: 10_000, nightPerHourMilli: 100_000, sourceReference: 'SYN-PROFILE', commandId: randomUUID(),
     });
     await decideErpPayrollProfile(approver, profile.id, { expectedVersion: 1, decision: 'APPROVED' });
@@ -122,7 +124,7 @@ export async function openPayrollShop(prisma: PrismaClient, label: string, perio
         },
         async terms(employmentId) {
             await recordErpPayTerms(preparer, employmentId, {
-                effectiveFrom: '2026-07', workerKind: 'STANDARD', labourCategory: 'III', pensionCohort: 'BORN_FROM_1960', sourceReference: 'SYN-TERMS',
+                effectiveFrom: from, workerKind: 'STANDARD', labourCategory: 'III', pensionCohort: 'BORN_FROM_1960', sourceReference: 'SYN-TERMS',
                 expectedNumber: 0,
             });
         },

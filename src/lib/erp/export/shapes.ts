@@ -1034,6 +1034,18 @@ export const OFFICIAL_FILE = {
     fileSha256: true, byteLength: true, officialFileBase64: true, producedByUserId: true, producedAt: true,
 } satisfies Prisma.ErpOfficialFileSelect;
 
+export const YEAR_SETTLEMENT = {
+    id: true, bookId: true, employeeId: true, taxYear: true, revision: true, settlementStatus: true, mainEmployer: true, yearFacts: true, yearFigures: true,
+    sourceHash: true, contentHash: true, rulesCode: true, warningCodes: true, acceptedWarnings: true, preparedByUserId: true, preparedAt: true, decidedByUserId: true, decidedAt: true,
+    discardCode: true, differenceDone: true, differenceOn: true, differenceEvidence: true, differenceByUserId: true, differenceRecordedAt: true,
+} satisfies Prisma.ErpYearSettlementSelect;
+
+export const YEAR_STATEMENT = {
+    id: true, bookId: true, taxYear: true, sequence: true, statementStatus: true, statementRows: true, peopleCount: true, contentHash: true, warningCodes: true,
+    acceptedWarnings: true, preparedByUserId: true, preparedAt: true, decidedByUserId: true, decidedAt: true, discardCode: true, statementResult: true,
+    resultReference: true, resultOn: true, resultByUserId: true,
+} satisfies Prisma.ErpYearStatementSelect;
+
 // ─── salary-accounts ───
 
 export const STATUTORY_RECORD = {
@@ -1136,10 +1148,10 @@ export const LOST_EFFECT = {
 /** The columns that hold a date without a time. The guard holds the list against the schema's `@db.Date`. */
 export const DATE_ONLY: ReadonlySet<string> = new Set([
     'accrualOn', 'acquiredDay', 'acquiredOn', 'actualStartOn', 'adjustmentDay', 'allocationDay', 'alternativeRegimeFrom', 'alternativeRegimeTo', 'answeredOn', 'asOfDay', 'bookingDay',
-    'columnDay', 'correctBy', 'correctionDueDay', 'countDay', 'cutoverDay', 'deadline', 'disposedOn', 'documentDate', 'documentDay', 'doneOn', 'dueDay', 'dueOn',
+    'columnDay', 'correctBy', 'correctionDueDay', 'countDay', 'cutoverDay', 'deadline', 'differenceOn', 'disposedOn', 'documentDate', 'documentDay', 'doneOn', 'dueDay', 'dueOn',
     'effectiveFrom', 'effectiveOn', 'effectiveTo', 'employeeCopyOn', 'endedOn', 'endsOn', 'entryDate', 'entryDay', 'entryOn', 'eurRateDay',
     'executionDay', 'expectedDay', 'expiryDay', 'filedOn', 'fromDay', 'happenedOn', 'inServiceOn', 'issueDay', 'lastEntryDay', 'nativeFrom', 'occurredDay', 'occurredOn', 'openingDay', 'orderedDay', 'outcomeDay', 'payOn',
-    'paymentOn', 'periodFrom', 'periodTo', 'prescriptionOn', 'presentedOn', 'protocolDay', 'protocolOn', 'receivedOn', 'refileDueDay', 'registeredStartOn', 'remediateBy',
+    'paymentOn', 'periodFrom', 'periodTo', 'prescriptionOn', 'presentedOn', 'protocolDay', 'protocolOn', 'receivedOn', 'refileDueDay', 'registeredStartOn', 'remediateBy', 'resultOn',
     'reversesOn', 'scheduledStartOn', 'signedOn', 'startsOn', 'submitBy', 'taxPointDay', 'termEndsOn', 'unmatchDay', 'validFrom', 'validTo', 'validUntil',
     'valueDay', 'voucherDay', 'withholdingOn', 'workedOn',
 ]);
@@ -1149,8 +1161,8 @@ export const INSTANTS: ReadonlySet<string> = new Set(['authorities.validFrom', '
 
 /** Encrypted text that holds a JSON document. */
 export const DOCUMENTS: ReadonlySet<string> = new Set([
-    'certificatePayload', 'columnPayload', 'frozenInput', 'historyFigures', 'insuredDetails', 'insuredServiceStatement', 'labourFacts', 'migrationContent', 'payslipDelta', 'payslipFigures',
-    'recordPayload', 'registerPayload', 'reliefFacts', 'sickDocumentDetails',
+    'certificatePayload', 'columnPayload', 'differenceEvidence', 'frozenInput', 'historyFigures', 'insuredDetails', 'insuredServiceStatement', 'labourFacts', 'migrationContent',
+    'payslipDelta', 'payslipFigures', 'recordPayload', 'registerPayload', 'reliefFacts', 'sickDocumentDetails', 'statementRows', 'yearFacts', 'yearFigures',
 ]);
 
 /** A stored row as the export writes it. */

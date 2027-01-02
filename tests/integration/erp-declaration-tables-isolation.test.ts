@@ -38,6 +38,8 @@ function rows(tenantId: string, a: string, b: string): Array<[string, Record<str
         ['ErpDeclarationAttemptEvent', { ...base('ErpDeclarationAttemptEvent'), ...command('ErpDeclarationAttemptEvent'), attemptId: id('ErpDeclarationAttempt'), attemptVersion: 1, eventKind: 'PREPARED', toStatus: 'READY', occurredAt: at, acquisition: 'INFLECT', outcomeCodes: [], ownerUserId: a, recordedByUserId: a }],
         ['ErpDeclarationProtocol', { ...base('ErpDeclarationProtocol'), attemptId: id('ErpDeclarationAttempt'), protocolSha256: hash, protocolMediaType: 'text/plain', byteLength: 3, protocolBase64: 'YWJj', recordedByUserId: a }],
         ['ErpOfficialFile', { ...base('ErpOfficialFile'), ...book, fileSubject: 'DECLARATION', subjectId: id('ErpDeclaration'), layoutCode: 'NAP_D1', layoutSha256: hash, writerCode: 'w/1', contentHash: 'h', officialName: 'F.TXT', fileSha256: hash, byteLength: 3, officialFileBase64: 'YWJj', producedByUserId: a }],
+        ['ErpYearSettlement', { ...base('ErpYearSettlement'), ...book, ...command('ErpYearSettlement'), employeeId: 'employee-1', taxYear: 2026, revision: 1, settlementStatus: 'PREPARED', mainEmployer: true, yearFacts: '{}', yearFigures: '{}', sourceHash: hash, contentHash: hash, rulesCode: 'R/1', warningCodes: [], acceptedWarnings: [], preparedByUserId: a }],
+        ['ErpYearStatement', { ...base('ErpYearStatement'), ...book, ...command('ErpYearStatement'), taxYear: 2026, sequence: 1, statementStatus: 'PREPARED', statementRows: '[]', peopleCount: 1, contentHash: hash, warningCodes: [], acceptedWarnings: [], preparedByUserId: a }],
     ];
 }
 
@@ -67,7 +69,7 @@ describe('the tables of a payroll declaration, between two workspaces (P24)', ()
     it('covers every table the schema file declares', async () => {
         const declared = await prisma.$queryRaw<Array<{ t: string }>>`
             SELECT table_name AS t FROM information_schema.tables WHERE table_schema = 'public'
-              AND (table_name LIKE 'ErpDeclaration%' OR table_name LIKE 'ErpNoi%' OR table_name IN ('ErpInsuredPersonDetail', 'ErpOfficialFile', 'ErpSickDocument'))`;
+              AND (table_name LIKE 'ErpDeclaration%' OR table_name LIKE 'ErpNoi%' OR table_name LIKE 'ErpYear%' OR table_name IN ('ErpInsuredPersonDetail', 'ErpOfficialFile', 'ErpSickDocument'))`;
         expect(declared.map((d) => d.t).sort()).toEqual([...TABLES].sort());
     });
 
