@@ -8,7 +8,9 @@
  * owns the accounts, the deals there and the private people, the open tasks
  * are theirs and read by them alone, and the move is recorded (one audit row,
  * one `TASK_REASSIGNED` fact per task). Refused: an owner who is still a
- * member, a key, a target who cannot read CRM, the same person twice.
+ * member, a key, a target who cannot read CRM, the same person twice, and a
+ * target whose membership ends while the handover runs: their deactivation
+ * waits for it, or it waits for the deactivation and then moves nothing.
  */
 import { randomUUID } from 'crypto';
 import { PrismaClient, Role } from '@prisma/client';
@@ -33,7 +35,9 @@ const T1 = `crh-t1-${SUITE}`;
 const TENANTS = [T1];
 const saved = process.env.MODULE_PREVIEW_CRM_TENANTS;
 let orgId = '';
-const user: Record<'owner' | 'manager' | 'leaver' | 'heir' | 'auditor' | 'stayer', string> = {
+const user: Record<'owner' | 'manager' | 'leaver' | 'heir' | 'auditor' | 'stayer' | 'leaver2' | 'heir2', string> = {
+    leaver2: '',
+    heir2: '',
     owner: '',
     manager: '',
     leaver: '',
@@ -71,6 +75,8 @@ let privateAccount = '';
 let dealId = '';
 let openTask = '';
 let personId = '';
+let raceAccount = '';
+let raceTask = '';
 
 beforeAll(async () => {
     process.env.MODULE_PREVIEW_CRM_TENANTS = TENANTS.join(',');
@@ -89,6 +95,8 @@ beforeAll(async () => {
             { tenantId: T1, userId: user.heir, role: Role.EDITOR },
             { tenantId: T1, userId: user.auditor, role: Role.AUDITOR },
             { tenantId: T1, userId: user.stayer, role: Role.EDITOR },
+            { tenantId: T1, userId: user.leaver2, role: Role.EDITOR },
+            { tenantId: T1, userId: user.heir2, role: Role.EDITOR },
         ],
     });
     const leaver = await ctxOf(user.leaver);
@@ -98,7 +106,10 @@ beforeAll(async () => {
     personId = (await createCrmPerson(leaver, { fullName: `Mira Kept ${SUITE}`, visibility: 'PRIVATE' })).id;
     const stayer = await ctxOf(user.stayer);
     await createCrmAccount(stayer, { name: `Still mine ${SUITE}`, visibility: 'PRIVATE' });
-    // The seller leaves.
+    const leaver2 = await ctxOf(user.leaver2);
+    raceAccount = (await createCrmAccount(leaver2, { name: `Raced ${SUITE}`, visibility: 'PRIVATE' })).id;
+    raceTask = (await createCrmTask(leaver2, { accountId: raceAccount, title: 'Send the offer' })).task.id;
+    // The seller leaves. The second one leaves in the race tests below.
     await prisma.tenantMembership.deleteMany({ where: { tenantId: T1, userId: user.leaver } });
 });
 
@@ -215,5 +226,67 @@ describe('handing over a departed owner’s private records', () => {
         );
         expect(Number(released[0].n)).toBe(0);
         expect((await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).visibleToUserId).toBe(user.stayer);
+    });
+
+    it('a deactivation of the new owner that lands during the handover is seen, and nothing moves', async () => {
+        const manager = await ctxOf(user.manager);
+        await prisma.tenantMembership.deleteMany({ where: { tenantId: T1, userId: user.leaver2 } });
+        let commit: () => void = () => undefined;
+        const held = new Promise<void>((resolve) => { commit = resolve; });
+        let deactivated: () => void = () => undefined;
+        const locked = new Promise<void>((resolve) => { deactivated = resolve; });
+        // The new owner is deactivated in a transaction that has not committed yet.
+        const deactivation = prisma.$transaction(async (tx) => {
+            await tx.tenantMembership.updateMany({ where: { tenantId: T1, userId: user.heir2 }, data: { status: 'DEACTIVATED' } });
+            deactivated();
+            await held;
+        }, { timeout: 60_000 });
+        await locked;
+        const handover = reasonOf(handOverCrmRecords(manager, { fromUserId: user.leaver2, toUserId: user.heir2 }));
+        // The handover waits for the deactivation, which then commits.
+        await new Promise((r) => setTimeout(r, 750));
+        commit();
+        await deactivation;
+        expect(await handover).toBe('CRM_HANDOVER_TARGET_NOT_ACTIVE');
+
+        // Nothing moved: the account is still the leaver's, and its task still read by them alone.
+        expect((await prisma.crmAccount.findUniqueOrThrow({ where: { id: raceAccount } })).ownerUserId).toBe(user.leaver2);
+        expect((await prisma.task.findUniqueOrThrow({ where: { id: raceTask } })).visibleToUserId).toBe(user.leaver2);
+        await prisma.tenantMembership.updateMany({ where: { tenantId: T1, userId: user.heir2 }, data: { status: 'ACTIVE' } });
+    });
+
+    it('a deactivation of the new owner waits for the handover, whose tasks stay private', async () => {
+        const manager = await ctxOf(user.manager);
+        const { runInTenantContext } = await import('@/lib/db-context');
+        // Hold the handover's lock the way the handover does, then try to deactivate.
+        let release: () => void = () => undefined;
+        const held = new Promise<void>((resolve) => { release = resolve; });
+        let locked: () => void = () => undefined;
+        const lockTaken = new Promise<void>((resolve) => { locked = resolve; });
+        const holder = runInTenantContext(manager, async (db) => {
+            await db.$queryRawUnsafe(
+                `SELECT 1 FROM "TenantMembership" WHERE "tenantId" = $1 AND "userId" = $2 AND "status" = 'ACTIVE' FOR SHARE`,
+                T1,
+                user.heir2,
+            );
+            locked();
+            await held;
+        }, { timeout: 60_000 });
+        await lockTaken;
+        let done = false;
+        const deactivation = prisma.tenantMembership
+            .updateMany({ where: { tenantId: T1, userId: user.heir2 }, data: { status: 'DEACTIVATED' } })
+            .then(() => { done = true; });
+        await new Promise((r) => setTimeout(r, 750));
+        expect(done).toBe(false);
+        release();
+        await holder;
+        await deactivation;
+        expect(done).toBe(true);
+        await prisma.tenantMembership.updateMany({ where: { tenantId: T1, userId: user.heir2 }, data: { status: 'ACTIVE' } });
+
+        // With the new owner active, the handover moves the account and keeps its task theirs alone.
+        expect(await handOverCrmRecords(manager, { fromUserId: user.leaver2, toUserId: user.heir2 })).toMatchObject({ accounts: 1, tasks: 1 });
+        expect((await prisma.task.findUniqueOrThrow({ where: { id: raceTask } })).visibleToUserId).toBe(user.heir2);
     });
 });
