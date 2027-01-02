@@ -150,6 +150,17 @@ export async function listCrmDepartedOwners(ctx: RequestContext): Promise<CrmDep
 /** The new owner must be able to read what they are given. */
 async function assertMayReceive(db: PrismaTx, ctx: RequestContext, toUserId: string): Promise<void> {
     await assertActiveMember(db, ctx, toUserId);
+    // Hold the new owner's membership until this transaction ends: a removal,
+    // a deactivation or a change of role waits for the handover, and one that
+    // committed first is seen here as no membership.
+    const held = await db.$queryRawUnsafe<unknown[]>(
+        `SELECT 1 FROM "TenantMembership" WHERE "tenantId" = $1 AND "userId" = $2 AND "status" = 'ACTIVE' FOR SHARE`,
+        ctx.tenantId,
+        toUserId,
+    );
+    if (held.length === 0) {
+        throw badRequest('That person is no longer an active member here.', { reason: 'CRM_HANDOVER_TARGET_NOT_ACTIVE' });
+    }
     const membership = await db.tenantMembership.findFirst({
         where: { tenantId: ctx.tenantId, userId: toUserId, status: 'ACTIVE' },
         select: { role: true, restrictedAccess: true, customRole: { select: { permissionsJson: true, baseRole: true } } },
@@ -201,7 +212,7 @@ export async function handOverCrmRecords(ctx: RequestContext, input: CrmHandover
         let tasks = 0;
         if (batch.length > 0) {
             // The task row policy keeps a private account's tasks its owner's: release them first.
-            await db.$queryRaw`SELECT crm_release_departed_owner_tasks(${fromUserId}, ${batch}::text[]) AS n`;
+            const [{ n: released }] = await db.$queryRaw<[{ n: number }]>`SELECT crm_release_departed_owner_tasks(${fromUserId}, ${batch}::text[]) AS n`;
             await db.crmAccount.updateMany({
                 where: { tenantId: ctx.tenantId, id: { in: batch }, visibility: 'PRIVATE', ownerUserId: fromUserId },
                 data: { ownerUserId: toUserId, version: { increment: 1 } },
@@ -216,7 +227,15 @@ export async function handOverCrmRecords(ctx: RequestContext, input: CrmHandover
                 tasks += await handOverCrmAccountTasksInTx(db, ctx, accountId, toUserId);
             }
             // …and give every task about them its one reader again, the new owner.
-            await db.$queryRaw`SELECT crm_keep_handed_over_tasks_private(${toUserId}, ${batch}::text[]) AS n`;
+            // Every task released above must have them as its reader again, or
+            // nothing of this batch is kept: a released task left with no reader
+            // would read as everybody's.
+            const [{ n: kept }] = await db.$queryRaw<[{ n: number }]>`SELECT crm_keep_handed_over_tasks_private(${toUserId}, ${batch}::text[]) AS n`;
+            if (Number(kept) < Number(released)) {
+                throw new ConflictError('The handover could not keep the private tasks private, so nothing was handed over. Try again.', {
+                    reason: 'CRM_HANDOVER_TASKS_NOT_KEPT_PRIVATE',
+                });
+            }
         }
         const people = await db.crmPerson.findMany({
             where: { tenantId: ctx.tenantId, visibility: 'PRIVATE', ownerUserId: fromUserId },

@@ -17,6 +17,7 @@ const ACTS: ReadonlyArray<readonly [file: string, fn: string, domain: string, ac
     ['sales-documents.ts', 'issueInvoiceInTx', 'SALES', 'ISSUE'],
     ['sales-documents.ts', 'issueErpSalesNote', 'SALES', 'ISSUE'],
     ['sales-documents.ts', 'voidErpSalesDocument', 'SALES', 'ISSUE'],
+    ['sales-cancellation.ts', 'drawUpErpCancellationProtocol', 'SALES', 'ISSUE'],
     ['self-charge-protocols.ts', 'issueErpSelfChargeProtocol', 'SALES', 'ISSUE'],
     ['self-charge-protocols.ts', 'voidErpSelfChargeProtocol', 'SALES', 'ISSUE'],
     ['due-reminders.ts', 'sendErpDueReminders', 'SALES', 'SEND'],

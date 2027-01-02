@@ -7,6 +7,8 @@ import { holdsErpKey, isErpPerson } from '@/app-layer/usecases/erp/policy';
 import { getErpSalesDocumentPage } from '@/app-layer/usecases/erp/sales-documents';
 import { ForbiddenPage } from '@/components/ForbiddenPage';
 import { NotFoundError } from '@/lib/errors/types';
+import { cancellationProtocolEnded } from '@/lib/erp/cancellation';
+import { ERP_ISSUANCE_ACTIVE } from '@/lib/erp/issuance-brake';
 import { toWire } from '@/lib/erp/ledger-ui';
 import { stockDayOf } from '@/lib/erp/stock';
 import { InvoiceClient } from './InvoiceClient';
@@ -36,6 +38,7 @@ export default async function ErpInvoicePage({ params }: { params: Promise<{ ten
     const book = await getErpBook(ctx, document.bookId);
     const manage = isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage');
     const issued = document.status === 'ISSUED';
+    const today = stockDayOf(new Date());
     return (
         <InvoiceClient
             detail={toWire(detail)}
@@ -44,8 +47,9 @@ export default async function ErpInvoicePage({ params }: { params: Promise<{ ten
                 post: manage && issued && detail.journals.length === 0 && document.journalId === null && erpLedgerAffordances(ctx, book).postingActive,
                 note: manage && issued && document.kind === 'INVOICE' && book.status === 'OPEN',
                 void: manage && detail.voidBlock === null,
+                cancellation: manage && detail.cancellation !== null && ERP_ISSUANCE_ACTIVE && !cancellationProtocolEnded(today),
             }}
-            today={stockDayOf(new Date())}
+            today={today}
         />
     );
 }

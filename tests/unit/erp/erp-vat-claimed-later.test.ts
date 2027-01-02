@@ -33,6 +33,31 @@ describe('a late bill claimed in a later month', () => {
         expect(explained(one)).toBe(expected);
     });
 
+    // The bill's own posting, what moved to its cost (before and after the return), and who claims the rest.
+    const moved = (b: LateBill, before: number, after: number): LateBill => ({ ...b, toCost: { beforeMinor: BigInt(before), afterMinor: BigInt(after) } });
+    it.each([
+        ['all of it, of a bill the return had seen', moved(bill(1600, 0, [0, 1600]), 0, -1600), -1600],
+        ['all of it, of a bill it had not', moved(bill(0, 1600, [0, 1600]), 0, -1600), 0],
+        ['the rest of a claimed one the return had seen', moved(bill(1600, 0, [640, 1600]), 0, -960), -960],
+        ['the rest of a claimed one it had not', moved(bill(0, 1600, [640, 1600]), 0, -960), 640],
+        ['a larger share recorded after the entry', moved(bill(0, 1600, [800, 1600]), 0, -960), 640],
+        ['a smaller one', moved(bill(0, 1600, [480, 1600]), 0, -960), 480],
+        ['where the claim and the books differ: the entry and as much of the posting', moved(bill(0, 1860, [736, 1840]), 0, -1104), 0],
+        ['the same, seen by the return', moved(bill(1860, 0, [736, 1840]), 0, -1104), -1104],
+        ['of a bill its own month claims', moved(bill(1600, 0, 'OTHER'), 0, -960), -960],
+        ['of a bill no return reports', moved(bill(1600, 0, 'NONE'), 0, -960), -960],
+        ['before the return, and taken back after it', moved(bill(1600, 0, 'OTHER'), -960, 960), 960],
+        ['moved, taken back and moved again', moved(bill(1600, 0, [640, 1600]), -960, 0), 0],
+    ] as const)('moved to the cost: %s', (_name, one, expected) => {
+        expect(explained(one)).toBe(expected);
+    });
+
+    it('a bill taken back and entered again with its tax in the cost leaves nothing over', () => {
+        expect(explained(bill(1600, -1600, 'NONE'), moved(bill(0, 1600, [0, 1600]), 0, -1600))).toBe(-1600);
+        // Taken back whole after its tax was: the posting is gone, and what the entry did is undone.
+        expect(explained(moved(bill(1600, -1600, 'NONE'), -960, 960))).toBe(960);
+    });
+
     it('entered again is counted once, and a bill taken back on its own accounts for nothing', () => {
         const back = bill(1600, -1600, 'NONE');
         expect(explained(back)).toBe(0);

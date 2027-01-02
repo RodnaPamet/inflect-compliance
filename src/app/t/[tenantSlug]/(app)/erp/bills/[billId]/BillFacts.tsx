@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useLocale } from 'next-intl';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { InlineNotice } from '@/components/ui/inline-notice';
-import { inEuro, needsRate, type BillWire } from '@/lib/erp/bills-ui';
+import { inEuro, needsRate, type BillTaxToCost, type BillWire } from '@/lib/erp/bills-ui';
 import { storedBillLines } from '@/lib/erp/pricing';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Facts, SheetSection } from '../../_shared/RecordSheet';
@@ -13,7 +13,7 @@ import { documentVatRows } from '../../_shared/VatCheckLine';
 import { useErpT, useMemberName } from '../../_shared/use-erp-ui';
 import { salesMoneyText } from '../../sales-orders/sales-orders-ui';
 
-export function BillFacts({ bill, canPost }: { bill: BillWire; canPost: boolean }) {
+export function BillFacts({ bill, taxToCost, canPost }: { bill: BillWire; taxToCost: BillTaxToCost; canPost: boolean }) {
     const t = useErpT();
     const locale = useLocale();
     const href = useTenantHref();
@@ -61,6 +61,14 @@ export function BillFacts({ bill, canPost }: { bill: BillWire; canPost: boolean 
             ),
         ],
     );
+    if ('journalId' in taxToCost) {
+        rows.push([
+            t('erp.bills.moveTax.fact'),
+            <Link key="move" href={href(`/erp/journals/${taxToCost.journalId}`)} prefetch={false} className="text-content-emphasis underline" id="erp-bill-tax-journal">
+                {salesMoneyText(taxToCost.amountMinor, taxToCost.currency, locale)}
+            </Link>,
+        ]);
+    }
     return (
         <SheetSection id="erp-bill-facts" title={t('erp.bills.detail.facts')} hint={canPost ? t('erp.bills.detail.nextPost') : undefined}>
             <Facts rows={rows} />

@@ -4,6 +4,7 @@
  * figures of a protocol under чл. 117 before it is issued. Safe for a client
  * component: `lib/erp/bills.ts` needs Node, so only its types come from it.
  */
+import type { ErpBillTaxToCost } from '@/app-layer/usecases/erp/bill-tax-to-cost';
 import type { ErpSelfChargeProtocolView } from '@/app-layer/usecases/erp/self-charge-protocols';
 import type { ErpSupplierBillDetail } from '@/app-layer/usecases/erp/supplier-bills';
 import type { ErpBillFlag } from './bills';
@@ -45,8 +46,13 @@ export interface BillCan {
     ownUpload: boolean;
     reject: boolean;
     post: boolean;
+    /** Part of its VAT belongs to its cost, and this person may put it there now. */
+    moveTax: boolean;
     protocol: boolean;
 }
+
+/** Where the part of its VAT that cannot be claimed stands. */
+export type BillTaxToCost = ErpBillTaxToCost;
 
 export interface AccountChoice {
     value: string;

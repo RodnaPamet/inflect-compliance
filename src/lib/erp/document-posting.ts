@@ -29,6 +29,15 @@
  */
 import { convertMinor, minorAsText } from './ledger';
 
+/** The source system a supplier bill's journal is posted under. */
+export const ERP_BILLS_SOURCE_SYSTEM = 'ERP_BILLS';
+/**
+ * The source system of the entry that moves a bill's tax to its cost; its
+ * source id is the bill. Its own system, so that what reads a bill's posting
+ * (its payable, its order, its stock) never meets it.
+ */
+export const ERP_BILL_TAX_SOURCE_SYSTEM = 'ERP_BILL_TAX';
+
 export type ErpPostingEffect = 'BILLING' | 'RECOGNITION';
 
 export interface PlannedPostingLine {

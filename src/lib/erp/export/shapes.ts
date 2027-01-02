@@ -210,7 +210,7 @@ export const SALES_DOCUMENT = {
     seriesPrefix: true, number: true, documentNumber: true, taxPointDay: true, issueDay: true, dueDay: true, currency: true, customerId: true,
     sellerJson: true, buyerJson: true, linesJson: true, netMinor: true, vatMinor: true, grossMinor: true, vatRegistered: true, paymentChannel: true,
     eurRate: true, eurRateDay: true, eurRateSource: true, fiscalTreatment: true, outletRef: true, holdCode: true, contentHash: true, artifactRevision: true, artifactSha256: true, voidCode: true,
-    voidedByUserId: true, voidedAt: true, journalId: true, createdByUserId: true, issuedAt: true, createdAt: true,
+    voidedByUserId: true, voidedAt: true, cancelProtocolDay: true, replacedByDocumentId: true, journalId: true, createdByUserId: true, issuedAt: true, createdAt: true,
 } satisfies Prisma.ErpSalesDocumentSelect;
 
 // ─── purchasing ───
@@ -1153,7 +1153,7 @@ export const LOST_EFFECT = {
 /** The columns that hold a date without a time. The guard holds the list against the schema's `@db.Date`. */
 export const DATE_ONLY: ReadonlySet<string> = new Set([
     'accrualOn', 'acquiredDay', 'acquiredOn', 'actualStartOn', 'adjustmentDay', 'allocationDay', 'alternativeRegimeFrom', 'alternativeRegimeTo', 'answeredOn', 'asOfDay', 'bookingDay',
-    'columnDay', 'correctBy', 'correctionDueDay', 'countDay', 'cutoverDay', 'deadline', 'differenceOn', 'disposedOn', 'documentDate', 'documentDay', 'doneOn', 'dueDay', 'dueOn',
+    'cancelProtocolDay', 'columnDay', 'correctBy', 'correctionDueDay', 'countDay', 'cutoverDay', 'deadline', 'differenceOn', 'disposedOn', 'documentDate', 'documentDay', 'doneOn', 'dueDay', 'dueOn',
     'effectiveFrom', 'effectiveOn', 'effectiveTo', 'employeeCopyOn', 'endedOn', 'endsOn', 'entryDate', 'entryDay', 'entryOn', 'eurRateDay',
     'executionDay', 'expectedDay', 'expiryDay', 'filedOn', 'fromDay', 'happenedOn', 'inServiceOn', 'issueDay', 'lastEntryDay', 'nativeFrom', 'occurredDay', 'occurredOn', 'openingDay', 'orderedDay', 'outcomeDay', 'payOn',
     'paymentOn', 'periodFrom', 'periodTo', 'prescriptionOn', 'presentedOn', 'protocolDay', 'protocolOn', 'receivedOn', 'refileDueDay', 'registeredStartOn', 'remediateBy', 'resultOn',

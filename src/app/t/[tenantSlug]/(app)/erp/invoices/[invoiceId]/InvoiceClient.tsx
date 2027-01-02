@@ -10,7 +10,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLocale } from 'next-intl';
-import { Ban, Download, FilePen, Send } from 'lucide-react';
+import { Ban, Download, FilePen, FileX, Send } from 'lucide-react';
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { OverflowAction, PrimaryAction } from '@/components/layout/PageActions';
 import { Button } from '@/components/ui/button';
@@ -21,7 +21,7 @@ import { ShadedRow } from '@/components/ui/shaded-row';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { ERP_GROUND_TEXT } from '@/lib/erp/ground-text';
 import {
-    decimalShown, holdCodeOf, INVOICE_STATUS_VARIANT, invoiceMoney, invoicePdfPath, percentShown, type InvoiceDetail, type PolicyWire,
+    cancellationPdfPath, decimalShown, holdCodeOf, INVOICE_STATUS_VARIANT, invoiceMoney, invoicePdfPath, percentShown, type InvoiceDetail, type PolicyWire,
 } from '@/lib/erp/invoices-ui';
 import { priceSale } from '@/lib/erp/pricing';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
@@ -30,13 +30,14 @@ import { documentVatRows } from '../../_shared/VatCheckLine';
 import { useErpT } from '../../_shared/use-erp-ui';
 import { EuroTotals } from '../EuroTotals';
 import { InvoiceTotals } from '../InvoiceTotals';
+import { CancellationModal } from './CancellationModal';
 import { NoteFormModal } from './NoteFormModal';
 import { PostInvoiceModal } from './PostInvoiceModal';
 import { VoidInvoiceModal } from './VoidInvoiceModal';
 
-type Step = 'post' | 'note' | 'void';
-const STEP_ICON = { post: Send, note: FilePen, void: Ban } as const;
-const STEPS: readonly Step[] = ['post', 'note', 'void'];
+type Step = 'post' | 'note' | 'void' | 'cancellation';
+const STEP_ICON = { post: Send, note: FilePen, void: Ban, cancellation: FileX } as const;
+const STEPS: readonly Step[] = ['post', 'note', 'void', 'cancellation'];
 
 export function InvoiceClient({ detail, policies, can, today }: {
     detail: InvoiceDetail;
@@ -53,7 +54,7 @@ export function InvoiceClient({ detail, policies, can, today }: {
     const href = useTenantHref();
     const apiUrl = useTenantApiUrl();
     const [step, setStep] = useState<Step | null>(null);
-    const { document: doc, related, journals, voidBlock, vatCheck } = detail;
+    const { document: doc, related, journals, voidBlock, vatCheck, cancellation } = detail;
     const language = locale.startsWith('bg') ? 'bg' : 'en';
     const money = (minor: number) => invoiceMoney(minor, doc.currency, locale);
     const kind = t(`erp.invoices.kind.${doc.kind}`);
@@ -61,7 +62,10 @@ export function InvoiceClient({ detail, policies, can, today }: {
     const hold = doc.status === 'HELD' ? holdCodeOf(doc.holdCode) : null;
 
     const steps = STEPS.filter((s) => can[s]);
-    const next = steps[0] === 'void' ? null : steps[0] ?? null;
+    const drawnUp = doc.cancelProtocolDay !== null;
+    // A protocol already drawn up is only changed, so it is no longer the next step.
+    const next = steps[0] === 'void' || (steps[0] === 'cancellation' && drawnUp) ? null : steps[0] ?? null;
+    const stepLabel = (s: Step) => t(s === 'cancellation' && drawnUp ? 'erp.invoices.step.cancellationChange' : `erp.invoices.step.${s}`);
     const NextIcon = next && STEP_ICON[next];
     const refreshAfter = (message: string) => {
         setStep(null);
@@ -85,16 +89,16 @@ export function InvoiceClient({ detail, policies, can, today }: {
             {next && NextIcon && (
                 <PrimaryAction>
                     <Button variant="primary" icon={<NextIcon />} onClick={() => setStep(next)} id={`erp-invoice-${next}-open`}>
-                        {t(`erp.invoices.step.${next}`)}
+                        {stepLabel(next)}
                     </Button>
                 </PrimaryAction>
             )}
             {steps.filter((s) => s !== next).map((s) => {
                 const Icon = STEP_ICON[s];
                 return (
-                    <OverflowAction key={s} label={t(`erp.invoices.step.${s}`)} icon={Icon} onSelect={() => setStep(s)}>
+                    <OverflowAction key={s} label={stepLabel(s)} icon={Icon} onSelect={() => setStep(s)}>
                         <Button variant="secondary" icon={<Icon />} onClick={() => setStep(s)} id={`erp-invoice-${s}-open`}>
-                            {t(`erp.invoices.step.${s}`)}
+                            {stepLabel(s)}
                         </Button>
                     </OverflowAction>
                 );
@@ -138,6 +142,43 @@ export function InvoiceClient({ detail, policies, can, today }: {
                             day: doc.voidedAt ? formatDate(doc.voidedAt) : '', reason: doc.voidCode ? t(`erp.invoices.voidCode.${doc.voidCode}`) : '',
                         })}
                     </InlineNotice>
+                )}
+                {cancellation && (drawnUp || can.cancellation) && (
+                    <SheetSection id="erp-invoice-cancellation-facts" title={t('erp.invoices.cancellation.section')}>
+                        {doc.cancelProtocolDay ? (
+                            <>
+                                <Facts
+                                    rows={[
+                                        [t('erp.invoices.cancellation.drawnUp'), formatDate(doc.cancelProtocolDay)],
+                                        [
+                                            t('erp.invoices.cancellation.replacement'),
+                                            cancellation.replacement ? (
+                                                <Link key="replacement" href={href(`/erp/invoices/${cancellation.replacement.id}`)} prefetch={false} className="text-content-emphasis underline">
+                                                    {t('erp.invoices.detail.title', { kind, number: cancellation.replacement.documentNumber ?? '' })}
+                                                </Link>
+                                            ) : t('erp.invoices.cancellation.none'),
+                                        ],
+                                    ]}
+                                />
+                                <div className="flex flex-wrap gap-compact">
+                                    {(['bg', 'en'] as const).map((lang) => (
+                                        <Button
+                                            key={lang}
+                                            variant="secondary"
+                                            icon={<Download />}
+                                            id={`erp-invoice-cancellation-pdf-${lang}`}
+                                            onClick={() => window.open(apiUrl(cancellationPdfPath(doc.id, lang)), '_blank', 'noopener')}
+                                        >
+                                            {t(`erp.invoices.cancellation.pdf.${lang}`)}
+                                        </Button>
+                                    ))}
+                                </div>
+                                <p className="text-sm text-content-muted">{t('erp.invoices.cancellation.sign')}</p>
+                            </>
+                        ) : (
+                            <p className="text-sm text-content-muted">{t('erp.invoices.cancellation.when')}</p>
+                        )}
+                    </SheetSection>
                 )}
                 <SheetSection id="erp-invoice-facts" title={t('erp.invoices.detail.facts')}>
                     <Facts
@@ -238,6 +279,15 @@ export function InvoiceClient({ detail, policies, can, today }: {
             </div>
             {step === 'post' && <PostInvoiceModal document={doc} onClose={() => setStep(null)} onDone={() => refreshAfter(t('erp.invoices.post.done'))} onStale={reread} />}
             {step === 'void' && <VoidInvoiceModal document={doc} onClose={() => setStep(null)} onDone={() => refreshAfter(t('erp.invoices.void.done'))} onStale={reread} />}
+            {step === 'cancellation' && cancellation && (
+                <CancellationModal
+                    document={doc}
+                    cancellation={cancellation}
+                    onClose={() => setStep(null)}
+                    onDone={() => refreshAfter(t('erp.invoices.cancellation.done'))}
+                    onStale={reread}
+                />
+            )}
             {step === 'note' && (
                 <NoteFormModal
                     invoice={doc}
