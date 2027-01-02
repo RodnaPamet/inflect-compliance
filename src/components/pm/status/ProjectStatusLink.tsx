@@ -6,9 +6,9 @@
  * analytics (asked on the server). A guest of the project has the reports that were
  * filed, and not the page they are drawn from (`reportsOnly`, 8.4g).
  */
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
+import Link from '@/components/pm/links';
 import { statusReportsPath } from '@/lib/pm/status/report-types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
