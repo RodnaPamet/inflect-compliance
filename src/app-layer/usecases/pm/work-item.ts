@@ -541,11 +541,9 @@ export async function readWorkItem(db: PrismaTx, ctx: RequestContext, v: Project
         project: item.project,
         state: item.state,
         type: item.type,
-        parent: item.parent && !item.parent.deletedAt
-            ? { id: item.parent.id, key: formatKey(item.parent.project.keyPrefix, item.parent.number), title: item.parent.title }
-            : null,
+        parent: item.parent ? { id: item.parent.id, key: formatKey(item.parent.keyPrefix, item.parent.number), title: item.parent.title } : null,
         labels: item.labels.map((l) => l.label),
-        counts: { subItems: item._count.subItems, comments: item._count.comments, watchers: item._count.watchers },
+        counts: item.counts,
         customFields: customFieldsOf(item.customFieldValues),
         // Whether there are imported changes to ask for (#6904): on the detail alone, never on a list's row.
         imported: await ImportedEntityRepository.namesItem(db, ctx, item.id),
