@@ -439,6 +439,29 @@ const layoutGroups = Object.fromEntries(
 );
 
 /**
+ * A ROUTE HANDLER'S CLIENT CHUNK IS COMPARED WITH NO OTHER. Next makes one for each
+ * of them, all but empty, and no browser ever asks for one. Webpack notes in every
+ * chunk which others it holds whole, and these 2,000 hold each other: it compared
+ * each with each, for 95 seconds of every build, and wrote the numbers of all the
+ * others into each file, 24 MB in all, and into the script of six layouts too
+ * (docs/implementation-notes/2027-01-02-build-time.md). The chunks of pages,
+ * layouts and what they load later are still compared.
+ */
+const ROUTE_HANDLER = /^app\/(.*\/)?route$/;
+const routeHandlersStandAlone = {
+    apply(compiler) {
+        compiler.hooks.compilation.tap('RouteHandlersStandAlone', (compilation) => {
+            compilation.hooks.optimizeChunkIds.intercept({
+                register: (tap) =>
+                    tap.name === 'FlagIncludedChunksPlugin'
+                        ? { ...tap, fn: (chunks) => tap.fn([...chunks].filter((chunk) => !ROUTE_HANDLER.test(chunk.name || ''))) }
+                        : tap,
+            });
+        });
+    },
+};
+
+/**
  * THE ANALYZER RUNS ON THE CLIENT COMPILATION ONLY.
  *
  * `@next/bundle-analyzer` installs its plugin from a `webpack(config, options)`
@@ -508,6 +531,7 @@ module.exports = {
             split.maxInitialRequests = 40;
             split.cacheGroups = { ...split.cacheGroups, ...layoutGroups };
         }
+        if (!options.dev && !options.isServer && out.plugins) out.plugins.push(routeHandlersStandAlone);
         // NO FILE NAME THAT READS AS A CARD NUMBER. The hash in the name of a script
         // or a style sheet is 16 hexadecimal digits by default, and in a build of
         // 2,800 files one or two of them hold twelve or more decimal digits in a row
