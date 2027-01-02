@@ -240,8 +240,8 @@ close to half a second of a CPU on purpose. When the same 200 people signed in w
 waited nine seconds or longer, and pages were slow until the last was in.
 
 `PM launch load` (`.github/workflows/pm-launch-load.yml`) repeats the test every Sunday on a GitHub-hosted
-runner, without the container limits. That machine is slower, so everything is closer to its limit there: on 31
-December 2026 pages took up to 1,474 ms, lists 571 ms and changes 973 ms (95 of 100), and all of it was in time.
+runner, without the container limits. That machine is slower, so everything is closer to its limit there: on 2
+January 2027 pages took up to 974 ms, lists 397 ms and changes 687 ms (95 of 100), and all of it was in time.
 `npm run perf:pm-launch` runs it against any server that holds the seed.
 
 ## The k6 baseline
