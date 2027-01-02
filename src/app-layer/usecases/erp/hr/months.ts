@@ -30,7 +30,7 @@ import { erpPageSize, erpStaleVersion } from '../policy';
 import { assertErpHr, assertPayrollView, holdsHrKey, holdsMedicalView, holdsPayrollView, openEmploymentWhere } from './policy';
 import { actorId, asHrRefusal, employeeNamesInTx, lockTimeMonthsInTx, memberNamesInTx, todayIn } from './records';
 import { answersForOvertime, overtimeOfMonthInTx } from './overtime';
-import { readTimeEmploymentsInTx, type TimeEmployment } from './time-employments';
+import { bookInTx, readTimeEmploymentsInTx, requireBookInTx, type TimeEmployment } from './time-employments';
 
 /** What one approval covers; a month past either is refused, never cut short. */
 const MONTH_EMPLOYMENTS_MAX = 2000;
@@ -83,22 +83,6 @@ export function timeMonthContentHash(
 function requirePeriod(value: unknown): PeriodBounds {
     if (!isPeriodCode(value)) throw badRequest('A period is YYYY-MM.', { reason: 'ERP_FIELD_INVALID', field: 'period' });
     return periodBounds(value);
-}
-
-/** The employer named, else the one the workspace's employments are on. */
-async function bookInTx(db: PrismaTx, ctx: RequestContext, bookId: string | undefined): Promise<string | null> {
-    const tenantId = ctx.tenantId;
-    if (bookId !== undefined) return (await db.erpBook.findFirst({ where: { id: bookId, tenantId }, select: { id: true } }))?.id ?? null;
-    const first = await db.erpEmployment.findFirst({
-        where: { tenantId, ...openEmploymentWhere(ctx) }, select: { bookId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
-    return first?.bookId ?? null;
-}
-
-async function requireBookInTx(db: PrismaTx, ctx: RequestContext, bookId: string | undefined): Promise<string> {
-    const found = await bookInTx(db, ctx, bookId);
-    if (found === null) throw notFound('Month not found.', { reason: 'ERP_HR_NOT_FOUND' });
-    return found;
 }
 
 async function lastApprovalInTx(db: PrismaTx, tenantId: string, bookId: string, periodCode: string): Promise<ApprovalRow | null> {

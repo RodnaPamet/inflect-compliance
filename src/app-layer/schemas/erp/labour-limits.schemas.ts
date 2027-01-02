@@ -13,7 +13,7 @@ const id = z.string().min(1).max(64);
 const expectedNo = z.number().int().min(0);
 const year = z.number().int().min(2000).max(2100);
 
-export const OvertimeMonthQuery = z.object({ bookId: id }).strict();
+export const OvertimeMonthQuery = z.object({ bookId: id.optional() }).strict();
 
 export const OvertimeCaseBody = z
     .object({

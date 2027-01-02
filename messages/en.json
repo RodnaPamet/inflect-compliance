@@ -36032,7 +36032,8 @@
           "contracts": "Contracts",
           "register": "Register",
           "pay": "Pay",
-          "steps": "Steps"
+          "steps": "Steps",
+          "leave": "Leave"
         },
         "common": {
           "close": "Close",
@@ -36557,7 +36558,7 @@
         },
         "attendance": {
           "title": "Attendance",
-          "description": "Shifts, absences and the month for payroll.",
+          "description": "Shifts, absences, overtime and the month for payroll.",
           "forbidden": "You need permission to read employment records to open attendance. Ask your administrator.",
           "loadingAria": "Loading attendance",
           "viewLabel": "What to show",
@@ -36671,7 +36672,8 @@
           "openingDays": "Days brought forward",
           "asOf": "As of",
           "openingConfirm": "Record balance",
-          "openingFailed": "The balance could not be recorded. Try again."
+          "openingFailed": "The balance could not be recorded. Try again.",
+          "lapsed": "Lapsed"
         },
         "team": {
           "title": "Leave",
@@ -51114,7 +51116,7 @@
           "WAGE_TAX_DECLARATION": "When wages were paid in the month before.",
           "PERSONAL_TAX_DECLARATION": "When tax was withheld in that quarter on dividends or civil contracts.",
           "FOREIGN_TAX_DECLARATION": "When tax was withheld in that quarter on payments to companies abroad.",
-          "OVERTIME_REPORT": "Only for a year in which somebody worked overtime. The totals are under Time, on the Overtime tab."
+          "OVERTIME_REPORT": "Only for a year in which somebody worked overtime. The totals are under Attendance, in the Overtime view."
         },
         "shown": {
           "OVERDUE": "Overdue",
@@ -51332,6 +51334,238 @@
           "signatoryHint": "Who signs the certificates for the employer.",
           "choose": "Choose an office",
           "wrong": "Check this field: {field}."
+        }
+      },
+      "labourLimits": {
+        "kept": "Overtime that was worked always stays on record and is paid. Where it passes a limit of the Labour Code or has no recorded reason, the month waits until somebody answers for it.",
+        "keptBefore": "Overtime that was worked always stays on record and is paid. Until the end of 2026 the limits are only shown here, and no month waits for an answer.",
+        "none": "No overtime this month",
+        "noneHint": "People appear here when a shift with overtime is recorded.",
+        "personSingular": "person",
+        "personPlural": "people",
+        "standing": {
+          "within": "Within the limits",
+          "answered": "Answered",
+          "waiting": "Waits for an answer",
+          "shown": "Over a limit or no reason"
+        },
+        "use": {
+          "heading": "Used of each limit",
+          "of": "{used} of {limit}",
+          "month": "This month",
+          "night": "At night this month",
+          "week": "Heaviest week",
+          "weekNight": "Heaviest week at night",
+          "twoDays": "Two working days in a row",
+          "twoDaysNight": "Two working days in a row, at night",
+          "year": "This year",
+          "outside": "Outside the limits"
+        },
+        "findings": "What to answer for",
+        "finding": {
+          "CASE_NOT_RECORDED": "{day}: nobody recorded why overtime was worked.",
+          "PERSON_NOT_ALLOWED": "{day}: this person may not work overtime.",
+          "YEAR": "{used} this year, and the limit is {limit}. Passed on {day}.",
+          "MONTH": "{used} this month, and the limit is {limit}. Passed on {day}.",
+          "MONTH_NIGHT": "{used} at night this month, and the limit is {limit}. Passed on {day}.",
+          "WEEK": "{used} in the week {days}, and the limit is {limit}. Passed on {day}.",
+          "WEEK_NIGHT": "{used} at night in the week {days}, and the limit is {limit}. Passed on {day}.",
+          "TWO_DAYS": "{used} in two working days in a row ({days}), and the limit is {limit}.",
+          "TWO_DAYS_NIGHT": "{used} at night in two working days in a row ({days}), and the limit is {limit}."
+        },
+        "answer": {
+          "open": "Answer with a reason",
+          "title": "Overtime in {month}",
+          "description": "Say why it came to this. The hours stay as they are and are paid. Your answer is kept with the month.",
+          "reason": "Reason",
+          "reasonHint": "Do not write about anybody’s health or family.",
+          "reasonMissing": "Write the reason.",
+          "submit": "Record answer",
+          "waiting": "The month cannot be approved until somebody who approves time answers for this, other than the person themselves.",
+          "again": "Something changed since the last answer, so it has to be given again before the month is approved.",
+          "given": "{who}, {when}: {reason}"
+        },
+        "shifts": "Shifts with overtime",
+        "kind": {
+          "workingDayMinutes": "{time} on a working day",
+          "restDayMinutes": "{time} on a day of rest",
+          "holidayMinutes": "{time} on a public holiday",
+          "nightMinutes": "of it {time} at night"
+        },
+        "case": {
+          "1": "Work for the defence of the country (art. 144, point 1)",
+          "2": "Work of Ministry of the Interior staff in the cases the law lists (art. 144, point 2)",
+          "3": "Preventing, controlling and overcoming the effects of disasters (art. 144, point 3)",
+          "4": "Urgent work the public needs: restoring water, power, heating, sewerage, transport or communications, and medical aid (art. 144, point 4)",
+          "5": "Emergency restoration and repairs of premises, machines or other equipment (art. 144, point 5)",
+          "6": "Finishing work that was begun and cannot be finished in regular hours (art. 144, point 6)",
+          "7": "Intensive seasonal work (art. 144, point 7)"
+        },
+        "person": {
+          "NOT_PROTECTED": "The law does not protect this person from overtime",
+          "AGREED_IN_WRITING": "The law protects this person, and they agreed in writing for this overtime",
+          "NOT_ALLOWED": "This person may not work overtime."
+        },
+        "order": "Order {number} of {day}.",
+        "agreed": "Agreed in writing on {day}.",
+        "restGiven": "Day of rest given on {day}.",
+        "noCase": "No reason recorded",
+        "caseForm": {
+          "open": "Record reason",
+          "change": "Change reason",
+          "openNamed": "Record reason for {day}",
+          "changeNamed": "Change reason for {day}",
+          "title": "Overtime on {day}",
+          "description": "Overtime is allowed only in the cases of Labour Code art. 144, on a written order. If none of them fits, leave it unrecorded: the month is then approved only with a reason.",
+          "descriptionBefore": "Overtime is allowed only in the cases of Labour Code art. 144, on a written order.",
+          "submit": "Record reason",
+          "case": "Why it was worked",
+          "orderNumber": "Number of the order",
+          "orderedOn": "Day of the order",
+          "person": "Who worked it",
+          "personHint": "The law protects (art. 147) people under 18, women who are pregnant or in an advanced stage of in vitro treatment, mothers of children up to 6 or of children with disabilities, people moved to lighter work for their health, people who study while working, and people on reduced hours for harmful work. Consent helps only some of them: never under 18 or in pregnancy. Do not write down which of these it is.",
+          "agreedOn": "Day of the written consent",
+          "restDayOn": "Day of rest given for it",
+          "restDayHint": "After work on a day of rest the law gives a day of rest in the week that follows. Leave it empty if none was given yet.",
+          "caseMissing": "Choose why overtime was worked.",
+          "orderMissing": "Enter the number and the day of the order.",
+          "personMissing": "Say who worked it.",
+          "agreedMissing": "Enter the day of the written consent."
+        },
+        "year": {
+          "heading": "Overtime in {year}",
+          "hours": "One person may work at most {hours} hours of overtime this year."
+        },
+        "agreement": {
+          "line": "From {year}: {hours} hours a year",
+          "status": {
+            "DRAFT": "Waiting for approval",
+            "APPROVED": "Approved",
+            "REJECTED": "Rejected"
+          },
+          "preparedBy": "Entered by {name} on {day}.",
+          "decidedBy": {
+            "APPROVED": "Approved by {name} on {day}.",
+            "REJECTED": "Rejected by {name} on {day}."
+          },
+          "approve": "Approve",
+          "reject": "Reject",
+          "open": "Yearly limit",
+          "title": "Yearly limit of overtime",
+          "description": "The law allows 150 hours a year, and a collective agreement up to 300 (Labour Code art. 146). It counts after somebody else approves it.",
+          "submit": "Send for approval",
+          "field": {
+            "fromYear": "From year",
+            "yearHours": "Hours a year",
+            "sourceReference": "Collective agreement"
+          },
+          "hoursHint": "From 150 to 300. Enter 150 when an agreement ended.",
+          "sourceHint": "Its number, its day and the clause.",
+          "yearWrong": "Enter the year with four digits.",
+          "hoursWrong": "Enter the hours as a whole number from 150 to 300.",
+          "sourceMissing": "Say which collective agreement allows it.",
+          "decideTitle": {
+            "APPROVED": "Approve the yearly limit",
+            "REJECTED": "Reject the yearly limit"
+          },
+          "decideHint": {
+            "APPROVED": "From {year} a person may work up to {hours} hours of overtime a year.",
+            "REJECTED": "The limit of {hours} hours from {year} will not apply."
+          },
+          "decideSubmit": {
+            "APPROVED": "Approve limit",
+            "REJECTED": "Reject limit"
+          }
+        },
+        "book": {
+          "report": "If anybody worked overtime in {year}, a report on it is due at the labour inspectorate by {due}. You file it yourself. Nothing is sent from here.",
+          "file": {
+            "BOOK_CSV": "Book of overtime (CSV)",
+            "BOOK_PDF": "Book of overtime (PDF)",
+            "REPORT_PDF": "Totals for the report (PDF)"
+          },
+          "failed": "The file could not be downloaded. Try again.",
+          "open": "Show the book for {year}",
+          "people": "People with overtime",
+          "all": "All overtime",
+          "night": "Of it at night",
+          "kind": {
+            "WORKING_DAY": "On working days",
+            "REST_DAY": "On days of rest",
+            "HOLIDAY": "On public holidays",
+            "MIXED": "On more than one kind of day"
+          },
+          "dayKind": "Kind of day",
+          "order": "Order",
+          "paid": "Paid",
+          "notPaid": "Not known yet",
+          "gaps": "Before you use it",
+          "openMonths": "Not in it, because the time is not approved: {months}.",
+          "withoutOrder": "{count, plural, one {# shift has no order recorded.} other {# shifts have no order recorded.}}",
+          "withoutAmount": "{count, plural, one {# shift has no known payment: the payroll of its month is not approved or does not match.} other {# shifts have no known payment: the payroll of their month is not approved or does not match.}}",
+          "overYear": "{count, plural, one {# person passed the limit of {hours} hours a year.} other {# people passed the limit of {hours} hours a year.}}",
+          "rowSingular": "line",
+          "rowPlural": "lines",
+          "empty": "No overtime in the approved months",
+          "emptyHint": "Shifts appear here once the month they are in is approved."
+        },
+        "leave": {
+          "year": "{year}: {days, plural, one {# day} other {# days}} left, to be used by {day}.",
+          "yearPostponed": "{year}: {days, plural, one {# day} other {# days}} left. It was postponed and does not lapse yet.",
+          "notice": {
+            "LAPSES_THIS_YEAR": "{days, plural, one {# day} other {# days}} of {year} can be used until {day} and then lapse.",
+            "USE_BY_JUNE": "{days, plural, one {# day} other {# days}} of {year} should be used by {day}.",
+            "PAST_JUNE": "{days, plural, one {# day} other {# days}} of {year} should have been used by {day}. They can still be used.",
+            "HALF_NOT_USED": "Less than half of the leave of {year} was used in that year: {days, plural, one {# day} other {# days}} short.",
+            "OPENING_YEARS_NOT_STATED": "It is not recorded which years the days brought forward are from, so they are counted in the year before the balance. Older days may lapse sooner.",
+            "SERVICE_NOT_STATED": "It is not recorded whether this is a first job. In a first job paid leave can be used from {day}."
+          },
+          "stated": "Recorded about this leave",
+          "record": "Record",
+          "change": "Change",
+          "postpone": "Postponed leave",
+          "service": "Service before this job: {months, plural, one {# month.} other {# months.}}",
+          "serviceNone": "Service before this job is not recorded.",
+          "opening": "Days brought forward: {years}.",
+          "openingYear": "{days} of {year}",
+          "openingNone": "It is not recorded which years the days brought forward are from.",
+          "postponed": "{year}: {days, plural, one {# day} other {# days}} postponed.",
+          "for": {
+            "EMPLOYER": "For the work of the employer.",
+            "OTHER_LEAVE": "Because of another leave.",
+            "OWN_WISH": "At the person’s own wish."
+          },
+          "reasonStands": "The reason still stands.",
+          "reasonEnded": "The reason fell away in {year}.",
+          "title": {
+            "SERVICE_BEFORE": "Service before this job",
+            "OPENING_YEARS": "Years of the days brought forward",
+            "LEAVE_POSTPONED": "Postponed leave"
+          },
+          "description": {
+            "SERVICE_BEFORE": "In a first job paid leave can be used after four months of service (Labour Code art. 155).",
+            "OPENING_YEARS": "Leave lapses two years after the end of its year, so each day needs its year. The days add up to the balance brought forward.",
+            "LEAVE_POSTPONED": "The two years of postponed leave count from the year in which the reason fell away (Labour Code art. 176a)."
+          },
+          "submit": "Save",
+          "field": {
+            "months": "Months of service before",
+            "evidence": "Where this is from",
+            "year": "Year of the leave",
+            "days": "Days",
+            "postponedDays": "Days postponed",
+            "postponedFor": "Why it was postponed",
+            "reasonEndedIn": "Year in which the reason fell away"
+          },
+          "monthsHint": "Whole months. Enter 0 for a first job.",
+          "evidenceHint": "For example the page of the employment record book, or the certificate of the former employer.",
+          "postponedDaysHint": "Enter 0 to take the postponement back.",
+          "reasonEndedHint": "Leave it empty while the reason still stands.",
+          "anotherYear": "Another year",
+          "monthsMissing": "Enter the months as a whole number, 0 for a first job.",
+          "evidenceMissing": "Say where this is from.",
+          "yearsWrong": "Enter each year with four digits and the days as whole numbers.",
+          "serviceFirst": "This is a first job."
         }
       }
     },

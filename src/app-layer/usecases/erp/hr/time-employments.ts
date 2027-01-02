@@ -4,9 +4,12 @@
  * the contract versions as the pure rules take them, without pay.
  */
 import type { ErpEmploymentStatus, Prisma } from '@prisma/client';
+import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
+import { notFound } from '@/lib/errors/types';
 import { dateAsDay } from '@/lib/erp/books';
 import type { ContractTerms } from '@/lib/erp/hr/contracts';
+import { openEmploymentWhere } from './policy';
 
 /** No salary: a reader of time has no business with it. */
 export const contractTermsSelect = {
@@ -67,4 +70,21 @@ export async function readTimeEmploymentsInTx(
         take,
     });
     return rows.map(timeEmploymentOf);
+}
+
+/** The employer named, else the one the workspace's employments are on. */
+export async function bookInTx(db: PrismaTx, ctx: RequestContext, bookId: string | undefined): Promise<string | null> {
+    const tenantId = ctx.tenantId;
+    if (bookId !== undefined) return (await db.erpBook.findFirst({ where: { id: bookId, tenantId }, select: { id: true } }))?.id ?? null;
+    const first = await db.erpEmployment.findFirst({
+        where: { tenantId, ...openEmploymentWhere(ctx) }, select: { bookId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    return first?.bookId ?? null;
+}
+
+/** The same, or the 404 of a month nobody can read. */
+export async function requireBookInTx(db: PrismaTx, ctx: RequestContext, bookId: string | undefined): Promise<string> {
+    const found = await bookInTx(db, ctx, bookId);
+    if (found === null) throw notFound('Month not found.', { reason: 'ERP_HR_NOT_FOUND' });
+    return found;
 }

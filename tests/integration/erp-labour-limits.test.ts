@@ -263,6 +263,7 @@ it('raises the yearly limit by a collective agreement two people agreed on, from
     await decideErpOvertimeAgreement(shop.approver, made.id, { expectedVersion: 1, decision: 'APPROVED' });
     expect((await month()).yearHours).toBe(200);
     expect((await readOvertimeMonth(shop.preparer, '2026-12', { bookId })).yearHours).toBe(150);
+    expect((await readOvertimeMonth(shop.preparer, JANUARY, {})).bookId).toBe(bookId);
     // An agreement that ended is a proposal of 150 hours.
     const [ended] = (await proposeErpOvertimeAgreement(shop.preparer, bookId, { ...input, yearHours: 150, expectedNumber: 1 })).agreements;
     await decideErpOvertimeAgreement(shop.approver, ended.id, { expectedVersion: 1, decision: 'APPROVED' });

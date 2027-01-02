@@ -24,6 +24,7 @@ import { cn } from '@inflect/ui/lib/cn';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { Facts } from '../Facts';
 import { EMPLOYMENT_STATUS_VARIANT, employmentPath } from '../hr-ui';
+import { LeavePanel } from '../attendance/LeavePanel';
 import { useHrT } from '../use-hr-ui';
 import { ContractChangeModal } from './ContractChangeModal';
 import { contractFacts, ContractsPanel } from './ContractsPanel';
@@ -108,6 +109,7 @@ export function EmploymentClient({ employmentId, access, initialTab }: { employm
                     {tab === 'contracts' && <ContractsPanel detail={detail} onCorrect={(version) => setOpen({ act: 'correct', version })} />}
                     {tab === 'register' && <RegisterPanel detail={detail} access={access} onReread={reread} />}
                     {tab === 'pay' && <PayPanel detail={detail} access={access} onReread={reread} />}
+                    {tab === 'leave' && <LeavePanel employmentId={detail.id} mayRecordOpening={access.manage && !detail.own && detail.status !== 'CANCELLED'} />}
                     {tab === 'steps' && <StepsPanel key={detail.version} employmentId={detail.id} />}
                 </div>
             )}

@@ -37,7 +37,7 @@ import { assertNotOwnRecord, ownEmployeeIdsInTx } from './own';
 import { assertErpHr, holdsHrKey, openEmploymentWhere } from './policy';
 import { actorId, asHrRefusal, employeeNamesInTx, lockTimeMonthsInTx, memberNamesInTx, requireDay } from './records';
 import { birthDaysInTx } from './statutory';
-import { readTimeEmploymentsInTx, type TimeEmployment } from './time-employments';
+import { readTimeEmploymentsInTx, requireBookInTx, type TimeEmployment } from './time-employments';
 
 const SHIFTS_MAX = 100_000;
 const PEOPLE_MAX = 2_000;
@@ -163,21 +163,20 @@ async function peopleViewsInTx(db: PrismaTx, ctx: RequestContext, month: PeriodB
 }
 
 /** Everybody's overtime in a month of one employer. */
-export async function readOvertimeMonth(ctx: RequestContext, period: string, query: { readonly bookId: string }): Promise<OvertimeMonthView> {
+export async function readOvertimeMonth(ctx: RequestContext, period: string, query: { readonly bookId?: string }): Promise<OvertimeMonthView> {
     await assertErpHr(ctx, 'view', 'ErpTimeMonth');
     const month = requirePeriod(period);
     return runInTenantContext(ctx, async (db) => {
-        const book = isErpRecordId(query.bookId) ? await db.erpBook.findFirst({ where: { id: query.bookId, tenantId: ctx.tenantId }, select: { id: true } }) : null;
-        if (!book) throw notFound('Month not found.', { reason: 'ERP_HR_NOT_FOUND' });
+        const bookId = await requireBookInTx(db, ctx, query.bookId);
         const employments = await readTimeEmploymentsInTx(db, ctx.tenantId, {
-            bookId: book.id, ...openEmploymentWhere(ctx),
+            bookId, ...openEmploymentWhere(ctx),
             shifts: { some: { shiftKind: 'WORKED', shiftStatus: { not: 'VOIDED' }, overtimeMinutes: { gt: 0 }, workedOn: { gte: dayAsDate(month.startsOn), lte: dayAsDate(month.endsOn) } } },
         }, PEOPLE_MAX + 1);
         if (employments.length > PEOPLE_MAX) throw new ConflictError('This month holds more records than one approval can cover.', { reason: 'ERP_HR_MONTH_TOO_LARGE' });
-        const people = await overtimeOfMonthInTx(db, ctx.tenantId, book.id, month, employments);
-        const { hours } = await yearOvertimeHoursInTx(db, ctx.tenantId, book.id, Number(month.startsOn.slice(0, 4)));
+        const people = await overtimeOfMonthInTx(db, ctx.tenantId, bookId, month, employments);
+        const { hours } = await yearOvertimeHoursInTx(db, ctx.tenantId, bookId, Number(month.startsOn.slice(0, 4)));
         return {
-            bookId: book.id, periodCode: month.periodCode, enforced: answersForOvertime(month.periodCode), yearHours: hours,
+            bookId, periodCode: month.periodCode, enforced: answersForOvertime(month.periodCode), yearHours: hours,
             people: await peopleViewsInTx(db, ctx, month, [...people.values()]),
         };
     });

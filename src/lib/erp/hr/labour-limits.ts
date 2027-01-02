@@ -31,7 +31,7 @@ export const OVERTIME_YEAR_MINUTES = 150 * 60;
 /** The most a collective agreement may allow (ал. 2). */
 export const OVERTIME_YEAR_HOURS_MAX = 300;
 export const OVERTIME_YEAR_HOURS = 150;
-const LIMITS = {
+export const OVERTIME_LIMITS = {
     MONTH: 30 * 60, MONTH_NIGHT: 20 * 60,
     WEEK: 6 * 60, WEEK_NIGHT: 4 * 60,
     TWO_DAYS: 3 * 60, TWO_DAYS_NIGHT: 2 * 60,
@@ -105,7 +105,9 @@ export interface OvertimeUse {
     readonly monthNightMinutes: number;
     /** The month's heaviest week, and the heaviest two working days in a row. */
     readonly weekMinutes: number;
+    readonly weekNightMinutes: number;
     readonly twoDaysMinutes: number;
+    readonly twoDaysNightMinutes: number;
     /** Overtime of чл. 144, т. 1 to 4, which the limits leave out. */
     readonly outsideLimitsMinutes: number;
 }
@@ -162,15 +164,15 @@ export function overtimeStanding(input: {
         return minutes;
     };
     const both = (code: 'MONTH' | 'WEEK' | 'TWO_DAYS', from: CalendarDay, to: CalendarDay, of: readonly OvertimeWork[]) => {
-        hold(`${code}_NIGHT`, from, to, LIMITS[`${code}_NIGHT`], of, (w) => w.night);
-        return hold(code, from, to, LIMITS[code], of, (w) => w.minutes);
+        const night = hold(`${code}_NIGHT`, from, to, OVERTIME_LIMITS[`${code}_NIGHT`], of, (w) => w.night);
+        return { minutes: hold(code, from, to, OVERTIME_LIMITS[code], of, (w) => w.minutes), night };
     };
     const within = (from: CalendarDay, to: CalendarDay) => counted.filter((w) => w.day >= from && w.day <= to);
 
     const year = month.startsOn.slice(0, 4);
     const yearMinutes = hold('YEAR', `${year}-01-01`, `${year}-12-31`, yearLimitMinutes, within(`${year}-01-01`, `${year}-12-31`), (w) => w.minutes);
     const ofMonth = within(month.startsOn, month.endsOn);
-    const monthMinutes = both('MONTH', month.startsOn, month.endsOn, ofMonth);
+    const ofTheMonth = both('MONTH', month.startsOn, month.endsOn, ofMonth);
     const weeks = [...new Set(ofMonth.map((w) => mondayOf(w.day)))].map((monday) => {
         const sunday = addCalendarDays(monday, 6);
         return both('WEEK', monday, sunday, within(monday, sunday));
@@ -179,10 +181,12 @@ export function overtimeStanding(input: {
         const before = workingDayBefore(versions, day) ?? day;
         return both('TWO_DAYS', before, day, counted.filter((w) => w.workingDay && (w.day === day || w.day === before)));
     });
+    const most = (of: ReadonlyArray<{ minutes: number; night: number }>, units: 'minutes' | 'night') => Math.max(0, ...of.map((o) => o[units]));
     return {
         use: {
-            yearMinutes, yearLimitMinutes, monthMinutes, monthNightMinutes: ofMonth.reduce((n, w) => n + w.night, 0),
-            weekMinutes: Math.max(0, ...weeks), twoDaysMinutes: Math.max(0, ...pairs),
+            yearMinutes, yearLimitMinutes, monthMinutes: ofTheMonth.minutes, monthNightMinutes: ofTheMonth.night,
+            weekMinutes: most(weeks, 'minutes'), weekNightMinutes: most(weeks, 'night'),
+            twoDaysMinutes: most(pairs, 'minutes'), twoDaysNightMinutes: most(pairs, 'night'),
             outsideLimitsMinutes: work.filter((w) => inMonth(w.day) && isOutsideLimits(w.overtimeCase)).reduce((n, w) => n + w.minutes, 0),
         },
         findings: findings.sort((a, b) => (a.day === b.day ? OVERTIME_FINDING_CODES.indexOf(a.code) - OVERTIME_FINDING_CODES.indexOf(b.code) : a.day < b.day ? -1 : 1)),

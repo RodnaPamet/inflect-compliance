@@ -4737,14 +4737,14 @@ enum ErpTimeReopenCause {
 enum ErpPayCode {
   REGULAR
   OVERTIME
-  /// From 2027: overtime of a day of rest and of a public holiday. OVERTIME is then a working day's.
-  OVERTIME_REST_DAY
-  OVERTIME_HOLIDAY
   NIGHT
   HOLIDAY
   PAID_LEAVE
   UNPAID_LEAVE
   SICKNESS
+  /// From 2027: overtime of a day of rest and of a public holiday. OVERTIME is then a working day's.
+  OVERTIME_REST_DAY
+  OVERTIME_HOLIDAY
 
   @@schema("public")
 }
