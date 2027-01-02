@@ -34,6 +34,7 @@ import { extractMutationError } from '@/lib/mutations';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 
 import { datasetHref } from '../../datasets/_components/dataset-ui';
+import { RequestsReopened } from '../../datasets/_components/RequestReopenedNotice';
 import { runPath } from '../../inventory/valuation/_components/valuation-ui';
 import { standingOfConclusion } from '../../inventory/counts/_components/count-ui';
 import { marginHref, useMarginCrumbs, useMarginWords } from '../_components/margin-ui';
@@ -254,6 +255,7 @@ export function MarginClient({ tenantSlug, runId }: { tenantSlug: string; runId:
                                 <TextLink href={marginHref(tenantSlug, run.newer.id)}>{t('run.newer', { number: run.newer.number })}</TextLink>
                             </InlineNotice>
                         )}
+                        <RequestsReopened tenantSlug={tenantSlug} reopened={run.requestsReopened} mayImport={run.can.record} />
                         {run.formulasChanged && (
                             <InlineNotice variant="warning" id="margin-formulas-changed">
                                 {t('run.formulasChanged')}
