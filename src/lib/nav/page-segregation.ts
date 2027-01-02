@@ -307,6 +307,8 @@ export const SUBPAGES: readonly string[] = [
     '/admin/crm/stock',
     // P10.3b: its delivery-note templates.
     '/admin/crm/delivery-notes',
+    // Audit round 2: a former member's private records, handed over.
+    '/admin/crm/record-handover',
     // Islestone module A4a: the PM module's section (decision 822).
     '/admin/pm',
     '/admin/pm/teams',

@@ -201,6 +201,30 @@ export async function assertCrmChannelManager(ctx: RequestContext, entityId = '-
 }
 
 /**
+ * Whether the caller hands over the private records of somebody who left
+ * (owner decision, 2027-01-01): a person holding `crm.team_manage`. A key
+ * never does: moving a departed seller's customers to another seller is a
+ * manager's own act, recorded.
+ */
+export function isCrmRecordHandoverManager(ctx: RequestContext): boolean {
+    return !ctx.apiKeyId && !!ctx.userId && holdsCrmKey(ctx, 'team_manage');
+}
+
+/** Refuse a handover of a departed owner's records to anybody but a sales manager, recorded. */
+export async function assertCrmRecordHandoverManager(ctx: RequestContext, entityId = '-'): Promise<void> {
+    await crmGate(ctx);
+    if (isCrmRecordHandoverManager(ctx)) return;
+    if (ctx.apiKeyId || !ctx.userId) {
+        await recordDenial(ctx, 'CrmAccount', entityId, 'CRM_HANDOVER_NEEDS_A_PERSON');
+        throw forbidden('A departed seller\'s records are handed over by a person, not a key.', {
+            reason: 'CRM_HANDOVER_NEEDS_A_PERSON',
+        });
+    }
+    await recordDenial(ctx, 'CrmAccount', entityId, 'CRM_TEAM_MANAGE_REQUIRED');
+    throw forbidden('You do not have permission to do this in CRM.', { reason: 'CRM_TEAM_MANAGE_REQUIRED' });
+}
+
+/**
  * Whether the caller manages CRM's automation rules (P11.3a): a person
  * holding `crm.team_manage`. A rule acts as its author whenever it fires, so
  * making, changing or pausing one is a manager's own act, never a key's.

@@ -272,6 +272,8 @@ const MIGRATED_PAGES = [
     'admin/crm/order-settings/page.tsx',
     'admin/crm/order-settings/OrderSettingsClient.tsx',
     'admin/crm/order-settings/order-settings-ui.ts',
+    'admin/crm/record-handover/page.tsx',
+    'admin/crm/record-handover/RecordHandoverClient.tsx',
     'admin/crm/accounting/page.tsx',
     'admin/crm/accounting/AccountingConnectionsClient.tsx',
     'admin/crm/accounting/AddConnectionModal.tsx',
