@@ -176,4 +176,8 @@ export const ERP_PERSON_EXPORT_MANIFEST: PersonExportManifest = {
     ErpTimeMonthLine: { employmentId: { via: 'ErpEmployment' } },
     ErpJournalLine: { customerId: { via: 'ErpCustomer' } },
     ErpOpenItem: { customerId: { via: 'ErpCustomer' } },
+    ErpActivityReport: {},
+    ErpCitProfile: {},
+    ErpOwnerDecision: {},
+    ErpYearInventory: {},
 };
