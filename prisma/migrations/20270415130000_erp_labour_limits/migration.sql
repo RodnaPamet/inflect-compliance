@@ -89,7 +89,7 @@ CREATE TABLE "ErpOvertimeAgreement" (
     CONSTRAINT "ErpOvertimeAgreement_pkey" PRIMARY KEY ("id")
 );
 CREATE UNIQUE INDEX "ErpOvertimeAgreement_bookId_agreementNumber_key" ON "ErpOvertimeAgreement"("bookId", "agreementNumber");
-CREATE INDEX "ErpOvertimeAgreement_tenantId_bookId_agreementStatus_fromYear_idx" ON "ErpOvertimeAgreement"("tenantId", "bookId", "agreementStatus", "fromYear");
+CREATE INDEX "ErpOvertimeAgreement_tenantId_bookId_agreementStatus_fromYe_idx" ON "ErpOvertimeAgreement"("tenantId", "bookId", "agreementStatus", "fromYear");
 ALTER TABLE "ErpOvertimeAgreement" ADD CONSTRAINT "ErpOvertimeAgreement_tenantId_bookId_fkey"
     FOREIGN KEY ("tenantId", "bookId") REFERENCES "ErpBook"("tenantId", "id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "ErpOvertimeAgreement" ADD CONSTRAINT "ErpOvertimeAgreement_tenantId_fkey"
