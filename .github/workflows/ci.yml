@@ -1169,7 +1169,14 @@ jobs:
       # `coverage-gate` job, and
       # tests/guardrails/coverage-gate-population.test.ts derives its
       # expectation from this workflow rather than from a literal.
+      #
+      # It uploads also when a test failed. Jest still writes the file, and
+      # without it one failed test made `Coverage (≥60%)` red as well, for a
+      # missing shard, so a single failure read as three red checks (the
+      # shard, `Test` and Coverage). A shard that crashed writes no file,
+      # and the gate still fails for it.
       - name: Upload shard coverage
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: coverage-shard-${{ matrix.shard }}
@@ -1297,7 +1304,9 @@ jobs:
         if: always()
         run: node scripts/check-scan-population.mjs jest-scan-results.json
 
+      # Also after a failed test, as the Test shards do (see there).
       - name: Upload shard coverage
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: coverage-shard-ratchets
@@ -1356,7 +1365,9 @@ jobs:
       - name: "Run tests: the Flue runtime loop"
         run: npx jest --selectProjects flue --coverage --coverageReporters=json --ci
 
+      # Also after a failed test, as the Test shards do (see there).
       - name: Upload shard coverage
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: coverage-shard-flue
