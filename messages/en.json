@@ -10125,7 +10125,10 @@
         "submit": "Record request",
         "cancel": "Cancel",
         "failed": "The request was not recorded.",
-        "recorded": "Request recorded"
+        "recorded": "Request recorded",
+        "kind": "Who the request is about",
+        "employeePlaceholder": "Choose an employee",
+        "contactPlaceholder": "Choose a CRM contact"
       },
       "detail": {
         "title": "Request",
@@ -10150,6 +10153,47 @@
         "last_owner": "The person is the last Owner of a workspace",
         "outstanding_balance": "An outstanding balance is owed",
         "legal_hold": "The data is under a legal hold"
+      },
+      "kind": {
+        "ACCOUNT": "A member",
+        "EMPLOYEE": "An employee",
+        "CRM_CONTACT": "A CRM contact"
+      },
+      "export": {
+        "title": "Export for the person",
+        "intro": "One file of everything this workspace holds about the person, prepared by you and released by a second person. You see counts only.",
+        "loading": "Loading the exports…",
+        "none": "No export yet.",
+        "prepare": "Prepare export",
+        "release": "Release",
+        "discard": "Discard",
+        "download": "Download instead",
+        "failed": "The export could not be changed. Try again.",
+        "linkOnce": "Send this link to the person. It opens once, for seven days, and is shown only now.",
+        "copyLink": "Copy link",
+        "prepared": "Prepared {date}",
+        "rows": "Records found: {count}",
+        "truncated": "Some tables held more records than one export reads.",
+        "sealed": "Holds sealed parts: {keys}. Whoever releases it needs access to each.",
+        "alone": "Prepared and released by one person, as the workspace allowed.",
+        "linkUntil": "Link open until {date}",
+        "onePerson": "One person may prepare and release",
+        "status": {
+          "PREPARED": "Prepared",
+          "RELEASED": "Released",
+          "DELIVERED": "Delivered",
+          "EXPIRED": "Expired",
+          "DISCARDED": "Discarded"
+        },
+        "delivered": {
+          "LINK": "Opened by its link {date}",
+          "HANDLER": "Downloaded by the releaser {date}"
+        },
+        "key": {
+          "erp_payroll_view": "pay",
+          "erp_medical_view": "sickness",
+          "erp_accounting_view": "trade"
+        }
       }
     },
     "writeLadder": {
@@ -23029,6 +23073,12 @@
       "DELETEMANY": "Delete many",
       "DSAR_CANCELED": "DSAR canceled",
       "DSAR_COMPLETED": "DSAR completed",
+      "DSAR_EXPORT_DELIVERED": "Person export delivered",
+      "DSAR_EXPORT_DISCARDED": "Person export discarded",
+      "DSAR_EXPORT_EXPIRED": "Person export link expired",
+      "DSAR_EXPORT_PREPARED": "Person export prepared",
+      "DSAR_EXPORT_RELEASED": "Person export released",
+      "DSAR_EXPORT_SETTING_CHANGED": "Who may release a person export changed",
       "DSAR_REJECTED": "DSAR rejected",
       "DSAR_REQUESTED": "DSAR requested",
       "DSAR_STARTED": "DSAR started",
@@ -24433,6 +24483,8 @@
       "ERP_REGISTER_PRESCRIPTION_RECORDED": "Labour inspectorate prescription recorded for the Employment Register"
     },
     "entity": {
+      "dsar_person_export": "Person export",
+      "dsar_export_setting": "Person export setting",
       "access_review": "Access review",
       "access_review_agent_narrowing": "Access review agent narrowing",
       "access_review_agent_pack": "Access review agent pack",

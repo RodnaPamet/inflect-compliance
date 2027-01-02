@@ -607,6 +607,13 @@ executorRegistry.register('data-lifecycle', async (payload) => {
     // Files of uploads that never finished, claimed and released.
     const abandonedUploads = payload.dryRun ? null : await releaseAbandonedUploads({ tenantId: payload.tenantId });
 
+    // One-person exports (F4): a released one whose link lapsed, and a prepared
+    // one nobody released within seven days, end and their files go. Before the
+    // file releases below, which finish what a failed delete left.
+    const personExports = payload.dryRun
+        ? null
+        : await (await import('../usecases/person-export/person-exports')).expirePersonExports();
+
     // Stored files claimed for deletion whose bytes are still there. Before
     // the tenant purge, which takes the rows that name them.
     const fileReleases = payload.dryRun ? null : await finishFileReleases({ tenantId: payload.tenantId });
@@ -738,6 +745,7 @@ executorRegistry.register('data-lifecycle', async (payload) => {
             assistantChatPurge, agentVisitPurge, clientFilePurge, retentionResults, tenantPurge, managedAgentsCleanup, codeSandboxes, workIqTokensExpired, workIqToolListsExpired,
             fileReleases,
             abandonedUploads,
+            personExports,
             storedUploads,
             archiveImports,
             heldKeyRotations,

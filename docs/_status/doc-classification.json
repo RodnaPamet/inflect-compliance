@@ -728,6 +728,9 @@
         "docs/runbooks/dsar-erasure.md": {
             "class": "authoritative"
         },
+        "docs/runbooks/dsar-person-export.md": {
+            "class": "authoritative"
+        },
         "docs/runbooks/enabling-the-flue-engine.md": {
             "class": "authoritative"
         },

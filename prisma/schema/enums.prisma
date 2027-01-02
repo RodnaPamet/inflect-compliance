@@ -2281,6 +2281,33 @@ enum DataSubjectRequestType {
   @@schema("public")
 }
 
+/// Whom a data subject request is about (F4). ACCOUNT names a `User`, as every
+/// request did before; EMPLOYEE an HR directory `Employee` of the workspace
+/// that recorded it, and CRM_CONTACT a CRM person of that workspace, neither
+/// of whom need ever have signed in. Only ACCOUNT reaches every workspace.
+enum DataSubjectKind {
+  ACCOUNT
+  EMPLOYEE
+  CRM_CONTACT
+
+  @@schema("public")
+}
+
+/// A one-person export's life (F4): prepared by a handler, released by a
+/// second person (or the same one where the workspace allows it), delivered
+/// once by its link or the handler's download, else expired or discarded.
+/// Its file is deleted on delivery, expiry or discard; the row and its
+/// checksum stay.
+enum DsarPersonExportStatus {
+  PREPARED
+  RELEASED
+  DELIVERED
+  EXPIRED
+  DISCARDED
+
+  @@schema("public")
+}
+
 /// DSAR workflow state. RECEIVED → VERIFIED (email click, or an admin
 /// recording out-of-band verification) → IN_PROGRESS → COMPLETED, or
 /// → REJECTED (see rejectionReason), or → CANCELED.

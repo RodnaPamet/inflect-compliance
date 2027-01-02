@@ -183,8 +183,17 @@ function exportReadContext(ctx: RequestContext, moduleId: GrantedModuleId): Requ
 }
 
 /** The one place that context is used: a READ ONLY transaction, handed to the module's own exporter. */
-function inExport<T>(ctx: RequestContext, moduleId: GrantedModuleId, work: (db: PrismaTx) => Promise<T>): Promise<T> {
-    return runInTenantReadContext(exportReadContext(ctx, moduleId), work);
+function inExport<T>(ctx: RequestContext, moduleId: GrantedModuleId, work: (db: PrismaTx) => Promise<T>, options?: { timeout?: number }): Promise<T> {
+    return runInTenantReadContext(exportReadContext(ctx, moduleId), work, options);
+}
+
+/**
+ * The same read, for a one-person export (F4): each module's exporter reads
+ * what it holds about the person in a READ ONLY transaction that holds that
+ * module and nothing more (`usecases/person-export/module-sections.ts`).
+ */
+export function inPersonExportRead<T>(ctx: RequestContext, moduleId: GrantedModuleId, work: (db: PrismaTx) => Promise<T>): Promise<T> {
+    return inExport(ctx, moduleId, work, { timeout: 60_000 });
 }
 
 /** The standing of the module, and the switch its own exporter waits for. */

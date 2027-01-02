@@ -130,7 +130,7 @@ describeFn('DSAR register — tenant isolation (integration)', () => {
 
     it('cannot record a request against a non-member', async () => {
         await expect(
-            recordDsarRequest(ctxA, { userId: userB, type: 'EXPORT' }),
+            recordDsarRequest(ctxA, { subject: { kind: 'ACCOUNT', userId: userB }, type: 'EXPORT' }),
         ).rejects.toThrow(/no active member/i);
     });
 

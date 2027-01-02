@@ -445,6 +445,7 @@ model Employee {
   trainingAssignments TrainingAssignment[]
   backgroundChecks    BackgroundCheck[]
   identityLinks       IdentityAccountLink[]
+  dataSubjectRequests DataSubjectRequest[]
 
   @@unique([tenantId, workEmail])
   /// #2356 batch 3 — the composite an FK from a tenant-scoped child

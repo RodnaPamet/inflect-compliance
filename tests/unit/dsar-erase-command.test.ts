@@ -35,6 +35,7 @@ function request(overrides: Partial<ErasureRequestRow> = {}): ErasureRequestRow 
         status: 'IN_PROGRESS',
         verifiedAt: new Date(NOW.getTime() - 25 * HOUR),
         completedAt: null,
+        subjectKind: 'ACCOUNT',
         // A preflight stamped it an hour ago, so --confirm is admitted.
         erasurePreflightAt: new Date(NOW.getTime() - HOUR),
         ...overrides,
@@ -160,6 +161,8 @@ describe('dsar-erase — the plan writes nothing but its stamp; --confirm erases
 describe('dsar-erase — the request decides, each refusal by its name', () => {
     it.each<[string, Partial<ErasureRequestRow>, string]>([
         ['an export request', { type: 'EXPORT' }, 'NOT_AN_ERASURE'],
+        ['a request about an employee', { subjectKind: 'EMPLOYEE', userId: null }, 'NOT_AN_ACCOUNT'],
+        ['a request about a CRM contact', { subjectKind: 'CRM_CONTACT', userId: null }, 'NOT_AN_ACCOUNT'],
         ['a completed request', { status: 'COMPLETED', completedAt: new Date(NOW.getTime() - HOUR) }, 'ALREADY_COMPLETED'],
         ['a rejected request', { status: 'REJECTED' }, 'REQUEST_REJECTED'],
         ['a cancelled request', { status: 'CANCELED' }, 'REQUEST_CANCELED'],

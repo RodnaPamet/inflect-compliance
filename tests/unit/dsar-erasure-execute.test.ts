@@ -701,6 +701,7 @@ describe('eraseUser — the DSAR register request it fulfils (#5940)', () => {
         status: 'IN_PROGRESS',
         verifiedAt: new Date(NOW.getTime() - 25 * 3_600_000),
         completedAt: null,
+        subjectKind: 'ACCOUNT',
         // A preflight stamped it two hours ago (#5940, third round).
         erasurePreflightAt: new Date(NOW.getTime() - 2 * 3_600_000),
         ...overrides,

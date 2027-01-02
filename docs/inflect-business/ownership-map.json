@@ -136,6 +136,7 @@
     "flat:clauses": {"owner": "GRC", "shared": ["AUDIT"]},
     "flat:crm-booking": {"owner": "CRM", "note": "P08.3b: the public booking link. The token names the link and its workspace; the usecase refuses one that does not hold CRM."},
     "flat:crm-intake": {"owner": "CRM", "note": "P03.1b: the public intake endpoint. The form names the workspace; the usecase refuses one that does not hold CRM."},
+    "flat:dsar-export": {"owner": "PLATFORM", "note": "F4: a one-person export's one-time link. The token names the export and its workspace; the usecase delivers a released export once."},
     "flat:crm-quote-document": {"owner": "CRM", "note": "P06.3a: the public quote customer link. The token names the link and its workspace; the usecase refuses one that does not hold CRM."},
     "flat:csp-report": {"owner": "PLATFORM"},
     "flat:dashboard": {"owner": "GRC", "shared": ["AUDIT"]},

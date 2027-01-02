@@ -101,6 +101,8 @@ jest.mock('@/app-layer/jobs/audit-dataset-import', () => ({ runAuditDatasetImpor
 jest.mock('@/app-layer/jobs/audit-dataset-summarise', () => ({ runAuditDatasetSummariseJob: jest.fn() }));
 jest.mock('@/app-layer/services/audit-dataset-sweep', () => ({ sweepDatasets: jest.fn(async () => ({ askedAgain: 2, cleared: 1, notCleared: 1 })) }));
 jest.mock('@/app-layer/services/archive-import-sweep', () => ({ sweepArchiveImports: jest.fn(async () => ({ askedAgain: 0 })) }));
+// Proved against a real schema in tests/integration/person-exports.test.ts.
+jest.mock('@/app-layer/usecases/person-export/person-exports', () => ({ expirePersonExports: jest.fn(async () => ({ expired: 0, discarded: 0 })) }));
 jest.mock('@/app-layer/jobs/stored-upload-finish', () => ({ runStoredUploadFinishJob: jest.fn() }));
 // Step 5c (#4166): data-lifecycle retries the Managed Agents clean-ups and runs
 // the reconciliation (failed deletes, #5843, and lost deletes). Both are proved against a real schema and a
@@ -503,6 +505,7 @@ describe('data-lifecycle — a record that could not be purged', () => {
         expect(purgeSoftDeletedTenants).toHaveBeenCalledTimes(1);
         expect(jest.requireMock('@/app-layer/services/stored-upload-sweep').sweepStoredUploads).toHaveBeenCalledTimes(1);
         expect(jest.requireMock('@/app-layer/services/archive-import-sweep').sweepArchiveImports).toHaveBeenCalledTimes(1);
+        expect(jest.requireMock('@/app-layer/usecases/person-export/person-exports').expirePersonExports).toHaveBeenCalledTimes(1);
         expect(result).toMatchObject({ success: false, noRetry: true, itemsActioned: 3 });
         expect(result.errorMessage).toBe('data-lifecycle: 2 record(s) could not be purged');
     });

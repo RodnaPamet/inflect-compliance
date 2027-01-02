@@ -519,6 +519,8 @@ const API_DIRS: Record<string, string> = {
     'vendor-assessment': 'Side door: `vendor-assessment`.',
     'crm-intake':
         'Public CRM intake form by its publicId: a module surface, refused (404) unless the form’s workspace holds CRM, which no audit-edition workspace can (P03.1b).',
+    'dsar-export':
+        'Public one-time link to a one-person export by its token (F4): a file a second person released to the person a data subject request is about, in any edition; delivered once, then deleted.',
     'crm-quote-document':
         'Public CRM quote customer link by its token: a module surface, refused (404) unless the link’s workspace holds CRM, which no audit-edition workspace can (P06.3a).',
     'crm-booking':

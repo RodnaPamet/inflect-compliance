@@ -22,11 +22,28 @@ import { DSAR_REGISTER_CAP } from '@/lib/dsar';
 
 const DSAR_STATUSES = ['RECEIVED', 'VERIFIED', 'IN_PROGRESS', 'COMPLETED', 'REJECTED', 'CANCELED'] as const;
 
-const RecordSchema = z.object({
-    userId: z.string().min(1),
-    type: z.enum(['EXPORT', 'ERASURE']),
-    notes: z.string().max(4000).nullish(),
-});
+/**
+ * Whom the request is about (F4): an account, an employee of the HR directory
+ * or a CRM contact. A body naming only `userId` is an account, as every
+ * request was before.
+ */
+const SubjectSchema = z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('ACCOUNT'), userId: z.string().min(1) }).strict(),
+    z.object({ kind: z.literal('EMPLOYEE'), employeeId: z.string().min(1) }).strict(),
+    z.object({ kind: z.literal('CRM_CONTACT'), crmPersonId: z.string().min(1) }).strict(),
+]);
+
+const RecordSchema = z
+    .object({
+        subject: SubjectSchema.optional(),
+        userId: z.string().min(1).optional(),
+        type: z.enum(['EXPORT', 'ERASURE']),
+        notes: z.string().max(4000).nullish(),
+    })
+    .strict()
+    .refine((b) => (b.subject === undefined) !== (b.userId === undefined), {
+        message: 'Name the subject once: `subject`, or `userId` for an account.',
+    });
 
 const TransitionSchema = z.object({
     id: z.string().min(1),
@@ -48,7 +65,7 @@ export const POST = withApiErrorHandling(
     requirePermission('admin.compliance_dsar_manage', async (req: NextRequest, _routeArgs, ctx) => {
         const body = RecordSchema.parse(await req.json());
         const created = await recordDsarRequest(ctx, {
-            userId: body.userId,
+            subject: body.subject ?? { kind: 'ACCOUNT', userId: body.userId! },
             type: body.type,
             notes: body.notes ?? undefined,
         });
