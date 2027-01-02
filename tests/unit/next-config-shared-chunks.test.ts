@@ -13,7 +13,11 @@
  * What a layout holds goes to a chunk of that layout, so that no page under it
  * carries a second copy. The hook names the layouts by their directory; a moved
  * one would switch its rule off without a word, so each is looked for on disk.
+ *
+ * The chunk Next makes of each route handler, which no browser asks for, names no
+ * other chunk and is named by none: 2,000 of them took 95 seconds and wrote 24 MB.
  */
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -37,6 +41,32 @@ const nextsOwn = (): SplitChunks => ({ maxInitialRequests: 25, minSize: 20000, c
 
 function splitChunksOf(options: HookOptions) {
     return nextConfig.webpack({ context: repoRoot, optimization: { splitChunks: nextsOwn() } }, options).optimization?.splitChunks;
+}
+
+/** A real compilation of four small entries: which other chunks each chunk says it holds. */
+const WHAT_CHUNKS_HOLD = `
+    require('next/dist/server/require-hook');
+    const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+    const { webpack } = require('next/dist/compiled/webpack/webpack');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'route-chunks-'));
+    for (const name of ['shared', 'more']) fs.writeFileSync(path.join(dir, name + '.js'), 'globalThis.' + name + ' = 1;');
+    const hooked = require(path.join(process.cwd(), 'next.config.js')).webpack({ context: process.cwd(), plugins: [] }, { dev: false, isServer: false });
+    webpack({
+        mode: 'production', context: dir, cache: false, plugins: process.argv[1] === 'hooked' ? hooked.plugins : [],
+        output: { path: path.join(dir, 'out') }, optimization: { minimize: false, chunkIds: 'named' },
+        entry: {
+            'app/api/one/route': './shared.js', 'app/api/two/route': './shared.js',
+            'app/small/page': './shared.js', 'app/large/page': ['./shared.js', './more.js'],
+        },
+    }).run((error, stats) => {
+        fs.rmSync(dir, { recursive: true, force: true });
+        process.stdout.write(JSON.stringify(Object.fromEntries([...stats.compilation.chunks].map((chunk) => [chunk.name, chunk.ids.filter((id) => id !== chunk.id)]))));
+    });
+`;
+function whatChunksHold(plugins: 'hooked' | 'none'): Record<string, string[]> {
+    const run = spawnSync(process.execPath, ['-e', WHAT_CHUNKS_HOLD, plugins], { cwd: repoRoot, encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '' }, timeout: 60_000 });
+    if (run.status !== 0) throw new Error(`exit ${run.status}\n${run.stderr.slice(0, 2_000)}`);
+    return JSON.parse(run.stdout);
 }
 
 describe('next.config.js webpack hook: shared chunks', () => {
@@ -104,4 +134,11 @@ describe('next.config.js webpack hook: shared chunks', () => {
             expect(layouts.some((group) => holds(group, 'app/login/page'))).toBe(false);
         });
     });
+
+    it("leaves the chunks of route handlers out of what webpack compares, and only those", () => {
+        const handlers = ['app/api/one/route', 'app/api/two/route'];
+        // Webpack alone: each of the two holds the other, and both pages hold them.
+        expect(whatChunksHold('none')).toMatchObject({ 'app/api/one/route': ['app/api/two/route', 'app/small/page'], 'app/small/page': handlers });
+        expect(whatChunksHold('hooked')).toEqual({ 'app/api/one/route': [], 'app/api/two/route': [], 'app/small/page': [], 'app/large/page': ['app/small/page'] });
+    }, 90_000);
 });

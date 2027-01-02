@@ -792,7 +792,18 @@ module.exports = {
     // ONE heap-summary block per run (#3977). Deliberately not
     // `logHeapUsage`, which appends a figure to every PASS line —
     // ~1,650 lines of noise. See the reporter's own docstring.
-    reporters: ['default', '<rootDir>/tests/reporters/heap-summary-reporter.js'],
+    //
+    // On GitHub Actions each failed test also becomes an annotation on its
+    // job, with the test's full title. `npm run ci:test-failures` lists those
+    // annotations across recent runs on main and the merge queue, so a test
+    // that fails now and then shows up as one name with a count, not as a
+    // red run somebody opens and forgets. `silent: true` prints nothing but
+    // the annotations: the default reporter already prints the results.
+    reporters: [
+        'default',
+        '<rootDir>/tests/reporters/heap-summary-reporter.js',
+        ...(process.env.GITHUB_ACTIONS === 'true' ? [['github-actions', { silent: true }]] : []),
+    ],
     // INERT ON CI, AND THE PARAGRAPH ABOVE DESCRIBES A MECHANISM THAT DOES
     // NOT FIRE THERE (#3320). The argument above is sound for a WORKER run —
     // which is what `npm test` does locally. CI's shard step does not: it
