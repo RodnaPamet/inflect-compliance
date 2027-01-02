@@ -21,7 +21,8 @@ import { useEmploymentSearch } from '../_time/use-hr-time';
 import { DayField } from '../DayField';
 import { HrDialog } from '../HrDialog';
 import { useCommandId, useHrSend, useHrT } from '../use-hr-ui';
-import { ApplicationFields, RadioChoice, ServiceFields, SickNoteFields } from './DocumentFields';
+import { ApplicationFields } from './ApplicationFields';
+import { RadioChoice, ServiceFields, SickNoteFields } from './DocumentFields';
 import { Choice } from './fields';
 
 const NO_ABSENCE = 'none';

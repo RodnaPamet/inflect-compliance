@@ -9,8 +9,10 @@ import { bindDateLocale } from '@inflect/ui/lib/format-date';
 import { api, resetApi, settle } from '../helpers/erp-hr-time-doubles';
 import { language, pushed } from '../helpers/erp-payroll-screens';
 import {
-    attemptOf, certificateSummary, certificateView, documentDetail, documentRow, EVIDENCE, HASH, mandateView, NOTHING,
+    attemptOf, certificateSummary, certificateView, documentDetail, documentRow, EVIDENCE, HASH, mandateView, NOTHING, PERSON,
 } from '../helpers/erp-benefits-screens';
+
+import type { BenefitChangeView } from '@/lib/erp/benefits/wire';
 
 jest.mock('next-intl', () => jest.requireActual('../helpers/erp-payroll-screens').payrollIntlDouble);
 jest.mock('next/navigation', () => jest.requireActual('../helpers/erp-payroll-screens').recordedNavigationDouble);
@@ -26,6 +28,7 @@ jest.mock('@/components/ui/tooltip', () => jest.requireActual('../helpers/erp-hr
 
 import { BenefitsClient } from '@/app/t/[tenantSlug]/(app)/erp/hr/benefits/BenefitsClient';
 import { DocumentClient } from '@/app/t/[tenantSlug]/(app)/erp/hr/benefits/[documentId]/DocumentClient';
+import { PaperLogClient } from '@/app/t/[tenantSlug]/(app)/erp/hr/benefits/log/PaperLogClient';
 import { MandatesClient } from '@/app/t/[tenantSlug]/(app)/erp/hr/benefits/mandates/MandatesClient';
 
 const LIST = '/erp/hr/benefits/documents';
@@ -147,6 +150,131 @@ describe('recording a document', () => {
             body: { employmentId: 'e-1', presentedOn: TODAY, details: { form: 'SICK_NOTE', number: 'E20261234567', reason: 'QUARANTINE', leaveFrom: '2026-07-13', leaveTo: '2026-07-17' }, commandId: expect.any(String) },
         });
         expect(pushed).toEqual(['/t/acme/erp/hr/benefits/d-9']);
+    });
+});
+
+describe('recording an application', () => {
+    async function open() {
+        api.stored.set(LIST, { rows: [], nextCursor: null });
+        showList();
+        await press('erp-benefits-record');
+        fireEvent.click(screen.getByTestId('benefit-doc-person'));
+        fireEvent.click(byId('benefit-doc-kind-BENEFIT_APPLICATION')!);
+    }
+
+    it('asks only what the application calls for, and sends the child as its birth certificate names it', async () => {
+        await open();
+        type('benefit-doc-form', 'ANNEX_2');
+        type('benefit-doc-capacity', '1');
+        type('benefit-doc-leave-reason', '1');
+        // The day the child left the hospital belongs to another application.
+        expect(screen.queryByTestId('benefit-doc-discharged') ?? byId('benefit-doc-discharged')).toBeNull();
+        type('benefit-doc-from', '2026-07-20');
+        type('benefit-doc-to', '2026-12-01');
+        type('benefit-doc-order', 'ЗАП-3');
+        type('benefit-doc-order-day', '2026-07-17');
+        type('benefit-doc-log', '18');
+        type('benefit-doc-child-0-name', 'Дете Синтетично Измислено');
+        type('benefit-doc-child-0-born', '2026-07-19');
+        await press('benefit-doc-submit');
+        // No identifier yet, so the paper that stands for it is asked.
+        expect(byId('benefit-doc-error')).not.toBeNull();
+        expect(api.sent).toEqual([]);
+        type('benefit-doc-child-0-paper', '1234');
+        type('benefit-doc-child-0-paper-day', '2026-07-20');
+        type('benefit-doc-child-0-mother', 'Майка Синтетична Измислена');
+        api.answers.push({ status: 201, body: { id: 'd-9' } });
+        await press('benefit-doc-submit');
+        expect(api.sent[0].body.details).toMatchObject({
+            form: 'ANNEX_2', capacity: 1, leaveReason: 1, leaveOrder: { number: 'ЗАП-3', signedOn: '2026-07-17' }, dischargedOn: null, adoption: null,
+            children: [{ identifier: null, birthCertificate: { number: '1234', issuedOn: '2026-07-20' }, mother: { fullName: 'Майка Синтетична Измислена', identifier: null }, father: null }],
+        });
+    });
+});
+
+describe('a change after the certificate', () => {
+    const change = (over: Partial<BenefitChangeView> = {}): BenefitChangeView => ({
+        id: 'x-1', receivedOn: '2026-07-29', dueOn: '2026-08-03', details: { kinds: ['EMPLOYMENT_ENDED'], since: '2026-07-16', diedOn: null, paidLeave: null, otherText: null, logNumber: null },
+        state: 'TO_PREPARE', overdue: false, certificate: null, version: 1, can: { prepare: true, withdraw: true }, ...over,
+    });
+
+    it('is offered when the records show one nobody told НОИ of', async () => {
+        api.stored.set(DOC, documentDetail({ state: 'ACCEPTED', next: { code: null, why: 'NOTHING_CHANGED' }, toReport: ['EMPLOYMENT_ENDED'], endedFrom: '2026-07-16', can: { ...NOTHING, recordChange: true } }));
+        showDoc();
+        expect(byId('erp-benefit-to-report')).toHaveTextContent('The employment ended');
+        await press('erp-benefit-record-change');
+        // Both are known already: what happened, and from which day.
+        api.answers.push({ status: 201, body: { id: 'x-1' } });
+        await press('benefit-change-submit');
+        expect(api.sent).toEqual([{
+            url: `/api/t/acme${DOC}/changes`, method: 'POST',
+            body: { receivedOn: TODAY, details: { kinds: ['EMPLOYMENT_ENDED'], since: '2026-07-16', diedOn: null, paidLeave: null, otherText: null, logNumber: null }, commandId: expect.any(String) },
+        }]);
+    });
+
+    it('goes on a certificate of its own, or is withdrawn', async () => {
+        api.stored.set(DOC, documentDetail({ state: 'ACCEPTED', next: { code: null, why: 'NOTHING_CHANGED' }, changes: [change({ overdue: true }), change({ id: 'x-2', state: 'WITHDRAWN', can: { prepare: false, withdraw: false } })] }));
+        showDoc();
+        const [waits, gone] = [...document.querySelectorAll<HTMLElement>('[data-change]')];
+        expect(waits).toHaveTextContent('3 Aug 2026');
+        expect(waits).toHaveTextContent('Late');
+        expect(within(gone).queryAllByRole('button')).toEqual([]);
+        fireEvent.click(within(waits).getAllByRole('button')[0]);
+        await settle();
+        api.answers.push({ status: 201, body: { id: 'c-2' } });
+        await press('benefit-change-prepare-submit');
+        expect(api.sent[0]).toMatchObject({ url: `/api/t/acme${DOC}/changes/x-1/certificates`, body: { expectedVersion: 1, commandId: expect.any(String) } });
+    });
+});
+
+describe("the institute's file", () => {
+    const fileState = (over = {}) => ({ files: [], missing: [], problems: [], preparedBefore: false, ...over });
+
+    it('is written by the signer, and says first what it still needs', () => {
+        filed([]);
+        api.stored.set(`${CERT}/file`, fileState({ missing: ['noiOffice'], problems: [{ field: 'personNames', code: 'LETTERS_NOT_ALLOWED' }] }));
+        const { unmount } = showDoc();
+        expect(within(byId('erp-benefit-file-needs-1')!).getAllByRole('listitem')).toHaveLength(2);
+        expect(byId('erp-official-write-noi-1')).toBeNull();
+        unmount();
+        api.stored.set(`${CERT}/file`, fileState());
+        showDoc();
+        expect(byId('erp-official-write-noi-1')).not.toBeNull();
+    });
+
+    it('is nobody else\'s to ask for', () => {
+        filed([], { signer: false });
+        showDoc();
+        expect(api.read).not.toContain(`${CERT}/file`);
+    });
+
+    it('is not written again once the institute answered', () => {
+        const summary = certificateSummary({ status: 'APPROVED', result: 'ACCEPTED' });
+        api.stored.set(DOC, documentDetail({ state: 'ACCEPTED', certificates: [summary], next: { code: null, why: 'NOTHING_CHANGED' } }));
+        api.stored.set(CERT, certificateView({ ...summary, can: { submit: false, approve: false, discard: false, readContent: true } }));
+        api.stored.set(MANDATES, { rows: [] });
+        api.stored.set(`${CERT}/file`, fileState({ missing: ['noiOffice'], files: [{ id: 'f-1', layout: 'NOI_ANNEX_9', name: 'Pril9_20072026_1.xml', sha256: HASH, byteLength: 9, producedAt: '2026-07-20T09:00:00.000Z', producedByName: 'Ivan Petrov', layoutAccepted: false }] }));
+        showDoc();
+        expect(byId('erp-benefit-file-1-kept')).toHaveTextContent('Pril9_20072026_1.xml');
+        expect(byId('erp-official-write-noi-1')).toBeNull();
+        expect(byId('erp-benefit-file-needs-1')).toBeNull();
+    });
+});
+
+describe('the log of papers', () => {
+    it('lists what came in, by whom and when, with a file of it', () => {
+        api.stored.set('/erp/hr/benefits/log?bookId=b-1&year=2026', {
+            rows: [
+                { kind: 'SICK_NOTE', documentId: 'd-1', logNumber: '12', receivedOn: '2026-07-20', person: PERSON, dueOn: '2026-08-10', state: 'ACCEPTED', acceptedReference: 'NOI-77', keepUntil: '2031-12-31' },
+                { kind: 'CHANGE_DECLARATION', documentId: 'd-1', logNumber: '14', receivedOn: '2026-07-29', person: PERSON, dueOn: '2026-08-03', state: 'WITHDRAWN', acceptedReference: null, keepUntil: '2031-12-31' },
+            ],
+            truncated: false,
+        });
+        render(<PaperLogClient employers={[{ id: 'b-1', code: 'BG01', name: 'Synthetic Books' }]} initialBookId="b-1" initialYear={2026} thisYear={2026} />);
+        const rows = within(screen.getByTestId('erp-benefit-log-table')).getAllByRole('row').slice(1);
+        expect(rows[0]).toHaveTextContent(/12.*Mila Georgieva.*Accepted by NSSI.*NOI-77/);
+        expect(rows[1]).toHaveTextContent('Withdrawn');
+        expect(byId('erp-benefit-log-file')).toHaveAttribute('href', '/api/t/acme/erp/hr/benefits/log/export?bookId=b-1&year=2026');
     });
 });
 

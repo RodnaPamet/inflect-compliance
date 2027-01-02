@@ -18,7 +18,7 @@ import { FilterProvider, useFilterContext, useFilters } from '@/components/ui/fi
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { createColumns } from '@/components/ui/table';
-import { benefitPath, deadlineOf, DOCUMENT_STATE_VARIANT, MANDATES_PATH, nextStepOf } from '@/lib/erp/benefits/benefits-ui';
+import { benefitPath, DOCUMENT_STATE_VARIANT, MANDATES_PATH, nextDeadlineOf, nextStepOf, PAPER_LOG_PATH } from '@/lib/erp/benefits/benefits-ui';
 import type { BenefitDocumentRow } from '@/lib/erp/benefits/wire';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { useTenantHref } from '@/lib/tenant-context-provider';
@@ -102,12 +102,13 @@ function BenefitsInner({ canRecord, today, filters }: Props & { filters: ReturnT
                     accessorFn: (r) => r.fileBy,
                     cell: ({ row }) => {
                         const r = row.original;
-                        const deadline = deadlineOf(r, today);
+                        const deadline = nextDeadlineOf(r, today);
                         if (deadline === null) return <span className="text-content-muted">{t('erp.benefits.noDeadline')}</span>;
                         return (
                             <span className="flex flex-col">
-                                <DeadlineCell dueOn={r.fileBy} state={deadline} />
-                                {r.dueOn !== r.fileBy && <span className="text-xs text-content-muted">{t('erp.benefits.legalDay', { date: formatDate(r.dueOn) })}</span>}
+                                <DeadlineCell dueOn={deadline.on} state={deadline.state} />
+                                {deadline.ofChange && <span className="text-xs text-content-muted">{t('erp.benefits.changeDue')}</span>}
+                                {!deadline.ofChange && r.dueOn !== r.fileBy && <span className="text-xs text-content-muted">{t('erp.benefits.legalDay', { date: formatDate(r.dueOn) })}</span>}
                             </span>
                         );
                     },
@@ -132,6 +133,11 @@ function BenefitsInner({ canRecord, today, filters }: Props & { filters: ReturnT
                         <OverflowAction label={t('erp.benefits.mandates.title')} href={tenantHref(MANDATES_PATH)}>
                             <Link href={tenantHref(MANDATES_PATH)} prefetch={false} className={buttonVariants({ variant: 'secondary' })} id="erp-benefits-mandates">
                                 {t('erp.benefits.mandates.title')}
+                            </Link>
+                        </OverflowAction>
+                        <OverflowAction label={t('erp.benefits.log.title')} href={tenantHref(PAPER_LOG_PATH)}>
+                            <Link href={tenantHref(PAPER_LOG_PATH)} prefetch={false} className={buttonVariants({ variant: 'secondary' })} id="erp-benefits-log">
+                                {t('erp.benefits.log.title')}
                             </Link>
                         </OverflowAction>
                         {canRecord && (

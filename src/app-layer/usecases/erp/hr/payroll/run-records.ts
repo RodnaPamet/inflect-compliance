@@ -49,7 +49,7 @@ export async function readPayRunInTx(db: PrismaTx, ctx: RequestContext, runId: s
 }
 
 /** Record that somebody read pay: which record, and never what it says. */
-export async function recordPayRead(db: PrismaTx, ctx: RequestContext, entityType: 'ErpPayRun' | 'ErpPayslip', entityId: string): Promise<void> {
+export async function recordPayRead(db: PrismaTx, ctx: RequestContext, entityType: 'ErpPayRun' | 'ErpPayslip' | 'ErpYearSettlement' | 'ErpYearStatement', entityId: string): Promise<void> {
     await logEvent(db, ctx, { action: 'ERP_PAY_READ', entityType, entityId, detailsJson: { category: 'access', event: 'erp_pay_read' } });
 }
 
@@ -155,13 +155,16 @@ export interface RunContent {
     readonly totals: PayAmounts;
 }
 
+/** A run's totals as they were kept when it was prepared. */
+export const payTotalsOf = (stored: unknown): PayAmounts => stored as PayAmounts;
+
 /** The rules, the profile and the totals a run was prepared with, out of the run itself. */
 export async function readRunContentInTx(db: PrismaTx, tenantId: string, runId: string): Promise<RunContent> {
     const row = await db.erpPayRun.findFirst({ where: { id: runId, tenantId }, select: { rulesJson: true, profileJson: true, totalsJson: true } });
     if (!row) throw runNotFound();
     return {
         rules: { ruleset: row.rulesJson as unknown as PayrollRuleset, profile: row.profileJson as unknown as PayrollEmployerProfile },
-        totals: row.totalsJson as unknown as PayAmounts,
+        totals: payTotalsOf(row.totalsJson),
     };
 }
 

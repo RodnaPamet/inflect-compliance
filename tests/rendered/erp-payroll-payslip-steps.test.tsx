@@ -50,10 +50,24 @@ const JANUARY = january({
     components: [component('FOOD_VOUCHER', 20_000)],
     reliefs: { statementId: 's1', children: 2, disabledChildren: 1, reducedCapacity: true },
 });
+/** January 2027: overtime on each kind of day, and leave with no earlier month to work it out from. */
+const OVERTIME = january({
+    segments: [segment({ from: '2027-01-01', to: '2027-01-31', scheduledDays: 20, absentDays: 2, salaryMinor: 300_000 })],
+    time: { REGULAR: days(18), PAID_LEAVE: days(2), OVERTIME: { minutes: 60, days: 0 }, OVERTIME_REST_DAY: { minutes: 120, days: 0 }, OVERTIME_HOLIDAY: { minutes: 90, days: 0 } },
+});
+/** Leave whose own day is under the day of the minimum wage. */
+const LOW_LEAVE = january({
+    segments: [segment({ from: '2027-01-01', to: '2027-01-31', scheduledDays: 20, absentDays: 2, salaryMinor: 300_000 })],
+    time: { REGULAR: days(18), PAID_LEAVE: days(2) },
+    leaveDailyMinor: 1_000,
+    leaveBaseMonthDays: 20,
+});
 const INPUTS: ReadonlyArray<[string, PayrollInput]> = [
     ['a month with everything in it', FULL],
     ['a month whose pay changed', AMENDED],
     ['January 2027 with reliefs and vouchers', JANUARY],
+    ['January 2027 with overtime on each kind of day', OVERTIME],
+    ['leave raised to the minimum wage', LOW_LEAVE],
     ['an average that was not adjusted', july({ segments: [segment({ absentDays: 5 })], time: { REGULAR: days(18), PAID_LEAVE: days(5) }, leaveDailyMinor: 5_227 })],
 ];
 
@@ -92,6 +106,16 @@ describe('the steps', () => {
         const pension = document.querySelector('[data-step="employee:PENSIONS"]');
         expect(pension).toHaveTextContent('Pensions');
         expect(pension).toHaveTextContent('6.58%');
+    });
+
+    it('say what overtime on a day of rest and on a holiday adds, and where a day of leave comes from', () => {
+        render(<PayslipBody slip={slipOf(OVERTIME)} />);
+        expect(document.querySelector('[data-step="overtime-rest-day"]')).toHaveTextContent('an hour plus 75%.');
+        expect(document.querySelector('[data-step="overtime-holiday"]')).toHaveTextContent('plus 100%. The public holiday supplement is not added again.');
+        expect(document.querySelector('[data-step="paid-leave"]')).toHaveTextContent('over the average month of a year with');
+        cleanup();
+        render(<PayslipBody slip={slipOf(LOW_LEAVE)} />);
+        expect(document.querySelector('[data-step="paid-leave"]')).toHaveTextContent('The day is raised to the minimum wage of');
     });
 
     it('say why a fund is a cent off its own product', () => {

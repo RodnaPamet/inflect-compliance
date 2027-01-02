@@ -5,12 +5,22 @@ import { Button } from '@/components/ui/button';
 import { cardVariants } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
-import type { ContractVersionView, EmploymentDetail } from '@/lib/erp/hr/wire';
+import type { ContractVersionView, EmploymentDetail, RegisterTerms } from '@/lib/erp/hr/wire';
 import { cn } from '@inflect/ui/lib/cn';
 import { formatDate } from '@inflect/ui/lib/format-date';
-import { Facts } from '../Facts';
+import { Facts, type Fact } from '../Facts';
 import { hoursOfMinutes, timeOfMinute } from '../hr-ui';
 import { useHrT, type HrTranslate } from '../use-hr-ui';
+
+/** The register's codes, each only once it is recorded. */
+export function registerCodeFacts(t: HrTranslate, c: RegisterTerms): Fact[] {
+    return [
+        ...(c.registerBasis ? [{ label: t('erp.registerFile.terms.basis'), value: `${c.registerBasis} · ${t(`erp.registerFile.basis.b${c.registerBasis}`)}` }] : []),
+        ...(c.activityCode ? [{ label: t('erp.official.field.activityCode'), value: c.activityCode }] : []),
+        ...(c.workplaceCode ? [{ label: t('erp.official.field.workplaceCode'), value: c.workplaceCode }] : []),
+        ...(c.hoursBasis ? [{ label: t('erp.official.field.hoursBasis'), value: t(`erp.registerFile.hoursBasis.${c.hoursBasis}`) }] : []),
+    ];
+}
 
 export function contractFacts(t: HrTranslate, c: ContractVersionView) {
     return [
@@ -26,6 +36,7 @@ export function contractFacts(t: HrTranslate, c: ContractVersionView) {
             value: t('erp.hr.contract.workingTimeValue', { hours: hoursOfMinutes(c.dailyMinutes), start: timeOfMinute(c.startMinute), rest: c.breakMinutes }),
         },
         { label: t('erp.hr.field.annualLeaveDays'), value: c.annualLeaveDays },
+        ...registerCodeFacts(t, c),
     ];
 }
 

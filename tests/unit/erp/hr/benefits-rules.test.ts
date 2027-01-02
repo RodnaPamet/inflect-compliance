@@ -3,9 +3,9 @@
  * item 9 lines, how notes stand to each other, what stops a certificate and
  * which record comes next.
  */
-import { buildAnnex10, buildAnnex9, documentStateOf, isOpenState, keyFieldsOf, nextRecord, standingOf, type BasisTerms, type CertificateSources, type PastCertificate } from '@/lib/erp/benefits/certificates';
+import { buildAnnex10, buildAnnex9, documentStateOf, isOpenState, keyFieldsOf, namePartsOf, nextRecord, standingOf, type BasisTerms, type CertificateSources, type PastCertificate } from '@/lib/erp/benefits/certificates';
 import {
-    APPLICATION_FORMS, documentNumberOf, needsSixMonths, normalizeNoteNumber, REFUSED_FORMS, refusalOf, SICK_NOTE_NUMBER, SICK_REASONS,
+    APPLICATION_FORMS, documentDetailsOf, documentNumberOf, needsSixMonths, normalizeNoteNumber, REFUSED_FORMS, refusalOf, SICK_NOTE_NUMBER, SICK_REASONS,
     type ApplicationDetails, type BenefitDetails, type SickNoteDetails,
 } from '@/lib/erp/benefits/contract';
 import { certificateDueOn, fileBy, keepUntil, lastCorrectionOn, presentAgainDueOn, refileDueOn } from '@/lib/erp/benefits/deadlines';
@@ -133,20 +133,20 @@ const NOTE: SickNoteDetails = {
     continuation: 'FIRST', continuesNumber: null, logNumber: 'L-1',
 };
 const DETAILS: BenefitDetails = {
-    address: 'Test street 1', postcode: '1000', municipality: 'Test', district: 'Test', phone: null, contactEmail: null, insuredCode: '01',
+    address: 'Test street 1', postcode: '1000', city: 'Test', municipality: 'Test', district: 'Test', phone: null, contactEmail: null, insuredCode: '01',
     account: { iban: 'BG80BNBG96611020345678', bic: 'BNBGBGSF', bank: 'Test bank', declaredOn: '2026-08-03', filedBeforeOn: null },
 };
 const SOURCES: CertificateSources = {
-    employer: { title: 'Test employer', taxpayerId: '000000000' }, person: { fullName: 'Test Person', identifierKind: 'EGN', identifier: '0000000000' },
-    details: DETAILS, accountFiled: false, versions: [terms()], startedOn: '2024-01-02', endedOn: null, relationships: 1, serial: 1,
+    employer: { title: 'Test employer', taxpayerId: '000000000' }, person: { fullName: 'Test Synthetic Person', identifierKind: 'EGN', identifier: '0000000000' },
+    details: DETAILS, account: { iban: 'BG80BNBG96611020345678', bic: 'BNBGBGSF', bank: 'Test bank' }, endIsChange: false, versions: [terms()], startedOn: '2024-01-02', endedOn: null, relationships: 1, serial: 1,
     service: { sixMonths: 'MET', sixMonthsReachedOn: null, twelveMonths: 'MET', twelveMonthsReachedOn: null, evidenceReference: 'Book 1' },
     absence: { from: '2026-07-30', to: '2026-08-05', approved: true }, unpaidThatDay: false, otherNotes: [], presentedOn: '2026-08-03', statements: {},
 };
 const SELF: NoteStanding = { id: 'a', number: NOTE.number, from: NOTE.leaveFrom, to: NOTE.leaveTo, issuedOn: NOTE.issuedOn, continuation: 'FIRST', continuesNumber: null };
 const APPLICATION: ApplicationDetails = {
-    form: 'ANNEX_5', legalBasis: 'Art. 53', capacity: 'mother', startsOn: '2026-08-03', leaveFrom: '2026-08-03', leaveTo: '2028-08-02',
-    leaveOrder: { number: 'O-1', signedOn: '2026-08-01' }, logNumber: 'L-2',
-    child: { fullName: 'Test Child', bornOn: '2026-01-10', identifier: null, order: 1, bornTogether: 1, birthCertificate: 'B-1' },
+    form: 'ANNEX_5', capacity: 10, leaveReason: 8, leaveFrom: '2026-08-03', leaveTo: '2027-08-02', dischargedOn: null,
+    adoption: { handedOverOn: '2026-08-03', courtOn: '2026-07-30' }, leaveOrder: { number: 'O-1', signedOn: '2026-08-01' }, logNumber: 'L-2',
+    children: [{ fullName: 'Test Synthetic Child', bornOn: '2026-01-10', identifier: null, birthCertificate: { number: 'B-1', issuedOn: '2026-01-12' }, mother: null, father: null }],
 };
 
 describe('building a certificate', () => {
@@ -181,16 +181,31 @@ describe('building a certificate', () => {
         const built = buildAnnex9(NOTE, SELF, { ...probation, statements: { insuredThatDay: false, probationIs: 'OPEN_ENDED' } });
         expect(built.payload).toMatchObject({ insuredThatDay: false, contract: { basis: 'OPEN_ENDED' } });
     });
-    it('files the account once', () => {
-        expect(buildAnnex9(NOTE, SELF, { ...SOURCES, accountFiled: true }).payload?.account).toBeNull();
-        const before = { ...DETAILS, account: { ...DETAILS.account!, filedBeforeOn: '2025-01-10' } };
-        expect(buildAnnex9(NOTE, SELF, { ...SOURCES, details: before }).payload?.account).toBeNull();
+    it('carries the account it is given, and waits until the person declared one', () => {
+        expect(buildAnnex9(NOTE, SELF, { ...SOURCES, account: null }).payload?.account).toBeNull();
         expect(buildAnnex9(NOTE, SELF, { ...SOURCES, details: { ...DETAILS, account: null } }).problems).toEqual(['ACCOUNT_NOT_DECLARED']);
     });
     it('fills annex 10, and asks for a leave order except where there is none', () => {
         expect(buildAnnex10(APPLICATION, SOURCES).payload).toMatchObject({ annex: 'ANNEX_10', dailyHours: 8 });
         expect(buildAnnex10({ ...APPLICATION, leaveOrder: null }, SOURCES).problems).toEqual(['LEAVE_ORDER_MISSING']);
-        expect(buildAnnex10({ ...APPLICATION, form: 'ANNEX_8', leaveOrder: null }, SOURCES).problems).toEqual([]);
+        expect(buildAnnex10({ ...APPLICATION, form: 'ANNEX_8', capacity: 1, leaveReason: null, adoption: null, leaveOrder: null }, SOURCES).problems).toEqual([]);
+    });
+    it('waits for what НОИ’s file asks and an older record never said', () => {
+        expect(buildAnnex9(NOTE, SELF, { ...SOURCES, details: { ...DETAILS, city: '' } }).problems).toEqual(['TOWN_NOT_STATED']);
+        for (const over of [{ capacity: null }, { leaveReason: null }, { adoption: null }]) expect(buildAnnex10({ ...APPLICATION, ...over }, SOURCES).problems).toEqual(['APPLICATION_NOT_CODED']);
+        const before = { form: 'ANNEX_5', legalBasis: 'Art. 53', capacity: 'mother', startsOn: '2026-08-03', leaveTo: '2027-08-02', leaveOrder: null, logNumber: 'L-2', child: { fullName: 'Test Child', bornOn: '2026-01-10', identifier: null, order: 1, bornTogether: 1, birthCertificate: 'B-1' } };
+        expect(documentDetailsOf(before)).toMatchObject({ capacity: null, leaveReason: null, leaveFrom: '2026-08-03', children: [{ birthCertificate: { number: 'B-1', issuedOn: null } }] });
+    });
+    it('says when a name was split by guessing', () => {
+        const named = (fullName: string) => buildAnnex9(NOTE, SELF, { ...SOURCES, person: { ...SOURCES.person!, fullName } }).warnings;
+        expect([named('Test Person'), named('Test Synthetic Person'), named('Test Synthetic Person Other')]).toEqual([['NAME_PARTS_GUESSED'], [], ['NAME_PARTS_GUESSED']]);
+        expect(namePartsOf('Test Synthetic Person Other')).toMatchObject({ first: 'Test', middle: 'Synthetic', family: 'Person Other' });
+    });
+    it('counts the days of a father’s leave, and of no long one', () => {
+        const father: ApplicationDetails = { ...APPLICATION, form: 'ANNEX_3', capacity: 2, leaveReason: 3, leaveTo: '2026-08-14', adoption: null, dischargedOn: '2026-08-03' };
+        expect(buildAnnex10(father, SOURCES).payload?.lines.map((l) => l.workingDays)).toEqual([10]);
+        expect(buildAnnex10({ ...father, dischargedOn: null }, SOURCES).problems).toEqual(['APPLICATION_NOT_CODED']);
+        expect(buildAnnex10(APPLICATION, SOURCES).payload?.lines).toEqual([]);
     });
     it('knows a certificate by the fields НОИ does', () => {
         const nine = buildAnnex9(NOTE, SELF, SOURCES).payload!;

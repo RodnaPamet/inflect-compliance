@@ -587,7 +587,7 @@ describe('boundaries', () => {
         expect(await prisma.erpSalesDocument.count({ where: { tenantId: w.T1, routedSourceId: s.id } })).toBe(0);
 
         // ERP off: the routes are not there, the usecases refuse, and ERP declares no job or search,
-        // and one export: the fixed-asset register's own rows (P18), which hold none of these documents.
+        // and no export of these documents: each one it has is named below.
         const off = (url: string) => `/api/t/${w.T3}${url}`;
         expect((await call(salesRoute.GET, 'GET', off('/erp/sales-documents'), w.T3)).status).toBe(404);
         expect((await call(billsRoute.GET, 'GET', off('/erp/supplier-bills'), w.T3)).status).toBe(404);
@@ -603,6 +603,9 @@ describe('boundaries', () => {
             'erp/books/[bookId]/assets/export',
             // The versioned stock files for an auditor (P26.3).
             'erp/books/[bookId]/stock-costing/exports',
+            // The year's list of papers for НОИ, and the overtime book (P32): neither holds these documents.
+            'erp/hr/benefits/log/export',
+            'erp/hr/payroll/overtime-book/export',
             'erp/stock-costing/exports/[exportId]',
             'erp/stock-costing/exports/[exportId]/approve',
             'erp/stock-costing/exports/[exportId]/files/[fileKind]',

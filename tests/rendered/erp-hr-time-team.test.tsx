@@ -39,7 +39,7 @@ function availability(version = 1): TeamAvailability {
 
 const MY_LEAVE: MyLeave = {
     employment: { id: 'e-9', employmentNumber: 'E-0009' },
-    balance: { employmentId: 'e-9', through: '2027-12-31', opening: 2, earned: 20, taken: 4, requested: 1, available: 17, openingRecorded: true },
+    balance: { employmentId: 'e-9', through: '2027-12-31', opening: 2, earned: 20, taken: 4, requested: 1, available: 17, lapsed: 0, openingRecorded: true, years: [], notices: [] },
     absences: [
         {
             id: 'a-9',

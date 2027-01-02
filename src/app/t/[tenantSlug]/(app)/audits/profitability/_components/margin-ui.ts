@@ -4,7 +4,8 @@
 import { useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 
-import { marginPercent, type MarginFigure, type MarginPeriod } from '@/lib/audit-inventory/margin';
+import type { MarginFigure, MarginPeriod } from '@/lib/audit-inventory/margin';
+import { marginText } from '@/lib/audit-inventory/margin-text';
 
 import { refusedBecause } from '../../datasets/_components/dataset-ui';
 import { useCountWords } from '../../inventory/counts/_components/count-ui';
@@ -25,9 +26,11 @@ export function useMarginWords() {
     const words = useCountWords();
     const t = useTranslations('auditProfitability');
     return useMemo(() => {
-        const inTenths = new Intl.NumberFormat(words.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'negative' });
+        // The same formats as the Excel file's words and the PDF (8H).
+        const written = marginText(words.locale);
         return {
             ...words,
+            cents: written.cents,
             t,
             tCount: words.t,
             name: ({ number: of }: { number: number }) => t('name', { number: of }),
@@ -36,16 +39,11 @@ export function useMarginWords() {
             group: (group: string | null) => group ?? t('noGroup'),
             /** Margin as a part of revenue, or why there is none. */
             percent: (figure: Pick<MarginFigure, 'lines' | 'revenueLines' | 'costedLines' | 'revenue' | 'margin'>) => {
-                const { percent, why } = marginPercent(figure);
-                return percent === null ? t(`run.marginNotGiven.${why!}`) : `${inTenths.format(Number(percent))}%`;
+                const rate = written.rate(figure);
+                return rate.text ?? t(`run.marginNotGiven.${rate.why}`);
             },
             /** A period by its first day: the month, the quarter or the year. */
-            periodName: (startOn: string, period: MarginPeriod) => {
-                const [year, month] = [Number(startOn.slice(0, 4)), Number(startOn.slice(5, 7))];
-                if (period === 'YEAR') return String(year);
-                if (period === 'QUARTER') return `Q${Math.ceil(month / 3)} ${year}`;
-                return new Intl.DateTimeFormat(words.locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, 1)));
-            },
+            periodName: (startOn: string, period: MarginPeriod) => written.periodName(startOn, period),
             /** Why a request was refused, in one sentence. */
             refusal: (err: unknown): string => {
                 const because = refusedBecause(err) as (Record<string, unknown> & { reason: string }) | null;

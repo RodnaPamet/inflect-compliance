@@ -26,6 +26,8 @@ function sentenceOf(line: PayslipLine, op: Operands): string | null {
             return op.worked === op.full ? 'PERMANENT_ALLOWANCE_FULL' : 'PERMANENT_ALLOWANCE';
         case 'PAID_LEAVE':
         case 'UNUSED_LEAVE':
+            if ('minimumWageMinor' in op) return 'LEAVE_MINIMUM';
+            if ('yearScheduledDays' in op) return 'LEAVE_AGREED_YEAR';
             return 'agreedMonthlyMinor' in op ? 'LEAVE_AGREED' : 'baseDailyMinor' in op ? 'LEAVE_AVERAGE' : 'LEAVE';
         case 'EMPLOYER_SICK_PAY':
             // A reader who may not read medical details is not told the day.
@@ -35,6 +37,8 @@ function sentenceOf(line: PayslipLine, op: Operands): string | null {
             return null;
         case 'CHILD_RELIEF':
             return Number(op.disabledChildren) > 0 ? 'CHILD_RELIEF_DISABLED' : 'CHILD_RELIEF';
+        case 'TAX_BASE':
+            return 'untaxedSickPayMinor' in op ? 'TAX_BASE_SICK_PAY' : 'TAX_BASE';
         case 'NET_PAY':
             return 'voucherTaxMinor' in op ? 'NET_PAY_VOUCHERS' : 'NET_PAY';
         case 'CONTRIBUTION':

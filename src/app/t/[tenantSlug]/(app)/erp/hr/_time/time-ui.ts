@@ -61,7 +61,7 @@ export function payCodeKey(code: MonthLineView['payCode']): string {
     return AWAY_CODES.has(code) ? awayReasonKey(code as AbsenceKind | 'ABSENCE') : `erp.hrTime.payCode.${code}`;
 }
 
-export const ATTENDANCE_VIEWS = ['shifts', 'absences', 'months'] as const;
+export const ATTENDANCE_VIEWS = ['shifts', 'absences', 'overtime', 'months'] as const;
 export type AttendanceView = (typeof ATTENDANCE_VIEWS)[number];
 
 export function attendanceViewOf(raw: string | null | undefined): AttendanceView {
@@ -169,6 +169,10 @@ export const hrTimePath = {
     month: (period: string) => `${ROOT}/months/${period}`,
     approveMonth: (period: string) => `${ROOT}/months/${period}/approval`,
     reopenMonth: (period: string) => `${ROOT}/months/${period}/reopen`,
+    overtime: (period: string, bookId?: string | null) => withQuery(`/months/${period}/overtime`, { bookId }),
+    answerOvertime: (period: string, employmentId: string) => `${ROOT}/months/${period}/overtime/${employmentId}`,
+    overtimeCase: (shiftId: string) => `${ROOT}/shifts/${shiftId}/overtime-case`,
+    leaveStatements: (employmentId: string) => `${ROOT}/employments/${employmentId}/leave/statements`,
     availability: (month: string) => withQuery('/availability', monthRange(month)),
     myLeave: `${ROOT}/my/leave`,
 };

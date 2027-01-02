@@ -326,6 +326,7 @@ export const NOT_PERSON_COLUMNS: Readonly<Record<string, string>> = {
 
     // ─── Files ───
     'Evidence.fileName': 'An uploaded file name.',
+    'ErpOfficialFile.officialName': 'The name an official file takes (Inflect Business P32): a layout, a day and the company number.',
     'StoredFile.fileName': 'An uploaded file name (Islestone module A31a); encrypted at rest.',
     'FileUpload.fileName': 'An uploaded file name (Islestone module A31a); encrypted at rest.',
     'FileRecord.originalName': 'An uploaded file name.',

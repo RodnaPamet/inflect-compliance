@@ -14,7 +14,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, internal, notFound } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { minorAsText, parseAmountMinor } from '@/lib/erp/ledger';
-import { employerProfileProblems, rulesetForPeriod } from '@/lib/erp/payroll/rulesets';
+import { proposedProfileProblems, rulesetForPeriod } from '@/lib/erp/payroll/rulesets';
 import type { PayrollEmployerProfile } from '@/lib/erp/payroll/types';
 import { assertErpCommandId, erpFingerprint, erpStaleVersion, isErpRecordId } from '../../policy';
 import { refuseHr } from '../policy';
@@ -143,7 +143,7 @@ function checkProfile(input: EmployerProfileInput): CheckedProfile {
     if (values.overtimeBp > 100_000) throw badRequest('A supplement is at most ten times the hour.', invalidField('overtimeBp'));
     if (values.holidayBp > 100_000) throw badRequest('A supplement is at most ten times the hour.', invalidField('holidayBp'));
     if (values.nightPerHourMilli > 100_000_000) throw badRequest('A supplement is at most ten times the hour.', invalidField('nightPerHourMilli'));
-    const problems = employerProfileProblems(values, ruleset);
+    const problems = proposedProfileProblems(values, ruleset, effectiveFrom);
     if (problems.length > 0) {
         throw badRequest('Some values are outside the payroll rules of that month.', { reason: 'ERP_PAYROLL_PROFILE_PROBLEMS', problems, rulesetCode: ruleset.code });
     }

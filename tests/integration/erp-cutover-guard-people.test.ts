@@ -23,6 +23,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { approveNoiCertificate, submitNoiCertificate } from '@/app-layer/usecases/erp/hr/benefits/certificates';
 import { handOffAttempts } from '@/app-layer/usecases/erp/hr/declarations/attempts';
 import { approveDeclaration, submitDeclaration } from '@/app-layer/usecases/erp/hr/declarations/declarations';
+import { writeDeclarationFile } from '@/app-layer/usecases/erp/hr/declarations/files';
 import { proposeDeclarationPayments } from '@/app-layer/usecases/erp/hr/declarations/payments';
 import { recordEmploymentEventInTx } from '@/app-layer/usecases/erp/hr/events';
 import { registerSalaryPayments } from '@/app-layer/usecases/erp/hr/payroll/instruction-payments';
@@ -53,7 +54,7 @@ async function afterReturn(gate: ReturnType<typeof effectGate>, work: () => Prom
 afterAll(async () => { await prisma.$disconnect(); });
 
 describe('a month of pay', () => {
-    const NAMES = ['Synthetic Test Alfa', 'Synthetic Test Beta', 'Synthetic Test Gama', 'Synthetic Test Delta'] as const;
+    const NAMES = ['Синтетичен Тест Алфа', 'Синтетичен Тест Бета', 'Синтетичен Тест Гама', 'Синтетичен Тест Делта'] as const;
     const ibans = Object.fromEntries(NAMES.map((n) => [n, payeeIban()])) as Record<string, string>;
     const AUGUST = '2026-08';
     let s: FilingShop;
@@ -63,7 +64,10 @@ describe('a month of pay', () => {
         s = await openFilingShop(prisma, 'guard-pay', NAMES, Object.fromEntries(NAMES.map((n, i) => [n, { iban: i === 3 ? null : ibans[n] }])));
         gate = gateOf(s.w.shop.ws, s.w.clerk, s.w.approver);
     });
-    afterAll(async () => { await s?.close(); });
+    afterAll(async () => {
+        if (s) await prisma.erpOfficialFile.deleteMany({ where: { tenantId: s.w.tenantId } });
+        await s?.close();
+    });
 
     it('approves a pay run', async () => {
         const { shop, clerk, approver } = s.w;
@@ -101,6 +105,14 @@ describe('a month of pay', () => {
         const sent = await submitDeclaration(clerk, draft.id, { expectedVersion: draft.version });
         const approval = { expectedVersion: sent.version, contentHash: sent.contentHash, acceptedWarnings: sent.warningCodes };
         expect((await gate.refusesUntilNative('PAYROLL', 'ISSUE', () => approveDeclaration(approver, draft.id, approval))).status).toBe('APPROVED');
+
+        // НАП's own file is a paper of ERP's too. What was written before the area went back is still found.
+        const write = (form: 'D1' | 'D6') => writeDeclarationFile(clerk, draft.id, form);
+        const file = await gate.refusesUntilNative('PAYROLL', 'ISSUE', () => write('D1'));
+        await afterReturn(gate, async () => {
+            expect((await write('D1')).id).toBe(file.id);
+            expect(await refusalOf(write('D6'))).toMatchObject({ reason: 'ERP_AUTHORITY_EXTERNAL' });
+        });
 
         const proposal = { payeeId: await payee('TAX_AUTHORITY'), commandId: cmd() };
         const propose = () => proposeDeclarationPayments(clerk, draft.id, proposal);

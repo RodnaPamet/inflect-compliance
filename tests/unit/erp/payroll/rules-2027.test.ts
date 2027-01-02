@@ -17,7 +17,7 @@ import { planPayrollJournal, runLiabilities } from '@/lib/erp/payroll/posting';
 import { declarationSource, reconcilePayRun } from '@/lib/erp/payroll/reconcile';
 import { childCountsIn, NO_RELIEFS, parseReliefFacts, reliefsForMonth, type ReliefFacts } from '@/lib/erp/payroll/reliefs';
 import { payrollRulesetHash } from '@/lib/erp/payroll/ruleset-hash';
-import { accidentRateOf, employerProfileProblems, PAYROLL_RULESETS, payrollEngineOf, rulesetForPeriod } from '@/lib/erp/payroll/rulesets';
+import { accidentRateOf, employerProfileProblems, PAYROLL_RULESETS, payrollEngineOf, rulesetByCode, rulesetForPeriod } from '@/lib/erp/payroll/rulesets';
 import type { PayrollEmployerProfile, PayrollInput, PayslipFigures, StatedReliefs } from '@/lib/erp/payroll/types';
 import { august, component, days, figuresOf, january, JANUARY, july, lineOf, outcomeOf, PROFILE, PROFILE_2027, rules, segment } from './fixtures';
 
@@ -38,7 +38,7 @@ describe('the rule set of 2027', () => {
     const r = rules(JANUARY);
 
     it('holds the year\'s own figures, and covers the year', () => {
-        expect([r.code, r.validFrom, r.validTo]).toEqual(['BG-2027-01', '2027-01', '2027-12']);
+        expect([r.code, r.validFrom, r.validTo]).toEqual(['BG-2027-01-R2', '2027-01', '2027-12']);
         expect([r.minimumWageMinor, r.minimumHourlyMinor, r.maximumBaseMinor, r.selfInsuredMinimumMinor]).toEqual([66_000, 398, 240_000, 66_000]);
         expect(r.minimumNightPerHourMilli).toBe(99_000); // 0.15% of 660.00 is 0.99 an hour
         expect(r.childRelief).toEqual({ byChildrenMinor: [41_666, 83_333, 125_000], disabledChildMinor: 100_000 });
@@ -51,7 +51,14 @@ describe('the rule set of 2027', () => {
         // A review names these hashes. If one moves, a correction of 2026 asks for a new review.
         expect(payrollRulesetHash(rules('2026-07'))).toBe('d250a3aaaedc16b81e1e73008e0c492153c14f0012b60d80c82c3f4954bfaf7a');
         expect(payrollRulesetHash(rules('2026-12'))).toBe('1c2110ea384ac4c178dbb93c15e67c322ea6638defb2c1208087f5b80260b342');
-        expect(PAYROLL_RULESETS.map(payrollEngineOf)).toEqual(['payroll-engine/1', 'payroll-engine/1', 'payroll-engine/2']);
+        expect(PAYROLL_RULESETS.map(payrollEngineOf)).toEqual(['payroll-engine/1', 'payroll-engine/1', 'payroll-engine/3']);
+    });
+
+    it('keeps the first reading of 2027 under its own name, and no month asks for it', () => {
+        const first = rulesetByCode('BG-2027-01');
+        expect(first && [payrollRulesetHash(first), payrollEngineOf(first)]).toEqual(['9ea662abd79dee0452551009c615598bd54cff28110652a75a58f748dda14df1', 'payroll-engine/2']);
+        expect(PAYROLL_RULESETS.some((set) => set.code === 'BG-2027-01')).toBe(false);
+        expect([r.minimumOvertimeBp, r.minimumRestDayOvertimeBp, r.minimumHolidayBp, first?.minimumRestDayOvertimeBp]).toEqual([5_000, 7_500, 10_000, undefined]);
     });
 
     it('gives each division of the activity classification one rate', () => {
@@ -96,7 +103,8 @@ const CASES: ReadonlyArray<readonly [string, PayrollInput, Hand]> = [
             segments: [segment({ from: '2027-01-01', to: '2027-01-31', scheduledDays: 20, absentDays: 4, salaryMinor: 140_000 })], time: { REGULAR: days(16), SICKNESS: days(4) },
             sickness: [{ absenceIds: ['a1'], onsetOn: '2027-01-12', employerDays: 2, fundDays: 2, onsetMonthDailyGrossMinor: null }],
         }),
-        [121_800, 121_800, 16_785, 23_361, 105_015, 10_502, 0, 94_513, 145_161],
+        // 98.00 of it is the employer's sick pay, which is insured and not taxed: 1,120.00 less 167.85 is taxed.
+        [121_800, 121_800, 16_785, 23_361, 95_215, 9_522, 0, 95_493, 145_161],
     ],
     [
         'five days of unpaid leave',

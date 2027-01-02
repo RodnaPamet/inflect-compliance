@@ -13,7 +13,9 @@
 import { NOT_IN_EDITION } from '@/lib/edition/edition';
 import { readTenantEdition } from '@/lib/edition/tenant-edition';
 import { forbidden } from '@/lib/errors/types';
-import { MARGIN_FOUND, marginPercent, type MarginFigure, type MarginPeriod } from '@/lib/audit-inventory/margin';
+import { MARGIN_FOUND, type MarginFigure, type MarginPeriod } from '@/lib/audit-inventory/margin';
+import type { MarginSide } from '@/lib/audit-inventory/margin-reconcile';
+import { marginText } from '@/lib/audit-inventory/margin-text';
 import { runInTenantContext } from '@/lib/db-context';
 import { workspaceTranslator, type WorkspaceTranslator } from '@/lib/i18n/workspace-text';
 import { CONTENT_WIDTH } from '@/lib/pdf/pdfKitFactory';
@@ -47,12 +49,10 @@ export interface MarginReportWords {
 /** The report's words and figures, as the page says them. */
 function sayers({ wording, tRun }: MarginReportWords, currency: string | null) {
     const t = (key: string, values?: Record<string, string | number>) => wording.t(`marginReport.${key}`, values);
-    const inCents = new Intl.NumberFormat(wording.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'negative' });
-    const inTenths = new Intl.NumberFormat(wording.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'negative' });
+    // The page's own formats (8H), so the report says what the screen says.
+    const written = marginText(wording.locale);
     const plain = new Intl.NumberFormat(wording.locale);
-    // A decimal of up to six places, formatted exactly: Intl reads a numeric string without a float.
-    const exactly = (amount: string) => amount as Intl.StringNumericLiteral;
-    const cents = (amount: string) => `${inCents.format(exactly(amount))}${currency ? ` ${currency}` : ''}`;
+    const cents = (amount: string) => written.cents(amount, currency);
     const dates = reportDates(wording);
     return {
         t,
@@ -61,19 +61,14 @@ function sayers({ wording, tRun }: MarginReportWords, currency: string | null) {
         number: (value: number) => plain.format(value),
         margin: (figure: MarginFigure) => (figure.margin === null ? '—' : cents(figure.margin)),
         percent: (figure: MarginFigure) => {
-            const { percent, why } = marginPercent(figure);
-            return percent === null ? tRun(`run.marginNotGiven.${why ?? 'COST_INCOMPLETE'}`) : `${inTenths.format(exactly(percent))}%`;
+            const rate = written.rate(figure);
+            return rate.text ?? tRun(`run.marginNotGiven.${rate.why}`);
         },
         group: (group: string | null) => group ?? tRun('noGroup'),
         at: (iso: string) => dates.dateTime(iso),
         day: (iso: string) => dates.dateShort(iso),
         /** A period by its first day, as the page names it. */
-        period: (startOn: string, period: MarginPeriod) => {
-            const [year, month] = [Number(startOn.slice(0, 4)), Number(startOn.slice(5, 7))];
-            if (period === 'YEAR') return String(year);
-            if (period === 'QUARTER') return `Q${Math.ceil(month / 3)} ${year}`;
-            return new Intl.DateTimeFormat(wording.locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, 1)));
-        },
+        period: (startOn: string, period: MarginPeriod) => written.periodName(startOn, period),
     };
 }
 type Sayers = ReturnType<typeof sayers>;
@@ -181,6 +176,30 @@ export function marginReportContent(book: MarginBook, words: MarginReportWords):
                     tRun('run.lines', { costed: say.number(figures.all.costedLines), lines: say.number(figures.all.lines) }),
                     ...(figures.all.purchaseCostedLines > 0 ? [tRun('run.fromPurchases', { count: figures.all.purchaseCostedLines })] : []),
                 ].join(' '),
+            },
+        ],
+    };
+
+    // 8H: whether it adds up, check by check, as the page says it.
+    const side = ({ lines, amount }: MarginSide) => [tRun('reconcile.lines', { count: lines }), ...(amount === null ? [] : [say.cents(amount)])].join(', ');
+    const reconciled: ReportSection = {
+        title: tRun('reconcile.title'),
+        blocks: [
+            { kind: 'text', text: `${tRun(`reconcile.state.${view.reconciled.state}`)} ${tRun('reconcile.exactly')}` },
+            {
+                kind: 'table',
+                columns: [
+                    { key: 'check', header: t('columns.check'), width: CONTENT_WIDTH - 330 },
+                    { key: 'run', header: tRun('reconcile.run'), width: 120, align: 'right' },
+                    { key: 'against', header: tRun('reconcile.against'), width: 120, align: 'right' },
+                    { key: 'state', header: t('columns.result'), width: 90 },
+                ],
+                rows: view.reconciled.checks.map((one) => ({
+                    check: one.state === 'NOT_CHECKED' ? `${tRun(`reconcile.check.${one.check}`)}. ${tRun(`reconcile.notChecked.${one.why}`)}` : tRun(`reconcile.check.${one.check}`),
+                    run: one.state === 'NOT_CHECKED' ? '—' : side(one.run),
+                    against: one.state === 'NOT_CHECKED' ? '—' : side(one.against),
+                    state: tRun(`reconcile.badge.${one.state}`),
+                })),
             },
         ],
     };
@@ -294,7 +313,7 @@ export function marginReportContent(book: MarginBook, words: MarginReportWords):
               ]
             : [{ kind: 'text', text: t('conclusion.none') }],
     };
-    return [made, whole, periods, groups, found, products, conclusion];
+    return [made, whole, reconciled, periods, groups, found, products, conclusion];
 }
 
 /** The profitability report of one margin, in the reader's language. */

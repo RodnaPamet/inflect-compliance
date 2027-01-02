@@ -18,7 +18,7 @@ import { badRequest, ConflictError } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
 import { isSickNote, kindOf, documentNumberOf, leaveStartOf, WITHDRAWAL_CODES, type DocumentDetails, type ServiceStatement, type WithdrawalCode } from '@/lib/erp/benefits/contract';
 import { certificateDueOn, keepUntil, lastCorrectionOn } from '@/lib/erp/benefits/deadlines';
-import { isOpenState, STATED_WHEN_PREPARING } from '@/lib/erp/benefits/certificates';
+import { documentStateOf, isOpenState, standingOf, STATED_WHEN_PREPARING } from '@/lib/erp/benefits/certificates';
 import type { BenefitDocumentDetail, BenefitDocumentRow, BenefitPage, ChangeDocumentInput, RecordDocumentInput } from '@/lib/erp/benefits/wire';
 import { assertErpCommandId, erpPageSize, erpStaleVersion, isErpRecordId } from '../../policy';
 import { readEmploymentInTx } from '../employment-views';
@@ -29,6 +29,7 @@ import { actorId, employeeNamesInTx, lockEmploymentInTx, lockTimeMonthsInTx, mem
 import { cleanDetails, cleanPresentedOn, cleanService } from './document-input';
 import { documentOf, documentRow, documentSelect, readDocumentInTx, type DocumentRecord } from './document-records';
 import { assertBenefits, benefitDigest, commandReused, mayBenefits, readBenefits, requireText, writeBenefits } from './gate';
+import { changeView, endedFromInTx } from './changes';
 import { planInTx } from './sources';
 
 const ENTITY = 'ErpSickDocument';
@@ -79,7 +80,8 @@ export async function listBenefitDocuments(ctx: RequestContext, input: BenefitDo
             more = found.length > SCAN;
             for (const [n, d] of batch.entries()) {
                 after = `${d.dueOn}_${d.id}`;
-                if (input.openOnly !== true || isOpenState(documentRow(d, '', now).state)) kept.push(d);
+                const row = documentRow(d, '', now);
+                if (input.openOnly !== true || isOpenState(row.state) || row.changeDueOn !== null) kept.push(d);
                 if (kept.length === take) {
                     more = more || n < batch.length - 1;
                     break;
@@ -124,6 +126,11 @@ async function detailInTx(db: PrismaTx, ctx: RequestContext, d: DocumentRecord, 
         where: { id: d.absenceId, tenantId: ctx.tenantId }, select: { id: true, startsOn: true, endsOn: true, absenceStatus: true },
     });
     const live = d.documentStatus === 'RECORDED' || d.documentStatus === 'ON_HOLD';
+    const zone = d.employment.timeZone;
+    const recorded = d.changes.filter((c) => !c.withdrawn);
+    // An account counts as told once НОИ took it, so a change still on its way is left out here.
+    const toReport = d.documentStatus !== 'RECORDED' ? [] : worked.toReport.filter((kind) => !recorded.some((c) =>
+        c.details.kinds.includes(kind) && (kind !== 'ACCOUNT_CHANGED' || isOpenState(documentStateOf('RECORDED', c.certificates)))));
     const may = mayBenefits(ctx, 'manage') && !(await ownEmployeeIdsInTx(db, ctx)).has(d.employment.employeeId);
     return {
         ...documentRow(d, names.get(d.employment.employeeId) ?? '', now), details: d.details,
@@ -135,12 +142,14 @@ async function detailInTx(db: PrismaTx, ctx: RequestContext, d: DocumentRecord, 
         withdrawalCode: d.withdrawalCode, keepUntil: keepUntil(d.presentedOn),
         lastCorrectionOn: lastCorrectionOn(leaveStartOf(d.details)), next,
         problems: live ? worked.built.problems : [], warnings: live ? worked.built.warnings : [], certificates: d.certificates.map((c) => c.summary),
+        changes: d.changes.map((c) => changeView(c, zone, may && d.documentStatus === 'RECORDED', now)), toReport, endedFrom: await endedFromInTx(db, ctx, d.employmentId),
         absencesToLink: live && d.absenceId === null ? await absencesToLinkInTx(db, ctx, d) : [],
         can: {
             change: may && live, hold: may && d.documentStatus === 'RECORDED', release: may && d.documentStatus === 'ON_HOLD', withdraw: may && live,
             prepare: may && next.code !== null && (next.code === 'DELETE' || worked.built.problems.every((p) => STATED_WHEN_PREPARING.includes(p))),
             // What is only said on the certificate, a leave cut short for one, may change after НОИ accepted it.
             restate: may && next.why === 'NOTHING_CHANGED' && worked.built.payload !== null,
+            recordChange: may && d.documentStatus === 'RECORDED' && standingOf(d.certificates) !== null,
         },
     };
 }

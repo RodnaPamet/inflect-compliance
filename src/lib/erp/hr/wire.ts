@@ -12,7 +12,10 @@
  */
 import type { ErpPayCodeName as ErpPayCode } from './months';
 import type { StartBlocker, SubmissionKind, SubmissionStatus } from './submissions';
-import type { EmploymentEventKind } from './deadlines';
+import type { EmploymentEventKind, RegisterFactKind } from './deadlines';
+import type { HoursBasis } from './register-codes';
+import type { EndFacts, PersonNames } from './register-record';
+import type { LeaveNotice, LeaveYear } from './leave-years';
 
 export type EmploymentStatus = 'PREPARING' | 'READY_TO_START' | 'ACTIVE' | 'ENDED' | 'CANCELLED';
 export type EventStatus = 'OPEN' | 'REGISTERED' | 'CANCELLED';
@@ -72,7 +75,18 @@ export interface EmploymentRow {
     readonly nextDeadline: { readonly eventId: string; readonly kind: EmploymentEventKind; readonly dueOn: string; readonly state: DeadlineState } | null;
 }
 
-export interface ContractVersionView {
+/** What the register's file states of a contract and nothing else here uses. Null while nobody recorded it. */
+export interface RegisterTerms {
+    /** Field 12 of the record: three digits. */
+    readonly registerBasis: string | null;
+    /** КИД, four digits; `0000` for work that only supports the employer's activities. */
+    readonly activityCode: string | null;
+    /** ЕКАТТЕ, five digits; `00000` and `99999` where there is no one settlement. */
+    readonly workplaceCode: string | null;
+    readonly hoursBasis: HoursBasis | null;
+}
+
+export interface ContractVersionView extends RegisterTerms {
     readonly id: string;
     readonly revision: number;
     readonly changeKind: ContractChange;
@@ -138,11 +152,14 @@ export interface EmploymentEventView {
     readonly status: EventStatus;
     readonly escalationReference: string | null;
     readonly escalatedAt: string | null;
+    /** The labour inspectorate's prescription a late record is entered on. */
+    readonly prescriptionNumber: string | null;
+    readonly prescriptionOn: string | null;
     readonly version: number;
     readonly submissions: SubmissionView[];
     /** Null when a record may be prepared now; otherwise why not. */
     readonly prepareRefusal: string | null;
-    readonly can: { readonly prepare: boolean; readonly escalate: boolean; readonly cancel: boolean };
+    readonly can: { readonly prepare: boolean; readonly escalate: boolean; readonly prescribe: boolean; readonly cancel: boolean };
 }
 
 export interface EmploymentDetail extends Omit<EmploymentRow, 'nextDeadline'> {
@@ -191,7 +208,7 @@ export interface PayView {
     readonly items: Array<{ readonly revision: number; readonly effectiveFrom: string; readonly baseSalary: string; readonly currency: string; readonly inForce: boolean }>;
 }
 
-export interface ContractTermsInput {
+export interface ContractTermsInput extends Partial<RegisterTerms> {
     readonly signedOn: string;
     readonly effectiveFrom: string;
     readonly positionTitle: string;
@@ -257,6 +274,29 @@ export interface HrEmployerChoices {
 // ─── P22.2 ────────────────────────────────────────────────────────────────
 
 export type SubmissionStep = 'VALIDATE' | 'HAND_OFF' | 'RECEIPT' | 'AWAIT_EVIDENCE' | 'UNKNOWN' | 'ACCEPTED' | 'REJECTED' | 'EMPLOYEE_COPY' | 'CANCEL';
+
+/** What the register's file needs beside the contract. Absent keeps what the event's last record said; null clears it. */
+export interface RegisterDetailsInput {
+    readonly names?: PersonNames | null;
+    readonly garnishment?: boolean | null;
+    readonly end?: Partial<EndFacts> | null;
+    /** What happened since the accepted record, when it held no mistake. It sets the record's own term. */
+    readonly because?: { readonly kind: RegisterFactKind; readonly on: string };
+}
+
+/** What stands between an approved record and its file, by name and never by value. */
+export interface RegisterFileState {
+    readonly missing: readonly string[];
+    readonly problems: readonly { readonly field: string; readonly code: string }[];
+    /** A reason no detail mends, as the last part of its code. */
+    readonly obstacle: 'RECORD_OLD' | 'PRIOR_UNKNOWN' | 'LATER_RECORDS_STAND' | null;
+    /** The file deletes the filed record and files it anew: a part of its key changed. */
+    readonly replaces: boolean;
+    /** The term has passed, so a prescription is needed. */
+    readonly late: boolean;
+    readonly prescribed: boolean;
+    readonly canWrite: boolean;
+}
 
 /** `erp_hr.manage`; approving is its own route under `erp_hr.approve`. */
 export type SubmissionStepInput = { readonly expectedVersion: number } & (
@@ -342,8 +382,13 @@ export interface LeaveBalanceView {
     readonly earned: number;
     readonly taken: number;
     readonly requested: number;
+    /** What lapsed and can be used no more (КТ чл. 176а). */
+    readonly lapsed: number;
     readonly available: number;
     readonly openingRecorded: boolean;
+    /** Each year's leave, the oldest first, and when what is left of it lapses. */
+    readonly years: readonly LeaveYear[];
+    readonly notices: readonly LeaveNotice[];
 }
 
 /** One person reporting to the caller now, and the dates they are away. */

@@ -2,7 +2,7 @@
 
 /**
  * The attendance page's frame (Inflect Business P22.3): one month, seen as
- * its shifts, its absences or the month for payroll. The view and the month
+ * its shifts, its absences, its overtime or the month for payroll. The view and the month
  * live in the URL; each view reads its own records and offers its own acts.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -16,6 +16,7 @@ import { ATTENDANCE_VIEWS, attendanceViewOf, hrTimePath, monthOf, type Attendanc
 import { useEmploymentLabel, useHrTimeT } from '../_time/use-hr-time';
 import { AbsencesPanel } from './AbsencesPanel';
 import { MonthsPanel } from './MonthsPanel';
+import { OvertimePanel } from './OvertimePanel';
 import { ShiftsPanel } from './ShiftsPanel';
 
 interface Location {
@@ -89,6 +90,7 @@ export function AttendanceClient({ access, today, initialLocation, initialFilter
             </ListPageShell.Header>
             {location.view === 'shifts' && <ShiftsPanel {...shared} personOptions={personOptions} initialFilters={initialFilters} />}
             {location.view === 'absences' && <AbsencesPanel {...shared} personOptions={personOptions} initialFilters={initialFilters} />}
+            {location.view === 'overtime' && <OvertimePanel key={location.month} {...shared} />}
             {location.view === 'months' && <MonthsPanel {...shared} onMonth={(month) => go({ month })} />}
         </ListPageShell>
     );

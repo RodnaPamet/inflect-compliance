@@ -23,6 +23,31 @@ export const HrEventListQuery = z
 
 export const HrEmptyBody = z.object({}).strict();
 export const HrVersionBody = z.object({ expectedVersion }).strict();
+export const HrPrescriptionBody = z.object({ prescriptionNumber: reference, prescriptionOn: day, expectedVersion }).strict();
+
+const namePart = z.string().max(200);
+const serviceTime = z.string().max(6).nullable();
+/** An empty body prepares a record the way it always did. */
+export const HrPrepareBody = z
+    .object({
+        names: z.object({ first: namePart, middle: namePart.nullable(), family: namePart }).strict().nullable(),
+        garnishment: z.boolean().nullable(),
+        end: z
+            .object({
+                reasonCode: z.string().max(3).nullable(),
+                usedLeaveDays: z.number().int().nullable(),
+                serviceTime,
+                otherTime: serviceTime,
+                compensation222On: day.nullable(),
+                compensation106On: day.nullable(),
+            })
+            .strict()
+            .partial()
+            .nullable(),
+        because: z.object({ kind: z.enum(['GARNISHMENT_RECEIVED', 'GARNISHMENT_LIFTED', 'COMPENSATION_PAID', 'COURT_DECISION']), on: day }).strict(),
+    })
+    .strict()
+    .partial();
 export const HrEscalationBody = z.object({ escalationReference: reference, expectedVersion }).strict();
 
 const protocol = { protocolReference: reference, protocolOn: day, protocolSha256: z.string().max(80) };

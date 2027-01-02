@@ -854,8 +854,8 @@ export const EMPLOYMENT = {
         select: {
             id: true, employmentId: true, revision: true, changeKind: true, correctsVersionId: true, signedOn: true, effectiveFrom: true,
             positionTitle: true, occupationCode: true, contractBasis: true, termEndsOn: true, workDays: true, dailyMinutes: true, startMinute: true,
-            breakMinutes: true, annualLeaveDays: true, baseSalary: true, salaryCurrency: true, contentHash: true, createdByUserId: true,
-            createdAt: true,
+            breakMinutes: true, annualLeaveDays: true, registerBasis: true, activityCode: true, workplaceCode: true, hoursBasis: true,
+            baseSalary: true, salaryCurrency: true, contentHash: true, createdByUserId: true, createdAt: true,
         },
         orderBy: { id: 'asc' },
     },
@@ -863,7 +863,7 @@ export const EMPLOYMENT = {
         select: {
             id: true, employmentId: true, eventKind: true, contractVersionId: true, occurredOn: true, effectiveOn: true, submitBy: true,
             correctBy: true, terminationGround: true, status: true, escalationReference: true, escalatedByUserId: true, escalatedAt: true,
-            createdByUserId: true, createdAt: true, updatedAt: true,
+            prescriptionNumber: true, prescriptionOn: true, prescriptionByUserId: true, prescriptionAt: true, createdByUserId: true, createdAt: true, updatedAt: true,
         },
         orderBy: { id: 'asc' },
     },
@@ -908,6 +908,10 @@ export const TIME_MONTH = {
     },
 } satisfies Prisma.ErpTimeMonthApprovalSelect;
 
+export const LABOUR_RECORD = {
+    id: true, employmentId: true, recordKind: true, subjectKey: true, recordNo: true, labourFacts: true, recordedByUserId: true, recordedAt: true,
+} satisfies Prisma.ErpLabourRecordSelect;
+
 export const SICK_DOCUMENT = {
     id: true, bookId: true, employmentId: true, absenceId: true, documentKind: true, documentStatus: true, presentedOn: true, dueOn: true,
     sickDocumentDetails: true, sickDocumentHash: true, insuredServiceStatement: true, serviceStatedByUserId: true, serviceStatedAt: true,
@@ -921,9 +925,14 @@ export const SICK_PAY_MANDATE = {
     createdAt: true,
 } satisfies Prisma.ErpNoiMandateSelect;
 
+export const SICK_PAY_CHANGE = {
+    id: true, bookId: true, employmentId: true, documentId: true, receivedOn: true, dueOn: true, benefitChangeDetails: true, changeHash: true,
+    changeStatus: true, recordedByUserId: true, withdrawnByUserId: true, withdrawnAt: true, createdAt: true,
+} satisfies Prisma.ErpBenefitChangeSelect;
+
 export const SICK_PAY_CERTIFICATE = {
     id: true, bookId: true, employmentId: true, documentId: true, annex: true, recordCode: true, sequence: true, aboutCertificateId: true,
-    certificatePayload: true, contentHash: true, sourceHash: true, warningCodes: true, acceptedWarnings: true, dueOn: true, certificateStatus: true,
+    changeId: true, certificatePayload: true, contentHash: true, sourceHash: true, warningCodes: true, acceptedWarnings: true, dueOn: true, certificateStatus: true,
     preparedByUserId: true, submittedByUserId: true, submittedAt: true, decidedByUserId: true, decidedAt: true, discardCode: true,
     certificateResult: true, resultCodes: true, acceptedReference: true, resultAt: true, refileDueDay: true, createdAt: true,
 } satisfies Prisma.ErpNoiCertificateSelect;
@@ -935,6 +944,11 @@ export const PAYROLL_EMPLOYER = {
     holidayBp: true, nightPerHourMilli: true, sourceReference: true, contentHash: true, profileStatus: true, preparedByUserId: true, preparedAt: true,
     decidedByUserId: true, decidedAt: true,
 } satisfies Prisma.ErpPayrollEmployerProfileSelect;
+
+export const OVERTIME_AGREEMENT = {
+    id: true, bookId: true, agreementNumber: true, fromYear: true, yearHours: true, sourceReference: true, agreementStatus: true, preparedByUserId: true,
+    preparedAt: true, decidedByUserId: true, decidedAt: true,
+} satisfies Prisma.ErpOvertimeAgreementSelect;
 
 export const PAYROLL_POSTING = {
     id: true, bookId: true, mapNumber: true, wagesExpenseAccountId: true, contributionsExpenseAccountId: true, netPayAccountId: true,
@@ -983,7 +997,7 @@ export const RELIEF_STATEMENT = {
 // ─── declarations: what insurance and income tax ask about pay ───
 
 export const DECLARATION_EMPLOYER = {
-    id: true, bookId: true, activityRow: true, updatedByUserId: true, createdAt: true, updatedAt: true,
+    id: true, bookId: true, activityRow: true, employerFilingDetails: true, updatedByUserId: true, createdAt: true, updatedAt: true,
 } satisfies Prisma.ErpDeclarationEmployerDetailSelect;
 
 export const INSURED_PERSON = {
@@ -1041,6 +1055,23 @@ export const DECLARATION_PROTOCOL = {
     id: true, attemptId: true, protocolSha256: true, protocolMediaType: true, byteLength: true, protocolBase64: true, recordedByUserId: true,
     createdAt: true,
 } satisfies Prisma.ErpDeclarationProtocolSelect;
+
+export const OFFICIAL_FILE = {
+    id: true, bookId: true, fileSubject: true, subjectId: true, layoutCode: true, layoutSha256: true, writerCode: true, contentHash: true, officialName: true,
+    fileSha256: true, byteLength: true, officialFileBase64: true, producedByUserId: true, producedAt: true,
+} satisfies Prisma.ErpOfficialFileSelect;
+
+export const YEAR_SETTLEMENT = {
+    id: true, bookId: true, employeeId: true, taxYear: true, revision: true, settlementStatus: true, mainEmployer: true, yearFacts: true, yearFigures: true,
+    sourceHash: true, contentHash: true, rulesCode: true, warningCodes: true, acceptedWarnings: true, preparedByUserId: true, preparedAt: true, decidedByUserId: true, decidedAt: true,
+    discardCode: true, differenceDone: true, differenceOn: true, differenceEvidence: true, differenceByUserId: true, differenceRecordedAt: true,
+} satisfies Prisma.ErpYearSettlementSelect;
+
+export const YEAR_STATEMENT = {
+    id: true, bookId: true, taxYear: true, sequence: true, statementStatus: true, statementRows: true, peopleCount: true, contentHash: true, warningCodes: true,
+    acceptedWarnings: true, preparedByUserId: true, preparedAt: true, decidedByUserId: true, decidedAt: true, discardCode: true, statementResult: true,
+    resultReference: true, resultOn: true, resultByUserId: true,
+} satisfies Prisma.ErpYearStatementSelect;
 
 // ─── salary-accounts ───
 
@@ -1144,10 +1175,10 @@ export const LOST_EFFECT = {
 /** The columns that hold a date without a time. The guard holds the list against the schema's `@db.Date`. */
 export const DATE_ONLY: ReadonlySet<string> = new Set([
     'accrualOn', 'acquiredDay', 'acquiredOn', 'actualStartOn', 'adjustmentDay', 'allocationDay', 'alternativeRegimeFrom', 'alternativeRegimeTo', 'answeredOn', 'asOfDay', 'bookingDay',
-    'cancelProtocolDay', 'columnDay', 'correctBy', 'correctionDueDay', 'countDay', 'countedOn', 'cutoverDay', 'deadline', 'decidedOn', 'disposedOn', 'documentDate', 'documentDay', 'doneOn', 'dueDay', 'dueOn',
+    'cancelProtocolDay', 'columnDay', 'correctBy', 'correctionDueDay', 'countDay', 'countedOn', 'cutoverDay', 'deadline', 'decidedOn', 'differenceOn', 'disposedOn', 'documentDate', 'documentDay', 'doneOn', 'dueDay', 'dueOn',
     'effectiveFrom', 'effectiveOn', 'effectiveTo', 'employeeCopyOn', 'endedOn', 'endsOn', 'entryDate', 'entryDay', 'entryOn', 'eurRateDay',
     'executionDay', 'expectedDay', 'expiryDay', 'filedOn', 'fromDay', 'happenedOn', 'inServiceOn', 'issueDay', 'lastEntryDay', 'nativeFrom', 'occurredDay', 'occurredOn', 'openingDay', 'orderedDay', 'outcomeDay', 'payOn',
-    'paymentOn', 'periodFrom', 'periodTo', 'presentedOn', 'protocolDay', 'protocolOn', 'receivedOn', 'refileDueDay', 'registeredStartOn', 'remediateBy',
+    'paymentOn', 'periodFrom', 'periodTo', 'prescriptionOn', 'presentedOn', 'protocolDay', 'protocolOn', 'receivedOn', 'refileDueDay', 'registeredStartOn', 'remediateBy', 'resultOn',
     'reversesOn', 'scheduledStartOn', 'signedOn', 'startsOn', 'submitBy', 'taxPointDay', 'termEndsOn', 'unmatchDay', 'validFrom', 'validTo', 'validUntil',
     'valueDay', 'voucherDay', 'withholdingOn', 'workedOn',
 ]);
@@ -1157,8 +1188,8 @@ export const INSTANTS: ReadonlySet<string> = new Set(['authorities.validFrom', '
 
 /** Encrypted text that holds a JSON document. */
 export const DOCUMENTS: ReadonlySet<string> = new Set([
-    'certificatePayload', 'columnPayload', 'frozenInput', 'historyFigures', 'insuredDetails', 'insuredServiceStatement', 'migrationContent', 'payslipDelta', 'payslipFigures',
-    'recordPayload', 'registerPayload', 'reliefFacts', 'sickDocumentDetails',
+    'certificatePayload', 'columnPayload', 'differenceEvidence', 'frozenInput', 'historyFigures', 'insuredDetails', 'insuredServiceStatement', 'labourFacts', 'migrationContent',
+    'payslipDelta', 'payslipFigures', 'recordPayload', 'registerPayload', 'reliefFacts', 'sickDocumentDetails', 'statementRows', 'yearFacts', 'yearFigures',
 ]);
 
 /** A stored row as the export writes it. */

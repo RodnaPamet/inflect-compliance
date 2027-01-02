@@ -21,16 +21,20 @@ import { formatDate } from '@inflect/ui/lib/format-date';
 import { DeadlineCell } from '../DeadlineCell';
 import { Facts, type Fact } from '../Facts';
 import { EVENT_STATUS_VARIANT, offeredActs, prepareRefusalKey, SUBMISSION_STATUS_VARIANT, type RecordAct } from '../hr-ui';
-import { useHrSend, useHrT, type HrTranslate } from '../use-hr-ui';
-import { DiscardEventModal, EscalationModal } from './EmploymentActModals';
+import { useHrT, type HrTranslate } from '../use-hr-ui';
+import { DiscardEventModal, EscalationModal, PrescriptionModal } from './EmploymentActModals';
 import { PreparedRecordModal } from './PreparedRecordModal';
+import { PrepareRecordModal } from './PrepareRecordModal';
 import { SubmissionStepModal } from './SubmissionStepModal';
 
 type Open =
     | { kind: 'step'; eventId: string; submissionId: string; act: RecordAct }
-    | { kind: 'escalate' | 'discard'; eventId: string }
-    | { kind: 'record'; submissionId: string }
+    | { kind: 'prepare' | 'escalate' | 'prescribe' | 'discard'; eventId: string }
+    | { kind: 'record'; submission: SubmissionView }
     | null;
+
+/** What the register takes and no file here carries, or what it does not take at all. */
+const LIMITS = ['start', 'office', 'employerChange', 'deletion', 'trips', 'inspectorate', 'management'] as const;
 
 export function RegisterPanel({ detail, access, onReread }: { detail: EmploymentDetail; access: HrAccess; onReread: () => void }) {
     const t = useHrT();
@@ -55,7 +59,7 @@ export function RegisterPanel({ detail, access, onReread }: { detail: Employment
             ) : (
                 <ul className="space-y-default">
                     {detail.events.map((e) => (
-                        <EventCard key={e.id} event={e} access={access} onOpen={setOpen} onReread={onReread} />
+                        <EventCard key={e.id} event={e} access={access} onOpen={setOpen} />
                     ))}
                 </ul>
             )}
@@ -73,27 +77,22 @@ export function RegisterPanel({ detail, access, onReread }: { detail: Employment
             )}
             {event && open?.kind === 'escalate' && <EscalationModal event={event} onDone={done} onReread={onReread} onClose={close} />}
             {event && open?.kind === 'discard' && <DiscardEventModal event={event} onDone={done} onReread={onReread} onClose={close} />}
-            {open?.kind === 'record' && <PreparedRecordModal submissionId={open.submissionId} onClose={close} />}
+            {event && open?.kind === 'prepare' && <PrepareRecordModal event={event} onDone={done} onReread={onReread} onClose={close} />}
+            {event && open?.kind === 'prescribe' && <PrescriptionModal event={event} onDone={done} onReread={onReread} onClose={close} />}
+            {open?.kind === 'record' && <PreparedRecordModal submission={open.submission} onClose={close} />}
+            <section className="space-y-tight" aria-labelledby="erp-register-not-filed" id="erp-register-limits">
+                <Heading level={3} id="erp-register-not-filed">{t('erp.registerFile.limits.title')}</Heading>
+                <ul className="list-disc space-y-tight pl-5 text-sm text-content-muted">
+                    {LIMITS.map((l) => <li key={l}>{t(`erp.registerFile.limits.${l}`)}</li>)}
+                </ul>
+            </section>
         </div>
     );
 }
 
-function EventCard({ event, access, onOpen, onReread }: { event: EmploymentEventView; access: HrAccess; onOpen: (open: Open) => void; onReread: () => void }) {
+function EventCard({ event, access, onOpen }: { event: EmploymentEventView; access: HrAccess; onOpen: (open: Open) => void }) {
     const t = useHrT();
-    const send = useHrSend();
-    const [preparing, setPreparing] = useState(false);
-    const [refusal, setRefusal] = useState<string | null>(null);
     const submissions = [...event.submissions].sort((a, b) => b.attempt - a.attempt);
-
-    async function prepare() {
-        setPreparing(true);
-        setRefusal(null);
-        const result = await send(`/erp/hr/events/${event.id}/submissions`, {});
-        setPreparing(false);
-        // The server prepares one record at a time, so reading again shows it whether or not its answer arrived.
-        if (!result.ok) setRefusal(result.status === 0 ? t('erp.hr.common.answerMissingReread') : result.message);
-        onReread();
-    }
 
     return (
         <li className={cn(cardVariants(), 'space-y-default')} id={`erp-hr-event-${event.id}`}>
@@ -112,6 +111,8 @@ function EventCard({ event, access, onOpen, onReread }: { event: EmploymentEvent
                     ...(event.contractRevision === null ? [] : [{ label: t('erp.hr.register.contract'), value: t('erp.hr.contract.version', { revision: event.contractRevision }) }]),
                     ...(event.terminationGround ? [{ label: t('erp.hr.field.terminationGround'), value: t(`erp.hr.ground.${event.terminationGround}`) }] : []),
                     ...(event.escalationReference ? [{ label: t('erp.hr.field.escalationReference'), value: event.escalationReference }] : []),
+                    ...(event.prescriptionNumber ? [{ label: t('erp.registerFile.prescription.number'), value: event.prescriptionNumber }] : []),
+                    ...(event.prescriptionOn ? [{ label: t('erp.registerFile.prescription.day'), value: formatDate(event.prescriptionOn) }] : []),
                 ]}
             />
             {event.correctBy && (
@@ -124,15 +125,15 @@ function EventCard({ event, access, onOpen, onReread }: { event: EmploymentEvent
                     {t(`erp.hr.prepareRefusal.${prepareRefusalKey(event.prepareRefusal)}`)}
                 </InlineNotice>
             )}
-            {refusal && (
-                <InlineNotice variant="error" id={`erp-hr-prepare-error-${event.id}`}>
-                    {refusal}
+            {event.can.prescribe && event.deadlineState === 'LATE' && event.prescriptionNumber === null && (
+                <InlineNotice variant="warning" id={`erp-hr-late-${event.id}`} title={t('erp.registerFile.late.title')}>
+                    {t('erp.registerFile.late.office')}
                 </InlineNotice>
             )}
-            {(event.can.prepare || event.can.escalate || event.can.cancel) && (
+            {(event.can.prepare || event.can.escalate || event.can.prescribe || event.can.cancel) && (
                 <div className="flex flex-wrap gap-tight">
                     {event.can.prepare && (
-                        <Button variant="secondary" size="sm" onClick={() => void prepare()} disabled={preparing} loading={preparing} id={`erp-hr-prepare-${event.id}`}>
+                        <Button variant="secondary" size="sm" onClick={() => onOpen({ kind: 'prepare', eventId: event.id })} id={`erp-hr-prepare-${event.id}`}>
                             {/* On an event already registered the next record corrects the accepted one. */}
                             {t(event.status === 'REGISTERED' ? 'erp.hr.register.prepareCorrection' : 'erp.hr.register.prepare')}
                         </Button>
@@ -140,6 +141,11 @@ function EventCard({ event, access, onOpen, onReread }: { event: EmploymentEvent
                     {event.can.escalate && (
                         <Button variant="secondary" size="sm" onClick={() => onOpen({ kind: 'escalate', eventId: event.id })} id={`erp-hr-escalate-${event.id}`}>
                             {t('erp.hr.escalate.open')}
+                        </Button>
+                    )}
+                    {event.can.prescribe && (
+                        <Button variant="secondary" size="sm" onClick={() => onOpen({ kind: 'prescribe', eventId: event.id })} id={`erp-hr-prescribe-${event.id}`}>
+                            {t('erp.registerFile.prescription.open')}
                         </Button>
                     )}
                     {event.can.cancel && (
@@ -159,7 +165,7 @@ function EventCard({ event, access, onOpen, onReread }: { event: EmploymentEvent
                             submission={s}
                             access={access}
                             onAct={(act) => onOpen({ kind: 'step', eventId: event.id, submissionId: s.id, act })}
-                            onRead={() => onOpen({ kind: 'record', submissionId: s.id })}
+                            onRead={() => onOpen({ kind: 'record', submission: s })}
                         />
                     ))}
                 </ul>
