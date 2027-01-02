@@ -15,9 +15,9 @@ import { Plus } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 
+import { TextLink } from '@/components/ui/text-link';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
-import { TextLink } from '@/components/pm/links';
 import { WhoMayChange } from '@/components/pm/settings/WhoMayChange';
 import type { WorkImportListItem } from '@/lib/pm/import/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';

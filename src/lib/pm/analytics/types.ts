@@ -305,9 +305,7 @@ export type ForecastRecord =
       }
     | { status: 'NOT_ENOUGH'; scorable: number; needed: number }
     | { status: 'TOO_LARGE'; count: number; limit: number }
-    | { status: 'NONE' }
-    /** Left out with `record=0`: it is some fifty forecasts, and a summary does not show it. */
-    | { status: 'NOT_ASKED' };
+    | { status: 'NONE' };
 
 export interface ForecastResponse {
     /** Today in the scope's zone: the forecast's first day is the next working day. */

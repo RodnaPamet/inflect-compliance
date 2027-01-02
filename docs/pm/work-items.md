@@ -97,7 +97,6 @@ A description, a comment and a template's description are item text (decisions 3
 
 - **Filters** live in the address; a **saved view** keeps filters, order, layout, lanes and columns, personal or shared (`pm_views`).
 - **The board** has a column a state (or a category, across projects) and lanes by assignee, priority, type, label, project, cycle, milestone, waiting on or a field. A card moves by pointer, by keyboard, or by "Move to".
-- **What a page asks for at one moment travels in one request** (`GET /pm/together`): the seven lists of My Work, a board's columns, the parts of an open item. Each read is still answered by its own route ([rate-limiting.md](../rate-limiting.md), "Several reads in one request").
 - **My Work** is the module's home: to review, assigned to me, waiting on me, created by me, watching, due soon.
 - A write shows at once and is rolled back with the server's reason when it is refused.
 

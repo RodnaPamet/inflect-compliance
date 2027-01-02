@@ -53,12 +53,10 @@ export interface TextLinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorEleme
      * must load in full (an auth page reached before the client router).
      */
     external?: boolean;
-    /** As Next's `<Link>`: `false` fetches the page only once the link is followed. */
-    prefetch?: false;
 }
 
 export const TextLink = forwardRef<HTMLAnchorElement, TextLinkProps>(function TextLink(
-    { href, tone = 'default', external = false, prefetch, className, children, ...rest },
+    { href, tone = 'default', external = false, className, children, ...rest },
     ref,
 ) {
     const classes = cn(textLinkVariants({ tone }), TEXT_LINK_HIT_AREA, className);
@@ -70,7 +68,7 @@ export const TextLink = forwardRef<HTMLAnchorElement, TextLinkProps>(function Te
         );
     }
     return (
-        <Link ref={ref} href={href} prefetch={prefetch} className={classes} {...rest}>
+        <Link ref={ref} href={href} className={classes} {...rest}>
             {children}
         </Link>
     );

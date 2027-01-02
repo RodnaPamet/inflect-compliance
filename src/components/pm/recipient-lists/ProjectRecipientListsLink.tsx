@@ -5,9 +5,9 @@
  * Islestone's `ProjectRecipientListsLink.tsx`, same licensor), in the page
  * header's actions, offered to whoever reads projects.
  */
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
-import Link from '@/components/pm/links';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { PROJECT_LINK_CLASS } from '../projects/project-link';

@@ -9,7 +9,7 @@
  */
 import { useTranslations } from 'next-intl';
 
-import { TextLink } from '@/components/pm/links';
+import { TextLink } from '@/components/ui/text-link';
 import { PagePicker } from '@/components/pm/pages/PagePicker';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import type { MentioningPages } from '@/lib/pm/work-items/refs';

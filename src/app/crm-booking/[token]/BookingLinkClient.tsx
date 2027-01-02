@@ -33,7 +33,6 @@ import { RescheduleTimes } from './RescheduleTimes';
 import {
     BOOKING_LINK_STATUS_VARIANT,
     bookingLinkApiPath,
-    cannotMove,
     linkCanAct,
     refusalKeyOf,
     refusalMovesTheBooking,
@@ -236,7 +235,7 @@ export default function BookingLinkClient({ token, opens }: BookingLinkClientPro
                     </Card>
                 ) : !linkCanAct(view) ? (
                     <InlineNotice variant="info" id="crm-booking-link-closed">
-                        {t(cannotMove(view) ? 'closed.CANNOT_MOVE' : `closed.${booking.status}`)}
+                        {t(`closed.${booking.status}`)}
                         {movedWhen && view.movedTo
                             ? ` ${t('movedTo', { day: dayLabel(movedWhen.localDate), times: movedWhen.times, zone: view.movedTo.timeZone })}`
                             : ''}

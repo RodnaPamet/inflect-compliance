@@ -5,9 +5,10 @@
  * work items to the page that lists its people. An open project answers it too: the page
  * says that everybody with a role in Islestone sees it.
  */
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
-import Link, { TextLink } from '@/components/pm/links';
+import { TextLink } from '@/components/ui/text-link';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { PROJECT_LINK_CLASS } from '../project-link';

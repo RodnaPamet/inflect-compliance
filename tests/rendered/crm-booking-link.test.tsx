@@ -64,7 +64,6 @@ function view(purpose: Purpose, status: Status, over: Record<string, unknown> = 
             durationMinutes: 30,
             holdExpiresAt: status === 'HELD' ? '2027-01-05T14:00:00.000Z' : null,
         },
-        upcoming: status === 'CONFIRMED',
         movedTo: null,
         can: { confirm: purpose === 'CONFIRM' && status === 'HELD', reschedule: false, cancel: purpose === 'CANCEL' && status === 'CONFIRMED' },
         slots: null,
@@ -344,16 +343,6 @@ describe('a link that can no longer act', () => {
         expect(closed.textContent).toContain('It now takes place on');
         expect(closed.textContent).toContain('14:00–14:30 (Europe/Sofia)');
         expect(document.getElementById('crm-booking-move')).toBeNull();
-    });
-
-    it('says that a meeting which stands can no longer be moved, and how to cancel it (#7022)', async () => {
-        reads.push(() => ok(view('RESCHEDULE', 'CONFIRMED')));
-        await mount();
-
-        const closed = await screen.findByText(/it can no longer be moved online/);
-        expect(closed.textContent).toContain('cancel it with the link for cancelling');
-        expect(document.getElementById('crm-booking-move')).toBeNull();
-        expect(postCalls()).toEqual([]);
     });
 
     it('a link the server found opens nothing reads nothing', async () => {

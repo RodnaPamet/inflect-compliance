@@ -1,6 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 
-import { SkeletonDataTable } from '@/components/pm/skeletons';
+import { SkeletonDataTable } from '@/components/ui/skeleton';
 
 /**
  * A PM cycle's loading skeleton (Islestone module A6c). Without it the route

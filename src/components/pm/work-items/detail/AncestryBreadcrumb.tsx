@@ -11,8 +11,7 @@
  */
 import { useTranslations } from 'next-intl';
 
-import { TextLink } from '@/components/pm/links';
-import { TextButton } from '@/components/ui/text-link';
+import { TextButton, TextLink } from '@/components/ui/text-link';
 import { ROADMAP_PAGES } from '@/lib/pm/goals/paths';
 import type { AncestryGoal, WorkItemAncestry } from '@/lib/pm/goals/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';

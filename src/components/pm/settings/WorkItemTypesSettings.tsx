@@ -18,12 +18,13 @@ import { useMemo, useState } from 'react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
-import { TableTitleCell, TextLink } from '@/components/pm/links';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { Input } from '@/components/ui/input';
 import { createColumns } from '@/components/ui/table';
+import { TableTitleCell } from '@/components/ui/table-title-cell';
+import { TextLink } from '@/components/ui/text-link';
 
 import { useTenantHref } from '@/lib/tenant-context-provider';
 

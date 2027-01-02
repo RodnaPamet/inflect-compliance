@@ -10,14 +10,12 @@
  *   - every write of an `Organization` row outside that usecase names no
  *     edition, so an org owner's settings, an org's creation or a future
  *     writer cannot carry one;
- *   - no raw SQL in `src/` names the column, but the gates' one read
- *     (`isGateFactsRead`);
+ *   - no raw SQL in `src/` names the column;
  *   - the usecase has exactly one caller, a platform-key route outside the
  *     tenant and organization trees, which checks the key before it calls.
  *
  * The behaviour is in `tests/integration/org-product-edition.test.ts`.
  */
-import { isGateFactsRead } from '../helpers/gate-facts';
 import { repoFiles, repoRelative } from '../helpers/repo-files';
 import { codeOf } from '../helpers/source-blocks';
 import * as fs from 'node:fs';
@@ -46,8 +44,8 @@ describe('Organization.productEdition has one writer', () => {
         expect(offenders).toEqual([]);
     });
 
-    it('no raw SQL in src names the column, but the gates’ one read', () => {
-        const offenders = sources.filter((s) => /"productEdition"/.test(s.code) && !isGateFactsRead(s)).map((s) => s.rel);
+    it('no raw SQL in src names the column', () => {
+        const offenders = sources.filter((s) => /"productEdition"/.test(s.code)).map((s) => s.rel);
         expect(offenders).toEqual([]);
     });
 

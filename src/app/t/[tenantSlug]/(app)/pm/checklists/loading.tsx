@@ -1,6 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 
-import { SkeletonDataTable } from '@/components/pm/skeletons';
+import { SkeletonDataTable } from '@/components/ui/skeleton';
 
 /** The PM Checklists page's loading skeleton (Islestone module A33c). */
 export default async function PmChecklistsLoading() {

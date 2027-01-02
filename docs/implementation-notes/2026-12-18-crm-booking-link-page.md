@@ -8,7 +8,7 @@
 customer ─► /crm-booking/<token>          (no session; edge limit per address)
               server: readCrmBookingLinkPage(token) → { opens, locale }
                       (the API's own resolveLink: hash, expiry, CRM held,
-                      a host who may read CRM to confirm; opens nothing → that sentence,
+                      host may read CRM; opens nothing → that sentence,
                       no read; default language)
                       catalogue = BOOKING_LINK_MESSAGE_PATHS in that language
               browser: GET  /api/crm-booking/<token>[?fromDate=]  → the view

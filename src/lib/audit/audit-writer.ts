@@ -27,13 +27,12 @@
  */
 import { PrismaClient } from '@prisma/client';
 import * as prismaModule from '../prisma';
-import { auditJsonText, computeEntryHash, nextChainTimestamp, toCanonicalTimestamp, toStoredAuditJson } from './canonical-hash';
+import { computeEntryHash, nextChainTimestamp, toCanonicalTimestamp, toStoredAuditJson } from './canonical-hash';
 import {
     collectPseudonymizationTolerances,
     isToleratedPseudonymization,
 } from './erasure-record';
 import { AUDIT_APPEND_TX_OPTIONS } from '../db/concurrency-limits';
-import { endSharedRead } from '../db/shared-read';
 import { newAuditEntryId } from './audit-entry-id';
 
 /**
@@ -194,9 +193,6 @@ export async function appendAuditEntry(input: AppendAuditInput, client?: PrismaC
 
     const db = client || getDefaultPrisma();
 
-    // A refused read of a request that carries several is recorded between two of them.
-    await endSharedRead();
-
     // AUDIT_APPEND_TX_OPTIONS is DECLARED, not inherited (#2653).
     //
     // Prisma's defaults here were maxWait 2000 / timeout 5000, and the
@@ -245,8 +241,8 @@ export async function appendAuditEntry(input: AppendAuditInput, client?: PrismaC
             action: input.action,
             // `details` is intentionally NOT forwarded — it can carry
             // human-readable PII. SIEMs consume `detailsJson`.
-            detailsJson: toStoredAuditJson(input.detailsJson ?? null),
-            metadataJson: toStoredAuditJson(input.metadataJson ?? null),
+            detailsJson: input.detailsJson ?? null,
+            metadataJson: input.metadataJson ?? null,
             requestId: input.requestId ?? null,
             occurredAt: streamOccurredAt,
         });
@@ -395,9 +391,9 @@ export async function appendAuditEntryWithin(
         input.details ?? null,
         JSON.stringify(detailsForHash),
         input.requestId ?? null,
-        input.recordIds ? auditJsonText(input.recordIds) : null,
-        input.metadataJson ? auditJsonText(input.metadataJson) : null,
-        input.diffJson ? auditJsonText(input.diffJson) : null,
+        input.recordIds ? JSON.stringify(input.recordIds) : null,
+        input.metadataJson ? JSON.stringify(input.metadataJson) : null,
+        input.diffJson ? JSON.stringify(input.diffJson) : null,
         previousHash,
         entryHash,
         version,

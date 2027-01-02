@@ -2,8 +2,7 @@
  * The forecast: the dates by which a scope's open items are 50, 85 and 95
  * percent likely to be done, the chance by its due date, the distribution and
  * the scope's own record, over the list's filters
- * (`?historyWeeks=4|8|12|26&share=25|50|75|100&basedOn=projects|team|workspace&historyProjectIds=&record=0`,
- * without the record with `record=0`);
+ * (`?historyWeeks=4|8|12|26&share=25|50|75|100&basedOn=projects|team|workspace&historyProjectIds=`);
  * or a refusal with its counts, as a 200, never a date. 400 `FORECAST_HISTORY`
  * for a history the scope does not have, 422 `ANALYTICS_TOO_LARGE` above
  * 50,000 completions in it. The route asks `pm_analytics.view`; the usecase

@@ -170,7 +170,6 @@ function booking(over: Partial<BookingWire> = {}): BookingWire {
         createdByUserId: 'u-bo',
         createdAt: AT,
         calendarConflict: false,
-        hostAway: false,
         can: { cancel: false, recordOutcome: false, issueLinks: false },
         ...over,
     };
@@ -280,15 +279,6 @@ describe('the bookings list', () => {
         expect(within(table).getAllByText('Calendar clash')).toHaveLength(1);
         expect(within(table).getAllByText('Bo Ivanov').length).toBeGreaterThan(0);
         expect(new Set(mockSwrPaths)).toEqual(new Set([UPCOMING]));
-    });
-
-    it('says which coming bookings have a host who can no longer open CRM, and nothing while all have one (#7022)', () => {
-        const { unmount } = renderList();
-        expect(document.getElementById('crm-bookings-host-away')).toBeNull();
-        unmount();
-        renderList({ initial: { items: [booking(), booking({ id: 'b-3', personName: 'Vera Petrova', hostAway: true })], truncated: false } });
-        expect(within(screen.getByTestId('crm-bookings-table')).getAllByText('Host gone')).toHaveLength(1);
-        expect(document.getElementById('crm-bookings-host-away')!.textContent).toContain('who can no longer open CRM.');
     });
 
     it('reads another view through its own path, and keeps it in the URL', () => {
@@ -446,18 +436,6 @@ describe('the booking sheet', () => {
         renderSheet(booking({ status: 'HELD', holdExpiresAt: '2026-12-22T08:00:00.000Z', calendarConflict: true }));
         expect(document.getElementById('crm-booking-sheet-conflict')).not.toBeNull();
         expect(document.getElementById('crm-booking-sheet-hold')!.textContent).toContain('10:00');
-    });
-
-    it('warns that the host can no longer open CRM (#7022)', () => {
-        renderSheet(booking({ hostAway: true }));
-        expect(document.getElementById('crm-booking-sheet-host-away')!.textContent).toContain('The customer can still cancel it with their link');
-    });
-
-    it('of a time that is only held it says that the customer can no longer confirm it, and nothing of cancelling (#7022)', () => {
-        renderSheet(booking({ status: 'HELD', holdExpiresAt: '2026-12-22T08:00:00.000Z', hostAway: true }));
-        const text = document.getElementById('crm-booking-sheet-host-away')!.textContent;
-        expect(text).toContain('the customer can no longer confirm this time.');
-        expect(text).not.toContain('can still cancel');
     });
 
     it('cancels with a reason and the version on screen', async () => {

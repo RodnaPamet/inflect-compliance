@@ -86,7 +86,7 @@ describe('read-replica clients + helper', () => {
 
     it('db-context.ts exports runInTenantReadContext with a READ ONLY transaction', () => {
         expect(ctxSrc).toMatch(/export async function runInTenantReadContext/);
-        expect(ctxSrc).toContain("set_config('transaction_read_only', 'on', true)");
+        expect(ctxSrc).toContain('SET TRANSACTION READ ONLY');
     });
 });
 

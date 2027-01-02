@@ -1,6 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 
-import { SkeletonDetailPage } from '@/components/pm/skeletons';
+import { SkeletonDetailPage } from '@/components/ui/skeleton';
 
 /** A PM goal's loading skeleton. Without it the route falls back to the Goals page's (Islestone module A16d). */
 export default async function PmGoalLoading() {

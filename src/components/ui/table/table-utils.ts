@@ -73,13 +73,3 @@ export function isClickOnInteractiveChild(e: MouseEvent) {
   }
   return false;
 }
-
-/**
- * Whether the click is on a link of the row. The link goes there by itself, in this tab or in a
- * new one, so the row's own action stays out: with both, a click on a title asked the server for
- * its page twice, and one with Ctrl held opened a new tab and left the list behind as well.
- */
-export function isClickOnLink(e: MouseEvent): boolean {
-  const link = (e.target as Element).closest?.("a[href]");
-  return !!link && e.currentTarget.contains(link);
-}

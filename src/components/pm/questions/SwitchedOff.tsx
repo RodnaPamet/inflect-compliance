@@ -7,7 +7,7 @@
  */
 import { useTranslations } from 'next-intl';
 
-import { TextLink } from '@/components/pm/links';
+import { TextLink } from '@/components/ui/text-link';
 import type { QuestionOffer } from '@/lib/pm/question-offer';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 

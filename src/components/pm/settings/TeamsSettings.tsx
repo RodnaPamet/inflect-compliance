@@ -17,7 +17,6 @@ import { useCallback, useMemo, useState } from 'react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
-import { TableTitleCell, TextLink } from '@/components/pm/links';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
@@ -25,6 +24,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { createColumns } from '@/components/ui/table';
+import { TableTitleCell } from '@/components/ui/table-title-cell';
+import { TextLink } from '@/components/ui/text-link';
 import { ApiClientError } from '@/lib/pm/data/api-client';
 import { DELETED_DAYS, type ProjectOfTeam, type TeamHasProjectsDetails } from '@/lib/pm/work-items/deleted-projects';
 import { useTenantHref } from '@/lib/tenant-context-provider';

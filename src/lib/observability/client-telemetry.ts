@@ -79,69 +79,13 @@ export interface ClientMetricSample {
     route: string;
 }
 
-/** How long a sample waits for others: a page tells its timings one by one within the first seconds. */
-export const TELEMETRY_GATHER_MS = 5_000;
-/** As much as the sink reads of one request (`MAX_PAYLOAD_BYTES`), with room to spare. */
-export const TELEMETRY_BODY_MAX = 1_900;
-export const TELEMETRY_BATCH_MAX = 12;
-
-let waiting: ClientMetricSample[] = [];
-let sendsAt: ReturnType<typeof setTimeout> | undefined;
-let leavingIsHeard = false;
-
-/** One request with these samples: a single one as itself, several as a list. The sink reads both. */
-function post(samples: readonly ClientMetricSample[]): void {
-    const body = JSON.stringify(samples.length === 1 ? samples[0] : samples);
-    if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
-        navigator.sendBeacon(TELEMETRY_BEACON_URL, new Blob([body], { type: 'application/json' }));
-    } else if (typeof fetch !== 'undefined') {
-        void fetch(TELEMETRY_BEACON_URL, {
-            method: 'POST',
-            body,
-            keepalive: true,
-            headers: { 'content-type': 'application/json' },
-        });
-    }
-}
-
-/** Send what waits, in as few requests as the sink takes. */
-function sendWaiting(): void {
-    clearTimeout(sendsAt);
-    sendsAt = undefined;
-    const samples = waiting;
-    waiting = [];
-    try {
-        let batch: ClientMetricSample[] = [];
-        for (const sample of samples) {
-            if (batch.length > 0 && (batch.length === TELEMETRY_BATCH_MAX || JSON.stringify([...batch, sample]).length > TELEMETRY_BODY_MAX)) {
-                post(batch);
-                batch = [];
-            }
-            batch.push(sample);
-        }
-        if (batch.length > 0) post(batch);
-    } catch {
-        // Best-effort — never let telemetry break the page.
-    }
-}
-
-const sendOnceHidden = (): void => {
-    if (document.visibilityState === 'hidden') sendWaiting();
-};
-
 /**
- * Post one sample, best-effort, together with the others of the same few seconds.
+ * Post one sample, best-effort.
  *
- * A page has four to eight of them, and each used to be a request of its own: on the project
- * module's screens that was as many requests as the screen itself made. A sample waits for
- * `TELEMETRY_GATHER_MS` at most. Nothing is lost when the page goes away first: what waits is
- * sent as it is hidden or left, and a sample told while the page is hidden (the library tells
- * the last of LCP, CLS and INP then) is sent at once.
- *
- * `sendBeacon` rather than `fetch`, because that is the moment the page is most likely to be
- * torn down; `keepalive` is the fallback for the browsers that lack it. Every failure is
- * swallowed: telemetry that can throw into a click handler is worse than telemetry that is
- * missing.
+ * `sendBeacon` rather than `fetch`, because a navigation metric fires at the
+ * moment the page is most likely to be torn down; `keepalive` is the fallback
+ * for the browsers that lack it. Every failure is swallowed: telemetry that can
+ * throw into a click handler is worse than telemetry that is missing.
  *
  * Inert under `NEXT_PUBLIC_TEST_MODE=1` (inlined at build time) so a Playwright
  * run does not log one `web_vital` line per test. That gate sits here, in the
@@ -149,16 +93,23 @@ const sendOnceHidden = (): void => {
  * indistinguishable from one that meant to opt out.
  */
 export function beaconClientMetric(sample: ClientMetricSample): void {
-    if (process.env.NEXT_PUBLIC_TEST_MODE === '1' || typeof document === 'undefined') return;
-    waiting.push(sample);
-    if (document.visibilityState === 'hidden') {
-        sendWaiting();
-        return;
+    if (process.env.NEXT_PUBLIC_TEST_MODE === '1') return;
+    try {
+        const body = JSON.stringify(sample);
+        if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
+            navigator.sendBeacon(
+                TELEMETRY_BEACON_URL,
+                new Blob([body], { type: 'application/json' }),
+            );
+        } else if (typeof fetch !== 'undefined') {
+            void fetch(TELEMETRY_BEACON_URL, {
+                method: 'POST',
+                body,
+                keepalive: true,
+                headers: { 'content-type': 'application/json' },
+            });
+        }
+    } catch {
+        // Best-effort — never let telemetry break the page.
     }
-    if (!leavingIsHeard) {
-        leavingIsHeard = true;
-        document.addEventListener('visibilitychange', sendOnceHidden);
-        window.addEventListener('pagehide', sendWaiting);
-    }
-    sendsAt ??= setTimeout(sendWaiting, TELEMETRY_GATHER_MS);
 }

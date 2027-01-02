@@ -11,7 +11,7 @@
  */
 import { useLocale, useTranslations } from "next-intl";
 
-import { cn, deepEqual, isClickOnInteractiveChild, isClickOnLink } from "./table-utils";
+import { cn, deepEqual, isClickOnInteractiveChild } from "./table-utils";
 // v9 renamed the hook `useReactTable` → `useTable`, which collides with THIS
 // module's own `useTable` export (the platform's props-shaping hook, exported
 // below and consumed by `<DataTable>`). Aliasing at the import keeps both
@@ -552,7 +552,7 @@ const ResizableTableRow = memo(
         onClick={
           selectionEnabled
             ? (e) => {
-                if (isClickOnInteractiveChild(e) || isClickOnLink(e)) return;
+                if (isClickOnInteractiveChild(e)) return;
                 row.toggleSelected();
               }
             : // No selection to compete with → a single click runs the
@@ -562,7 +562,7 @@ const ResizableTableRow = memo(
               // click can own selection.
               onRowClick
               ? (e) => {
-                  if (isClickOnInteractiveChild(e) || isClickOnLink(e)) return;
+                  if (isClickOnInteractiveChild(e)) return;
                   onRowClick(row, e);
                 }
               : undefined
@@ -573,7 +573,7 @@ const ResizableTableRow = memo(
           // fires on single click above.
           selectionEnabled && onRowClick
             ? (e) => {
-                if (isClickOnInteractiveChild(e) || isClickOnLink(e)) return;
+                if (isClickOnInteractiveChild(e)) return;
                 onRowClick(row, e);
               }
             : undefined
@@ -581,7 +581,7 @@ const ResizableTableRow = memo(
         onAuxClick={
           onRowAuxClick
             ? (e) => {
-                if (isClickOnInteractiveChild(e) || isClickOnLink(e)) return;
+                if (isClickOnInteractiveChild(e)) return;
                 onRowAuxClick(row, e);
               }
             : undefined
@@ -811,14 +811,14 @@ const TableBodyRow = memo(function TableBodyRow<T extends TableRowData>({
       onClick={
         selectionEnabled
           ? (e) => {
-              if (isClickOnInteractiveChild(e) || isClickOnLink(e)) return;
+              if (isClickOnInteractiveChild(e)) return;
               row.toggleSelected();
             }
           : // Selection off → single click runs the row action
             // (mirrors ResizableTableRow above).
             onRowClick
             ? (e) => {
-                if (isClickOnInteractiveChild(e) || isClickOnLink(e)) return;
+                if (isClickOnInteractiveChild(e)) return;
                 onRowClick(row, e);
               }
             : undefined
@@ -826,7 +826,7 @@ const TableBodyRow = memo(function TableBodyRow<T extends TableRowData>({
       onDoubleClick={
         selectionEnabled && onRowClick
           ? (e) => {
-              if (isClickOnInteractiveChild(e) || isClickOnLink(e)) return;
+              if (isClickOnInteractiveChild(e)) return;
               onRowClick(row, e);
             }
           : undefined
@@ -834,7 +834,7 @@ const TableBodyRow = memo(function TableBodyRow<T extends TableRowData>({
       onAuxClick={
         onRowAuxClick
           ? (e) => {
-              if (isClickOnInteractiveChild(e) || isClickOnLink(e)) return;
+              if (isClickOnInteractiveChild(e)) return;
               onRowAuxClick(row, e);
             }
           : undefined

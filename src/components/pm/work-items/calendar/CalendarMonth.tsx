@@ -31,11 +31,11 @@
  * and non-working days of the scope's working calendar shaded.
  */
 import * as React from 'react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
 import { cn } from '@inflect/ui/lib/cn';
 import { formatDateLong, formatMonthYear, formatWeekdayShort } from '@inflect/ui/lib/format-date';
-import Link from '@/components/pm/links';
 import { WEEK_STARTS_ON } from '@/components/ui/date-picker/week-start';
 import type { CalendarCycle, CalendarItem } from '@/lib/pm/work-items/calendar';
 

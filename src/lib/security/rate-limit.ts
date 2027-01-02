@@ -521,18 +521,6 @@ export const PM_INTAKE_PUBLIC_SUBMIT_HOURLY_LIMIT: RateLimitConfig = {
     windowMs: 60 * 60 * 1000,
 };
 
-/**
- * The reads that travel in one request of the PM module (`GET pm/together`; load, H8): 600
- * a minute per person, workspace and IP, charged by the number of reads. The edge counts
- * that request as one of the 120 a minute it admits, whatever it carries, so this is what
- * bounds the work. A work item opens with about 14 reads: 600 is more than forty items a
- * minute, for as long as somebody goes on.
- */
-export const PM_READS_TOGETHER_LIMIT: RateLimitConfig = {
-    maxAttempts: 600,
-    windowMs: 60 * 1000,
-};
-
 /** A PM public form's requester confirming their address: 10 a minute per IP. */
 export const PM_INTAKE_CONFIRM_LIMIT: RateLimitConfig = {
     maxAttempts: 10,

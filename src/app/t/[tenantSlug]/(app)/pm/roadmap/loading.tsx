@@ -1,6 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 
-import { SkeletonDataTable } from '@/components/pm/skeletons';
+import { SkeletonDataTable } from '@/components/ui/skeleton';
 
 /** The PM Roadmap page's loading skeleton (Islestone module A16e). */
 export default async function PmRoadmapLoading() {

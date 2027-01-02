@@ -11,10 +11,10 @@ import { Paperclip } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
-import { TextLink } from '@/components/pm/links';
 import { WIDE_CELL } from '@/components/pm/wide-cell';
 import { createColumns } from '@/components/ui/table';
 import type { ColumnDef } from '@/components/ui/table';
+import { TextLink } from '@/components/ui/text-link';
 import { cn } from '@inflect/ui/lib/cn';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { countedEstimate } from '@/lib/pm/work-items/estimate';

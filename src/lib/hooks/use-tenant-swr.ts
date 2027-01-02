@@ -11,10 +11,8 @@
  *      `/api/t/${slug}/...` strings; the SWR key is the resolved
  *      absolute URL so cross-tenant cache entries stay isolated.
  *
- *   2. **Repo-consistent fetch + error mapping.** The fetcher
- *      is `apiGet` from `@/lib/api-client` (or what an
- *      `ApiReadsProvider` above puts in its place, `src/lib/api-reads.tsx`),
- *      which already returns
+ *   2. **Repo-consistent fetch + error mapping.** The default fetcher
+ *      is `apiGet` from `@/lib/api-client`, which already returns
  *      typed JSON and throws `ApiClientError` for non-2xx responses
  *      (parsing the standard `{ error: { code, message, requestId } }`
  *      envelope). SWR therefore surfaces typed errors without each
@@ -69,9 +67,8 @@ import { useCallback, useMemo, useState } from 'react';
 import useSWR, { preload, type SWRConfiguration, type SWRResponse } from 'swr';
 import type { ZodSchema } from 'zod';
 
-import { ApiClientError } from '@/lib/api-client';
+import { apiGet, ApiClientError } from '@/lib/api-client';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
-import { useApiGet } from '@/lib/api-reads';
 import { useWithoutHeldRemovals } from './pending-removals';
 
 /**
@@ -160,10 +157,9 @@ export function useTenantSWR<T>(
     //   3. Cache entries from different tenants never collide.
     const key = path == null ? null : buildApiUrl(path);
 
-    const get = useApiGet();
     const fetcher = useCallback(
-        (url: string) => get<T>(url, schema),
-        [get, schema],
+        (url: string) => apiGet<T>(url, schema),
+        [schema],
     );
 
     // SWR asks a function `refreshInterval` only when it mounts, before the
@@ -205,9 +201,8 @@ export function useTenantSWR<T>(
  */
 export function usePrefetchTenant() {
     const buildApiUrl = useTenantApiUrl();
-    const get = useApiGet();
     return useCallback((path: string | null | undefined) => {
         if (!path) return;
-        void preload(buildApiUrl(path), (url: string) => get(url));
-    }, [buildApiUrl, get]);
+        void preload(buildApiUrl(path), (url: string) => apiGet(url));
+    }, [buildApiUrl]);
 }

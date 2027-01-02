@@ -9,14 +9,14 @@
  * execution is opened.
  */
 import { useTranslations } from 'next-intl';
+import Link from 'next/link';
 import { Fragment, useMemo, useState } from 'react';
 
-import Link, { TextLink } from '@/components/pm/links';
 import { useWorkItemRefs } from '@/components/pm/pages/editor/use-page-references';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
 import { Sheet } from '@/components/ui/sheet';
-import { TextButton } from '@/components/ui/text-link';
+import { TextButton, TextLink } from '@/components/ui/text-link';
 import { AUTOMATION_PAGES, type AutomationExecutionData } from '@/lib/pm/automation/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';

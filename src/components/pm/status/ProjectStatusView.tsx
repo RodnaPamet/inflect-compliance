@@ -7,11 +7,11 @@
  * period is the last 1, 2, 4 or 12 weeks or any two days; everything is the
  * server's answer (`GET /pm/projects/:id/status`), worked out by code.
  */
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import Link from '@/components/pm/links';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { DateRangePicker } from '@/components/ui/date-picker/date-range-picker';

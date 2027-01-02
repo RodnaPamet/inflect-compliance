@@ -18,13 +18,13 @@ import { useState } from 'react';
 
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
-import { TextLink } from '@/components/pm/links';
 import { refusalText } from '@/components/pm/settings/settings-data';
 import { TypedConfirmModal } from '@/components/pm/settings/TypedConfirmModal';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { useToast } from '@/components/ui/hooks';
+import { TextLink } from '@/components/ui/text-link';
 import { formatBytes } from '@/lib/format-bytes';
 import type { WorkImportDto } from '@/lib/pm/import/types';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';

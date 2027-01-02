@@ -9,9 +9,9 @@
  * week, and while it is read. Offered only to a holder of `pm_workload.view`,
  * which the server decides.
  */
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
-import Link from '@/components/pm/links';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 
 import { useHoursText } from './use-hours-text';

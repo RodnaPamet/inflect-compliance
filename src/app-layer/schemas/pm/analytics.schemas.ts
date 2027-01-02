@@ -34,8 +34,6 @@ export const ForecastQuerySchema = z
             .max(4000)
             .regex(/^[A-Za-z0-9_-]+(,[A-Za-z0-9_-]+)*$/)
             .optional(),
-        /** `0`: without the scope's own record (how its earlier forecasts held). It is some fifty forecasts, and a summary does not show it. */
-        record: z.enum(['0', '1']).optional(),
     })
     .strict();
 
@@ -68,7 +66,7 @@ export function parseAnalyticsQuery<S extends z.ZodRawShape>(params: URLSearchPa
 /** The forecast's query string: the list's filters and its own choices. It has no window, and one is refused. */
 export function parseForecastQuery(params: URLSearchParams) {
     const { mine, list, customFields } = splitAnalyticsQuery(params, ForecastQuerySchema);
-    const { historyWeeks, share, basedOn, historyProjectIds, record } = ForecastQuerySchema.parse(mine);
+    const { historyWeeks, share, basedOn, historyProjectIds } = ForecastQuerySchema.parse(mine);
     return {
         ...filtersOf(list),
         customFields,
@@ -76,6 +74,5 @@ export function parseForecastQuery(params: URLSearchParams) {
         share: share ? Number(share) : undefined,
         basedOn,
         historyProjectIds: historyProjectIds?.split(','),
-        record: record !== '0',
     };
 }

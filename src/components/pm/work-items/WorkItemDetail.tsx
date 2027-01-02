@@ -31,13 +31,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { EntityDetailLayout, type EntityDetailLayoutProps } from '@/components/layout/EntityDetailLayout';
 import { useIsGuest } from '@/components/guest/guest-view';
-import { TextLink } from '@/components/pm/links';
 import { TimePanel } from '@/components/pm/time/TimePanel';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker/date-picker';
 import { parseYMD, toYMD } from '@/components/ui/date-picker/date-utils';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TextLink } from '@/components/ui/text-link';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { waitingOnKeyOf } from '@/lib/pm/firms/firm';

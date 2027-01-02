@@ -314,10 +314,9 @@ export class PmMemberRepository {
      * `roster`: neither holds anybody who is away.
      */
     static async listNamed(db: PrismaTx, ctx: RequestContext): Promise<NamedMember[]> {
-        const members = (await membersOf(db, ctx, ['ACTIVE', 'DEACTIVATED'])).filter((m) => m.role !== 'GUEST');
-        const here = members.filter((m) => m.status === 'ACTIVE');
-        const gone = members.filter((m) => m.status === 'DEACTIVATED');
+        const here = (await membersOf(db, ctx, 'ACTIVE')).filter((m) => m.role !== 'GUEST');
         const without = await PmMemberRepository.withoutSeat(db, ctx, here.map((m) => m.userId));
+        const gone = (await membersOf(db, ctx, 'DEACTIVATED')).filter((m) => m.role !== 'GUEST');
         return [
             ...here.filter((m) => !without.has(m.userId)).map((m) => m.user),
             ...here.filter((m) => without.has(m.userId)).map((m) => ({ ...m.user, away: 'NO_SEAT' as const })),
@@ -394,22 +393,20 @@ export class PmMemberRepository {
 
     /** Those same members a picker offers, each with their resolved role in the module (the public API's roster, A37b). */
     static async roster(db: PrismaTx, ctx: RequestContext, projectId: OfProjects) {
-        const members = await seated(db, ctx, await membersOf(db, ctx, ['ACTIVE']));
+        const members = await seated(db, ctx, await membersOf(db, ctx, 'ACTIVE'));
         const see = await peopleWhoSee(db, ctx.tenantId, projectId, members);
         return members.filter((m) => see.has(m.userId)).map(({ user, role }) => ({ user, role }));
     }
 }
 
-/** The members of these statuses who hold a role in the module, the active ones first and each group oldest first, with what a picker shows. */
-async function membersOf(db: PrismaTx, ctx: RequestContext, statuses: ReadonlyArray<'ACTIVE' | 'DEACTIVATED'>) {
+/** The members of one status who hold a role in the module, oldest first, with what a picker shows. */
+async function membersOf(db: PrismaTx, ctx: RequestContext, status: 'ACTIVE' | 'DEACTIVATED') {
     const memberships = await db.tenantMembership.findMany({
-        where: { tenantId: ctx.tenantId, status: { in: [...statuses] } },
-        // As the statuses are declared: ACTIVE stands before DEACTIVATED.
-        orderBy: [{ status: 'asc' }, { createdAt: 'asc' }],
-        take: NAMEABLE_TAKE * statuses.length,
+        where: { tenantId: ctx.tenantId, status },
+        orderBy: { createdAt: 'asc' },
+        take: NAMEABLE_TAKE,
         select: {
             userId: true,
-            status: true,
             role: true,
             customRole: { select: { baseRole: true } },
             user: { select: { id: true, name: true, email: true, image: true } },
@@ -423,7 +420,7 @@ async function membersOf(db: PrismaTx, ctx: RequestContext, statuses: ReadonlyAr
     const pmRoleOf = new Map(stored.map((r) => [r.userId, r.role]));
     return memberships.flatMap((m) => {
         const role = resolvePmRole(pmRoleOf.get(m.userId) ?? null, m.customRole?.baseRole ?? m.role);
-        return role === null ? [] : [{ userId: m.userId, user: m.user, role, status: m.status }];
+        return role === null ? [] : [{ userId: m.userId, user: m.user, role }];
     });
 }
 

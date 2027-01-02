@@ -22,8 +22,7 @@ import { useSWRConfig } from 'swr';
 import useSWRInfinite, { unstable_serialize } from 'swr/infinite';
 
 import { useLiveResync } from '@/components/pm/live/live-updates';
-import type { ApiClientError } from '@/lib/api-client';
-import { useApiGet } from '@/lib/api-reads';
+import { apiGet, type ApiClientError } from '@/lib/api-client';
 import { useWithoutHeldFromPages } from '@/lib/hooks/pending-removals';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { WorkItemPage, WorkItemRow } from '@/lib/pm/work-items/types';
@@ -69,8 +68,7 @@ export function useWorkItemList(filters: WorkItemListFilters, options: UseWorkIt
         [apiUrl, enabled, path, query],
     );
 
-    const get = useApiGet();
-    const { data: read, error, isLoading, isValidating, size, setSize, mutate } = useSWRInfinite<WorkItemPage, ApiClientError | Error>(getKey, (url: string) => get<WorkItemPage>(url), {
+    const { data: read, error, isLoading, isValidating, size, setSize, mutate } = useSWRInfinite<WorkItemPage, ApiClientError | Error>(getKey, (url: string) => apiGet<WorkItemPage>(url), {
         revalidateFirstPage: false,
         revalidateOnFocus: true,
         dedupingInterval: 5_000,

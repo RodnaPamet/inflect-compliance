@@ -34,7 +34,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { offeredStart, overlapsTaken } from '@/lib/crm/booking-slots';
 import { readCalendarBusyInTx, type CrmCalendarFreshness } from './calendar-sync';
-import { bookingRulesOf, hostMayHostInTx, hostsAwayInTx, readBookingScheduleInTx } from './booking-schedules';
+import { bookingRulesOf, hostMayHostInTx, readBookingScheduleInTx } from './booking-schedules';
 import { assertCrm, holdsCrmKey, isRecordId, visiblePersonWhere } from './policy';
 import { staleVersion } from './records';
 
@@ -131,13 +131,6 @@ export interface CrmBookingView {
      * confirmed booking that has not started.
      */
     calendarConflict: boolean | null;
-    /**
-     * Whether the host can no longer open CRM (they left the workspace, or
-     * lost their role or seat), so somebody else has to see to the meeting.
-     * Null where it was not asked: only for a hold or a confirmed booking
-     * that has not started.
-     */
-    hostAway: boolean | null;
     can: { cancel: boolean; recordOutcome: boolean; issueLinks: boolean };
 }
 
@@ -148,7 +141,7 @@ function mayWorkBooking(ctx: RequestContext, row: { createdByUserId: string; hos
     return row.createdByUserId === ctx.userId || row.hostUserId === ctx.userId || holdsCrmKey(ctx, 'team_manage');
 }
 
-function viewOf(ctx: RequestContext, row: CrmBookingRow, now: Date, calendarConflict: boolean | null, hostAway: boolean | null = null): CrmBookingView {
+function viewOf(ctx: RequestContext, row: CrmBookingRow, now: Date, calendarConflict: boolean | null): CrmBookingView {
     const status = effectiveBookingStatus(row, now);
     const works = mayWorkBooking(ctx, row);
     const notStarted = row.startsAt.getTime() > now.getTime();
@@ -176,7 +169,6 @@ function viewOf(ctx: RequestContext, row: CrmBookingRow, now: Date, calendarConf
         createdByUserId: row.createdByUserId,
         createdAt: row.createdAt.toISOString(),
         calendarConflict,
-        hostAway,
         can: {
             cancel: works && (status === 'HELD' || (status === 'CONFIRMED' && notStarted)),
             recordOutcome: works && status === 'CONFIRMED' && !notStarted,
@@ -302,7 +294,8 @@ export async function revokeUnusedBookingLinksInTx(
 
 /** Whether the calendar now takes a booking's time; null when it cannot be read fresh. */
 async function calendarConflictInTx(db: PrismaTx, ctx: RequestContext, row: CrmBookingRow, now: Date): Promise<boolean | null> {
-    if (!isAhead(row, now)) return null;
+    const status = effectiveBookingStatus(row, now);
+    if (!(status === 'HELD' || status === 'CONFIRMED') || row.startsAt.getTime() <= now.getTime()) return null;
     const busy = await readCalendarBusyInTx(db, ctx, row.schedule.connectionId, { from: row.blockedFrom, to: row.blockedUntil }, { refreshIfStale: false });
     if (!busy || busy.freshness.state !== 'FRESH') return null;
     return overlapsTaken(busy.intervals.map((b) => ({ from: b.startsAt, to: b.endsAt })), row);
@@ -500,8 +493,7 @@ export interface CrmBookingListQuery {
  * The bookings the caller may see, by start, from `from` (default: the
  * start of yesterday) to `to`, at most 200; `truncated` says more exist.
  * Each upcoming hold or confirmed booking says whether the calendar now
- * takes its time, read once per calendar, and whether its host can still
- * open CRM. `conflictsOnly` keeps those that need somebody for either reason.
+ * takes its time, read once per calendar.
  */
 export async function listCrmBookings(
     ctx: RequestContext,
@@ -530,17 +522,9 @@ export async function listCrmBookings(
         const truncated = rows.length > CRM_BOOKING_LIST_MAX;
         const page = rows.slice(0, CRM_BOOKING_LIST_MAX);
         const conflicts = await conflictsInTx(db, ctx, page, now);
-        const ahead = page.filter((r) => isAhead(r, now));
-        const away = await hostsAwayInTx(db, ctx.tenantId, ahead.map((r) => r.hostUserId));
-        const items = page.map((r) => viewOf(ctx, r, now, conflicts.get(r.id) ?? null, isAhead(r, now) ? away.has(r.hostUserId) : null));
-        return { items: query.conflictsOnly ? items.filter((i) => i.calendarConflict === true || i.hostAway === true) : items, truncated };
+        const items = page.map((r) => viewOf(ctx, r, now, conflicts.get(r.id) ?? null));
+        return { items: query.conflictsOnly ? items.filter((i) => i.calendarConflict === true) : items, truncated };
     });
-}
-
-/** A hold that stands or a confirmed booking, not started yet. */
-function isAhead(row: CrmBookingRow, now: Date): boolean {
-    const status = effectiveBookingStatus(row, now);
-    return (status === 'HELD' || status === 'CONFIRMED') && row.startsAt.getTime() > now.getTime();
 }
 
 /** Per booking, whether the calendar now takes its time: one busy read per calendar over the bookings' span. */
@@ -548,7 +532,8 @@ async function conflictsInTx(db: PrismaTx, ctx: RequestContext, rows: CrmBooking
     const out = new Map<string, boolean | null>();
     const byCalendar = new Map<string, CrmBookingRow[]>();
     for (const r of rows) {
-        if (!isAhead(r, now)) continue;
+        const status = effectiveBookingStatus(r, now);
+        if (!(status === 'HELD' || status === 'CONFIRMED') || r.startsAt.getTime() <= now.getTime()) continue;
         const list = byCalendar.get(r.schedule.connectionId) ?? [];
         list.push(r);
         byCalendar.set(r.schedule.connectionId, list);
@@ -571,9 +556,7 @@ export async function getCrmBooking(ctx: RequestContext, bookingId: string): Pro
         const row = await readVisibleBooking(db, ctx, bookingId);
         if (!row) throw bookingNotFound();
         const now = new Date();
-        const conflict = await calendarConflictInTx(db, ctx, row, now);
-        const away = isAhead(row, now) ? (await hostsAwayInTx(db, ctx.tenantId, [row.hostUserId])).has(row.hostUserId) : null;
-        return viewOf(ctx, row, now, conflict, away);
+        return viewOf(ctx, row, now, await calendarConflictInTx(db, ctx, row, now));
     });
 }
 

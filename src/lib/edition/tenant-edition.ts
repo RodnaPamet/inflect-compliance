@@ -3,11 +3,9 @@
  *
  * The edition is the ORGANIZATION's (`Organization.productEdition`); a
  * workspace with no organization is `COMPLIANCE`. Read from the database on
- * every request, never kept from one to the next: the claim in the session is the
- * edge's fast path, and this read is the authority behind it. The layouts and the
- * page of one render share one read (React's `cache`).
+ * every call, never cached: the claim in the session is the edge's fast path,
+ * and this read is the authority behind it.
  */
-import { oncePerRequest } from '@/lib/server/request-once';
 import { logger } from '@/lib/observability/logger';
 import type { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
@@ -33,13 +31,18 @@ import { ROLE_NOT_IN_EDITION, editionAdmitsTenantRole } from './roles';
 export type TenantRef =
     | { readonly tenantId: string }
     | { readonly tenantSlug: string }
-    /** `known`: what a context builder read of the organization already (`gate-facts.server`). */
-    | { readonly organizationId: string | null | undefined; readonly known?: { readonly edition: string | null } };
+    | { readonly organizationId: string | null | undefined };
 
 export async function readTenantEdition(tenant: TenantRef): Promise<ProductEdition> {
     if ('organizationId' in tenant) {
         if (!tenant.organizationId) return 'COMPLIANCE';
-        return tenant.known ? editionOfOrganization(tenant.known.edition) : organizationEditionOnce(tenant.organizationId);
+        const org = await prisma.organization.findUnique({
+            where: { id: tenant.organizationId },
+            select: { productEdition: true },
+        });
+        // A named organization that cannot be read is not shown to be the
+        // whole product: the narrower edition applies.
+        return org ? coerceEdition(org.productEdition) : 'AUDIT';
     }
     const where = 'tenantId' in tenant ? { id: tenant.tenantId } : { slug: tenant.tenantSlug };
     const row = await prisma.tenant.findUnique({
@@ -48,14 +51,6 @@ export async function readTenantEdition(tenant: TenantRef): Promise<ProductEditi
     });
     return coerceEdition(row?.organization?.productEdition ?? null);
 }
-
-/** A named organization that cannot be read is not shown to be the whole product: the narrower edition applies. */
-const editionOfOrganization = (stored: string | null): ProductEdition => (stored === null ? 'AUDIT' : coerceEdition(stored));
-
-const organizationEditionOnce = oncePerRequest(async (organizationId: string): Promise<ProductEdition> => {
-    const org = await prisma.organization.findUnique({ where: { id: organizationId }, select: { productEdition: true } });
-    return editionOfOrganization(org?.productEdition ?? null);
-});
 
 /**
  * Several workspaces' editions in one read, for a writer that handles a batch

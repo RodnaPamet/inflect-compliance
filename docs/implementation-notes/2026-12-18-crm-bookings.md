@@ -65,18 +65,9 @@ Notice and horizon are measured in real time.
   `crm.view`; schedules take `crm.team_manage`. A booking is seen where its
   person is seen, and a private person is booked only by their owner as host.
 - **The link tells its holder nothing.** One 404 for every refusal (revoked,
-  expired past its grace week, workspace without CRM, a hold to confirm
-  whose host left); the
+  expired past its grace week, workspace without CRM, host who left); the
   view carries the time, zone, schedule label and state only, never the
   person, the host or the calendar.
-- **A confirmed meeting outlives its host's access** (#7022, 2026-12-31).
-  When the host leaves the workspace or loses CRM, the customer's link still
-  cancels the meeting, and the link to move it says that it stands but can no
-  longer be moved online. The team sees such a booking marked (`hostAway`) in
-  the list, on the booking and in the view "Need attention", which was
-  "Calendar clashes" and holds both. A time that is only held can no longer be
-  confirmed, and the booking says so. One whose person was private to the host
-  is seen by nobody any more (#7034).
 - **Nothing outbound.** No message is sent and nothing is written to the
   host's calendar: the only provider is still the synthetic one, and a
   calendar write is a new grant and sub-processor decision.

@@ -12,7 +12,6 @@
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 
-import { TextLink } from '@/components/pm/links';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -23,6 +22,7 @@ import { FormField } from '@/components/ui/form-field';
 import { useToast } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Modal } from '@/components/ui/modal';
+import { TextLink } from '@/components/ui/text-link';
 import type { PublicLinkData } from '@/lib/pm/public-links/types';
 import { formatDate } from '@inflect/ui/lib/format-date';
 

@@ -111,7 +111,6 @@ const ROUTES_BY_KEY: Readonly<Record<string, readonly string[]>> = {
         'GET inbox/unread-count',
         'GET PUT notification-preferences',
         'POST first-steps/close',
-        'GET together',
         'GET v1/workspace',
     ],
     'pm.export': [
@@ -714,7 +713,6 @@ export const GUEST_MAY: Readonly<Record<'READ' | 'COMMENT' | 'CONTRIBUTE', reado
         'GET projects/[projectId]/status-reports',
         'GET projects/[projectId]/type-fields',
         'GET status-reports/[reportId]',
-        'GET together',
         'GET work-items',
         'GET work-items/[workItemId]',
         'GET work-items/[workItemId]/activity',

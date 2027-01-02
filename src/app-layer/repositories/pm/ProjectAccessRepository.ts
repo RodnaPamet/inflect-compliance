@@ -23,7 +23,6 @@
 import { Prisma } from '@prisma/client';
 
 import type { PrismaTx } from '@/lib/db-context';
-import { onceInRead } from '@/lib/db/shared-read';
 import type { RequestContext } from '@/app-layer/types';
 import { isPmGuestLevel, type PmGuestLevel } from '@/lib/modules/pm/contract/guest-routes';
 import { isPmGuestsOpen } from '@/lib/pm/guests/switch';
@@ -65,11 +64,7 @@ export class ProjectAccessRepository {
      * `among`, of those projects alone: for what is about one record, which need not
      * read the workspace's projects.
      */
-    static accessOf(db: PrismaTx, tenantId: string, userIds: readonly string[], among?: readonly string[]): Promise<ProjectAccess> {
-        return onceInRead(db, JSON.stringify(['pm.project-access', tenantId, userIds, among ?? null]), () => ProjectAccessRepository.readAccess(db, tenantId, userIds, among));
-    }
-
-    private static async readAccess(db: PrismaTx, tenantId: string, userIds: readonly string[], among?: readonly string[]): Promise<ProjectAccess> {
+    static async accessOf(db: PrismaTx, tenantId: string, userIds: readonly string[], among?: readonly string[]): Promise<ProjectAccess> {
         const asked = among === undefined ? Prisma.empty : Prisma.sql`AND p."id" = ANY(${[...among]}::text[])`;
         const closed = await db.$queryRaw<Array<{ id: string }>>`
             SELECT p."id" FROM "pm"."Project" p WHERE p."tenantId" = ${tenantId} AND p."isPrivate" ${asked}`;

@@ -119,8 +119,7 @@ describeFn('the PM forecast read', () => {
     afterAll(() => w.close());
 
     it('forecasts a project from its own completions, with its due date, histogram, curve, seed and record', async () => {
-        const asked = { projectId: platform };
-        const f = await getForecast(owner, asked, NOW);
+        const f = await getForecast(owner, { projectId: platform }, NOW);
         expect(f).toMatchObject({
             refused: null,
             remaining: 30,
@@ -147,10 +146,8 @@ describeFn('the PM forecast read', () => {
         expect(record!.p85.scorable).toBeGreaterThanOrEqual(25);
         expect(record!.p50.held).toBeLessThanOrEqual(record!.p85.held);
         // The same data on the same day gives the same answer, seed included; another day draws again.
-        expect(await getForecast(owner, asked, new Date(NOW.getTime() + 3_600_000))).toEqual(f);
-        expect((await getForecast(owner, asked, new Date(NOW.getTime() + 86_400_000))).seed).not.toBe(f.seed);
-        // A summary shows no record and leaves it out; the rest is the same answer.
-        expect(await getForecast(owner, { ...asked, record: false }, NOW)).toEqual({ ...f, record: { status: 'NOT_ASKED' } });
+        expect(await getForecast(owner, { projectId: platform }, new Date(NOW.getTime() + 3_600_000))).toEqual(f);
+        expect((await getForecast(owner, { projectId: platform }, new Date(NOW.getTime() + 86_400_000))).seed).not.toBe(f.seed);
     });
 
     it('takes a share, a window, the team and the workspace as the history, and says them', async () => {

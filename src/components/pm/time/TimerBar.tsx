@@ -17,9 +17,9 @@
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 
-import { TextLink } from '@/components/pm/links';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
+import { TextLink } from '@/components/ui/text-link';
 import { TIME_LIMITS, type RunningTimerData } from '@/lib/pm/time/entries';
 import { usePermissions, useTenantHref } from '@/lib/tenant-context-provider';
 

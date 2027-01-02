@@ -122,7 +122,7 @@
             }
         },
         "detail-sheet": {
-            "label": "An item's sheet: its reads in two moments",
+            "label": "An item's sheet: its five reads together",
             "budgets": {
                 "10k": {
                     "p50": 150,
@@ -135,7 +135,7 @@
             }
         },
         "my-work": {
-            "label": "My work: its page and its sections",
+            "label": "My work: its page and six sections",
             "budgets": {
                 "10k": {
                     "p50": 300,
@@ -204,7 +204,7 @@
             }
         },
         "page-open": {
-            "label": "A page of a project: its page, files and comments",
+            "label": "A page: its row, body and comments",
             "budgets": {
                 "10k": {
                     "p50": 80,

@@ -73,9 +73,6 @@ const EXCLUDED_MODELS = new Set([
     // by the hundred thousand. Every act on the import and every row it writes has its own entry.
     'ImportStagedEntity',
     'ImportedEntity',
-    // A project's counter of item numbers: raised by one with every work item, in the item's own transaction. The item's
-    // entries say who made it, when and as which number; one beside each for the counter said nothing more.
-    'ProjectKeySequence',
     // A file being sent in pieces: working state, touched by every request for part addresses. The record the file becomes
     // has the entries every upload has.
     'StoredUpload',
@@ -303,8 +300,6 @@ function sameStoredValue(prior: unknown, next: unknown): boolean {
     }
     if (prior instanceof Date && next instanceof Date) return prior.getTime() === next.getTime();
     if (prior instanceof Date || next instanceof Date) return false;
-    // A BigInt column is read as a BigInt and may be written as a number.
-    if (typeof prior === 'bigint' && typeof next === 'number') return Number.isInteger(next) && prior === BigInt(next);
     // STRICT, and the loose version was a bug worth recording. An earlier
     // draft had `if (prior == null && next == null) return true;`, which is
     // redundant for null-against-null — `===` already says so — and WRONG when

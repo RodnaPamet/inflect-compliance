@@ -30,7 +30,6 @@
 import type { NextRequest } from 'next/server';
 import type { MfaPolicy } from '@prisma/client';
 import prisma from '@/lib/prisma';
-import { endSharedRead } from '@/lib/db/shared-read';
 import { ForbiddenError, forbidden } from '@/lib/errors/types';
 import { sessionOwesAnyCode, type SessionMfaClaims } from '@/lib/auth/session-mfa';
 import { isRefusedByEntraGate } from '@/lib/auth/entra-gate-scope';
@@ -209,8 +208,6 @@ export async function workspaceStillAsksThisSession(args: {
 }): Promise<boolean> {
     if (args.primaryPending || args.pendingTenantIds.includes(args.tenantId)) return true;
     if (args.claimedTenantIds.includes(args.tenantId)) return false;
-    // Asked at every read of a request that carries several.
-    await endSharedRead();
     const asking = await workspacesAskingForCode(args.userId, [args.tenantId]);
     if (asking.length === 0) return false;
     const passed = await workspacesPassedBySession(args.userId, await args.sessionId());

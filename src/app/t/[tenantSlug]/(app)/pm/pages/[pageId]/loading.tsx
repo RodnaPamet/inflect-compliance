@@ -1,6 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 
-import { SkeletonDetailPage } from '@/components/pm/skeletons';
+import { SkeletonDetailPage } from '@/components/ui/skeleton';
 
 /** A PM page's loading skeleton (Islestone module A24). Without it the route falls back to the tree's. */
 export default async function PmPageLoading() {

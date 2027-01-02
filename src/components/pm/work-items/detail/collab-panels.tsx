@@ -18,14 +18,15 @@
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useIsGuest } from '@/components/guest/guest-view';
-import Link, { TextLink } from '@/components/pm/links';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
 import { ShadedRow } from '@/components/ui/shaded-row';
+import { TextLink } from '@/components/ui/text-link';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { AUTOMATION_PAGES } from '@/lib/pm/automation/types';
 import { itemTextHasContent, type ItemTextDocument } from '@/lib/pm/item-text';

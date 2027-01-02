@@ -50,7 +50,7 @@ import type { PrismaTx } from '@/lib/db-context';
 import { badRequest } from '@/lib/errors/types';
 import { INBOX_COUNT_CAP, type InboxPageData } from '@/lib/modules/pm/inbox';
 import type { PreferenceType } from '@/lib/modules/pm/notification-preferences';
-import { runInPmContext, runInPmReadContext } from '@/lib/pm/db-context';
+import { runInPmContext } from '@/lib/pm/db-context';
 import { clampLimit, computeKeysetPage, decodeCursor, InvalidCursorError, type CursorPayload } from '@/lib/pm/pagination';
 
 import { asksItsRecord, projectsOfBells } from './bell-projects';
@@ -99,15 +99,12 @@ async function assertMine(ctx: RequestContext, what: string, id?: string): Promi
     assertActingAsPerson(ctx, what);
 }
 
-/** The screen asks again as soon as a row was marked, so never a replica that may be behind. */
-const AFTER_ITS_OWN_WRITES = { primary: true } as const;
-
 /** One page of a view, newest first, with the unread count. */
 export async function listPmInbox(ctx: RequestContext, query: InboxQuery): Promise<InboxPageData> {
     await assertMine(ctx, READING);
     const limit = clampLimit(query.limit);
     let cursor = cursorOf(query.cursor);
-    return runInPmReadContext(ctx, async (db) => {
+    return runInPmContext(ctx, async (db) => {
         const unreadCount = await unreadIn(db, ctx);
         for (let read = 1; ; read++) {
             // guardrail-allow: n+1 — goes on only past pages with nothing to show, at most MAX_HIDDEN_PAGES.
@@ -134,13 +131,13 @@ export async function listPmInbox(ctx: RequestContext, query: InboxQuery): Promi
                 unreadCount,
             };
         }
-    }, AFTER_ITS_OWN_WRITES);
+    });
 }
 
 /** The count beside the Inbox in the module's rail. */
 export async function countPmInboxUnread(ctx: RequestContext): Promise<{ count: number }> {
     await assertMine(ctx, READING);
-    return { count: await runInPmReadContext(ctx, (db) => unreadIn(db, ctx), AFTER_ITS_OWN_WRITES) };
+    return { count: await runInPmContext(ctx, (db) => unreadIn(db, ctx)) };
 }
 
 /** Read or unread, Done or back in the Inbox. Another person's row, or another product's, changes nothing. */

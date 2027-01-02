@@ -26,7 +26,6 @@ import { Card } from '@inflect/ui/components/ui/card';
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
-import { TextLink } from '@/components/pm/links';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
@@ -37,6 +36,7 @@ import { useToast } from '@/components/ui/hooks';
 import { takeBackRemoval } from '@/components/ui/hooks/use-toast-with-undo';
 import { Input } from '@/components/ui/input';
 import { createColumns, DataTable } from '@/components/ui/table';
+import { TextLink } from '@/components/ui/text-link';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { copyHolidaysToYear } from '@/app-layer/domain/pm/schedule/calendar';
 import {

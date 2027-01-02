@@ -18,12 +18,12 @@ import { useState } from 'react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
-import { TextLink } from '@/components/pm/links';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { PM_SETTINGS_PAGES } from '@/components/pm/settings/settings-data';
 import { WhoMayChange } from '@/components/pm/settings/WhoMayChange';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/hooks';
+import { TextLink } from '@/components/ui/text-link';
 import { publicEventName } from '@/lib/pm/webhooks/events';
 import { WEBHOOK_LIMITS, type WebhookData, type WebhookWithSecret } from '@/lib/pm/webhooks/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';

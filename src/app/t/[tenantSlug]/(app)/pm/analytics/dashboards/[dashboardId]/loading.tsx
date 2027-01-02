@@ -1,6 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 
-import { SkeletonDataTable } from '@/components/pm/skeletons';
+import { SkeletonDataTable } from '@/components/ui/skeleton';
 
 /** A saved dashboard's loading skeleton (Islestone module A23d). */
 export default async function PmDashboardLoading() {

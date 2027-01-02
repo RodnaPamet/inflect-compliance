@@ -7,8 +7,6 @@
 
 // @/env is already globally mocked via jest.config.js moduleNameMapper
 
-import { gateFactsRow } from '../helpers/gate-facts';
-
 const mockPrisma = {
     tenant: {
         findUnique: jest.fn(),
@@ -17,9 +15,6 @@ const mockPrisma = {
         findUnique: jest.fn(),
         findFirst: jest.fn(),
     },
-    tenantCustomRole: { findFirst: jest.fn() },
-    // What the workspace and the person hold, asked in one statement.
-    $queryRaw: async () => [gateFactsRow()],
 };
 
 jest.mock('@/lib/prisma', () => ({

@@ -9,7 +9,7 @@ import { useTranslations } from 'next-intl';
 import { useId, type ReactNode } from 'react';
 
 import { Heading } from '@inflect/ui/components/ui/typography';
-import { TextLink } from '@/components/pm/links';
+import { TextLink } from '@/components/ui/text-link';
 import type { StatusItem, StatusList } from '@/lib/pm/status/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 

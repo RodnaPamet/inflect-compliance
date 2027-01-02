@@ -161,19 +161,6 @@ describe('the switcher lists only what the workspace holds', () => {
         );
         expect(rail.filter((p) => p.prefetch !== false)).toEqual([]);
     });
-
-    it('nor, inside a module, the product it stands beside: its dashboard costs more than the page being read', () => {
-        const compliance = () => mockLinkProps.filter((p) => p.href === '/t/acme/dashboard').map((p) => p.prefetch);
-        mockLinkProps.length = 0;
-        mockPathname = '/t/acme/crm';
-        mount({ crm: true });
-        expect(new Set(compliance())).toEqual(new Set([false]));
-        cleanup();
-        mockLinkProps.length = 0;
-        mockPathname = '/t/acme/risks';
-        mount({ crm: true });
-        expect(compliance()).not.toContain(false);
-    });
 });
 
 describe('inside a module, the rail replaces the product sections', () => {

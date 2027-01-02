@@ -12,11 +12,11 @@
  * check asks for evidence and has none yet, otherwise behind a button that counts them,
  * and loaded only then. Without attachments (`PM_FILES` closed) the card offers none.
  */
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 
-import Link from '@/components/pm/links';
 import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@inflect/ui/lib/format-date';
 import { ShadedRow } from '@/components/ui/shaded-row';

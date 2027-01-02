@@ -137,11 +137,6 @@ export function BookingSheet({
                                     {t('crm.bookings.sheet.conflict')}
                                 </InlineNotice>
                             )}
-                            {booking.hostAway === true && (
-                                <InlineNotice variant="warning" id="crm-booking-sheet-host-away">
-                                    {t(booking.status === 'HELD' ? 'crm.bookings.sheet.hostAwayHeld' : 'crm.bookings.sheet.hostAway')}
-                                </InlineNotice>
-                            )}
                             {(booking.can.cancel || booking.can.recordOutcome || booking.can.issueLinks) && (
                                 <div className="flex flex-wrap gap-compact" id="crm-booking-sheet-commands">
                                     {booking.can.issueLinks && (

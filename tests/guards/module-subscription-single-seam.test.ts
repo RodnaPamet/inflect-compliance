@@ -9,8 +9,7 @@
  *
  *   - only `src/app-layer/usecases/module-subscriptions.ts` writes either
  *     table's delegate, through any client, and no raw SQL in `src/` names
- *     either, but the gates' one read (`isGateFactsRead`), whose answer
- *     `module-grants.server.ts` alone weighs;
+ *     either;
  *   - the subscriptions are read for ACCESS in one place,
  *     `src/lib/server/module-grants.server.ts` (P12.1b), and only read there:
  *     a second access reader would be a second answer to "may this workspace
@@ -32,7 +31,6 @@
  *
  * The behaviour is in `tests/integration/module-subscriptions.test.ts`.
  */
-import { isGateFactsRead } from '../helpers/gate-facts';
 import { repoFiles, repoRelative } from '../helpers/repo-files';
 import { codeOf, functionBodyOf } from '../helpers/source-blocks';
 import * as fs from 'node:fs';
@@ -87,9 +85,9 @@ describe('the module subscription tables', () => {
         expect(calls).toEqual([{ table: 'organizationModuleSubscription', verb: 'findMany' }]);
     });
 
-    it('no raw SQL in src names either table, but the gates’ one read', () => {
+    it('no raw SQL in src names either table', () => {
         const offenders = sources
-            .filter((s) => /"(OrganizationModuleSubscription|ModuleBillingEvent)"/.test(s.code) && !isGateFactsRead(s))
+            .filter((s) => /"(OrganizationModuleSubscription|ModuleBillingEvent)"/.test(s.code))
             .map((s) => s.rel);
         expect(offenders).toEqual([]);
     });

@@ -7,9 +7,9 @@
  * shown, so the page never waits for it, and until it is known, or when it cannot
  * be read, there is only the link.
  */
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
-import Link from '@/components/pm/links';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { projectIntakePath } from '@/lib/pm/intake/paths';
 import { useTenantHref } from '@/lib/tenant-context-provider';

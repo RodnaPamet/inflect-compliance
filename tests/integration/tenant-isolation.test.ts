@@ -39,7 +39,6 @@ jest.mock('@/lib/prisma', () => {
     return {
         __esModule: true,
         default: {
-            $queryRaw: jest.fn(async () => [jest.requireActual<typeof import('../helpers/gate-facts')>('../helpers/gate-facts').gateFactsRow()]),
             tenant: {
                 findUnique: jest.fn(async ({ where }: any) => {
                     if (where.slug) return tenants.find(t => t.slug === where.slug) || null;

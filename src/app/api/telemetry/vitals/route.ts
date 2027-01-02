@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { TELEMETRY_BATCH_MAX } from '@/lib/observability/client-telemetry';
 import { recordWebVital, acceptVitalBeacon } from '@/lib/observability/web-vitals';
 
 /**
@@ -19,6 +18,7 @@ import { recordWebVital, acceptVitalBeacon } from '@/lib/observability/web-vital
  */
 
 const MAX_PAYLOAD_BYTES = 2048;
+const MAX_BATCH = 12;
 
 function clientIp(request: Request): string {
     const fwd = request.headers.get('x-forwarded-for');
@@ -40,7 +40,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         if (raw.length > MAX_PAYLOAD_BYTES) return noContent();
 
         const body = JSON.parse(raw);
-        const items = Array.isArray(body) ? body.slice(0, TELEMETRY_BATCH_MAX) : [body];
+        const items = Array.isArray(body) ? body.slice(0, MAX_BATCH) : [body];
 
         for (const m of items) {
             if (!m || typeof m.name !== 'string') continue;

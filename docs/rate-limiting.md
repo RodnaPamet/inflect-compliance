@@ -18,7 +18,6 @@ spray attack does not consume the read budget for legitimate users.
 | **A2A HTTP+JSON reads** (`GET /api/a2a/<tenant>/rest/...`) | the read preset | 120 per minute | Node route handler | `(IP)` — see *The A2A doors* below |
 | **Read** | `API_READ_LIMIT` | 120 per minute | Edge middleware | `(IP, userId, tenantSlug)` for a browser session; **`(IP, key-digest)` plus a shared `(IP)` bucket for an `iflk_` API-key request** — see *API-key callers* below |
 | **MCP** (`/api/mcp` only, in place of the mutation tier) | `MCP_PER_KEY_LIMIT` + `MCP_IP_CEILING_LIMIT` | 60 JSON-RPC messages per minute per key; 600 requests per minute per IP | Node route handler | `(apiKeyId)` after authentication; `(IP)` before it — see *The MCP endpoint* below |
-| **Reads together** (`GET /api/t/<slug>/pm/together`, beside the read tier) | `PM_READS_TOGETHER_LIMIT` | 600 reads per minute, charged by the number of reads a request carries | Node route handler | `(IP, tenantId, userId)` — see *Several reads in one request* below |
 | **Webhook** (inbound provider webhooks, which the mutation tier does not wrap) | `WEBHOOK_INBOUND_LIMIT` | 600 per minute per IP | Node route handler, before the body is read | `(scope, IP)` — see *Inbound webhooks* below |
 
 All numbers are sized for normal interactive use — a real user filling
@@ -37,7 +36,6 @@ budget.
 | A2A HTTP+JSON reads | `src/lib/security/rate-limit.ts` (the read preset) | `src/app/api/a2a/[tenantSlug]/rest/[...path]/route.ts` via `enforceRateLimit` | in-process Map (Node runtime) |
 | Read | `src/lib/security/rate-limit.ts` (`API_READ_LIMIT`) | `src/lib/rate-limit/apiReadRateLimit.ts` | Upstash + memory fallback |
 | MCP | `src/lib/security/rate-limit.ts` (`MCP_PER_KEY_LIMIT`, `MCP_IP_CEILING_LIMIT`) | `src/app/api/mcp/route.ts` via `enforceApiKeyRateLimit` and `withApiErrorHandling` | in-process Map (Node runtime) |
-| Reads together | `src/lib/security/rate-limit.ts` (`PM_READS_TOGETHER_LIMIT`) | `src/app/api/t/[tenantSlug]/pm/together/route.ts` via `enforceRateLimit` | in-process Map (Node runtime) |
 | Webhook | `src/lib/security/rate-limit.ts` (`WEBHOOK_INBOUND_LIMIT`) | `src/lib/security/webhook-admission.ts` | in-process Map (Node runtime) |
 
 The **read** tier was added as part of GAP-17 closure. Pre-GAP-17 the
@@ -191,24 +189,6 @@ The gRPC listener's address is the `x-real-ip` header, which Caddy SETS to the
 address that connected to it, replacing any value the caller sent. It does not
 read `x-forwarded-for`. A call without a usable `x-real-ip` (the container's own
 healthcheck) is counted against its socket's address, in a bucket of its own.
-
-## Several reads in one request
-
-A page of the project module opens with many small reads: a work item asks for itself, its
-comments, its links and a dozen more. As a request each, nine items a minute used up a
-person's 120 reads, and the tenth item came up empty (#7026). So what a page asks for at one
-moment travels as `GET /api/t/<slug>/pm/together?read=…&read=…`, at most 24 reads, each
-answered by its own route's handler with that route's own checks.
-
-- **The read tier** counts it as one request. It keeps its number for every other GET.
-- **Its own budget** counts what it carries: `PM_READS_TOGETHER_LIMIT`, 600 reads a minute,
-  charged all or nothing under `pm-reads-together:ip:<ip>:<tenantId>:<userId>`. That is more
-  than forty work items a minute without a pause.
-- A refused request answers 429 with `Retry-After`, as everywhere, and the page treats it as
-  the answer of each read in it. It does not ask for them one by one.
-- An API key cannot use it (403): a program reads through the public API.
-
-Which reads may travel together is one list, `src/lib/modules/pm/contract/reads-together.ts`.
 
 ## The MCP endpoint
 

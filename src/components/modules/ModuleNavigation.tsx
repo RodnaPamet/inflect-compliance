@@ -20,8 +20,7 @@
  * Both are ordinary links, so a page guarding unsaved work with
  * `useUnsavedNavigationGuard` prompts before a switch exactly as it does for
  * any sidebar link. Module links never prefetch: a module page is fetched only
- * when the person opens it, never on a sidebar mount. Inside a module the same holds
- * for Compliance, whose dashboard is the heaviest page to fetch for nobody.
+ * when the person opens it, never on a sidebar mount.
  */
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
@@ -206,7 +205,7 @@ export function ModuleSwitcher({ onNavClick }: ModuleSwitcherProps) {
                                 label={nameOf(entry.id)}
                                 active={active}
                                 onClick={onNavClick}
-                                prefetch={granted || here !== null ? false : undefined}
+                                prefetch={granted ? false : undefined}
                             />
                         </div>
                     );

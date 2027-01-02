@@ -148,20 +148,22 @@ export interface NewStep {
     recipientListIds: readonly string[];
 }
 
-/** A round as a list shows it, before its step is folded in. `dueOn` is text where the row came as JSON. */
-export interface GlanceRow {
-    workItemId: string;
-    number: number;
-    status: ReviewRoundStatus;
-    stepCount: number;
-    stepName: string | null;
-    dueOn: Date | string | null;
-    pendingCount: number | null;
-}
-
-/** The statement of `ReviewRepository.glanceOf`, for a read that brings more of a page of items with it (`WorkItemBesideRepository`). */
-export function glanceSql(t: string, workItemIds: readonly string[]): Prisma.Sql {
-    return Prisma.sql`
+export class ReviewRepository {
+    /**
+     * The two newest rounds of each of a page's items, the newest first (A41d).
+     * Each item's rounds are looked up in `WorkItemReviewRound_workItemId_idx`, a
+     * hash index: a page an item. The ids are joined one by one, not asked by
+     * `= ANY`, which the planner answers with a b-tree or the whole table. A step
+     * is read only for a round that is open, a count of steps only for one that is
+     * planned, and the reviewers only of that open step. The status is a literal,
+     * so the open step is found by its own partial index (A41a). An item without a
+     * round is absent.
+     */
+    static async glanceOf(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, workItemIds: readonly string[]): Promise<Map<string, ReviewGlanceRound[]>> {
+        const byItem = new Map<string, ReviewGlanceRound[]>();
+        if (workItemIds.length === 0) return byItem;
+        const t = ctx.tenantId;
+        const rows = await db.$queryRaw<Array<{ workItemId: string; number: number; status: ReviewRoundStatus; stepCount: number; stepName: string | null; dueOn: Date | null; pendingCount: number | null }>>`
             SELECT g."workItemId", g."number", g."status"::text AS "status",
                    CASE WHEN g."status" = 'PLANNED'
                         THEN (SELECT count(*)::int FROM "pm"."WorkItemReviewStep" p WHERE p."tenantId" = ${t} AND p."roundId" = g."id")
@@ -182,32 +184,14 @@ export function glanceSql(t: string, workItemIds: readonly string[]): Prisma.Sql
                                      LIMIT ${STEP_REVIEWERS_TAKE}) asked) AS "pendingCount"
                       FROM "pm"."WorkItemReviewStep" s
                      WHERE s."tenantId" = ${t} AND s."roundId" = g."id" AND s."status" = 'OPEN' AND g."status" = 'OPEN' AND g."nth" = 1
-                     LIMIT 1) o ON true`;
-}
-
-export const glanceRound = (r: GlanceRow): ReviewGlanceRound => ({
-    number: r.number,
-    status: r.status,
-    stepCount: r.stepCount,
-    steps: r.stepName === null ? [] : [{ name: r.stepName, dueOn: r.dueOn === null ? null : new Date(r.dueOn), pendingCount: r.pendingCount ?? 0 }],
-});
-
-export class ReviewRepository {
-    /**
-     * The two newest rounds of each of a page's items, the newest first (A41d).
-     * Each item's rounds are looked up in `WorkItemReviewRound_workItemId_idx`, a
-     * hash index: a page an item. The ids are joined one by one, not asked by
-     * `= ANY`, which the planner answers with a b-tree or the whole table. A step
-     * is read only for a round that is open, a count of steps only for one that is
-     * planned, and the reviewers only of that open step. The status is a literal,
-     * so the open step is found by its own partial index (A41a). An item without a
-     * round is absent.
-     */
-    static async glanceOf(db: PrismaTx, ctx: Pick<RequestContext, 'tenantId'>, workItemIds: readonly string[]): Promise<Map<string, ReviewGlanceRound[]>> {
-        const byItem = new Map<string, ReviewGlanceRound[]>();
-        if (workItemIds.length === 0) return byItem;
-        const rows = await db.$queryRaw<GlanceRow[]>`${glanceSql(ctx.tenantId, workItemIds)} ORDER BY "workItemId", "number" DESC`;
-        for (const row of rows) byItem.set(row.workItemId, [...(byItem.get(row.workItemId) ?? []), glanceRound(row)]);
+                     LIMIT 1) o ON true
+             ORDER BY g."workItemId", g."number" DESC`;
+        for (const r of rows) {
+            const steps = r.stepName === null ? [] : [{ name: r.stepName, dueOn: r.dueOn, pendingCount: r.pendingCount ?? 0 }];
+            const rounds = byItem.get(r.workItemId) ?? [];
+            rounds.push({ number: r.number, status: r.status, stepCount: r.stepCount, steps });
+            byItem.set(r.workItemId, rounds);
+        }
         return byItem;
     }
 

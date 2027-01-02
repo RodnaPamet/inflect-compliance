@@ -17,10 +17,10 @@
  *
  * No tldraw here: `electrical-tldraw.tsx` draws the key.
  */
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 
-import Link from '@/components/pm/links';
 import { SettingsFormModal } from '@/components/pm/settings/SettingsFormModal';
 import { WorkItemPicker } from '@/components/pm/work-items/WorkItemPicker';
 import { Button } from '@/components/ui/button';

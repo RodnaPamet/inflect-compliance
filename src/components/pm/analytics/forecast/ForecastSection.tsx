@@ -25,12 +25,6 @@ export function ForecastSection({ filters, compact = false }: { filters: WorkIte
     const id = useId();
     const [choices, setChoices] = useState<ForecastChoices>({});
     const [open, setOpen] = useState(false);
-    // Once the details have been looked at, the summary behind them is the same read, so each choice asks once.
-    const [looked, setLooked] = useState(false);
-    const showDetails = () => {
-        setLooked(true);
-        setOpen(true);
-    };
     return (
         <section
             aria-labelledby={`${id}-title`}
@@ -41,10 +35,10 @@ export function ForecastSection({ filters, compact = false }: { filters: WorkIte
                 <Heading level={3} as="h2" id={`${id}-title`}>
                     {t('title')}
                 </Heading>
-                {!compact && <Button variant="ghost" size="sm" text={t('details')} onClick={showDetails} />}
+                {!compact && <Button variant="ghost" size="sm" text={t('details')} onClick={() => setOpen(true)} />}
             </div>
-            <ForecastPanel filters={filters} choices={choices} onChoices={setChoices} compact={compact} record={looked} />
-            {compact && <Button variant="ghost" size="sm" text={t('details')} onClick={showDetails} />}
+            <ForecastPanel filters={filters} choices={choices} onChoices={setChoices} compact={compact} />
+            {compact && <Button variant="ghost" size="sm" text={t('details')} onClick={() => setOpen(true)} />}
             <ForecastSheet open={open} onClose={() => setOpen(false)} filters={filters} choices={choices} onChoices={setChoices} />
         </section>
     );

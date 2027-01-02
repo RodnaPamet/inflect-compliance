@@ -9,9 +9,9 @@
 import { useTranslations } from 'next-intl';
 import { useId, type ReactNode } from 'react';
 
-import { TextLink } from '@/components/pm/links';
 import { useHoursText } from '@/components/pm/workload/use-hours-text';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { TextLink } from '@/components/ui/text-link';
 import { STATUS_CYCLE_TIME_WEEKS, type ProjectStatusFacts, type StatusNotForReports } from '@/lib/pm/status/types';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { Heading } from '@inflect/ui/components/ui/typography';

@@ -66,9 +66,6 @@ const BASELINE: Readonly<Record<string, string>> = {
         'OUR OWN application image, and `:latest` is deliberate: Watchtower watches that tag '
         + 'and is the deploy mechanism. A digest here would stop deployments rather than '
         + 'secure them. Provenance is this repository and the GHCR org it publishes to.',
-    'inflect-security-copy':
-        'OUR OWN application, built from the checkout under a name of its own. It runs only in the '
-        + 'throwaway copy for security tests (docs/security-copy.md), never on a server.',
     postgres:
         'Docker Official Image. The production database, pinned to the 16 line; a digest pin '
         + 'would freeze security patches that the alpine tag delivers. Since vector store 1.2 it is '

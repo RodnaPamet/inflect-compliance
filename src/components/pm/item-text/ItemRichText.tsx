@@ -23,9 +23,9 @@
  */
 import { Heading } from '@inflect/ui/components/ui/typography';
 import { useTranslations } from 'next-intl';
+import Link from 'next/link';
 import { Fragment, useMemo, type ReactNode } from 'react';
 
-import Link from '@/components/pm/links';
 import type { AskedAgent } from '@/lib/pm/delegate/types';
 import type { ItemTextDocument, ItemTextMark, ItemTextNode } from '@/lib/pm/item-text';
 import { segmentKeys } from '@/lib/pm/keys-in-text';

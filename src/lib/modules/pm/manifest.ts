@@ -275,8 +275,6 @@ export const PM_MANIFEST: GrantedModuleManifest = {
         'pm/timesheets/[timesheetId]/return',
         'pm/timesheets/[timesheetId]/withdraw',
         'pm/timesheets/week',
-        // Load, H8: the reads of one screen in one request.
-        'pm/together',
         'pm/uploads',
         'pm/uploads/[uploadId]',
         'pm/views',

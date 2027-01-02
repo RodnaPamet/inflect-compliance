@@ -16,10 +16,10 @@ import { useMemo } from 'react';
 
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import type { PageHeaderBack } from '@/components/layout/PageHeader';
-import { TextLink } from '@/components/pm/links';
 import { Combobox } from '@/components/ui/combobox';
 import { useToast } from '@/components/ui/hooks';
 import { createColumns } from '@/components/ui/table';
+import { TextLink } from '@/components/ui/text-link';
 import type { FieldRequirementValue } from '@/lib/pm/work-items/field-sets';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 

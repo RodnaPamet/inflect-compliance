@@ -183,8 +183,6 @@ export function ChecklistCard({
                                     step.action.href ? (
                                         <Link
                                             href={step.action.href}
-                                            // A step is taken once in a while: its page is read when it is opened.
-                                            prefetch={false}
                                             className={buttonVariants({ variant: 'secondary', size: 'sm' })}
                                             data-testid={`${dataTestId}-step-${step.id}-action`}
                                         >

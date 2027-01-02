@@ -16,8 +16,8 @@ import { Plus } from 'lucide-react';
 
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Heading } from '@inflect/ui/components/ui/typography';
-import { TextLink } from '@/components/pm/links';
 import { Button } from '@/components/ui/button';
+import { TextLink } from '@/components/ui/text-link';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import type { CycleAffordances, CycleData } from '@/lib/pm/work-items/types';

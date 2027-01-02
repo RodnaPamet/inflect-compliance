@@ -9,8 +9,8 @@
 import { useTranslations } from 'next-intl';
 
 import { Heading } from '@inflect/ui/components/ui/typography';
+import { TextLink } from '@/components/ui/text-link';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { TextLink } from '@/components/pm/links';
 import { ProjectName } from '@/components/pm/projects/access/PrivateMark';
 import { intakeFormPath } from '@/lib/pm/intake/paths';
 import type { OpenIntakeForm } from '@/lib/pm/intake/types';

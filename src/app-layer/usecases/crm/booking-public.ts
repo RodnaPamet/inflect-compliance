@@ -13,13 +13,10 @@
  *   - the link must not be revoked, and must be read within a week of the
  *     later of its expiry and the meeting's end;
  *   - the workspace must not be deleted and must hold CRM now;
- *   - to CONFIRM a hold, the booking's HOST must still be an ACTIVE member who
- *     may read CRM: nobody is left with a meeting its host does not know of.
+ *   - the booking's HOST must still be an ACTIVE member who may read CRM.
  *
  * Every one of those refusals is the same 404, so a token tells its holder
- * nothing about why. A host who left, or lost CRM, does not take a confirmed
- * meeting's links along (#7022): its customer may still cancel it, and is told
- * that it can no longer be moved online. A link that resolves shows the booking's time, zone,
+ * nothing about why. A link that resolves shows the booking's time, zone,
  * the schedule's label and its state, and nothing else of CRM: no person,
  * no host, no calendar, no event.
  *
@@ -39,10 +36,9 @@
  *   - RESCHEDULE: a confirmed booking that has not started moves to another
  *     time its schedule offers now from fresh busy times, as a new CONFIRMED
  *     booking naming the one it replaced, in one transaction. A move the
- *     database refuses leaves the old booking as it was. Only while its host
- *     may read CRM.
+ *     database refuses leaves the old booking as it was.
  *   - CANCEL: a confirmed booking that has not started is CANCELLED by the
- *     customer, whether its host is still there or not.
+ *     customer.
  *
  * Nothing here sends a message or writes the host's calendar.
  */
@@ -103,8 +99,6 @@ export interface PublicBookingView {
         durationMinutes: number;
         holdExpiresAt: string | null;
     };
-    /** Confirmed and not started yet: the meeting stands, whatever this link can still do. */
-    upcoming: boolean;
     /** Where a rescheduled booking moved to. */
     movedTo: { startsAt: string; endsAt: string; timeZone: string } | null;
     can: { confirm: boolean; reschedule: boolean; cancel: boolean };
@@ -161,16 +155,7 @@ const publicBookingSelect = {
 
 interface Resolved {
     system: RequestContext;
-    link: {
-        id: string;
-        tenantId: string;
-        bookingId: string;
-        purpose: CrmBookingLinkPurpose;
-        expiresAt: Date;
-        usedAt: Date | null;
-        /** Whether the booking's host is still an ACTIVE member who may read CRM. */
-        hostReads: boolean;
-    };
+    link: { id: string; tenantId: string; bookingId: string; purpose: CrmBookingLinkPurpose; expiresAt: Date; usedAt: Date | null };
     /** The workspace's language, the one the link's page is shown in. */
     locale: Locale;
 }
@@ -192,8 +177,7 @@ async function resolveLink(token: string): Promise<Resolved> {
     const heldModules = await readHeldModules(link.tenant);
     if (!heldModules.includes('CRM')) throw linkNotFound();
     const host = await resolveMemberContext({ tenantId: link.tenantId, userId: link.booking.hostUserId, job: 'crm-booking' });
-    const hostReads = host !== null && holdsCrmKey(host, 'view');
-    if (!hostReads && link.linkPurpose === 'CONFIRM') throw linkNotFound();
+    if (!host || !holdsCrmKey(host, 'view')) throw linkNotFound();
     const system: RequestContext = {
         ...buildSystemContext({
             tenantId: link.tenantId,
@@ -207,7 +191,7 @@ async function resolveLink(token: string): Promise<Resolved> {
     };
     return {
         system,
-        link: { id: link.id, tenantId: link.tenantId, bookingId: link.bookingId, purpose: link.linkPurpose, expiresAt: link.expiresAt, usedAt: link.usedAt, hostReads },
+        link: { id: link.id, tenantId: link.tenantId, bookingId: link.bookingId, purpose: link.linkPurpose, expiresAt: link.expiresAt, usedAt: link.usedAt },
         locale: resolveLocale(link.tenant.defaultLocale),
     };
 }
@@ -218,17 +202,13 @@ function readBooking(db: PrismaTx, ctx: RequestContext, bookingId: string) {
     return db.crmBooking.findFirst({ where: { id: bookingId, tenantId: ctx.tenantId }, select: publicBookingSelect });
 }
 
-function isUpcoming(row: PublicBookingRow, now: Date): boolean {
-    return row.status === 'CONFIRMED' && row.startsAt.getTime() > now.getTime();
-}
-
 function capabilities(link: Resolved['link'] & { usedAt: Date | null }, row: PublicBookingRow, now: Date) {
     const open = link.usedAt === null && link.expiresAt.getTime() > now.getTime();
     const status = effectiveBookingStatus(row, now);
-    const upcoming = isUpcoming(row, now);
+    const upcoming = status === 'CONFIRMED' && row.startsAt.getTime() > now.getTime();
     return {
         confirm: open && link.purpose === 'CONFIRM' && status === 'HELD',
-        reschedule: open && link.purpose === 'RESCHEDULE' && upcoming && link.hostReads && row.schedule.status === 'ACTIVE',
+        reschedule: open && link.purpose === 'RESCHEDULE' && upcoming && row.schedule.status === 'ACTIVE',
         cancel: open && link.purpose === 'CANCEL' && upcoming,
     };
 }
@@ -247,7 +227,6 @@ function viewOf(link: Resolved['link'], row: PublicBookingRow, now: Date, slots:
             durationMinutes: Math.round((row.endsAt.getTime() - row.startsAt.getTime()) / 60_000),
             holdExpiresAt: status === 'HELD' ? row.holdExpiresAt.toISOString() : null,
         },
-        upcoming: isUpcoming(row, now),
         movedTo: row.rescheduledTo
             ? { startsAt: row.rescheduledTo.startsAt.toISOString(), endsAt: row.rescheduledTo.endsAt.toISOString(), timeZone: row.rescheduledTo.timeZone }
             : null,
@@ -288,8 +267,8 @@ export async function readCrmBookingLink(token: string, query: { fromDate?: stri
 /**
  * Whether a booking link opens its page, and the language to show it in
  * (P08.3d). The page asks exactly what the API asks (`resolveLink`): a link
- * that names nothing live, whose workspace no longer holds CRM, or that would
- * confirm a time of a host who may no longer read it opens nothing, shown in the default language, and the
+ * that names nothing live, whose workspace no longer holds CRM, or whose host
+ * may no longer read it opens nothing, shown in the default language, and the
  * page then reads nothing. An open link is shown in its workspace's default
  * language: the customer is outside the workspace, so the product knows no
  * language of theirs. A check that fails for any other reason lets the page
