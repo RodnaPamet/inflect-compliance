@@ -159,6 +159,8 @@ cred-list.txt
 # Skills are source, not runtime state: reviewed in PRs, and the only thing here
 # that must survive an ephemeral execution environment.
 !.claude/skills/
+# Guides are source too: the detail CLAUDE.md points to, read on demand.
+!.claude/guides/
 
 # Terraform — runtime/state/plan artefacts must never land in git.
 # The full set lives in infra/terraform/.gitignore; these root-level
