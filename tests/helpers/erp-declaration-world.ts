@@ -11,7 +11,8 @@ import { saveBenefitDetails } from '@/app-layer/usecases/erp/hr/benefits/details
 import { holdBenefitDocument, recordBenefitDocument, releaseBenefitDocument } from '@/app-layer/usecases/erp/hr/benefits/documents';
 import { activateNoiMandate, requestNoiMandate } from '@/app-layer/usecases/erp/hr/benefits/mandates';
 import { handOffAttempts, prepareCertificateAttempt } from '@/app-layer/usecases/erp/hr/declarations/attempts';
-import { saveDeclarationName } from '@/app-layer/usecases/erp/hr/declarations/details';
+import { writeDeclarationFile } from '@/app-layer/usecases/erp/hr/declarations/files';
+import { readDeclarationEmployer, saveDeclarationEmployer, saveDeclarationName } from '@/app-layer/usecases/erp/hr/declarations/details';
 import { closeDeclarationDispute, openDeclarationDispute } from '@/app-layer/usecases/erp/hr/declarations/disputes';
 import { keepProtocol, recordReceipt } from '@/app-layer/usecases/erp/hr/declarations/outcomes';
 import { proposeDeclarationPayments } from '@/app-layer/usecases/erp/hr/declarations/payments';
@@ -51,6 +52,15 @@ export async function openFilingWorld(prisma: PrismaClient, label: string, seria
 
     // The month, filed; a dispute of it is closed with a note and another stands open.
     const d = await s.approved(await s.prepare());
+    const employer = await readDeclarationEmployer(clerk, bookId);
+    await saveDeclarationEmployer(clerk, bookId, {
+        activityRow: employer.activityRow ?? '64', expectedVersion: employer.version,
+        filing: {
+            region: 'София', municipality: 'Столична', city: 'София', postCode: '1000', street: 'ул. Синтетична 1', phone: '02 000 0000', email: 'synthetic@example.test', noiOffice: 21,
+            representative: { firstName: 'Синтетична', middleName: 'Тестова', familyName: 'Управителка', position: 'управител' },
+        },
+    });
+    const file = await writeDeclarationFile(clerk, d.id, 'D1');
     const filed = await s.filed(d.id, 'SYN-FILED');
     const attemptId = filed.NAP_D1.id;
     const kept = await keepProtocol(clerk, attemptId, { contentBase64: Buffer.from('protocol naming Brunelo Okonjo zanzibar').toString('base64'), mediaType: 'text/plain' });
@@ -87,7 +97,7 @@ export async function openFilingWorld(prisma: PrismaClient, label: string, seria
     return {
         s, slug: tenantId, egn,
         ids: {
-            bookId, periodLabel: JULY, employmentId: bruno.id, declarationId: d.id, attemptId, noiAttemptId: handed.id, protocolId: kept.id, noiProtocolId: noiKept.id, disputeId: dispute.id,
+            bookId, periodLabel: JULY, employmentId: bruno.id, declarationId: d.id, fileId: file.id, attemptId, noiAttemptId: handed.id, protocolId: kept.id, noiProtocolId: noiKept.id, disputeId: dispute.id,
             recordId: (await prisma.erpDeclarationRecord.findFirstOrThrow({ where: { tenantId, declarationId: d.id, employmentId: bruno.id } })).id,
             documentId: note.id, certificateId: made.id, mandateId: asked.id, runId, authorityId: s.authorityId,
         },
@@ -96,6 +106,7 @@ export async function openFilingWorld(prisma: PrismaClient, label: string, seria
             ...ibans, 'Quarrelsome', 'zanzibar', 'протокол за', 'GENERAL_SICKNESS', 'SICK_NOTE', '1435.56', '143556', '1435,56', '1 435,56',
         ],
         async close() {
+            await prisma.erpOfficialFile.deleteMany(mine);
             await prisma.erpDeclarationProtocol.deleteMany(mine);
             await prisma.erpDeclarationAttemptEvent.deleteMany(mine);
             await prisma.erpDeclarationAttempt.deleteMany(mine);

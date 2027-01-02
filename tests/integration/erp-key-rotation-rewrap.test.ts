@@ -165,6 +165,11 @@ const SEED: Record<string, Record<string, string | object>> = {
         bookId: 'erp-rewrap-book', declarationKind: 'CONTRIBUTIONS', periodLabel: '2026-12', openCode: 'FIGURES_DIFFER',
         openedByUserId: 'erp-rewrap-user', closeCode: 'RECONCILED', closedByUserId: 'erp-rewrap-approver', closedAt: NOW, version: '2',
     },
+    ErpDeclarationEmployerDetail: { bookId: 'erp-rewrap-book', activityRow: '62', updatedByUserId: 'erp-rewrap-user', updatedAt: NOW },
+    ErpOfficialFile: {
+        bookId: 'erp-rewrap-book', fileSubject: 'DECLARATION', subjectId: 'erp-rewrap-declaration', layoutCode: 'NAP_D1', layoutSha256: HEX, writerCode: 'w/1', contentHash: HEX,
+        officialName: 'EMPL2021.TXT', fileSha256: HEX, byteLength: '10', producedByUserId: 'erp-rewrap-user',
+    },
     ErpDeclarationProtocol: {
         attemptId: 'erp-rewrap-attempt', protocolSha256: HEX, protocolMediaType: 'application/pdf', byteLength: '10', recordedByUserId: 'erp-rewrap-user',
     },

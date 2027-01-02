@@ -349,6 +349,11 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
             (db, q) => db.erpDeclarationProtocol.findMany({ where: { ...q.where, attempt: { certificateId: null } }, select: { id: true, byteLength: true }, orderBy: BY_ID, take: q.take }),
             (db, q) => db.erpDeclarationProtocol.findMany({ where: { ...q.where, attempt: { certificateId: null } }, select: shapes.DECLARATION_PROTOCOL, orderBy: BY_ID, take: q.take }),
         ),
+        sized(
+            'official-file',
+            (db, q) => db.erpOfficialFile.findMany({ where: { ...q.where, fileSubject: { not: 'NOI_CERTIFICATE' } }, select: { id: true, byteLength: true }, orderBy: BY_ID, take: q.take }),
+            (db, q) => db.erpOfficialFile.findMany({ where: { ...q.where, fileSubject: { not: 'NOI_CERTIFICATE' } }, select: shapes.OFFICIAL_FILE, orderBy: BY_ID, take: q.take }),
+        ),
     ],
     // What goes to НОИ for a sick note or a maternity leave, with the account the benefit is paid to.
     'sick-pay': [
@@ -359,6 +364,11 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
             'declaration-protocol',
             (db, q) => db.erpDeclarationProtocol.findMany({ where: { ...q.where, attempt: { certificateId: { not: null } } }, select: { id: true, byteLength: true }, orderBy: BY_ID, take: q.take }),
             (db, q) => db.erpDeclarationProtocol.findMany({ where: { ...q.where, attempt: { certificateId: { not: null } } }, select: shapes.DECLARATION_PROTOCOL, orderBy: BY_ID, take: q.take }),
+        ),
+        sized(
+            'official-file',
+            (db, q) => db.erpOfficialFile.findMany({ where: { ...q.where, fileSubject: 'NOI_CERTIFICATE' }, select: { id: true, byteLength: true }, orderBy: BY_ID, take: q.take }),
+            (db, q) => db.erpOfficialFile.findMany({ where: { ...q.where, fileSubject: 'NOI_CERTIFICATE' }, select: shapes.OFFICIAL_FILE, orderBy: BY_ID, take: q.take }),
         ),
     ],
     'salary-accounts': [

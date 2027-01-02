@@ -35,15 +35,19 @@ model ErpInsuredPersonDetail {
 
 /// What declarations need about one employer that payroll does not hold.
 model ErpDeclarationEmployerDetail {
-  id              String   @id @default(cuid())
-  tenantId        String
-  bookId          String
+  id                    String   @id @default(cuid())
+  tenantId              String
+  bookId                String
   /// The row of the minimum insurable income table for the main activity.
-  activityRow     String
-  version         Int      @default(1)
-  updatedByUserId String
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  activityRow           String
+  /// Encrypted JSON (`EmployerFilingDetails`): the address, the contacts, НОИ's
+  /// office and the person who represents the employer, as official files state
+  /// them. Null until somebody records it.
+  employerFilingDetails String?
+  version               Int      @default(1)
+  updatedByUserId       String
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
   book   ErpBook @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
   tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -496,5 +500,40 @@ model ErpNoiCertificate {
   @@index([tenantId, employmentId])
   @@index([tenantId, documentId])
   @@index([tenantId, aboutCertificateId])
+  @@schema("public")
+}
+
+/// An official file ERP wrote, kept as it was written (P32). The same approved
+/// content gives the same bytes again: a filed file is never made anew. What it
+/// says is encrypted; whether it was filed is the filing's own record.
+model ErpOfficialFile {
+  id                 String   @id @default(cuid())
+  tenantId           String
+  bookId             String
+  /// `DECLARATION`, `NOI_CERTIFICATE`, `EMPLOYMENT_RECORD` or `YEAR_STATEMENT`.
+  fileSubject        String
+  /// Plain id of the record it was written from.
+  subjectId          String
+  /// A layout of `src/lib/erp/official/pins.ts`, and the SHA-256 it was
+  /// published with.
+  layoutCode         String
+  layoutSha256       String
+  /// The writer's own version, `nap-d1/1`.
+  writerCode         String
+  /// Keyed digest of the approved content it says.
+  contentHash        String
+  officialName       String
+  fileSha256         String
+  byteLength         Int
+  /// Encrypted base64.
+  officialFileBase64 String
+  producedByUserId   String
+  producedAt         DateTime @default(now())
+
+  book   ErpBook @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, subjectId, layoutCode, layoutSha256, writerCode, contentHash])
+  @@index([tenantId, bookId])
   @@schema("public")
 }

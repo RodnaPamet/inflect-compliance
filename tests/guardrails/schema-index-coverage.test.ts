@@ -1520,6 +1520,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/owner-export.ts pages by id (equality on tenantId); one row a workspace at most, served by the unique [tenantId].',
     ErpDeclarationEmployerDetail:
         'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded); one row a book, served by [tenantId].',
+    ErpOfficialFile:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded by number and by size), and a filing lists its own few by the unique [tenantId, subjectId, …].',
     ErpDeclarationProtocol:
         'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded by number and by size); one or two an attempt, served by [tenantId, attemptId].',
     // ── The PM module's work configuration (Islestone module A2a) ──

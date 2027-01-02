@@ -10,7 +10,7 @@ import { session } from './erp-hr-routes';
 import { repoRelativeFiles } from './repo-files';
 
 const ROOT = 'src/app/api/t/[tenantSlug]/erp/hr/';
-const MINE = /^(?:declarations|filing-attempts|benefits)(?:\/|$)|^payroll\/runs\/\[runId\]\/payments$/;
+const MINE = /^(?:declarations|filing-attempts|official-files|benefits)(?:\/|$)|^payroll\/runs\/\[runId\]\/payments$/;
 
 type Role = 'view' | 'manage' | 'approve' | 'payroll_prepare' | 'payroll_approve';
 export type FilingKey =
@@ -26,6 +26,8 @@ export interface FilingIds {
     readonly attemptId: string;
     readonly noiAttemptId: string;
     readonly protocolId: string;
+    /** An official file written from the declaration. */
+    readonly fileId: string;
     readonly noiProtocolId: string;
     readonly disputeId: string;
     readonly documentId: string;
@@ -89,7 +91,8 @@ export const FILING_ROUTES: readonly FilingRoute[] = [
     { method: 'POST', path: `${D}/discard`, keys: [...PAY, ['erp_hr.payroll_prepare', 'erp_hr.payroll_approve']], body: () => ({ ...STALE, discardCode: 'PREPARED_IN_ERROR' }) },
     { method: 'POST', path: `${D}/attempts`, keys: PREPARE, body: (_, me) => ({ authorityId: 'authority-none', ownerUserId: me, commandId: command() }) },
     { method: 'GET', path: `${D}/control-sheet`, keys: PAY, query: () => '?form=D1' },
-    { method: 'GET', path: `${D}/file`, keys: PAY },
+    { method: 'POST', path: `${D}/file`, keys: PREPARE, body: () => ({ form: 'D1' }) },
+    { method: 'GET', path: 'official-files/[fileId]', keys: PAY },
     { method: 'GET', path: `${D}/payments`, keys: SEE_PAYMENTS },
     { method: 'POST', path: `${D}/payments`, keys: REGISTER, body: () => ({ payeeId: 'payee-none', commandId: command() }) },
     { method: 'GET', path: `${D}/records/[recordId]`, keys: PAY },

@@ -13,7 +13,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Heading } from '@/components/ui/typography';
 import type { DeclarationDetail } from '@/app-layer/usecases/erp/hr/declarations/views';
-import { attemptsByForm, readyToHandOff } from '@/lib/erp/declarations/declarations-ui';
+import { attemptsByForm, declarationFilePath, readyToHandOff } from '@/lib/erp/declarations/declarations-ui';
+import { OfficialFiles } from '../../OfficialFiles';
 import { useDeclarationWords } from '../use-declarations';
 import { AttemptCard } from './AttemptCard';
 import { HandoffModal } from './HandoffModal';
@@ -41,6 +42,14 @@ export function FilingPanel({ d, onChanged }: { d: DeclarationDetail; onChanged:
                 </InlineNotice>
             )}
             <p className="text-sm text-content-muted">{t(`erp.declarations.filing.how.${d.declarationKind}`)}</p>
+            <OfficialFiles
+                files={d.files}
+                program="NAP"
+                choices={(['D1', 'D6'] as const)
+                    .filter((form) => d.can.writeFiles && (form === 'D1' ? d.recordCount : d.columnCount) > 0)
+                    .map((form) => ({ key: form, label: t(`erp.official.write.${form}`), path: declarationFilePath(d.id), body: { form } }))}
+                onWritten={onChanged}
+            />
             {done && (
                 <InlineNotice variant="success" id="erp-declaration-filing-done" onDismiss={() => setDone(null)}>
                     {done}

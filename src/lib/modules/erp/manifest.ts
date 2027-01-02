@@ -358,6 +358,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/hr/months/[period]/approval',
         'erp/hr/months/[period]/reopen',
         'erp/hr/my/leave',
+        'erp/hr/official-files/[fileId]',
         'erp/hr/payroll/books',
         'erp/hr/payroll/components/[componentId]/end',
         'erp/hr/payroll/corrections',

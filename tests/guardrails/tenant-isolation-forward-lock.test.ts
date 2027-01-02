@@ -196,6 +196,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpDeclarationDispute: 'tests/integration/erp-declaration-tables-isolation.test.ts',
     ErpDeclarationAttempt: 'tests/integration/erp-declaration-tables-isolation.test.ts',
     ErpDeclarationAttemptEvent: 'tests/integration/erp-declaration-tables-isolation.test.ts',
+    ErpOfficialFile: 'tests/integration/erp-declaration-tables-isolation.test.ts',
     ErpDeclarationProtocol: 'tests/integration/erp-declaration-tables-isolation.test.ts',
     ErpSickDocument: 'tests/integration/erp-declaration-tables-isolation.test.ts',
     ErpNoiMandate: 'tests/integration/erp-declaration-tables-isolation.test.ts',

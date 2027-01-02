@@ -25183,7 +25183,8 @@
       "erp_vat_number_check": "VAT number check",
       "erp_duty_record": "Duty record",
       "erp_reference_rate": "Reference rate",
-      "erp_reference_rate_read": "Reading of reference rates"
+      "erp_reference_rate_read": "Reading of reference rates",
+      "erp_official_file": "Official file of a filing"
     }
   },
   "workspaceText": {
@@ -37611,7 +37612,7 @@
         },
         "employer": {
           "title": "Employer details",
-          "desc": "Form 1 names the employer’s row in the table of minimum insured income.",
+          "desc": "What the official forms state about the employer.",
           "submit": "Save details",
           "wrong": "Write the row as a number from 1 to 999.",
           "row": "Row in the minimum income table",
@@ -51243,6 +51244,71 @@
           "link": "Open the NRA’s portal",
           "credentials": "The VAT return, VIES, the annual tax return, SAF-T and the request for an API key take an electronic signature (KEP). The social insurance declarations and the employment register also take a PIK. An API key of the NRA is valid for 365 days.",
           "secrets": "Never enter a password, a PIN, a PIK or the signature itself here. Inflect keeps only the name of the place where it is kept."
+        }
+      },
+      "official": {
+        "title": "Files to upload",
+        "how": {
+          "NAP": "Load the file into the NRA's own program, correct what it finds, then sign and upload it in the NRA portal. Inflect sends nothing.",
+          "NOI": "Load the file in the NSSI portal, correct what it finds, then sign and submit it there. Inflect sends nothing."
+        },
+        "unprovenTitle": "Not yet tried with the authority",
+        "unproven": {
+          "NAP": "No file of this kind has passed the NRA's own program yet. Load it there first. Until it passes, have your accountant file as before.",
+          "NOI": "No file of this kind has been taken by the NSSI yet. Check it there first. Until one is taken, have your accountant file as before."
+        },
+        "write": {
+          "D1": "Save the file of form 1",
+          "D6": "Save the file of form 6"
+        },
+        "download": "Save again",
+        "downloadNamed": "Save {name} again",
+        "downloadFailed": "The file could not be saved. Try again.",
+        "written": "Written {when} by {who}",
+        "somebody": "somebody who has left",
+        "hash": "SHA-256: {hash}",
+        "problem": "Field {field}: {what}",
+        "problemAbout": "Employment {about}, field {field}: {what}",
+        "code": {
+          "TOO_LONG": "too long",
+          "WRONG_LENGTH": "the wrong length",
+          "NEGATIVE": "below zero",
+          "NOT_A_NUMBER": "not a number the form takes",
+          "LETTERS_NOT_ALLOWED": "has characters the form does not take",
+          "MISSING": "missing",
+          "UNKNOWN_ELEMENT": "not part of the form",
+          "MISSING_ELEMENT": "missing",
+          "TOO_MANY": "given too many times",
+          "WRONG_ORDER": "out of order",
+          "BAD_VALUE": "not a value the form takes",
+          "TEXT_NOT_ALLOWED": "holds text where none belongs",
+          "NOT_WELL_FORMED": "cannot be read"
+        },
+        "field": {
+          "taxpayerId": "Company number of the book",
+          "region": "District",
+          "municipality": "Municipality",
+          "city": "Town or village",
+          "postCode": "Postcode",
+          "street": "Street and number",
+          "phone": "Phone",
+          "email": "Email",
+          "noiOffice": "NSSI office",
+          "firstName": "Signatory's first name",
+          "middleName": "Signatory's middle name",
+          "familyName": "Signatory's family name",
+          "position": "Signatory's position",
+          "personAddress": "The person's address",
+          "personAccount": "The person's bank account",
+          "serviceStatement": "The insured service stated for the person",
+          "registerNumber": "Number in the log of papers received",
+          "changedOn": "Day of the change"
+        },
+        "employer": {
+          "filingHint": "The address and the office are needed for the NSSI's certificates. Write them in Bulgarian.",
+          "signatoryHint": "Who signs the certificates for the employer.",
+          "choose": "Choose an office",
+          "wrong": "Check this field: {field}."
         }
       }
     },

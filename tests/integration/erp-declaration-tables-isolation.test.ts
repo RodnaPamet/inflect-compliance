@@ -1,7 +1,7 @@
 /**
  * P24 — NO WORKSPACE READS ANOTHER'S PAYROLL DECLARATIONS (Inflect Business),
  * against the real database with row-level security live: what НАП and НОИ were
- * told, by whose mandate, on which sick note, and what came back, all thirteen
+ * told, by whose mandate, on which sick note, and what came back, all fourteen
  * tables. One row of each is written for the first workspace; the second one,
  * through its own context, sees none, changes none and writes none in the
  * first one's name, and the first one itself sees none once ERP is not held.
@@ -37,6 +37,7 @@ function rows(tenantId: string, a: string, b: string): Array<[string, Record<str
         ['ErpDeclarationAttempt', { ...base('ErpDeclarationAttempt'), ...book, ...command('ErpDeclarationAttempt'), attemptService: 'NAP_D1', declarationId: id('ErpDeclaration'), attemptNo: 1, attemptStatus: 'READY', contentHash: hash, adapterCode: 'NAP_PORTAL/1', attemptChannel: 'PORTAL_HANDOFF', ownerUserId: a, authorityId: 'authority-1', createdByUserId: a }],
         ['ErpDeclarationAttemptEvent', { ...base('ErpDeclarationAttemptEvent'), ...command('ErpDeclarationAttemptEvent'), attemptId: id('ErpDeclarationAttempt'), attemptVersion: 1, eventKind: 'PREPARED', toStatus: 'READY', occurredAt: at, acquisition: 'INFLECT', outcomeCodes: [], ownerUserId: a, recordedByUserId: a }],
         ['ErpDeclarationProtocol', { ...base('ErpDeclarationProtocol'), attemptId: id('ErpDeclarationAttempt'), protocolSha256: hash, protocolMediaType: 'text/plain', byteLength: 3, protocolBase64: 'YWJj', recordedByUserId: a }],
+        ['ErpOfficialFile', { ...base('ErpOfficialFile'), ...book, fileSubject: 'DECLARATION', subjectId: id('ErpDeclaration'), layoutCode: 'NAP_D1', layoutSha256: hash, writerCode: 'w/1', contentHash: 'h', officialName: 'F.TXT', fileSha256: hash, byteLength: 3, officialFileBase64: 'YWJj', producedByUserId: a }],
     ];
 }
 
@@ -66,7 +67,7 @@ describe('the tables of a payroll declaration, between two workspaces (P24)', ()
     it('covers every table the schema file declares', async () => {
         const declared = await prisma.$queryRaw<Array<{ t: string }>>`
             SELECT table_name AS t FROM information_schema.tables WHERE table_schema = 'public'
-              AND (table_name LIKE 'ErpDeclaration%' OR table_name LIKE 'ErpNoi%' OR table_name IN ('ErpInsuredPersonDetail', 'ErpSickDocument'))`;
+              AND (table_name LIKE 'ErpDeclaration%' OR table_name LIKE 'ErpNoi%' OR table_name IN ('ErpInsuredPersonDetail', 'ErpOfficialFile', 'ErpSickDocument'))`;
         expect(declared.map((d) => d.t).sort()).toEqual([...TABLES].sort());
     });
 

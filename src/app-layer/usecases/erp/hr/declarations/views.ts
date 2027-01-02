@@ -26,6 +26,7 @@ import { isErpRehearsalInTx } from '../../cutover/authority';
 import { isErpRecordId } from '../../policy';
 import { sofiaDay } from '../../tax-support';
 import { readCertificateInTx } from '../benefits/certificate-records';
+import { officialFilesInTx, type OfficialFileView } from '../official-files';
 import { assertPayrollRead } from '../payroll/gate';
 import { PAY_RUN_TX } from '../payroll/runs';
 import { mayApprovePayroll, mayPreparePayroll, readPayrollBookInTx, requireMonth, requireOneOf } from '../payroll/setup';
@@ -114,7 +115,7 @@ export async function listDeclarations(ctx: RequestContext, q: DeclarationsQuery
     });
 }
 
-const columnOf = (c: { columnCode: string; paymentCode: string; columnMonth: string; columnDay: Date; columnPayload: string }): D6Column => ({
+export const columnOf = (c: { columnCode: string; paymentCode: string; columnMonth: string; columnDay: Date; columnPayload: string }): D6Column => ({
     columnCode: c.columnCode as ColumnCode, paymentCode: c.paymentCode as PaymentCode, columnMonth: c.columnMonth, columnDay: dateAsDay(c.columnDay), amounts: JSON.parse(c.columnPayload) as D6Amounts,
 });
 const amountsText = (a: D6Amounts, kind: DeclarationKind) => FIELDS_OF_KIND[kind].map((f) => ({ liability: D6_LIABILITY[f], amount: minorAsText(a[f]) }));
@@ -138,9 +139,12 @@ export interface DeclarationDetail extends DeclarationSummary {
         readonly result: FiledResult; readonly resultCodes: readonly string[]; readonly acceptedReference: string | null;
     }>;
     readonly attempts: ReadonlyArray<AttemptView & { readonly ownerName: string | null }>;
+    /** The files written for НАП's program, the newest first. */
+    readonly files: readonly OfficialFileView[];
     /** False while handing filings off is switched off for everybody. */
     readonly dispatchActive: boolean;
     readonly can: {
+        readonly writeFiles: boolean;
         readonly submit: boolean; readonly approve: boolean; readonly discard: boolean; readonly prepareAttempt: boolean; readonly handOff: boolean; readonly record: boolean; readonly prepareAgain: boolean;
     };
     /** Why the caller may not approve, when somebody else may. */
@@ -188,8 +192,10 @@ export async function readDeclaration(ctx: RequestContext, declarationId: string
                     result: c.columnResult as FiledResult, resultCodes: c.resultCodes, acceptedReference: c.acceptedReference,
                 };
             }),
+            files: await officialFilesInTx(db, ctx.tenantId, 'DECLARATION', d.id),
             attempts: views.map((v) => ({ ...v, ownerName: names.get(v.ownerUserId) ?? null })), dispatchActive: ERP_DECLARATION_DISPATCH_ACTIVE,
             can: {
+                writeFiles: prepares && d.declarationStatus === 'APPROVED',
                 submit: prepares && d.declarationStatus === 'DRAFT' && d.blockerCount === 0,
                 approve: approves && !made && d.declarationStatus === 'PENDING_APPROVAL' && !inDoubt,
                 discard: (prepares || approves) && d.declarationStatus !== 'DISCARDED' && d.settledOutcome === null && !filed,
@@ -303,10 +309,4 @@ export async function exportDeclarationSheet(ctx: RequestContext, declarationId:
         await recordRead(db, ctx, 'ErpDeclaration', d.id, 'erp_declaration_sheet_exported', { form });
         return { csv: toCsv(markedRows(rows, await isErpRehearsalInTx(db, ctx.tenantId))), filename: `declaration-${form === 'D1' ? '1' : '6'}-${d.periodLabel}-${d.sequence}.csv` };
     });
-}
-
-/** The file НАП's program would read. Refused by name until its layout can be checked. */
-export async function exportDeclarationFile(ctx: RequestContext, declarationId: string): Promise<never> {
-    await assertPayrollRead(ctx, 'ErpDeclaration', declarationId);
-    throw new ConflictError('ERP writes no file for НАП yet: its layout could not be checked. File from the control sheet.', { reason: 'ERP_DECLARATION_LAYOUT_NOT_PINNED' });
 }

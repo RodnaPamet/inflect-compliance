@@ -195,6 +195,7 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpInsuredPersonDetail',
     'ErpNoiCertificate',
     'ErpNoiMandate',
+    'ErpOfficialFile',
     'ErpSickDocument',
     // P14.2b: the НАП filing register and the authorities a filing was
     // handed off under are the record of what was filed, when and by whose

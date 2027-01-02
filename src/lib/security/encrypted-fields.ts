@@ -970,6 +970,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     ErpDeclarationColumn: ['columnPayload'],
     ErpDeclarationDispute: ['disputeNote'],
     ErpDeclarationProtocol: ['protocolBase64'],
+    // P32: what an official file says is a whole month of people, and it names
+    // who represents the employer and how to reach them.
+    ErpOfficialFile: ['officialFileBase64'],
+    ErpDeclarationEmployerDetail: ['employerFilingDetails'],
     // A sick note's number, reason and dates, what somebody stated about a
     // person's insured service, and a certificate to НОИ, which repeats them all.
     ErpSickDocument: ['sickDocumentDetails', 'insuredServiceStatement', 'sickHoldReference'],

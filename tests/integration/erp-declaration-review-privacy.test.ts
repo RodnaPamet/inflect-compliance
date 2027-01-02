@@ -67,7 +67,7 @@ jest.setTimeout(300_000);
 /** What the filings keep for fifty years. */
 const KEPT = [
     'ErpDeclaration', 'ErpDeclarationAttempt', 'ErpDeclarationAttemptEvent', 'ErpDeclarationColumn', 'ErpDeclarationDispute', 'ErpDeclarationEmployerDetail', 'ErpDeclarationLiability',
-    'ErpDeclarationProtocol', 'ErpDeclarationRecord', 'ErpInsuredPersonDetail', 'ErpNoiCertificate', 'ErpNoiMandate', 'ErpSickDocument',
+    'ErpDeclarationProtocol', 'ErpDeclarationRecord', 'ErpInsuredPersonDetail', 'ErpNoiCertificate', 'ErpNoiMandate', 'ErpOfficialFile', 'ErpSickDocument',
 ] as const;
 const FIELDS = Object.entries(ENCRYPTED_FIELDS).filter(([m]) => (KEPT as readonly string[]).includes(m)).flatMap(([model, fields]) => fields.map((field) => ({ model, field })));
 const EVERY = ['erp.payroll_view', 'erp.medical_view', 'erp.bank_view', 'erp.treasury_view'];

@@ -90,9 +90,9 @@ async function sweep(as: string, slug = world.slug, headers?: Record<string, str
 const all = (answer: string) => Object.fromEntries(FILING_ROUTES.map((r) => [nameOf(r), answer]));
 const reads = FILING_ROUTES.filter((r) => r.method === 'GET');
 /** What an owner holding every key hears: a read answers, and each write is refused for what it says. */
-const FILES = { 'GET declarations/[declarationId]/file': '409 ERP_DECLARATION_LAYOUT_NOT_PINNED', 'GET benefits/certificates/[certificateId]/file': '409 ERP_BENEFIT_LAYOUT_NOT_PINNED' };
-/** Asking for payments that are already there changes nothing, and nobody confirms a power of attorney they recorded. */
-const KNOWN = ['POST declarations/[declarationId]/payments 200', 'POST payroll/runs/[runId]/payments 200', 'POST benefits/mandates/[mandateId]/activation 403 ERP_BENEFIT_SAME_PERSON'];
+const FILES = { 'GET benefits/certificates/[certificateId]/file': '409 ERP_BENEFIT_LAYOUT_NOT_PINNED' };
+/** Asking for payments or a file that are already there changes nothing, and nobody confirms a power of attorney they recorded. */
+const KNOWN = ['POST declarations/[declarationId]/file 200', 'POST declarations/[declarationId]/payments 200', 'POST payroll/runs/[runId]/payments 200', 'POST benefits/mandates/[mandateId]/activation 403 ERP_BENEFIT_SAME_PERSON'];
 async function expectOpen() {
     const got = await sweep(boss);
     expect(Object.fromEntries(reads.map((r) => [nameOf(r), got[nameOf(r)]]))).toEqual({ ...Object.fromEntries(reads.map((r) => [nameOf(r), '200'])), ...FILES });

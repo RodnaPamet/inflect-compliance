@@ -961,7 +961,7 @@ export const RELIEF_STATEMENT = {
 // ─── declarations: what insurance and income tax ask about pay ───
 
 export const DECLARATION_EMPLOYER = {
-    id: true, bookId: true, activityRow: true, updatedByUserId: true, createdAt: true, updatedAt: true,
+    id: true, bookId: true, activityRow: true, employerFilingDetails: true, updatedByUserId: true, createdAt: true, updatedAt: true,
 } satisfies Prisma.ErpDeclarationEmployerDetailSelect;
 
 export const INSURED_PERSON = {
@@ -1019,6 +1019,11 @@ export const DECLARATION_PROTOCOL = {
     id: true, attemptId: true, protocolSha256: true, protocolMediaType: true, byteLength: true, protocolBase64: true, recordedByUserId: true,
     createdAt: true,
 } satisfies Prisma.ErpDeclarationProtocolSelect;
+
+export const OFFICIAL_FILE = {
+    id: true, bookId: true, fileSubject: true, subjectId: true, layoutCode: true, layoutSha256: true, writerCode: true, contentHash: true, officialName: true,
+    fileSha256: true, byteLength: true, officialFileBase64: true, producedByUserId: true, producedAt: true,
+} satisfies Prisma.ErpOfficialFileSelect;
 
 // ─── salary-accounts ───
 
