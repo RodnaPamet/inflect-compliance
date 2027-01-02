@@ -12,8 +12,8 @@ import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
 import { Component, useState, type ReactNode } from 'react';
 
+import { TextLink } from '@/components/pm/links';
 import { Modal } from '@/components/ui/modal';
-import { TextLink } from '@/components/ui/text-link';
 import type { AttachmentData } from '@/lib/pm/files/attachments';
 
 import { useFileUrls } from '../data/file-paths';

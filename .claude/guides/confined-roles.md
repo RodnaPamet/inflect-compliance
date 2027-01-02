@@ -399,6 +399,14 @@ The two confined roles of the audit work: `EXTERNAL_AUDITOR` (a firm's auditor g
   rate that moved by the later run's `sharpPoints` or more is marked, by `marginMove`'s rule. One
   year only is never a change from zero: it says why (`NOT_SOLD`, `NOT_LISTED` when that run keeps
   only its largest, `NOT_CHOSEN` when it was made over chosen groups).
+  **Its two files** (8e, #6266; owner decision 2027-01-01): the Excel file
+  (`audit-inventory-margin-export.ts`, `runs/:id/export`) and a profitability PDF of its own
+  (`audit-inventory-margin-print.ts`, `runs/:id/report`, drawn by `lib/pdf/sectioned-report.ts`)
+  read the run through ONE reader, `readMarginBook`, as at the last decision, and say each figure as
+  the page does: a margin only where the run stored one, its rate `marginPercent`'s or the page's
+  sentence for why there is none. The PDF shows only the first products of each list and says so;
+  the Excel file has them all. What either says is plain data (`marginSheets`,
+  `marginReportContent`), so a test reads it without a file.
   Every sign-out goes through `useSignOut` or
   `SignOutForm`, which ask while anything waits; the lint rule
   `local/sign-out-single-seam` holds that.

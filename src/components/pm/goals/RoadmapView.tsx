@@ -25,6 +25,7 @@ import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 import { useCallback, useMemo } from 'react';
 
+import { TextLink } from '@/components/pm/links';
 import type { GridColumn } from '@/components/pm/work-items/timeline/svar-adapter';
 import type { ChartTask } from '@/components/pm/work-items/timeline/timeline-model';
 import { Button } from '@/components/ui/button';
@@ -33,7 +34,6 @@ import { useLocalStorage } from '@/components/ui/hooks';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DataTable, createColumns } from '@/components/ui/table';
-import { TextLink } from '@/components/ui/text-link';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import type { RoadmapFilters, RoadmapGroupBy } from '@/lib/pm/goals/roadmap';

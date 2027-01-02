@@ -378,6 +378,7 @@
     "api:audits/inventory/runs/[runId]": {"owner": "AUDIT", "note": "One of those calculations: the audit edition's (audit-inventory-runs refuses elsewhere)."},
     "api:audits/inventory/runs/[runId]/compare": {"owner": "AUDIT", "note": "A margin beside one of an earlier audit: the audit edition's (audit-inventory-margin-compare refuses elsewhere)."},
     "api:audits/inventory/runs/[runId]/comparable": {"owner": "AUDIT", "note": "The margins a margin can be compared with: the audit edition's (audit-inventory-margin-compare refuses elsewhere)."},
+    "api:audits/inventory/runs/[runId]/report": {"owner": "AUDIT", "note": "A margin's profitability report as a PDF: the audit edition's (audit-inventory-margin-print refuses elsewhere)."},
     "api:audits/inventory/runs/[runId]/results": {"owner": "AUDIT", "note": "The items a calculation lists: the audit edition's (audit-inventory-runs refuses elsewhere)."},
     "api:audits/inventory/runs/[runId]/decisions": {"owner": "AUDIT", "note": "Decisions about the items a calculation lists: the audit edition's (audit-inventory-run-judgement refuses elsewhere)."},
     "api:audits/inventory/runs/[runId]/conclusion": {"owner": "AUDIT", "note": "The conclusion about a calculation: the audit edition's (audit-inventory-run-judgement refuses elsewhere)."},

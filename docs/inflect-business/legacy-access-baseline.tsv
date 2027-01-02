@@ -980,6 +980,7 @@ api	audits/inventory/runs/[runId]/compare	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/runs/[runId]/conclusion	POST	REFUSE	REFUSE	ADMIT
 api	audits/inventory/runs/[runId]/decisions	POST	REFUSE	REFUSE	ADMIT
 api	audits/inventory/runs/[runId]/export	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/runs/[runId]/report	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/runs/[runId]/results	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/runs/[runId]/review	POST	REFUSE	REFUSE	ADMIT
 api	audits/nis2-gap	GET	ADMIT	ADMIT	REFUSE
@@ -2484,6 +2485,7 @@ api	pm/timesheets/[timesheetId]/reopen	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/[timesheetId]/return	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/[timesheetId]/withdraw	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/week	GET	REFUSE	REFUSE	REFUSE
+api	pm/together	GET	REFUSE	REFUSE	REFUSE
 api	pm/uploads	POST	REFUSE	REFUSE	REFUSE
 api	pm/uploads/[uploadId]	HEAD	REFUSE	REFUSE	REFUSE
 api	pm/uploads/[uploadId]	PATCH	REFUSE	REFUSE	REFUSE
