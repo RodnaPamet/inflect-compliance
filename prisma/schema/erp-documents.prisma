@@ -81,6 +81,10 @@ model ErpSalesDocument {
   voidCode            String?
   voidedByUserId      String?
   voidedAt            DateTime?
+  /// The cancellation protocol of a voided document (ЗДДС чл. 116 ал. 4):
+  /// the day it was drawn up, and the document issued in its place, if any.
+  cancelProtocolDay    DateTime?              @db.Date
+  replacedByDocumentId String?
   /// The posted journal of its effect (P16.3), set once.
   journalId           String?
   createdByUserId     String
@@ -92,12 +96,15 @@ model ErpSalesDocument {
   routedSource ErpRoutedSource?   @relation(fields: [tenantId, routedSourceId], references: [tenantId, id], onDelete: NoAction)
   relatesTo    ErpSalesDocument?  @relation("ErpSalesNote", fields: [tenantId, relatesToDocumentId], references: [tenantId, id], onDelete: NoAction)
   notes        ErpSalesDocument[] @relation("ErpSalesNote")
+  replacedBy   ErpSalesDocument?  @relation("ErpSalesReplacement", fields: [tenantId, replacedByDocumentId], references: [tenantId, id], onDelete: NoAction)
+  replaces     ErpSalesDocument[] @relation("ErpSalesReplacement")
 
   @@unique([tenantId, id])
   @@unique([tenantId, commandId])
   @@index([tenantId, bookId, status, issueDay])
   @@index([routedSourceId])
   @@index([relatesToDocumentId])
+  @@index([replacedByDocumentId])
   @@schema("public")
 }
 

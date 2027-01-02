@@ -81,6 +81,7 @@ import { logger } from '@/lib/observability/logger';
 import { computeNextDueAt } from '../utils/cadence';
 import { applyPolicyReviewed } from './policy';
 import { completionTargetsOf } from '../domain/task-completion-targets';
+import { FINISHED_PAPER_SELECT, openNextPaperRoundInTx } from './company-papers-tasks';
 
 /** The statuses that trigger source reconciliation. CANCELED is
  *  deliberately excluded — cancelling a task did not remediate. */
@@ -95,7 +96,8 @@ export type ReconcilerName =
     | 'risk_appetite_breach'
     | 'kri_breach'
     | 'policy_review'
-    | 'evidence_expiry';
+    | 'evidence_expiry'
+    | 'company_paper';
 
 /**
  * One entry per early exit in this file. The union is exhaustive by
@@ -116,7 +118,8 @@ export type ReconcileSkipReason =
     | 'policy_missing'
     | 'policy_archived'
     | 'evidence_link_absent'
-    | 'evidence_missing';
+    | 'evidence_missing'
+    | 'paper_round_already_open';
 
 /**
  * MISSING_TARGET — the pointer/provenance says this reconciler applies,
@@ -144,6 +147,7 @@ export const SKIP_SEVERITY: Readonly<Record<ReconcileSkipReason, 'MISSING_TARGET
     policy_archived: 'NOT_APPLICABLE',
     evidence_link_absent: 'MISSING_TARGET',
     evidence_missing: 'MISSING_TARGET',
+    paper_round_already_open: 'NOT_APPLICABLE',
 } as const;
 
 export interface ReconcileSkip {
@@ -280,12 +284,11 @@ export async function reconcileTaskSource(
     const task = await db.task.findFirst({
         where: { id: taskId, tenantId: ctx.tenantId },
         select: {
-            id: true,
+            ...FINISHED_PAPER_SELECT,
             type: true,
             source: true,
             controlId: true,
             findingId: true,
-            metadataJson: true,
         },
     });
     // [exit 3/14]
@@ -347,6 +350,13 @@ export async function reconcileTaskSource(
     if (targets.linkedRecord === 'EVIDENCE') {
         await reconcileEvidenceExpiry(db, ctx, out);
     }
+
+    // Reconciler 8 — a round of a company paper (Inflect Business P38). Its
+    // `createKey` says so, which no request can write. Finishing a round opens
+    // the next one, so a paper never leaves the list by being done.
+    const round = await openNextPaperRoundInTx(db, ctx, task);
+    if (round === 'OPENED') recordApplied(out, 'company_paper');
+    else if (round === 'ALREADY_OPEN') recordSkip(out, 'company_paper', 'paper_round_already_open');
 
     return out;
 }

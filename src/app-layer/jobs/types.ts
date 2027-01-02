@@ -230,6 +230,12 @@ export interface TaskDueNotificationPayload {
     tenantId?: string;
 }
 
+/** Company papers: overdue bells, and papers nobody looks after (Inflect Business P38) */
+export interface CompanyPapersSweepPayload {
+    /** Optional: one workspace. Omit for the daily sweep of every one. */
+    tenantId?: string;
+}
+
 /** Evidence request due reminders — in-app 7d / 1d / due-day bells (#6040) */
 export interface EvidenceRequestDueNotificationPayload {
     /** Optional: scope the scan to a single tenant. Omit for the
@@ -1181,6 +1187,7 @@ export interface JobPayloadMap {
     'access-review-reminder': AccessReviewReminderPayload;
     'access-review-overdue-escalation': AccessReviewOverdueEscalationPayload;
     'task-due-notification': TaskDueNotificationPayload;
+    'company-papers-sweep': CompanyPapersSweepPayload;
     'evidence-request-due-notification': EvidenceRequestDueNotificationPayload;
     'client-request-digest': ClientRequestDigestPayload;
     'evidence-request-release': EvidenceRequestReleasePayload;
@@ -2189,6 +2196,12 @@ export const JOB_DEFAULTS: Record<JobName, {
         removeOnFail: 500,
     },
     'task-due-notification': {
+        attempts: 2,
+        backoff: { type: 'exponential', delay: 5000 },
+        removeOnComplete: 200,
+        removeOnFail: 500,
+    },
+    'company-papers-sweep': {
         attempts: 2,
         backoff: { type: 'exponential', delay: 5000 },
         removeOnComplete: 200,

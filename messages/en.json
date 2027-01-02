@@ -431,7 +431,8 @@
       "tasks": "Tasks",
       "tests": "Tests",
       "vendors": "Vendors",
-      "vulnerabilities": "Vulnerabilities"
+      "vulnerabilities": "Vulnerabilities",
+      "companyPapers": "Company papers"
     },
     "retry": "Retry",
     "skeleton": {
@@ -13051,7 +13052,8 @@
       "restore": "Restore",
       "colDeletedAt": "Deleted",
       "colDeletedBy": "Deleted by",
-      "deletedByUnknown": "Unknown"
+      "deletedByUnknown": "Unknown",
+      "companyPapers": "Company papers"
     },
     "kpi": {
       "total": "Total tasks",
@@ -22752,7 +22754,10 @@
       "CLIENT_DATA_STOPPED": "Client data import stopped",
       "MODULE_AI_NEAR_LIMIT": "Most of the AI for {module} is used",
       "SCIM_KEYS_AND_LINKS_STOPPED": "Your directory ended a membership, and keys or links stopped",
-      "MODULE_SKILL_PAUSED": "One kind of AI proposal in {module} is paused"
+      "MODULE_SKILL_PAUSED": "One kind of AI proposal in {module} is paused",
+      "COMPANY_PAPER_OVERDUE": "A company paper is overdue",
+      "COMPANY_PAPERS_YOURS": "Company papers are now yours",
+      "COMPANY_PAPERS_NOT_WATCHED": "Company papers nothing reminds you of"
     }
   },
   "auditCodes": {
@@ -24073,6 +24078,7 @@
       "ERP_CHART_STARTED": "Starter chart of accounts added",
       "ERP_SALES_DOCUMENT_ISSUED": "Sales document issued",
       "ERP_SALES_DOCUMENT_HELD": "Sales document held",
+      "ERP_CANCELLATION_PROTOCOL_DRAWN_UP": "Cancellation protocol drawn up",
       "ERP_SALES_DOCUMENT_VOIDED": "Sales document voided",
       "ERP_SALES_DOCUMENT_POSTED": "Sales document posted to the ledger",
       "ERP_SUPPLIER_BILL_CAPTURED": "Supplier bill captured",
@@ -24380,6 +24386,10 @@
       "ERP_CASH_COUNTED": "Cash box counted",
       "ERP_CASH_COUNT_ACCEPTED": "Cash count accepted",
       "ERP_CASH_RECOUNT_ASKED": "Recount of a cash box asked for",
+      "COMPANY_PAPERS_STARTED": "Company papers set up",
+      "COMPANY_PAPERS_ARCHIVED": "Company papers archived",
+      "COMPANY_PAPERS_EXPORTED": "Company papers downloaded",
+      "COMPANY_PAPER_STANDING_CHANGED": "Company paper: applies or not",
       "ERP_PAY_RELIEFS_STATED": "Tax reliefs stated for payroll",
       "ERP_VAT_NUMBER_CHECKED": "VAT number checked in VIES",
       "ERP_VAT_CHECK_RECORDED": "VIES check recorded by hand",
@@ -27043,7 +27053,10 @@
       "CLIENT_DATA_STOPPED": "An import you started was stopped by a colleague and nothing of the file was imported. Open it to see who stopped it.",
       "MODULE_AI_NEAR_LIMIT": "{module} has used 80 percent or more of the AI that the plan includes this month. Once it is used up, no new agent run, draft or suggestion starts until {date}. Everything else goes on.",
       "SCIM_KEYS_AND_LINKS_STOPPED": "{who} was deactivated in this workspace by your identity provider (SCIM). Keys and links they had made that stopped for good: {number}. If a system still uses one of the keys, create a new one for it.",
-      "MODULE_SKILL_PAUSED": "People here refused most of what one AI skill of {module} proposed, so it proposes nothing new for now. What already waits can still be decided. Admin, AI features shows which skill it is, and you can let it propose again there."
+      "MODULE_SKILL_PAUSED": "People here refused most of what one AI skill of {module} proposed, so it proposes nothing new for now. What already waits can still be decided. Admin, AI features shows which skill it is, and you can let it propose again there.",
+      "COMPANY_PAPER_OVERDUE": "{label} was due on {date} and is not done.",
+      "COMPANY_PAPERS_YOURS": "You now look after this many company papers: {number}.",
+      "COMPANY_PAPERS_NOT_WATCHED": "This many company papers have no open task or no date: {number}."
     }
   },
   "agentMetrics": {
@@ -47039,7 +47052,7 @@
           "STOCK_LAYERS_DIFFER": "For some items the deliveries still in stock do not add up to the value of the item. Ask support for help.",
           "PAY_RUN_NOT_POSTED": "Some approved pay runs are not in the ledger yet, or their entry waits for a second person. Finish entering them.",
           "PAY_RUN_NOT_APPROVED": "Some pay runs that belong to this month are not approved yet. Approve them or discard them.",
-          "VAT_NOT_CLAIMED": "{amount} of the VAT on bills moved to a later month is claimed in no month. It stays on the VAT account.",
+          "VAT_NOT_CLAIMED": "{amount} of the VAT on this month’s bills is claimed in no month and still stands on the VAT account. It belongs to the cost: open each bill and add it there.",
           "VIES_NOT_PREPARED": "The month has sales to businesses in other EU countries, and no VIES statement is prepared for it. Prepare it.",
           "VIES_CHANGED": "The filed VIES statement holds other sales than the month does now. Check whether it needs to be corrected.",
           "PAY_RUN_PEOPLE_LEFT_OUT": "An approved pay run of this month left somebody out, so these figures do not hold their pay. Check that it is handled separately.",
@@ -47050,9 +47063,13 @@
           "BANK_STATEMENT_GAP": "A bank statement is missing between two others. Import it.",
           "BANK_LINES_UNDECIDED": "Some statement lines may repeat a transaction. Decide which ones are new.",
           "BANK_TRANSACTIONS_OPEN": "Some bank transactions are not in the books of this month yet. Match them, with a day in the month.",
-          "BANK_OTHER_CURRENCY": "This bank account holds entries in a currency it is not kept in. Reverse them and post them again."
+          "BANK_OTHER_CURRENCY": "This bank account holds entries in a currency it is not kept in. Reverse them and post them again.",
+          "VAT_COST_CHANGED": "VAT of these bills was added to their cost, and the bills were then treated another way for VAT. Open each bill, reverse that entry and add the right amount.",
+          "VAT_YEAR_NOT_IN_COST": "{amount} of the VAT on this year’s bills is claimed in no month and still stands on the VAT account. It belongs to the cost, and the year cannot be closed without it: open each bill and add it there.",
+          "VAT_YEAR_COST_CHANGED": "VAT of these bills was added to their cost, and the bills were then treated another way for VAT. The year cannot be closed until each is put right: open the bill, reverse that entry and add the right amount.",
+          "VAT_COST_IN_ASSET": "VAT of these bills is part of the cost of a fixed asset, and the bills were then treated another way for VAT. ERP cannot take it out of the asset. Ask your accountant which entry is needed."
         },
-        "vatClaimNotKnown": "Part of the VAT on bills moved to a later month may be claimed in no month. How much is not known until the year's share of partial credit is recorded.",
+        "vatClaimNotKnown": "Part of the VAT on some bills may be claimed in no month. How much is not known until the year’s share of partial credit is recorded.",
         "blockerNamed": "Concerns: {names}",
         "blockerNamedMore": "Concerns: {names} and {more} more",
         "blockerCount": "Records: {count}",
@@ -47065,7 +47082,8 @@
           "stock": "Open the stock check",
           "payroll": "Open payroll for the month",
           "bank": "Open the bank accounts",
-          "bankMatches": "Open the bank matches"
+          "bankMatches": "Open the bank matches",
+          "bills": "Open the bills"
         },
         "balanceKind": {
           "RECEIVABLE": "Receivables",
@@ -50548,7 +50566,9 @@
         "step": {
           "post": "Enter in the ledger",
           "note": "Correct with a note",
-          "void": "Void"
+          "void": "Void",
+          "cancellation": "Cancellation protocol",
+          "cancellationChange": "Change the protocol"
         },
         "pdf": {
           "bg": "PDF in Bulgarian",
@@ -50649,6 +50669,25 @@
           "ERP_SALES_PRIVATE_BUYER_ABROAD": "Sales to private people abroad are not covered yet, because their country’s VAT may be due. Issue this one elsewhere, with your accountant’s advice.",
           "ERP_SALES_GOODS_ABROAD": "Goods sold abroad are not covered yet: they need proof of transport or an export declaration. Issue this one elsewhere, with your accountant’s advice.",
           "ERP_SALES_CASH_OR_CARD": "Cash and card payments need a fiscal receipt, which Inflect does not print. Choose another way of paying."
+        },
+        "cancellation": {
+          "section": "Cancellation protocol",
+          "title": "Cancellation protocol for {number}",
+          "desc": "You and the customer each keep a signed copy. It is needed when either of you has already put the document in a VAT register.",
+          "replacement": "Issued in its place",
+          "none": "No new document",
+          "option": "{number} · {day} · {customer}",
+          "more": "Showing the next {count} documents by number.",
+          "sameDay": "Both documents were issued on the same day, so the law lets you go without a protocol.",
+          "confirm": "Draw up the protocol",
+          "done": "The protocol is ready to print and sign",
+          "drawnUp": "Drawn up on",
+          "pdf": {
+            "bg": "Protocol in Bulgarian",
+            "en": "Protocol in English"
+          },
+          "sign": "Print it twice and sign both copies with the customer. Inflect sends nothing.",
+          "when": "If the customer has already put this document in their VAT register, they need a cancellation protocol to deduct the tax on the new one."
         }
       },
       "bills": {
@@ -50821,6 +50860,25 @@
           "fixVat": "Choose an account for VAT on purchases, usually 4531.",
           "fixPayable": "Choose an account for what you owe suppliers, usually 401."
         },
+        "moveTax": {
+          "action": "Add VAT to the cost",
+          "title": "Add the VAT to the cost",
+          "description": "{amount} of the VAT on this bill cannot be claimed in a VAT return, so it is part of what the purchase cost you. It moves from account {account} to the cost, with the day of the bill’s own entry, {day}.",
+          "descriptionLater": "{amount} of the VAT on this bill cannot be claimed in a VAT return, so it is part of what the purchase cost you. The bill’s own month is closed, so it moves from account {account} to the cost on {day}, the first day of the next open month.",
+          "confirm": "Add to the cost",
+          "account": "Cost account",
+          "accountHint": "This is usually the bill’s own account. If the goods are already counted in stock, or the purchase is already in the asset register, this entry does not change their value there: ask your accountant which account to use.",
+          "done": "The VAT is added to the cost.",
+          "fact": "VAT added to the cost",
+          "state": {
+            "READY": "{amount} of the VAT on this bill cannot be claimed in a VAT return. It belongs to the cost of the purchase, and is not there yet.",
+            "SHARE_MISSING": "Part of the VAT on this bill cannot be claimed and belongs to the cost. How much is not known until the year’s share of partial credit is recorded on the VAT page.",
+            "NO_OPEN_MONTH": "Part of the VAT on this bill cannot be claimed and belongs to the cost. Open the next month of your books to add it.",
+            "WAITS_FOR_SECOND_PERSON": "An entry that adds {amount} of VAT to the cost is written. A second person has to post it.",
+            "MOVED_OTHERWISE": "{amount} of VAT was added to the cost, and the VAT page now treats this bill another way. Reverse that entry, then add the right amount.",
+            "KEPT_BY_ASSET": "{amount} of VAT is part of the cost of a fixed asset, and the VAT page now treats this bill another way. The entry cannot be reversed while the asset carries it. Ask your accountant which entry is needed."
+          }
+        },
         "protocol": {
           "title": "Protocol for VAT you charge yourself",
           "why": "This supplier is abroad and charged no Bulgarian VAT, so your company charges it to itself. You do that with a protocol, within 15 days of the tax day.",
@@ -50921,7 +50979,13 @@
           "ERP_PROTOCOL_SERIES_MISSING": "Protocols have no numbering yet. Choose one under Company books, then issue the protocol.",
           "ERP_PROTOCOL_REPORTED": "An approved VAT return already includes this. Withdraw the return on the VAT page first.",
           "ERP_SERIES_EXHAUSTED": "This numbering has no numbers left. Choose another one under Company books.",
-          "ERP_PROTOCOL_STATE": "This protocol was voided already."
+          "ERP_PROTOCOL_STATE": "This protocol was voided already.",
+          "ERP_TAX_TO_COST_NOTHING": "This bill has no VAT left to add to the cost.",
+          "ERP_TAX_TO_COST_UNDECIDED": "Decide on the VAT page first how this bill goes into a VAT return.",
+          "ERP_TAX_TO_COST_SHARE_MISSING": "Record the year’s share of partial credit on the VAT page first.",
+          "ERP_TAX_TO_COST_NO_OPEN_MONTH": "No month from this bill’s own on is open. Open the next one under Company books first.",
+          "ERP_TAX_TO_COST_TAKE_BACK": "Reverse the earlier entry for this bill’s VAT first.",
+          "ERP_TAX_TO_COST_BILL_REVERSED": "The bill’s own entry is being reversed. Post or discard that reversal first."
         }
       },
       "checks": {
@@ -60178,6 +60242,236 @@
       "kept": "Normally kept ({count})",
       "keptBody": "These serve the workspace, a supplier or another system. They need nothing from you unless you want to stop one.",
       "confirmDevices": "Every device that reports with this token stops reporting at once. This cannot be undone."
+    }
+  },
+  "companyPapers": {
+    "title": "Company papers",
+    "description": "The papers a company with employees in Bulgaria keeps about its workplace, personal data and yearly checks. Each is a task that comes back when it is due.",
+    "notProof": "A finished task shows what was done. It does not prove that the law is met.",
+    "notReviewed": "No lawyer has checked this list yet. Ask yours whether anything is missing or does not apply to you.",
+    "loadFailed": "The list could not be read. Try again.",
+    "saveFailed": "That was not saved. Try again.",
+    "truncated": "The list keeps a long history, and the oldest rounds are not shown.",
+    "loadingAria": "Loading the company papers",
+    "dash": "—",
+    "task": {
+      "evidence": "What to attach:",
+      "source": "Source:",
+      "notProof": "Finishing this task records what you did. It does not prove that the law is met. No lawyer has checked this text.",
+      "archived": "The company papers list was archived.",
+      "notice": "This is one of the company papers: {title}. Attach what was done here. Do not attach sick notes or anything with a personal number. We check the name and the note of a file, never what is inside it.",
+      "open": "See all company papers"
+    },
+    "groups": {
+      "WORKPLACE": "Workplace",
+      "PRIVACY": "Personal data",
+      "YEARLY": "Yearly checks"
+    },
+    "states": {
+      "OVERDUE": "Overdue",
+      "DUE_SOON": "Due soon",
+      "ON_TIME": "On schedule",
+      "NOT_APPLICABLE": "Does not apply",
+      "NO_DATE": "No due date",
+      "NO_TASK": "No open task"
+    },
+    "grades": {
+      "LAW": "read in the act",
+      "SECONDARY": "read elsewhere, check it"
+    },
+    "columns": {
+      "paper": "Paper",
+      "state": "State",
+      "due": "Due",
+      "owner": "Owner",
+      "last": "Last done"
+    },
+    "noOwner": "Nobody",
+    "ownerProblem": {
+      "LEFT": "{name} (left)",
+      "CANNOT_FINISH": "{name} (role cannot finish tasks)"
+    },
+    "notRunning": "The list is not running, so nothing will remind you of these papers.",
+    "neverDone": "Not yet",
+    "doneWithEvidence": "{date}, {count, plural, one {# piece of evidence} other {# pieces of evidence}}",
+    "doneNoEvidence": "{date}, no evidence",
+    "doneHidden": "{date}",
+    "evidenceHidden": "not visible to you",
+    "belowPeople": "Asked from {count} people on",
+    "resource": "paper",
+    "resources": "papers",
+    "summary": {
+      "label": "What needs attention",
+      "overdue": "Overdue",
+      "dueSoon": "Due in 30 days",
+      "withoutOwner": "Without an owner",
+      "noEvidence": "Done without evidence"
+    },
+    "notWatched": "{count, plural, one {# paper has} other {# papers have}} no open task or no date. Nothing will warn you of a delay.",
+    "openMissing": "Open the missing ones",
+    "empty": {
+      "title": "No company papers yet",
+      "body": "Set up the whole list at once. Each paper gets a task with an owner, a date and the law it comes from.",
+      "readOnly": "Nobody has set up the list. Ask somebody whose role can create and assign tasks."
+    },
+    "start": {
+      "action": "Set up the list",
+      "title": "Set up the company papers",
+      "description": "Opens a task for each paper, {count} in all. You can change any owner or date afterwards.",
+      "missingTitle": "Open the missing papers",
+      "owner": "Who looks after them",
+      "ownerHint": "Somebody whose role can edit tasks.",
+      "ownerPlaceholder": "Choose a person",
+      "people": "How many people work in the company",
+      "peopleHint": "Papers asked only of larger companies are marked as not applying, with a date to check again.",
+      "peopleInvalid": "Write a whole number from 1 up.",
+      "ownerRequired": "Choose who looks after them.",
+      "confirm": "Set up the list",
+      "cancel": "Cancel",
+      "done": "{count, plural, one {# paper was opened.} other {# papers were opened.}}",
+      "nothing": "Every paper already has an open task."
+    },
+    "exportAction": "Download as a file",
+    "archive": {
+      "action": "Archive list",
+      "title": "Archive the company papers?",
+      "description": "Every open task of the list is cancelled and nothing will remind you of these papers. What was finished and all evidence stay. You can set up the list again later.",
+      "confirm": "Archive list",
+      "done": "The list was archived. The evidence is kept."
+    },
+    "sheet": {
+      "what": "What to do",
+      "evidence": "What to attach",
+      "keepOut": "Never a sick note, and nothing with a personal number.",
+      "renewal": "When it comes back",
+      "renewLaw": "{months} months after it is done, as the act asks.",
+      "renewSuggested": "{months} months after it is done. The period is our suggestion: we found none in the act.",
+      "sources": "Where it comes from",
+      "readOn": "{grade}, {date}",
+      "gazette": "copy up to {gazette}",
+      "history": "What was done before",
+      "nothingBefore": "Nothing has been finished yet.",
+      "late": "late",
+      "cancelled": "Cancelled",
+      "openTask": "Open the task",
+      "openPaper": "Open a task for it",
+      "currentDue": "Due {date}",
+      "checkAgain": "Check again on {date}"
+    },
+    "standing": {
+      "markNot": "Does not apply to us",
+      "markApplies": "It applies to us",
+      "notTitle": "This paper does not apply",
+      "notDescription": "It stays on the list, so that somebody asks again.",
+      "appliesTitle": "This paper applies",
+      "appliesDescription": "Choose the day it has to be done by.",
+      "reason": "Why",
+      "reasonPlaceholder": "We process no personal data for customers",
+      "checkOn": "Ask again on",
+      "dueOn": "Due on",
+      "save": "Save",
+      "cancel": "Cancel",
+      "saved": "The paper was updated."
+    },
+    "export": {
+      "paper": "Paper",
+      "group": "Group",
+      "state": "State",
+      "due": "Due",
+      "owner": "Owner",
+      "done": "Last done",
+      "evidence": "Evidence on it",
+      "why": "Why it does not apply",
+      "source": "Source, and how it was read",
+      "link": "Link",
+      "note": "Note"
+    },
+    "papers": {
+      "riskAssessment": {
+        "title": "Workplace risk assessment",
+        "what": "Assess the risks at each place people work, home offices included, and write down what was decided. Look at it again when something changes: a new office, new equipment, a new kind of work.",
+        "evidence": "The dated assessment, signed by whoever made it."
+      },
+      "safetyInstruction": {
+        "title": "Safety briefing log",
+        "what": "Brief everybody on safe work and have them sign the log: when they start, and again at least once a year. People who work from home are briefed too. Some dangerous work asks for a briefing every three months.",
+        "evidence": "A page of the log for the period, with the personal numbers covered."
+      },
+      "safetyOfficer": {
+        "title": "Person responsible for health and safety",
+        "what": "Name one or more people, or a contracted service, who organise health and safety at work.",
+        "evidence": "The order that names them, or the contract with the service."
+      },
+      "occupationalHealth": {
+        "title": "Occupational health service",
+        "what": "Have a contract with a registered occupational health service and keep what it writes for the company as a whole.",
+        "evidence": "The contract and the yearly summary. Nobody’s own medical papers."
+      },
+      "workingConditionsGroup": {
+        "title": "Working conditions group",
+        "what": "From 5 people on, a company sets up a group on working conditions; above 50, a committee.",
+        "evidence": "The record that sets up the group, and its last minutes."
+      },
+      "workRules": {
+        "title": "Internal work rules",
+        "what": "Keep the internal work rules up to date, together with the pay rules and the job descriptions people were given.",
+        "evidence": "The rules in force, and how staff were told about them."
+      },
+      "remoteWorkers": {
+        "title": "Written information for remote workers",
+        "what": "If a system hands out and records remote work, tell each remote worker in writing what data about their work it collects and keeps. Inflect can be such a system.",
+        "evidence": "The text people were given and the date."
+      },
+      "processingRecord": {
+        "title": "Record of processing personal data",
+        "what": "List what personal data the company uses, for what, who gets it and how long it is kept. A small company needs this too when it processes data regularly, as payroll does.",
+        "evidence": "The record as it stands today."
+      },
+      "privacyNotices": {
+        "title": "Privacy notices",
+        "what": "Tell staff, job applicants, customers and website visitors what you do with their data when you collect it.",
+        "evidence": "Each notice in use, with its date."
+      },
+      "processorContracts": {
+        "title": "Contracts with those who process data for you",
+        "what": "Have a written contract on personal data with every company that handles it for you: accountant, payroll, hosting, e-mail.",
+        "evidence": "A list of those companies, and the contract with each."
+      },
+      "processorDuties": {
+        "title": "Your own duties when you process data for customers",
+        "what": "If customers give you personal data to process, keep a separate record of that work and a written contract with each customer. If nobody does, mark this as not applicable.",
+        "evidence": "The record, and the contract template used with customers."
+      },
+      "attendanceRules": {
+        "title": "Rules for attendance and access records",
+        "what": "If the company records working time or access to premises and systems, write down what is recorded, why and who sees it, and tell staff.",
+        "evidence": "The rules, and how staff were told."
+      },
+      "personalNumberLogin": {
+        "title": "No personal number as the only login",
+        "what": "Check that none of your online services lets somebody in, or recognises them, by a personal number (EGN) alone.",
+        "evidence": "A short note: which services were checked, when and by whom."
+      },
+      "applicantsData": {
+        "title": "Delete job applicants’ data",
+        "what": "Delete the data of people you did not hire within 6 months, unless they agreed that you keep it longer. Return original papers.",
+        "evidence": "A note of what was deleted and when, without naming anybody."
+      },
+      "beneficialOwners": {
+        "title": "Check the beneficial owners",
+        "what": "Check that the people who really own or control the company are still those in the Commercial Register. When they are not the registered partners, a change is filed within 7 days.",
+        "evidence": "A register extract from the day of the check, with a line on what was found."
+      },
+      "marketingRefusals": {
+        "title": "Check refusals before marketing",
+        "what": "Before each campaign, check company e-mail addresses against the consumer authority’s list of those who refuse marketing. For calls, keep proof that the person agreed beforehand.",
+        "evidence": "The list you exported for the check, with its date and result."
+      },
+      "whistleblowing": {
+        "title": "Internal channel for reporting wrongdoing",
+        "what": "From 50 people on, a private employer sets up a channel for reports and names who handles them. Below that, check once a year whether the number has been reached. Some sectors need one whatever their size.",
+        "evidence": "The rules of the channel and who was named, or a note of how many people work here."
+      }
     }
   }
 }

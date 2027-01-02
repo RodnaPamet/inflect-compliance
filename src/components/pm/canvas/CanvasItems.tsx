@@ -17,9 +17,9 @@
  *     the keyboard's way to what a card's own link opens.
  */
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 
+import Link from '@/components/pm/links';
 import { useWorkItemRefs } from '@/components/pm/pages/editor/use-page-references';
 import { StateBadge } from '@/components/pm/work-items/badges';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';

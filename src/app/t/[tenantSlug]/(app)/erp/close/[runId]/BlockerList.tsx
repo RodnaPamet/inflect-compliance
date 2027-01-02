@@ -56,6 +56,7 @@ export function BlockerList({
     const book = `book=${encodeURIComponent(bookId)}`;
     const href: Readonly<Record<Exclude<CloseBlockerPlace, 'balances' | 'entries'>, string>> = {
         journals: `${base}/journals?${book}&status=DRAFT&period=${periodCode}`,
+        bills: `${base}/bills?${book}`,
         vat: `${base}/tax?${book}&period=${periodCode}`,
         assets: `${base}/assets?${book}`,
         bank: `${base}/bank?${book}`,
@@ -66,7 +67,7 @@ export function BlockerList({
         <ul className="space-y-compact text-sm">
             {groupBlockers(blockers).map(({ code, refs, count, amountMinor }) => {
                 const place = closeBlockerPlace(code);
-                const text = code === 'VAT_NOT_CLAIMED' && amountMinor === undefined
+                const text = (code === 'VAT_NOT_CLAIMED' || code === 'VAT_YEAR_NOT_IN_COST') && amountMinor === undefined
                     ? t('erp.close.vatClaimNotKnown')
                     : t(`erp.close.blocker.${closeBlockerKey(code)}`, amountMinor === undefined ? undefined : { amount: closeMoney(amountMinor, currency, locale) });
                 const named = refs.map((ref) => refText(code, ref));

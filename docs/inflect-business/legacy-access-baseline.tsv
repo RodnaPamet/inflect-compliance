@@ -172,6 +172,7 @@ page	calendar	-	ADMIT	ADMIT	ADMIT
 page	clauses	-	ADMIT	ADMIT	ADMIT
 page	client	-	REFUSE	REFUSE	ADMIT
 page	client/requests/[requestId]	-	REFUSE	REFUSE	ADMIT
+page	company-papers	-	ADMIT	ADMIT	REFUSE
 page	controls	-	ADMIT	ADMIT	ADMIT
 page	controls/[controlId]	-	ADMIT	ADMIT	ADMIT
 page	controls/[controlId]/tests/[planId]	-	ADMIT	ADMIT	ADMIT
@@ -1081,6 +1082,11 @@ api	comments	GET	ADMIT	ADMIT	ADMIT
 api	comments	POST	ADMIT	ADMIT	ADMIT
 api	comments/[id]	PATCH	ADMIT	ADMIT	ADMIT
 api	comments/[id]	DELETE	ADMIT	ADMIT	ADMIT
+api	company-papers	GET	ADMIT	ADMIT	REFUSE
+api	company-papers	POST	ADMIT	ADMIT	REFUSE
+api	company-papers/[paperKey]/standing	PUT	ADMIT	ADMIT	REFUSE
+api	company-papers/archive	POST	ADMIT	ADMIT	REFUSE
+api	company-papers/export	GET	ADMIT	ADMIT	REFUSE
 api	content-translations	POST	ADMIT	ADMIT	ADMIT
 api	controls	GET	ADMIT	ADMIT	ADMIT
 api	controls	POST	ADMIT	ADMIT	ADMIT
@@ -1885,6 +1891,8 @@ api	erp/routed-sources/[sourceId]/review	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents	GET	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents/[documentId]	GET	REFUSE	REFUSE	REFUSE
+api	erp/sales-documents/[documentId]/cancellation-protocol	GET	REFUSE	REFUSE	REFUSE
+api	erp/sales-documents/[documentId]/cancellation-protocol	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents/[documentId]/document	GET	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents/[documentId]/notes	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents/[documentId]/pdf	GET	REFUSE	REFUSE	REFUSE
@@ -1929,6 +1937,7 @@ api	erp/supplier-bills/[billId]/order-statement	POST	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills/[billId]/order-statement/confirm	POST	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills/[billId]/post	POST	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills/[billId]/reject	POST	REFUSE	REFUSE	REFUSE
+api	erp/supplier-bills/[billId]/tax-to-cost	POST	REFUSE	REFUSE	REFUSE
 api	erp/suppliers	GET	REFUSE	REFUSE	REFUSE
 api	erp/suppliers	POST	REFUSE	REFUSE	REFUSE
 api	erp/suppliers/[supplierId]	GET	REFUSE	REFUSE	REFUSE
@@ -2442,6 +2451,7 @@ api	pm/timesheets/[timesheetId]/reopen	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/[timesheetId]/return	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/[timesheetId]/withdraw	POST	REFUSE	REFUSE	REFUSE
 api	pm/timesheets/week	GET	REFUSE	REFUSE	REFUSE
+api	pm/together	GET	REFUSE	REFUSE	REFUSE
 api	pm/uploads	POST	REFUSE	REFUSE	REFUSE
 api	pm/uploads/[uploadId]	HEAD	REFUSE	REFUSE	REFUSE
 api	pm/uploads/[uploadId]	PATCH	REFUSE	REFUSE	REFUSE

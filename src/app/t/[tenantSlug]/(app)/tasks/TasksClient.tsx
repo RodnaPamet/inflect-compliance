@@ -9,10 +9,11 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useGuardedPush } from '@/lib/nav/use-guarded-push';
 import { useTranslations } from 'next-intl';
-import { Plus, Trash } from '@inflect/ui/components/ui/icons/glyphs';
+import { FileContent, Plus, Trash } from '@inflect/ui/components/ui/icons/glyphs';
 import { ViewsMenu } from '@/components/ui/views-menu';
 import { NewTaskModal } from './NewTaskModal';
 import { AsidePanel } from '@/components/ui/aside-panel';
+import { useEditionAdmits } from '@/lib/edition/use-edition';
 import { useOffersPage } from '@/lib/modules/use-offered-pages';
 import { TaskEditPanel } from '@/components/controls-shared/TaskEditPanel';
 import { AppIcon } from '@/components/icons/AppIcon';
@@ -505,6 +506,7 @@ function TasksPageInner({
     } = useThresholdLoadMore(sortedTasks);
     const tGroup = useTranslations('common.filterGroups');
     const offersPage = useOffersPage();
+    const editionAdmits = useEditionAdmits();
     const tc = useContentText();
     const builtFilters = useMemo(
         () =>
@@ -1386,6 +1388,12 @@ function TasksPageInner({
                                     {
                                         id: 'views',
                                         items: [
+                                            offersPage('/company-papers') && editionAdmits(tenantHref('/company-papers')) && {
+                                                id: 'tasks-company-papers',
+                                                label: t('list.companyPapers'),
+                                                icon: <FileContent className="size-4" />,
+                                                href: tenantHref('/company-papers'),
+                                            },
                                             canRestoreDeleted && {
                                                 id: 'show-deleted-toggle',
                                                 label: showDeleted ? t('list.showLive') : t('list.showDeleted'),

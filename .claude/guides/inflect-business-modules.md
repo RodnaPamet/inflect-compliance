@@ -2292,7 +2292,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   addresses come from the SAF-T profiles, and a missing one refuses the invoice
   BEFORE a number is used. The protocol under чл. 117 is `ErpSelfChargeProtocol`,
   one writer (`self-charge-protocols.ts`), one live per bill, voided and never
-  deleted; both registers take its number from it. A bill in another currency
+  deleted; both registers take its number from it. The one under чл. 116 ал. 4
+  (`sales-cancellation.ts`) belongs to a VOIDED document alone, until 30 June
+  2028, and changes no register or journal. A bill in another currency
   is approved only with its euro rate. A ruleset is a new version per year:
   changing `BG_VAT_RULESET_2026` or `_2027` changes its hash, and so asks for a
   new accountant's review.
@@ -2552,6 +2554,19 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   - There is no brake of its own: the hold stops a workspace, a freeze stops an
     area, and the earlier phases' brakes still apply. A cutover turns on no
     bank, filing or payment channel (U08, U10, U11, U12, U17 stay open).
+- **The company papers list is tasks and evidence, never a record type (P38)**
+  (`lib/company-papers/`, `usecases/company-papers*.ts`, page `/company-papers`,
+  the compliance product's: refused in EXPLICIT mode and in an audit firm). A
+  round is a `Task` whose `createKey` is `company-paper:<paper>:<n>`, which no
+  request can write. Finishing one opens the next in the same transaction
+  (`reconcileTaskSource`), and a leaver's papers go to the longest-standing Owner
+  in the transaction that ends the membership (`stopLeaverAccessInTx`); the daily
+  `company-papers-sweep` finds what reached nobody and rings for what is late or
+  has no task or date. Nothing it shows may read as the law being met
+  (`tests/unit/company-papers/wording.test.ts`), and no lawyer has reviewed it.
+  Evidence on such a task refuses a sick note or an ЕГН in its words, on every
+  writer and on a linked record too (`assertPaperEvidenceNamesNobody`); the file
+  itself is never read. Dates owed to an authority are not on it.
 - **ERP's checks and deadlines (P30)** (`erp-checks.prisma`, `src/lib/erp/{checks,duties}`,
   `usecases/erp/{vat-checks,reference-rates,duties}.ts`). Both look-ups are on
   by the owner's decision of 2027-01-01 (U33); their brakes are constants
