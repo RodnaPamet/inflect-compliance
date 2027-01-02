@@ -52,6 +52,7 @@ const ROWS_AT_A_TIME = 1_000;
  * listed products as many. As at the moment of the last decision read first.
  */
 export async function readMarginBook(ctx: RequestContext, runId: string, most?: number): Promise<MarginBook> {
+    assertCanRecordInventory(ctx);
     const { run, view, files, decidedUntil } = await runInTenantContext(ctx, async (db) => {
         const found = await AuditInventoryRunRepository.get(db, ctx, runId);
         if (!found || found.procedure !== 'MARGIN') throw notFound('Calculation not found');

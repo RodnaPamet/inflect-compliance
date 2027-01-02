@@ -51,7 +51,8 @@ function sayers({ wording, tRun }: MarginReportWords, currency: string | null) {
     const inTenths = new Intl.NumberFormat(wording.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'negative' });
     const plain = new Intl.NumberFormat(wording.locale);
     // A decimal of up to six places, formatted exactly: Intl reads a numeric string without a float.
-    const cents = (amount: string) => `${inCents.format(amount as unknown as number)}${currency ? ` ${currency}` : ''}`;
+    const exactly = (amount: string) => amount as Intl.StringNumericLiteral;
+    const cents = (amount: string) => `${inCents.format(exactly(amount))}${currency ? ` ${currency}` : ''}`;
     const dates = reportDates(wording);
     return {
         t,
@@ -61,7 +62,7 @@ function sayers({ wording, tRun }: MarginReportWords, currency: string | null) {
         margin: (figure: MarginFigure) => (figure.margin === null ? '—' : cents(figure.margin)),
         percent: (figure: MarginFigure) => {
             const { percent, why } = marginPercent(figure);
-            return percent === null ? tRun(`run.marginNotGiven.${why ?? 'COST_INCOMPLETE'}`) : `${inTenths.format(percent as unknown as number)}%`;
+            return percent === null ? tRun(`run.marginNotGiven.${why ?? 'COST_INCOMPLETE'}`) : `${inTenths.format(exactly(percent))}%`;
         },
         group: (group: string | null) => group ?? tRun('noGroup'),
         at: (iso: string) => dates.dateTime(iso),
