@@ -10,7 +10,7 @@ import { useCallback, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ApiClientError } from '@/lib/api-client';
 import { erpSend } from '@/lib/erp/send-ui';
-import type { FieldProblem } from '@/lib/erp/saft/profile-rules';
+import type { FieldProblem } from '@/lib/erp/field-checks';
 import { saftFieldKey, saftRefusalKey } from '@/lib/erp/saft/saft-ui';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 

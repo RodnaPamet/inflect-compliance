@@ -16,6 +16,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { CIT_MONTHS, citRemovePath, type CitEntryWire } from '@/lib/erp/cit/cit-ui';
 import type { CitEntryKind } from '@/lib/erp/cit/contract';
+import { isCitExpenseKind } from '@/lib/erp/cit/expense-tax';
 import { erpSend } from '@/lib/erp/send-ui';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
 import type { CitPageProps } from './CorporateTaxClient';
@@ -39,6 +40,7 @@ export function EntrySection({ entryKind, data, tenantSlug, userId, canManage, m
     const active = all.filter((e) => e.entryStatus === 'ACTIVE' && !hidden.has(e.id));
     const removed = all.filter((e) => e.entryStatus !== 'ACTIVE');
     const titleOf = (e: CitEntryWire): string => {
+        if (entryKind === 'EXPENSE_TAX') return isCitExpenseKind(e.entryCode) ? t(`expenseKind.${e.entryCode}`) : e.entryCode;
         if (entryKind === 'LOSS') return t('entry.lossOf', { year: e.entryCode });
         const month = CIT_MONTHS.find((m) => m === e.entryCode);
         if (entryKind === 'ADVANCE') return month ? t('entry.advanceFor', { month: t(`part.${month}`) }) : e.entryCode;
@@ -88,7 +90,7 @@ export function EntrySection({ entryKind, data, tenantSlug, userId, canManage, m
             </div>
             {e.citExplanation && <p className="break-words text-sm text-content-default">{e.citExplanation}</p>}
             <dl className="grid grid-cols-2 gap-default md:grid-cols-4">
-                {e.usedMinor !== null && <Fact label={t('field.used')} value={money(e.usedMinor)} />}
+                {e.usedMinor !== null && <Fact label={t(entryKind === 'EXPENSE_TAX' ? 'expenseTax.less' : 'field.used')} value={money(e.usedMinor)} />}
                 {e.occurredOn && <Fact label={t('field.occurredOn')} value={formatDate(e.occurredOn)} />}
                 <Fact label={t('field.proofRef')} value={e.proofRef} />
                 <Fact label={t('entry.statedBy')} value={t('entry.byOn', { name: nameOf(e.statedByUserId), day: formatDate(e.createdAt) })} />

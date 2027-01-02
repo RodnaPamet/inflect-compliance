@@ -91,7 +91,7 @@ const NEEDS: Record<string, Key> = {
     'POST attempts/[attemptId]/signing-refusal': 'filings_manage', 'POST attempts/[attemptId]/uncertain': 'filings_manage', 'POST scope': 'filings_manage',
     'POST packets': 'accounting_manage', 'POST packets/[packetId]/continue': 'accounting_manage', 'POST packets/[packetId]/submit': 'accounting_manage',
     'POST packets/[packetId]/withdraw': 'accounting_manage', 'POST corporate-tax/entries': 'accounting_manage', 'POST corporate-tax/entries/[entryId]/remove': 'accounting_manage',
-    'PUT corporate-tax/facts': 'accounting_manage', 'PUT saft/mappings': 'accounting_manage', 'PUT saft/parties/[partyId]': 'accounting_manage', 'PUT saft/profile': 'accounting_manage',
+    'PUT corporate-tax/facts': 'accounting_manage', 'PUT corporate-tax/profile': 'accounting_manage', 'PUT saft/mappings': 'accounting_manage', 'PUT saft/parties/[partyId]': 'accounting_manage', 'PUT saft/profile': 'accounting_manage',
     'PUT approver-setting': 'accounting_approve', 'POST packets/[packetId]/decision': 'accounting_approve', 'POST rules/reviews': 'accounting_approve', 'POST scope/[positionId]/decision': 'accounting_approve',
 };
 
@@ -101,7 +101,7 @@ const id = { bookId: '', packetId: '', filingId: '', attemptId: '', authorityId:
 const QUERY: Record<string, () => Record<string, string>> = {
     'GET approver-setting': () => ({ bookId: id.bookId }), 'GET attempts': () => ({ bookId: id.bookId }), 'GET attempts/unresolved': () => ({ bookId: id.bookId }),
     'GET calendar': () => ({ bookId: id.bookId, year: '2026' }), 'GET corporate-tax': () => ({ bookId: id.bookId, taxYear: '2026' }), 'GET corporate-tax/estimate': () => ({ bookId: id.bookId, taxYear: '2026' }),
-    'GET packets': () => ({ bookId: id.bookId }), 'GET rules': () => ({ bookId: id.bookId, ...SAF_T }), 'GET saft/mappings': () => ({ bookId: id.bookId, mappingKind: 'ACCOUNT' }),
+    'GET corporate-tax/profile': () => ({ bookId: id.bookId }), 'GET packets': () => ({ bookId: id.bookId }), 'GET rules': () => ({ bookId: id.bookId, ...SAF_T }), 'GET saft/mappings': () => ({ bookId: id.bookId, mappingKind: 'ACCOUNT' }),
     'GET saft/parties': () => ({ bookId: id.bookId, partyKind: 'CUSTOMER' }), 'GET saft/parties/[partyId]': () => ({ bookId: id.bookId, partyKind: 'CUSTOMER' }), 'GET saft/profile': () => ({ bookId: id.bookId }),
     'GET saft/readiness': () => ({ bookId: id.bookId, periodLabel: '2026-01' }), 'GET saft/units': () => ({ words: 'kilogram' }), 'GET scope': () => ({ bookId: id.bookId }),
     'GET scope/in-force': () => ({ bookId: id.bookId, ...SAF_T }),
@@ -137,6 +137,13 @@ const BODY: Record<string, () => Body> = {
     'POST rules/reviews': () => ({ bookId: id.bookId, ...SAF_T, rulesetHash: id.rulesHash, reviewOutcome: 'REFUSED', opinionRef: 'Opinion X' }),
     'PUT approver-setting': () => ({ bookId: id.bookId, secondApprover: false, expectedRevision: 0 }),
     'PUT corporate-tax/facts': () => ({ bookId: id.bookId, taxYear: 2026, activity: 'ACTIVE', expectedVersion: 0 }),
+    'PUT corporate-tax/profile': () => ({
+        bookId: id.bookId, expectedRevision: 0, profile: {
+            companyName: 'Synthetic EOOD', entityKind: 'NON_FINANCIAL', address: { region: null, municipality: null, city: 'Sofia', street: '1 Test', postalCode: null },
+            representatives: [{ name: 'Person One', personalNumber: '12345678' }], accountant: { kind: 'PERSON', name: 'Person Two', personalNumber: '87654321', tie: 'CONTRACT' },
+            activityCode: '62100', activityName: 'Programming', hasPlaceAbroad: false, hasIncomeAbroad: false, refund: null,
+        },
+    }),
     'POST corporate-tax/entries': () => ({ bookId: id.bookId, taxYear: 2026, entryKind: 'ADVANCE', entryCode: '05', amount: '10.00', occurredOn: '2026-05-15', proofRef: 'BANK-5', commandId: t.cmd() }),
     'POST corporate-tax/entries/[entryId]/remove': () => ({ expectedVersion: 1 }),
     'PUT saft/profile': () => ({ bookId: id.bookId, expectedRevision: 0, profile: saftProfile() }),
@@ -181,7 +188,7 @@ async function counts() {
     return {
         packets: await prisma.erpFilingPacket.aggregate({ ...version, _count: true }), parts: await prisma.erpFilingPacketPart.count(where), scopes: await prisma.erpFilingScope.aggregate({ ...version, _count: true }),
         attempts: await prisma.erpFilingAttempt.aggregate({ ...version, _count: true }), events: await prisma.erpFilingAttemptEvent.count(where), settings: await prisma.erpFilingApproverSetting.count(where),
-        filings: await prisma.erpFilingObligation.aggregate({ ...version, _count: true }), reviews: await prisma.erpTaxRulesetReview.count(where), citYears: await prisma.erpCitYear.count(where),
+        filings: await prisma.erpFilingObligation.aggregate({ ...version, _count: true }), reviews: await prisma.erpTaxRulesetReview.count(where), citYears: await prisma.erpCitYear.count(where), citProfiles: await prisma.erpCitProfile.count(where),
         citEntries: await prisma.erpCitEntry.aggregate({ ...version, _count: true }), profiles: await prisma.erpSaftProfile.count(where), parties: await prisma.erpSaftParty.count(where), mappings: await prisma.erpSaftMapping.count(where),
     };
 }
@@ -271,7 +278,7 @@ describe('who reaches a filing route', () => {
     test('the routes on disk are the ones reviewed here and the ones the module declares', async () => {
         expect(WRITES.map((r) => r.name).sort()).toEqual(Object.keys(BODY).sort());
         expect(WRITES.map((r) => r.name).sort()).toEqual(Object.keys(NEEDS).sort());
-        expect(READS.length).toBe(20);
+        expect(READS.length).toBe(21);
         const onDisk = [...new Set(ROUTES.map((r) => `erp/filings/${r.name.slice(r.method.length + 1)}`.replace(/\/$/, '')))].sort();
         const declared = ERP_MANIFEST.apis.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).filter((a) => /^erp\/filings(\/|$)/.test(a)).sort();
         expect(declared).toEqual(onDisk);
@@ -513,6 +520,7 @@ describe('ERP alone, without CRM, GRC or Audit', () => {
         await step('PUT approver-setting', 'owner', {}, { bookId, secondApprover: true, expectedRevision: 1 });
         await step('POST rules/reviews', 'controller', {}, { bookId, reviewOutcome: 'APPROVED' });
         await step('PUT corporate-tax/facts', 'clerk', {}, { bookId });
+        await step('PUT corporate-tax/profile', 'clerk', {}, { bookId });
         const entry = await step('POST corporate-tax/entries', 'clerk', {}, { bookId }, 201);
         await step('POST corporate-tax/entries/[entryId]/remove', 'clerk', { entryId: entry.id }, { expectedVersion: entry.version });
         await step('PUT saft/profile', 'clerk', {}, { bookId });

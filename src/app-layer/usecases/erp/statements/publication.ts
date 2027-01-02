@@ -10,11 +10,12 @@ import type { Prisma } from '@prisma/client';
 import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
-import { ConflictError, notFound } from '@/lib/errors/types';
+import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
 import { ATTACHED_COMPONENTS, type AttachedComponent, type ProfileComponent } from '@/lib/erp/statements/profile';
 import {
-    attachmentProblem, manifestComponents, PUBLICATION_APPLICATION, PUBLICATION_CONTRACT, publicationFactsOf, type Attachment, type EvidenceRef, type PublicationManifest,
+    attachmentProblem, manifestComponents, PUBLICATION_APPLICATION, PUBLICATION_CONTRACT, PUBLICATION_PACKAGES_MAX, PUBLICATION_ROUTES, publicationFactsOf, type Attachment, type EvidenceRef,
+    type PublicationManifest, type PublicationRoute,
 } from '@/lib/erp/statements/publication';
 import { ERP_PUBLICATION_ACTIVE } from '@/lib/erp/statements/publication-brake';
 import { contentHashOf } from '@/lib/erp/vat/hash';
@@ -25,6 +26,7 @@ import { assertSignable, readSignaturesInTx, signersOfSetInTx } from './signatur
 import { cleanFiscalYear } from './source';
 import { asStored, cleanEvidence, cleanPastDay } from './support';
 import { assertErpEffectsOpenInTx } from '../cutover/authority';
+import { readActivityStandingInTx } from '../year-end/activity-standing';
 
 export const PUBLICATION_WITHDRAW_CODES = ['ATTACHMENT_WRONG', 'STATEMENTS_CORRECTED', 'REFUSED_BY_REGISTRY', 'OTHER'] as const;
 export type PublicationWithdrawCode = (typeof PUBLICATION_WITHDRAW_CODES)[number];
@@ -64,9 +66,27 @@ function audit(event: string, p: PackageRow, more: Record<string, unknown> = {})
 export interface PrepareErpPublicationInput {
     readonly commandId: string;
     readonly setId: string;
+    /** At the single entry point: made by the statistics institute, or attached. */
+    readonly route?: PublicationRoute;
     readonly adoption: EvidenceRef & { readonly adoptedOn: string };
     readonly representative: EvidenceRef;
     readonly attachments: readonly Attachment[];
+}
+
+/** The route a year's package takes and the report it follows, or why it may not be prepared. */
+async function routeInTx(db: PrismaTx, ctx: RequestContext, bookId: string, fiscalYear: number, asked: PublicationRoute | undefined): Promise<Pick<PublicationManifest, 'application' | 'route' | 'activityReport'>> {
+    if (publicationFactsOf(fiscalYear)?.channel !== 'SINGLE_ENTRY_POINT') {
+        if (asked) throw badRequest('The statements of this year have one way in.', { reason: 'ERP_FIELD_INVALID', field: 'route' });
+        return { application: PUBLICATION_APPLICATION, route: null, activityReport: null };
+    }
+    if (!asked) throw badRequest('Say whether the statistics institute makes the statements or you attach them.', { reason: 'ERP_FIELD_INVALID', field: 'route' });
+    const filed = await db.erpPublicationPackage.count({ where: { tenantId: ctx.tenantId, bookId, fiscalYear, packageStatus: 'FILED' } });
+    if (filed >= PUBLICATION_PACKAGES_MAX) throw new ConflictError('The entry point takes two packages for a year, and both are filed.', { reason: 'ERP_PUBLICATION_LIMIT', fiscalYear });
+    const report = await readActivityStandingInTx(db, ctx.tenantId, bookId, fiscalYear);
+    if (asked === 'GENERATED_BY_NSI' && (!report || report.toCorrect)) {
+        throw new ConflictError('The institute makes the statements from the activity report. File the report, or its correction, and record the number first.', { reason: report ? 'ERP_PUBLICATION_REPORT_TO_CORRECT' : 'ERP_PUBLICATION_REPORT_MISSING', fiscalYear });
+    }
+    return { application: null, route: asked, activityReport: report && { incomingNumber: report.incomingNumber, filedOn: report.filedOn } };
 }
 
 export async function prepareErpPublicationPackage(ctx: RequestContext, bookId: string, input: PrepareErpPublicationInput, now = new Date()) {
@@ -75,7 +95,8 @@ export async function prepareErpPublicationPackage(ctx: RequestContext, bookId: 
     const adoption = { ...cleanEvidence(input.adoption, 'adoption'), adoptedOn: cleanPastDay(input.adoption.adoptedOn, 'adoption.adoptedOn', now) };
     const representative = cleanEvidence(input.representative, 'representative');
     const attachments = input.attachments.map((a) => ({ component: oneOf<AttachedComponent>(a.component, ATTACHED_COMPONENTS, 'attachments.component'), ...cleanEvidence(a, 'attachments') }));
-    const commandHash = erpFingerprint({ by: ctx.userId, bookId, setId: input.setId, adoption, representative, attachments });
+    const route = input.route === undefined ? undefined : oneOf<PublicationRoute>(input.route, PUBLICATION_ROUTES, 'route');
+    const commandHash = erpFingerprint({ by: ctx.userId, bookId, setId: input.setId, adoption, representative, attachments, ...(route ? { route } : {}) });
     return runInTenantContext(ctx, async (db) => {
         const book = await readTaxBook(db, ctx, bookId);
         await lockTaxBook(db, bookId);
@@ -100,8 +121,9 @@ export async function prepareErpPublicationPackage(ctx: RequestContext, bookId: 
         if (problem) throw new ConflictError('Attach exactly the components the reporting profile asks for.', { reason: 'ERP_PUBLICATION_ATTACHMENTS', ...problem });
         const live = await db.erpPublicationPackage.findFirst({ where: { tenantId: ctx.tenantId, setId: set.id, packageStatus: { not: 'WITHDRAWN' } }, select: { id: true, packageStatus: true } });
         if (live) throw new ConflictError('These statements already have a publication package.', { reason: 'ERP_PUBLICATION_EXISTS', packageId: live.id, packageStatus: live.packageStatus });
+        const way = await routeInTx(db, ctx, bookId, set.fiscalYear, route);
         const manifest: PublicationManifest = asStored({
-            contract: PUBLICATION_CONTRACT, application: PUBLICATION_APPLICATION, facts: publicationFactsOf(set.fiscalYear), entity: { label: book.entityLabel, taxpayerId: book.taxpayerId },
+            contract: PUBLICATION_CONTRACT, ...way, facts: publicationFactsOf(set.fiscalYear), entity: { label: book.entityLabel, taxpayerId: book.taxpayerId },
             fiscalYear: set.fiscalYear,
             statements: { setId: set.id, revision: set.revision, contentHash: set.contentHash, framework: set.framework, currency: set.currency, approvedAt: (set.approvedAt as Date).toISOString() },
             components: manifestComponents(components, attachments),
@@ -197,6 +219,7 @@ export async function listErpPublicationPackages(ctx: RequestContext, bookId: st
         return {
             items: rows.slice(0, 50).map((r) => ({ ...publicationPackageView(r), can: affordances(ctx, r) })), truncated: rows.length > 50,
             facts: fiscalYear === undefined ? null : publicationFactsOf(fiscalYear), active: ERP_PUBLICATION_ACTIVE,
+            activityReport: fiscalYear === undefined ? null : await readActivityStandingInTx(db, ctx.tenantId, bookId, fiscalYear),
         };
     });
 }

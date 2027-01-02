@@ -259,7 +259,7 @@ model ErpFilingPacketPart {
   id               String   @id @default(cuid())
   tenantId         String
   packetId         String
-  /// `SAFT_XML`, `CIT_SCHEDULE` or `CIT_SCHEDULE_CSV`.
+  /// `SAFT_XML`, `CIT_SCHEDULE`, `CIT_SCHEDULE_CSV` or `CIT_RETURN_XML`.
   partKind         String
   partNo           Int
   partSha256       String

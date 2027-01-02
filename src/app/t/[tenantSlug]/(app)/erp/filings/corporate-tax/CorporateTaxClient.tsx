@@ -24,6 +24,7 @@ import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { FilingsNav } from '../FilingsNav';
 import { CitBody } from './CitBody';
 import { CitStrip } from './CitStrip';
+import { CompanyModal } from './CompanyModal';
 import { EntryModal } from './EntryModal';
 import { FactsModal } from './FactsModal';
 import { buildErpCitFilters, ERP_CIT_FILTER_KEYS, type CitFilterOptions } from './filter-defs';
@@ -191,6 +192,7 @@ function CorporateTaxInner({ tenantSlug, books, initialBookId, initialYear, init
         >
             {page && dialogs.dialog?.kind === 'facts' && <FactsModal {...page} part={dialogs.dialog.part} onClose={dialogs.close} onDone={dialogs.done} onStale={dialogs.stale} />}
             {page && dialogs.dialog?.kind === 'entry' && <EntryModal {...page} entryKind={dialogs.dialog.entryKind} onClose={dialogs.close} onDone={dialogs.done} onStale={dialogs.stale} />}
+            {page && dialogs.dialog?.kind === 'company' && <CompanyModal {...page} onClose={dialogs.close} onDone={dialogs.done} onStale={dialogs.stale} />}
         </EntityListPage>
     );
 }

@@ -12,6 +12,7 @@ import { closeMoney } from '@/lib/erp/close/close-ui';
 import { AdvanceCheck, NextAdvances } from './CitAdvances';
 import { CitLosses } from './CitLosses';
 import { CitRows } from './CitRows';
+import { ExpenseTaxes } from './ExpenseTaxes';
 import { Fact, Section } from './fields';
 
 export function CitPacketContent({ content, currency }: { content: unknown; currency: string }) {
@@ -50,6 +51,7 @@ export function CitPacketContent({ content, currency }: { content: unknown; curr
                 <CitRows rows={computation.rows} money={money} />
             </Section>
             <CitLosses losses={computation.losses} money={money} taxYear={made.taxYear} />
+            {computation.expenseTaxes && <ExpenseTaxes taxes={computation.expenseTaxes} money={money} />}
             <AdvanceCheck check={computation.advanceCheck} money={money} />
             {computation.nextAdvances && <NextAdvances next={computation.nextAdvances} money={money} nextYear={String(made.taxYear + 1)} />}
             {made.notIncluded.length > 0 && (

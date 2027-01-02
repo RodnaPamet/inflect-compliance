@@ -6,9 +6,9 @@
  * Every text arrives already cleaned of markup. A problem names the field,
  * never the value.
  */
+import { asRecord, checked, line, matching, Refused, required, type Checked } from '../field-checks';
 import { SAFT_AREAS, SAFT_COUNTRIES } from './codes';
 import { identifierProblem, isBulgarianCompanyNumber, SAFT_IDENTIFIER_KINDS, type SaftIdentifier, type SaftIdentifierKind } from './identification';
-import { hasIllegalXmlCharacter } from './xml-writer';
 
 export interface SaftAddress {
     readonly street: string | null;
@@ -56,48 +56,8 @@ export interface SaftPartyDetails {
     readonly related: boolean;
 }
 
-export interface FieldProblem {
-    readonly field: string;
-    readonly code: 'REQUIRED' | 'TOO_LONG' | 'NOT_VALID';
-    readonly max?: number;
-}
-
 export const SAFT_IBANS_MAX = 50;
 export const SAFT_PARENTS_MAX = 10;
-
-export type Checked<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly problem: FieldProblem };
-
-class Refused extends Error {
-    constructor(readonly problem: FieldProblem) {
-        super(problem.code);
-    }
-}
-
-type Loose = Readonly<Record<string, unknown>>;
-
-const asRecord = (value: unknown, field: string): Loose => {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Refused({ field, code: 'REQUIRED' });
-    return value as Loose;
-};
-
-function line(value: unknown, field: string, max: number): string | null {
-    const v = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
-    if (v === '') return null;
-    if ([...v].length > max) throw new Refused({ field, code: 'TOO_LONG', max });
-    if (hasIllegalXmlCharacter(v)) throw new Refused({ field, code: 'NOT_VALID' });
-    return v;
-}
-
-function required(value: unknown, field: string, max: number): string {
-    const v = line(value, field, max);
-    if (v === null) throw new Refused({ field, code: 'REQUIRED' });
-    return v;
-}
-
-function matching(value: string, field: string, ok: boolean): string {
-    if (!ok) throw new Refused({ field, code: 'NOT_VALID' });
-    return value;
-}
 
 function addressOf(value: unknown, field: string): SaftAddress {
     const a = asRecord(value, field);
@@ -146,15 +106,6 @@ function parentOf(value: unknown, field: string): SaftParent {
         place: 'ABROAD', nameCyrillic: required(p.nameCyrillic, `${field}.nameCyrillic`, 70), nameLatin: required(p.nameLatin, `${field}.nameLatin`, 70),
         country: matching(country, `${field}.country`, SAFT_COUNTRIES.has(country) && country !== 'BG'),
     };
-}
-
-function checked<T>(make: () => T): Checked<T> {
-    try {
-        return { ok: true, value: make() };
-    } catch (e) {
-        if (e instanceof Refused) return { ok: false, problem: e.problem };
-        throw e;
-    }
 }
 
 /** The company's details as they are stored, or the first field that is not right. */

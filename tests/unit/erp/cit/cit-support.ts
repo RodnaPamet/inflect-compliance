@@ -28,6 +28,7 @@ export interface YearInUnits {
     readonly stated?: ReadonlyArray<readonly [string, number]>;
     readonly losses?: ReadonlyArray<readonly [year: number, amount: number, used: number]>;
     readonly advances?: ReadonlyArray<readonly [month: string, amount: number]>;
+    readonly expenses?: ReadonlyArray<readonly [kind: string, spent: number, less: number]>;
     readonly facts?: Partial<CitFacts> | null;
 }
 
@@ -43,6 +44,7 @@ export function compute(y: YearInUnits): CitComputation {
         adjustments: (y.stated ?? []).map(([code, amount], i) => ({ id: `entry-${i}`, code, amountMinor: cents(amount) })),
         losses: (y.losses ?? []).map(([year, amount, used]) => ({ year, amountMinor: cents(amount), usedMinor: cents(used) })),
         advances: (y.advances ?? []).map(([code, amount], i) => ({ id: `advance-${i}`, code, amountMinor: cents(amount) })),
+        expenseBases: (y.expenses ?? []).map(([kind, spent, less], i) => ({ id: `expense-${i}`, kind, amountMinor: cents(spent), lessMinor: cents(less) })),
         facts: y.facts === null ? null : { ...FACTS, ...y.facts },
     });
 }

@@ -24,6 +24,7 @@ import { decideErpReportingProfile, proposeErpReportingProfile } from '@/app-lay
 import { REPORTING_COMPONENTS, type OmissionCode, type ReportingComponent } from '@/lib/erp/statements/profile';
 import type { RequestContext } from '@/app-layer/types';
 import { openErpAreas } from './erp-cutover-fixture';
+import { yearEndTables } from './erp-year-end';
 
 export const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 export const command = () => `cmd-${randomUUID()}`;
@@ -147,6 +148,7 @@ export function statementsFixture(prisma: PrismaClient, w: LedgerWorld) {
     }
 
     const tearDown = () => w.tearDown([
+        ...yearEndTables(prisma),
         (q) => prisma.erpPublicationPackage.deleteMany(q),
         (q) => prisma.erpStatementSignature.deleteMany(q),
         (q) => prisma.erpStatementSet.deleteMany(q),

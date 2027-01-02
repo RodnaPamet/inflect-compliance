@@ -30,6 +30,7 @@ import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
 import { closeCommand, closeLine, closeWorld, type CloseCompany } from '../helpers/erp-close';
 import { assetWorld, COMPUTERS, type AssetBook } from '../helpers/erp-assets-fixture';
 import { filingWorld } from '../helpers/erp-filing-fixture';
+import { activityNumberFor } from '../helpers/erp-year-end';
 import { createErpAssetClass } from '@/app-layer/usecases/erp/assets/classes';
 import { createErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
 import { decideErpCloseAdjustment, proposeErpCloseAdjustment } from '@/app-layer/usecases/erp/close/adjustments';
@@ -114,7 +115,7 @@ beforeAll(async () => {
     for (const [entryCode, occurredOn, amount] of [['03', '2026-04-15', '1000.00'], ['06', '2026-07-15', '1000.00'], ['09', '2026-10-15', '1700.02']]) await state({ entryKind: 'ADVANCE', entryCode, occurredOn, amount });
 });
 afterAll(async () => {
-    await cw.tearDown([...f.tables().slice(0, 11), ...a.tables()]);
+    await cw.tearDown([...f.ownTables(), ...a.tables()]);
     await prisma.$disconnect();
 });
 
@@ -155,6 +156,7 @@ describe('the corporate tax of a year, by hand and by the product', () => {
     it('is the same in the packet two people settle, and that packet is not handed over as the agency\'s form', async () => {
         await f.approveScope(c.bookId, SERVICE);
         await f.approveRules(c.bookId, SERVICE, '2026');
+        await activityNumberFor(c.owner, c.bookId);
         const started = await prepareErpFilingPacket(c.clerk, { bookId: c.bookId, service: SERVICE, periodLabel: '2026', commandId: a.cmd() }, MARCH);
         const draft = await continueErpFilingPacket(c.clerk, started.id, { expectedVersion: started.version }, MARCH);
         const content = draft.content as unknown as CitContent;

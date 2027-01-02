@@ -31,18 +31,21 @@ export interface CitYearChecks {
     /** Assets with tax depreciation of the year still to charge. */
     readonly taxDue: ReadonlyArray<{ readonly assetNumber: number; readonly amountMinor: bigint }>;
     readonly chargedInDisposalMonth: ReadonlyArray<{ readonly assetNumber: number; readonly periodCode: string; readonly amountMinor: bigint }>;
-    readonly categoryV: ReadonlyArray<{ readonly assetNumber: number; readonly annualRateBp: number; readonly inServiceOn: string }>;
+    readonly categoryV: ReadonlyArray<{ readonly assetNumber: number; readonly annualRateBp: number; readonly inServiceOn: string; readonly electric: boolean }>;
     readonly statements: { readonly toCorrect: boolean } | null;
+    /** The year's filed activity report; `NOT_OWED` for a company with no activity. */
+    readonly activityReport: { readonly toCorrect: boolean; readonly incomingNumber: string } | 'NOT_OWED' | null;
     /** This year's losses as stated, and what last year's approved return left of each. */
     readonly losses: readonly CitLossUse[];
     readonly priorLosses: ReadonlyArray<{ readonly year: number; readonly leftMinor: bigint }> | null;
 }
 
-/** The most a car may be written off by in a year, by when it came into use. An electric one is not told apart by the register. */
+/** The most a car may be written off by in a year, by when it came into use and whether the register holds it as an electric one. */
 export function carRateFinding(ruleset: CitRuleset, car: CitYearChecks['categoryV'][number]): FilingFinding | null {
     const { maxRateBp, electricMaxRateBp, electricFrom } = ruleset.cars;
     if (car.annualRateBp <= maxRateBp) return null;
     const electric = electricMaxRateBp !== null && electricFrom !== null && car.inServiceOn >= electricFrom;
+    if (electric && car.electric && car.annualRateBp <= electricMaxRateBp) return null;
     return citFinding('CIT_CAR_RATE', {
         subject: String(car.assetNumber),
         values: { ratePercent: String(car.annualRateBp / 100), maxPercent: String(maxRateBp / 100), ...(electric ? { electricMaxPercent: String(electricMaxRateBp / 100) } : {}) },
@@ -91,6 +94,11 @@ export function citYearFindings(ruleset: CitRuleset, checks: CitYearChecks): Fil
     if (checks.basis === 'LOCKED') {
         add(checks.statements === null, 'CIT_STATEMENTS_NOT_APPROVED');
         add(checks.statements?.toCorrect === true, 'CIT_STATEMENTS_TO_CORRECT');
+        // чл. 92, ал. 3: the return names the number of the activity report, so the report goes first.
+        add(checks.activityReport === null, 'CIT_ACTIVITY_REPORT_NOT_FILED');
+        if (checks.activityReport !== null && checks.activityReport !== 'NOT_OWED' && checks.activityReport.toCorrect) {
+            out.push(citFinding('CIT_ACTIVITY_REPORT_TO_CORRECT', { subject: checks.activityReport.incomingNumber }));
+        }
     }
     out.push(...lossesAgainstPrior(checks));
     return out;

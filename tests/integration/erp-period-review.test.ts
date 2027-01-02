@@ -124,7 +124,7 @@ const sign = (set: { id: string; contentHash: string }, signerRole: SignerRole) 
     signerRole, contentHash: set.contentHash, signedOn: today(), evidenceReference: `DMS-SIGN-${signerRole}`, evidenceSha256: sha(signerRole),
 });
 const publish = (setId: string) => prepareErpPublicationPackage(c.owner, c.bookId, {
-    commandId: closeCommand(), setId, adoption: { evidenceReference: 'DMS-ADOPT-1', sha256: sha('adoption'), adoptedOn: today() },
+    commandId: closeCommand(), setId, route: 'ATTACHED' as const, adoption: { evidenceReference: 'DMS-ADOPT-1', sha256: sha('adoption'), adoptedOn: today() },
     representative: { evidenceReference: 'DMS-POWER-1', sha256: sha('power') },
     attachments: [{ component: 'NOTES', evidenceReference: 'DMS-NOTES-1', sha256: sha('notes') }, { component: 'ACTIVITY_REPORT', evidenceReference: 'DMS-REPORT-1', sha256: sha('report') }],
 });
