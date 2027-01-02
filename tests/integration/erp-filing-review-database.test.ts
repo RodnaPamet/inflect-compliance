@@ -27,7 +27,7 @@ const t = taxWorld(prisma, w);
 const f = filingWorld(prisma, w, t);
 const desk = filingDesk(prisma, w, t, f, 'DB');
 const SHA = 'd'.repeat(64);
-const TABLES = ['ErpFilingScope', 'ErpFilingApproverSetting', 'ErpCitYear', 'ErpCitEntry', 'ErpSaftProfile', 'ErpSaftParty', 'ErpSaftMapping', 'ErpFilingPacket', 'ErpFilingPacketPart', 'ErpFilingAttempt', 'ErpFilingAttemptEvent'];
+const TABLES = ['ErpFilingScope', 'ErpFilingApproverSetting', 'ErpCitYear', 'ErpCitProfile', 'ErpCitEntry', 'ErpSaftProfile', 'ErpSaftParty', 'ErpSaftMapping', 'ErpFilingPacket', 'ErpFilingPacketPart', 'ErpFilingAttempt', 'ErpFilingAttemptEvent'];
 
 beforeAll(async () => { await w.setUp(); });
 afterEach(() => { Object.assign(stand, { dispatch: true, source: 'b'.repeat(64), steps: 1 }); });

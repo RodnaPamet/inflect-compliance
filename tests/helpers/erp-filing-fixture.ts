@@ -7,6 +7,7 @@ import type { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import type { LedgerWorld } from './erp-ledger-fixture';
 import type { taxWorld } from './erp-tax-fixture';
+import { yearEndTables } from './erp-year-end';
 import {
     approveErpFilingPacket, continueErpFilingPacket, getErpFilingRules, prepareErpFilingPacket, reviewErpFilingRules, submitErpFilingPacket,
 } from '@/app-layer/usecases/erp/filing/packets';
@@ -49,10 +50,11 @@ export function filingWorld(prisma: PrismaClient, w: LedgerWorld, t: ReturnType<
         return approveErpFilingPacket(await t.as('controller'), s.id, { expectedVersion: s.version, contentHash: s.contentHash as string, acceptedWarnings: s.warningCodes });
     }
 
-    /** Everything these suites write, children first, for `tearDown`. */
-    function tables() {
+    /** What the filings themselves write, children first. */
+    function ownTables() {
         type Q = { where: { tenantId: { in: string[] } } };
         return [
+            ...yearEndTables(prisma),
             (q: Q) => prisma.erpFilingAttemptEvent.deleteMany(q),
             (q: Q) => prisma.erpFilingAttempt.deleteMany(q),
             (q: Q) => prisma.erpFilingPacketPart.deleteMany(q),
@@ -64,9 +66,10 @@ export function filingWorld(prisma: PrismaClient, w: LedgerWorld, t: ReturnType<
             (q: Q) => prisma.erpSaftProfile.deleteMany(q),
             (q: Q) => prisma.erpFilingApproverSetting.deleteMany(q),
             (q: Q) => prisma.erpFilingScope.deleteMany(q),
-            ...t.tables(),
         ];
     }
+    /** Everything these suites write, children first, for `tearDown`. */
+    const tables = () => [...ownTables(), ...t.tables()];
 
-    return { approveScope, approveRules, draft, approved, tables };
+    return { approveScope, approveRules, draft, approved, ownTables, tables };
 }

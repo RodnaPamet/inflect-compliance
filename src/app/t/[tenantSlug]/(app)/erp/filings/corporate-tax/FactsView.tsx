@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { InlineEmptyState } from '@/components/ui/inline-empty-state';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { CIT_DONATION_FIELDS, CIT_INTEREST_FIELDS } from '@/lib/erp/cit/contract';
+import { CompanySection } from './CompanySection';
 import type { CitPageProps } from './CorporateTaxClient';
 import { Fact, Section } from './fields';
 import { CIT_FACT_PARTS, type CitFactPart } from './use-cit-dialog';
@@ -26,6 +27,7 @@ export function FactsView(page: CitPageProps) {
             {CIT_FACT_PARTS.filter((part) => stated !== null || part === 'year').map((part) => (
                 <FactsPart key={part} {...page} part={part} />
             ))}
+            <CompanySection {...page} />
             {stated && (
                 <p className="text-sm text-content-muted" id="erp-cit-facts-by">
                     {t('facts.lastChanged', { name: nameOf(stated.updatedByUserId), day: formatDate(stated.updatedAt) })}

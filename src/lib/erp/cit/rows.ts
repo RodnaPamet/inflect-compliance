@@ -3,9 +3,10 @@
  * P19). The code is the stable key; the number beside it moves between form
  * years, so it is held per form year.
  *
- * The 2024 form was read in full. The 2025 numbers rest on a secondary
- * source: a new row 22 (code 8250) pushes the loss, the unemployment relief
- * and the other decreases one row down.
+ * The 2024 form was read in full, and the 2025 numbers in НАП's own file
+ * layout for that year (`dec92`): a new row 22 (code 8250), then the
+ * unemployment relief (8240) before the loss (8210), which gained two lines
+ * for losses from abroad (P35; the first version had those two swapped).
  */
 import type { CitColumn } from './contract';
 
@@ -130,9 +131,11 @@ const DECREASES: readonly CitRowRule[] = [
     ...['8150', '8160', '8170', '8180', '8190'].map((code, i) => row('DECREASE', code, String(16 + i), 'Прехвърляния и преобразуване', null)),
     row('DECREASE', '8200', '21', 'Преобразуване', 'чл. 157'),
     row('DECREASE', '8250', [null, '22'], 'Историческа цена на нематериален актив от развойна дейност', 'чл. 69'),
-    row('DECREASE', '8210', ['22', '23'], 'Приспадане на данъчна загуба', 'чл. 70-74', NO),
-    row('DECREASE', '8211', ['22.1', '23.1'], 'в т.ч. от източник в страната', 'чл. 70-74', { ...part('8210'), ...NO }),
-    row('DECREASE', '8240', ['23', '24'], 'Наети безработни лица', 'чл. 177'),
+    row('DECREASE', '8240', '23', 'Наети безработни лица', 'чл. 177'),
+    row('DECREASE', '8210', ['22', '24'], 'Приспадане на данъчна загуба', 'чл. 70-74', NO),
+    row('DECREASE', '8211', ['22.1', '24.1'], 'в т.ч. от източник в страната', 'чл. 70-74', { ...part('8210'), ...NO }),
+    row('DECREASE', '8212', [null, '24.2'], 'в т.ч. от чужбина, освобождаване с прогресия', 'чл. 73', { ...part('8210'), ...NO }),
+    row('DECREASE', '8213', [null, '24.3'], 'в т.ч. от чужбина, данъчен кредит', 'чл. 73', { ...part('8210'), ...NO }),
     row('DECREASE', '8220', ['24', '25'], 'Други намаления'),
     row('DECREASE', '0800', '8', 'Общо намаления', null, { kind: 'COMPUTED' }),
 ];

@@ -9,6 +9,7 @@
 import type { FilingFinding } from '../filing/contract';
 import { advanceCheck, divideHalfUp, nextAdvances } from './advances';
 import { citFinding, type CitComputation, type CitFacts, type CitRow, type CitRowSource } from './contract';
+import { expenseTaxes, type CitExpenseBase } from './expense-tax';
 import { donationLimit, interestLimit } from './limits';
 import { planLosses, type CitLoss } from './losses';
 import { CIT_ROW_OF, type CitRowRule } from './rows';
@@ -37,6 +38,7 @@ export interface CitInput {
     readonly adjustments: readonly CitStatedEntry[];
     readonly losses: readonly CitLoss[];
     readonly advances: readonly CitStatedEntry[];
+    readonly expenseBases: readonly CitExpenseBase[];
     readonly facts: CitFacts | null;
 }
 
@@ -62,10 +64,10 @@ class Sheet {
         return this.sources.has(code);
     }
 
-    /** A row's own amounts and its parts'. The head's "of which" row adds nothing. */
+    /** A row's own amounts and its parts'. The "of which" rows of the head and of the loss add nothing. */
     amount(code: string): bigint {
         const own = (this.sources.get(code) ?? []).reduce((sum, s) => sum + BigInt(s.amountMinor), ZERO);
-        return this.rules.filter((r) => r.parent === code && r.kind === 'PART' && r.code !== '8211').reduce((sum, r) => sum + this.amount(r.code), own);
+        return this.rules.filter((r) => r.parent === code && r.kind === 'PART' && code !== '8210').reduce((sum, r) => sum + this.amount(r.code), own);
     }
 
     /** The whole of a column: every row that is nobody's part. */
@@ -178,7 +180,7 @@ export function computeCit(input: CitInput): CitComputation {
     return {
         rows: sheet.rows(), accountingResultMinor: accounting.toString(), resultBeforeLossesMinor: beforeLosses.toString(), taxResultMinor: result.toString(),
         taxDueMinor: due.toString(), advancesMinor: paid.toString(), balanceMinor: balance.toString(), losses, advanceCheck: check,
-        nextAdvances: facts.nextYear ? nextAdvances(ruleset, taxYear, facts.nextYear) : null, findings,
+        nextAdvances: facts.nextYear ? nextAdvances(ruleset, taxYear, facts.nextYear) : null, expenseTaxes: expenseTaxes(ruleset, input.expenseBases), findings,
     };
 }
 

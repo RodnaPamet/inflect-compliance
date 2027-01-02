@@ -124,7 +124,7 @@ describe('ERP statement routes (P18.3)', () => {
         }
         expect((await step('GET sets/[setId]/signatures', 'reader')).json.complete).toBe(true);
         const publication = {
-            setId: params.setId, adoption: { evidenceReference: 'DMS-ADOPT-1', sha256: sha('a'), adoptedOn: day }, representative: { evidenceReference: 'DMS-POWER-1', sha256: sha('p') },
+            setId: params.setId, route: 'ATTACHED', adoption: { evidenceReference: 'DMS-ADOPT-1', sha256: sha('a'), adoptedOn: day }, representative: { evidenceReference: 'DMS-POWER-1', sha256: sha('p') },
             attachments: [{ component: 'NOTES', evidenceReference: 'DMS-NOTES-1', sha256: sha('n') }, { component: 'ACTIVITY_REPORT', evidenceReference: 'DMS-REPORT-1', sha256: sha('r') }],
         };
         const first = await step('POST publications', 'owner', { commandId: command(), ...publication });

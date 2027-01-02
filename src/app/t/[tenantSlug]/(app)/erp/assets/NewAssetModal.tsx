@@ -8,10 +8,11 @@
  * the dialog, so a request that got no answer is sent again as it was.
  */
 import { useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Heading } from '@/components/ui/typography';
-import { assetDraftBody, blankComponent, type AssetForm } from '@/lib/erp/assets/forms-ui';
-import { isTaxAssetCategory } from '@/lib/erp/assets/tax-ruleset';
+import { assetDraftBody, blankComponent, taxRegimesFor, type AssetForm } from '@/lib/erp/assets/forms-ui';
+import { isAssetTaxRegime, isTaxAssetCategory, taxAssetFromMinor } from '@/lib/erp/assets/tax-ruleset';
+import { assetMoney, percentText } from '@/lib/erp/assets/register-ui';
 import type { AssetClassRow, AssetDetailWire, AssetPeriod } from '@/lib/erp/assets/register-ui';
 import { minorAsText } from '@/lib/erp/ledger';
 import { newErpCommandId } from '@/lib/erp/ledger-ui';
@@ -20,7 +21,7 @@ import { ComponentFields } from './ComponentFields';
 import { ChoiceField, DayField, TextField } from './fields';
 import { ShareFields } from './ShareFields';
 import { SourceFields } from './SourceFields';
-import { useAssetSend } from './use-asset-send';
+import { ASSET_MONEY, useAssetSend } from './use-asset-send';
 
 const BLANK: AssetForm = {
     label: '', classId: '', sourceKind: 'SUPPLIER_BILL', billId: '', journalId: '', accountCode: '', openingPeriod: '', reference: '', acquiredOn: '', inServiceOn: '',
@@ -42,6 +43,7 @@ export function NewAssetModal({
     onDone: (assetId: string) => void;
 }) {
     const t = useTranslations('modules');
+    const locale = useLocale();
     const [commandId] = useState(() => newErpCommandId('erp-asset'));
     const [form, setForm] = useState<AssetForm>(BLANK);
     const { saving, error, setError, send } = useAssetSend(onClose);
@@ -49,9 +51,12 @@ export function NewAssetModal({
     const classOptions = useMemo(() => classes.map((c) => ({ value: c.id, label: `${c.code} · ${c.label}` })), [classes]);
     const chosen = classes.find((c) => c.id === form.classId) ?? null;
     const category = chosen && isTaxAssetCategory(chosen.taxCategory) ? chosen.taxCategory : null;
+    const regimes = taxRegimesFor(form, category);
+    // A rule that the days or the class no longer allow falls back to the category's own.
+    const regime = regimes.find((r) => r.regime === form.taxRegime) ?? regimes[0];
 
     const submit = async () => {
-        const built = assetDraftBody(form, category, commandId);
+        const built = assetDraftBody({ ...form, taxRegime: regime?.regime }, category, commandId);
         if (!built.ok) {
             const what = t(`erp.assetRegister.need.${built.missing}`);
             setError(built.line === undefined ? what : t('erp.assetRegister.needOnLine', { line: built.line, text: what }));
@@ -98,7 +103,22 @@ export function NewAssetModal({
                     onChange={(inServiceOn) => change({ inServiceOn })}
                     before={form.acquiredOn || undefined}
                 />
+                {regimes.length > 1 && (
+                    <ChoiceField
+                        id="erp-asset-tax-regime"
+                        label={t('erp.assetRegister.taxRegime.label')}
+                        description={t('erp.assetRegister.taxRegime.hint')}
+                        options={regimes.map((r) => ({ value: r.regime, label: t('erp.assetRegister.taxRegime.option', { rule: t(`erp.assetRegister.taxRegime.kind.${r.regime}`), rate: percentText(r.capBp, locale) }) }))}
+                        value={regime?.regime ?? ''}
+                        onChange={(value) => change({ taxRegime: isAssetTaxRegime(value) ? value : undefined })}
+                    />
+                )}
             </div>
+            {form.acquiredOn !== '' && (
+                <p className="text-sm text-content-muted" id="erp-asset-tax-from">
+                    {t('erp.assetRegister.taxAssetFrom', { amount: assetMoney(taxAssetFromMinor(form.acquiredOn), ASSET_MONEY, locale) })}
+                </p>
+            )}
             <TextField
                 id="erp-asset-reference"
                 label={t('erp.assetRegister.reference')}
@@ -114,6 +134,7 @@ export function NewAssetModal({
                     opening={form.sourceKind === 'OPENING'}
                     classLife={chosen?.usefulLifeMonths ?? null}
                     category={category}
+                    capBp={regime?.capBp}
                 />
             </section>
             <section className="space-y-default" aria-label={t('erp.assetRegister.shares.heading')}>

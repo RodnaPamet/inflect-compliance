@@ -36,6 +36,8 @@ function trackedFiles(): string[] {
     return execFileSync('git', ['ls-files', '-z'], {
         encoding: 'utf8',
         cwd: REPO_ROOT,
+        // The list passed Node's default of 1 MiB on 2027-01-02.
+        maxBuffer: 64 * 1024 * 1024,
     })
         .split('\0')
         .filter(Boolean);

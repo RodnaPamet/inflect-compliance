@@ -12,6 +12,7 @@ import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { internal } from '@/lib/errors/types';
+import { activityReportsMovedInTx } from '../year-end/activity-standing';
 
 /** More sets than a book keeps open or approved at once. */
 const SETS_MAX = 500;
@@ -59,5 +60,9 @@ export async function invalidateStatementsInTx(
             },
         });
     }
+    // The activity report of a year rests on its approved final statements.
+    await activityReportsMovedInTx(
+        db, ctx, bookId, sets.filter((s) => s.setStatus === 'APPROVED' && s.statementBasis === 'FINAL' && !s.correctionRequiredAt).map((s) => s.fiscalYear), 'STATEMENTS_TAKEN_BACK', now,
+    );
     return { invalidated, toCorrect };
 }

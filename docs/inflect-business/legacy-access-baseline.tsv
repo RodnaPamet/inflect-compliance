@@ -277,6 +277,7 @@ page	erp/suppliers	-	REFUSE	REFUSE	REFUSE
 page	erp/tax	-	REFUSE	REFUSE	REFUSE
 page	erp/tax/packages/[packageId]	-	REFUSE	REFUSE	REFUSE
 page	erp/warehouse	-	REFUSE	REFUSE	REFUSE
+page	erp/year-end	-	REFUSE	REFUSE	REFUSE
 page	evidence	-	ADMIT	ADMIT	ADMIT
 page	external-audit	-	ADMIT	ADMIT	ADMIT
 page	external-audit/[area]	-	ADMIT	ADMIT	ADMIT
@@ -1504,6 +1505,20 @@ api	erp/books/[bookId]/stock-costing/warehouses	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/subledger-reconciliation	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/trial-balance	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/unsettled-effects	GET	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/year-end	GET	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/year-end/activity-reports	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/year-end/activity-reports/[reportId]	GET	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/year-end/activity-reports/[reportId]/decision	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/year-end/activity-reports/[reportId]/file	GET	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/year-end/activity-reports/[reportId]/filed	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/year-end/activity-reports/[reportId]/keep	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/year-end/activity-reports/[reportId]/submit	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/year-end/activity-reports/[reportId]/withdraw	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/year-end/activity-reports/numbers	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/year-end/inventories	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/year-end/inventories/[inventoryId]/decision	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/year-end/owner-decisions	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/year-end/owner-decisions/[decisionId]/remove	POST	REFUSE	REFUSE	REFUSE
 api	erp/cash-boxes/[cashBoxId]	GET	REFUSE	REFUSE	REFUSE
 api	erp/cash-boxes/[cashBoxId]/close	POST	REFUSE	REFUSE	REFUSE
 api	erp/cash-boxes/[cashBoxId]/custodian	POST	REFUSE	REFUSE	REFUSE
@@ -1558,6 +1573,8 @@ api	erp/filings/corporate-tax/entries	POST	REFUSE	REFUSE	REFUSE
 api	erp/filings/corporate-tax/entries/[entryId]/remove	POST	REFUSE	REFUSE	REFUSE
 api	erp/filings/corporate-tax/estimate	GET	REFUSE	REFUSE	REFUSE
 api	erp/filings/corporate-tax/facts	PUT	REFUSE	REFUSE	REFUSE
+api	erp/filings/corporate-tax/profile	GET	REFUSE	REFUSE	REFUSE
+api	erp/filings/corporate-tax/profile	PUT	REFUSE	REFUSE	REFUSE
 api	erp/filings/packets	GET	REFUSE	REFUSE	REFUSE
 api	erp/filings/packets	POST	REFUSE	REFUSE	REFUSE
 api	erp/filings/packets/[packetId]	GET	REFUSE	REFUSE	REFUSE

@@ -160,6 +160,8 @@ export const MAIN_PAGES: readonly string[] = [
     '/erp/assets',
     '/erp/close',
     '/erp/financial-statements',
+    // P35: the five steps that close a tax year.
+    '/erp/year-end',
     // P19: the tax filing calendar, its decisions and its submissions.
     '/erp/deadlines',
     '/erp/filings',

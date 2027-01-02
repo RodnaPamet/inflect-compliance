@@ -15,10 +15,11 @@ import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent } from '@/app-layer/events/audit';
 import { badRequest } from '@/lib/errors/types';
 import { toCsv } from '@/lib/csv/format-csv';
-import { periodBounds } from '@/lib/erp/books';
+import { dateAsDay, periodBounds } from '@/lib/erp/books';
 import { minorAsText } from '@/lib/erp/ledger';
 import { addPeriods, ERP_SCHEDULE_PURPOSES, forecastAfter, type SchedulePurpose } from '@/lib/erp/assets/depreciation';
 import { assetWrittenOff, componentWrittenOff, heldOn, rollForward, type AssetFacts, type ComponentFacts } from '@/lib/erp/assets/register';
+import { taxAssetFromMinor } from '@/lib/erp/assets/tax-ruleset';
 import { assertErp, erpPageSize, isErpRecordId } from '../policy';
 import { cleanPeriodCode, oneOf, readTaxBook } from '../tax-support';
 import { assetSelect, assetView, readAssetInTx } from './assets';
@@ -86,7 +87,7 @@ function scheduleView(c: ComponentFacts, purpose: SchedulePurpose, afterPeriod: 
         carryingMinor: String(status === 'DISPOSED' ? 0 : c.costMinor - writtenOff), chargedMinor: String(c.charged[purpose]),
         revisions: c.schedules.filter((s) => s.purpose === purpose).map((s) => ({
             revision: s.revision, firstPeriod: s.firstPeriod, priorMinor: String(s.priorMinor), depreciableMinor: String(s.depreciableMinor), residualMinor: String(s.residualMinor),
-            lifeMonths: s.lifeMonths, annualRateBp: s.annualRateBp,
+            lifeMonths: s.lifeMonths, annualRateBp: s.annualRateBp, rateThroughPeriod: s.rateThroughPeriod ?? null, laterRateBp: s.laterRateBp ?? null,
         })),
         forecast: forecast.months.map((m) => ({ periodCode: m.periodCode, amountMinor: String(m.amountMinor), cumulativeMinor: String(m.cumulativeMinor) })),
         forecastTruncated: forecast.truncated,
@@ -101,9 +102,12 @@ export async function getErpAsset(ctx: RequestContext, bookId: string, assetId: 
         const asset = await readAssetInTx(db, ctx, bookId, assetId);
         const facts = (await requireRegisterInTx(db, ctx.tenantId, bookId, { throughPeriod: ALL_PERIODS, assetIds: [asset.id], anyStatus: true }))[0];
         const afterPeriod = await monthBeforeOpen(db, ctx.tenantId, bookId);
+        const acquiredOn = dateAsDay(asset.acquiredOn);
+        const tax = await db.fixedAssetSchedule.findFirst({ where: { tenantId: ctx.tenantId, assetId: asset.id, schedulePurpose: 'TAX' }, select: { taxRegime: true }, orderBy: { revision: 'desc' } });
         const events = await db.fixedAssetEvent.findMany({ where: { tenantId: ctx.tenantId, assetId: asset.id }, select: assetEventSelect, orderBy: { eventNo: 'desc' }, take: EVENTS_SHOWN_MAX + 1 });
         return {
-            ...assetView(asset), recognisedOn: facts.recognisedOn,
+            ...assetView(asset), recognisedOn: facts.recognisedOn, taxRegime: tax?.taxRegime ?? 'ORDINARY', taxAssetFromMinor: String(taxAssetFromMinor(acquiredOn)),
+            belowTaxAssetFrom: asset.costMinor < taxAssetFromMinor(acquiredOn),
             components: facts.components.map((c) => ({
                 id: c.id, componentNo: c.componentNo, label: c.label, costMinor: String(c.costMinor), impairedMinor: String(c.impairedMinor), lastChargedPeriod: c.lastChargedPeriod,
                 schedules: ERP_SCHEDULE_PURPOSES.map((purpose) => scheduleView(c, purpose, afterPeriod, asset.assetStatus)),

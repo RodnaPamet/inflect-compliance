@@ -24,6 +24,7 @@ import { asJson, lockTaxBook, oneOf, readTaxBook } from '../tax-support';
 import { cleanFiscalYear, readStatementSourceInTx, STATEMENT_BASES, type StatementBasis } from './source';
 import { asStored } from './support';
 import { approvedAloneInTx, oneClosePersonAllowedInTx } from '../close/approver';
+import { activityReportsMovedInTx } from '../year-end/activity-standing';
 
 export const STATEMENT_RETURN_CODES = ['FIGURES_WRONG', 'MAPPING_WRONG', 'COMPARATIVES_WRONG', 'PROFILE_WRONG', 'OTHER'] as const;
 export type StatementReturnCode = (typeof STATEMENT_RETURN_CODES)[number];
@@ -238,6 +239,7 @@ export async function approveErpStatements(ctx: RequestContext, bookId: string, 
             const gone = await moveSet(db, ctx, o, { setStatus: 'SUPERSEDED', closedCode: 'CORRECTED', closedByUserId: ctx.userId, closedAt: now });
             await logEvent(db, ctx, { action: 'ERP_STATEMENTS_SUPERSEDED', entityType: 'ErpStatementSet', entityId: gone.id, detailsJson: statementAudit('erp_statements_superseded', gone, { bySetId: row.id }) });
         }
+        if (old.length > 0 && row.statementBasis === 'FINAL') await activityReportsMovedInTx(db, ctx, bookId, [row.fiscalYear], 'STATEMENTS_CORRECTED', now);
         const next = await moveSet(db, ctx, row, { setStatus: 'APPROVED', approvedByUserId: ctx.userId, approvedAlone, approvedAt: now });
         await logEvent(db, ctx, {
             action: 'ERP_STATEMENTS_APPROVED', entityType: 'ErpStatementSet', entityId: next.id,

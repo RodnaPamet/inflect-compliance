@@ -25,6 +25,7 @@ export function ComponentFields({
     opening,
     classLife,
     category,
+    capBp,
 }: {
     components: readonly ComponentForm[];
     onChange: (components: ComponentForm[]) => void;
@@ -32,11 +33,13 @@ export function ComponentFields({
     /** The chosen class's life in months; null before one is chosen. */
     classLife: number | null;
     category: TaxAssetCategory | null;
+    /** The largest tax rate under the chosen rule, when it is not the category's own. */
+    capBp?: number;
 }) {
     const t = useTranslations('modules');
     const locale = useLocale();
     const change = (index: number, patch: Partial<ComponentForm>) => onChange(components.map((c, i) => (i === index ? { ...c, ...patch } : c)));
-    const rule = category ? taxRateRule(category) : null;
+    const rule = category ? taxRateRule(category, capBp) : null;
     const total = componentsCost(components);
     return (
         <div className="space-y-default" id="erp-asset-components">

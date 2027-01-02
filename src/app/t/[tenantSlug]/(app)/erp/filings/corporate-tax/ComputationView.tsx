@@ -14,6 +14,7 @@ import { CitLosses } from './CitLosses';
 import { CitRows } from './CitRows';
 import type { CitPageProps } from './CorporateTaxClient';
 import { EstimatePanel } from './EstimatePanel';
+import { ExpenseTaxes } from './ExpenseTaxes';
 import { Section } from './fields';
 import { RulesNote } from './RulesNote';
 
@@ -38,6 +39,7 @@ export function ComputationView(page: CitPageProps) {
                 <CitRows rows={computation.rows} money={money} proofOf={(entryId) => proofs.get(entryId) ?? null} />
             </Section>
             <CitLosses losses={computation.losses} money={money} taxYear={Number(year)} />
+            <ExpenseTaxes taxes={computation.expenseTaxes} money={money} />
             <AdvanceCheck check={computation.advanceCheck} money={money} />
             <NextAdvances next={computation.nextAdvances} money={money} nextYear={String(Number(year) + 1)} onState={page.canManage && data.facts ? () => page.open({ kind: 'facts', part: 'nextYear' }) : undefined} />
             {data.rules && <RulesNote rules={data.rules} />}

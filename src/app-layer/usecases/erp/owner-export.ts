@@ -253,6 +253,8 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
         { record: 'duty-record', read: (db, q) => db.erpDutyRecord.findMany({ where: { ...q.where, dutyCode: { notIn: HEALTH } }, select: shapes.DUTY_RECORD, orderBy: BY_ID, take: q.take }) },
         { record: 'profit-tax-year', read: (db, q) => db.erpCitYear.findMany({ where: q.where, select: shapes.PROFIT_TAX_YEAR, orderBy: BY_ID, take: q.take }) },
         { record: 'profit-tax-entry', read: (db, q) => db.erpCitEntry.findMany({ where: q.where, select: shapes.PROFIT_TAX_ENTRY, orderBy: BY_ID, take: q.take }) },
+        { record: 'profit-tax-company', read: (db, q) => db.erpCitProfile.findMany({ where: q.where, select: shapes.PROFIT_TAX_COMPANY, orderBy: BY_ID, take: q.take }) },
+        { record: 'activity-report', read: (db, q) => db.erpActivityReport.findMany({ where: q.where, select: shapes.ACTIVITY_REPORT, orderBy: BY_ID, take: q.take }) },
         { record: 'saft-profile', read: (db, q) => db.erpSaftProfile.findMany({ where: q.where, select: shapes.SAFT_PROFILE, orderBy: BY_ID, take: q.take }) },
         { record: 'saft-party', read: (db, q) => db.erpSaftParty.findMany({ where: q.where, select: shapes.SAFT_PARTY, orderBy: BY_ID, take: q.take }) },
         { record: 'saft-mapping', read: (db, q) => db.erpSaftMapping.findMany({ where: q.where, select: shapes.SAFT_MAPPING, orderBy: BY_ID, take: q.take }) },
@@ -264,6 +266,8 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
         { record: 'reporting-profile', read: (db, q) => db.erpReportingProfile.findMany({ where: q.where, select: shapes.REPORTING_PROFILE, orderBy: BY_ID, take: q.take }) },
         { record: 'statement-mapping', read: (db, q) => db.erpStatementMapping.findMany({ where: q.where, select: shapes.STATEMENT_MAPPING, orderBy: BY_ID, take: q.take }) },
         { record: 'statement-comparative', read: (db, q) => db.erpStatementComparative.findMany({ where: q.where, select: shapes.STATEMENT_COMPARATIVE, orderBy: BY_ID, take: q.take }) },
+        { record: 'year-inventory', read: (db, q) => db.erpYearInventory.findMany({ where: q.where, select: shapes.YEAR_INVENTORY, orderBy: BY_ID, take: q.take }) },
+        { record: 'owner-decision', read: (db, q) => db.erpOwnerDecision.findMany({ where: q.where, select: shapes.OWNER_DECISION, orderBy: BY_ID, take: q.take }) },
         { record: 'statement-set', read: (db, q) => db.erpStatementSet.findMany({ where: q.where, select: shapes.STATEMENT_SET, orderBy: BY_ID, take: q.take }), few: true },
     ],
     cutover: [

@@ -45,6 +45,13 @@ type CitRoute = (typeof ROUTES)[number];
 /** A body each write accepts, so a refusal is about the person and never about the form. */
 const BODY: Record<string, () => Record<string, unknown>> = {
     'PUT facts': () => ({ bookId, taxYear: 2026, activity: 'ACTIVE', expectedVersion: 0 }),
+    'PUT profile': () => ({
+        bookId, expectedRevision: 0, profile: {
+            companyName: 'Synthetic EOOD', entityKind: 'NON_FINANCIAL', address: { region: null, municipality: null, city: 'Sofia', street: '1 Test', postalCode: null },
+            representatives: [{ name: 'Person One', personalNumber: '12345678' }], accountant: { kind: 'PERSON', name: 'Person Two', personalNumber: '87654321', tie: 'CONTRACT' },
+            activityCode: '62100', activityName: 'Programming', hasPlaceAbroad: false, hasIncomeAbroad: false, refund: null,
+        },
+    }),
     'POST entries': () => ({ bookId, taxYear: 2026, entryKind: 'ADVANCE', entryCode: '05', amount: '10.00', occurredOn: '2026-05-15', proofRef: 'BANK-5', commandId: cmd() }),
     'POST entries/[entryId]/remove': () => ({ expectedVersion: 1 }),
 };
@@ -57,7 +64,7 @@ async function ask(route: CitRoute, tenant: string, as: { person: LedgerPerson }
     else mockSignedIn = { userId: w.user[as.person], email: `${as.person}@example.test` };
     const body = route.method === 'GET' ? undefined : JSON.stringify({ ...BODY[route.name](), ...extra });
     if (body) headers.set('content-type', 'application/json');
-    const url = `http://localhost/api/t/${tenant}/erp/filings/corporate-tax${body ? '' : `?bookId=${bookId}&taxYear=2026`}`;
+    const url = `http://localhost/api/t/${tenant}/erp/filings/corporate-tax${body ? '' : `?bookId=${bookId}${route.name === 'GET profile' ? '' : '&taxYear=2026'}`}`;
     try {
         const handler = ((await import(route.file)) as Record<string, Handler>)[route.method];
         return await handler(new NextRequest(url, { method: route.method, headers, body }), { params: Promise.resolve({ tenantSlug: tenant, entryId }) });
@@ -85,7 +92,7 @@ beforeAll(async () => {
     }
 });
 afterAll(async () => {
-    await cw.tearDown([(q) => prisma.erpCitEntry.deleteMany(q), (q) => prisma.erpCitYear.deleteMany(q), (q) => prisma.tenantApiKey.deleteMany(q)]);
+    await cw.tearDown([(q) => prisma.erpCitEntry.deleteMany(q), (q) => prisma.erpCitYear.deleteMany(q), (q) => prisma.erpCitProfile.deleteMany(q), (q) => prisma.tenantApiKey.deleteMany(q)]);
     await prisma.$disconnect();
 });
 
@@ -95,7 +102,7 @@ describe('who reaches a corporate-tax route', () => {
         const seen: Record<string, number> = {};
         for (const route of ROUTES.filter((r) => r.method === 'GET')) seen[route.name] = (await ask(route, w.T1, { person: 'auditor' })).status;
         // The year's months are open, so there is nothing to estimate yet.
-        expect(seen).toEqual({ GET: 200, 'GET estimate': 409 });
+        expect(seen).toEqual({ GET: 200, 'GET estimate': 409, 'GET profile': 200 });
     });
 
     it('gives a workspace without ERP a 404 from each, signed in or by key', async () => {
@@ -126,6 +133,6 @@ describe('who reaches a corporate-tax route', () => {
         expect(await stored()).toEqual(before);
         const seen: Record<string, number> = {};
         for (const route of WRITES) seen[route.name] = (await ask(route, w.T1, { person: 'clerk' })).status;
-        expect(seen).toEqual({ 'PUT facts': 200, 'POST entries': 201, 'POST entries/[entryId]/remove': 200 });
+        expect(seen).toEqual({ 'PUT facts': 200, 'PUT profile': 200, 'POST entries': 201, 'POST entries/[entryId]/remove': 200 });
     });
 });

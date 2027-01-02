@@ -8,7 +8,7 @@
  */
 import type { FilingFinding } from '../filing/contract';
 
-export const CIT_ENTRY_KINDS = ['ADJUSTMENT', 'LOSS', 'ADVANCE'] as const;
+export const CIT_ENTRY_KINDS = ['ADJUSTMENT', 'LOSS', 'ADVANCE', 'EXPENSE_TAX'] as const;
 export type CitEntryKind = (typeof CIT_ENTRY_KINDS)[number];
 
 export const CIT_ACTIVITIES = ['ACTIVE', 'NONE'] as const;
@@ -150,6 +150,20 @@ export interface CitAdvanceCheck {
     readonly interestDays: number;
 }
 
+/** One kind of expense taxed on its own, and its tax. */
+export interface CitExpenseTaxLine {
+    readonly kind: 'REPRESENTATION' | 'SOCIAL_IN_KIND' | 'PRIVATE_USE';
+    readonly article: string;
+    readonly spentMinor: string;
+    readonly lessMinor: string;
+    readonly baseMinor: string;
+    readonly rateBp: number;
+    readonly taxMinor: string;
+    readonly entryIds: readonly string[];
+}
+
+export interface CitExpenseTaxes { readonly lines: readonly CitExpenseTaxLine[]; readonly totalMinor: string }
+
 export interface CitComputation {
     readonly rows: readonly CitRow[];
     readonly accountingResultMinor: string;
@@ -162,6 +176,8 @@ export interface CitComputation {
     readonly losses: CitLossPlan;
     readonly advanceCheck: CitAdvanceCheck | null;
     readonly nextAdvances: CitNextAdvances | null;
+    /** Null in a schedule frozen before they were kept here. */
+    readonly expenseTaxes: CitExpenseTaxes | null;
     readonly findings: readonly FilingFinding[];
 }
 
@@ -178,13 +194,25 @@ export interface CitCloseFacts {
     /** Deferred tax the same entries booked, an expense positive. It is no part of what the return owes. */
     readonly deferredTaxMinor: string;
     readonly approvedStatements: { readonly setId: string; readonly contentHash: string } | null;
+    /** The national statistics' number of the year's activity report, which is filed first. Missing in a schedule frozen before it was asked for. */
+    readonly activityReport?: CitActivityReport | null;
 }
 
-export const CIT_CONTENT_CONTRACT = 'inflect-cit-schedule/1';
+export interface CitActivityReport {
+    readonly reportId: string;
+    readonly incomingNumber: string;
+    readonly filedOn: string;
+    /** The statements moved after it was filed, and nobody corrected it or said that it stands. */
+    readonly toCorrect: boolean;
+}
+
+export const CIT_CONTENT_CONTRACT = 'inflect-cit-schedule/2';
+/** What a schedule frozen before P35 says it is: the same without the taxes on expenses and the statistics number. */
+export const CIT_CONTENT_CONTRACT_1 = 'inflect-cit-schedule/1';
 
 /** What an approved packet of the year states. */
 export interface CitContent {
-    readonly contract: typeof CIT_CONTENT_CONTRACT;
+    readonly contract: typeof CIT_CONTENT_CONTRACT | typeof CIT_CONTENT_CONTRACT_1;
     readonly document: 'WORKING_SCHEDULE';
     readonly notice: string;
     readonly noticeBg: string;
@@ -192,7 +220,7 @@ export interface CitContent {
     readonly entity: string;
     readonly taxYear: number;
     readonly currency: string;
-    readonly form: { readonly number: '1010'; readonly year: number; readonly published: boolean; readonly rowNumbersOf: number };
+    readonly form: { readonly number: '1010'; readonly year: number; readonly published: boolean; readonly rowNumbersOf: number; readonly xmlLayoutOf?: number };
     readonly ruleset: string;
     readonly close: CitCloseFacts;
     readonly computation: Omit<CitComputation, 'findings'>;
@@ -202,13 +230,14 @@ export interface CitContent {
 
 const BLOCKERS = [
     'CIT_FACTS_MISSING', 'CIT_ACTIVITY_CONTRADICTED', 'CIT_LOSS_ELECTION_MISSING', 'CIT_CREDIT_ABOVE_TAX', 'CIT_REDUCTION_ABOVE_TAX',
-    'CIT_RESULT_NOT_FROZEN', 'CIT_BOOKED_TAX_DIFFERS', 'CIT_TAX_DEPRECIATION_DUE',
+    'CIT_RESULT_NOT_FROZEN', 'CIT_BOOKED_TAX_DIFFERS', 'CIT_TAX_DEPRECIATION_DUE', 'CIT_ACTIVITY_REPORT_NOT_FILED', 'CIT_ACTIVITY_REPORT_TO_CORRECT',
 ] as const;
 const WARNINGS = [
     'CIT_NO_RETURN_NEEDED', 'CIT_INTEREST_NOT_STATED', 'CIT_INTEREST_BOTH_RULES', 'CIT_LOSS_EXPIRED', 'CIT_LOSS_RIGHT_LOST', 'CIT_LOSSES_CHANGE_RULES',
     'CIT_LOSS_DIFFERS_FROM_PRIOR', 'CIT_ANNEX_NEEDED', 'CIT_ROW_TO_CONFIRM', 'CIT_ADVANCE_REGIME_MISSING', 'CIT_ADVANCES_NOT_STATED', 'CIT_ADVANCE_INTEREST',
     'CIT_OVERPAID_USE_MISSING', 'CIT_DEFERRED_TAX', 'CIT_TAX_LEFT_OUT', 'CIT_OPENING_RESULT', 'CIT_DEPRECIATION_OUTSIDE_REGISTER', 'CIT_DISPOSAL_MONTH_CHARGED',
-    'CIT_CAR_RATE', 'CIT_STATEMENTS_NOT_APPROVED', 'CIT_STATEMENTS_TO_CORRECT', 'CIT_FORM_NOT_PUBLISHED',
+    'CIT_CAR_RATE', 'CIT_STATEMENTS_NOT_APPROVED', 'CIT_STATEMENTS_TO_CORRECT', 'CIT_FORM_NOT_PUBLISHED', 'CIT_PROFILE_MISSING',
+    'CIT_REFUND_ACCOUNT_MISSING',
 ] as const;
 
 export type CitFindingCode = (typeof BLOCKERS)[number] | (typeof WARNINGS)[number];

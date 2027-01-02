@@ -12,7 +12,7 @@ import type { getErpCitYear } from '@/app-layer/usecases/erp/cit/year';
 import type { FilingFinding } from '../filing/contract';
 import { minorAsText } from '../ledger';
 import type { Wire } from '../ledger-ui';
-import { CIT_CONTENT_CONTRACT, CIT_FINDING_CODES, entryMinor, factMinor, type CitContent, type CitFindingCode, type CitRow, type CitRowSource } from './contract';
+import { CIT_CONTENT_CONTRACT, CIT_CONTENT_CONTRACT_1, CIT_FINDING_CODES, entryMinor, factMinor, type CitContent, type CitFindingCode, type CitRow, type CitRowSource } from './contract';
 
 // ─── What the API returns, as the browser holds it ────────────────────────
 
@@ -40,6 +40,7 @@ const yearQuery = (bookId: string, year: string) => `?${new URLSearchParams({ bo
 export const citYearPath = (bookId: string, year: string) => `${CIT_ROOT}${yearQuery(bookId, year)}`;
 export const citEstimatePath = (bookId: string, year: string) => `${CIT_ROOT}/estimate${yearQuery(bookId, year)}`;
 export const citFactsPath = `${CIT_ROOT}/facts`;
+export const citProfilePath = `${CIT_ROOT}/profile`;
 export const citEntriesPath = `${CIT_ROOT}/entries`;
 export const citRemovePath = (entryId: string) => `${CIT_ROOT}/entries/${encodeURIComponent(entryId)}/remove`;
 
@@ -105,8 +106,8 @@ export function citSourceKey(source: Pick<CitRowSource, 'kind' | 'about'>): CitS
 export const citFindingKey = (code: string): CitFindingCode | 'generic' => CIT_FINDING_CODES.find((c) => c === code) ?? 'generic';
 
 /** Where a finding is put right. */
-export type CitPlace = 'facts' | 'amounts' | 'close' | 'assets' | 'statements';
-export const CIT_PLACES = ['facts', 'amounts', 'close', 'assets', 'statements'] as const satisfies readonly CitPlace[];
+export type CitPlace = 'facts' | 'amounts' | 'close' | 'assets' | 'statements' | 'yearEnd';
+export const CIT_PLACES = ['facts', 'amounts', 'close', 'assets', 'statements', 'yearEnd'] as const satisfies readonly CitPlace[];
 const PLACES: Readonly<Partial<Record<CitFindingCode, CitPlace>>> = {
     CIT_FACTS_MISSING: 'facts', CIT_ACTIVITY_CONTRADICTED: 'facts', CIT_LOSS_ELECTION_MISSING: 'facts', CIT_INTEREST_NOT_STATED: 'facts',
     CIT_ADVANCE_REGIME_MISSING: 'facts', CIT_OVERPAID_USE_MISSING: 'facts',
@@ -115,6 +116,8 @@ const PLACES: Readonly<Partial<Record<CitFindingCode, CitPlace>>> = {
     CIT_RESULT_NOT_FROZEN: 'close', CIT_BOOKED_TAX_DIFFERS: 'close', CIT_DEFERRED_TAX: 'close', CIT_TAX_LEFT_OUT: 'close',
     CIT_TAX_DEPRECIATION_DUE: 'assets', CIT_DEPRECIATION_OUTSIDE_REGISTER: 'assets', CIT_DISPOSAL_MONTH_CHARGED: 'assets', CIT_CAR_RATE: 'assets',
     CIT_STATEMENTS_NOT_APPROVED: 'statements', CIT_STATEMENTS_TO_CORRECT: 'statements',
+    CIT_PROFILE_MISSING: 'facts', CIT_REFUND_ACCOUNT_MISSING: 'facts',
+    CIT_ACTIVITY_REPORT_NOT_FILED: 'yearEnd', CIT_ACTIVITY_REPORT_TO_CORRECT: 'yearEnd',
 };
 export const citFindingPlace = (code: string): CitPlace | null => (Object.hasOwn(PLACES, code) ? (PLACES[code as CitFindingCode] ?? null) : null);
 
@@ -151,9 +154,9 @@ export const CIT_REFUSED_FIELDS = ['entryCode', 'amount', 'used', 'occurredOn', 
 
 // ─── The schedule an approved packet holds ────────────────────────────────
 
-/** Parts of the return the schedule leaves out (`notIncluded.<code>`); the server holds the same list. */
+/** Parts of the return a schedule leaves out (`notIncluded.<code>`): the server's list, and what older schedules left out. */
 export const CIT_LEFT_OUT = [
-    'ROW_1300', 'ROWS_2200_TO_2500', 'ROWS_2610_TO_2650', 'TAXES_ON_EXPENSES', 'ANNEX_1011', 'ANNEX_1012', 'ANNEX_1013', 'STATISTICS',
+    'ROW_1300', 'ROWS_2200_TO_2500', 'ROWS_2610_TO_2650', 'TAXES_ON_EXPENSES', 'ANNEX_1011', 'ANNEX_1012', 'ANNEX_1013', 'STATISTICS', 'PART_VI', 'PART_VII', 'PART_IX', 'PART_X',
 ] as const;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -179,10 +182,13 @@ const isNext = (v: unknown) =>
         year: Number.isInteger, regime: isText, why: isText, declareFrom: isText, declareBy: isText, changeBy: isText,
         instalments: (list) => isList(list, (i) => holds(i, { part: isText, dueDay: isText, amountMinor: isMinor })),
     });
+const isExpenseTaxes = (v: unknown) =>
+    v === undefined || v === null ||
+    holds(v, { totalMinor: isMinor, lines: (l) => isList(l, (x) => holds(x, { kind: isText, article: isText, baseMinor: isMinor, taxMinor: isMinor, rateBp: Number.isInteger })) });
 const isFigures = (v: unknown) =>
     holds(v, {
         rows: (r) => isList(r, isRow), accountingResultMinor: isMinor, taxResultMinor: isMinor, taxDueMinor: isMinor, advancesMinor: isMinor, balanceMinor: isMinor,
-        losses: (l) => holds(l, { deductedMinor: isMinor, capMinor: isMinor, years: (y) => isList(y, isLoss) }), advanceCheck: isCheck, nextAdvances: isNext,
+        losses: (l) => holds(l, { deductedMinor: isMinor, capMinor: isMinor, years: (y) => isList(y, isLoss) }), advanceCheck: isCheck, nextAdvances: isNext, expenseTaxes: isExpenseTaxes,
     });
 const isClose = (v: unknown) => holds(v, { basis: isText, bookedTaxMinor: isMinor });
 const isForm = (v: unknown) => holds(v, { number: isText, year: Number.isInteger, published: (p) => typeof p === 'boolean', rowNumbersOf: Number.isInteger });
@@ -190,7 +196,7 @@ const isForm = (v: unknown) => holds(v, { number: isText, year: Number.isInteger
 /** The frozen schedule, or null when this build does not know its version or shape. Never a guess at half a schedule. */
 export function readCitContent(content: unknown): CitContent | null {
     const known = holds(content, {
-        contract: (c) => c === CIT_CONTENT_CONTRACT, bookCode: isText, entity: isText, taxYear: Number.isInteger, currency: isText, ruleset: isText,
+        contract: (c) => c === CIT_CONTENT_CONTRACT || c === CIT_CONTENT_CONTRACT_1, bookCode: isText, entity: isText, taxYear: Number.isInteger, currency: isText, ruleset: isText,
         form: isForm, close: isClose, computation: isFigures, notIncluded: (n) => isList(n, isText),
     });
     return known ? (content as CitContent) : null;
