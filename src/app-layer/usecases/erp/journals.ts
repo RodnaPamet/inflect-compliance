@@ -32,6 +32,7 @@ import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/typ
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dateAsDay, dayAsDate, isCalendarDay, periodOfDay } from '@/lib/erp/books';
 import { ERP_STOCK_COST_SOURCE } from '@/lib/erp/costing/contract';
+import { ERP_BILL_TAX_SOURCE_SYSTEM, ERP_BILLS_SOURCE_SYSTEM } from '@/lib/erp/document-posting';
 import { ERP_POSTING_ACTIVE } from '@/lib/erp/posting-brake';
 import {
     convertMinor,
@@ -734,6 +735,33 @@ export async function postBankReversalInTx(
 }
 
 /**
+ * A bill's posting and the entry that moved its tax to cost leave the books in
+ * the opposite order they came: the second stands on the first. Nor is tax
+ * taken out of a cost that a fixed asset already carries.
+ */
+async function assertTaxToCostAllowsReversal(db: PrismaTx, ctx: RequestContext, bookId: string, source: { sourceSystem: string; sourceId: string }): Promise<void> {
+    if (source.sourceSystem === ERP_BILLS_SOURCE_SYSTEM) {
+        const move = await db.erpSourceEvent.findFirst({
+            where: {
+                tenantId: ctx.tenantId, bookId, sourceSystem: ERP_BILL_TAX_SOURCE_SYSTEM, sourceId: source.sourceId,
+                journal: { status: { not: 'DISCARDED' }, reversals: { none: { status: 'POSTED' } } },
+            },
+            select: { journalId: true },
+        });
+        if (move) throw new ConflictError('VAT of this bill was moved to its cost. Reverse that entry first.', { reason: 'ERP_TAX_TO_COST_STANDS', journalId: move.journalId });
+    }
+    if (source.sourceSystem === ERP_BILL_TAX_SOURCE_SYSTEM) {
+        const bill = await db.erpSupplierBill.findFirst({ where: { id: source.sourceId, tenantId: ctx.tenantId }, select: { netMinor: true } });
+        const assets = await db.fixedAsset.aggregate({
+            where: { tenantId: ctx.tenantId, bookId, sourceBillId: source.sourceId, assetStatus: { in: ['PENDING_APPROVAL', 'ACTIVE', 'DISPOSED'] } }, _sum: { costMinor: true },
+        });
+        if ((assets._sum.costMinor ?? 0) > (bill?.netMinor ?? 0)) {
+            throw new ConflictError('A fixed asset carries this VAT in its cost, so it stays there.', { reason: 'ERP_TAX_TO_COST_IN_ASSET' });
+        }
+    }
+}
+
+/**
  * Draft the reversal of a posted journal: the same lines, sides swapped, on
  * a day in an open period not before the original. A reversal is always
  * restricted (posted by a second person), and a journal has one reversal
@@ -775,6 +803,7 @@ export async function reverseErpJournal(
         if (await db.erpSourceEvent.findFirst({ where: { tenantId: ctx.tenantId, journalId, sourceSystem: ERP_STOCK_COST_SOURCE }, select: { id: true } })) {
             throw new ConflictError('What stock posted is corrected in stock, never by a reversal.', { reason: 'ERP_JOURNAL_KEPT_BY_STOCK' });
         }
+        if (original.source) await assertTaxToCostAllowsReversal(db, ctx, original.bookId, original.source);
         if (input.entryDate < dateAsDay(original.entryDate)) invalid('entryDate', 'A reversal is booked on or after the original\'s day.', 'ERP_JOURNAL_REVERSAL_INVALID');
         const live = await db.erpJournal.findFirst({ where: { tenantId: ctx.tenantId, reversesJournalId: journalId, status: { not: 'DISCARDED' } }, select: { id: true } });
         if (live) throw new ConflictError('This journal already has a reversal.', { reason: 'ERP_JOURNAL_ALREADY_REVERSED', reversalId: live.id });

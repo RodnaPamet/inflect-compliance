@@ -8,22 +8,27 @@
  * came after the return and is reported in a later one is that month's: a
  * document a second person moved there, whole, or a bill claimed there with no
  * second person, as far as the claim and the books say the same. What it
- * posted here is explained, not a difference. A month outside registration
- * must hold nothing on the VAT accounts. Two things are said beside them and
- * hold nothing: tax of a moved bill that no month claims, and what is wrong
- * with the month's VIES statement.
+ * posted here is explained, not a difference, and so is an entry that moved a
+ * bill's tax to its cost after the return. A month outside registration must
+ * hold nothing on the VAT accounts.
+ *
+ * Tax of a bill that no month claims belongs to the bill's cost
+ * (`bill-tax-to-cost.ts`). The month says so and does not wait for it; the
+ * year's last month waits until every bill of the year is put right, because
+ * the yearly statements have to hold the true cost (ЗСч чл. 24). What is wrong
+ * with the month's VIES statement is said, and holds nothing.
  */
 import { Prisma } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db-context';
 import { blockersOf, closeFigure, closeReading, withWarnings } from '@/lib/erp/close/readings';
 import type { CloseBlocker, CloseFigure, CloseSourceReading } from '@/lib/erp/close/contract';
+import { ERP_BILL_TAX_SOURCE_SYSTEM, ERP_BILLS_SOURCE_SYSTEM } from '@/lib/erp/document-posting';
+import { isYearEndPeriod } from '@/lib/erp/close/codes';
 import { claimedLaterMinor, type LateBill } from '@/lib/erp/vat/claimed-later';
-import { bridgeFact } from '@/lib/erp/vat/package';
 import { rulesetForPeriod } from '@/lib/erp/vat/ruleset';
+import { postedBillTaxInTx, standingOfBillTax, taxOfBills } from '../../bill-tax';
 import { FROZEN_PACKAGE_STATUSES } from '../../tax-support';
-import { ERP_BILLS_SOURCE_SYSTEM } from '../../document-posting';
 import { ERP_SALES_SOURCE_SYSTEM } from '../../sales-documents';
-import { TAX_ENTRY_SELECT, taxEntryFacts } from '../../tax-entries';
 import { packagesOffTheirMonthInTx, viesWarningsInTx } from '../../tax-standing';
 import { periodCountsInTx, TAX_SOURCES_MAX } from '../../tax-sources';
 import type { CloseScope } from '../scope';
@@ -54,14 +59,11 @@ async function movedElsewhere(db: PrismaTx, scope: CloseScope): Promise<Readonly
  * prepared, a debit positive.
  *
  * A bill is taken whole even where not all its tax is claimed in the other
- * month. No entry takes the rest off a VAT account: the bill would have to be
- * taken back and entered again under a number its supplier did not give it, so
- * the month does not wait for that, and `taxNotClaimed` says how much it is
- * (docs/implementation-notes/2027-01-01-moved-bill-claimed-part.md).
+ * month: `billsLeftForCost` says how much of it belongs to the cost.
  */
-async function movedMinor(db: PrismaTx, scope: CloseScope, preparedAt: Date, sourceSystem: string, sourceIds: string[]): Promise<bigint> {
+async function movedMinor(db: PrismaTx, scope: CloseScope, preparedAt: Date, sourceSystems: string[], sourceIds: string[]): Promise<bigint> {
     if (sourceIds.length === 0) return BigInt(0);
-    const posted = { sourceSystem, sourceId: { in: sourceIds } };
+    const posted = { sourceSystem: { in: sourceSystems }, sourceId: { in: sourceIds } };
     const sums = await db.erpJournalLine.aggregate({
         where: {
             tenantId: scope.tenantId, account: { controlKind: 'VAT' },
@@ -78,88 +80,68 @@ async function movedMinor(db: PrismaTx, scope: CloseScope, preparedAt: Date, sou
 
 /**
  * What a bill has on the month's VAT accounts up to the moment given, and after
- * it, a debit positive: every bill that moved after it, or those of the bills
- * named that no month has taken back.
+ * it, a debit positive: every bill that moved after it. What moved its tax to
+ * cost is part of it, and is also told alone.
  */
-async function billsOnVat(db: PrismaTx, scope: CloseScope, until: Date, only?: string[]) {
+async function billsOnVat(db: PrismaTx, scope: CloseScope, until: Date) {
     const moment = Prisma.sql`(${until.toISOString()}::timestamptz AT TIME ZONE 'UTC')`;
-    const rows = await db.$queryRaw<{ sourceId: string; before: string; after: string; accounts: number }[]>`
+    const rows = await db.$queryRaw<{ sourceId: string; before: string; after: string; toCost: string; accounts: number }[]>`
         WITH "onAccount" AS (
             SELECT s."sourceId", l."accountId",
                    COALESCE(sum(l."debitMinor" - l."creditMinor") FILTER (WHERE j."postedAt" <= ${moment}), 0) AS "before",
-                   COALESCE(sum(l."debitMinor" - l."creditMinor") FILTER (WHERE j."postedAt" > ${moment}), 0) AS "after"
+                   COALESCE(sum(l."debitMinor" - l."creditMinor") FILTER (WHERE j."postedAt" > ${moment}), 0) AS "after",
+                   COALESCE(sum(l."debitMinor" - l."creditMinor") FILTER (WHERE j."postedAt" > ${moment} AND s."sourceSystem" = ${ERP_BILL_TAX_SOURCE_SYSTEM}), 0) AS "toCost"
               FROM "ErpJournal" j
-              JOIN "ErpSourceEvent" s ON s."journalId" = COALESCE(j."reversesJournalId", j."id") AND s."sourceSystem" = ${ERP_BILLS_SOURCE_SYSTEM}
+              JOIN "ErpSourceEvent" s ON s."journalId" = COALESCE(j."reversesJournalId", j."id") AND s."sourceSystem" IN (${ERP_BILLS_SOURCE_SYSTEM}, ${ERP_BILL_TAX_SOURCE_SYSTEM})
               JOIN "ErpJournalLine" l ON l."journalId" = j."id"
               JOIN "ErpAccount" a ON a."id" = l."accountId" AND a."controlKind" = 'VAT'
              WHERE j."tenantId" = ${scope.tenantId} AND j."bookId" = ${scope.bookId} AND j."periodId" = ${scope.periodId} AND j."status" = 'POSTED' AND j."currency" = ${scope.currency}
-               ${only ? Prisma.sql`AND s."sourceId" = ANY(${only}) AND NOT EXISTS (
-                   SELECT 1 FROM "ErpJournal" r WHERE r."tenantId" = j."tenantId" AND r."reversesJournalId" = COALESCE(j."reversesJournalId", j."id") AND r."status" = 'POSTED')` : Prisma.empty}
              GROUP BY 1, 2)
-        SELECT "sourceId", sum("before")::text AS "before", sum("after")::text AS "after", (count(*) FILTER (WHERE "before" + "after" <> 0))::int AS "accounts"
-          FROM "onAccount" GROUP BY 1 ${only ? Prisma.empty : Prisma.sql`HAVING bool_or("after" <> 0)`}`;
-    return rows.map((r) => ({ ...r, before: BigInt(r.before), after: BigInt(r.after) }));
-}
-
-/** What the return that reports a bill takes as credit, and the whole tax it takes it from. Null is not known: the credit until the year's coefficient is recorded. */
-async function taxOfBills(db: PrismaTx, scope: CloseScope, sourceIds: string[]) {
-    if (sourceIds.length === 0) return [];
-    const { tenantId, bookId } = scope;
-    const entries = await db.erpTaxEntry.findMany({
-        where: { tenantId, bookId, sourceKind: 'SUPPLIER_BILL', entryStatus: 'INCLUDED', sourceId: { in: sourceIds } },
-        orderBy: [{ documentNumber: 'asc' }, { id: 'asc' }], take: sourceIds.length, select: TAX_ENTRY_SELECT,
-    });
-    const yearOf = (e: { periodCode: string }) => Number(e.periodCode.slice(0, 4));
-    const years = [...new Set(entries.map(yearOf))];
-    const coefficients = new Map((await db.erpTaxCoefficient.findMany({
-        where: { tenantId, bookId, taxYear: { in: years } }, orderBy: { revision: 'desc' }, distinct: ['taxYear'], take: years.length + 1, select: { taxYear: true, coefficientBp: true },
-    })).map((c) => [c.taxYear, c.coefficientBp]));
-    return entries.map((entry) => {
-        const ruleset = rulesetForPeriod(entry.periodCode);
-        if (!ruleset) return { entry, creditMinor: null, taxMinor: null };
-        const coefficientBp = coefficients.get(yearOf(entry));
-        const tax = bridgeFact(ruleset, taxEntryFacts(entry), coefficientBp ?? 0);
-        return {
-            entry,
-            creditMinor: coefficientBp === undefined && tax.partialTaxMinor !== 0 ? null : BigInt(tax.fullCreditMinor + tax.partialCreditMinor - tax.outputMinor),
-            taxMinor: BigInt(tax.fullCreditMinor + tax.partialTaxMinor + tax.nonDeductibleMinor - tax.outputMinor),
-        };
-    });
+        SELECT "sourceId", sum("before")::text AS "before", sum("after")::text AS "after", sum("toCost")::text AS "toCost", (count(*) FILTER (WHERE "before" + "after" <> 0))::int AS "accounts"
+          FROM "onAccount" GROUP BY 1 HAVING bool_or("after" <> 0)`;
+    return rows.map((r) => ({ ...r, before: BigInt(r.before), after: BigInt(r.after), toCost: BigInt(r.toCost) }));
 }
 
 /**
- * The tax of moved bills that stands on this month's VAT accounts and that no
- * month claims. It holds nothing. The amount is the sum over all of them, and
- * is left out while part of it is not known.
+ * The bills posted in the months named whose tax no month claims and that is
+ * not in their cost, or that were moved there and then decided otherwise. The
+ * amount is the sum over all of a code, left out while part of it is not known.
  */
-async function taxNotClaimed(db: PrismaTx, scope: CloseScope, movedBills: string[]): Promise<CloseBlocker[]> {
-    if (movedBills.length === 0) return [];
-    const stands = new Map((await billsOnVat(db, scope, new Date(), movedBills)).map((b) => [b.sourceId, b.before + b.after]));
-    const left = (await taxOfBills(db, scope, [...stands.keys()])).flatMap(({ entry, creditMinor, taxMinor }): { ref: string | null; minor: bigint | null }[] => {
-        const onAccount = stands.get(entry.sourceId) ?? BigInt(0);
-        if (taxMinor === null || onAccount <= BigInt(0)) return [];
-        if (creditMinor === null) return [{ ref: entry.documentNumber, minor: null }];
-        // At another rate the ledger may have taken less than the tax the return tells of.
-        const minor = (taxMinor < onAccount ? taxMinor : onAccount) - creditMinor;
-        return minor > BigInt(0) ? [{ ref: entry.documentNumber, minor }] : [];
-    });
+async function billsLeftForCost(db: PrismaTx, scope: CloseScope, periodIds: string[], codes: { readonly left: string; readonly otherwise: string }): Promise<CloseBlocker[]> {
+    const posted = new Map((await postedBillTaxInTx(db, scope, { periodIds })).filter((b) => b.standsMinor > BigInt(0) || b.move).map((b) => [b.billId, b]));
+    const left: { ref: string | null; minor: bigint | null }[] = [];
+    const otherwise: (string | null)[] = [];
+    for (const tax of await taxOfBills(db, scope, [...posted.keys()])) {
+        const bill = posted.get(tax.entry.sourceId);
+        if (!bill) continue;
+        const standing = standingOfBillTax(bill, tax);
+        if (standing.state === 'LEFT') left.push({ ref: tax.entry.documentNumber, minor: standing.leftMinor });
+        if (standing.state === 'MOVED_OTHERWISE') otherwise.push(tax.entry.documentNumber);
+    }
     const sum = left.reduce<bigint | null>((total, l) => (total === null || l.minor === null ? null : total + l.minor), BigInt(0));
-    return blockersOf('VAT_NOT_CLAIMED', left.map((l) => l.ref)).map((b) => (sum === null ? b : { ...b, amountMinor: sum.toString() }));
+    return [
+        ...blockersOf(codes.left, left.map((l) => l.ref)).map((b) => (sum === null ? b : { ...b, amountMinor: sum.toString() })),
+        ...blockersOf(codes.otherwise, otherwise),
+    ];
 }
 
 /**
  * What the month's own bills, claimed straight in a later month, put on its
  * VAT accounts after its return was prepared. `claimedLaterMinor` holds the
- * rule; here each bill meets what the later month claims of it.
+ * rule; here each bill meets what the later month claims of it. Any other
+ * bill's entry to cost after the return is explained as it stands: a bill a
+ * second person moved is already taken whole with it.
  */
-async function claimedLater(db: PrismaTx, scope: CloseScope, preparedAt: Date, movedBillsMinor: bigint): Promise<bigint> {
+async function claimedLater(db: PrismaTx, scope: CloseScope, preparedAt: Date, movedBillsMinor: bigint, movedBills: readonly string[]): Promise<bigint> {
     const bills = await billsOnVat(db, scope, preparedAt);
     const claims = new Map((await taxOfBills(db, scope, bills.map((b) => b.sourceId))).map(({ entry: e, creditMinor, taxMinor }): [string, LateBill['claim']] => {
         const straight = e.originPeriodCode === scope.periodCode && e.periodCode > scope.periodCode && e.correctionBasis !== 'DISCOVERY_PERIOD';
         // Before the year's coefficient is known nothing of a partial credit is claimed.
         return [e.sourceId, straight && taxMinor !== null ? { creditMinor: creditMinor ?? BigInt(0), taxMinor } : 'OTHER'];
     }));
-    return claimedLaterMinor(bills.map((b) => ({ beforeMinor: b.before, afterMinor: b.after, accounts: b.accounts, claim: claims.get(b.sourceId) ?? 'NONE' })), movedBillsMinor);
+    const claimOf = (b: { sourceId: string }) => claims.get(b.sourceId) ?? 'NONE';
+    const toCost = bills.filter((b) => typeof claimOf(b) === 'string' && !movedBills.includes(b.sourceId)).reduce((sum, b) => sum + b.toCost, BigInt(0));
+    return toCost + claimedLaterMinor(bills.map((b) => ({ beforeMinor: b.before, afterMinor: b.after, accounts: b.accounts, claim: claimOf(b) })), movedBillsMinor);
 }
 
 export async function readVatInTx(db: PrismaTx, scope: CloseScope): Promise<CloseSourceReading> {
@@ -188,19 +170,25 @@ export async function readVatInTx(db: PrismaTx, scope: CloseScope): Promise<Clos
     else if (!frozen) blockers.push({ code: 'VAT_RETURN_NOT_APPROVED', ref: String(latest.revision) });
     // A document still to decide is named above; once it is, the return has to say it too.
     if (latest && frozen && undecided === 0 && (await packagesOffTheirMonthInTx(db, tenantId, [latest.id])).size > 0) blockers.push({ code: 'VAT_RETURN_OUTDATED', ref: String(latest.revision) });
+    const yearEnd = isYearEndPeriod(periodCode);
+    if (yearEnd) {
+        const year = await db.erpFiscalPeriod.findMany({ where: { tenantId, bookId, periodCode: { gte: `${periodCode.slice(0, 4)}-01`, lte: periodCode } }, orderBy: { periodCode: 'asc' }, take: 12, select: { id: true } });
+        blockers.push(...await billsLeftForCost(db, scope, year.map((p) => p.id), { left: 'VAT_YEAR_NOT_IN_COST', otherwise: 'VAT_YEAR_COST_CHANGED' }));
+    }
     const moved = await movedElsewhere(db, scope);
     const figures: CloseFigure[] = [];
     if (latest && frozen) {
         // The bridge keeps credits less debits; a figure here is a debit positive.
         const reconciled = -BigInt((latest.bridgeJson as { ledgerMinor?: number } | null)?.ledgerMinor ?? 0);
-        const movedSales = await movedMinor(db, scope, latest.sourceCutoffAt, ERP_SALES_SOURCE_SYSTEM, moved.sales);
-        const movedBills = await movedMinor(db, scope, latest.sourceCutoffAt, ERP_BILLS_SOURCE_SYSTEM, moved.bills);
-        figures.push(closeFigure('VAT_MOVEMENT', currency, movement, reconciled + movedSales + movedBills + await claimedLater(db, scope, latest.sourceCutoffAt, movedBills)));
+        const movedSales = await movedMinor(db, scope, latest.sourceCutoffAt, [ERP_SALES_SOURCE_SYSTEM], moved.sales);
+        const movedBills = await movedMinor(db, scope, latest.sourceCutoffAt, [ERP_BILLS_SOURCE_SYSTEM, ERP_BILL_TAX_SOURCE_SYSTEM], moved.bills);
+        figures.push(closeFigure('VAT_MOVEMENT', currency, movement, reconciled + movedSales + movedBills + await claimedLater(db, scope, latest.sourceCutoffAt, movedBills, moved.bills)));
     }
     const reading = closeReading('VAT', true, figures, blockers, {
         // A return moving from approved to filed says nothing new about the month.
         registered, movement: movement.toString(), package: latest ? [latest.revision, frozen ? 'FROZEN' : latest.packageStatus, latest.manifestHash] : null,
         outdated: blockers.some((b) => b.code === 'VAT_RETURN_OUTDATED'), undecided: [counts.unresolved.map((u) => u.id), counts.held, counts.blocked.map((b) => b.id)],
     });
-    return withWarnings(reading, [...await taxNotClaimed(db, scope, moved.bills), ...await viesWarningsInTx(db, scope, periodCode)]);
+    const left = yearEnd ? [] : await billsLeftForCost(db, scope, [scope.periodId], { left: 'VAT_NOT_CLAIMED', otherwise: 'VAT_COST_CHANGED' });
+    return withWarnings(reading, [...left, ...await viesWarningsInTx(db, scope, periodCode)]);
 }

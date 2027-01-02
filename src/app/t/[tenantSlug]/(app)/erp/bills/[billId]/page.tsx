@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getTenantCtx } from '@/app-layer/context';
+import { getErpBillTaxToCost } from '@/app-layer/usecases/erp/bill-tax-to-cost';
 import { getErpBook } from '@/app-layer/usecases/erp/books';
 import { listErpAccounts } from '@/app-layer/usecases/erp/ledger-accounts';
 import { holdsErpKey, isErpPerson } from '@/app-layer/usecases/erp/policy';
@@ -35,7 +36,7 @@ export default async function ErpBillPage({ params }: { params: Promise<{ tenant
         if (err instanceof NotFoundError) notFound();
         throw err;
     }
-    const book = await getErpBook(ctx, bill.bookId);
+    const [book, taxToCost] = await Promise.all([getErpBook(ctx, bill.bookId), getErpBillTaxToCost(ctx, bill.id)]);
     const person = isErpPerson(ctx);
     const manage = person && holdsErpKey(ctx, 'accounting_manage');
     const waiting = bill.status === 'CAPTURED';
@@ -47,13 +48,14 @@ export default async function ErpBillPage({ params }: { params: Promise<{ tenant
         ownUpload: mayApprove && own,
         reject: waiting && manage,
         post: open && manage && bill.status === 'APPROVED' && bill.journalId === null,
+        moveTax: open && manage && taxToCost.state === 'READY',
         protocol: open && manage && bill.needsProtocol,
     };
 
     const options = async (controlKind: 'NONE' | 'PAYABLE' | 'VAT') =>
         (await listErpAccounts(ctx, book.id, { kind: 'POSTING', controlKind })).items.map((a) => ({ value: a.code, label: `${a.code} · ${a.label}` }));
     let accounts = NO_ACCOUNTS;
-    if (can.approve) accounts = { ...NO_ACCOUNTS, expense: await options('NONE') };
+    if (can.approve || can.moveTax) accounts = { ...NO_ACCOUNTS, expense: await options('NONE') };
     else if (can.post) {
         const [payable, vat] = await Promise.all([options('PAYABLE'), options('VAT')]);
         accounts = { ...NO_ACCOUNTS, payable, vat };
@@ -64,6 +66,7 @@ export default async function ErpBillPage({ params }: { params: Promise<{ tenant
             key={bill.version}
             bill={toWire(bill)}
             can={can}
+            taxToCost={taxToCost}
             accounts={accounts}
             today={new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Sofia' }).format(new Date())}
         />

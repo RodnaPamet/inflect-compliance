@@ -85,7 +85,7 @@ export function useAssetBills(bookId: string, wanted: boolean) {
 }
 
 /** A bill's journal is capitalised from the bill, and the register's own from nowhere. */
-const NOT_A_SOURCE: readonly string[] = ['ERP_BILLS', 'ERP_ASSETS'];
+const NOT_A_SOURCE: readonly string[] = ['ERP_BILLS', 'ERP_BILL_TAX', 'ERP_ASSETS'];
 
 /** Posted journals in euro, newest first, and the debited accounts of the one chosen. */
 export function useAssetJournals(bookId: string, wanted: boolean, journalId: string) {

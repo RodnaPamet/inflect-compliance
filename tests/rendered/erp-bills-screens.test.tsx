@@ -96,7 +96,7 @@ jest.mock('@/components/ui/tooltip', () => ({
 import { BillClient } from '@/app/t/[tenantSlug]/(app)/erp/bills/[billId]/BillClient';
 import { BillsClient } from '@/app/t/[tenantSlug]/(app)/erp/bills/BillsClient';
 import { ProtocolsClient } from '@/app/t/[tenantSlug]/(app)/erp/bills/protocols/ProtocolsClient';
-import { billListPath, protocolListPath, protocolPath, supplierPickerPath, type BillAccounts, type BillCan, type BillWire, type ProtocolWire } from '@/lib/erp/bills-ui';
+import { billListPath, protocolListPath, protocolPath, supplierPickerPath, type BillAccounts, type BillCan, type BillTaxToCost, type BillWire, type ProtocolWire } from '@/lib/erp/bills-ui';
 
 const empty = { value: null, confidenceBp: 0 };
 const NOTHING_READ = {
@@ -130,7 +130,7 @@ const protocolOf = (over: Record<string, unknown> = {}): ProtocolWire => ({
     groundCode: 'ART_82_2_3_SERVICE', baseMinor: 8_000, vatMinor: 1_600, currency: 'EUR', supplier: { legalName: 'Cloud Inc' }, billId: 'b1', bill: { number: 'INV-7' }, ...over,
 }) as unknown as ProtocolWire;
 
-const NO: BillCan = { approve: false, ownUpload: false, reject: false, post: false, protocol: false };
+const NO: BillCan = { approve: false, ownUpload: false, reject: false, post: false, moveTax: false, protocol: false };
 const ACCOUNTS: BillAccounts = {
     expense: [{ value: '601', label: '601 Materials' }, { value: '602', label: '602 Services' }],
     payable: [{ value: '401', label: '401 Suppliers' }], vat: [{ value: '4531', label: '4531 VAT on purchases' }],
@@ -159,7 +159,8 @@ const el = (id: string) => document.getElementById(id) as HTMLElement;
 const press = async (id: string) => { await act(async () => { fireEvent.click(el(id)); }); };
 const type = (id: string, value: string) => fireEvent.change(el(id), { target: { value } });
 const choose = (testId: string, value: string) => fireEvent.change(screen.getByTestId(testId), { target: { value } });
-const openBill = (bill: BillWire, can: Partial<BillCan> = {}) => render(<BillClient bill={bill} can={{ ...NO, ...can }} accounts={ACCOUNTS} today="2026-12-20" />);
+const openBill = (bill: BillWire, can: Partial<BillCan> = {}, taxToCost: BillTaxToCost = { state: 'NOTHING' }) =>
+    render(<BillClient bill={bill} can={{ ...NO, ...can }} taxToCost={taxToCost} accounts={ACCOUNTS} today="2026-12-20" />);
 
 describe('the list of bills', () => {
     const books = [{ id: 'k1', label: 'Main' }];
@@ -307,6 +308,67 @@ describe('an approved bill', () => {
         openBill(approved({ journalId: 'j1' }));
         expect(el('erp-bill-post')).toBeNull();
         expect(el('erp-bill-protocol')).toBeNull();
+    });
+
+    describe('whose VAT cannot all be claimed', () => {
+        const ready = (over: Partial<Extract<BillTaxToCost, { state: 'READY' }>> = {}): BillTaxToCost => ({
+            state: 'READY', amountMinor: 960, currency: 'EUR', entryDate: '2026-12-03', ownMonth: true, costAccountCode: '602', vatAccountCode: '4531', ...over,
+        });
+        const posted = approved({ journalId: 'j1' });
+
+        it('says how much belongs to the cost, and adds it with the amount on the screen and the account chosen', async () => {
+            fetchMock.mockReturnValue(respond(200, { journalId: 'j2' }));
+            openBill(posted, { moveTax: true }, ready());
+            expect(el('erp-bill-tax-to-cost')).toHaveTextContent(/9\.60 of the VAT on this bill cannot be claimed/);
+            await press('erp-bill-move-tax');
+            expect(screen.getByRole('dialog')).toHaveTextContent(/9\.60.*account 4531.*3 Dec 2026|9\.60.*account 4531.*03.12.2026/);
+            choose('erp-bill-move-tax-account', '601');
+            await press('erp-bill-move-tax-form-confirm');
+            expect(sent()).toEqual({ url: '/api/t/acme/erp/supplier-bills/b1/tax-to-cost', body: { expectedAmountMinor: 960, costAccount: '601' } });
+            expect(mockToast.success).toHaveBeenCalledWith('The VAT is added to the cost.');
+            expect(mockRefresh).toHaveBeenCalled();
+        });
+
+        it('says that the bill\'s month is closed, and offers nothing to who may only read', async () => {
+            const { unmount } = openBill(posted, { moveTax: true }, ready({ ownMonth: false, entryDate: '2027-01-01' }));
+            await press('erp-bill-move-tax');
+            expect(screen.getByRole('dialog')).toHaveTextContent(/own month is closed/);
+            unmount();
+            openBill(posted, {}, ready());
+            expect(el('erp-bill-tax-to-cost')).toBeInTheDocument();
+            expect(el('erp-bill-move-tax')).toBeNull();
+        });
+
+        it('reads the page again when the amount changed meanwhile, and words any other refusal', async () => {
+            fetchMock.mockReturnValueOnce(refuse('ERP_ACCOUNT_NOT_POSTABLE')).mockReturnValueOnce(refuse('ERP_TAX_TO_COST_CHANGED'));
+            openBill(posted, { moveTax: true }, ready());
+            await press('erp-bill-move-tax');
+            await press('erp-bill-move-tax-form-confirm');
+            expect(el('erp-bill-move-tax-form-error').textContent).not.toMatch(/ERP_|Raw server/);
+            expect(mockRefresh).not.toHaveBeenCalled();
+            await press('erp-bill-move-tax-form-confirm');
+            expect(mockRefresh).toHaveBeenCalled();
+            expect(el('erp-bill-move-tax-form')).toBeNull();
+        });
+
+        it('links the entry once it is made, and says what stands in the way', () => {
+            const made = { journalId: 'j2', amountMinor: 960, currency: 'EUR' };
+            const { unmount } = openBill(posted, {}, { state: 'MOVED', ...made });
+            expect(el('erp-bill-tax-journal')).toHaveAttribute('href', '/t/acme/erp/journals/j2');
+            expect(el('erp-bill-tax-journal')).toHaveTextContent(/9\.60/);
+            expect(el('erp-bill-tax-to-cost')).toBeNull();
+            unmount();
+            for (const [tax, said] of [
+                [{ state: 'SHARE_MISSING' }, /year’s share of partial credit/], [{ state: 'NO_OPEN_MONTH' }, /Open the next month/],
+                [{ state: 'WAITS_FOR_SECOND_PERSON', ...made }, /second person has to post it/], [{ state: 'MOVED_OTHERWISE', ...made }, /9\.60.*Reverse that entry/],
+            ] as Array<[BillTaxToCost, RegExp]>) {
+                const shown = openBill(posted, {}, tax);
+                expect(el('erp-bill-tax-to-cost')).toHaveTextContent(said);
+                shown.unmount();
+            }
+            openBill(posted, {}, { state: 'UNDECIDED' });
+            expect(el('erp-bill-tax-to-cost')).toBeNull();
+        });
     });
 
     it('issues the protocol of a bill from abroad, its figures shown first', async () => {

@@ -190,6 +190,7 @@ export const mayLock = (run: CloseRunWire, rights: CloseRights) => closeWaitOf(r
 export const CLOSE_BLOCKERS = [
     'DRAFT_JOURNAL', 'BILL_NOT_APPROVED', 'BILL_NOT_POSTED', 'SALE_NOT_POSTED', 'SALE_HELD', 'SOURCE_HELD', 'REVERSAL_DUE', 'IMPORT_NOT_REVIEWED', 'IMPORT_MISSING',
     'ITEM_PENDING', 'VAT_NOT_REGISTERED', 'VAT_RULES_MISSING', 'VAT_UNDECIDED', 'VAT_RETURN_MISSING', 'VAT_RETURN_REJECTED', 'VAT_RETURN_NOT_APPROVED', 'VAT_RETURN_OUTDATED', 'VAT_NOT_CLAIMED',
+    'VAT_COST_CHANGED', 'VAT_YEAR_NOT_IN_COST', 'VAT_YEAR_COST_CHANGED',
     'ADJUSTMENT_NOT_DECIDED', 'NOT_REMEASURED', 'RESULT_NOT_TRANSFERRED', 'ACCOUNT_LINE_MISSING', 'REGISTER_TOO_LARGE', 'ASSETS_AWAITING_APPROVAL',
     'DEPRECIATION_AWAITING_APPROVAL', 'DEPRECIATION_NOT_POSTED', 'ASSET_CHANGES_UNDECIDED', 'BANK_MATCH_NOT_APPROVED', 'BANK_UNMATCH_NOT_APPROVED',
     'BANK_STATEMENT_MISSING', 'BANK_STATEMENT_GAP', 'BANK_LINES_UNDECIDED', 'BANK_TRANSACTIONS_OPEN', 'BANK_OTHER_CURRENCY',
@@ -226,12 +227,13 @@ export function groupBlockers(blockers: readonly CloseBlockerWire[]): CloseBlock
 }
 
 /** Where a person goes to clear a blocker: a tab of this page, or another one. */
-export type CloseBlockerPlace = 'balances' | 'entries' | 'journals' | 'vat' | 'assets' | 'bank' | 'bankMatches' | 'payroll';
+export type CloseBlockerPlace = 'balances' | 'entries' | 'journals' | 'bills' | 'vat' | 'assets' | 'bank' | 'bankMatches' | 'payroll';
 export function closeBlockerPlace(code: string): CloseBlockerPlace | null {
     if (code.startsWith('IMPORT_') || code === 'ITEM_PENDING') return 'balances';
     if (['REVERSAL_DUE', 'ADJUSTMENT_NOT_DECIDED', 'NOT_REMEASURED', 'RESULT_NOT_TRANSFERRED'].includes(code)) return 'entries';
     if (code === 'DRAFT_JOURNAL') return 'journals';
     if (code.startsWith('VIES_')) return 'vat';
+    if (['VAT_NOT_CLAIMED', 'VAT_COST_CHANGED', 'VAT_YEAR_NOT_IN_COST', 'VAT_YEAR_COST_CHANGED'].includes(code)) return 'bills';
     if (code.startsWith('VAT_') && code !== 'VAT_NOT_REGISTERED') return 'vat';
     if (code.startsWith('ASSET') || code.startsWith('DEPRECIATION_')) return 'assets';
     if (code === 'BANK_MATCH_NOT_APPROVED' || code === 'BANK_UNMATCH_NOT_APPROVED') return 'bankMatches';

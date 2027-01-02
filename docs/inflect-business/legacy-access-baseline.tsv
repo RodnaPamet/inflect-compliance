@@ -1926,6 +1926,7 @@ api	erp/supplier-bills/[billId]/order-statement	POST	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills/[billId]/order-statement/confirm	POST	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills/[billId]/post	POST	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills/[billId]/reject	POST	REFUSE	REFUSE	REFUSE
+api	erp/supplier-bills/[billId]/tax-to-cost	POST	REFUSE	REFUSE	REFUSE
 api	erp/suppliers	GET	REFUSE	REFUSE	REFUSE
 api	erp/suppliers	POST	REFUSE	REFUSE	REFUSE
 api	erp/suppliers/[supplierId]	GET	REFUSE	REFUSE	REFUSE
