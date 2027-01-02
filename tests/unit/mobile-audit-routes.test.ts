@@ -36,7 +36,7 @@ describe('route enumeration', () => {
     });
 
     it('finds every page.tsx git tracks under src/app', () => {
-        const tracked = execSync('git ls-files -- "src/app/**/page.tsx" "src/app/page.tsx"', { cwd: ROOT, encoding: 'utf8' })
+        const tracked = execSync('git ls-files -- "src/app/**/page.tsx" "src/app/page.tsx"', { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
             .split('\n')
             .filter((f) => f && !/\/_[^/]+\//.test(f));
         const found = new Set(enumerateRoutes(ROOT).map((r) => r.file));

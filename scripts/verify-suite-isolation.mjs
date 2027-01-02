@@ -60,7 +60,7 @@ const DELETES_AUDIT_PARENT = /\b(?:tenant|user)\.(?:deleteMany|delete)\(/;
 const WRITES_AUDIT_ROWS = /from '@\/app-layer\/usecases\/|logEvent\(|runInTenantContext/;
 
 function allSuites() {
-    return execFileSync('git', ['ls-files', DIR], { encoding: 'utf8' })
+    return execFileSync('git', ['ls-files', DIR], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
         .split('\n')
         .filter((f) => f.endsWith('.test.ts'))
         .sort();

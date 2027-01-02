@@ -12,7 +12,7 @@ import { REHEARSAL_MARK } from '@/lib/erp/cutover/test-mark';
 import type { TableColumn } from '@/lib/pdf/types';
 import { CONTENT_WIDTH } from '@/lib/pdf/pdfKitFactory';
 import { ERP_GROUND_TEXT } from '../ground-text';
-import { ibanRequired, isDetailed, priceSale, saleInEuro, type ErpVatGround } from '../pricing';
+import { ibanRequired, isDetailed, priceSale, saleInEuro, type ErpVatGround, type PricedSale } from '../pricing';
 import type { SalesContent } from '../sales';
 import { printedAmount, printedDay, printedDecimal, printedIban, printedPercent, type DocumentLocale } from './format';
 import { renderTwoPartyPdf, type PrintedParty, type TwoPartyDocument } from './two-party-pdf';
@@ -26,6 +26,7 @@ const WORDS = {
         supplier: 'ДОСТАВЧИК', buyer: 'ПОЛУЧАТЕЛ', company: 'ЕИК', companyAbroad: 'Регистрационен №', vat: 'ДДС №', address: 'Адрес',
         columns: { label: 'Стока или услуга', quantity: 'Количество', unit: 'Мярка', unitPrice: 'Ед. цена без ДДС', discount: 'Отстъпка', rate: 'ДДС', net: 'Стойност без ДДС' },
         rate: (rate: string, net: string, vat: string) => `Данъчна основа при ${rate}: ${net}, ДДС ${vat}`,
+        untaxed: (net: string) => `Данъчна основа, за която не се начислява ДДС: ${net}`,
         net: 'Данъчна основа', tax: 'ДДС', total: 'Обща сума', noVat: 'Основание за неначисляване на ДДС', line: 'ред', pay: 'Плащане по банков път', payTo: 'Банкова сметка (IBAN)',
         inEuro: 'Преизчислено в евро', ratePublished: 'по ЕЦБ', void: 'АНУЛИРАНА', digest: 'Контролна сума', page: (p: number, n: number) => `стр. ${p} от ${n}`,
     },
@@ -37,6 +38,7 @@ const WORDS = {
         supplier: 'SUPPLIER', buyer: 'CUSTOMER', company: 'Company No.', companyAbroad: 'Company No.', vat: 'VAT No.', address: 'Address',
         columns: { label: 'Goods or services', quantity: 'Quantity', unit: 'Unit', unitPrice: 'Unit price excl. VAT', discount: 'Discount', rate: 'VAT', net: 'Amount excl. VAT' },
         rate: (rate: string, net: string, vat: string) => `Taxable amount at ${rate}: ${net}, VAT ${vat}`,
+        untaxed: (net: string) => `Taxable amount on which no VAT is charged: ${net}`,
         net: 'Taxable amount', tax: 'VAT', total: 'Total', noVat: 'Ground for charging no VAT', line: 'line', pay: 'Payment by bank transfer', payTo: 'Bank account (IBAN)',
         inEuro: 'Converted to euro', ratePublished: 'published by the ECB', void: 'CANCELLED', digest: 'Checksum', page: (p: number, n: number) => `page ${p} of ${n}`,
     },
@@ -83,16 +85,34 @@ function groundNotes(input: SalesPdfInput): string[] {
     });
 }
 
+/**
+ * Where the customer owes the tax, an invoice states neither the rate nor the
+ * tax (ЗДДС чл. 114 ал. 4), and a supplier who is not registered may not state
+ * it (чл. 113 ал. 9). No other ground is a rate of 0% either, so none prints one.
+ */
+const STATES_NO_TAX: ReadonlySet<ErpVatGround> = new Set<ErpVatGround>(['SERVICE_TO_EU', 'NOT_REGISTERED']);
+
+/** The tax base and the tax per rate, then the base on which no tax is charged. */
+function baseRows(input: SalesPdfInput, money: (minor: number) => string, price: (lines: SalesContent['lines']) => PricedSale): string[] {
+    const w = WORDS[input.locale];
+    const untaxed = input.content.lines.filter((l) => l.ground);
+    return [
+        ...price(input.content.lines.filter((l) => !l.ground)).byRate.map((r) => w.rate(printedPercent(r.vatRateBp, input.locale), money(r.netMinor), money(r.vatMinor))),
+        ...(untaxed.length > 0 ? [w.untaxed(money(price(untaxed).netMinor))] : []),
+    ];
+}
+
 /** A document in another currency also says its tax base and its VAT in euro, per rate, and the rate with its day. */
 function euroRows(input: SalesPdfInput): string[] {
     const { content: c, locale } = input;
-    if (!c.eurRate || !c.eurRateDay) return [];
+    const { eurRate } = c;
+    if (!eurRate || !c.eurRateDay) return [];
     const w = WORDS[locale];
     const euro = (minor: number) => printedAmount(minor, 'EUR', locale);
     const day = [printedDay(c.eurRateDay, locale), c.eurRateSource === 'ECB' ? w.ratePublished : null].filter(Boolean).join(', ');
     return [
-        `${w.inEuro}: 1 EUR = ${printedDecimal(c.eurRate, locale)} ${c.currency} (${day})`,
-        ...saleInEuro(c.lines, c.eurRate).byRate.map((r) => w.rate(printedPercent(r.vatRateBp, locale), euro(r.netMinor), euro(r.vatMinor))),
+        `${w.inEuro}: 1 EUR = ${printedDecimal(eurRate, locale)} ${c.currency} (${day})`,
+        ...baseRows(input, euro, (lines) => saleInEuro(lines, eurRate)),
     ];
 }
 
@@ -130,15 +150,15 @@ export function salesPdfModel(input: SalesPdfInput): TwoPartyDocument {
         columns: columnsOf(input, discounted),
         rows: c.lines.map((l, i) => ({
             no: String(i + 1), label: l.label, quantity: printedDecimal(l.quantity ?? '', locale), unit: l.unit ?? '', unitPrice: printedDecimal(l.unitPrice ?? '', locale, 2),
-            discount: l.discountBp ? printedPercent(l.discountBp, locale) : '', rate: printedPercent(l.vatRateBp, locale), net: amount(l.netMinor),
+            discount: l.discountBp ? printedPercent(l.discountBp, locale) : '', rate: l.ground ? '-' : printedPercent(l.vatRateBp, locale), net: amount(l.netMinor),
         })),
         rates: [
-            ...priced.byRate.map((r) => w.rate(printedPercent(r.vatRateBp, locale), amount(r.netMinor), amount(r.vatMinor))),
+            ...baseRows(input, amount, priceSale),
             ...euroRows(input),
         ],
         totals: [
             { label: w.net, amount: amount(priced.netMinor), strong: false },
-            { label: w.tax, amount: amount(priced.vatMinor), strong: false },
+            ...(c.lines.every((l) => l.ground && STATES_NO_TAX.has(l.ground)) ? [] : [{ label: w.tax, amount: amount(priced.vatMinor), strong: false }]),
             { label: w.total, amount: amount(priced.grossMinor), strong: true },
         ],
         notes: [
