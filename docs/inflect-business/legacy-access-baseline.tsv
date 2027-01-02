@@ -974,6 +974,8 @@ api	audits/inventory/runs	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/runs	POST	REFUSE	REFUSE	ADMIT
 api	audits/inventory/runs/[runId]	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/runs/[runId]	PATCH	REFUSE	REFUSE	ADMIT
+api	audits/inventory/runs/[runId]/comparable	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/runs/[runId]/compare	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/runs/[runId]/conclusion	POST	REFUSE	REFUSE	ADMIT
 api	audits/inventory/runs/[runId]/decisions	POST	REFUSE	REFUSE	ADMIT
 api	audits/inventory/runs/[runId]/export	GET	REFUSE	REFUSE	ADMIT

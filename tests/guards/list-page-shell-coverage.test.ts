@@ -333,6 +333,9 @@ const EXEMPTIONS: Record<string, string> = {
         'detail-page section',
     'audits/profitability/[runId]/MarginTrends.tsx':
         'detail-page section',
+    // Infleqt Audit 8d — one margin beside an earlier year's.
+    'audits/profitability/[runId]/MarginCompare.tsx':
+        'detail-page section',
     'audits/inventory/comparison/[runId]/ComparisonRows.tsx':
         'detail-page section',
     'audits/inventory/cut-off/[testId]/CutoffClient.tsx':

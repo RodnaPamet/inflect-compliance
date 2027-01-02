@@ -44,6 +44,44 @@ export interface RunToAdd {
     sources: ReadonlyArray<{ datasetId: string; role: RunSourceRole; contentHash: string }>;
 }
 
+type Amount = { toFixed(): string };
+/** A product of two margins side by side; of the year it is missing from, every column is null. */
+export interface ComparedListed {
+    code: string;
+    position: number;
+    moved: boolean;
+    inLater: boolean;
+    inEarlier: boolean;
+    laterName: string | null;
+    laterGroup: string | null;
+    laterUnit: string | null;
+    laterQuantity: Amount | null;
+    laterRevenue: Amount | null;
+    laterCost: Amount | null;
+    laterMargin: Amount | null;
+    laterLines: number | null;
+    laterRevenueLines: number | null;
+    laterCostedLines: number | null;
+    laterPurchaseCostedLines: number | null;
+    earlierName: string | null;
+    earlierGroup: string | null;
+    earlierUnit: string | null;
+    earlierQuantity: Amount | null;
+    earlierRevenue: Amount | null;
+    earlierCost: Amount | null;
+    earlierMargin: Amount | null;
+    earlierLines: number | null;
+    earlierRevenueLines: number | null;
+    earlierCostedLines: number | null;
+    earlierPurchaseCostedLines: number | null;
+}
+export interface ComparedCounts {
+    all: number;
+    moved: number;
+    laterOnly: number;
+    earlierOnly: number;
+}
+
 export class AuditInventoryRunRepository {
     /**
      * How the calculation is planned and how long it may take, until the transaction
@@ -174,6 +212,49 @@ export class AuditInventoryRunRepository {
     static async resultsOfItem(db: PrismaTx, ctx: Ctx, runIds: readonly string[], itemCode: string, outcomes: number): Promise<ResultWithDecision[]> {
         if (runIds.length === 0) return [];
         return db.auditInventoryResult.findMany({ where: { tenantId: ctx.tenantId, runId: { in: [...runIds] }, itemCode }, orderBy: [{ runId: 'asc' }, { outcome: 'asc' }, { rank: 'asc' }], take: runIds.length * outcomes, include: WITH_LAST_DECISION });
+    }
+
+    /** The margins of the workspace's other audits, the newest first, those set aside left out (8d: what a margin may be compared with). */
+    static async marginsOfOtherAudits(db: PrismaTx, ctx: Ctx, auditId: string, most: number): Promise<StoredRun[]> {
+        return db.auditInventoryRun.findMany({
+            where: { tenantId: ctx.tenantId, procedure: 'MARGIN', setAsideAt: null, auditId: { not: auditId }, audit: { deletedAt: null } },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: most,
+            include: WITH_SOURCES,
+        });
+    }
+
+    /**
+     * The listed products of two margins side by side (8d): joined by code, the later year's
+     * largest revenue first, then the earlier year's, then the code in byte order. `moved`
+     * is `marginMove`'s rule over the two whole runs: both with a margin on revenue above
+     * nothing, |m₂·r₁ − m₁·r₂| × 100 ≥ points × r₁ × r₂. `which` narrows the rows before they
+     * are numbered; `counts` are of all of them. Reads; amounts as the runs stored them.
+     */
+    static async compareListed(db: PrismaTx, ctx: Ctx, read: { laterRunId: string; earlierRunId: string; sharpPoints: string; which: string; after: number; most: number }): Promise<{ rows: ComparedListed[]; counts: ComparedCounts }> {
+        const side = (runId: string) => Prisma.sql`
+            SELECT "itemCode" AS "code", "itemName" AS "name", "productGroup" AS "group", "unit", "quantity", "value" AS "revenue", "cost", "margin", "lines", "revenueLines", "costedLines", "purchaseCostedLines"
+              FROM "AuditInventoryResult" WHERE "tenantId" = ${ctx.tenantId} AND "runId" = ${runId} AND "outcome" = 'LISTED'`;
+        const columns = (at: string, as: string) =>
+            ['name', 'group', 'unit', 'quantity', 'revenue', 'cost', 'margin', 'lines', 'revenueLines', 'costedLines', 'purchaseCostedLines'].map((column) => `${at}."${column}" AS "${as}${column[0]!.toUpperCase()}${column.slice(1)}"`).join(', ');
+        const joined = Prisma.sql`
+            l AS (${side(read.laterRunId)}), e AS (${side(read.earlierRunId)}),
+            j AS (
+                SELECT COALESCE(l."code", e."code") AS "code", ${raw(columns('l', 'later'))}, ${raw(columns('e', 'earlier'))},
+                       (l."code" IS NOT NULL AND e."code" IS NOT NULL AND l."margin" IS NOT NULL AND e."margin" IS NOT NULL AND l."revenue" > 0 AND e."revenue" > 0
+                        AND abs(l."margin" * e."revenue" - e."margin" * l."revenue") * 100 >= ${read.sharpPoints}::numeric * l."revenue" * e."revenue") AS "moved",
+                       l."code" IS NOT NULL AS "inLater", e."code" IS NOT NULL AS "inEarlier"
+                  FROM l FULL JOIN e ON e."code" = l."code")`;
+        const which =
+            read.which === 'MOVED' ? raw('"moved"') : read.which === 'LATER_ONLY' ? raw('NOT "inEarlier"') : read.which === 'EARLIER_ONLY' ? raw('NOT "inLater"') : raw('TRUE');
+        const rows = await db.$queryRaw<ComparedListed[]>`
+            WITH ${joined},
+            o AS (SELECT j.*, row_number() OVER (ORDER BY "laterRevenue" DESC NULLS LAST, "earlierRevenue" DESC NULLS LAST, "code" COLLATE "C")::int AS "position" FROM j WHERE ${which})
+            SELECT * FROM o WHERE "position" > ${read.after} ORDER BY "position" LIMIT ${read.most}`;
+        const [counts] = await db.$queryRaw<ComparedCounts[]>`
+            WITH ${joined}
+            SELECT count(*)::int AS "all", (count(*) FILTER (WHERE "moved"))::int AS "moved", (count(*) FILTER (WHERE NOT "inEarlier"))::int AS "laterOnly", (count(*) FILTER (WHERE NOT "inLater"))::int AS "earlierOnly" FROM j`;
+        return { rows, counts: counts! };
     }
 
     /** Under which outcomes these items are listed. */
