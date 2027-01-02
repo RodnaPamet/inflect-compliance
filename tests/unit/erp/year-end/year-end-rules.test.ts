@@ -2,7 +2,7 @@
 import { allocationsFor, checkAllocations, INVENTORY_AREAS, inventoryAreas, inventoryExempt } from '@/lib/erp/year-end/rules';
 import { isIncomingNumber, typedMinor, typedThousands, yearEndNextStep, yearEndStandings, type YearEndWire } from '@/lib/erp/year-end/year-end-ui';
 
-const areas = (change: Record<string, { outcome: string; adjustedMinor?: string | null }> = {}) => INVENTORY_AREAS.map((area) => ({ area, outcome: 'AGREES', ...change[area] }));
+const areas = (change: Partial<Record<string, { outcome: string; adjustedMinor?: string | null }>> = {}) => INVENTORY_AREAS.map((area) => ({ area, outcome: 'AGREES', ...change[area] }));
 
 describe('the yearly count', () => {
     it('is not owed up to 130,000 of net sales', () => {
