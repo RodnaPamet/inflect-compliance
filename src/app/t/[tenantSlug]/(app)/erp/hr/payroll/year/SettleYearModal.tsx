@@ -14,7 +14,7 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { Input } from '@/components/ui/input';
 import { Heading } from '@/components/ui/typography';
 import type { YearOverview, YearPersonView } from '@/app-layer/usecases/erp/hr/year-end/views';
-import { DONATION_CODES, MONTHLY_RELIEFS, UNTAXED_CODES } from '@/lib/erp/year-end/contract';
+import { DONATION_CODES, MONTHLY_RELIEFS, UNTAXED_SORTS } from '@/lib/erp/year-end/contract';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { ChoiceField } from '../../../tax/fields';
 import { DayField } from '../../DayField';
@@ -224,7 +224,7 @@ function Unsorted({ draft, set, payroll }: { draft: YearDraft; set: Setter; payr
                 <div className="space-y-compact" id="erp-year-untaxed">
                     <p className="text-sm text-content-muted">{t('erp.yearEnd.unsorted.untaxed', { amount: amount(payroll.exemptMinor) })}</p>
                     <div className="grid grid-cols-1 gap-default sm:grid-cols-2">
-                        {UNTAXED_CODES.map((c) => (
+                        {UNTAXED_SORTS.map((c) => (
                             <TextField key={c} id={`erp-year-untaxed-${c}`} label={t(`erp.yearEnd.untaxed.${c}`)} value={draft.untaxed[c]} money onChange={(value) => set({ untaxed: { ...draft.untaxed, [c]: value } })} />
                         ))}
                     </div>

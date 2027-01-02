@@ -25,6 +25,9 @@ export async function writeDeclarationFile(ctx: RequestContext, declarationId: s
     return runInTenantContext(ctx, async (db) => {
         const d = await readDeclarationInTx(db, ctx, declarationId);
         if (d.declarationStatus !== 'APPROVED') throw new ConflictError('Only an approved declaration is filed.', { reason: 'ERP_DECLARATION_NOT_APPROVED' });
+        if (d.settledOutcome !== null) {
+            throw new ConflictError('The authority has answered this declaration. Its file stays as it was; a change is a new declaration.', { reason: 'ERP_DECLARATION_ANSWERED' });
+        }
         await assertContentIntactInTx(db, ctx.tenantId, { id: d.id });
         const where = { tenantId: ctx.tenantId, declarationId: d.id };
         const file = { bookId: d.bookId, subject: 'DECLARATION' as const, subjectId: d.id, writerCode: WRITER[form] };

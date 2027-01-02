@@ -4,7 +4,7 @@ import type { OvertimeBookRow } from '@/lib/erp/hr/labour-wire';
 import type { PayslipLine } from '@/lib/erp/payroll/types';
 
 const minutes = (over: Partial<{ workingDay: number; restDay: number; holiday: number; night: number }>) => ({ workingDay: 0, restDay: 0, holiday: 0, night: 0, ...over });
-const line = (key: string, amountMinor: number) => ({ key, amountMinor }) as PayslipLine;
+const line = (key: string, amountMinor: number, minutes: number) => ({ key, amountMinor, operands: { minutes } }) as unknown as PayslipLine;
 const row = (over: Partial<OvertimeBookRow> = {}): OvertimeBookRow => ({
     shiftId: 's', employmentNumber: 'E-1', statutoryName: 'Иван Петров', orderNumber: '7', orderedOn: '2027-02-08', overtimeCase: 6, startsAt: '2027-02-09T16:00:00.000Z',
     endsAt: '2027-02-09T17:30:00.000Z', timeZone: 'Europe/Sofia', minutes: 90, nightMinutes: 0, dayKind: 'WORKING_DAY', amountMinor: 1_250, restDayOn: null, ...over,
@@ -20,17 +20,19 @@ describe('what was paid for a shift', () => {
     });
 
     it('takes each kind of day from its own line', () => {
-        const slip = { engine: 'payroll-engine/3' as const, lines: [line('overtime', 900), line('overtime-rest-day', 2_100), line('overtime-holiday', 500)] };
+        const slip = { engine: 'payroll-engine/3' as const, lines: [line('overtime', 900, 180), line('overtime-rest-day', 2_100, 60), line('overtime-holiday', 500, 30)] };
         expect(overtimePaid(slip, [minutes({ workingDay: 60 }), minutes({ workingDay: 120, restDay: 60 }), minutes({ holiday: 30 })])).toEqual([300, 2_700, 500]);
     });
 
     it('shares the one line of a payslip from before 2027 whatever the day was', () => {
-        const slip = { engine: 'payroll-engine/2' as const, lines: [line('overtime', 900)] };
+        const slip = { engine: 'payroll-engine/2' as const, lines: [line('overtime', 900, 180)] };
         expect(overtimePaid(slip, [minutes({ workingDay: 60 }), minutes({ restDay: 120 })])).toEqual([300, 600]);
     });
 
     it('says nothing when the payslip and the shifts speak of different overtime', () => {
-        const slip = { engine: 'payroll-engine/3' as const, lines: [line('overtime', 900)] };
+        const slip = { engine: 'payroll-engine/3' as const, lines: [line('overtime', 900, 60)] };
+        // An hour was added and approved after the payslip was made.
+        expect(overtimePaid(slip, [minutes({ workingDay: 60 }), minutes({ workingDay: 60 })])).toEqual([null, null]);
         expect(overtimePaid(slip, [minutes({ restDay: 60 })])).toEqual([null]);
         expect(overtimePaid(slip, [minutes({ workingDay: 60 }), minutes({ holiday: 60 })])).toEqual([null, null]);
         expect(overtimePaid({ engine: 'payroll-engine/3', lines: [] }, [minutes({ workingDay: 60 })])).toEqual([null]);
@@ -58,6 +60,8 @@ describe('the year', () => {
         expect(overtimeYearReport(2027, [long(150)], terms).overYearLimit).toBe(0);
         expect(overtimeYearReport(2027, [long(150), long(1)], terms).overYearLimit).toBe(1);
         expect(overtimeYearReport(2027, [long(150), long(50, {}, { overtimeCase: 4 })], terms).overYearLimit).toBe(0);
+        // The limit is the person's, under whatever contract they worked.
+        expect(overtimeYearReport(2027, [long(150), long(1, { employmentId: 'e-2' })], terms).overYearLimit).toBe(1);
         expect(overtimeYearReport(2027, [long(151)], { ...terms, yearHours: 300 }).overYearLimit).toBe(0);
     });
 });

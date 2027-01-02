@@ -16,7 +16,7 @@ import { badRequest, ConflictError, internal, notFound } from '@/lib/errors/type
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
 import { YEAR_DISCARD_CODES, type StatementBlocker, type StatementWarning, type YearDiscardCode, type YearRecordStatus } from '@/lib/erp/year-end/contract';
 import { yearDays } from '@/lib/erp/year-end/rules';
-import { acceptedPeople, planStatement, STATEMENT_FILE_NAME, statedOf, statementTotals, writeYearStatement, type StatementFiler, type StatementPerson, type StatementRow } from '@/lib/erp/year-end/statement';
+import { acceptedPeople, movedFits, planStatement, STATEMENT_FILE_NAME, statedOf, statementTotals, writeYearStatement, type StatementFiler, type StatementPerson, type StatementRow } from '@/lib/erp/year-end/statement';
 import { isEmployerId } from '@/lib/erp/year-end/settle';
 import { assertErpEffectsOpenInTx } from '../../cutover/authority';
 import { assertErpCommandId, erpFingerprint, erpStaleVersion, isErpRecordId } from '../../policy';
@@ -92,8 +92,10 @@ async function wantedInTx(db: PrismaTx, tenantId: string, source: YearSource): P
         if (row.sourceHash !== subject.sourceHash) { gaps.push({ code: 'SETTLEMENT_OUTDATED', employeeId }); continue; }
         const { figures } = settlementContent(row);
         const moved = movedOf(row, figures);
-        if (moved === null) gaps.push({ code: 'DIFFERENCE_NOT_RECORDED', employeeId });
-        else wanted.set(employeeId, statedOf(figures, moved));
+        if (moved === null) { gaps.push({ code: 'DIFFERENCE_NOT_RECORDED', employeeId }); continue; }
+        const stated = statedOf(figures, moved);
+        if (movedFits(stated)) wanted.set(employeeId, stated);
+        else gaps.push({ code: 'MOVED_BEYOND_DIFFERENCE', employeeId });
     }
     const names = await employeeNamesInTx(db, tenantId, gaps.map((g) => g.employeeId));
     return { wanted, gaps: gaps.map((g) => ({ ...g, name: names.get(g.employeeId) ?? null })) };
@@ -106,8 +108,8 @@ async function heldInTx(db: PrismaTx, tenantId: string, bookId: string, taxYear:
     return acceptedPeople(rows.map(statementContent));
 }
 
-/** The rows to file now, or a refusal that says what is missing. */
-async function planInTx(db: PrismaTx, ctx: RequestContext, bookId: string, taxYear: number): Promise<StatementRow[]> {
+/** The rows to file now, or a refusal that says what is missing. `again`: somebody's entry is deleted here and stated anew by the next filing. */
+async function planInTx(db: PrismaTx, ctx: RequestContext, bookId: string, taxYear: number): Promise<{ readonly rows: StatementRow[]; readonly again: boolean }> {
     const source = await yearSourceInTx(db, ctx.tenantId, bookId, taxYear);
     const { wanted, gaps } = await wantedInTx(db, ctx.tenantId, source);
     if (gaps.length > 0) throw new ConflictError('Some people\'s years are not ready for the statement.', { reason: 'ERP_YEAR_STATEMENT_BLOCKED', gaps: gaps.slice(0, 200), count: gaps.length });
@@ -116,7 +118,8 @@ async function planInTx(db: PrismaTx, ctx: RequestContext, bookId: string, taxYe
     if (sums.taxMinor !== source.payroll.incomeTaxMinor || sums.contributionsMinor !== source.payroll.contributionsMinor) {
         throw new ConflictError('The sums of the statement are not those of the approved pay runs. Nothing is made from it.', { reason: 'ERP_YEAR_TOTALS_DIFFER' });
     }
-    return planStatement(wanted, await heldInTx(db, ctx.tenantId, bookId, taxYear));
+    const rows = planStatement(wanted, await heldInTx(db, ctx.tenantId, bookId, taxYear));
+    return { rows, again: rows.some((r) => r.code === 8 && wanted.has(r.employeeId)) };
 }
 
 export interface PrepareStatementInput { readonly bookId: string; readonly taxYear: number; readonly commandId: string }
@@ -142,9 +145,9 @@ export async function prepareYearStatement(ctx: RequestContext, input: PrepareSt
         const today = sofiaDay(now);
         const days = yearDays(taxYear);
         if (today <= days.yearEnd) throw new ConflictError('The statement is made after the year ends.', { reason: 'ERP_YEAR_NOT_OVER' });
-        const rows = await planInTx(db, ctx, book.id, taxYear);
+        const { rows, again } = await planInTx(db, ctx, book.id, taxYear);
         if (rows.length === 0) throw new ConflictError('НАП accepted everything of this year already. There is nothing to file.', { reason: 'ERP_YEAR_STATEMENT_NOTHING_NEW' });
-        const warnings: StatementWarning[] = ['FORM_NOT_CONFIRMED', ...(today > days.correctBy ? ['AFTER_30_SEPTEMBER' as const] : today > days.statementBy ? ['AFTER_28_FEBRUARY' as const] : [])];
+        const warnings: StatementWarning[] = ['FORM_NOT_CONFIRMED', ...(again ? ['SECOND_FILING_NEEDED' as const] : []), ...(today > days.correctBy ? ['AFTER_30_SEPTEMBER' as const] : today > days.statementBy ? ['AFTER_28_FEBRUARY' as const] : [])];
         const row = await db.erpYearStatement.create({
             data: {
                 tenantId: ctx.tenantId, bookId: book.id, taxYear, sequence: (last?.sequence ?? 0) + 1, statementStatus: 'PREPARED', statementRows: canonicalJson(rows), peopleCount: rows.length,
@@ -178,7 +181,7 @@ export async function approveYearStatement(ctx: RequestContext, id: string, inpu
         if (row.contentHash !== input.contentHash) throw wrongContent();
         statementContent(row);
         const acceptedWarnings = requireAccepted(input.acceptedWarnings, row.warningCodes);
-        if (hashOf(row.taxYear, await planInTx(db, ctx, row.bookId, row.taxYear)) !== row.contentHash) throw yearSourceChanged();
+        if (hashOf(row.taxYear, (await planInTx(db, ctx, row.bookId, row.taxYear)).rows) !== row.contentHash) throw yearSourceChanged();
         await assertErpEffectsOpenInTx(db, ctx, { bookId: row.bookId, domain: 'PAYROLL', act: 'ISSUE' });
         const done = await moveInTx(db, row, ctx.tenantId, { statementStatus: 'APPROVED', decidedByUserId: actorId(ctx), decidedAt: now, acceptedWarnings });
         await auditYear(db, ctx, 'ErpYearStatement', 'APPROVED', id, named(row));

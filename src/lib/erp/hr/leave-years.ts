@@ -6,12 +6,12 @@
  * after the end of that year (КТ чл. 176а, ал. 1); leave postponed under
  * чл. 176, ал. 1 lapses two years after the end of the year in which the
  * reason fell away (ал. 2), and not before somebody says which year that was.
- * The ledger says when leave was taken and never of which year, so the oldest
- * days still open go first. Nothing here is stored: a ledger entry is never
+ * The ledger says when leave was taken and never of which year, so the days
+ * that would lapse first go first. Nothing here is stored: a ledger entry is never
  * rewritten, and what lapsed is worked out each time.
  *
- * Readings nobody has confirmed: the oldest year goes first, and in a year the
- * days that were not postponed; leave begun before the days lapsed uses them;
+ * Readings nobody has confirmed: the days that lapse first go first, then the
+ * older year, and days whose reason still stands last; leave begun before the days lapsed uses them;
  * days brought in without their years are taken for the last year they can be
  * from, so none lapses too early.
  *
@@ -117,6 +117,8 @@ function partsOf(input: LeaveYearsInput): Part[] {
 /** The leave of each year through a day. */
 export function leaveYears(input: LeaveYearsInput): LeaveYears {
     const parts = partsOf(input);
+    const lapse = (p: Part) => p.lapsesAfter ?? '9999-12-31';
+    const soonest = [...parts].sort((a, b) => (lapse(a) === lapse(b) ? a.year - b.year : lapse(a) < lapse(b) ? -1 : 1));
     // A leave taken and given back carries the same days twice: together they are nothing.
     const byLeave = Map.groupBy(input.taken.filter((t) => t.endsOn <= input.through), (t) => `${t.endsOn}:${t.startsOn}`);
     let uncovered = 0;
@@ -126,7 +128,7 @@ export function leaveYears(input: LeaveYearsInput): LeaveYears {
         let days = moves.reduce((n, t) => n + t.days, 0);
         const usable = (p: Part) => p.lapsesAfter === null || leave.startsOn <= p.lapsesAfter;
         // Leave taken ahead is taken from the years that follow.
-        for (const p of [...parts.filter((x) => x.year <= yearOf(endsOn)), ...parts.filter((x) => x.year > yearOf(endsOn))]) {
+        for (const p of [...soonest.filter((x) => x.year <= yearOf(endsOn)), ...soonest.filter((x) => x.year > yearOf(endsOn))]) {
             if (days <= 0) break;
             if (!usable(p)) continue;
             const used = Math.min(days, open(p));

@@ -37,6 +37,8 @@ export interface EmptyFields {
     readonly text: '""' | '';
     /** Fields that may be empty although the document gives them an exact length. */
     readonly optional: readonly number[];
+    /** Fields the document wants in Cyrillic letters. */
+    readonly cyrillic?: readonly number[];
 }
 
 function fieldText(f: TableField, value: FieldValue, empty: EmptyFields): Written {
@@ -51,7 +53,7 @@ function fieldText(f: TableField, value: FieldValue, empty: EmptyFields): Writte
     };
     if (f.kind === 'TEXT') {
         const text = value === null ? '' : clean(String(value));
-        if (unencodable(text).length > 0) return problem('LETTERS_NOT_ALLOWED');
+        if (unencodable(text).length > 0 || (empty.cyrillic?.includes(f.no) && /(?!\p{Script=Cyrillic})\p{L}/u.test(text))) return problem('LETTERS_NOT_ALLOWED');
         if (text === '') return exact && !empty.optional.includes(f.no) ? problem('MISSING') : written(empty.text);
         return fits(text, `"${text}"`);
     }

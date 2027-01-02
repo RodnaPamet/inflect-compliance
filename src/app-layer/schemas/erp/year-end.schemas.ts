@@ -4,7 +4,7 @@
  * A command id may come in the `Idempotency-Key` header instead of the body.
  */
 import { z } from 'zod';
-import { UNTAXED_CODES, YEAR_DISCARD_CODES } from '@/lib/erp/year-end/contract';
+import { UNTAXED_SORTS, YEAR_DISCARD_CODES } from '@/lib/erp/year-end/contract';
 
 const id = z.string().min(1).max(40);
 const version = z.number().int().min(1);
@@ -26,7 +26,7 @@ const FactsBody = z
         otherEmployers: z.array(z.object({
             employerId: z.string().max(10), name: text, taxableMinor: minor, contributionsMinor: minor, abroadMinor: minor, taxMinor: minor, capacityMinor: minor, insuranceMinor: minor, lifeHealthMinor: minor, reference: text,
         }).strict()).max(20),
-        untaxed: z.array(z.object({ code: z.enum(UNTAXED_CODES), amountMinor: minor }).strict()).max(UNTAXED_CODES.length),
+        untaxed: z.array(z.object({ code: z.enum(UNTAXED_SORTS), amountMinor: minor }).strict()).max(UNTAXED_SORTS.length),
         typedReliefs: z.object({ capacity: minor, insurance: minor, lifeHealth: minor, children: minor, disabledChildren: minor }).strict().nullable(),
         sickPay: z.enum(['TAXED', 'EXEMPT']).nullable(), rounding: z.enum(['WHOLE_EURO', 'EXACT']).nullable(),
     })

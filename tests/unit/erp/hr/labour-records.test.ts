@@ -29,6 +29,14 @@ describe('labour records', () => {
         expect(findMany).toHaveBeenCalledTimes(1);
     });
 
+    it('names a year of shifts as one parameter, and reads what was found by id', async () => {
+        const { db, findMany } = dbWith([]);
+        const queryRaw = jest.fn(async (..._query: unknown[]) => [{ id: 'r1' }]);
+        await labourRecordsInTx(Object.assign(db, { $queryRaw: queryRaw }), 't1', 'OVERTIME_CASE', ['e1'], Array.from({ length: 10_001 }, (_, i) => `s${i % 10_000}`));
+        expect(queryRaw.mock.calls[0].slice(1).map((v) => (Array.isArray(v) ? v.length : v))).toEqual(['t1', 'OVERTIME_CASE', 1, 10_000, 20_001]);
+        expect(findMany.mock.calls.map(([q]) => q.where)).toEqual([{ tenantId: 't1', recordKind: 'OVERTIME_CASE', employmentId: { in: ['e1'] }, id: { in: ['r1'] } }]);
+    });
+
     it('writes the next number, by whoever wrote it', async () => {
         const { db, create } = dbWith([row(1, 5)]);
         expect(await writeLabourRecordInTx(db, ctx, ABOUT, { months: 6, evidence: 'Синтетична книжка' }, 1)).toEqual({ id: 'new', recordNo: 2, replayed: false });

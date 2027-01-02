@@ -24,7 +24,7 @@ import { payeeIban } from './erp-payment-fixture';
 import { cmd, JULY, openFilingShop, type FilingShop } from './erp-declaration-review';
 import type { FilingIds } from './erp-declaration-routes';
 
-export const PEOPLE = ['Quillara Boss Vandermeer', 'Brunelo Sick Okonjo', 'Celestia Third Abernath', 'Delphine Fourth Umberto'] as const;
+export const PEOPLE = ['Куилара Бос Вандермеер', 'Брунело Сик Оконьо', 'Целестия Терц Абернат', 'Делфина Кварт Умберто'] as const;
 const DAY = at('2026-08-04');
 
 export interface FilingWorld {
@@ -48,7 +48,7 @@ export async function openFilingWorld(prisma: PrismaClient, label: string, seria
     const egn = egnOf(serial);
     const record = await prisma.erpEmployeeStatutoryRecord.findFirstOrThrow({ where: { tenantId, employeeId: bruno.employeeId } });
     await prisma.erpEmployeeStatutoryRecord.update({ where: { id: record.id }, data: { personalIdentifier: egn, personalIdentifierHash: hashForLookup(`${tenantId}:${egn}`), version: record.version + 1 } });
-    await saveDeclarationName(clerk, bruno.id, { familyName: 'Okonjovski', initials: 'БС', expectedVersion: null });
+    await saveDeclarationName(clerk, bruno.id, { familyName: 'Оконьовски', initials: 'БС', expectedVersion: null });
 
     // The month, filed; a dispute of it is closed with a note and another stands open.
     const d = await s.approved(await s.prepare());
@@ -63,7 +63,7 @@ export async function openFilingWorld(prisma: PrismaClient, label: string, seria
     const file = await writeDeclarationFile(clerk, d.id, 'D1');
     const filed = await s.filed(d.id, 'SYN-FILED');
     const attemptId = filed.NAP_D1.id;
-    const kept = await keepProtocol(clerk, attemptId, { contentBase64: Buffer.from('protocol naming Brunelo Okonjo zanzibar').toString('base64'), mediaType: 'text/plain' });
+    const kept = await keepProtocol(clerk, attemptId, { contentBase64: Buffer.from('protocol naming Брунело Оконьо zanzibar').toString('base64'), mediaType: 'text/plain' });
     const month = { bookId, declarationKind: 'CONTRIBUTIONS' as const, periodLabel: JULY };
     const authority = await s.w.payee('TAX_AUTHORITY');
     await proposeDeclarationPayments(clerk, d.id, { payeeId: authority, commandId: cmd() });
@@ -71,7 +71,7 @@ export async function openFilingWorld(prisma: PrismaClient, label: string, seria
     for (const iban of ibans) await s.w.payee('EMPLOYEE', iban);
     await registerSalaryPayments(clerk, runId, { commandId: cmd() });
     const { dispute: first } = await openDeclarationDispute(clerk, { ...month, openCode: 'FIGURES_DIFFER' });
-    await closeDeclarationDispute(approver, first.id, { expectedVersion: first.version, closeCode: 'OPENED_IN_ERROR', note: 'Quarrelsome note about Okonjo' });
+    await closeDeclarationDispute(approver, first.id, { expectedVersion: first.version, closeCode: 'OPENED_IN_ERROR', note: 'Quarrelsome note about Оконьо' });
     const { dispute } = await openDeclarationDispute(clerk, { ...month, openCode: 'RESULT_UNCLEAR' });
 
     // The note, its certificate and what НОИ gave for it.
@@ -92,7 +92,7 @@ export async function openFilingWorld(prisma: PrismaClient, label: string, seria
     const { attempts: [ready] } = await prepareCertificateAttempt(signerCtx, { certificateId: made.id, mandateId: asked.id, commandId: cmd() }, DAY);
     const { attempts: [handed] } = await handOffAttempts(signerCtx, { attempts: [{ attemptId: ready.id, expectedVersion: ready.version }], commandId: cmd() }, DAY);
     await recordReceipt(signerCtx, handed.id, { receivedAt: DAY.toISOString(), acquisition: 'PORTAL', expectedVersion: handed.version, incomingNumber: `SYN-NOI-${serial}`, commandId: cmd() }, DAY);
-    const noiKept = await keepProtocol(signerCtx, handed.id, { contentBase64: Buffer.from('протокол за болничния на Okonjo').toString('base64'), mediaType: 'text/plain' });
+    const noiKept = await keepProtocol(signerCtx, handed.id, { contentBase64: Buffer.from('протокол за болничния на Оконьо').toString('base64'), mediaType: 'text/plain' });
 
     return {
         s, slug: tenantId, egn,
@@ -104,7 +104,7 @@ export async function openFilingWorld(prisma: PrismaClient, label: string, seria
             changeId: 'change-none', authorityId: s.authorityId,
         },
         planted: [
-            ...PEOPLE.flatMap((n) => [n, n.split(' ')[0], n.split(' ')[2], n.split(' ')[2].toUpperCase()]), 'Okonjovski', 'OKONJOVSKI', egn, details.number, account.iban, 'Marzipan', 'Wexford', 'PERIWINKLE', 'TANGERINE', 'MARMALADE', 'OBSIDIAN',
+            ...PEOPLE.flatMap((n) => [n, n.split(' ')[0], n.split(' ')[2], n.split(' ')[2].toUpperCase()]), 'Оконьовски', 'ОКОНЬОВСКИ', egn, details.number, account.iban, 'Marzipan', 'Wexford', 'PERIWINKLE', 'TANGERINE', 'MARMALADE', 'OBSIDIAN',
             ...ibans, 'Quarrelsome', 'zanzibar', 'протокол за', 'GENERAL_SICKNESS', 'SICK_NOTE', '1435.56', '143556', '1435,56', '1 435,56',
         ],
         async close() {

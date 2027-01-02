@@ -52,6 +52,7 @@ export function OvertimeSheet({ person, month, enforced, standing, onReread, onC
                             {standing === 'waiting' && (
                                 <InlineNotice variant="warning" id="hr-overtime-waiting">
                                     {t(acknowledgement ? 'erp.labourLimits.answer.again' : 'erp.labourLimits.answer.waiting')}
+                                    {person.can.needsCase && ` ${t('erp.labourLimits.answer.needsCase')}`}
                                 </InlineNotice>
                             )}
                             {acknowledgement && (

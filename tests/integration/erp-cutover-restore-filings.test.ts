@@ -138,7 +138,7 @@ describe('filings', () => {
 
 describe('payroll', () => {
     let s: FilingShop;
-    beforeAll(async () => { s = await openFilingShop(prisma, 'restore-pay', ['Synthetic Test Alfa', 'Synthetic Test Beta', 'Synthetic Test Gama']); });
+    beforeAll(async () => { s = await openFilingShop(prisma, 'restore-pay', ['Синтетичен Тест Алфа', 'Синтетичен Тест Бета', 'Синтетичен Тест Гама']); });
     afterAll(async () => {
         if (!s) return;
         await restoreRows([s.w.tenantId])();

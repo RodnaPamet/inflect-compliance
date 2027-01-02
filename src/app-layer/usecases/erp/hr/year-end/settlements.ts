@@ -82,8 +82,17 @@ const receipt = (r: SettlementRow, replayed = false): SettlementReceipt =>
 export const approvedOfPersonInTx = (db: PrismaTx, tenantId: string, m: Pick<SettlementRow, 'bookId' | 'taxYear' | 'employeeId'>): Promise<SettlementRow[]> =>
     db.erpYearSettlement.findMany({ where: { tenantId, bookId: m.bookId, taxYear: m.taxYear, employeeId: m.employeeId, settlementStatus: 'APPROVED' }, orderBy: { revision: 'asc' }, take: YEAR_REVISIONS_MAX, select: settlementSelect });
 
+/** The papers state what became of an approved difference, so it is said before a newer settlement takes that one's place. */
+function assertMoneyRecorded(approved: readonly SettlementRow[]): void {
+    const last = approved.at(-1);
+    if (last && movedOf(last, settlementContent(last).figures) === null) {
+        throw new ConflictError('Record first what became of the difference of the approved settlement. A new one is prepared after that.', { reason: 'ERP_YEAR_DIFFERENCE_OPEN', settlementId: last.id });
+    }
+}
+
 async function settleInTx(db: PrismaTx, ctx: RequestContext, source: YearSource, subject: YearSubject, facts: YearFacts, today: string): Promise<Settlement> {
     const before = await approvedOfPersonInTx(db, ctx.tenantId, { bookId: source.bookId, taxYear: source.taxYear, employeeId: subject.employeeId });
+    assertMoneyRecorded(before);
     return settleYear({
         rules: rulesOrRefuse(source.taxYear), today, facts, payroll: await payrollOfSubjectInTx(db, ctx.tenantId, subject), employer: source.employer, person: subject.person,
         employedAtYearEnd: subject.employedAtYearEnd, runs: subject.runs, settledBefore: before.some((r) => r.differenceDone === true),
@@ -139,14 +148,16 @@ export async function prepareYearSettlement(ctx: RequestContext, input: PrepareS
         if (last?.settlementStatus === 'PREPARED') throw new ConflictError('This person\'s year is already prepared and waits for a decision.', { reason: 'ERP_YEAR_SETTLEMENT_OPEN', settlementId: last.id });
         const { findings, figures } = await settleInTx(db, ctx, source, subject, facts, sofiaDay(now));
         if (figures === null) throw blocked(findings);
-        const row = await db.erpYearSettlement.create({
+        // Only the id comes back: the audit row of a write holds what it returned, and a warning says what sort of relief or sick pay somebody has.
+        const { id } = await db.erpYearSettlement.create({
             data: {
                 tenantId: ctx.tenantId, bookId: book.id, employeeId: input.employeeId, taxYear, revision: (last?.revision ?? 0) + 1, settlementStatus: 'PREPARED', mainEmployer: facts.mainEmployer,
                 yearFacts: canonicalJson(facts), yearFigures: canonicalJson(figures), sourceHash: subject.sourceHash, contentHash: yearDigest('settlement', { facts, figures, rules: rules.code }), rulesCode: rules.code,
                 warningCodes: [...new Set(findings.map((f) => f.code))].sort(), acceptedWarnings: [], preparedByUserId: actorId(ctx), preparedAt: now, commandId, commandHash,
             },
-            select: settlementSelect,
+            select: { id: true },
         });
+        const row = await readSettlementInTx(db, ctx, id);
         await auditYear(db, ctx, 'ErpYearSettlement', 'PREPARED', row.id, { ...named(row), mainEmployer: row.mainEmployer });
         return receipt(row);
     }, PAY_RUN_TX));
@@ -160,8 +171,9 @@ async function lockedInTx(db: PrismaTx, ctx: RequestContext, id: string, expecte
     if (row.version !== expectedVersion) throw erpStaleVersion('settlement', receipt(row));
     return { row, replayed: false };
 }
-async function moveInTx(db: PrismaTx, row: SettlementRow, tenantId: string, data: Prisma.ErpYearSettlementUncheckedUpdateInput): Promise<SettlementRow> {
-    return db.erpYearSettlement.update({ where: { id: row.id, tenantId, version: row.version }, data: { ...data, version: row.version + 1 }, select: settlementSelect });
+async function moveInTx(db: PrismaTx, ctx: RequestContext, row: SettlementRow, data: Prisma.ErpYearSettlementUncheckedUpdateInput): Promise<SettlementRow> {
+    await db.erpYearSettlement.update({ where: { id: row.id, tenantId: ctx.tenantId, version: row.version }, data: { ...data, version: row.version + 1 }, select: { id: true } });
+    return readSettlementInTx(db, ctx, row.id);
 }
 
 export interface ApproveYearInput {
@@ -188,11 +200,11 @@ export async function approveYearSettlement(ctx: RequestContext, id: string, inp
         const subject = source.subjects.get(row.employeeId);
         if (!subject || subject.sourceHash !== row.sourceHash) throw yearSourceChanged();
         const again = await settleInTx(db, ctx, source, subject, facts, sofiaDay(now));
-        // Money an earlier settlement moved meanwhile counts too: this one was prepared without knowing of it.
-        const knew = (codes: readonly string[]) => codes.includes('DIFFERENCE_ALREADY_SETTLED');
-        if (canonicalJson(again.figures) !== canonicalJson(figures) || knew(again.findings.map((f) => f.code)) !== knew(row.warningCodes)) throw yearSourceChanged();
+        // A point nobody was shown is accepted by nobody: the term that passed meanwhile, or money an earlier settlement moved.
+        const shown = new Set(row.warningCodes);
+        if (canonicalJson(again.figures) !== canonicalJson(figures) || again.findings.some((f) => !shown.has(f.code))) throw yearSourceChanged();
         await assertErpEffectsOpenInTx(db, ctx, { bookId: row.bookId, domain: 'PAYROLL', act: 'ISSUE' });
-        const done = await moveInTx(db, row, ctx.tenantId, { settlementStatus: 'APPROVED', decidedByUserId: actorId(ctx), decidedAt: now, acceptedWarnings });
+        const done = await moveInTx(db, ctx, row, { settlementStatus: 'APPROVED', decidedByUserId: actorId(ctx), decidedAt: now, acceptedWarnings });
         await auditYear(db, ctx, 'ErpYearSettlement', 'APPROVED', id, named(row));
         return receipt(done);
     }, PAY_RUN_TX));
@@ -202,11 +214,12 @@ export async function approveYearSettlement(ctx: RequestContext, id: string, inp
 export async function discardYearSettlement(ctx: RequestContext, id: string, input: { readonly expectedVersion: number; readonly discardCode: YearDiscardCode }, now = new Date()): Promise<SettlementReceipt> {
     await (holdsHrKey(ctx, 'payroll_approve') ? assertPayrollApprove : assertPayrollPrepare)(ctx, 'ErpYearSettlement', id);
     const discardCode = requireOneOf(input.discardCode, YEAR_DISCARD_CODES, 'discardCode');
+    await assertNotOwnYear(ctx, (await runInTenantReadContext(ctx, (db) => readSettlementInTx(db, ctx, id))).employeeId, id);
     return asYearRefusal(() => runInTenantContext(ctx, async (db) => {
         const { row, replayed } = await lockedInTx(db, ctx, id, input.expectedVersion, (r) => r.settlementStatus === 'DISCARDED' && r.decidedByUserId === ctx.userId && r.discardCode === discardCode);
         if (replayed) return receipt(row, true);
         if (row.settlementStatus !== 'PREPARED') throw yearStep();
-        const done = await moveInTx(db, row, ctx.tenantId, { settlementStatus: 'DISCARDED', decidedByUserId: actorId(ctx), decidedAt: now, discardCode });
+        const done = await moveInTx(db, ctx, row, { settlementStatus: 'DISCARDED', decidedByUserId: actorId(ctx), decidedAt: now, discardCode });
         await auditYear(db, ctx, 'ErpYearSettlement', 'DISCARDED', id, { ...named(row), discardCode });
         return receipt(done);
     }));
@@ -247,7 +260,7 @@ export async function recordYearDifference(ctx: RequestContext, id: string, inpu
         if (movedOn !== null && (movedOn < days.yearEnd || movedOn > days.settleBy || movedOn > sofiaDay(now))) {
             throw badRequest('The difference is withheld or given back from 31 December to 31 January, and not on a day to come.', { reason: 'ERP_YEAR_DIFFERENCE_DAY', field: 'movedOn' });
         }
-        const done = await moveInTx(db, row, ctx.tenantId, {
+        const done = await moveInTx(db, ctx, row, {
             differenceDone: input.movedMinor !== 0, differenceOn: movedOn === null ? null : dayAsDate(movedOn), differenceEvidence, differenceByUserId: actorId(ctx), differenceRecordedAt: now,
         });
         await auditYear(db, ctx, 'ErpYearSettlement', 'DIFFERENCE_RECORDED', id, { ...named(row), moved: input.movedMinor !== 0 });

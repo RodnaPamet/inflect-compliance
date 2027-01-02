@@ -26,7 +26,14 @@ ledger + statements ─► leaveYears ─► each year's days, what lapses when 
   keyed hash of the findings, so a later change asks again.
 - **A finding belongs to the day the limit was passed**, so a week over a
   month's end or a year is answered for once. The week and the pair of working
-  days are read across the boundary.
+  days are read across the boundary. The limits are the person's: whoever left
+  and came back goes on counting, and the finding stands with the employment
+  they worked that day under.
+- **A month's approval asks about every approved month of its year.** An hour
+  changed in January can pass the year's limit in an approved March. That month
+  is not opened: its overtime is answered for, and January waits until it is
+  (`OVERTIME_OTHER_MONTH_NOT_ACKNOWLEDGED`). Recording another case in an
+  approved month is refused when somebody would have to answer again.
 - **`ErpLabourRecord`** holds everything a person states, in one encrypted
   column: written once, numbered per subject, the latest in force.
 - **`payroll-engine/3` and `BG-2027-01-R2`.** The figures of 2027 are the same;
@@ -34,8 +41,8 @@ ledger + statements ─► leaveYears ─► each year's days, what lapses when 
   (НСОРЗ чл. 18 and 19). A review names a hash, so `BG-2027-01` was not edited:
   it stays readable and no month uses it. 2026 is untouched, its hashes and
   results pinned.
-- **Leave by year.** The oldest days go first; a day that is past its last day
-  lapses; postponed days have a last day of their own. Nothing is written when
+- **Leave by year.** The days that lapse first go first, which is the oldest
+  year unless some were postponed; a day that is past its last day lapses; postponed days have a last day of their own. Nothing is written when
   a day lapses, so a statement recorded late corrects the balance by itself.
 
 ## Decisions
@@ -44,17 +51,28 @@ ledger + statements ─► leaveYears ─► each year's days, what lapses when 
   before, so an earlier month shows its findings and waits for nobody.
 - **The protected group is not asked for.** The screen asks whether somebody is
   protected and agreed, never whether it is a pregnancy, a child or an illness.
-  ERP knows age from the ЕГН, and uses it without showing it.
+  ERP knows age from the ЕГН, and uses it without showing it. A reader without
+  the payroll key sees somebody under 18 as somebody it was stated of, and where
+  nothing was stated the finding is not shown to them. So for overtime with no
+  case on record only a reader of payroll answers, for anybody's: an answer
+  never covers something its author was not shown.
 - **Overtime on a public holiday is paid once**, doubled, and a holiday on a day
   of rest is a holiday. Holiday work inside regular hours stays what it was.
 - **The yearly limit above 150 hours is a proposal a second person approves**
   with the collective agreement named. One that ended is a proposal of 150.
 - **The book shows what was paid only when the payslip and the shifts agree.**
   A payslip has one line for each kind of day; it is shared by minutes. Where
-  they differ the amount is left out and counted as missing, never estimated.
+  they differ by a minute the amount is left out and counted as missing, never
+  estimated.
 - **No form for the yearly report was found**, in the Code or the ordinance. The
   PDF is a list of totals a person copies, due 31 January, and the day is a
   duty on the deadlines page. Nothing is sent.
+
+## Not covered
+
+- A month of 2027 approved before this was deployed was paid with its overtime
+  undivided, at the working day's rate.
+- Whether an order was given 24 hours before the work is not judged.
 
 The readings no accountant has confirmed are written where they are used, in
 `labour-limits.ts`, `leave-years.ts` and `overtime-book.ts`.

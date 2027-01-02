@@ -20,7 +20,7 @@ import { payTotalsOf } from '../payroll/run-records';
 import { yearDigest } from './guards';
 
 /** Twelve months, the one before, and a correction or two of each. More is not read in part. */
-const RUNS_MAX = 120;
+export const RUNS_MAX = 120;
 /** People times runs: a whole year of the largest payroll. */
 const SLIPS_MAX = PAY_RUN_PEOPLE_MAX * 40;
 

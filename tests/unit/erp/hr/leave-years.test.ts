@@ -51,6 +51,13 @@ describe('leave that was postponed', () => {
         const standing = of({ postponed: [{ year: 2024, days: 8, reasonEndedIn: null }], through: '2030-01-01' });
         expect(standing.years[0]).toMatchObject({ lapsed: 12, left: 8, lapsesAfter: null });
     });
+    it('takes the days that lapse first, not the oldest year, so none lapses for having been postponed', () => {
+        // Five days of 2024 may be used until the end of 2029, and those of 2025 only until the end of 2027.
+        const standing = of({ postponed: [{ year: 2024, days: 20, reasonEndedIn: 2027 }], taken: [{ days: 25, startsOn: '2027-03-01', endsOn: '2027-04-02' }], through: '2027-12-31' });
+        expect(standing.years.map((y) => [y.year, y.taken])).toEqual([[2024, 0], [2025, 20], [2026, 5]]);
+        const waiting = of({ postponed: [{ year: 2024, days: 20, reasonEndedIn: null }], taken: [{ days: 41, startsOn: '2027-03-01', endsOn: '2027-04-27' }], through: '2027-12-31' });
+        expect(waiting.years.map((y) => [y.year, y.taken])).toEqual([[2024, 1], [2025, 20], [2026, 20]]);
+    });
     it('never postpones more than the year gave', () => {
         expect(of({ postponed: [{ year: 2024, days: 50, reasonEndedIn: 2026 }] }).years[0]).toMatchObject({ given: 20, postponed: 20 });
     });

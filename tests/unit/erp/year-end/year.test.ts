@@ -11,7 +11,7 @@ import { yearDuties } from '@/lib/erp/year-end/duties';
 import { EMPTY_PAYROLL_YEAR, payrollYearOf } from '@/lib/erp/year-end/payroll-year';
 import { yearRulesOf } from '@/lib/erp/year-end/rules';
 import { settleYear, type SettleInput } from '@/lib/erp/year-end/settle';
-import { acceptedPeople, planStatement, statedOf, statementTotals, writeYearStatement, type StatementPerson } from '@/lib/erp/year-end/statement';
+import { acceptedPeople, movedFits, planStatement, statedOf, statementTotals, writeYearStatement, type StatementPerson } from '@/lib/erp/year-end/statement';
 import type { PayslipFigures } from '@/lib/erp/payroll/types';
 
 const PAPER = '2026-12-10';
@@ -120,6 +120,12 @@ describe('the settlement', () => {
         expect(settled(input(year, { ...sorted, sickPay: 'TAXED' }))).toMatchObject({ settled: { baseMinor: 1_000_000 }, untaxed: [{ code: '104', amountMinor: 2_000 }, { code: '109', amountMinor: 5_000 }] });
         expect(settled(input(year, { ...sorted, sickPay: 'EXEMPT' }))).toMatchObject({ settled: { baseMinor: 990_000 }, untaxed: [{ code: '104' }, { code: '107', amountMinor: 10_000 }, { code: '109' }] });
     });
+    it('takes untaxed pay no form has a code for, states it nowhere and says so', () => {
+        const year = paid(1_000_000, 100_000, 0, { exemptMinor: 5_000 });
+        const s = settleYear(input(year, { untaxed: [{ code: '109', amountMinor: 2_000 }, { code: 'OTHER', amountMinor: 3_000 }] }));
+        expect(s.figures?.untaxed).toEqual([{ code: '109', amountMinor: 2_000 }]);
+        expect(s.findings).toContainEqual({ code: 'UNTAXED_NOT_STATED', severity: 'WARNING' });
+    });
     it('names every state of payroll that leaves the year open', () => {
         const runs = { waiting: true, leftOut: true, datesSplit: true, unposted: true, monthsMissing: true, decemberMissing: true, count: 0 };
         const s = settleYear(input({ ...paid(-1, 0) }, { familyName: 'Втора' }, { runs, employer: { id: null, name: 'X' } }));
@@ -176,6 +182,11 @@ describe('the statement', () => {
         const xml = writeYearStatement(2026, filer, [{ employeeId: 'a', code: 0, stated: person(1, 1_000_000, 0) }]);
         expect(writeYearStatement(2026, filer, [{ employeeId: 'a', code: 0, stated: person(1, 1_000_000, -5_000) }])).toContain('<diff18>-458.07</diff18><sum19refund>50.00</sum19refund></taxbase49><sumtaxdeducted>1421.30</sumtaxdeducted>');
         expect(xml).toContain('<diff18>-458.07</diff18></taxbase49><sumtaxdeducted>1471.30</sumtaxdeducted>');
+    });
+    it('lets nobody\'s money pass the difference or go the other way, because НАП refuses the whole file', () => {
+        // The difference is 458.07 to give back.
+        expect([0, -45_807, -5_000, -45_808, 1].map((moved) => movedFits(person(1, 1_000_000, moved)))).toEqual([true, true, true, false, false]);
+        expect([0, -1].map((movedMinor) => movedFits({ settled: null, movedMinor }))).toEqual([true, false]);
     });
     it('adds up what this employer paid, without the other one', () => {
         expect(statementTotals(ten.values())).toEqual({ incomeMinor: 10_000_000, contributionsMinor: 1_200_000, taxMinor: 1_031_300, untaxedMinor: 0 });

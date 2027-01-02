@@ -241,7 +241,7 @@ describe('PAYMENTS: a batch at the provider', () => {
 
 describe('PAYROLL: a declaration, a pay run and what it pays', () => {
     let s: FilingShop;
-    const ibans = Object.fromEntries(['Synthetic Test Alfa', 'Synthetic Test Bravo', 'Synthetic Test Charlie'].map((name) => [name, { iban: payeeIban() }]));
+    const ibans = Object.fromEntries(['Синтетичен Тест Алфа', 'Синтетичен Тест Браво', 'Синтетичен Тест Чарли'].map((name) => [name, { iban: payeeIban() }]));
     beforeAll(async () => {
         s = await openFilingShop(prisma, 'cut-fail-pay', Object.keys(ibans), ibans);
         for (const { iban } of Object.values(ibans)) await s.w.payee('EMPLOYEE', iban);

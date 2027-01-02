@@ -71,6 +71,7 @@ export const MONTH_BLOCKER_CODES = [
     'DAY_UNACCOUNTED',
     /** Overtime past a limit of the Labour Code, or without what the law asks for, that nobody has answered for. It is worked and will be paid. */
     'OVERTIME_NOT_ACKNOWLEDGED',
+    'OVERTIME_OTHER_MONTH_NOT_ACKNOWLEDGED',
 ] as const;
 export type MonthBlockerCode = (typeof MONTH_BLOCKER_CODES)[number];
 

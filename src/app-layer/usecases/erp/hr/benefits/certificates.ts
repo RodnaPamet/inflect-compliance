@@ -34,7 +34,7 @@ import { changeIn, workOutChangeInTx } from './change-records';
 import { changeStanding, readDocumentInTx, type DocumentRecord } from './document-records';
 import { assertBenefits, benefitDigest, commandReused, mayBenefits, optionalText, readBenefits, requireText, writeBenefits } from './gate';
 import { assertReadsCertificate } from './signer';
-import { assertPreparedAnew, contentDigest, keyDigest, planInTx, readStoredCertificateInTx, workOutInTx, type StoredCertificate } from './sources';
+import { assertFiledFromFile, assertPreparedAnew, contentDigest, keyDigest, planInTx, readStoredCertificateInTx, workOutInTx, type StoredCertificate } from './sources';
 import { assertErpEffectsOpenInTx, isErpRehearsalInTx } from '../../cutover/authority';
 
 const ENTITY = 'ErpNoiCertificate';
@@ -88,6 +88,7 @@ async function draftInTx(db: PrismaTx, ctx: RequestContext, d: DocumentRecord, i
         throw new ConflictError('The records are not complete enough for a certificate.', { reason: 'ERP_BENEFIT_CERTIFICATE_BLOCKED', problems: worked.built.problems });
     }
     if (recordCode === null) throw new ConflictError('There is nothing to file for this document now.', { reason: 'ERP_BENEFIT_NOTHING_TO_FILE', why: next.why });
+    if (standingId !== null) assertFiledFromFile((await readStoredCertificateInTx(db, ctx.tenantId, standingId)).content);
 
     const today = todayIn(d.employment.timeZone, now);
     const leaveFrom = leaveStartOf(d.details);

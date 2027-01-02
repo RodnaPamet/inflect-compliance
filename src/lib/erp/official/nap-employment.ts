@@ -53,9 +53,8 @@ export interface EmploymentFileCheck {
     readonly replaces: boolean;
 }
 
-const keyText = (k: FiledKey): string => JSON.stringify([
-    k.identifierKind, k.personalIdentifier, k.names.first, k.names.middle, k.names.family, k.contractSignedOn, k.basis, k.changeSignedOn, k.endedOn,
-]);
+/** The fields the appendix names as keys (1, 3 to 6, 10, 12 and 16). The names and the day of the end are not among them: code 1 corrects those. */
+const keyText = (k: FiledKey): string => JSON.stringify([k.identifierKind, k.personalIdentifier, k.contractSignedOn, k.basis, k.changeSignedOn]);
 
 /** Working time in the whole hours the field takes, or null when it is not whole or is past its limit. */
 function agreedHours(c: RegisterRecordContract, basis: 'DAY' | 'WEEK'): number | null {

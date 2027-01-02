@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import type { DeclarationNameView } from '@/app-layer/usecases/erp/hr/declarations/details';
 import type { PersonRef } from '@/app-layer/usecases/erp/hr/declarations/views';
 import { namePartsPath } from '@/lib/erp/declarations/declarations-ui';
+import { CYRILLIC_FAMILY_NAME, CYRILLIC_INITIALS } from '@/lib/erp/declarations/record';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { HrDialog } from '../../HrDialog';
@@ -41,7 +42,8 @@ function NameForm({ who, name, onReread, onDone, onClose }: { who: PersonRef; na
             send={(expectedVersion) => {
                 if (!familyName.trim()) return t('erp.declarations.name.familyMissing');
                 const letters = initials.replace(/[\s.]/g, '');
-                if (!/^\p{L}{1,2}$/u.test(letters)) return t('erp.declarations.name.initialsWrong');
+                if (!CYRILLIC_FAMILY_NAME.test(familyName.trim())) return t('erp.declarations.name.familyNotCyrillic');
+                if (!CYRILLIC_INITIALS.test(letters)) return t('erp.declarations.name.initialsWrong');
                 return send(namePartsPath(who.employmentId), { familyName: familyName.trim(), initials: letters, expectedVersion }, 'PUT');
             }}
             onDone={onDone}

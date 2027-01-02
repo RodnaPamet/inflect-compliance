@@ -124,9 +124,15 @@ describe('a record that replaces one the register holds', () => {
         const xml = written({ ...withFacts(hire, { filed, contractSignedOn: '2026-09-02' }), contract: { ...contract, signedOn: '2026-09-02' }, recordKind: 'CORRECTION' });
         expect([value(xml, 'codecorrection'), value(xml, 'contractdate'), value(xml, 'salary')]).toEqual([['2', '0'], ['2026-09-01', '2026-09-02'], ['1850.00']]);
     });
-    it('names the end day in the deletion of an end', () => {
-        const xml = written({ ...withFacts(ended, { filed: filedKeyOf(ended) }), effectiveOn: '2026-10-15', recordKind: 'CORRECTION' });
-        expect([value(xml, 'codecorrection'), value(xml, 'enddate')]).toEqual([['2', '0'], ['2026-10-14', '2026-10-15']]);
+    it('corrects a name or the day of an end by code 1, because neither is a key', () => {
+        const renamed = written({ ...withFacts(hire, { filed }), person: { ...hire.person, statutoryName: 'Иван Петров Георгиев-Тодоров' }, recordKind: 'CORRECTION' });
+        expect([value(renamed, 'codecorrection'), value(renamed, 'thirdname')]).toEqual([['1'], ['Георгиев-Тодоров']]);
+        const later = written({ ...withFacts(ended, { filed: filedKeyOf(ended) }), effectiveOn: '2026-10-15', recordKind: 'CORRECTION' });
+        expect([value(later, 'codecorrection'), value(later, 'enddate')]).toEqual([['1'], ['2026-10-15']]);
+    });
+    it('names the end as it was filed in the deletion of an end', () => {
+        const xml = written({ ...withFacts(ended, { filed: filedKeyOf(ended), contractSignedOn: '2026-09-02' }), effectiveOn: '2026-10-15', recordKind: 'CORRECTION' });
+        expect([value(xml, 'codecorrection'), value(xml, 'contractdate'), value(xml, 'enddate')]).toEqual([['2', '0'], ['2026-09-01', '2026-09-02'], ['2026-10-14', '2026-10-15']]);
     });
     it('is not written when what was filed is unknown, or from a record prepared before the file existed', () => {
         expect(checkEmploymentRecord(withFacts(hire, { filed: 'UNKNOWN' })).obstacle).toBe('FILED_RECORD_UNKNOWN');

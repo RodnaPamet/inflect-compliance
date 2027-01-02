@@ -11,7 +11,7 @@ import { standingOf, type CertificatePayload } from '@/lib/erp/benefits/certific
 import { readVersionsInTx } from '../employment-views';
 import type { ChangeRecord, DocumentRecord } from './document-records';
 import { benefitDigest } from './gate';
-import { accountDigest, assertPreparedAnew, contentDigest, readBenefitDetailsInTx, readStoredCertificateInTx } from './sources';
+import { accountDigest, assertFiledFromFile, contentDigest, readBenefitDetailsInTx, readStoredCertificateInTx } from './sources';
 
 export function changeIn(d: DocumentRecord, changeId: string): ChangeRecord {
     const found = d.changes.find((c) => c.id === changeId);
@@ -26,7 +26,7 @@ export async function workOutChangeInTx(db: PrismaTx, ctx: RequestContext, d: Do
     const standing = standingOf(d.certificates);
     if (standing === null) throw needsCertificate();
     const held = (await readStoredCertificateInTx(db, ctx.tenantId, standing.id)).content;
-    assertPreparedAnew(held);
+    assertFiledFromFile(held);
     const declared = change.details.kinds.includes('ACCOUNT_CHANGED') ? ((await readBenefitDetailsInTx(db, ctx.tenantId, d.employmentId))?.details.account ?? null) : null;
     if (change.details.kinds.includes('ACCOUNT_CHANGED') && declared === null) {
         throw new ConflictError('The records are not complete enough for a certificate.', { reason: 'ERP_BENEFIT_CERTIFICATE_BLOCKED', problems: ['ACCOUNT_NOT_DECLARED'] });

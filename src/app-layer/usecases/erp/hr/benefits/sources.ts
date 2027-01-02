@@ -133,6 +133,13 @@ export function assertPreparedAnew(content: CertificatePayload): void {
     }
 }
 
+/** What НОИ accepted before P32 cannot be repeated in its file, and НОИ finds a record by what it was filed with. */
+export function assertFiledFromFile(held: CertificatePayload): void {
+    if (!isPreparedAnew(held)) {
+        throw new ConflictError('НОИ accepted this certificate before ERP wrote НОИ\'s file. Correct it, delete it or report the change at НОИ by hand.', { reason: 'ERP_BENEFIT_FILED_BEFORE' });
+    }
+}
+
 export async function readStoredCertificateInTx(db: PrismaTx, tenantId: string, certificateId: string): Promise<StoredCertificate> {
     const c = await db.erpNoiCertificate.findFirstOrThrow({ where: { id: certificateId, tenantId }, select: { certificatePayload: true } });
     return JSON.parse(c.certificatePayload) as StoredCertificate;

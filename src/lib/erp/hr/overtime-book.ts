@@ -35,7 +35,8 @@ const KINDS = ['workingDay', 'restDay', 'holiday'] as const;
  * What one month's payslip paid for each of its overtime shifts. A payslip
  * pays the month's overtime in a line for each kind of day, and before 2027 in
  * one line; each is shared among the shifts by their minutes. Null for every
- * shift when the payslip and the shifts do not speak of the same overtime.
+ * shift when the payslip and the shifts do not speak of the same overtime, to
+ * the minute: a month approved again changes the shifts before its pay.
  */
 export function overtimePaid(figures: Pick<PayslipFigures, 'engine' | 'lines'>, shifts: readonly OvertimeMinutes[]): (number | null)[] {
     const byDay = figures.engine === 'payroll-engine/3';
@@ -43,7 +44,7 @@ export function overtimePaid(figures: Pick<PayslipFigures, 'engine' | 'lines'>, 
     for (const kind of KINDS) {
         const minutes = shifts.map((s) => (byDay ? s[kind] : kind === 'workingDay' ? s.workingDay + s.restDay + s.holiday : 0));
         const line = figures.lines.find((l) => l.key === LINE_OF[kind]);
-        if ((line !== undefined) !== minutes.some((m) => m > 0)) return shifts.map(() => null);
+        if ((line?.operands.minutes ?? 0) !== minutes.reduce((n, m) => n + m, 0)) return shifts.map(() => null);
         if (line) sharedByMinutes(line.amountMinor, minutes).forEach((amount, i) => { paid[i] += amount; });
     }
     return paid;
@@ -69,7 +70,7 @@ export function overtimeYearReport(
 ): OvertimeYearReport {
     const sum = (of: readonly BookEntry[], value: (e: BookEntry) => number) => of.reduce((n, e) => n + value(e), 0);
     const people = (of: readonly BookEntry[]) => new Set(of.map((e) => e.employeeId)).size;
-    const limited = Map.groupBy(entries.filter((e) => !isOutsideLimits(e.row.overtimeCase)), (e) => e.employmentId);
+    const limited = Map.groupBy(entries.filter((e) => !isOutsideLimits(e.row.overtimeCase)), (e) => e.employeeId);
     return {
         year, dueOn: `${year + 1}-01-31`, people: people(entries), minutes: sum(entries, (e) => e.row.minutes),
         workingDayMinutes: sum(entries, (e) => e.workingDay), restDayMinutes: sum(entries, (e) => e.restDay), holidayMinutes: sum(entries, (e) => e.holiday),

@@ -9,14 +9,16 @@ import { prismaTestClient } from '../helpers/db';
 import { at, NOW, openBenefitShop, sickNote, type BenefitShop, type Insured } from '../helpers/erp-benefits-fixtures';
 import { reasonOf } from '../helpers/erp-payroll-fixtures';
 import { cancelAbsence } from '@/app-layer/usecases/erp/hr/absences';
-import { approveNoiCertificate, discardNoiCertificate, prepareNoiChangeCertificate, readNoiCertificateContent, submitNoiCertificate } from '@/app-layer/usecases/erp/hr/benefits/certificates';
+import { approveNoiCertificate, discardNoiCertificate, prepareNoiCertificate, prepareNoiChangeCertificate, readNoiCertificateContent, submitNoiCertificate } from '@/app-layer/usecases/erp/hr/benefits/certificates';
 import { readNoiCertificateFile, writeNoiCertificateFile } from '@/app-layer/usecases/erp/hr/benefits/certificate-file';
 import { exportBenefitPaperLog, readBenefitPaperLog, recordBenefitChange, withdrawBenefitChange } from '@/app-layer/usecases/erp/hr/benefits/changes';
 import { changeBenefitDocument, readBenefitDocument } from '@/app-layer/usecases/erp/hr/benefits/documents';
+import { contentDigest, readStoredCertificateInTx, type StoredCertificate } from '@/app-layer/usecases/erp/hr/benefits/sources';
 import { assertReadsCertificate } from '@/app-layer/usecases/erp/hr/benefits/signer';
 import { saveDeclarationEmployer } from '@/app-layer/usecases/erp/hr/declarations/details';
 import { getEmployment, terminateEmployment } from '@/app-layer/usecases/erp/hr/employments';
 import { downloadOfficialFile } from '@/app-layer/usecases/erp/hr/official-files';
+import { runInTenantContext } from '@/lib/db-context';
 import type { BenefitChangeDetails } from '@/lib/erp/benefits/changes';
 import { EMPTY_EMPLOYER_FILING, type EmployerFilingDetails } from '@/lib/erp/official/employer';
 import { checkOfficialXml } from '@/lib/erp/official/open.server';
@@ -215,4 +217,20 @@ describe('the log of papers', () => {
         // Employment records alone do not open it.
         await expect(readBenefitPaperLog(shop.hr, input, at('2026-08-07'))).rejects.toMatchObject({ status: 403 });
     });
+});
+
+it('sends what НОИ accepted before the files existed to be corrected by hand, and drafts nothing that could not be filed', async () => {
+    const { documentId, certificateId } = await accepted('Стара Синтетична');
+    const stored = await runInTenantContext(shop.signer, (db) => readStoredCertificateInTx(db, shop.signer.tenantId, certificateId));
+    const content = { ...stored.content, person: { ...stored.content.person, city: undefined } } as unknown as StoredCertificate['content'];
+    await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
+        await tx.erpNoiCertificate.update({ where: { id: certificateId }, data: { certificatePayload: JSON.stringify({ ...stored, content }), contentHash: contentDigest(content) } });
+    });
+    const d = await readBenefitDocument(shop.preparer, documentId, NOW);
+    const command = { expectedVersion: d.version, commandId: randomUUID() };
+    expect(await reasonOf(prepareNoiCertificate(shop.preparer, documentId, { ...command, recordCode: 'DELETE' }, NOW))).toBe('ERP_BENEFIT_FILED_BEFORE');
+    const change = await record(documentId, '2026-08-07', OTHER);
+    expect(await reasonOf(prepareNoiChangeCertificate(shop.preparer, documentId, change.id, { expectedVersion: change.version, commandId: randomUUID() }, at('2026-08-07')))).toBe('ERP_BENEFIT_FILED_BEFORE');
+    expect(await prisma.erpNoiCertificate.count({ where: { documentId } })).toBe(1);
 });

@@ -11,6 +11,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest } from '@/lib/errors/types';
 import { canonicalJson } from '@/lib/canonical-json';
 import type { DeclarationNameParts } from '@/lib/erp/declarations/contract';
+import { CYRILLIC_FAMILY_NAME, CYRILLIC_INITIALS } from '@/lib/erp/declarations/record';
 import { EMPTY_EMPLOYER_FILING, wrongEmployerFields, type EmployerFilingDetails } from '@/lib/erp/official/employer';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { erpStaleVersion } from '../../policy';
@@ -50,8 +51,8 @@ export async function readDeclarationName(ctx: RequestContext, employmentId: str
 function checkName(input: DeclarationNameParts): DeclarationNameParts {
     const familyName = sanitizePlainText(input.familyName).replace(/\s+/g, ' ').trim().toUpperCase();
     const initials = sanitizePlainText(input.initials).replace(/[\s.]/g, '').toUpperCase();
-    if (!/^\p{L}[\p{L} '’-]{0,59}$/u.test(familyName)) throw badRequest('Write the family name with letters only.', invalidField('familyName'));
-    if (!/^\p{L}{1,2}$/u.test(initials)) throw badRequest('Write one or two initials.', invalidField('initials'));
+    if (!CYRILLIC_FAMILY_NAME.test(familyName)) throw badRequest('Write the family name in Cyrillic letters, as the form takes it.', invalidField('familyName'));
+    if (!CYRILLIC_INITIALS.test(initials)) throw badRequest('Write one or two initials in Cyrillic letters.', invalidField('initials'));
     return { familyName, initials };
 }
 

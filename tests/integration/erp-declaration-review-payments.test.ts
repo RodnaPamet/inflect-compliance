@@ -24,7 +24,7 @@ jest.mock('@/lib/erp/declarations/brakes', () => require('../helpers/erp-declara
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(300_000);
 
-const NAMES = ['Synthetic Test Alfa', 'Synthetic Test Beta', 'Synthetic Test Gama', 'Synthetic Test Delta', 'Synthetic Test Epsilon'];
+const NAMES = ['Синтетична Тестова Алфова', 'Синтетична Тестова Бетова', 'Синтетична Тестова Гамова', 'Синтетична Тестова Делтова', 'Синтетична Тестова Епсилонова'];
 let s: FilingShop;
 let nap: string;
 const ibans = NAMES.map(() => payeeIban());

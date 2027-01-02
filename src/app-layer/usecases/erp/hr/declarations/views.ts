@@ -195,7 +195,7 @@ export async function readDeclaration(ctx: RequestContext, declarationId: string
             files: await officialFilesInTx(db, ctx.tenantId, 'DECLARATION', d.id),
             attempts: views.map((v) => ({ ...v, ownerName: names.get(v.ownerUserId) ?? null })), dispatchActive: ERP_DECLARATION_DISPATCH_ACTIVE,
             can: {
-                writeFiles: prepares && d.declarationStatus === 'APPROVED',
+                writeFiles: prepares && unsettled,
                 submit: prepares && d.declarationStatus === 'DRAFT' && d.blockerCount === 0,
                 approve: approves && !made && d.declarationStatus === 'PENDING_APPROVAL' && !inDoubt,
                 discard: (prepares || approves) && d.declarationStatus !== 'DISCARDED' && d.settledOutcome === null && !filed,

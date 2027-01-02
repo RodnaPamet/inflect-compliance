@@ -3,10 +3,10 @@
  * where each settlement stands, what is owed, and what went to НАП. Every read
  * that shows one person's figures goes on record.
  */
-import { runInTenantContext, runInTenantReadContext } from '@/lib/db-context';
+import { runInTenantContext } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
-import { ConflictError, notFound } from '@/lib/errors/types';
+import { ConflictError, internal, notFound } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
 import { renderIncomeCertificate } from '@/lib/erp/year-end/certificate';
 import type { PayrollYear, YearDiscardCode, YearFacts, YearFigures, YearRecordStatus } from '@/lib/erp/year-end/contract';
@@ -24,7 +24,7 @@ import { mayApprovePayroll, mayPreparePayroll, readPayrollBookInTx } from '../pa
 import { actorId, employeeNamesInTx, memberNamesInTx } from '../records';
 import { assertFormPublished, requireYear } from './guards';
 import { approvedOfPersonInTx, hasDifference, movedOf, readSettlementInTx, recordedDifference, settlementContent, settlementSelect } from './settlements';
-import { payrollOfSubjectInTx, yearSourceInTx } from './sources';
+import { payrollOfSubjectInTx, RUNS_MAX, yearSourceInTx } from './sources';
 import { readStatementInTx, settlementsInForceInTx, statementContent, statementSelect, YEAR_STATEMENTS_MAX, type StatementRecord, type StatementResult } from './statements';
 
 export type YearPersonState = 'NOT_PREPARED' | 'PREPARED' | 'APPROVED' | 'OUTDATED';
@@ -74,7 +74,7 @@ const statementRow = (r: Omit<StatementRecord, 'statementRows'>): YearStatementR
 export async function getYearOverview(ctx: RequestContext, input: { readonly bookId: string; readonly taxYear: number }, now = new Date()): Promise<YearOverview> {
     await assertPayrollRead(ctx, 'ErpYearSettlement');
     const taxYear = requireYear(input.taxYear);
-    return runInTenantReadContext(ctx, async (db) => {
+    return runInTenantContext(ctx, async (db) => {
         const book = await readPayrollBookInTx(db, ctx, input.bookId, false);
         const source = await yearSourceInTx(db, ctx.tenantId, book.id, taxYear);
         const inForce = await settlementsInForceInTx(db, ctx.tenantId, book.id, taxYear);
@@ -100,6 +100,8 @@ export async function getYearOverview(ctx: RequestContext, input: { readonly boo
         });
         const statements = await db.erpYearStatement.findMany({ where, orderBy: { sequence: 'desc' }, take: YEAR_STATEMENTS_MAX, select: { ...statementSelect, statementRows: false } });
         const rules = yearRulesOf(taxYear);
+        // It shows what each person owes or is owed.
+        await recordPayRead(db, ctx, 'ErpYearSettlement', book.id);
         const prepares = mayPreparePayroll(ctx) && book.open;
         const settledStatement = statements.every((s) => s.statementStatus === 'DISCARDED' || s.statementResult !== null);
         return {
@@ -113,9 +115,10 @@ export async function getYearOverview(ctx: RequestContext, input: { readonly boo
 /** The tax withheld in each month of the year after, out of approved runs. */
 async function laterTaxInTx(db: Parameters<typeof yearSourceInTx>[0], tenantId: string, bookId: string, taxYear: number): Promise<Array<{ month: string; taxMinor: number }>> {
     const runs = await db.erpPayRun.findMany({
-        where: { tenantId, bookId, runStatus: 'APPROVED', withholdingOn: { gte: dayAsDate(`${taxYear + 1}-01-01`), lte: dayAsDate(`${taxYear + 1}-12-31`) } }, orderBy: { withholdingOn: 'asc' }, take: 120,
+        where: { tenantId, bookId, runStatus: 'APPROVED', withholdingOn: { gte: dayAsDate(`${taxYear + 1}-01-01`), lte: dayAsDate(`${taxYear + 1}-12-31`) } }, orderBy: { withholdingOn: 'asc' }, take: RUNS_MAX + 1,
         select: { withholdingOn: true, totalsJson: true },
     });
+    if (runs.length > RUNS_MAX) throw internal('A year holds more pay runs than one settlement reads.');
     const months = new Map<string, number>();
     for (const r of runs) {
         const month = dateAsDay(r.withholdingOn).slice(0, 7);
@@ -203,9 +206,9 @@ export async function getYearSettlement(ctx: RequestContext, id: string): Promis
             decidedAt: row.decidedAt?.toISOString() ?? null, discardCode: row.discardCode as YearDiscardCode | null, outdated,
             difference: recorded === null ? null : { ...recorded, movedOn: row.differenceOn === null ? null : dateAsDay(row.differenceOn) },
             can: {
-                approve: approves && waits && !outdated && !own && row.preparedByUserId !== actorId(ctx), discard: (prepares || approves) && waits,
+                approve: approves && waits && !outdated && !own && row.preparedByUserId !== actorId(ctx), discard: (prepares || approves) && waits && !own,
                 recordDifference: prepares && inForce && !own && row.differenceDone === null && hasDifference(row, figures),
-                certificate: inForce && movedOf(row, figures) !== null && yearRulesOf(row.taxYear)?.form != null,
+                certificate: inForce && !outdated && movedOf(row, figures) !== null && yearRulesOf(row.taxYear)?.form != null,
             },
         };
     });
@@ -219,6 +222,8 @@ export async function getIncomeCertificate(ctx: RequestContext, id: string): Pro
         if (row.settlementStatus !== 'APPROVED' || row.decidedAt === null) throw new ConflictError('A certificate is made only from an approved settlement.', { reason: 'ERP_YEAR_NOT_APPROVED' });
         assertFormPublished(row.taxYear);
         if ((await approvedOfPersonInTx(db, ctx.tenantId, row)).pop()?.id !== row.id) throw new ConflictError('A newer settlement replaced this one. Take the certificate from it.', { reason: 'ERP_YEAR_REPLACED' });
+        const subject = (await yearSourceInTx(db, ctx.tenantId, row.bookId, row.taxYear, row.employeeId)).subjects.get(row.employeeId);
+        if (subject?.sourceHash !== row.sourceHash) throw new ConflictError('Payroll or this person\'s details changed after the settlement was approved. Prepare a new one and take the certificate from it.', { reason: 'ERP_YEAR_SETTLEMENT_OUTDATED' });
         const { figures } = settlementContent(row);
         const movedMinor = movedOf(row, figures);
         if (movedMinor === null) throw new ConflictError('Record first what became of the difference: the certificate states it.', { reason: 'ERP_YEAR_DIFFERENCE_NOT_RECORDED' });

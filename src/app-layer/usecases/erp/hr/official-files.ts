@@ -19,7 +19,7 @@ import { assertTableLayout, checkOfficialXml, LayoutNotPinned, openSchemaLayout,
 import { LAYOUT_PINS, SCHEMA_LAYOUT_CODES, type OfficialLayoutCode, type SchemaLayoutCode } from '@/lib/erp/official/pins';
 import { encodeCp1251, unencodable } from '@/lib/erp/vat/cp1251';
 import { keyedChangeDigest } from '@/lib/security/encryption';
-import { isErpRehearsalInTx } from '../cutover/authority';
+import { assertErpEffectsOpenInTx } from '../cutover/authority';
 import { isErpRecordId } from '../policy';
 import { assertReadsCertificate } from './benefits/signer';
 import { assertPayrollRead } from './payroll/gate';
@@ -98,7 +98,12 @@ function bytesOf(r: OfficialFileRequest): Uint8Array {
     return encodeCp1251(made.xml);
 }
 
-/** Write the file, or find the one this content gave before. The caller has asked its own keys. */
+/**
+ * Write the file, or find the one this content gave before. The caller has
+ * asked its own keys. Nothing new is written where ERP is not the one that
+ * files: a restored copy, or payroll kept in the old program. What was written
+ * before is evidence, and is still found and downloaded.
+ */
 export async function keepOfficialFileInTx(db: PrismaTx, ctx: RequestContext, r: OfficialFileRequest): Promise<OfficialFileView> {
     assertPinned(r.layout);
     const layoutSha256 = LAYOUT_PINS[r.layout].tableSha256 ?? LAYOUT_PINS[r.layout].sha256;
@@ -109,9 +114,10 @@ export async function keepOfficialFileInTx(db: PrismaTx, ctx: RequestContext, r:
     const where = { tenantId_subjectId_layoutCode_layoutSha256_writerCode_contentHash: key };
     let row = await db.erpOfficialFile.findUnique({ where, select: fileSelect });
     if (!row) {
+        const { rehearsal } = await assertErpEffectsOpenInTx(db, ctx, { bookId: r.bookId, domain: 'PAYROLL', act: 'ISSUE' });
         const bytes = bytesOf(r);
         // A name НАП's program opens is the real one's alone.
-        const officialName = (await isErpRehearsalInTx(db, ctx.tenantId)) ? `TEST_${r.name}` : r.name;
+        const officialName = rehearsal ? `TEST_${r.name}` : r.name;
         await db.erpOfficialFile.createMany({
             data: [{
                 ...key, bookId: r.bookId, fileSubject: r.subject, officialName, fileSha256: sha256Hex(bytes), byteLength: bytes.length,

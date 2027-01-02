@@ -29,14 +29,16 @@ import type { MonthBlockerView, MonthLineView, MonthView, ReopenCause } from '@/
 import { erpPageSize, erpStaleVersion } from '../policy';
 import { assertErpHr, assertPayrollView, holdsHrKey, holdsMedicalView, holdsPayrollView, openEmploymentWhere } from './policy';
 import { actorId, asHrRefusal, employeeNamesInTx, lockTimeMonthsInTx, memberNamesInTx, todayIn } from './records';
-import { answersForOvertime, overtimeOfMonthInTx } from './overtime';
-import { bookInTx, readTimeEmploymentsInTx, requireBookInTx, type TimeEmployment } from './time-employments';
+import { unansweredOvertimeInTx } from './overtime';
+import { bookInTx, readTimeEmploymentsInTx, requireBookInTx } from './time-employments';
 
 /** What one approval covers; a month past either is refused, never cut short. */
 const MONTH_EMPLOYMENTS_MAX = 2000;
 const MONTH_ROWS_MAX = 100_000;
 const MONTH_LINES_MAX = MONTH_EMPLOYMENTS_MAX * ERP_PAY_CODES.length * 2;
 const MONTHS_LISTED = 12;
+/** The largest employer's month is judged, with its year's overtime, in one transaction. */
+const MONTH_TX = { timeout: 60_000 } as const;
 
 const ABSENCE_CODES: readonly ErpPayCodeName[] = ['PAID_LEAVE', 'UNPAID_LEAVE', 'SICKNESS'];
 
@@ -172,25 +174,20 @@ async function previewInTx(db: PrismaTx, tenantId: string, bookId: string, month
         if (!e) throw internal('A month line names an employment that was not read.');
         return { ...l, employmentNumber: e.employmentNumber, employeeId: e.employeeId, restricted: e.restricted };
     }));
+    // The hours stay and are paid, whoever answers.
+    const unanswered = await unansweredOvertimeInTx(db, tenantId, bookId, month);
     return {
         lines,
         blockers: [
             ...monthBlockers(month, judged, todayIn(ERP_DEFAULT_TIME_ZONE, new Date())),
-            ...(answersForOvertime(month.periodCode) ? await unansweredOvertimeInTx(db, tenantId, bookId, month, employments) : []),
+            ...unanswered.map((o): MonthBlocker => ({
+                code: o.periodCode === month.periodCode ? 'OVERTIME_NOT_ACKNOWLEDGED' : 'OVERTIME_OTHER_MONTH_NOT_ACKNOWLEDGED',
+                employmentId: o.employment.id, employmentNumber: o.employment.employmentNumber, day: o.day,
+            })),
         ],
-        restrictedIds: new Set(employments.filter((e) => e.restricted).map((e) => e.id)),
+        restrictedIds: new Set([...employments, ...unanswered.map((o) => o.employment)].filter((e) => e.restricted).map((e) => e.id)),
         contentHash: timeMonthContentHash({ bookId, periodCode: month.periodCode, revision: (last?.revision ?? 0) + 1 }, lines),
     };
-}
-
-/** Whose overtime nobody has answered for yet: one line a person, on the day of the first finding. The hours stay and are paid. */
-async function unansweredOvertimeInTx(
-    db: PrismaTx, tenantId: string, bookId: string, month: PeriodBounds, employments: readonly TimeEmployment[],
-): Promise<MonthBlocker[]> {
-    const people = await overtimeOfMonthInTx(db, tenantId, bookId, month, employments);
-    return [...people.values()].filter((o) => !o.settled).map((o) => ({
-        code: 'OVERTIME_NOT_ACKNOWLEDGED', employmentId: o.employment.id, employmentNumber: o.employment.employmentNumber, day: o.standing.findings[0].day,
-    }));
 }
 
 /** The lines a reader may see: no restricted employment, and absence as one line unless they hold the medical key. */
@@ -349,7 +346,7 @@ export async function getTimeMonth(ctx: RequestContext, period: string, query: {
             // An earlier approval is a record; the month's own read decides what can be done now.
             can: { ...summary.can, approve: false },
         };
-    });
+    }, MONTH_TX);
 }
 
 /** Approve the month for payroll, exactly as previewed. */
@@ -399,7 +396,7 @@ export async function approveTimeMonth(
             },
         });
         return monthViewInTx(db, ctx, bookId, month);
-    }));
+    }, MONTH_TX));
 }
 
 /**

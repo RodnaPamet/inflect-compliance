@@ -7,7 +7,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { api, resetApi, settle } from '../helpers/erp-hr-time-doubles';
 import { language } from '../helpers/erp-payroll-screens';
-import { DONATION_CODES, NO_MONTHLY_RELIEF, STATEMENT_BLOCKERS, STATEMENT_WARNINGS, UNTAXED_CODES, YEAR_BLOCKERS, YEAR_DISCARD_CODES, YEAR_RELIEFS, YEAR_WARNINGS } from '@/lib/erp/year-end/contract';
+import { DONATION_CODES, NO_MONTHLY_RELIEF, STATEMENT_BLOCKERS, STATEMENT_WARNINGS, UNTAXED_SORTS, YEAR_BLOCKERS, YEAR_DISCARD_CODES, YEAR_RELIEFS, YEAR_WARNINGS } from '@/lib/erp/year-end/contract';
 import { yearDays } from '@/lib/erp/year-end/rules';
 import type { YearOverview, YearPersonRow, YearPersonView, YearSettlementView, YearStatementView } from '@/app-layer/usecases/erp/hr/year-end/views';
 import en from '../../messages/en.json';
@@ -85,7 +85,7 @@ it('has words in both languages for every code the server can send', () => {
         expect(Object.keys(y.finding).sort()).toEqual([...YEAR_BLOCKERS, ...YEAR_WARNINGS].sort());
         expect(Object.keys(y.relief).sort()).toEqual([...YEAR_RELIEFS].sort());
         expect(Object.keys(y.donation).sort()).toEqual([...DONATION_CODES].sort());
-        expect(Object.keys(y.untaxed).sort()).toEqual([...UNTAXED_CODES].sort());
+        expect(Object.keys(y.untaxed).sort()).toEqual([...UNTAXED_SORTS].sort());
         expect(Object.keys(y.discard.code).sort()).toEqual([...YEAR_DISCARD_CODES].sort());
         expect(Object.keys(y.statement.gap).sort()).toEqual([...STATEMENT_BLOCKERS].sort());
         expect(Object.keys(y.statement.warning).sort()).toEqual([...STATEMENT_WARNINGS].sort());

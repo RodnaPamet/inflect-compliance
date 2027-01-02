@@ -36531,7 +36531,8 @@
             "HIRE_NOT_REGISTERED": "The hire is not in the employment register yet.",
             "HIRE_COPY_NOT_GIVEN": "The hire is registered, but the person has not been given their copy yet.",
             "OTHER": "Something else needs settling. Ask your administrator.",
-            "OVERTIME_NOT_ACKNOWLEDGED": "Overtime passes a limit of the law or has no recorded reason. Open Overtime and answer for it."
+            "OVERTIME_NOT_ACKNOWLEDGED": "Overtime passes a limit of the law or has no recorded reason. Open Overtime and answer for it.",
+            "OVERTIME_OTHER_MONTH_NOT_ACKNOWLEDGED": "Overtime in another month, approved already, now passes a limit or is no longer what was answered for. Open Overtime for the month of that day and answer for it."
           },
           "moreDays": "and {count} more",
           "warnings": "Was to start by the end of the month and is not in it",
@@ -37808,7 +37809,8 @@
           "desc": "Form 1 asks for the family name and the initials of {name} apart. The name in the employee list does not show which is which.",
           "submit": "Save name",
           "familyMissing": "Write the family name.",
-          "initialsWrong": "Write one or two letters.",
+          "familyNotCyrillic": "Write the family name in Cyrillic letters. The form takes no others.",
+          "initialsWrong": "Write one or two letters, in Cyrillic.",
           "family": "Family name",
           "initials": "Initials",
           "initialsHint": "The first letters of the first name and the father’s name.",
@@ -37827,7 +37829,7 @@
         "seeRuns": "See the pay runs",
         "finding": {
           "IDENTITY_MISSING": "The personal number is not entered.",
-          "NAME_NOT_DIVIDED": "The name cannot be divided into a family name and initials.",
+          "NAME_NOT_DIVIDED": "Form 1 needs the family name and the initials in Cyrillic letters. They cannot be read from this name.",
           "WORKER_NOT_SUPPORTED": "This kind of worker cannot be declared from here yet. File this person at the NRA portal.",
           "ACTIVITY_CODE_NOT_FOUR_DIGITS": "The activity code in the contract does not have four digits.",
           "ACTIVITY_ROW_MISSING": "The employer’s row in the minimum income table is not entered.",
@@ -51536,7 +51538,7 @@
       "yearEnd": {
         "intro": "Settle each person's income tax for the year, give them their certificate and prepare the yearly statement for the revenue agency. Every sum comes from approved pay runs.",
         "year": "Year",
-        "yearHint": "The year the pay was paid in. December's pay paid in January belongs to the next year.",
+        "yearHint": "The year of the payment day on the pay run, not of the bank transfer. December's pay paid in January belongs to the next year.",
         "rulesMissingTitle": "The amounts for this year are not known",
         "rulesMissing": "Inflect does not have the yearly amounts for {year}, so nobody can be settled.",
         "formUnprovenTitle": "The form for this year has not been confirmed",
@@ -51646,7 +51648,8 @@
           "108": "108, awards given under a statutory act",
           "109": "109, compensatory sums, aid, travel and stay (art. 24, para 2, items 7, 16 and 17, and para 5)",
           "110": "110, daily allowances on business trips",
-          "111": "111, employer's payments for voluntary insurance"
+          "111": "111, employer's payments for voluntary insurance",
+          "OTHER": "No code: untaxed pay the forms do not ask for"
         },
         "incomes": {
           "title": "Other income of the year",
@@ -51824,6 +51827,7 @@
           "MONTHLY_RELIEF_TAKEN_BACK": "A relief used month by month is larger than the one for the year, so tax is withheld again.",
           "SICK_PAY_EXEMPTED": "Sick pay from the employer is treated as untaxed, though payroll taxed it.",
           "SICK_PAY_TAXED": "Sick pay from the employer stays taxed, though the Personal Income Tax Act, art. 24, para 2, item 14, exempts it.",
+          "UNTAXED_NOT_STATED": "Some untaxed pay has no code, so neither the certificate nor the statement shows it.",
           "ROUNDING_NOT_CONFIRMED": "No form says how the difference is rounded in euro. The choice made here is not confirmed.",
           "DIFFERENCE_ALREADY_SETTLED": "An earlier settlement of this year already withheld or gave back money."
         },
@@ -51838,18 +51842,20 @@
           "seeNamed": "View statement {number}",
           "prepareTitle": "Prepare the statement for {year}",
           "prepareDesc": "A second person approves it. Nothing is sent to the agency.",
-          "prepareHow": "Everybody paid in the year needs an approved settlement with its difference recorded. After the agency accepts a statement, the next one holds only the people who changed.",
+          "prepareHow": "Everybody paid in the year needs an approved settlement with its difference recorded. After the agency accepts a statement, the next one holds only the people who changed. If one person cannot be settled here, have your accountant prepare the whole statement elsewhere.",
           "prepareSubmit": "Prepare statement",
           "gapOf": "{name}: {gap}",
           "gap": {
             "NOT_SETTLED": "no approved settlement",
             "SETTLEMENT_OUTDATED": "the settlement is out of date",
-            "DIFFERENCE_NOT_RECORDED": "the difference is not recorded"
+            "DIFFERENCE_NOT_RECORDED": "the difference is not recorded",
+            "MOVED_BEYOND_DIFFERENCE": "more was withheld or given back than the newest settlement finds, and the agency refuses a file that says so; put the money right and settle the year again"
           },
           "warning": {
             "FORM_NOT_CONFIRMED": "The layout is the one for 2025 with amounts in euro. The agency has not confirmed it for this year.",
             "AFTER_28_FEBRUARY": "The term for the statement, 28 February, has passed.",
-            "AFTER_30_SEPTEMBER": "The term for corrections, 30 September, has passed."
+            "AFTER_30_SEPTEMBER": "The term for corrections, 30 September, has passed.",
+            "SECOND_FILING_NEEDED": "This statement deletes somebody's entry. Once the agency accepts it, prepare another one that states them anew."
           },
           "approveTitle": "Approve the statement for {year}",
           "approveDesc": "People: {people}. Compare the sums with the approved pay runs. An approved statement is never changed.",
@@ -51931,6 +51937,7 @@
           "reasonMissing": "Write the reason.",
           "submit": "Record answer",
           "waiting": "The month cannot be approved until somebody who approves time answers for this, other than the person themselves.",
+          "needsCase": "Some of these shifts have no case on record. Record it first, or ask somebody who reads payroll to answer.",
           "again": "Something changed since the last answer, so it has to be given again before the month is approved.",
           "given": "{who}, {when}: {reason}"
         },

@@ -33,11 +33,16 @@ export interface RecordSource {
     readonly person: RecordPerson | null;
 }
 
-/** Bulgarian names are the given, the father's and the family name. Any other number of parts needs a person to say. */
+/** The form is filled in with Cyrillic letters only. */
+export const CYRILLIC_FAMILY_NAME = /^\p{Script=Cyrillic}[\p{Script=Cyrillic} '’-]{0,59}$/u;
+export const CYRILLIC_INITIALS = /^\p{Script=Cyrillic}{1,2}$/u;
+const fitsForm = (n: DeclarationNameParts | null): DeclarationNameParts | null => (n && CYRILLIC_FAMILY_NAME.test(n.familyName) && CYRILLIC_INITIALS.test(n.initials) ? n : null);
+
+/** Bulgarian names are the given, the father's and the family name. Any other number of parts, or other letters, needs a person to say. */
 export function divideName(statutoryName: string): DeclarationNameParts | null {
     const parts = statutoryName.trim().split(/\s+/);
     if (parts.length !== 3 || parts.some((p) => !/^\p{L}[\p{L}'’-]*$/u.test(p))) return null;
-    return { familyName: parts[2].toUpperCase(), initials: `${parts[0][0]}${parts[1][0]}`.toUpperCase() };
+    return fitsForm({ familyName: parts[2].toUpperCase(), initials: `${parts[0][0]}${parts[1][0]}`.toUpperCase() });
 }
 
 /** Four digits of the activity classification, however the profile writes them (`62.01`, `6201`). */
@@ -53,7 +58,7 @@ export type RecordOutcome = { readonly record: D1Record; readonly problems: read
 export function buildRecord(s: RecordSource): RecordOutcome {
     const { input, figures, person } = s;
     const problems: DeclarationFindingCode[] = [];
-    const name = person ? (person.nameParts ?? divideName(person.statutoryName)) : null;
+    const name = person ? (person.nameParts ? fitsForm(person.nameParts) : divideName(person.statutoryName)) : null;
     const activityCode = activityCodeOf(s.profile.economicActivityCode);
     if (!person) problems.push('IDENTITY_MISSING');
     else if (!name) problems.push('NAME_NOT_DIVIDED');

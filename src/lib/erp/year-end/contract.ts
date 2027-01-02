@@ -9,6 +9,9 @@
 /** Untaxed income the statement and the certificate state apart, by НАП's own codes. */
 export const UNTAXED_CODES = ['104', '105', '106', '107', '108', '109', '110', '111'] as const;
 export type UntaxedCode = (typeof UNTAXED_CODES)[number];
+/** The forms have no code for some untaxed pay (work clothes, a small gift, a travel card): a person says so, and it is not stated. */
+export const UNTAXED_SORTS = [...UNTAXED_CODES, 'OTHER'] as const;
+export type UntaxedSort = (typeof UNTAXED_SORTS)[number];
 
 /** Who a donation went to, by НАП's codes: 5%, 15% and 50% of the yearly base (чл. 22). */
 export const DONATION_CODES = ['01', '02', '03'] as const;
@@ -68,7 +71,7 @@ export interface YearFacts {
     readonly disabledChildren: CountedRelief | null;
     readonly otherEmployers: readonly OtherEmployer[];
     /** Untaxed payments payroll holds without a code, sorted by a person. */
-    readonly untaxed: readonly { readonly code: UntaxedCode; readonly amountMinor: number }[];
+    readonly untaxed: readonly { readonly code: UntaxedSort; readonly amountMinor: number }[];
     /** Reliefs payroll holds as an amount alone, sorted by a person. */
     readonly typedReliefs: MonthlyReliefAmounts | null;
     /** The employer's sick pay: payroll taxed it, and чл. 24, ал. 2, т. 14 exempts it. */
@@ -177,6 +180,7 @@ export const YEAR_WARNINGS = [
     'MONTHLY_RELIEF_TAKEN_BACK',
     'SICK_PAY_EXEMPTED',
     'SICK_PAY_TAXED',
+    'UNTAXED_NOT_STATED',
     'ROUNDING_NOT_CONFIRMED',
     'DIFFERENCE_ALREADY_SETTLED',
 ] as const;
@@ -191,9 +195,9 @@ export type YearDiscardCode = (typeof YEAR_DISCARD_CODES)[number];
 export type YearRecordStatus = 'PREPARED' | 'APPROVED' | 'DISCARDED';
 
 /** What keeps the year's statement from being prepared, by person. */
-export const STATEMENT_BLOCKERS = ['NOT_SETTLED', 'SETTLEMENT_OUTDATED', 'DIFFERENCE_NOT_RECORDED'] as const;
+export const STATEMENT_BLOCKERS = ['NOT_SETTLED', 'SETTLEMENT_OUTDATED', 'DIFFERENCE_NOT_RECORDED', 'MOVED_BEYOND_DIFFERENCE'] as const;
 export type StatementBlocker = (typeof STATEMENT_BLOCKERS)[number];
-export const STATEMENT_WARNINGS = ['FORM_NOT_CONFIRMED', 'AFTER_28_FEBRUARY', 'AFTER_30_SEPTEMBER'] as const;
+export const STATEMENT_WARNINGS = ['FORM_NOT_CONFIRMED', 'AFTER_28_FEBRUARY', 'AFTER_30_SEPTEMBER', 'SECOND_FILING_NEEDED'] as const;
 export type StatementWarning = (typeof STATEMENT_WARNINGS)[number];
 
 export const sumOf = (amounts: Readonly<Record<string, number>>): number => Object.values(amounts).reduce((n, a) => n + a, 0);

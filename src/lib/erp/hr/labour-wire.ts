@@ -56,7 +56,12 @@ export interface OvertimePersonView {
         readonly at: string;
     } | null;
     readonly shifts: readonly OvertimeShiftView[];
-    readonly can: { readonly recordCase: boolean; readonly acknowledge: boolean };
+    readonly can: {
+        readonly recordCase: boolean;
+        readonly acknowledge: boolean;
+        /** Somebody else with the payroll key answers, or a case is recorded first: this reader is not shown all that was found. */
+        readonly needsCase: boolean;
+    };
 }
 
 export interface OvertimeMonthView {

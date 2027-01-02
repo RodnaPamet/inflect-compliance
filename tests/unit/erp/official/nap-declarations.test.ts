@@ -48,6 +48,11 @@ describe('declaration 1', () => {
     });
 });
 
+it('takes a name in Cyrillic letters only, as the document asks', () => {
+    const file = writeDeclaration1([{ recordCode: 'INITIAL', record: { ...record, familyName: 'Smith', initials: 'JК' } }], '208694564');
+    expect(file).toEqual({ ok: false, problems: [{ record: 1, item: '6', code: 'LETTERS_NOT_ALLOWED' }, { record: 1, item: '7', code: 'LETTERS_NOT_ALLOWED' }] });
+});
+
 describe('declaration 6', () => {
     const filer = { employerId: '123456789', title: 'Примерна фирма, ООД', email: null, phone: null };
     const column = (month: string, code: D6Column['columnCode'] = 'REGULAR'): D6Column => ({
@@ -63,6 +68,11 @@ describe('declaration 6', () => {
             '09', '2026', '05/10/2026', '0', '5', '279.01', '', '75.00', '0.00', '120.00', '', '129.33', '',
             ...Array.from({ length: 39 }, () => ''), '',
         ]]);
+    });
+
+    it('states a phone in digits alone', () => {
+        const phoneOf = (phone: string) => { const file = writeDeclaration6({ ...filer, phone }, [column('2026-09')]); return file.ok ? linesOf(file.bytes)[0][4] : file.problems; };
+        expect([phoneOf('02 000-00 00'), phoneOf('+359 (2) 000 0000')]).toEqual(['"020000000"', '"0035920000000"']);
     });
 
     it('starts another record after the fourth column', () => {

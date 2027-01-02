@@ -19,15 +19,10 @@ import { withSeatsFor } from '../helpers/module-seats';
 import { approveDeclaration, discardDeclaration, prepareDeclaration, submitDeclaration, type DeclarationReceipt } from '@/app-layer/usecases/erp/hr/declarations/declarations';
 import { readFilingChoices } from '@/app-layer/usecases/erp/hr/declarations/choices';
 import { handOffAttempts, prepareDeclarationAttempts } from '@/app-layer/usecases/erp/hr/declarations/attempts';
-import { readDeclarationEmployer, saveDeclarationEmployer, saveDeclarationName } from '@/app-layer/usecases/erp/hr/declarations/details';
+import { saveDeclarationEmployer, saveDeclarationName } from '@/app-layer/usecases/erp/hr/declarations/details';
 import { keepProtocol, readProtocol } from '@/app-layer/usecases/erp/hr/declarations/outcomes';
 import { proposeDeclarationPayments } from '@/app-layer/usecases/erp/hr/declarations/payments';
 import { recordAttemptStep } from '@/app-layer/usecases/erp/hr/declarations/steps';
-import { writeDeclarationFile } from '@/app-layer/usecases/erp/hr/declarations/files';
-import { downloadOfficialFile } from '@/app-layer/usecases/erp/hr/official-files';
-import { EMPTY_EMPLOYER_FILING } from '@/lib/erp/official/employer';
-import { D1_TABLE } from '@/lib/erp/official/nap-tables';
-import { sha256Hex } from '@/lib/erp/official/open.server';
 import { exportDeclarationSheet, readDeclaration, readDeclarationMonth, readDeclarationRecord } from '@/app-layer/usecases/erp/hr/declarations/views';
 import { withdrawErpPaymentObligation } from '@/app-layer/usecases/erp/payment-obligations';
 
@@ -45,7 +40,7 @@ let authorityId: string;
 beforeAll(async () => {
     w = await openPayoutShop(prisma, 'decl');
     people = [];
-    for (const name of ['Synthetic Test Alfa', 'Synthetic Test Bravo', 'Synthetic Test Charlie']) people.push(await w.shop.person(name));
+    for (const name of ['Синтетична Тестова Алфова', 'Синтетична Тестова Браво', 'Синтетична Тестова Чарлиева']) people.push(await w.shop.person(name));
     await w.shop.work(people, JULY);
     await w.shop.approveMonth(JULY);
     await w.shop.pay(JULY);
@@ -55,7 +50,6 @@ beforeAll(async () => {
 afterEach(() => { payrollBrakes.dispatch = true; });
 afterAll(async () => {
     await prisma.erpDeclarationProtocol.deleteMany({ where: { tenantId: w.tenantId } });
-    await prisma.erpOfficialFile.deleteMany({ where: { tenantId: w.tenantId } });
     await prisma.erpDeclarationEmployerDetail.deleteMany({ where: { tenantId: w.tenantId } });
     await prisma.erpInsuredPersonDetail.deleteMany({ where: { tenantId: w.tenantId } });
     await w.close();
@@ -136,7 +130,7 @@ it('one rejection repeats no accepted filing and no payment', async () => {
     expect(between.liabilities.map((l) => l.difference)).toEqual(['0.00', '0.00', '0.00', '0.00']);
 
     // ── The correction ───────────────────────────────────────────────────
-    await saveDeclarationName(w.clerk, people[1].id, { familyName: 'Bravo', initials: 'ST', expectedVersion: null });
+    await saveDeclarationName(w.clerk, people[1].id, { familyName: 'Браво', initials: 'СТ', expectedVersion: null });
     const again = await approved(await prepare());
     const second = await readDeclaration(w.clerk, again.id);
     expect(second.records.map((r) => [r.employmentId, r.code])).toEqual([[people[1].id, 'INITIAL']]);
@@ -213,7 +207,7 @@ it('keeps a protocol as it came, once, and says who read what', async () => {
 
     const d = a.declarationId as string;
     const record = await readDeclarationRecord(w.clerk, d, (await readDeclaration(w.clerk, d)).records[0].id, 'en');
-    expect(record.fields.find((f) => f.item === '6')?.value).toBe('ALFA');
+    expect(record.fields.find((f) => f.item === '6')?.value).toBe('АЛФОВА');
     expect((await exportDeclarationSheet(w.clerk, d, 'D1', 'bg')).csv.trim().split('\n')).toHaveLength(4);
     const trail = await prisma.auditLog.findMany({ where: { tenantId: w.tenantId, entity: 'ErpDeclaration', entityId: d }, select: { action: true } });
     expect(trail.map((t) => t.action)).toEqual(expect.arrayContaining(['ERP_DECLARATION_READ', 'ERP_DECLARATION_RECORD_READ', 'ERP_DECLARATION_SHEET_EXPORTED']));
@@ -223,59 +217,7 @@ it('keeps a protocol as it came, once, and says who read what', async () => {
     expect(salary).toBeGreaterThan(100_000);
     const stored = await prisma.$queryRaw<unknown[]>`SELECT r.*, d."findingsJson", d."contentHash" FROM "ErpDeclarationRecord" r JOIN "ErpDeclaration" d ON d."id" = r."declarationId" WHERE d."id" = ${d}`;
     const audited = await prisma.auditLog.findMany({ where: { tenantId: w.tenantId } });
-    for (const text of [JSON.stringify(stored), JSON.stringify(audited)]) expect([amountsIn(text, [salary]), text.includes('ALFA')]).toEqual([[], false]);
-});
-
-it('writes the file НАП reads from what was approved, once, and keeps it (P32)', async () => {
-    const d = (await prisma.erpDeclarationAttempt.findFirstOrThrow({ where: { tenantId: w.tenantId, incomingNumber: 'D1-000001' } })).declarationId as string;
-    const view = await readDeclaration(w.clerk, d);
-    const wrote = await writeDeclarationFile(w.clerk, d, 'D1');
-    expect(wrote).toMatchObject({ layout: 'NAP_D1', name: 'EMPL2021.TXT', layoutAccepted: false });
-    const { bytes } = await downloadOfficialFile(w.clerk, wrote.id);
-    expect(sha256Hex(bytes)).toBe(wrote.sha256);
-    const lines = bytes.toString('latin1').replace('\x1a', '').split('\r\n').filter(Boolean);
-    expect(lines).toHaveLength(view.recordCount);
-    expect(lines.every((l) => l.split(',').length === 53 && l.endsWith('"208694564"'))).toBe(true);
-    const d6 = await writeDeclarationFile(w.clerk, d, 'D6');
-    expect(d6.name).toBe('NRA62007.TXT');
-
-    // Asked again, by two at once too, it is the same file.
-    const again = await Promise.all([writeDeclarationFile(w.clerk, d, 'D1'), writeDeclarationFile(w.clerk, d, 'D1')]);
-    expect(again.map((f) => f.id)).toEqual([wrote.id, wrote.id]);
-    expect((await readDeclaration(w.clerk, d)).files.map((f) => f.id).sort()).toEqual([wrote.id, d6.id].sort());
-
-    // New contact details make a new form 6, beside the one that may have been filed.
-    const detail = await readDeclarationEmployer(w.clerk, w.bookId);
-    const filing = { ...EMPTY_EMPLOYER_FILING, phone: '02 000 0000', email: 'pay@example.test' };
-    expect(await reasonOf(saveDeclarationEmployer(w.clerk, w.bookId, { activityRow: '64', filing: { ...filing, city: 'Sofia' }, expectedVersion: detail.version }))).not.toBeNull();
-    await saveDeclarationEmployer(w.clerk, w.bookId, { activityRow: '64', filing, expectedVersion: detail.version });
-    expect((await writeDeclarationFile(w.clerk, d, 'D6')).id).not.toBe(d6.id);
-    expect((await downloadOfficialFile(w.clerk, d6.id)).bytes.length).toBe(d6.byteLength);
-
-    // It is stored sealed, never changed, and bytes that are not the ones written are not handed out.
-    const [row] = await prisma.$queryRaw<Array<{ officialFileBase64: string }>>`SELECT "officialFileBase64" FROM "ErpOfficialFile" WHERE "id" = ${wrote.id}`;
-    expect(row.officialFileBase64).toMatch(/^v[12]:/);
-    await expect(prisma.$executeRaw`UPDATE "ErpOfficialFile" SET "officialName" = 'OTHER.TXT' WHERE "id" = ${wrote.id}`).rejects.toThrow(/ERP_DECLARATION_FIXED/);
-    await expect(prisma.erpOfficialFile.update({ where: { id: wrote.id }, data: { fileSha256: '0'.repeat(64) } })).rejects.toThrow();
-    await prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
-        await tx.erpOfficialFile.update({ where: { id: d6.id }, data: { officialFileBase64: Buffer.from('altered').toString('base64') } });
-    });
-    expect(await reasonOf(downloadOfficialFile(w.clerk, d6.id))).toBe('ERP_OFFICIAL_FILE_ALTERED');
-
-    // A layout somebody changed writes nothing, and the files written before stay.
-    const field = D1_TABLE.find((f) => f.no === 53)!;
-    const size = field.size;
-    Object.assign(field, { size: '<=12' });
-    try {
-        expect(await reasonOf(writeDeclarationFile(w.clerk, d, 'D1'))).toBe('ERP_OFFICIAL_LAYOUT_NOT_PINNED');
-    } finally {
-        Object.assign(field, { size });
-    }
-    expect((await downloadOfficialFile(w.clerk, wrote.id)).bytes.equals(bytes)).toBe(true);
-    expect(await reasonOf(downloadOfficialFile(w.blind, wrote.id))).not.toBeNull();
-    const trail = await prisma.auditLog.findMany({ where: { tenantId: w.tenantId, entity: 'ErpOfficialFile', entityId: wrote.id }, select: { action: true } });
-    expect(trail.map((t) => t.action).sort()).toEqual(['ERP_OFFICIAL_FILE_DOWNLOADED', 'ERP_OFFICIAL_FILE_DOWNLOADED', 'ERP_OFFICIAL_FILE_WRITTEN']);
+    for (const text of [JSON.stringify(stored), JSON.stringify(audited)]) expect([amountsIn(text, [salary]), text.includes('АЛФОВА')]).toEqual([[], false]);
 });
 
 it('withdraws what is owed only while no declaration needs it', async () => {

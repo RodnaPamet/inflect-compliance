@@ -211,11 +211,9 @@ it('makes the certificate once somebody says what became of the difference', asy
     expect(await reasonOf(record(differenceMinor!, '2027-01-21'))).toBe('ERP_YEAR_DIFFERENCE_DAY');
     expect(await reasonOf(record(differenceMinor!, '2026-12-30'))).toBe('ERP_YEAR_DIFFERENCE_DAY');
     expect(await reasonOf(record(differenceMinor!, null))).toBe('ERP_FIELD_INVALID');
-    // Another settlement is prepared before the money of this one is recorded: its approver would not know it moved.
-    const unaware = await prepare(0);
+    // Another is not prepared before the money of this one is recorded: its approver would not know it moved.
+    expect(await reasonOf(prepare(0))).toBe('ERP_YEAR_DIFFERENCE_OPEN');
     expect(await record(differenceMinor!, '2027-01-20')).toMatchObject({ version: 3, replayed: false });
-    expect(await reasonOf(approve(unaware.id))).toBe('ERP_YEAR_SOURCE_CHANGED');
-    await discardYearSettlement(shop.preparer, unaware.id, { expectedVersion: 1, discardCode: 'SOURCE_CHANGED' });
     expect(await record(differenceMinor!, '2027-01-20')).toMatchObject({ version: 3, replayed: true });
     const pdf = await getIncomeCertificate(shop.preparer, id!);
     expect(pdf.bytes.subarray(0, 5).toString()).toBe('%PDF-');
@@ -244,7 +242,8 @@ it('keeps what was approved as it was, and every amount sealed and out of the tr
     expect(trail.map((t) => t.action).filter((a) => !known.includes(a))).toEqual([]);
     expect(trail.map((t) => t.action)).toEqual(expect.arrayContaining(known.slice(0, 5)));
     const said = JSON.stringify(trail);
-    for (const secret of ['Синтетична', '8001010000', '2220000', 'SYN-STATEMENT', 'SYN-PAYSLIP-1']) expect(said).not.toContain(secret);
+    // Nor what sort of relief or pay somebody has, which a warning's code would say beside their id.
+    for (const secret of ['Синтетична', '8001010000', '2220000', 'SYN-STATEMENT', 'SYN-PAYSLIP-1', 'RELIEF', 'SICK_PAY', 'ROUNDING_NOT', 'warningCodes']) expect(said).not.toContain(secret);
 });
 
 it('settles nobody\'s own year', async () => {
@@ -256,6 +255,7 @@ it('settles nobody\'s own year', async () => {
     expect(await reasonOf(prepare(4))).toBe('ERP_HR_OWN_RECORD');
     const other = await prepare(5);
     expect(await reasonOf(approve(other.id))).toBe('ERP_HR_OWN_RECORD');
+    expect(await reasonOf(discardYearSettlement(shop.approver, other.id, { expectedVersion: 1, discardCode: 'OTHER' }))).toBe('ERP_HR_OWN_RECORD');
     await discardYearSettlement(shop.preparer, other.id, { expectedVersion: 1, discardCode: 'OTHER' });
     await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
@@ -269,6 +269,18 @@ it('refuses an approval once payroll moved, and settles what it says now', async
     const correct = (paymentOn: string) => prepareErpPayRunCorrection(shop.preparer, { bookId: shop.ws.bookId, periodCode: '2026-11', paymentOn, withholdingOn: paymentOn, commandId: randomUUID() });
     const run = await correct('2026-12-31');
     expect(await reasonOf(approve(made.id))).toBe('ERP_YEAR_SOURCE_CHANGED');
+    // The certificate of a settlement payroll has moved past is not handed out.
+    const held = (await getYearOverview(shop.preparer, key())).people.find((p) => p.employeeId === people[0].employeeId)!.settlementId!;
+    await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
+        await tx.$executeRaw`UPDATE "ErpBook" SET "entityLabel" = "entityLabel" || ' (ново)' WHERE "id" = ${shop.ws.bookId}`;
+    });
+    expect(await reasonOf(getIncomeCertificate(shop.preparer, held))).toBe('ERP_YEAR_SETTLEMENT_OUTDATED');
+    expect((await getYearSettlement(shop.preparer, held)).can.certificate).toBe(false);
+    await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
+        await tx.$executeRaw`UPDATE "ErpBook" SET "entityLabel" = replace("entityLabel", ' (ново)', '') WHERE "id" = ${shop.ws.bookId}`;
+    });
     expect((await getYearOverview(shop.preparer, key())).people.filter((p) => p.state === 'OUTDATED').map((p) => p.employeeId)).toEqual([people[6].employeeId]);
     await discardYearSettlement(shop.approver, made.id, { expectedVersion: 1, discardCode: 'SOURCE_CHANGED' });
     // Their pay of the year still waits for a decision.
@@ -341,6 +353,17 @@ describe('the yearly statement', () => {
         expect((await getYearStatement(shop.preparer, third.id)).contentHash).toBe(s.contentHash);
         await discardYearStatement(shop.approver, third.id, { expectedVersion: 1, discardCode: 'OTHER' });
     });
+
+    it('deletes an entry under a corrected number first, and says that a second filing states the person anew', async () => {
+        const had = await prisma.erpEmployeeStatutoryRecord.findFirstOrThrow({ where: { employeeId: people[8].employeeId }, select: { id: true, version: true } });
+        await prisma.erpEmployeeStatutoryRecord.update({ where: { id: had.id }, data: { personalIdentifier: '8001010099', version: had.version + 1 } });
+        await settle(8);
+        const made = await prepareYearStatement(shop.preparer, { ...key(), commandId: randomUUID() });
+        const s = await getYearStatement(shop.preparer, made.id);
+        expect(s.warningCodes).toContain('SECOND_FILING_NEEDED');
+        expect(s.people.filter((p) => p.employeeId === people[8].employeeId).map((p) => p.code)).toEqual([8]);
+        await discardYearStatement(shop.approver, made.id, { expectedVersion: 1, discardCode: 'OTHER' });
+    });
 });
 
 it('asks again about money an earlier settlement moved, though the newer one finds no difference', async () => {
@@ -351,9 +374,18 @@ it('asks again about money an earlier settlement moved, though the newer one fin
     expect(shown).toMatchObject({ revision: 3, figures: { settled: { differenceMinor: 0 } }, can: { recordDifference: true, certificate: false } });
     expect(shown.warningCodes).toContain('DIFFERENCE_ALREADY_SETTLED');
     expect(await reasonOf(getIncomeCertificate(shop.preparer, before.id))).toBe('ERP_YEAR_DIFFERENCE_NOT_RECORDED');
-    // It went back to where it was: nothing of the year is moved any more.
-    await recordYearDifference(shop.preparer, before.id, { expectedVersion: 2, movedMinor: 0, movedOn: null, reference: 'SYN-PAYSLIP' });
-    expect((await getIncomeCertificate(shop.preparer, before.id)).bytes.length).toBeGreaterThan(1_000);
+    // Until somebody says so, no newer settlement takes its place and hides the question.
+    expect(await reasonOf(prepare(7))).toBe('ERP_YEAR_DIFFERENCE_OPEN');
+    // What was given back stays given back: the newest settlement finds no such difference, and НАП would refuse the whole file.
+    const earlier = (await getYearOverview(shop.preparer, key())).people.find((p) => p.employeeId === people[7].employeeId)!;
+    expect(earlier).toMatchObject({ differenceMinor: 0, movedMinor: null });
+    await recordYearDifference(shop.preparer, before.id, { expectedVersion: 2, movedMinor: -1_000, movedOn: '2027-01-20', reference: 'SYN-PAYSLIP' });
+    const gaps = await prepareYearStatement(shop.preparer, { ...key(), commandId: randomUUID() }).then(() => null, (e: { details: { gaps: Array<{ code: string; employeeId: string }> } }) => e.details.gaps);
+    expect(gaps).toEqual([expect.objectContaining({ code: 'MOVED_BEYOND_DIFFERENCE', employeeId: people[7].employeeId })]);
+    // It is put right, the year is settled again, and nothing of it is moved any more.
+    const last = await approve((await prepare(7, plain)).id);
+    await recordYearDifference(shop.preparer, last.id, { expectedVersion: last.version, movedMinor: 0, movedOn: null, reference: 'SYN-PAYSLIP' });
+    expect((await getIncomeCertificate(shop.preparer, last.id)).bytes.length).toBeGreaterThan(1_000);
 });
 
 it('leaves every payslip and every pay run as they were', async () => {

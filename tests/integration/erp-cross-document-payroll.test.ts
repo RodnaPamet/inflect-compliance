@@ -119,7 +119,7 @@ describe('a month whose payroll has not all arrived, and one that is a cent out'
 describe('somebody payroll could not work out', () => {
     let s: FilingShop;
     beforeAll(async () => {
-        s = await openFilingShop(prisma, 'cross-left', ['Synthetic Test Delta', 'Synthetic Test Echo', 'Synthetic Test Foxtrot', 'Synthetic Test Golf'], { 'Synthetic Test Golf': { terms: false } });
+        s = await openFilingShop(prisma, 'cross-left', ['Синтетичен Тест Делта', 'Синтетичен Тест Ехо', 'Синтетичен Тест Фокстрот', 'Синтетичен Тест Голф'], { 'Синтетичен Тест Голф': { terms: false } });
         await placeAccounts(s.w.tenantId);
     });
     afterAll(async () => { await dropCloses(s.w.tenantId); await s.close(); });
@@ -198,11 +198,11 @@ describe('somebody hired in a month that was approved before the register took t
     };
 
     beforeAll(async () => {
-        s = await openFilingShop(prisma, 'cross-late', ['Synthetic Test Hotel', 'Synthetic Test India', 'Synthetic Test Juliett']);
+        s = await openFilingShop(prisma, 'cross-late', ['Синтетичен Тест Хотел', 'Синтетичен Тест Индия', 'Синтетичен Тест Жулиета']);
         await placeAccounts(s.w.tenantId);
         expect(await closeMonth(s.w.shop, JULY)).toBe('LOCKED');
         const { ws } = s.w.shop;
-        const name = 'Synthetic Test Kilo';
+        const name = 'Синтетичен Тест Кило';
         const employeeId = await ws.addEmployee(name);
         const made = await createEmployment(s.w.shop.preparer, {
             bookId: ws.bookId, employeeId, profile: 'PRIVATE_SECTOR_LABOUR_CONTRACT', createKey: `key-${randomUUID()}`,
@@ -276,7 +276,7 @@ describe('somebody hired in a month that was approved before the register took t
 describe('ordinary months of payroll', () => {
     let s: FilingShop;
     beforeAll(async () => {
-        s = await openFilingShop(prisma, 'cross-plain', ['Synthetic Test Lima', 'Synthetic Test Mike', 'Synthetic Test November']);
+        s = await openFilingShop(prisma, 'cross-plain', ['Синтетичен Тест Лима', 'Синтетичен Тест Майк', 'Синтетичен Тест Ноември']);
         await placeAccounts(s.w.tenantId);
     });
     afterAll(async () => { await dropCloses(s.w.tenantId); await s.close(); });
@@ -313,7 +313,7 @@ describe('ordinary months of payroll', () => {
         expect(await closeMonth(shop, JULY)).toBe('LOCKED');
 
         // August: one of the three is hired on the 10th, before the month is approved.
-        const hired = await shop.person('Synthetic Test Oscar', { startOn: '2026-08-10' });
+        const hired = await shop.person('Синтетичен Тест Оскар', { startOn: '2026-08-10' });
         await shop.work(s.people, AUGUST);
         await shop.work([hired], AUGUST, ['2026-08-03', '2026-08-04', '2026-08-05', '2026-08-06', '2026-08-07']);
         await approveMonth(AUGUST);

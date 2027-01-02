@@ -8,7 +8,9 @@
  * until somebody answers for it with a reason.
  *
  * A finding belongs to the day on which the limit was passed, so a week or a
- * year is answered for in one month alone.
+ * year is answered for in one month alone. The limits are a person's, not a
+ * contract's: whoever left and came back in the year goes on counting, and the
+ * finding stands with the employment they worked that day under.
  *
  * Readings nobody has confirmed: the law gives each period one figure for day
  * and one for night work, and says nothing of both together. Here all the
@@ -122,30 +124,39 @@ export const overtimeReadFrom = (monthStartsOn: CalendarDay): CalendarDay => add
 
 const mondayOf = (day: CalendarDay) => addCalendarDays(day, 1 - isoWeekDay(day));
 
-/** The working day of the person's schedule before a day, looking back two weeks at most. */
-function workingDayBefore(versions: readonly ContractTerms[], day: CalendarDay): CalendarDay | null {
+/** The working day of the person's schedule before a day, under any of their contracts, looking back two weeks at most. */
+function workingDayBefore(contracts: ReadonlyArray<readonly ContractTerms[]>, day: CalendarDay): CalendarDay | null {
     for (let back = 1; back <= 14; back++) {
         const d = addCalendarDays(day, 0 - back);
-        const terms = versionInForce(versions, d);
-        if (terms && isScheduledDay(terms, d)) return d;
+        for (const versions of contracts) {
+            const terms = versionInForce(versions, d);
+            if (terms && isScheduledDay(terms, d)) return d;
+        }
     }
     return null;
 }
 
-/** One person's overtime in a month against every limit. `work` begins at `overtimeReadFrom` and runs through the month. */
+/** One employment's overtime in a month against every limit. `work` begins at `overtimeReadFrom` and runs through the month or past it. */
 export function overtimeStanding(input: {
     readonly month: { readonly startsOn: CalendarDay; readonly endsOn: CalendarDay };
     readonly work: readonly OvertimeWork[];
+    /** What the same person worked over under their other employments with this employer. */
+    readonly elsewhere?: ReadonlyArray<{ readonly versions: readonly ContractTerms[]; readonly work: readonly OvertimeWork[] }>;
     readonly versions: readonly ContractTerms[];
     readonly yearLimitMinutes: number;
     /** The day the person turns 18, when ERP knows a later one than the month's start. */
     readonly adultFrom: CalendarDay | null;
 }): OvertimeStanding {
-    const { month, versions, yearLimitMinutes } = input;
+    const { month, versions, yearLimitMinutes, elsewhere = [] } = input;
+    const contracts = [versions, ...elsewhere.map((e) => e.versions)];
     const findings: OvertimeFinding[] = [];
-    const work = [...input.work].filter((w) => w.minutes > 0 && w.day <= month.endsOn).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
     const inMonth = (day: CalendarDay) => day >= month.startsOn && day <= month.endsOn;
-    for (const w of work.filter((x) => inMonth(x.day))) {
+    const worked = (w: OvertimeWork) => w.minutes > 0 && w.day <= month.endsOn;
+    const byDay = (a: OvertimeWork, b: OvertimeWork) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0);
+    const own = input.work.filter((w) => worked(w) && inMonth(w.day)).sort(byDay);
+    const ownDays = new Set(own.map((w) => w.day));
+    const work = [...input.work, ...elsewhere.flatMap((e) => e.work)].filter(worked).sort(byDay);
+    for (const w of own) {
         const about = { from: w.day, to: w.day, day: w.day, minutes: w.minutes, limitMinutes: null };
         if (w.overtimeCase === null) findings.push({ code: 'CASE_NOT_RECORDED', ...about });
         if (w.person === 'NOT_ALLOWED' || (input.adultFrom !== null && w.day < input.adultFrom)) findings.push({ code: 'PERSON_NOT_ALLOWED', ...about });
@@ -160,7 +171,7 @@ export function overtimeStanding(input: {
             minutes += units(w);
             if (passedOn === null && minutes > limitMinutes) passedOn = w.day;
         }
-        if (passedOn !== null && inMonth(passedOn)) findings.push({ code, from, to, day: passedOn, minutes, limitMinutes });
+        if (passedOn !== null && ownDays.has(passedOn)) findings.push({ code, from, to, day: passedOn, minutes, limitMinutes });
         return minutes;
     };
     const both = (code: 'MONTH' | 'WEEK' | 'TWO_DAYS', from: CalendarDay, to: CalendarDay, of: readonly OvertimeWork[]) => {
@@ -177,8 +188,8 @@ export function overtimeStanding(input: {
         const sunday = addCalendarDays(monday, 6);
         return both('WEEK', monday, sunday, within(monday, sunday));
     });
-    const pairs = [...new Set(ofMonth.filter((w) => w.workingDay).map((w) => w.day))].map((day) => {
-        const before = workingDayBefore(versions, day) ?? day;
+    const pairs = [...new Set(ofMonth.filter((w) => w.workingDay && ownDays.has(w.day)).map((w) => w.day))].map((day) => {
+        const before = workingDayBefore(contracts, day) ?? day;
         return both('TWO_DAYS', before, day, counted.filter((w) => w.workingDay && (w.day === day || w.day === before)));
     });
     const most = (of: ReadonlyArray<{ minutes: number; night: number }>, units: 'minutes' | 'night') => Math.max(0, ...of.map((o) => o[units]));

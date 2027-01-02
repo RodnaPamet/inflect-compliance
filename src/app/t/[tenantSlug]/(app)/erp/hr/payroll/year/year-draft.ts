@@ -3,7 +3,7 @@
  * Business P32.3). A field left empty is an amount of nothing; a relief that is
  * ticked says what it needs. Pure.
  */
-import { DONATION_CODES, MONTHLY_RELIEFS, UNTAXED_CODES, type DonationCode, type MonthlyRelief, type UntaxedCode, type YearFacts } from '@/lib/erp/year-end/contract';
+import { DONATION_CODES, MONTHLY_RELIEFS, UNTAXED_SORTS, type DonationCode, type MonthlyRelief, type UntaxedSort, type YearFacts } from '@/lib/erp/year-end/contract';
 import type { YearPersonView } from '@/app-layer/usecases/erp/hr/year-end/views';
 import { decimalUnits, unitsAsText } from '../payroll-ui';
 
@@ -28,7 +28,7 @@ export interface YearDraft {
     readonly debtsPaperOn: string;
     readonly reliefs: Readonly<Record<DraftRelief, ReliefDraft>>;
     readonly others: readonly OtherDraft[];
-    readonly untaxed: Readonly<Record<UntaxedCode, string>>;
+    readonly untaxed: Readonly<Record<UntaxedSort, string>>;
     readonly typed: Readonly<Record<MonthlyRelief, string>>;
     readonly sickPay: '' | 'TAXED' | 'EXEMPT';
     readonly rounding: '' | 'WHOLE_EURO' | 'EXACT';
@@ -51,7 +51,7 @@ export function draftOf(person: YearPersonView): YearDraft {
         firstName: f?.firstName ?? first, middleName: f?.middleName ?? rest.slice(0, -1).join(' '), familyName: f?.familyName ?? rest.slice(-1).join(' '),
         mainEmployer: f ? (f.mainEmployer ? 'YES' : 'NO') : '', statementReference: f?.statementReference ?? '', debts: f?.debts ?? '', debtsPaperOn: f?.debtsPaperOn ?? '', reliefs: table(DRAFT_RELIEFS, reliefOf),
         others: (f?.otherEmployers ?? []).map((o, key) => ({ key, employerId: o.employerId, name: o.name, reference: o.reference, amounts: table(OTHER_AMOUNTS, (a) => text(o[a])) })),
-        untaxed: table(UNTAXED_CODES, (c) => text(f?.untaxed.find((u) => u.code === c)?.amountMinor)), typed: table(MONTHLY_RELIEFS, (r) => text(f?.typedReliefs?.[r])), sickPay: f?.sickPay ?? '', rounding: f?.rounding ?? '',
+        untaxed: table(UNTAXED_SORTS, (c) => text(f?.untaxed.find((u) => u.code === c)?.amountMinor)), typed: table(MONTHLY_RELIEFS, (r) => text(f?.typedReliefs?.[r])), sickPay: f?.sickPay ?? '', rounding: f?.rounding ?? '',
     };
 }
 
@@ -79,7 +79,7 @@ export function factsOf(d: YearDraft, payroll: YearPersonView['payroll']): { rea
         debts: main && d.debts !== '' ? d.debts : null, debtsPaperOn: main ? d.debtsPaperOn || null : null, capacity: capacity && day(capacity), insurance: paid('insurance'), lifeHealth: paid('lifeHealth'), retirement: paid('retirement'),
         donations: donated && { amounts: table(DONATION_CODES, (c) => minor(donated.donations[c])), ...day(donated) }, children: counted('children'), disabledChildren: counted('disabledChildren'),
         otherEmployers: main ? d.others.map((o) => ({ employerId: o.employerId.trim(), name: o.name.trim(), reference: o.reference.trim(), ...table(OTHER_AMOUNTS, (a) => minor(o.amounts[a])) })) : [],
-        untaxed: payroll.exemptMinor === 0 ? [] : UNTAXED_CODES.map((code) => ({ code, amountMinor: minor(d.untaxed[code]) })).filter((u) => u.amountMinor > 0),
+        untaxed: payroll.exemptMinor === 0 ? [] : UNTAXED_SORTS.map((code) => ({ code, amountMinor: minor(d.untaxed[code]) })).filter((u) => u.amountMinor > 0),
         typedReliefs: payroll.typedReliefMinor === 0 ? null : table(MONTHLY_RELIEFS, (r) => minor(d.typed[r])), sickPay: payroll.sickPayMinor > 0 && d.sickPay !== '' ? d.sickPay : null, rounding: main && d.rounding !== '' ? d.rounding : null,
     };
     if (unread) return { problem: 'amountUnread' };

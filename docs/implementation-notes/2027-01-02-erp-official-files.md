@@ -41,6 +41,21 @@ approved record ─► what the file states ─► missing? unfit? ─► refuse
   НОИ's form has a second section for it. Rewriting the first certificate would
   have told НОИ that the employer had certified something else. The employer has
   three working days from the day it learned of it, kept as `receivedOn`.
+- **The register finds a contract by five fields.** НАП's table marks the
+  identifier and its kind, the day the contract was signed, its ground and the
+  day of the annex as the key. So a wrong name, pay or end day is corrected with
+  code 1 under the same key, and only a changed key is a deletion and a new
+  record.
+- **Declaration 1 names people in Cyrillic capitals**, and declaration 6 takes a
+  phone of digits alone. ERP transliterates no name: it says which one is
+  missing.
+- **A settled year is replaced only once its money is accounted for.** The next
+  settlement is refused while nobody said what became of the last difference,
+  and a statement is refused when somebody moved more than the year now owes,
+  because НАП refuses the whole file for it.
+- **No new file where ERP is not the one that files.** Writing asks the cutover
+  guard for payroll, so a restored copy, or a book whose payroll is still in the
+  old program, writes none. What was written before is found and downloaded.
 - **НОИ's online check is not offered.** It would send health data to a new
   outside address. ERP checks the file against the published schema here, and
   the signer can use НОИ's own page.
@@ -52,12 +67,18 @@ approved record ─► what the file states ─► missing? unfit? ─► refuse
 
 - НОИ: a correction or deletion of a change already filed, foreign bank
   accounts, maternity sick notes, reassignment to other work, self-insured
-  people.
+  people. A certificate НОИ accepted before ERP wrote files is corrected and
+  followed up by hand, outside ERP.
 - Employment register: a change of employer, a deletion with no new record,
   several records in one file, civil servants, business trips.
 - Year end: the difference on a payslip, in the bank file, the ledger or
   declaration 6 (code 9), the account of sums paid (чл. 45 ал. 4 and 5), the
-  чл. 73 ал. 1 statement.
+  чл. 73 ал. 1 statement, income codes 102 and 103, and the relief of чл. 22ж
+  from 2027. One person whose year cannot be settled blocks the statement, and
+  then the accountant prepares all of it elsewhere. A payment belongs to the
+  year it was paid in. Untaxed pay with no code of its own on the form is not
+  stated, and the approver is told. The 2026 papers use НАП's form of 2025, in
+  euro, until one for 2026 is published.
 
 The readings no accountant has confirmed are written beside the code that uses
 them.

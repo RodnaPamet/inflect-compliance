@@ -42,6 +42,9 @@ const ACTS: ReadonlyArray<readonly [file: string, fn: string, domain: string, ac
     ['hr/submissions.ts', 'approveSubmission', 'PAYROLL', 'ISSUE'],
     ['hr/submissions.ts', 'stepSubmission', 'PAYROLL', 'SEND'],
     ['hr/benefits/certificates.ts', 'approveNoiCertificate', 'PAYROLL', 'ISSUE'],
+    ['hr/official-files.ts', 'keepOfficialFileInTx', 'PAYROLL', 'ISSUE'],
+    ['hr/year-end/settlements.ts', 'approveYearSettlement', 'PAYROLL', 'ISSUE'],
+    ['hr/year-end/statements.ts', 'approveYearStatement', 'PAYROLL', 'ISSUE'],
     ['stock-journal.ts', 'postStockMovementInTx', 'STOCK', 'ISSUE'],
     ['costing/exports.ts', 'approveErpStockExport', 'STOCK', 'SEND'],
 ];

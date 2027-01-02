@@ -27,6 +27,7 @@ import { overtimeShiftsInTx, type OvertimeShiftRow } from '../overtime';
 import { yearOvertimeHoursInTx } from './overtime-agreements';
 import { assertPayrollRead } from './gate';
 import { effectiveFiguresInTx, figuresKey } from './inputs';
+import { PAY_RUN_TX } from './runs';
 import { readPayrollBookInTx } from './setup';
 import { readTimeEmploymentsInTx } from '../time-employments';
 
@@ -68,7 +69,7 @@ async function readBookInTx(db: PrismaTx, ctx: RequestContext, bookId: string, y
     const names = new Map((await db.erpEmployeeStatutoryRecord.findMany({
         where: { tenantId, employeeId: { in: people } }, select: { employeeId: true, statutoryName: true }, take: PEOPLE_MAX,
     })).map((r) => [r.employeeId, r.statutoryName]));
-    const cases = await labourRecordsInTx(db, tenantId, 'OVERTIME_CASE', ids);
+    const cases = await labourRecordsInTx(db, tenantId, 'OVERTIME_CASE', ids, shifts.map((s) => s.id));
     const figures = ids.length === 0 ? new Map() : await effectiveFiguresInTx(db, tenantId, book.id, ids, [...approved]);
 
     const minutesOf = new Map(shifts.map((s) => {
@@ -118,7 +119,7 @@ async function read<T>(ctx: RequestContext, bookId: string, year: unknown, form:
             detailsJson: { category: 'access', event: 'erp_overtime_book_read', year: of, form, rows: view.rows.length },
         });
         return answer(view, rehearsal);
-    });
+    }, PAY_RUN_TX);
 }
 
 /** The book and the report of a year. */

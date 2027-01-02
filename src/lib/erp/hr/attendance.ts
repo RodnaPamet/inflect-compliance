@@ -44,6 +44,22 @@ export function localInstant(day: CalendarDay, minuteOfDay: number, timeZone: st
     return zonedTimeToUtc({ ...d, hour: Math.floor(minuteOfDay / 60), minute: minuteOfDay % 60 }, timeZone);
 }
 
+/** The bounds of a day and of its night. A year of an employer's shifts asks for the same few hundred over and over, and each costs several readings of the zone. */
+interface DayBounds { readonly startsAt: Date; readonly nightFrom: Date; readonly nightTo: Date }
+const BOUNDS_KEPT = 2_000;
+const boundsKept = new Map<string, DayBounds>();
+function dayBounds(day: CalendarDay, timeZone: string): DayBounds {
+    const key = `${timeZone}:${day}`;
+    const known = boundsKept.get(key);
+    if (known) return known;
+    const bounds = {
+        startsAt: startOfLocalDay(day, timeZone), nightFrom: localInstant(day, NIGHT_STARTS_AT * 60, timeZone), nightTo: localInstant(day, NIGHT_ENDS_AT * 60, timeZone),
+    };
+    if (boundsKept.size >= BOUNDS_KEPT) boundsKept.clear();
+    boundsKept.set(key, bounds);
+    return bounds;
+}
+
 /** The local day a shift belongs to. */
 export function shiftDay(startsAt: Date, timeZone: string): CalendarDay {
     return localDateOf(startsAt, timeZone);
@@ -73,15 +89,10 @@ export function shiftMinutes(shift: ShiftTimes, overtime: number, timeZone: stri
     // the night that began the evening before.
     for (const day of [addCalendarDays(first, -1), first, addCalendarDays(first, 1)]) {
         const next = addCalendarDays(day, 1);
-        night += overlapMinutes(
-            shift.startsAt,
-            shift.endsAt,
-            localInstant(day, NIGHT_STARTS_AT * 60, timeZone),
-            localInstant(next, NIGHT_ENDS_AT * 60, timeZone),
-        );
-        if (isPublicHoliday(day)) {
-            holiday += overlapMinutes(shift.startsAt, shift.endsAt, startOfLocalDay(day, timeZone), startOfLocalDay(next, timeZone));
-        }
+        const of = dayBounds(day, timeZone);
+        const after = dayBounds(next, timeZone);
+        night += overlapMinutes(shift.startsAt, shift.endsAt, of.nightFrom, after.nightTo);
+        if (isPublicHoliday(day)) holiday += overlapMinutes(shift.startsAt, shift.endsAt, of.startsAt, after.startsAt);
     }
     return {
         worked,
@@ -122,11 +133,12 @@ export function overtimeMinutes(shift: ShiftTimes, overtime: number, timeZone: s
     let restDay = 0;
     let night = 0;
     for (const day of [addCalendarDays(first, -1), first, addCalendarDays(first, 1)]) {
-        const next = addCalendarDays(day, 1);
-        const minutes = overlapMinutes(from, to, startOfLocalDay(day, timeZone), startOfLocalDay(next, timeZone));
+        const of = dayBounds(day, timeZone);
+        const after = dayBounds(addCalendarDays(day, 1), timeZone);
+        const minutes = overlapMinutes(from, to, of.startsAt, after.startsAt);
         if (isPublicHoliday(day)) holiday += minutes;
         else if (!workDays.includes(isoWeekDay(day))) restDay += minutes;
-        night += overlapMinutes(from, to, localInstant(day, NIGHT_STARTS_AT * 60, timeZone), localInstant(next, NIGHT_ENDS_AT * 60, timeZone));
+        night += overlapMinutes(from, to, of.nightFrom, after.nightTo);
     }
     holiday = Math.min(holiday, overtime);
     restDay = Math.min(restDay, overtime - holiday);

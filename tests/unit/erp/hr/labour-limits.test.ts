@@ -88,6 +88,16 @@ describe('the periods', () => {
     });
 });
 
+describe('somebody who left and came back', () => {
+    it('goes on counting, and answers under the contract of the day', () => {
+        const before = [on('2027-01-15', 5_000), on('2027-02-05', 100)];
+        const after = [on('2027-02-08', 81), on('2027-02-15', 3_900)];
+        expect(standing(after, { elsewhere: [{ versions: [terms], work: before }], versions: [{ ...terms, effectiveFrom: '2027-02-08' }] })).toMatchObject({ use: { yearMinutes: 9_081 }, findings: expect.arrayContaining([expect.objectContaining({ code: 'YEAR', day: '2027-02-15' }), expect.objectContaining({ code: 'TWO_DAYS', day: '2027-02-08', minutes: 181 })]) });
+        // The earlier contract is not asked about a day it no longer covered, nor for the other's case.
+        expect(codes(before, { elsewhere: [{ versions: [terms], work: [...after, on('2027-02-16', 30, { overtimeCase: null })] }] })).toEqual([]);
+    });
+});
+
 describe('the cases and the people', () => {
     it('leaves the overtime of т. 1 to 4 out of the limits, and says how much it was', () => {
         const urgent = standing([on('2027-02-02', 600, { overtimeCase: 4 }), on('2027-02-03', 180)]);

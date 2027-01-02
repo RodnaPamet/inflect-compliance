@@ -38,7 +38,7 @@ function d1Values({ recordCode, record: r }: D1Entry, softwareMakerId: string): 
 }
 
 export function writeDeclaration1(records: readonly D1Entry[], softwareMakerId: string): WrittenFile {
-    return writeTextFile(D1_TABLE, records.map((r) => d1Values(r, softwareMakerId)), { number: '0', text: '""', optional: [] });
+    return writeTextFile(D1_TABLE, records.map((r) => d1Values(r, softwareMakerId)), { number: '0', text: '""', optional: [], cyrillic: [6, 7] });
 }
 
 export interface D6Filer {
@@ -48,11 +48,14 @@ export interface D6Filer {
     readonly phone: string | null;
 }
 
+/** The form takes digits alone; a country code keeps its meaning as 00. */
+const phoneDigits = (phone: string | null): string | null => phone?.replace(/^\s*\+/, '00').replace(/\D/g, '') || null;
+
 /** Four columns to a record, so a fifth starts another record of the same filer. */
 export function writeDeclaration6(filer: D6Filer, columns: readonly D6Column[]): WrittenFile {
     const records: RecordValues[] = [];
     for (let from = 0; from < columns.length; from += D6_COLUMNS_A_RECORD) {
-        const values: Record<number, RecordValues[number]> = { 1: filer.employerId, 2: filer.title, 3: 0, 4: filer.email, 5: filer.phone };
+        const values: Record<number, RecordValues[number]> = { 1: filer.employerId, 2: filer.title, 3: 0, 4: filer.email, 5: phoneDigits(filer.phone) };
         columns.slice(from, from + D6_COLUMNS_A_RECORD).forEach((c, i) => {
             const at = 7 + i * 13;
             Object.assign(values, {

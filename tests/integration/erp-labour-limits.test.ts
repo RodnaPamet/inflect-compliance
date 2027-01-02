@@ -21,12 +21,13 @@ import { decideAbsence } from '@/app-layer/usecases/erp/hr/absences';
 import { readLeaveStatements, recordLeaveStatement } from '@/app-layer/usecases/erp/hr/leave-statements';
 import { changeContract } from '@/app-layer/usecases/erp/hr/contracts';
 import { createEmployment, getEmployment, terminateEmployment } from '@/app-layer/usecases/erp/hr/employments';
+import { labourRecordsInTx } from '@/app-layer/usecases/erp/hr/labour-records';
 import { approveTimeMonth, getTimeMonth, reopenTimeMonth } from '@/app-layer/usecases/erp/hr/months';
 import { acknowledgeOvertime, readOvertimeMonth, recordOvertimeCase } from '@/app-layer/usecases/erp/hr/overtime';
 import { decideErpOvertimeAgreement, listErpOvertimeAgreements, proposeErpOvertimeAgreement } from '@/app-layer/usecases/erp/hr/payroll/overtime-agreements';
 import { exportErpOvertimeBook, readErpOvertimeBook } from '@/app-layer/usecases/erp/hr/payroll/overtime-book';
 import { getErpPayslip } from '@/app-layer/usecases/erp/hr/payroll/payslips';
-import { approveShifts, recordShift } from '@/app-layer/usecases/erp/hr/shifts';
+import { approveShifts, recordShift, voidShift } from '@/app-layer/usecases/erp/hr/shifts';
 import { runInTenantContext } from '@/lib/db-context';
 import { scheduledDaysIn } from '@/lib/erp/hr/contracts';
 import { isValidEgn } from '@/lib/erp/hr/identifiers';
@@ -60,6 +61,8 @@ let veteran: Hired;
 let firstJob: Hired;
 let broughtIn: Hired;
 let young: Hired;
+/** One person, hired again after they left. */
+let returned: readonly [Hired, { readonly id: string }];
 
 /** A valid ЕГН of somebody born on 9 March 2010, who turns 18 in 2028. */
 function minorEgn(serial: number): string {
@@ -102,6 +105,12 @@ beforeAll(async () => {
     firstJob = await hire('first job', '2026-12-01');
     broughtIn = await hire('brought in', '2026-01-05');
     young = await hire('young', '2026-12-01');
+    const first = await hire('returned', '2026-12-01');
+    await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
+        await tx.$executeRaw`UPDATE "ErpEmployment" SET "endedOn" = '2027-02-02', "status" = 'ENDED', "version" = "version" + 1 WHERE "id" = ${first.id}`;
+    });
+    returned = [first, await home.employ({ employeeId: first.employeeId, startOn: '2027-02-03' })];
     const by = hr.userId as string;
     await prisma.erpEmployeeStatutoryRecord.create({
         data: {
@@ -166,11 +175,18 @@ describe('a month with overtime past a limit', () => {
         expect((await of(worker)).codes).toEqual([`TWO_DAYS ${TUESDAY}`]);
     });
 
+    it('finds the same last record when a year of shifts is asked about at once', async () => {
+        const read = (keys: string[]) => runInTenantContext(shop.hr, (db) => labourRecordsInTx(db, shop.ws.tenantId, 'OVERTIME_CASE', [worker.id], keys));
+        const few = await read(Object.values(shifts));
+        expect([few.get(worker.id)?.size, few.get(worker.id)?.get(shifts[TUESDAY])?.recordNo]).toEqual([3, 3]);
+        expect(await read([...Object.values(shifts), ...Array.from({ length: 40_000 }, (_, i) => `no-such-shift-${i}`)])).toEqual(few);
+    });
+
     it('goes on once somebody else answers with a reason, for these findings alone', async () => {
         const at = await of(worker);
         const mine = await shop.ws.ctxOf(account);
-        expect(at.can).toEqual({ recordCase: true, acknowledge: true });
-        expect((await of(worker, mine)).can).toEqual({ recordCase: false, acknowledge: false });
+        expect(at.can).toEqual({ recordCase: true, acknowledge: true, needsCase: false });
+        expect((await of(worker, mine)).can).toEqual({ recordCase: false, acknowledge: false, needsCase: false });
         expect(await reasonOf(answer(worker, mine))).toBe('ERP_HR_OWN_RECORD');
         expect(await reasonOf(acknowledgeOvertime(shop.preparer, JANUARY, worker.id, { findingsHash: 'a'.repeat(64), reason: 'x', expectedNo: 0 }))).toBe('ERP_STALE_VERSION');
         expect(await reasonOf(acknowledgeOvertime(shop.preparer, JANUARY, worker.id, { findingsHash: at.findingsHash, reason: '  ', expectedNo: 0 }))).toBe('ERP_FIELD_INVALID');
@@ -272,6 +288,16 @@ it('raises the yearly limit by a collective agreement two people agreed on, from
     await expect(prisma.erpOvertimeAgreement.update({ where: { id: made.id }, data: { yearHours: 300 } })).rejects.toThrow('ERP_LABOUR_RECORD_FIXED');
 });
 
+it('counts on for somebody hired again, under the contract of the day', async () => {
+    const [first, second] = returned;
+    for (const [e, workedOn] of [[first, '2027-02-02'], [second, '2027-02-03']] as const) {
+        const s = await recordShift(hr, { employmentId: e.id, shiftKind: 'WORKED', workedOn, startMinute: 540, endMinute: 1_180, breakMinutes: 60, commandId: command() });
+        await recordOvertimeCase(hr, s.id, order({ orderedOn: '2027-02-01' }));
+    }
+    const people = (await readOvertimeMonth(hr, '2027-02', { bookId: home.bookId })).people;
+    expect([first, second].map((e) => people.filter((p) => p.employmentId === e.id)[0]).map((p) => [p.findings.map((f) => `${f.code} ${f.day} ${f.minutes}`), p.use.monthMinutes])).toEqual([[[], 200], [['TWO_DAYS 2027-02-03 200'], 200]]);
+});
+
 describe('somebody under 18', () => {
     const contract = (annualLeaveDays: number, effectiveFrom = '2027-02-09') => ({
         signedOn: '2027-02-08', effectiveFrom, positionTitle: 'Helper', occupationCode: '43212005', contractBasis: 'INDEFINITE' as const, workDays: [1, 2, 3, 4, 5],
@@ -296,9 +322,20 @@ describe('somebody under 18', () => {
 
     it('may work no overtime, whatever was stated', async () => {
         const s = await recordShift(hr, { employmentId: young.id, shiftKind: 'WORKED', workedOn: '2027-02-02', startMinute: 540, endMinute: 1_140, breakMinutes: 60, commandId: command() });
+        const payroll = await home.ctxOf(await home.addMember('payroll', Role.ADMIN, ['erp.payroll_view']));
+        const as = async (ctx: RequestContext) => (await readOvertimeMonth(ctx, '2027-02', { bookId: home.bookId })).people.filter((p) => p.employmentId === young.id)[0];
+        // Whoever may not read an ЕГН is told of no age: nothing was stated, so a case is asked for first.
+        const before = await as(hr);
+        expect([before.findings.map((f) => f.code), before.can]).toEqual([['CASE_NOT_RECORDED'], { recordCase: true, acknowledge: false, needsCase: true }]);
+        expect((await as(payroll)).findings.map((f) => f.code)).toEqual(['CASE_NOT_RECORDED', 'PERSON_NOT_ALLOWED']);
+        expect((await as(payroll)).can).toMatchObject({ acknowledge: true, needsCase: false });
+        expect(await reasonOf(acknowledgeOvertime(hr, '2027-02', young.id, { findingsHash: before.findingsHash, reason: 'x', expectedNo: 0 }))).toBe('ERP_LABOUR_CASE_FIRST');
         await recordOvertimeCase(hr, s.id, order({ orderedOn: '2027-02-01' }));
-        const [person] = (await readOvertimeMonth(hr, '2027-02', { bookId: home.bookId })).people;
-        expect(person.findings.map((f) => f.code)).toEqual(['PERSON_NOT_ALLOWED']);
+        // And then it reads as it would of anybody somebody stated this about.
+        for (const [ctx, said] of [[hr, 'NOT_ALLOWED'], [payroll, 'NOT_PROTECTED']] as const) {
+            const after = await as(ctx);
+            expect([after.findings.map((f) => f.code), after.shifts[0].stated?.person]).toEqual([['PERSON_NOT_ALLOWED'], said]);
+        }
     });
 });
 
@@ -361,6 +398,53 @@ describe('paid leave by its year', () => {
         expect(await reasonOf(years([{ year: 2027, days: 10 }]))).toBe('ERP_FIELD_INVALID');
         await years([{ year: 2024, days: 6 }, { year: 2025, days: 4 }]);
         expect((await readLeaveBalance(hr, e.id, NOW)).years.slice(0, 2).map((y) => [y.year, y.given, y.lapsed, y.left])).toEqual([[2024, 6, 6, 0], [2025, 4, 0, 4]]);
+    });
+});
+
+describe('two approved months', () => {
+    const FEBRUARY = '2027-02';
+    const FRIDAY = '2027-01-29';
+    const MONDAY = '2027-02-01';
+    const late = { shiftKind: 'WORKED' as const, startMinute: 540, endMinute: 1_200, breakMinutes: 60 };
+    const waiting = async (period: string) => (await getTimeMonth(shop.preparer, period, { bookId: shop.ws.bookId })).blockers.map((b) => `${b.code} ${b.day}`);
+    const reopen = async (period: string) => {
+        const at = await prisma.erpTimeMonthApproval.findFirstOrThrow({ where: { tenantId: shop.ws.tenantId, periodCode: period }, orderBy: { revision: 'desc' } });
+        await reopenTimeMonth(shop.preparer, period, { bookId: shop.ws.bookId, expectedVersion: at.version, reopenCause: 'PAYROLL_QUERY' });
+    };
+    const overtimeOn = async (workedOn: string, of: Partial<OvertimeCaseInput>) => {
+        const s = await recordShift(shop.hr, { ...late, employmentId: worker.id, workedOn, commandId: command() });
+        await approveShifts(shop.approver, { shiftIds: [s.id] });
+        await recordOvertimeCase(shop.hr, s.id, order(of));
+        return s.id;
+    };
+
+    it('asks again about the later one, which a change in the earlier one put past a limit', async () => {
+        await reopen(JANUARY);
+        const plain = await prisma.erpShift.findFirstOrThrow({ where: { employmentId: worker.id, workedOn: new Date(FRIDAY), shiftStatus: 'APPROVED' }, select: { id: true, version: true } });
+        await voidShift(shop.hr, plain.id, { expectedVersion: plain.version });
+        // Two hours of urgent public work, which no limit counts.
+        const friday = await overtimeOn(FRIDAY, { overtimeCase: 4, orderNumber: 'З-3' });
+        await approve();
+        jest.setSystemTime(new Date('2027-03-08T09:00:00Z'));
+        await shop.work([worker], FEBRUARY, [MONDAY]);
+        await overtimeOn(MONDAY, { orderNumber: 'З-4' });
+        expect(await waiting(FEBRUARY)).toEqual([]);
+        await shop.approveMonth(FEBRUARY);
+
+        // Friday and Monday are two working days in a row: four hours, were Friday's to count.
+        const counted = order({ orderNumber: 'З-3', expectedNo: 1 });
+        expect(await reasonOf(recordOvertimeCase(shop.hr, friday, counted))).toBe('ERP_TIME_MONTH_APPROVED');
+        // Another order number finds nothing new.
+        expect(await recordOvertimeCase(shop.hr, friday, order({ overtimeCase: 4, orderNumber: 'З-3а', expectedNo: 1 }))).toMatchObject({ caseNo: 2 });
+        await reopen(JANUARY);
+        await recordOvertimeCase(shop.hr, friday, { ...counted, expectedNo: 2 });
+        expect(await waiting(JANUARY)).toEqual([`OVERTIME_OTHER_MONTH_NOT_ACKNOWLEDGED ${MONDAY}`]);
+        expect(await reasonOf(approve())).toBe('ERP_HR_MONTH_BLOCKED');
+        const [person] = (await readOvertimeMonth(shop.preparer, FEBRUARY, { bookId: shop.ws.bookId })).people;
+        expect(person.findings.map((f) => f.code)).toEqual(['TWO_DAYS']);
+        await acknowledgeOvertime(shop.preparer, FEBRUARY, worker.id, { findingsHash: person.findingsHash, reason: 'The same breakdown', expectedNo: 0 });
+        expect(await waiting(JANUARY)).toEqual([]);
+        await approve();
     });
 });
 

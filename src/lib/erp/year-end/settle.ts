@@ -81,7 +81,10 @@ export function settleYear(input: SettleInput): Settlement {
     }
     const exemptSickMinor = facts.sickPay === 'EXEMPT' ? payroll.sickPayMinor : 0;
     const untaxedBy = new Map<UntaxedCode, number>([['104', payroll.vouchersMinor], ['107', exemptSickMinor + payroll.untaxedSickPayMinor]]);
-    for (const u of facts.untaxed) untaxedBy.set(u.code, (untaxedBy.get(u.code) ?? 0) + u.amountMinor);
+    for (const u of facts.untaxed) {
+        if (u.code === 'OTHER') warn('UNTAXED_NOT_STATED');
+        else untaxedBy.set(u.code, (untaxedBy.get(u.code) ?? 0) + u.amountMinor);
+    }
     const untaxed = UNTAXED_CODES.flatMap((code) => ((untaxedBy.get(code) ?? 0) > 0 ? [{ code, amountMinor: untaxedBy.get(code)! }] : []));
 
     const own: IncomeRow = {

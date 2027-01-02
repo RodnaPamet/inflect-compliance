@@ -27,6 +27,12 @@ export const statedOf = ({ payroll: _payroll, donationsWithheld: _withheld, ...s
 const keyOf = (p: StatementPerson) => `${p.person.identType}:${p.person.identifier}:${p.mainEmployer}`;
 const same = (a: StatementPerson, b: StatementPerson) => canonicalJson(a) === canonicalJson(b);
 
+/** НАП refuses a whole file in which one person's row 19 is larger than their row 18, or goes the other way. */
+export const movedFits = (p: Pick<StatementPerson, 'settled' | 'movedMinor'>): boolean => {
+    const owed = p.settled?.differenceMinor ?? 0;
+    return p.movedMinor >= Math.min(0, owed) && p.movedMinor <= Math.max(0, owed);
+};
+
 /** What НАП holds now, out of the filings it accepted, oldest first. */
 export function acceptedPeople(filings: ReadonlyArray<readonly StatementRow[]>): Map<string, StatementPerson> {
     const held = new Map<string, StatementPerson>();

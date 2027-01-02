@@ -46,7 +46,7 @@ const shift = (over: Partial<OvertimeShiftView> = {}): OvertimeShiftView => ({
 const person = (over: Partial<OvertimePersonView> = {}): OvertimePersonView => ({
     employmentId: 'e-1', employmentNumber: 'E-0001', employeeName: 'Mila Georgieva',
     use: { yearMinutes: 600, yearLimitMinutes: 9_000, monthMinutes: 240, monthNightMinutes: 0, weekMinutes: 240, weekNightMinutes: 0, twoDaysMinutes: 240, twoDaysNightMinutes: 0, outsideLimitsMinutes: 0 },
-    findings: [NO_CASE, TWO_DAYS], findingsHash: 'a'.repeat(64), acknowledgement: null, shifts: [shift()], can: { recordCase: true, acknowledge: true }, ...over,
+    findings: [NO_CASE, TWO_DAYS], findingsHash: 'a'.repeat(64), acknowledgement: null, shifts: [shift()], can: { recordCase: true, acknowledge: true, needsCase: false }, ...over,
 });
 const month = (over: Partial<OvertimeMonthView> = {}): OvertimeMonthView => ({ bookId: 'b-1', periodCode: '2027-02', enforced: true, yearHours: 150, people: [person()], ...over });
 const open = (access: Partial<HrAccess> = {}, at = '2027-02') => render(<AttendanceClient access={hrAccess(access)} today="2027-02-20" initialLocation={{ view: 'overtime', month: at }} />);
@@ -70,7 +70,7 @@ describe('a month of overtime', () => {
     });
 
     it('asks nobody for an answer before 2027', () => {
-        api.stored.set('/erp/hr/months/2026-12/overtime', month({ periodCode: '2026-12', enforced: false, people: [person({ can: { recordCase: true, acknowledge: false } })] }));
+        api.stored.set('/erp/hr/months/2026-12/overtime', month({ periodCode: '2026-12', enforced: false, people: [person({ can: { recordCase: true, acknowledge: false, needsCase: false } })] }));
         open({}, '2026-12');
         expect(byId('hr-overtime-kept')!.textContent).toContain('no month waits');
         fireEvent.click(screen.getByText('Mila Georgieva'));
@@ -118,6 +118,14 @@ describe('a month of overtime', () => {
         expect(byId('hr-overtime-answer')).toBeTruthy();
     });
 
+    it('sends whoever may not answer to the shift\'s case first', () => {
+        api.stored.set(MONTH, month({ people: [person({ can: { recordCase: true, acknowledge: false, needsCase: true } })] }));
+        open();
+        fireEvent.click(screen.getByText('Mila Georgieva'));
+        expect(byId('hr-overtime-answer')).toBeNull();
+        expect(byId('hr-overtime-waiting')!.textContent).toContain('Record it first');
+    });
+
     it('records why a shift was worked, with its order, the consent and the day of rest', async () => {
         api.stored.set(MONTH, month({ people: [person({ shifts: [shift({ workedOn: '2027-02-13', workingDayMinutes: 0, restDayMinutes: 120 })] })] }));
         open();
@@ -163,7 +171,7 @@ describe('a month of overtime', () => {
     });
 
     it('offers no act the server does not allow', () => {
-        api.stored.set(MONTH, month({ people: [person({ can: { recordCase: false, acknowledge: false } })] }));
+        api.stored.set(MONTH, month({ people: [person({ can: { recordCase: false, acknowledge: false, needsCase: false } })] }));
         open();
         fireEvent.click(screen.getByText('Mila Georgieva'));
         expect(byId('hr-overtime-answer')).toBeNull();
