@@ -935,7 +935,9 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // shared `ActModal`, and every other button of the page is secondary.
 // 2027-01-01 — Inflect Business P31, mandates: 400 -> 401. One is earned: "Mandate"
 // with its plus, the header act of the page that records who may file.
-const MAX_PRIMARY_COUNT = 401;
+// 2027-01-02 — the joiner's department map (F2): 401 -> 402. One is earned: the save
+// of the rule dialog. The section's Add button is secondary.
+const MAX_PRIMARY_COUNT = 402;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 
