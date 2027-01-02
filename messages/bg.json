@@ -36902,7 +36902,8 @@
           "OVERTIME_REST_DAY": "{minutes} по {hourlyMinor} на час с увеличение {supplementBp}.",
           "OVERTIME_HOLIDAY": "{minutes} по {hourlyMinor} на час с увеличение {supplementBp}. Увеличението за официален празник не се добавя втори път.",
           "LEAVE_AGREED_YEAR": "{days, plural, one {1 ден} other {# дни}} × {dailyMinor} на ден. Денят е от уговореното възнаграждение {agreedMonthlyMinor} за средния месец на година с {yearScheduledDays} работни дни.",
-          "LEAVE_MINIMUM": "{days, plural, one {1 ден} other {# дни}} × {dailyMinor} на ден. Денят е увеличен до минималната работна заплата {minimumWageMinor} на месец."
+          "LEAVE_MINIMUM": "{days, plural, one {1 ден} other {# дни}} × {dailyMinor} на ден. Денят е увеличен до минималната работна заплата {minimumWageMinor} на месец.",
+          "TAX_BASE_SICK_PAY": "{taxableCashMinor} в пари, без {untaxedSickPayMinor} болнични, които не се облагат, + {taxableBenefitsMinor} в натура − {employeeContributionsMinor} осигуровки за сметка на лицето − {reliefMinor} облекчения."
         },
         "fund": {
           "PENSIONS": "Фонд „Пенсии“",
@@ -37315,7 +37316,8 @@
           "evidenceHint": "Например името на счетоводителя и датата на писмото.",
           "vouchers": "без данък до {untaxed}, {rate} над тази сума, най-много {maximum}",
           "accident": "Вноска за трудова злополука по дейности",
-          "accidentRow": "{rate}: {divisions}"
+          "accidentRow": "{rate}: {divisions}",
+          "untaxed": "Не се облагат"
         },
         "rule": {
           "minimumWageMinor": "Минимална работна заплата",
@@ -37334,7 +37336,8 @@
           "disabledChild": "Облекчение за всяко дете с увреждане, на месец",
           "reducedCapacityReliefMinor": "Облекчение при намалена работоспособност, на месец",
           "foodVouchers": "Ваучери за храна, на месец",
-          "minimumRestDayOvertimeBp": "Извънреден труд в почивен ден, най-малко"
+          "minimumRestDayOvertimeBp": "Извънреден труд в почивен ден, най-малко",
+          "employerSickPayUntaxed": "Данък върху болничните от работодателя"
         },
         "profile": {
           "intro": "Това, което зависи от работодателя: дейността, минималният осигурителен доход по квалификационни групи и доплащанията. Един човек ги въвежда, друг ги одобрява.",
@@ -51440,7 +51443,8 @@
           "sickPayMinor": "Болнични от работодателя, обложени във ведомостите",
           "exemptMinor": "Изплатено без данък",
           "vouchersMinor": "Необлагаеми ваучери за храна",
-          "typedReliefMinor": "Данъчно облекчение, въведено като сума"
+          "typedReliefMinor": "Данъчно облекчение, въведено като сума",
+          "untaxedSickPayMinor": "Болнични от работодателя, без данък"
         },
         "result": {
           "title": "Годината",

@@ -131,6 +131,7 @@ function RulesetCard({ row, mayReview, onReview }: { row: RulesetRow; mayReview:
                     { label: t('erp.payroll.rule.incomeTaxBp'), value: rateText(rules.incomeTaxBp, locale) },
                     { label: t('erp.payroll.rule.health'), value: t('erp.payroll.rules.split', { employer: rateText(rules.healthEmployerBp, locale), employee: rateText(rules.healthEmployeeBp, locale) }) },
                     { label: t('erp.payroll.rule.employerSickDays'), value: t('erp.payroll.rules.sickPay', { days: rules.employerSickDays, rate: rateText(rules.employerSickPayBp, locale) }) },
+                    ...(rules.employerSickPayUntaxed ? [{ label: t('erp.payroll.rule.employerSickPayUntaxed'), value: t('erp.payroll.rules.untaxed') }] : []),
                     { label: t('erp.payroll.rule.unpaidLeaveHealthBp'), value: rateText(rules.unpaidLeaveHealthBp, locale) },
                     { label: t('erp.payroll.rule.minimumOvertimeBp'), value: rateText(rules.minimumOvertimeBp, locale) },
                     ...(rules.minimumRestDayOvertimeBp === undefined ? [] : [{ label: t('erp.payroll.rule.minimumRestDayOvertimeBp'), value: rateText(rules.minimumRestDayOvertimeBp, locale) }]),

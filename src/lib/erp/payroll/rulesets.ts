@@ -158,11 +158,13 @@ const RULES_2027: PayrollRuleset = {
     sources: sourcesOf2027(),
 };
 
+const INCOME_TAX_ACT = 'kik-info.com/normativna-baza/zakoni/zddfl/';
 const LABOUR_CODE = 'kik-info.com/normativna-baza/kodeksi/kt/';
 const SOURCES_2027_R2: readonly RuleSource[] = [
     source('minimumOvertimeBp', 'Labour Code art. 262(1), point 1: 50% on a working day', LABOUR_CODE),
     source('minimumRestDayOvertimeBp', 'Labour Code art. 262(1), point 2: 75% on a day of rest', LABOUR_CODE),
     source('minimumHolidayBp', 'Labour Code art. 262(1), point 3, and art. 264: a public holiday pays at least double, overtime or not', LABOUR_CODE),
+    source('employerSickPayUntaxed', 'Income Taxes on Natural Persons Act art. 24(2), point 14: benefits under part one of the Social Security Code, those the employer pays under its art. 40(5) too, are not taxable income', INCOME_TAX_ACT),
     source('leaveBase', 'Labour Code art. 177 and 224; Ordinance on the structure and organisation of wages art. 17, 18 and 19(2)', PAY_ORDINANCE),
 ];
 
@@ -176,6 +178,7 @@ const RULES_2027_R2: PayrollRuleset = {
     code: 'BG-2027-01-R2',
     engine: 'payroll-engine/3',
     minimumRestDayOvertimeBp: 7_500,
+    employerSickPayUntaxed: true,
     sources: [...SOURCES_2027_R2, ...RULES_2027.sources.filter((s) => !SOURCES_2027_R2.some((again) => again.rule === s.rule))],
 };
 

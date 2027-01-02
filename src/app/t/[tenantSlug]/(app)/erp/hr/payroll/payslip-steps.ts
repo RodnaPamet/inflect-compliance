@@ -37,6 +37,8 @@ function sentenceOf(line: PayslipLine, op: Operands): string | null {
             return null;
         case 'CHILD_RELIEF':
             return Number(op.disabledChildren) > 0 ? 'CHILD_RELIEF_DISABLED' : 'CHILD_RELIEF';
+        case 'TAX_BASE':
+            return 'untaxedSickPayMinor' in op ? 'TAX_BASE_SICK_PAY' : 'TAX_BASE';
         case 'NET_PAY':
             return 'voucherTaxMinor' in op ? 'NET_PAY_VOUCHERS' : 'NET_PAY';
         case 'CONTRIBUTION':

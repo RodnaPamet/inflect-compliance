@@ -595,7 +595,9 @@ export function calculatePayslip(
     const employerContributionsMinor = sum(funds.map((f) => f.employerMinor));
 
     // ─── Tax, net and cost ────────────────────────────────────────────────
-    const taxableCashMinor = insurableCash + unusedLeave;
+    // The days the employer pays for a sickness are insured and not taxed, where the rules say so.
+    const untaxedSickPayMinor = ruleset.employerSickPayUntaxed ? employerSickPay : 0;
+    const taxableCashMinor = insurableCash - untaxedSickPayMinor + unusedLeave;
     const taxableBenefitsMinor = taxableBenefit + taxOnlyBenefit;
     const typedRelief = total('TAX_RELIEF');
     // The law takes the reduced capacity first and the children from what is left, and neither below nothing.
@@ -623,7 +625,7 @@ export function calculatePayslip(
     const taxBaseMinor = line(
         'tax-base', 'TAX', 'TAX_BASE',
         Math.max(0, taxableCashMinor + taxableBenefitsMinor - employeeContributionsMinor - reliefMinor),
-        { taxableCashMinor, taxableBenefitsMinor, employeeContributionsMinor, reliefMinor }, 'incomeTaxBp',
+        { taxableCashMinor, taxableBenefitsMinor, employeeContributionsMinor, reliefMinor, ...(untaxedSickPayMinor > 0 ? { untaxedSickPayMinor } : {}) }, 'incomeTaxBp',
     );
     const incomeTaxMinor = line(
         'income-tax', 'TAX', 'INCOME_TAX', share(taxBaseMinor, ruleset.incomeTaxBp),
@@ -641,7 +643,7 @@ export function calculatePayslip(
     const netDeductionsMinor = sum(
         of('NET_DEDUCTION').map((c) => line(`component:${c.id}`, 'DEDUCTION', 'NET_DEDUCTION', c.amountMinor, { label: c.label }, null, c.id)),
     );
-    const cashGrossMinor = taxableCashMinor + exemptAllowance;
+    const cashGrossMinor = taxableCashMinor + untaxedSickPayMinor + exemptAllowance;
     const netPayMinor = cashGrossMinor - employeeContributionsMinor - incomeTaxMinor - voucherTaxMinor - netDeductionsMinor;
     if (netPayMinor < 0 && options.netMayBeNegative !== true) return isolated('NET_NEGATIVE');
     line('net', 'NET', 'NET_PAY', netPayMinor, {

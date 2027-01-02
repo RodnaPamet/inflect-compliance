@@ -61,7 +61,7 @@ export function settleYear(input: SettleInput): Settlement {
     if (runs.monthsMissing) block('MONTHS_NOT_IN_PAYROLL');
     if (runs.datesSplit) block('PAID_AND_TAXED_IN_DIFFERENT_YEARS');
     if (runs.count === 0) block('NOTHING_PAID');
-    if ([payroll.taxableMinor, payroll.contributionsMinor, payroll.taxMinor, payroll.sickPayMinor, payroll.exemptMinor, payroll.vouchersMinor, payroll.typedReliefMinor, ...Object.values(payroll.reliefs)].some((n) => n < 0)) {
+    if ([payroll.taxableMinor, payroll.contributionsMinor, payroll.taxMinor, payroll.sickPayMinor, payroll.untaxedSickPayMinor, payroll.exemptMinor, payroll.vouchersMinor, payroll.typedReliefMinor, ...Object.values(payroll.reliefs)].some((n) => n < 0)) {
         block('TAKEN_BACK_MORE_THAN_PAID');
     }
     if (!isEmployerId(employer.id)) block('EMPLOYER_ID_MISSING');
@@ -80,7 +80,7 @@ export function settleYear(input: SettleInput): Settlement {
         else warn(facts.sickPay === 'EXEMPT' ? 'SICK_PAY_EXEMPTED' : 'SICK_PAY_TAXED');
     }
     const exemptSickMinor = facts.sickPay === 'EXEMPT' ? payroll.sickPayMinor : 0;
-    const untaxedBy = new Map<UntaxedCode, number>([['104', payroll.vouchersMinor], ['107', exemptSickMinor]]);
+    const untaxedBy = new Map<UntaxedCode, number>([['104', payroll.vouchersMinor], ['107', exemptSickMinor + payroll.untaxedSickPayMinor]]);
     for (const u of facts.untaxed) untaxedBy.set(u.code, (untaxedBy.get(u.code) ?? 0) + u.amountMinor);
     const untaxed = UNTAXED_CODES.flatMap((code) => ((untaxedBy.get(code) ?? 0) > 0 ? [{ code, amountMinor: untaxedBy.get(code)! }] : []));
 

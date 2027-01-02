@@ -36902,7 +36902,8 @@
           "OVERTIME_REST_DAY": "{minutes} at {hourlyMinor} an hour plus {supplementBp}.",
           "OVERTIME_HOLIDAY": "{minutes} at {hourlyMinor} an hour plus {supplementBp}. The public holiday supplement is not added again.",
           "LEAVE_AGREED_YEAR": "{days, plural, one {1 day} other {# days}} × {dailyMinor} a day. The day is the agreed pay of {agreedMonthlyMinor} over the average month of a year with {yearScheduledDays} working days.",
-          "LEAVE_MINIMUM": "{days, plural, one {1 day} other {# days}} × {dailyMinor} a day. The day is raised to the minimum wage of {minimumWageMinor} a month."
+          "LEAVE_MINIMUM": "{days, plural, one {1 day} other {# days}} × {dailyMinor} a day. The day is raised to the minimum wage of {minimumWageMinor} a month.",
+          "TAX_BASE_SICK_PAY": "{taxableCashMinor} in money, without {untaxedSickPayMinor} of sick pay that is not taxed, + {taxableBenefitsMinor} in kind − {employeeContributionsMinor} employee contributions − {reliefMinor} tax relief."
         },
         "fund": {
           "PENSIONS": "Pensions Fund",
@@ -37315,7 +37316,8 @@
           "evidenceHint": "For example the accountant’s name and the date of the letter.",
           "vouchers": "untaxed up to {untaxed}, {rate} above it, at most {maximum}",
           "accident": "Work accident contribution by activity",
-          "accidentRow": "{rate}: {divisions}"
+          "accidentRow": "{rate}: {divisions}",
+          "untaxed": "Not taxed"
         },
         "rule": {
           "minimumWageMinor": "Minimum monthly wage",
@@ -37334,7 +37336,8 @@
           "disabledChild": "Relief for each child with a disability, a month",
           "reducedCapacityReliefMinor": "Relief for reduced working capacity, a month",
           "foodVouchers": "Food vouchers, a month",
-          "minimumRestDayOvertimeBp": "Overtime on a day of rest, at least"
+          "minimumRestDayOvertimeBp": "Overtime on a day of rest, at least",
+          "employerSickPayUntaxed": "Income tax on the employer's sick pay"
         },
         "profile": {
           "intro": "What depends on the employer: its activity, the minimum insurable income by occupational group, and the supplements it pays. One person enters them and another approves them.",
@@ -51440,7 +51443,8 @@
           "sickPayMinor": "Sick pay from the employer, taxed in payroll",
           "exemptMinor": "Paid without tax",
           "vouchersMinor": "Food vouchers without tax",
-          "typedReliefMinor": "Tax relief entered as an amount"
+          "typedReliefMinor": "Tax relief entered as an amount",
+          "untaxedSickPayMinor": "Sick pay from the employer, not taxed"
         },
         "result": {
           "title": "The year",

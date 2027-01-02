@@ -39,6 +39,14 @@ describe('the year out of payslips', () => {
         totals: { cashGrossMinor: 0, benefitsInKindMinor: 0, insurableBaseMinor: 0, employeeContributionsMinor: 10, employerContributionsMinor: 0, taxBaseMinor: 0, incomeTaxMinor: taxMinor, netDeductionsMinor: 0, netPayMinor: 0, employerCostMinor: 0 },
         lines: [...lines, { key: 'tax-base', section: 'TAX', code: 'TAX_BASE', amountMinor: 0, operands: { taxableCashMinor, taxableBenefitsMinor: 0, employeeContributionsMinor: 10, reliefMinor: lines.filter((l) => l.code.endsWith('RELIEF')).reduce((n, l) => n + l.amountMinor, 0) }, rule: null, sourceId: null }],
     });
+    it('keeps the sick pay payroll left untaxed apart from the sick pay it taxed', () => {
+        const sick = { key: 'sick-pay:2027-01-12', section: 'EARNINGS', code: 'EMPLOYER_SICK_PAY', amountMinor: 300, operands: {}, rule: null, sourceId: null } as const;
+        const taxed = slip(1000, 90, [sick]);
+        const untaxed = { ...taxed, lines: taxed.lines.map((l) => (l.key === 'tax-base' ? { ...l, operands: { ...l.operands, untaxedSickPayMinor: 300 } } : l)) };
+        const yearOf = (figures: PayslipFigures) => payrollYearOf([{ employmentId: 'e', periodCode: '2027-01', sequence: 0, counts: true, figures }]);
+        expect(yearOf(taxed)).toMatchObject({ taxableMinor: 1000, sickPayMinor: 300, untaxedSickPayMinor: 0 });
+        expect(yearOf(untaxed)).toMatchObject({ taxableMinor: 1000, sickPayMinor: 0, untaxedSickPayMinor: 300 });
+    });
     it('counts a correction once, in the year it was paid in', () => {
         const slips = [
             { employmentId: 'e', periodCode: '2026-01', sequence: 0, counts: true, figures: slip(1000, 90) },

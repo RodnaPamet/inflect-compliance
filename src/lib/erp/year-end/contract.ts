@@ -80,6 +80,8 @@ export interface PayrollYear {
     readonly taxMinor: number;
     /** In `taxableMinor`. */
     readonly sickPayMinor: number;
+    /** The employer's sick pay of months whose rules left it out of the tax already. */
+    readonly untaxedSickPayMinor: number;
     /** Paid in cash and neither insured nor taxed. */
     readonly exemptMinor: number;
     /** Food vouchers up to the untaxed amount. */

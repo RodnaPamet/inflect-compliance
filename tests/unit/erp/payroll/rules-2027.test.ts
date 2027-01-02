@@ -103,7 +103,8 @@ const CASES: ReadonlyArray<readonly [string, PayrollInput, Hand]> = [
             segments: [segment({ from: '2027-01-01', to: '2027-01-31', scheduledDays: 20, absentDays: 4, salaryMinor: 140_000 })], time: { REGULAR: days(16), SICKNESS: days(4) },
             sickness: [{ absenceIds: ['a1'], onsetOn: '2027-01-12', employerDays: 2, fundDays: 2, onsetMonthDailyGrossMinor: null }],
         }),
-        [121_800, 121_800, 16_785, 23_361, 105_015, 10_502, 0, 94_513, 145_161],
+        // 98.00 of it is the employer's sick pay, which is insured and not taxed: 1,120.00 less 167.85 is taxed.
+        [121_800, 121_800, 16_785, 23_361, 95_215, 9_522, 0, 95_493, 145_161],
     ],
     [
         'five days of unpaid leave',

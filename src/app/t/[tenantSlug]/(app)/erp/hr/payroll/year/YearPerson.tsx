@@ -98,7 +98,7 @@ export function YearPerson({ row, year, today, onClose, onReread }: { row: YearP
 
 export function PayrollFigures({ payroll: p }: { payroll: YearPersonView['payroll'] }) {
     const { t, amount } = usePayrollWords();
-    const more = (['sickPayMinor', 'exemptMinor', 'vouchersMinor', 'typedReliefMinor'] as const).filter((k) => p[k] !== 0);
+    const more = (['sickPayMinor', 'untaxedSickPayMinor', 'exemptMinor', 'vouchersMinor', 'typedReliefMinor'] as const).filter((k) => p[k] !== 0);
     return (
         <section className="space-y-compact" aria-labelledby="erp-year-payroll-heading" id="erp-year-payroll">
             <Heading level={3} id="erp-year-payroll-heading">

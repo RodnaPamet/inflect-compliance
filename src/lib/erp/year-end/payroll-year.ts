@@ -20,7 +20,7 @@ export interface YearSlip {
 }
 
 export const EMPTY_PAYROLL_YEAR: PayrollYear = {
-    taxableMinor: 0, contributionsMinor: 0, taxMinor: 0, sickPayMinor: 0, exemptMinor: 0, vouchersMinor: 0, reliefs: NO_MONTHLY_RELIEF, typedReliefMinor: 0,
+    taxableMinor: 0, contributionsMinor: 0, taxMinor: 0, sickPayMinor: 0, untaxedSickPayMinor: 0, exemptMinor: 0, vouchersMinor: 0, reliefs: NO_MONTHLY_RELIEF, typedReliefMinor: 0,
 };
 
 const number = (v: number | string | undefined): number => (typeof v === 'number' ? v : 0);
@@ -35,9 +35,10 @@ function slipAmounts(f: PayslipFigures): PayrollYear {
     // Where the income ran out, the children's own amount is taken first.
     const children = child ? Math.min(child.amountMinor, number(child.operands.childrenMinor)) : 0;
     const disabledChildren = (child?.amountMinor ?? 0) - children;
+    const untaxedSickPayMinor = number(base.untaxedSickPayMinor);
     return {
         taxableMinor: number(base.taxableCashMinor) + number(base.taxableBenefitsMinor), contributionsMinor: number(base.employeeContributionsMinor), taxMinor: f.totals.incomeTaxMinor,
-        sickPayMinor: total('EMPLOYER_SICK_PAY'), exemptMinor: total('EXEMPT_ALLOWANCE'),
+        sickPayMinor: total('EMPLOYER_SICK_PAY') - untaxedSickPayMinor, untaxedSickPayMinor, exemptMinor: total('EXEMPT_ALLOWANCE'),
         vouchersMinor: voucher ? number(voucher.vouchersMinor) - number(voucher.taxedMinor) : total('FOOD_VOUCHER'),
         reliefs: { ...NO_MONTHLY_RELIEF, capacity, children, disabledChildren },
         typedReliefMinor: number(base.reliefMinor) - capacity - children - disabledChildren,
@@ -50,7 +51,7 @@ const reliefsOf = (a: MonthlyReliefAmounts, b: MonthlyReliefAmounts, sign: 1 | -
 });
 const combine = (a: PayrollYear, b: PayrollYear, sign: 1 | -1): PayrollYear => ({
     taxableMinor: a.taxableMinor + sign * b.taxableMinor, contributionsMinor: a.contributionsMinor + sign * b.contributionsMinor, taxMinor: a.taxMinor + sign * b.taxMinor,
-    sickPayMinor: a.sickPayMinor + sign * b.sickPayMinor, exemptMinor: a.exemptMinor + sign * b.exemptMinor, vouchersMinor: a.vouchersMinor + sign * b.vouchersMinor,
+    sickPayMinor: a.sickPayMinor + sign * b.sickPayMinor, untaxedSickPayMinor: a.untaxedSickPayMinor + sign * b.untaxedSickPayMinor, exemptMinor: a.exemptMinor + sign * b.exemptMinor, vouchersMinor: a.vouchersMinor + sign * b.vouchersMinor,
     reliefs: reliefsOf(a.reliefs, b.reliefs, sign), typedReliefMinor: a.typedReliefMinor + sign * b.typedReliefMinor,
 });
 

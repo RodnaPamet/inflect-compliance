@@ -101,6 +101,8 @@ export interface PayrollRuleset {
     readonly minimumOvertimeBp: number;
     /** For a day of weekly rest (КТ чл. 262, ал. 1, т. 2). Absent where the time does not say which day it was. */
     readonly minimumRestDayOvertimeBp?: number;
+    /** What the employer pays for the first days of a sickness is insured and not taxed. Left out: it is taxed. */
+    readonly employerSickPayUntaxed?: true;
     readonly minimumHolidayBp: number;
     /** Thousandths of a cent per night hour: 93030 is 93.03 cents. */
     readonly minimumNightPerHourMilli: number;
