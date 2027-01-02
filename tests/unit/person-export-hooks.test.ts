@@ -3,7 +3,7 @@
  * The modules that answer for a one-person export (F4 step 4), and what CRM's
  * exporter searches with: the contact's own keyed hashes, never a caller's.
  */
-const collect = jest.fn(async () => ({ tables: [], notRead: [] }));
+const collect = jest.fn(async (..._args: unknown[]) => ({ tables: [] as unknown[], notRead: [] as unknown[] }));
 jest.mock('@/lib/dsar-person-export/collect', () => ({
     ...jest.requireActual('@/lib/dsar-person-export/collect'),
     collectPersonSection: (...a: unknown[]) => (collect as any)(...a),
