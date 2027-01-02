@@ -34,8 +34,6 @@ const FORBIDDEN: { label: string; match: (base: string) => boolean }[] = [
 
 function trackedFiles(): string[] {
     return execFileSync('git', ['ls-files', '-z'], {
-        // The list passed 1 MiB, the default buffer, in January 2027 (ENOBUFS).
-        maxBuffer: 64 * 1024 * 1024,
         encoding: 'utf8',
         cwd: REPO_ROOT,
         maxBuffer: 64 * 1024 * 1024,
