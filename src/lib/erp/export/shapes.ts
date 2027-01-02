@@ -832,8 +832,8 @@ export const EMPLOYMENT = {
         select: {
             id: true, employmentId: true, revision: true, changeKind: true, correctsVersionId: true, signedOn: true, effectiveFrom: true,
             positionTitle: true, occupationCode: true, contractBasis: true, termEndsOn: true, workDays: true, dailyMinutes: true, startMinute: true,
-            breakMinutes: true, annualLeaveDays: true, baseSalary: true, salaryCurrency: true, contentHash: true, createdByUserId: true,
-            createdAt: true,
+            breakMinutes: true, annualLeaveDays: true, registerBasis: true, activityCode: true, workplaceCode: true, hoursBasis: true,
+            baseSalary: true, salaryCurrency: true, contentHash: true, createdByUserId: true, createdAt: true,
         },
         orderBy: { id: 'asc' },
     },
@@ -841,7 +841,7 @@ export const EMPLOYMENT = {
         select: {
             id: true, employmentId: true, eventKind: true, contractVersionId: true, occurredOn: true, effectiveOn: true, submitBy: true,
             correctBy: true, terminationGround: true, status: true, escalationReference: true, escalatedByUserId: true, escalatedAt: true,
-            createdByUserId: true, createdAt: true, updatedAt: true,
+            prescriptionNumber: true, prescriptionOn: true, prescriptionByUserId: true, prescriptionAt: true, createdByUserId: true, createdAt: true, updatedAt: true,
         },
         orderBy: { id: 'asc' },
     },
@@ -1130,7 +1130,7 @@ export const DATE_ONLY: ReadonlySet<string> = new Set([
     'columnDay', 'correctBy', 'correctionDueDay', 'countDay', 'cutoverDay', 'deadline', 'disposedOn', 'documentDate', 'documentDay', 'doneOn', 'dueDay', 'dueOn',
     'effectiveFrom', 'effectiveOn', 'effectiveTo', 'employeeCopyOn', 'endedOn', 'endsOn', 'entryDate', 'entryDay', 'entryOn', 'eurRateDay',
     'executionDay', 'expectedDay', 'expiryDay', 'filedOn', 'fromDay', 'happenedOn', 'inServiceOn', 'issueDay', 'lastEntryDay', 'nativeFrom', 'occurredDay', 'occurredOn', 'openingDay', 'orderedDay', 'outcomeDay', 'payOn',
-    'paymentOn', 'periodFrom', 'periodTo', 'presentedOn', 'protocolDay', 'protocolOn', 'receivedOn', 'refileDueDay', 'registeredStartOn', 'remediateBy',
+    'paymentOn', 'periodFrom', 'periodTo', 'prescriptionOn', 'presentedOn', 'protocolDay', 'protocolOn', 'receivedOn', 'refileDueDay', 'registeredStartOn', 'remediateBy',
     'reversesOn', 'scheduledStartOn', 'signedOn', 'startsOn', 'submitBy', 'taxPointDay', 'termEndsOn', 'unmatchDay', 'validFrom', 'validTo', 'validUntil',
     'valueDay', 'voucherDay', 'withholdingOn', 'workedOn',
 ]);

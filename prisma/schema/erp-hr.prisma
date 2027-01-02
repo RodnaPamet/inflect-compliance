@@ -138,6 +138,13 @@ model ErpEmploymentContractVersion {
   breakMinutes      Int
   /// Working days of paid leave a year.
   annualLeaveDays   Int
+  /// What the register's file states and nothing else here needs; null while
+  /// nobody recorded it. Ground (field 12 of the record), КИД, ЕКАТТЕ, and
+  /// `DAY` or `WEEK`.
+  registerBasis     String?
+  activityCode      String?
+  workplaceCode     String?
+  hoursBasis        String?
   /// Encrypted decimal text; read only with `erp.payroll_view`.
   baseSalary        String
   salaryCurrency    String
@@ -167,33 +174,39 @@ model ErpEmploymentContractVersion {
 /// A hire, an amendment or a termination that the Employment Register must
 /// hear about, with its statutory deadline.
 model ErpEmploymentEvent {
-  id                  String                   @id @default(cuid())
-  tenantId            String
-  employmentId        String
-  eventKind           ErpEmploymentEventKind
+  id                   String                   @id @default(cuid())
+  tenantId             String
+  employmentId         String
+  eventKind            ErpEmploymentEventKind
   /// The version a HIRE or an AMENDMENT is about; none for a TERMINATION.
-  contractVersionId   String?
+  contractVersionId    String?
   /// The day it was agreed: the contract's or amendment's signature, or the day
   /// notice of termination was given. A termination's clock counts from
   /// `effectiveOn`, the others' from here.
-  occurredOn          DateTime                 @db.Date
-  effectiveOn         DateTime                 @db.Date
+  occurredOn           DateTime                 @db.Date
+  effectiveOn          DateTime                 @db.Date
   /// The last day to submit, moved off a nonworking day.
-  submitBy            DateTime                 @db.Date
+  submitBy             DateTime                 @db.Date
   /// Set while the accepted record states other terms than the contract does
   /// now: the day a correcting record is due.
-  correctBy           DateTime?                @db.Date
-  terminationGround   ErpTerminationGround?
-  status              ErpEmploymentEventStatus @default(OPEN)
+  correctBy            DateTime?                @db.Date
+  terminationGround    ErpTerminationGround?
+  status               ErpEmploymentEventStatus @default(OPEN)
   /// The labour inspectorate's reference, once a missed initial window was
   /// taken to it. Without one a late first record is not prepared.
-  escalationReference String?
-  escalatedByUserId   String?
-  escalatedAt         DateTime?
-  version             Int                      @default(1)
-  createdByUserId     String
-  createdAt           DateTime                 @default(now())
-  updatedAt           DateTime                 @updatedAt
+  escalationReference  String?
+  escalatedByUserId    String?
+  escalatedAt          DateTime?
+  /// The labour inspectorate's prescription a record past its term is entered
+  /// on (чл. 62, ал. 4 КТ). Without one no file of it is written.
+  prescriptionNumber   String?
+  prescriptionOn       DateTime?                @db.Date
+  prescriptionByUserId String?
+  prescriptionAt       DateTime?
+  version              Int                      @default(1)
+  createdByUserId      String
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
 
   employment      ErpEmployment                 @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Cascade)
   contractVersion ErpEmploymentContractVersion? @relation(fields: [tenantId, contractVersionId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)

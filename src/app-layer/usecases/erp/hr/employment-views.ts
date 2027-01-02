@@ -11,8 +11,9 @@ import { notFound } from '@/lib/errors/types';
 import { dateAsDay } from '@/lib/erp/books';
 import { liveVersions, versionInForce, type ContractTerms } from '@/lib/erp/hr/contracts';
 import { deadlineState } from '@/lib/erp/hr/deadlines';
+import type { HoursBasis } from '@/lib/erp/hr/register-codes';
 import { startBlocker, type StartBlocker } from '@/lib/erp/hr/submissions';
-import type { ContractBasis, ContractVersionView, EmploymentDetail, EmploymentRow, EmploymentStatus } from '@/lib/erp/hr/wire';
+import type { ContractBasis, ContractVersionView, EmploymentDetail, EmploymentRow, EmploymentStatus, RegisterTerms } from '@/lib/erp/hr/wire';
 import { eventDeadline, readEventViewsInTx } from './event-views';
 import { ownEmployeeIdsInTx } from './own';
 import { holdsBankView, holdsHrKey, holdsPayrollView, openEmploymentWhere } from './policy';
@@ -24,12 +25,13 @@ export const HR_CHILD_TAKE = 200;
 
 /** A contract version without its pay. */
 export const versionSelect = {
-    ...contractTermsSelect, signedOn: true, positionTitle: true, occupationCode: true, contractBasis: true, createdAt: true,
+    ...contractTermsSelect, signedOn: true, positionTitle: true, occupationCode: true, contractBasis: true, registerBasis: true, activityCode: true,
+    workplaceCode: true, hoursBasis: true, createdAt: true,
 } satisfies Prisma.ErpEmploymentContractVersionSelect;
 export type VersionRow = Prisma.ErpEmploymentContractVersionGetPayload<{ select: typeof versionSelect }>;
 
 /** A stored version with its days as days, for the pure rules and the screens. */
-export interface VersionTerms extends ContractTerms {
+export interface VersionTerms extends ContractTerms, RegisterTerms {
     readonly signedOn: string;
     readonly positionTitle: string;
     readonly occupationCode: string;
@@ -40,7 +42,8 @@ export interface VersionTerms extends ContractTerms {
 export function versionTermsOf(v: VersionRow): VersionTerms {
     return {
         ...contractTermsOf(v), signedOn: dateAsDay(v.signedOn), positionTitle: v.positionTitle,
-        occupationCode: v.occupationCode, contractBasis: v.contractBasis, createdAt: v.createdAt,
+        occupationCode: v.occupationCode, contractBasis: v.contractBasis, registerBasis: v.registerBasis, activityCode: v.activityCode,
+        workplaceCode: v.workplaceCode, hoursBasis: v.hoursBasis as HoursBasis | null, createdAt: v.createdAt,
     };
 }
 
@@ -92,7 +95,8 @@ function contractViewsOf(versions: readonly VersionTerms[], today: string): Cont
         corrected: !live.has(v.id), inForce: v.id === current, signedOn: v.signedOn, effectiveFrom: v.effectiveFrom,
         positionTitle: v.positionTitle, occupationCode: v.occupationCode, contractBasis: v.contractBasis,
         termEndsOn: v.termEndsOn, workDays: [...v.workDays], dailyMinutes: v.dailyMinutes, startMinute: v.startMinute,
-        breakMinutes: v.breakMinutes, annualLeaveDays: v.annualLeaveDays, createdAt: v.createdAt.toISOString(),
+        breakMinutes: v.breakMinutes, annualLeaveDays: v.annualLeaveDays, registerBasis: v.registerBasis,
+        activityCode: v.activityCode, workplaceCode: v.workplaceCode, hoursBasis: v.hoursBasis, createdAt: v.createdAt.toISOString(),
     }));
 }
 

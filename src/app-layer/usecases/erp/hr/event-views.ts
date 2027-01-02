@@ -31,7 +31,7 @@ export type SubmissionRow = Prisma.ErpEmploymentSubmissionGetPayload<{ select: t
 
 const eventSelect = {
     id: true, employmentId: true, eventKind: true, occurredOn: true, effectiveOn: true, submitBy: true, correctBy: true, terminationGround: true,
-    contractVersionId: true, status: true, escalationReference: true, escalatedAt: true, version: true,
+    contractVersionId: true, status: true, escalationReference: true, escalatedAt: true, prescriptionNumber: true, prescriptionOn: true, version: true,
     contractVersion: { select: { revision: true } },
     employment: { select: { employmentNumber: true, employeeId: true, status: true, timeZone: true } },
     submissions: { select: submissionSelect, orderBy: { attempt: 'asc' as const } },
@@ -68,6 +68,21 @@ export function eventDeadline(e: EventFacts): string | null {
 export function needsEscalation(e: EventFacts, today: string): boolean {
     const answered = e.submissions.some((s) => [...AT_THE_REGISTER, 'ACCEPTED', 'REJECTED'].includes(s.status));
     return e.status === 'OPEN' && !answered && today > e.submitBy && e.escalationReference === null;
+}
+
+/**
+ * A record of this event is past its term, whether it is owed or already
+ * prepared: the register then enters it only on a prescription.
+ */
+export function takesPrescription(
+    e: { readonly submissions: ReadonlyArray<{ readonly status: SubmissionStatus; readonly submitBy: Date }> },
+    facts: EventFacts,
+    today: string,
+): boolean {
+    if (facts.status === 'CANCELLED') return false;
+    const due = eventDeadline(facts);
+    return (due !== null && today > due)
+        || e.submissions.some((s) => submissionIsOpen(s.status) && !AT_THE_REGISTER.includes(s.status) && today > dateAsDay(s.submitBy));
 }
 
 export type PrepareRefusal = 'RECORD_UNDER_WAY' | 'EVENT_CANCELLED' | 'ESCALATION_REQUIRED' | 'HIRE_NOT_REGISTERED' | 'STATUTORY_RECORD_MISSING';
@@ -188,6 +203,8 @@ export async function readEventViewsInTx(
             status: e.status,
             escalationReference: e.escalationReference,
             escalatedAt: e.escalatedAt?.toISOString() ?? null,
+            prescriptionNumber: e.prescriptionNumber,
+            prescriptionOn: day(e.prescriptionOn),
             version: e.version,
             submissions: e.submissions.map((s): SubmissionView => ({
                 id: s.id,
@@ -217,6 +234,7 @@ export async function readEventViewsInTx(
             can: {
                 prepare: manage && refusal === null,
                 escalate: manage && late,
+                prescribe: manage && takesPrescription(e, facts, today),
                 cancel: manage && eventCancelRefusal({ ...facts, employmentStatus: e.employment.status, undone: undone.has(e.id) }) === null,
             },
         };

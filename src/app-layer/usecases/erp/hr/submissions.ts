@@ -17,75 +17,36 @@ import type { Prisma } from '@prisma/client';
 import { runInTenantContext, runInTenantReadContext, type PrismaTx } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
-import { badRequest, ConflictError, internal, notFound } from '@/lib/errors/types';
-import { canonicalJson } from '@/lib/canonical-json';
-import { keyedChangeDigest } from '@/lib/security/encryption';
+import { badRequest, ConflictError, internal } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
 import { ERP_EMPLOYMENT_HANDOFF_ACTIVE } from '@/lib/erp/hr/brakes';
-import { EMPLOYMENT_REGISTER_RULES, remediationDeadline, type EmploymentEventKind } from '@/lib/erp/hr/deadlines';
-import { REGISTER_RECORD_FORMAT, registerRecordProblems, type RegisterRecord } from '@/lib/erp/hr/register-record';
+import { registerFactDeadline, remediationDeadline, type EmploymentEventKind } from '@/lib/erp/hr/deadlines';
+import { registerRecordProblems, type RegisterDetails, type RegisterRecord } from '@/lib/erp/hr/register-record';
 import {
     SUBMISSION_CANCEL_CODES,
     SUBMISSION_REFUSAL_CODES,
     submissionStepAllowed,
     type NextSubmission,
-    type SubmissionKind,
     type SubmissionStatus,
 } from '@/lib/erp/hr/submissions';
-import type { EmploymentEventView, SubmissionStep, SubmissionStepInput } from '@/lib/erp/hr/wire';
+import type { EmploymentEventView, RegisterDetailsInput, RegisterFileState, SubmissionStep, SubmissionStepInput } from '@/lib/erp/hr/wire';
 import { moduleTasksChanged } from '../../task-module';
 import { assertNapAuthorityLiveInTx } from '../filings';
 import { erpStaleVersion, isErpRecordId } from '../policy';
 import { needsEscalation, prepareDecision, registeredHiresInTx, type PrepareRefusal } from './event-views';
 import { hrReference, readEventInTx } from './events';
 import { assertNotOwnRecord } from './own';
-import { assertErpHr, assertPayrollView, openEmploymentWhere, refuseHr } from './policy';
+import { officialFilesInTx, type OfficialFileView } from './official-files';
+import { assertErpHr, assertPayrollView, refuseHr } from './policy';
 import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, requireDay, todayIn } from './records';
-import { correctionsOf, syncCorrectionOwedInTx } from './register-terms';
+import { assertUpToDate, buildRecord, readEvent, readRow, recordIntact, type EventRow, type Row } from './register-build';
+import { registerDetailsOf } from './register-details';
+import { registerFileStateInTx } from './register-files';
+import { syncCorrectionOwedInTx } from './register-terms';
 import { settleStepsInTx } from './steps';
 import { assertErpEffectsOpenInTx } from '../cutover/authority';
 import { assertHandOffNotLostInTx } from '../cutover/lost-effects';
-
-const DIGEST_DOMAIN = 'erp-hr:register-record';
-
-const eventSelect = {
-    id: true, employmentId: true, eventKind: true, contractVersionId: true, occurredOn: true, effectiveOn: true, submitBy: true,
-    correctBy: true, terminationGround: true, status: true, escalationReference: true, version: true,
-    employment: {
-        select: {
-            id: true, bookId: true, employeeId: true, employmentNumber: true, status: true, timeZone: true, registeredStartOn: true, actualStartOn: true,
-            book: { select: { taxpayerId: true, entityLabel: true } },
-        },
-    },
-    submissions: { select: { id: true, attempt: true, status: true, remediateBy: true, protocolReference: true }, orderBy: { attempt: 'asc' as const } },
-} satisfies Prisma.ErpEmploymentEventSelect;
-
-async function readEvent(db: PrismaTx, ctx: RequestContext, eventId: string) {
-    const e = isErpRecordId(eventId)
-        ? await db.erpEmploymentEvent.findFirst({ where: { id: eventId, tenantId: ctx.tenantId, employment: openEmploymentWhere(ctx) }, select: eventSelect })
-        : null;
-    if (!e) throw notFound('Employment event not found.', { reason: 'ERP_HR_NOT_FOUND' });
-    return { ...e, submitBy: dateAsDay(e.submitBy) };
-}
-type EventRow = Awaited<ReturnType<typeof readEvent>>;
-
-const rowSelect = {
-    id: true, eventId: true, employmentId: true, attempt: true, submissionKind: true, correctsSubmissionId: true, contractVersionId: true,
-    registerPayload: true, payloadHash: true, status: true, preparedByUserId: true, approvedByUserId: true, handedOffAt: true, authorityId: true,
-    portalReference: true, receivedOn: true, protocolReference: true, protocolOn: true, protocolSha256: true, outcomeCode: true,
-    registerRefusalText: true, employeeCopyOn: true, version: true,
-} satisfies Prisma.ErpEmploymentSubmissionSelect;
-
-/** Read for a step only: it holds the prepared record, which no answer carries. */
-async function readRow(db: PrismaTx, ctx: RequestContext, submissionId: string) {
-    const s = isErpRecordId(submissionId)
-        ? await db.erpEmploymentSubmission.findFirst({ where: { id: submissionId, tenantId: ctx.tenantId, employment: openEmploymentWhere(ctx) }, select: rowSelect })
-        : null;
-    if (!s) throw notFound('Register record not found.', { reason: 'ERP_HR_NOT_FOUND' });
-    return s;
-}
-type Row = Awaited<ReturnType<typeof readRow>>;
 
 const PREPARE_REFUSALS: Readonly<Record<PrepareRefusal, () => ConflictError>> = {
     RECORD_UNDER_WAY: () => new ConflictError('A register record for this event is already under way.', { reason: 'ERP_HR_RECORD_UNDER_WAY' }),
@@ -97,101 +58,23 @@ const PREPARE_REFUSALS: Readonly<Record<PrepareRefusal, () => ConflictError>> = 
         new ConflictError('The identity details of this person are not recorded yet.', { reason: 'ERP_HR_STATUTORY_RECORD_MISSING' }),
 };
 
-/**
- * The contract version a record is about: the event's own, or the one that
- * corrected it. A correction opens no event, so its event's next record says it.
- */
-async function contractForRecord(db: PrismaTx, tenantId: string, e: EventRow) {
-    if (!e.contractVersionId) return null;
-    const corrections = await db.erpEmploymentContractVersion.findMany({
-        where: { tenantId, employmentId: e.employmentId, OR: [{ id: e.contractVersionId }, { correctsVersionId: { not: null } }] },
-        select: { id: true, correctsVersionId: true },
-        orderBy: { revision: 'asc' },
-        take: 500,
-    });
-    if (corrections.length === 500) throw internal('More contract corrections than one employment can have.');
-    const id = correctionsOf(corrections, e.contractVersionId).at(-1)?.id;
-    const v = await db.erpEmploymentContractVersion.findFirst({
-        where: { id, tenantId },
-        select: {
-            id: true, revision: true, signedOn: true, effectiveFrom: true, positionTitle: true, occupationCode: true, contractBasis: true,
-            termEndsOn: true, workDays: true, dailyMinutes: true, annualLeaveDays: true, baseSalary: true, salaryCurrency: true,
-        },
-    });
-    if (!v) throw internal('An event names a contract version that is gone.');
-    return v;
-}
-
-/** The protocol of the accepted hire: what an amendment or a termination refers to. */
-async function hireProtocol(db: PrismaTx, tenantId: string, employmentId: string): Promise<string | null> {
-    const hire = await db.erpEmploymentSubmission.findFirst({
-        where: { tenantId, employmentId, status: 'ACCEPTED', event: { eventKind: 'HIRE' } },
-        orderBy: { attempt: 'desc' },
-        select: { protocolReference: true },
-    });
-    return hire?.protocolReference ?? null;
-}
-
-/**
- * The record's content from what the employment says now. The caller need not
- * hold `erp.payroll_view`: nothing of it is returned to them.
- */
-async function buildRecord(
-    db: PrismaTx,
-    tenantId: string,
-    e: EventRow,
-    kind: SubmissionKind,
-    answers: string | null,
-): Promise<{ content: string; hash: string; contract: { id: string; effectiveFrom: Date } | null } | null> {
-    const contract = await contractForRecord(db, tenantId, e);
-    const person = await db.erpEmployeeStatutoryRecord.findFirst({
-        where: { tenantId, employeeId: e.employment.employeeId },
-        select: { statutoryName: true, identifierKind: true, personalIdentifier: true },
-    });
-    if (!person) return null;
-    const answered = answers ? (e.submissions.find((s) => s.id === answers)?.protocolReference ?? null) : null;
-    const record: RegisterRecord = {
-        format: REGISTER_RECORD_FORMAT,
-        rules: EMPLOYMENT_REGISTER_RULES,
-        recordKind: kind,
-        eventKind: e.eventKind,
-        employer: { taxpayerId: e.employment.book.taxpayerId, legalName: e.employment.book.entityLabel },
-        person,
-        employmentNumber: e.employment.employmentNumber,
-        occurredOn: dateAsDay(e.occurredOn),
-        effectiveOn: dateAsDay(contract?.effectiveFrom ?? e.effectiveOn),
-        contract: contract
-            ? {
-                  revision: contract.revision,
-                  signedOn: dateAsDay(contract.signedOn),
-                  effectiveFrom: dateAsDay(contract.effectiveFrom),
-                  positionTitle: contract.positionTitle,
-                  occupationCode: contract.occupationCode,
-                  contractBasis: contract.contractBasis,
-                  termEndsOn: contract.termEndsOn ? dateAsDay(contract.termEndsOn) : null,
-                  workDays: contract.workDays,
-                  dailyMinutes: contract.dailyMinutes,
-                  annualLeaveDays: contract.annualLeaveDays,
-                  baseSalary: contract.baseSalary,
-                  salaryCurrency: contract.salaryCurrency,
-              }
-            : null,
-        terminationGround: e.terminationGround,
-        answersProtocol: answers !== null ? answered : e.eventKind === 'HIRE' ? null : await hireProtocol(db, tenantId, e.employmentId),
-    };
-    const content = canonicalJson(record);
-    return { content, hash: keyedChangeDigest(DIGEST_DOMAIN, content), contract };
-}
-
-function deadlineFor(e: EventRow, next: Exclude<NextSubmission, { kind: 'NONE' }>, today: string): string {
+function deadlineFor(e: EventRow, next: Exclude<NextSubmission, { kind: 'NONE' }>, today: string, because: RegisterDetails['because']): string {
     if (next.kind === 'INITIAL') return e.submitBy;
+    if (because) return registerFactDeadline(because.kind, because.on);
     const refused = e.submissions.find((s) => s.id === next.answers)?.remediateBy;
     // The rules name no clock for correcting an accepted record; the shortest one is used.
     return dateAsDay(refused ?? e.correctBy ?? dayAsDate(remediationDeadline(today)));
 }
 
+/** What was typed for the event's last record, whatever became of it. */
+async function lastDetailsInTx(db: PrismaTx, tenantId: string, e: EventRow): Promise<RegisterDetails | null> {
+    const last = e.submissions.at(-1);
+    const held = last && (await db.erpEmploymentSubmission.findFirst({ where: { id: last.id, tenantId }, select: { registerPayload: true } }));
+    return (held && (JSON.parse(held.registerPayload) as Partial<RegisterRecord>).facts?.details) ?? null;
+}
+
 /** Prepare the event's next record. Two people at once leave one record. */
-export async function prepareSubmission(ctx: RequestContext, eventId: string): Promise<EmploymentEventView> {
+export async function prepareSubmission(ctx: RequestContext, eventId: string, input: RegisterDetailsInput = {}): Promise<EmploymentEventView> {
     await assertErpHr(ctx, 'manage', 'ErpEmploymentEvent', eventId);
     await assertNotOwnRecord(ctx, 'event', eventId);
     return runInTenantContext(ctx, async (db) => {
@@ -202,7 +85,13 @@ export async function prepareSubmission(ctx: RequestContext, eventId: string): P
         const { next, refusal } = prepareDecision(e, { hireRegistered: hires.has(e.employmentId), hasStatutoryRecord: true, today });
         if (refusal) throw PREPARE_REFUSALS[refusal]();
         if (next.kind === 'NONE') throw internal('A record with no kind.');
-        const built = await buildRecord(db, ctx.tenantId, e, next.kind, next.answers);
+        const person = await db.erpEmployeeStatutoryRecord.findFirst({ where: { tenantId: ctx.tenantId, employeeId: e.employment.employeeId }, select: { statutoryName: true } });
+        if (!person) throw PREPARE_REFUSALS.STATUTORY_RECORD_MISSING();
+        const details = registerDetailsOf(input, {
+            eventKind: e.eventKind, ground: e.terminationGround, correcting: next.kind === 'CORRECTION', statutoryName: person.statutoryName, today,
+            before: await lastDetailsInTx(db, ctx.tenantId, e),
+        });
+        const built = await buildRecord(db, ctx.tenantId, e, next.kind, next.answers, details);
         if (!built) throw PREPARE_REFUSALS.STATUTORY_RECORD_MISSING();
         const attempt = (e.submissions[e.submissions.length - 1]?.attempt ?? 0) + 1;
         const s = await asHrRefusal(() =>
@@ -217,7 +106,7 @@ export async function prepareSubmission(ctx: RequestContext, eventId: string): P
                     contractVersionId: built.contract?.id ?? null,
                     registerPayload: built.content,
                     payloadHash: built.hash,
-                    submitBy: dayAsDate(deadlineFor(e, next, today)),
+                    submitBy: dayAsDate(deadlineFor(e, next, today, details.because)),
                     preparedByUserId: actorId(ctx),
                 },
                 select: { id: true },
@@ -325,14 +214,6 @@ function refuseUnlessBetween(value: Date | undefined, from: Date | null, today: 
     if (from && value < from) throw badRequest('That day is before the step it follows.', { reason: 'ERP_HR_DATE_ORDER', field });
 }
 
-/** A record is approved and filed only while it still says what the employment says. */
-async function assertUpToDate(db: PrismaTx, tenantId: string, e: EventRow, s: Row): Promise<void> {
-    const built = await buildRecord(db, tenantId, e, s.submissionKind, s.correctsSubmissionId);
-    if (built?.hash !== s.payloadHash || keyedChangeDigest(DIGEST_DOMAIN, s.registerPayload) !== s.payloadHash) {
-        throw new ConflictError('The employment changed since this record was prepared. Cancel it and prepare another.', { reason: 'ERP_HR_RECORD_OUTDATED' });
-    }
-}
-
 async function assertMayHandOff(db: PrismaTx, ctx: RequestContext, e: EventRow, s: Row, authorityId: string, now: Date): Promise<void> {
     if (!ERP_EMPLOYMENT_HANDOFF_ACTIVE) {
         throw new ConflictError('Handing records to the register is paused. Results can still be recorded.', { reason: 'ERP_HR_HANDOFF_PAUSED' });
@@ -415,6 +296,8 @@ async function registeredStart(db: PrismaTx, ctx: RequestContext, e: EventRow, s
         return null;
     }
     if (input.registeredStartOn !== undefined) return dayAsDate(requireDay(input.registeredStartOn, 'registeredStartOn'));
+    const stated = (JSON.parse(s.registerPayload) as Partial<RegisterRecord>).facts?.startOn;
+    if (stated) return dayAsDate(stated);
     const v = await db.erpEmploymentContractVersion.findFirst({ where: { id: s.contractVersionId as string, tenantId: ctx.tenantId }, select: { effectiveFrom: true } });
     if (!v) throw internal('A hire record names no contract version.');
     return v.effectiveFrom;
@@ -426,12 +309,12 @@ async function applyResult(db: PrismaTx, tenantId: string, e: EventRow, input: S
     if (input.step === 'ACCEPTED' && e.status === 'OPEN') {
         await db.erpEmploymentEvent.update({ where: { id: e.id }, data: { status: 'REGISTERED', version: { increment: 1 } }, select: { id: true } });
     }
-    // The contract may have been corrected while this record was with the register.
-    if (input.step === 'ACCEPTED') await syncCorrectionOwedInTx(db, tenantId, { id: e.id, today: todayIn(employment.timeZone, new Date()) });
     const finished = employment.status === 'ENDED' || employment.status === 'CANCELLED';
     if (start && !finished && employment.registeredStartOn?.getTime() !== start.getTime()) {
         await db.erpEmployment.update({ where: { id: employment.id }, data: { registeredStartOn: start, version: { increment: 1 } }, select: { id: true } });
     }
+    // The contract may have been corrected, or the person started another day, while this record was with the register.
+    if (input.step === 'ACCEPTED') await syncCorrectionOwedInTx(db, tenantId, { id: e.id, today: todayIn(employment.timeZone, new Date()) });
     if (input.step === 'EMPLOYEE_COPY' && e.eventKind === 'HIRE' && employment.status === 'PREPARING') {
         await db.erpEmployment.update({ where: { id: employment.id }, data: { status: 'READY_TO_START', version: { increment: 1 } }, select: { id: true } });
     }
@@ -521,6 +404,8 @@ export interface SubmissionPayloadView {
     readonly record: RegisterRecord;
     /** The stored content still matches the digest taken when it was prepared. */
     readonly intact: boolean;
+    readonly file: RegisterFileState;
+    readonly files: readonly OfficialFileView[];
 }
 
 /** Read a prepared record. It carries an identifier and a salary, so each read is recorded. */
@@ -540,7 +425,9 @@ export async function readSubmissionPayload(ctx: RequestContext, submissionId: s
             attempt: s.attempt,
             status: s.status,
             record: JSON.parse(s.registerPayload) as RegisterRecord,
-            intact: keyedChangeDigest(DIGEST_DOMAIN, s.registerPayload) === s.payloadHash,
+            intact: recordIntact(s),
+            file: await registerFileStateInTx(db, ctx, await readEvent(db, ctx, s.eventId), s),
+            files: await officialFilesInTx(db, ctx.tenantId, 'EMPLOYMENT_RECORD', s.id),
         };
     });
 }

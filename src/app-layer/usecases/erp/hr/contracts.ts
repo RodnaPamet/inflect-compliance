@@ -21,7 +21,8 @@ import { overtimeOf, workedMinutes } from '@/lib/erp/hr/attendance';
 import { liveVersions, scheduledDaysIn, versionInForce, type ContractTerms } from '@/lib/erp/hr/contracts';
 import { EMPLOYMENT_REGISTER_SINCE } from '@/lib/erp/hr/deadlines';
 import { isSalaryText } from '@/lib/erp/hr/register-record';
-import type { ContractChangeInput, ContractTermsInput, EmploymentDetail, PayView } from '@/lib/erp/hr/wire';
+import { isRegisterBasis } from '@/lib/erp/hr/register-codes';
+import type { ContractChangeInput, ContractTermsInput, EmploymentDetail, PayView, RegisterTerms } from '@/lib/erp/hr/wire';
 import { assertErpCommandId, erpStaleVersion, isErpRecordId } from '../policy';
 import { employmentDetailInTx, HR_CHILD_TAKE, isFinished, readEmploymentInTx, readVersionsInTx, type EmploymentRecord } from './employment-views';
 import { recordEmploymentEventInTx } from './events';
@@ -31,7 +32,7 @@ import { assertErpHr, assertPayrollView } from './policy';
 import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, requireDay, todayIn } from './records';
 
 /** The checked terms of one version; the pay beside them is null when left out. */
-export interface CheckedTerms {
+export interface CheckedTerms extends RegisterTerms {
     readonly signedOn: string;
     readonly effectiveFrom: string;
     readonly positionTitle: string;
@@ -61,6 +62,17 @@ function requireWhole(value: number, min: number, max: number, field: string): n
     return value;
 }
 
+/** What the register's file states: each optional until the file is written, and never half a code. */
+function checkRegisterTerms(input: ContractTermsInput): RegisterTerms {
+    const activityCode = input.activityCode || null;
+    if (activityCode && !/^\d{4}$/.test(activityCode)) throw badRequest('An activity code (КИД) is 4 digits.', invalid('activityCode'));
+    const workplaceCode = input.workplaceCode || null;
+    if (workplaceCode && !/^\d{5}$/.test(workplaceCode)) throw badRequest('A settlement code (ЕКАТТЕ) is 5 digits.', invalid('workplaceCode'));
+    const registerBasis = input.registerBasis || null;
+    if (registerBasis && !isRegisterBasis(registerBasis)) throw badRequest('Choose the ground of the contract from the register\'s list.', invalid('registerBasis'));
+    return { registerBasis, activityCode, workplaceCode, hoursBasis: input.hoursBasis ?? null };
+}
+
 /** A contract's terms as typed, checked and put in one form. */
 export function checkTerms(input: ContractTermsInput): CheckedTerms {
     const signedOn = requireDay(input.signedOn, 'signedOn');
@@ -84,6 +96,7 @@ export function checkTerms(input: ContractTermsInput): CheckedTerms {
         startMinute: requireWhole(input.startMinute, 0, 1439, 'startMinute'),
         breakMinutes: requireWhole(input.breakMinutes, 0, 240, 'breakMinutes'),
         annualLeaveDays: requireWhole(input.annualLeaveDays, 20, 120, 'annualLeaveDays'),
+        ...checkRegisterTerms(input),
     };
 }
 
@@ -104,7 +117,9 @@ export function checkPay(input: ContractTermsInput): Pay | null {
 
 /** Keyed: a plain hash over so few possible salaries would give the salary away. */
 export function contractDigest(changeKind: ContractTerms['changeKind'], correctsVersionId: string | null, terms: CheckedTerms, pay: Pay): string {
-    return keyedChangeDigest('erp-employment-contract', canonicalJson({ changeKind, correctsVersionId, ...terms, ...pay }));
+    // A code nobody recorded is left out, so a version written before there were any keeps its digest.
+    const said = Object.fromEntries(Object.entries(terms).filter(([field, value]) => value !== null || field === 'termEndsOn'));
+    return keyedChangeDigest('erp-employment-contract', canonicalJson({ changeKind, correctsVersionId, ...said, ...pay }));
 }
 
 export interface VersionInsert {

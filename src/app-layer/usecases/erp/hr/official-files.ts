@@ -22,7 +22,7 @@ import { keyedChangeDigest } from '@/lib/security/encryption';
 import { isErpRehearsalInTx } from '../cutover/authority';
 import { isErpRecordId } from '../policy';
 import { assertPayrollRead } from './payroll/gate';
-import { assertErpHr } from './policy';
+import { assertErpHr, assertPayrollView } from './policy';
 import { actorId, memberNamesInTx } from './records';
 
 export const OFFICIAL_FILE_SUBJECTS = ['DECLARATION', 'NOI_CERTIFICATE', 'EMPLOYMENT_RECORD', 'YEAR_STATEMENT'] as const;
@@ -151,6 +151,7 @@ export async function officialFilesInTx(db: PrismaTx, tenantId: string, subject:
 async function assertMayRead(ctx: RequestContext, subject: OfficialFileSubject, subjectId: string): Promise<void> {
     switch (subject) {
         case 'DECLARATION': return assertPayrollRead(ctx, 'ErpDeclaration', subjectId);
+        case 'EMPLOYMENT_RECORD': return assertPayrollView(ctx, 'ErpEmploymentSubmission', subjectId);
         default: throw notFound('File not found.', { reason: 'ERP_HR_NOT_FOUND' });
     }
 }

@@ -94,8 +94,13 @@ export const ROUTES: readonly Route[] = [
     { method: 'GET', path: 'events', key: 'view' },
     { method: 'POST', path: 'events/[eventId]/cancel', key: 'manage', body: () => STALE },
     { method: 'POST', path: 'events/[eventId]/escalation', key: 'manage', body: () => ({ escalationReference: 'CASE-1', ...STALE }) },
+    {
+        method: 'POST', path: 'events/[eventId]/prescription', key: 'manage',
+        body: () => ({ prescriptionNumber: 'ПАМ-1', prescriptionOn: todayPlus(0), ...STALE }),
+    },
     { method: 'POST', path: 'events/[eventId]/submissions', key: 'manage', body: () => ({}) },
     { method: 'POST', path: 'submissions/[submissionId]/approval', key: 'approve', body: () => STALE },
+    { method: 'POST', path: 'submissions/[submissionId]/file', key: 'manage', extra: 'payroll', body: () => ({}) },
     { method: 'GET', path: 'submissions/[submissionId]/payload', key: 'view', extra: 'payroll' },
     { method: 'POST', path: 'submissions/[submissionId]/steps', key: 'manage', body: () => ({ step: 'VALIDATE', ...STALE }) },
     { method: 'GET', path: 'shifts', key: 'view', query: (w) => `?employmentId=${w.employmentId}` },
@@ -147,6 +152,7 @@ export const REACH: Readonly<Record<string, string>> = {
     'POST employments/[employmentId]/termination': '409 ERP_STALE_VERSION',
     'POST events/[eventId]/cancel': '409 ERP_STALE_VERSION',
     'POST events/[eventId]/escalation': '409 ERP_STALE_VERSION',
+    'POST events/[eventId]/prescription': '409 ERP_STALE_VERSION',
     'POST events/[eventId]/submissions': '201',
     'POST months/[period]/approval': '409 ERP_HR_MONTH_BLOCKED',
     'POST months/[period]/reopen': '409 ERP_HR_MONTH_NOT_APPROVED',
@@ -157,6 +163,7 @@ export const REACH: Readonly<Record<string, string>> = {
     'POST shifts/confirmations': '200',
     'POST shifts/plan': '409 ERP_HR_SHIFT_BEFORE_REGISTERED_START',
     'POST submissions/[submissionId]/approval': '409 ERP_STALE_VERSION',
+    'POST submissions/[submissionId]/file': '409 ERP_REGISTER_RECORD_NOT_APPROVED',
     'POST submissions/[submissionId]/steps': '409 ERP_STALE_VERSION',
     'PUT absences/[absenceId]/medical': '409 ERP_STALE_VERSION',
     'PUT employments/[employmentId]/statutory': '409 ERP_STALE_VERSION',
@@ -165,8 +172,8 @@ export const REACH: Readonly<Record<string, string>> = {
 type Handler = (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 export const handlers = new Map<string, Handler>();
 
-/** Areas whose own suites ask every handler: payroll in `erp-payroll-routes.ts`, benefits in `erp-benefits-documents`, declarations in `erp-declaration-handlers`. */
-export const SWEPT_APART = ['payroll', 'benefits', 'declarations', 'filing-attempts'] as const;
+/** Areas whose own suites ask every handler: payroll in `erp-payroll-routes.ts`, benefits in `erp-benefits-documents`, declarations and official files in `erp-declaration-handlers`. */
+export const SWEPT_APART = ['payroll', 'benefits', 'declarations', 'filing-attempts', 'official-files'] as const;
 /** Every handler git lists under the module's employment routes, those apart. */
 export async function loadHandlers(): Promise<string[]> {
     const found: string[] = [];

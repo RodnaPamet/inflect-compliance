@@ -14,20 +14,26 @@ import { internal } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
 import { versionInForce, type ContractTerms } from '@/lib/erp/hr/contracts';
 import { remediationDeadline } from '@/lib/erp/hr/deadlines';
+import type { HoursBasis } from '@/lib/erp/hr/register-codes';
+import type { RegisterTerms } from '@/lib/erp/hr/wire';
 import { contractTermsOf, contractTermsSelect } from './time-employments';
 
 const comparedSelect = {
     ...contractTermsSelect, employmentId: true, signedOn: true, positionTitle: true, occupationCode: true, contractBasis: true,
-    baseSalary: true, salaryCurrency: true,
+    registerBasis: true, activityCode: true, workplaceCode: true, hoursBasis: true, baseSalary: true, salaryCurrency: true,
 } satisfies Prisma.ErpEmploymentContractVersionSelect;
 
 /** One version reduced to what comparing needs. */
 interface ComparedVersion extends ContractTerms {
     /** The agreed terms a register record states, less its two days. */
     readonly terms: string;
-    /** The same with the day it was signed and the day it takes effect. */
+    /** The same with the day it was signed and the day it takes effect, less the codes below. */
     readonly record: string;
+    /** What only the register's file states. Null is "not recorded", never a term. */
+    readonly codes: RegisterTerms;
 }
+
+const REGISTER_CODES = ['registerBasis', 'activityCode', 'workplaceCode', 'hoursBasis'] as const satisfies readonly (keyof RegisterTerms)[];
 
 /** More versions than one employment ever has. */
 const VERSIONS_MAX = 200;
@@ -43,7 +49,8 @@ async function comparedVersionsInTx(db: PrismaTx, tenantId: string, employmentId
         take,
     });
     if (rows.length === take) throw internal('More contract versions than an employment can have.');
-    for (const { employmentId, signedOn, positionTitle, occupationCode, contractBasis, baseSalary, salaryCurrency, ...row } of rows) {
+    for (const { employmentId, signedOn, positionTitle, occupationCode, contractBasis, baseSalary, salaryCurrency, registerBasis, activityCode, workplaceCode, hoursBasis: agreedBy, ...row } of rows) {
+        const hoursBasis = agreedBy as HoursBasis | null;
         const v = contractTermsOf(row);
         // The start of the day and the break are kept for attendance only; no record states them.
         const terms = {
@@ -52,8 +59,9 @@ async function comparedVersionsInTx(db: PrismaTx, tenantId: string, employmentId
         };
         of.get(employmentId)?.push({
             ...v,
-            terms: canonicalJson(terms),
+            terms: canonicalJson({ ...terms, activityCode, workplaceCode, hoursBasis }),
             record: canonicalJson({ ...terms, signedOn: dateAsDay(signedOn), effectiveFrom: v.effectiveFrom }),
+            codes: { registerBasis, activityCode, workplaceCode, hoursBasis },
         });
     }
     return of;
@@ -91,14 +99,16 @@ export async function undoneAmendmentsInTx(
 
 /**
  * Say whether a registered event is owed a correcting record: it is while its
- * accepted record states other terms than the contract does now. The rules
- * name no clock for that, so it takes the one a refusal has.
+ * accepted record states other terms than the contract does now, or another
+ * day for the start of work than the one the person started on. The rules name
+ * no clock for that, so it takes the one a refusal has.
  */
 export async function syncCorrectionOwedInTx(db: PrismaTx, tenantId: string, event: { readonly id: string; readonly today: string }): Promise<void> {
     const e = await db.erpEmploymentEvent.findFirst({
         where: { id: event.id, tenantId, status: 'REGISTERED' },
         select: {
-            employmentId: true, contractVersionId: true, correctBy: true,
+            employmentId: true, contractVersionId: true, correctBy: true, eventKind: true,
+            employment: { select: { status: true, registeredStartOn: true, actualStartOn: true } },
             submissions: { where: { status: 'ACCEPTED' }, select: { contractVersionId: true }, orderBy: { attempt: 'desc' }, take: 1 },
         },
     });
@@ -106,7 +116,11 @@ export async function syncCorrectionOwedInTx(db: PrismaTx, tenantId: string, eve
     const versions = (await comparedVersionsInTx(db, tenantId, [e.employmentId])).get(e.employmentId) ?? [];
     const accepted = versions.find((v) => v.id === e.submissions[0]?.contractVersionId);
     const now = correctionsOf(versions, e.contractVersionId).at(-1);
-    const owed = accepted?.record !== now?.record;
+    const { registeredStartOn: told, actualStartOn: started, status } = e.employment;
+    const startMoved = e.eventKind === 'HIRE' && status === 'ACTIVE' && told !== null && started !== null && told.getTime() !== started.getTime();
+    // A code recorded after the record was filed fills a gap; only one that says another thing is a correction.
+    const saidOtherwise = accepted && now && REGISTER_CODES.some((c) => accepted.codes[c] !== null && accepted.codes[c] !== now.codes[c]);
+    const owed = accepted?.record !== now?.record || saidOtherwise === true || startMoved;
     if (owed === (e.correctBy !== null)) return;
     await db.erpEmploymentEvent.update({
         where: { id: event.id },
