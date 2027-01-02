@@ -38,10 +38,16 @@ const OBSTACLES: Readonly<Record<NonNullable<RegisterFileState['obstacle']>, () 
         }),
 };
 
-/** A correction of a mistake has no term in the rules; every other record does, one about something new included. */
-function isLate(e: EventRow, s: Row, record: Partial<RegisterRecord>, now: Date): boolean {
+/**
+ * A correction of a mistake has no term in the rules; every other record does,
+ * one about something new included. But a filed contract is deleted, and the
+ * day it was signed changed, after the contract's own term only once an
+ * inspectorate established the mistake (чл. 13, ал. 2 и 3 of the ordinance).
+ */
+function isLate(e: EventRow, s: Row, record: Partial<RegisterRecord>, replaces: boolean, now: Date): boolean {
+    const today = todayIn(e.employment.timeZone, now);
     const hasTerm = s.submissionKind !== 'CORRECTION' || Boolean(record.facts?.details.because);
-    return hasTerm && todayIn(e.employment.timeZone, now) > dateAsDay(s.submitBy);
+    return (hasTerm && today > dateAsDay(s.submitBy)) || (replaces && e.eventKind === 'HIRE' && today > e.submitBy);
 }
 
 /** Where a record stands against its file. The caller may read the record. */
@@ -54,7 +60,7 @@ export async function registerFileStateInTx(db: PrismaTx, ctx: RequestContext, e
     return {
         missing, problems, replaces,
         obstacle: obstacle ? named[obstacle] : later ? 'LATER_RECORDS_STAND' : null,
-        late: isLate(e, s, record, new Date()),
+        late: isLate(e, s, record, replaces, new Date()),
         prescribed: e.prescriptionNumber !== null,
         canWrite: FILED_FROM.includes(s.status) && holdsHrKey(ctx, 'manage') && !(await ownEmployeeIdsInTx(db, ctx)).has(e.employment.employeeId),
     };

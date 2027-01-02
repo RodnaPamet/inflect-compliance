@@ -15,6 +15,8 @@ import { changeContract } from '@/app-layer/usecases/erp/hr/contracts';
 import { createEmployment, getEmployment, startEmployment, terminateEmployment } from '@/app-layer/usecases/erp/hr/employments';
 import { escalateEmploymentEvent, recordPrescription } from '@/app-layer/usecases/erp/hr/events';
 import { downloadOfficialFile } from '@/app-layer/usecases/erp/hr/official-files';
+import { runInTenantContext } from '@/lib/db-context';
+import { readRow, recordIntact } from '@/app-layer/usecases/erp/hr/register-build';
 import { writeRegisterFile } from '@/app-layer/usecases/erp/hr/register-files';
 import { approveSubmission, prepareSubmission, readSubmissionPayload, stepSubmission } from '@/app-layer/usecases/erp/hr/submissions';
 import { registerFactDeadline } from '@/lib/erp/hr/deadlines';
@@ -150,6 +152,14 @@ describe('the file of a contract', () => {
         expect(JSON.stringify(rows)).not.toMatch(/Георгиев|1937|850715/);
         const stored = await prisma.$queryRaw<{ officialFileBase64: string }[]>`SELECT "officialFileBase64" FROM "ErpOfficialFile" WHERE "id" = ${again.id}`;
         expect(stored[0].officialFileBase64).toMatch(/^v[12]:/);
+    });
+
+    test('is written only from the record as it was prepared', async () => {
+        const e = await hire();
+        const { id } = last(await approved(e.events[0].id));
+        const stored = await runInTenantContext(preparer, (db) => readRow(db, preparer, id));
+        expect(recordIntact(stored)).toBe(true);
+        expect(recordIntact({ ...stored, registerPayload: stored.registerPayload.replace('1937.45', '9937.45') })).toBe(false);
     });
 
     test('names every detail nobody recorded, and is written once they are', async () => {
@@ -294,5 +304,22 @@ describe('a record past its term', () => {
         await expect(prisma.erpEmploymentEvent.update({
             where: { id: at.id }, data: { prescriptionNumber: null, prescriptionOn: null, prescriptionByUserId: null, prescriptionAt: null, version: { increment: 1 } },
         })).rejects.toThrow(/ERP_EVENT_FIXED/);
+    });
+
+    test('is not deleted by its key after the contract’s own term either, while a plain correction is', async () => {
+        const signedOn = todayPlus(-25);
+        const e = await hire({ signedOn, effectiveFrom: todayPlus(5) });
+        // Filed by hand, which the register's own people decide about.
+        await accepted(await approved((await escalateEmploymentEvent(preparer, e.events[0].id, { escalationReference: 'CASE-2', expectedVersion: 1 })).id));
+        await change(e.id, 'CORRECTION', { signedOn, effectiveFrom: todayPlus(5), positionTitle: 'Касиер', occupationCode: '42112001' });
+        const plain = await approved((await event(e.id, 'HIRE')).id);
+        expect(value(await textOf(plain), 'codecorrection')).toEqual(['1']);
+        await accepted(plain);
+
+        await change(e.id, 'CORRECTION', { signedOn: todayPlus(-24), effectiveFrom: todayPlus(5), positionTitle: 'Касиер', occupationCode: '42112001' });
+        const at = await approved((await event(e.id, 'HIRE')).id);
+        expect(await reasonOf(writeRegisterFile(preparer, last(at).id))).toBe('ERP_REGISTER_PRESCRIPTION_REQUIRED');
+        const held = await recordPrescription(preparer, at.id, { prescriptionNumber: 'ПАМ-2026/18', prescriptionOn: TODAY, expectedVersion: at.version });
+        expect(value(await textOf(held), 'codecorrection')).toEqual(['2', '0']);
     });
 });

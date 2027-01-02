@@ -19,13 +19,15 @@ import { useHrSend, useHrT } from './use-hr-ui';
 
 const SHOWN_PROBLEMS = 20;
 
-export function OfficialFiles({ files, choices, program, onWritten }: {
+export function OfficialFiles({ files, choices, program, onWritten, fieldName = (field) => field }: {
     files: readonly OfficialFileView[];
     /** Empty for somebody who may not write one: they still see the kept files. */
     choices: readonly OfficialFileChoice[];
     /** Whose program a file is loaded into first. */
     program: 'NAP' | 'NOI';
     onWritten: () => void;
+    /** What a field of this file is called on the screens; its own name when left out. */
+    fieldName?: (field: string) => string;
 }) {
     const t = useHrT();
     const send = useHrSend();
@@ -96,7 +98,7 @@ export function OfficialFiles({ files, choices, program, onWritten }: {
                         <ul className="list-disc pl-5">
                             {problems.slice(0, SHOWN_PROBLEMS).map((p, i) => (
                                 <li key={`${p.field}-${p.about ?? ''}-${i}`} className="break-words">
-                                    {t(p.about ? 'erp.official.problemAbout' : 'erp.official.problem', { field: p.field, about: p.about ?? '', what: t(`erp.official.code.${p.code}`) })}
+                                    {t(p.about ? 'erp.official.problemAbout' : 'erp.official.problem', { field: fieldName(p.field), about: p.about ?? '', what: t(`erp.official.code.${p.code}`) })}
                                 </li>
                             ))}
                         </ul>

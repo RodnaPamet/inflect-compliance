@@ -33,6 +33,7 @@ export function problemsIn(details: Readonly<Record<string, unknown>> | null): O
 export const DETAIL_FIELDS = [
     'taxpayerId', 'region', 'municipality', 'city', 'postCode', 'street', 'phone', 'email', 'noiOffice', 'firstName', 'middleName', 'familyName', 'position',
     'personAddress', 'personAccount', 'serviceStatement', 'registerNumber', 'changedOn',
+    'registerBasis', 'contractSignedOn', 'personNames', 'activityCode', 'workplaceCode', 'hoursBasis', 'startOn', 'endReason', 'usedLeaveDays', 'serviceTime',
 ] as const;
 export function missingIn(details: Readonly<Record<string, unknown>> | null): (typeof DETAIL_FIELDS)[number][] {
     const raw = details?.fields;

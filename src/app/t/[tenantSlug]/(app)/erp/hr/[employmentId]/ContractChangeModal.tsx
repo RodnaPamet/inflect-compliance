@@ -12,6 +12,7 @@ import { ContractTermsFields } from '../ContractTermsFields';
 import { draftOf, EMPTY_CONTRACT, termsOf } from '../contract-draft';
 import { HrDialog } from '../HrDialog';
 import { employmentPath } from '../hr-ui';
+import { RegisterTermsFields } from '../RegisterTermsFields';
 import { useCommandId, useHrSend, useHrT } from '../use-hr-ui';
 
 export function ContractChangeModal({
@@ -65,6 +66,7 @@ export function ContractChangeModal({
             onClose={onClose}
         >
             <ContractTermsFields draft={draft} onChange={setDraft} pay={pay} idPrefix="erp-hr-contract" />
+            <RegisterTermsFields draft={draft} onChange={setDraft} first={corrects?.changeKind === 'INITIAL'} idPrefix="erp-hr-contract" />
         </HrDialog>
     );
 }

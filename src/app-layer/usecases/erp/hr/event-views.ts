@@ -72,17 +72,20 @@ export function needsEscalation(e: EventFacts, today: string): boolean {
 
 /**
  * A record of this event is past its term, whether it is owed or already
- * prepared: the register then enters it only on a prescription.
+ * prepared: the register then enters it only on a prescription. So does a
+ * correction of a contract once the contract's own term is over, because it may
+ * change the day it was signed or delete it (чл. 13, ал. 2 и 3 of the
+ * ordinance).
  */
 export function takesPrescription(
-    e: { readonly submissions: ReadonlyArray<{ readonly status: SubmissionStatus; readonly submitBy: Date }> },
+    e: { readonly eventKind: EmploymentEventKind; readonly submissions: ReadonlyArray<{ readonly status: SubmissionStatus; readonly submitBy: Date }> },
     facts: EventFacts,
     today: string,
 ): boolean {
     if (facts.status === 'CANCELLED') return false;
     const due = eventDeadline(facts);
-    return (due !== null && today > due)
-        || e.submissions.some((s) => submissionIsOpen(s.status) && !AT_THE_REGISTER.includes(s.status) && today > dateAsDay(s.submitBy));
+    const over = (s: { readonly submitBy: Date }) => today > dateAsDay(s.submitBy) || (e.eventKind === 'HIRE' && today > facts.submitBy);
+    return (due !== null && today > due) || e.submissions.some((s) => submissionIsOpen(s.status) && !AT_THE_REGISTER.includes(s.status) && over(s));
 }
 
 export type PrepareRefusal = 'RECORD_UNDER_WAY' | 'EVENT_CANCELLED' | 'ESCALATION_REQUIRED' | 'HIRE_NOT_REGISTERED' | 'STATUTORY_RECORD_MISSING';

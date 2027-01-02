@@ -24383,7 +24383,8 @@
       "ERP_PAY_RELIEFS_STATED": "Tax reliefs stated for payroll",
       "ERP_VAT_NUMBER_CHECKED": "VAT number checked in VIES",
       "ERP_VAT_CHECK_RECORDED": "VIES check recorded by hand",
-      "ERP_DUTY_RECORDED": "Duty recorded"
+      "ERP_DUTY_RECORDED": "Duty recorded",
+      "ERP_REGISTER_PRESCRIPTION_RECORDED": "Labour inspectorate prescription recorded for the Employment Register"
     },
     "entity": {
       "access_review": "Access review",
@@ -36123,7 +36124,9 @@
           "protocolOn": "Add the protocol date.",
           "protocolSha256": "Choose the protocol file, or write its checksum: 64 characters, digits and the letters a to f.",
           "outcomeCode": "Choose the reason.",
-          "employeeCopyOn": "Add the day the copy was given."
+          "employeeCopyOn": "Add the day the copy was given.",
+          "activityCode": "The activity code has four digits. Leave it empty if you do not know it.",
+          "workplaceCode": "The settlement code has five digits. Leave it empty if you do not know it."
         },
         "create": {
           "open": "Employment",
@@ -51302,13 +51305,179 @@
           "personAccount": "The person's bank account",
           "serviceStatement": "The insured service stated for the person",
           "registerNumber": "Number in the log of papers received",
-          "changedOn": "Day of the change"
+          "changedOn": "Day of the change",
+          "registerBasis": "Ground of the contract in the register",
+          "contractSignedOn": "Day the first contract was signed",
+          "personNames": "First, middle and family name",
+          "activityCode": "Activity code of the work",
+          "workplaceCode": "Settlement code of the workplace",
+          "hoursBasis": "Working time agreed by",
+          "startOn": "Day work starts",
+          "endReason": "Article of law for the end",
+          "usedLeaveDays": "Leave used this year, in days",
+          "serviceTime": "Length of service under this contract"
         },
         "employer": {
           "filingHint": "The address and the office are needed for the NSSI's certificates. Write them in Bulgarian.",
           "signatoryHint": "Who signs the certificates for the employer.",
           "choose": "Choose an office",
           "wrong": "Check this field: {field}."
+        }
+      },
+      "registerFile": {
+        "choose": "Choose",
+        "searchBasis": "Search grounds…",
+        "otherReason": "another ground",
+        "terms": {
+          "title": "For the employment register",
+          "hint": "The NRA's file states these. Leave empty what you do not know yet: the file says what it still needs.",
+          "basis": "Ground in the register",
+          "changeBasis": "Ground of this change in the register",
+          "changeBasisHint": "What the change itself rests on, not the first contract.",
+          "activityCodeHint": "Four digits from the national classification of economic activities, for the work this person does. Four zeros for work that supports several activities.",
+          "workplaceCodeHint": "Five digits from the register of settlements. Five zeros for several settlements or a posting abroad, five nines for remote work from several places.",
+          "hoursBasisHint": "The file takes whole hours: up to 8 a day or 40 a week."
+        },
+        "hoursBasis": {
+          "DAY": "the day",
+          "WEEK": "the week"
+        },
+        "basis": {
+          "b001": "Open-ended contract (Labour Code, art. 67, para. 1, item 1)",
+          "b002": "Fixed term of up to three years (art. 68, para. 1, item 1 or para. 6)",
+          "b003": "Until a given work is done (art. 68, para. 1, item 2)",
+          "b004": "In place of an absent person (art. 68, para. 1, item 3)",
+          "b005": "Until a post filled by competition is taken (art. 68, para. 1, item 4)",
+          "b006": "For the length of a term of office (art. 68, para. 1, item 5)",
+          "b008": "Agreement under art. 107 with art. 83",
+          "b009": "Agreement under art. 107 with art. 89",
+          "b010": "Second contract with the same employer (art. 110)",
+          "b011": "Second contract with another employer (art. 111)",
+          "b012": "Work on certain days of the month (art. 114, para. 1)",
+          "b013": "Employment declared by the labour inspectorate (art. 405a)",
+          "b014": "Contract for training at work (art. 230)",
+          "b015": "Standing in for a colleague (art. 259)",
+          "b016": "Traineeship contract (art. 233b)",
+          "b017": "Art. 68, para. 1, item 2 or 3 with art. 121a, para. 2, item 1",
+          "b018": "Posting abroad to provide services (art. 121a, para. 1, item 1)",
+          "b019": "Change of basic pay (art. 119, para. 1 or art. 118, para. 3)",
+          "b020": "Change of working time (art. 119, para. 1 or art. 138a, para. 1 or 2)",
+          "b021": "Change of term, position, agreed leave or place of work (art. 119, para. 1)"
+        },
+        "prepare": {
+          "description": "The record is made from what is recorded about the employment. Add here what only the NRA's file asks for. Nothing is required now.",
+          "submit": "Prepare",
+          "start": "The day work starts is part of this record. Give the person a copy of the protocol that shows it before they start work. If the day changes later, a correcting record is filed.",
+          "fresh": "Start again: forget what the last record said in the fields left empty here"
+        },
+        "because": {
+          "label": "Why the accepted record changes",
+          "hint": "Something new has a deadline of its own.",
+          "MISTAKE": "It was filed with a mistake, or the contract was corrected",
+          "GARNISHMENT_RECEIVED": "A garnishment for maintenance arrived (3 days)",
+          "GARNISHMENT_LIFTED": "The garnishment for maintenance was lifted (3 days)",
+          "COMPENSATION_PAID": "Compensation at the end was paid (7 days)",
+          "COURT_DECISION": "A court decision entered into force (7 days)",
+          "day": {
+            "GARNISHMENT_RECEIVED": "Arrived on",
+            "GARNISHMENT_LIFTED": "Lifted on",
+            "COMPENSATION_PAID": "Paid on",
+            "COURT_DECISION": "In force from"
+          }
+        },
+        "endReasonHint": "Only articles that agree with the ground already recorded are listed.",
+        "service": {
+          "years": "Years",
+          "months": "Months",
+          "days": "Days",
+          "text": "{years} y, {months} m, {days} d"
+        },
+        "garnishment": {
+          "label": "Garnishment for maintenance",
+          "hint": "Only a notice under art. 512, para. 5 of the Civil Procedure Code is stated in the register. Other garnishments are not.",
+          "unsaid": "Not stated",
+          "YES": "There is one",
+          "NO": "There is none"
+        },
+        "names": {
+          "hint": "Needed only when the full name is not two or three words. Together the three fields are the name on the identity document.",
+          "first": "First name",
+          "middle": "Middle name",
+          "family": "Family name"
+        },
+        "problem": {
+          "names": "Write at least the first and the family name, or leave all three empty.",
+          "usedLeaveDays": "Write the leave used as whole days.",
+          "serviceTime": "Write the length of service as years, up to 11 months and up to 30 days.",
+          "otherTime": "Write the time that does not count as service as years, up to 11 months and up to 30 days.",
+          "becauseOn": "Add the day it happened.",
+          "prescriptionNumber": "Write the number of the prescription.",
+          "prescriptionOn": "Add the date of the prescription."
+        },
+        "prescription": {
+          "open": "Record prescription",
+          "title": "Prescription of the labour inspectorate",
+          "description": "After the deadline the register takes a record only on a prescription that is in force. Write its number and date.",
+          "submit": "Save prescription",
+          "number": "Number of the prescription",
+          "day": "Date of the prescription"
+        },
+        "late": {
+          "title": "The deadline has passed",
+          "office": "The register takes this record only on a prescription of the labour inspectorate that is in force. Ask the inspectorate for one, then record its number and date. The file is then taken to an NRA office on a data carrier with a signed cover letter, not through the portal.",
+          "text": "After the deadline the register enters this record, or deletes the one it holds, only on a prescription of the labour inspectorate that is in force. Record its number and date on the event. Until then no file is written.",
+          "carrier": "The deadline has passed, so the portal does not take this file. Take it to an NRA office on a data carrier, with a signed cover letter and the prescription."
+        },
+        "noFile": "No file is written for this record",
+        "obstacle": {
+          "RECORD_OLD": "It was prepared before files could be written. File it by hand, or cancel it and prepare another.",
+          "PRIOR_UNKNOWN": "The record it corrects was filed without the register's codes, so what the register holds is not known here. File the correction by hand.",
+          "LATER_RECORDS_STAND": "The register deletes a contract only after the records of its changes and of its end. Delete those at the register first."
+        },
+        "needs": "The file still needs",
+        "needsWhere": "Codes are added by correcting the contract. The rest is added when the record is prepared: cancel this one and prepare another.",
+        "replaces": "Something the register finds the record by has changed. The file first deletes the record it holds and then files the new one.",
+        "afterApproval": "The file is written once somebody else has approved the record.",
+        "write": "Save the file for the register",
+        "noProof": "A file, or a number from the portal, is not proof that the record was entered. Only the protocol of the NRA is.",
+        "element": {
+          "eik": "company number",
+          "egn": "personal number",
+          "egntype": "kind of personal number",
+          "firstname": "first name",
+          "secondname": "middle name",
+          "thirdname": "family name",
+          "contractdate": "day the contract was signed",
+          "contracttype": "ground in the register",
+          "begindate": "day work starts",
+          "termdate": "last day of the term",
+          "changedate": "day the change was signed",
+          "entrydate": "day the change takes effect",
+          "salary": "basic pay",
+          "codenkpd": "occupation code",
+          "codekid": "activity code",
+          "codeekatte": "settlement code",
+          "codehours": "how working time is agreed",
+          "workinghours": "working hours, in whole hours",
+          "vacationdays": "paid leave a year",
+          "usedvacation": "leave used",
+          "enddate": "day of the end",
+          "endreason": "article of law for the end",
+          "compensation222": "Compensation under art. 222, para. 2 paid on",
+          "compensation106": "Compensation under art. 222, para. 3 or 4 paid on",
+          "experience": "length of service",
+          "noexperience": "Time that does not count as service",
+          "commcode": "garnishment for maintenance"
+        },
+        "limits": {
+          "title": "What is not filed from here",
+          "start": "The start of work has no record of its own. It is a field of the contract's record, filed with it or added later by a correction.",
+          "employerChange": "A change of employer has a form of its own and a deadline of 10 days. File it in the portal by hand.",
+          "deletion": "Deleting a record without a new one, for a person who never came to work or a dismissal a court found unlawful, is done by hand.",
+          "office": "A refused record filed again after its first deadline is taken only at an NRA office, on a data carrier with a signed cover letter.",
+          "trips": "An ordinary business trip is not filed. A posting under art. 121a, para. 1, item 1 is a change of the contract.",
+          "management": "A management contract is not an employment, so no record is filed for it.",
+          "inspectorate": "What the labour inspectorate enters itself is not filed by the employer."
         }
       }
     },
