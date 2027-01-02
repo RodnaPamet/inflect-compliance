@@ -26,6 +26,7 @@ import { Prisma } from '@prisma/client';
 import { prisma as defaultPrisma } from '@/lib/prisma';
 import { SOFT_DELETE_MODELS, withDeleted } from '@/lib/soft-delete';
 import { runJob } from '@/lib/observability/job-runner';
+import { modelDelegate } from '@/lib/db/model-delegate';
 import { logger } from '@/lib/observability/logger';
 import { runWithAuditContext } from '@/lib/audit-context';
 import { failureCode } from '@/lib/errors/failure-code';
@@ -412,8 +413,7 @@ export async function purgeSoftDeletedOlderThan(
         const results: RowPurgeResult[] = [];
 
         for (const model of SOFT_DELETE_MODELS) {
-            const key = model.charAt(0).toLowerCase() + model.slice(1);
-            const delegate = (db as unknown as Record<string, ModelDelegate>)[key];
+            const delegate = modelDelegate<ModelDelegate>(db, model);
             if (!delegate) continue;
 
             // Find eligible records: soft-deleted before cutoff
@@ -1502,8 +1502,7 @@ export async function runRetentionSweep(
             // Evidence has its own specialized sweep (handles archival)
             if (model === 'Evidence') continue;
 
-            const key = model.charAt(0).toLowerCase() + model.slice(1);
-            const delegate = (db as unknown as Record<string, ModelDelegate>)[key];
+            const delegate = modelDelegate<ModelDelegate>(db, model);
             if (!delegate) continue;
 
             // Find records with retentionUntil < now AND not already soft-deleted
