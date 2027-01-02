@@ -10,6 +10,7 @@ import type { RequestContext } from '@/app-layer/types';
 import type { PrismaTx } from '@/lib/db-context';
 import { ConflictError } from '@/lib/errors/types';
 import type { EventContent } from '@/lib/erp/assets/events';
+import { disposalTax, type AssetLeft } from '@/lib/erp/cit/disposals';
 import { dueLines } from '@/lib/erp/assets/register';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
 import { citFinding, type CitBasis, type CitCloseFacts, type CitComputation, type CitContent, type CitFacts } from '@/lib/erp/cit/contract';
@@ -148,20 +149,18 @@ async function readAssetsInTx(db: PrismaTx, tenantId: string, bookId: string, ta
         select: { assetId: true, eventKind: true, effectiveOn: true, contentJson: true }, orderBy: [{ effectiveOn: 'asc' }, { id: 'asc' }], take: REGISTER_ASSETS_MAX + 1,
     });
     if (events.length > REGISTER_ASSETS_MAX) throw new ConflictError('This register is larger than one batch reads.', { reason: 'ERP_ASSET_REGISTER_TOO_LARGE' });
-    const total = { carrying: ZERO, taxValue: ZERO, impaired: ZERO };
-    const leftIn = new Map<string, string>();
+    let impaired = ZERO;
+    const left: AssetLeft[] = [];
     for (const e of events) {
         const content = e.contentJson as unknown as EventContent;
-        total.impaired += BigInt(content.impairmentMinor);
-        if (!content.disposal) continue;
-        total.carrying += BigInt(content.disposal.carryingMinor);
-        total.taxValue += BigInt(content.disposal.taxCarryingMinor);
-        leftIn.set(e.assetId, dateAsDay(e.effectiveOn).slice(0, 7));
+        impaired += BigInt(content.impairmentMinor);
+        if (content.disposal) left.push({ assetId: e.assetId, periodCode: dateAsDay(e.effectiveOn).slice(0, 7), disposal: content.disposal });
     }
     const numberOf = new Map(assets.map((a) => [a.id, a.assetNumber]));
-    const late = leftIn.size === 0 ? [] : await db.erpDepreciationLine.groupBy({
-        by: ['assetId', 'periodCode'], where: { ...posted, schedulePurpose: 'TAX', assetId: { in: [...leftIn.keys()] } }, _sum: { amountMinor: true }, orderBy: [{ assetId: 'asc' }, { periodCode: 'asc' }],
+    const charges = left.length === 0 ? [] : await db.erpDepreciationLine.groupBy({
+        by: ['assetId', 'periodCode'], where: { ...posted, schedulePurpose: 'TAX', assetId: { in: left.map((l) => l.assetId) } }, _sum: { amountMinor: true }, orderBy: [{ assetId: 'asc' }, { periodCode: 'asc' }],
     });
+    const gone = disposalTax(left, charges.map((l) => ({ assetId: l.assetId, periodCode: l.periodCode, amountMinor: BigInt(l._sum.amountMinor ?? 0) })));
     const due = new Map<number, bigint>();
     for (const l of dueLines(assets, to)) if (l.purpose === 'TAX') due.set(l.assetNumber, (due.get(l.assetNumber) ?? ZERO) + BigInt(l.amountMinor));
     const cars = await db.fixedAssetSchedule.findMany({
@@ -170,16 +169,16 @@ async function readAssetsInTx(db: PrismaTx, tenantId: string, bookId: string, ta
     });
     const inService = new Map(assets.map((a) => [a.id, a.inServiceOn]));
     const rows: CitInput['assets'] = [
-        { code: '7010', about: 'BOOK_DEPRECIATION', amountMinor: chargeOf('BOOK') }, { code: '7020', about: 'DISPOSALS_CARRYING', amountMinor: total.carrying },
-        { code: '7030', about: 'IMPAIRMENTS', amountMinor: total.impaired }, { code: '8010', about: 'TAX_DEPRECIATION', amountMinor: chargeOf('TAX') },
-        { code: '8020', about: 'DISPOSALS_TAX_VALUE', amountMinor: total.taxValue },
+        { code: '7010', about: 'BOOK_DEPRECIATION', amountMinor: chargeOf('BOOK') }, { code: '7020', about: 'DISPOSALS_CARRYING', amountMinor: gone.carryingMinor },
+        { code: '7030', about: 'IMPAIRMENTS', amountMinor: impaired }, { code: '8010', about: 'TAX_DEPRECIATION', amountMinor: chargeOf('TAX') - gone.movedMinor },
+        { code: '8020', about: 'DISPOSALS_TAX_VALUE', amountMinor: gone.taxValueMinor },
     ];
     return {
         rows,
-        registerDepreciationMinor: chargeOf('BOOK') + total.impaired,
+        registerDepreciationMinor: chargeOf('BOOK') + impaired,
         taxDue: [...due].map(([assetNumber, amountMinor]) => ({ assetNumber, amountMinor })),
-        chargedInDisposalMonth: late.filter((l) => l.periodCode >= (leftIn.get(l.assetId) as string))
-            .map((l) => ({ assetNumber: numberOf.get(l.assetId) ?? 0, periodCode: l.periodCode, amountMinor: BigInt(l._sum.amountMinor ?? 0) })),
+        chargedInDisposalMonth: gone.moved.map((m) => ({ assetNumber: numberOf.get(m.assetId) ?? 0, periodCode: m.periodCode, amountMinor: m.amountMinor })),
+        taxPlanGoesOn: gone.goesOn.map((g) => ({ assetNumber: numberOf.get(g.assetId) ?? 0, amountMinor: g.amountMinor })),
         categoryV: cars.map((c) => ({ assetNumber: numberOf.get(c.assetId) ?? 0, annualRateBp: c.annualRateBp ?? 0, inServiceOn: inService.get(c.assetId) ?? '', electric: c.taxRegime === 'ELECTRIC_CAR' })),
     };
 }
@@ -277,7 +276,7 @@ export async function readCitYearSourceInTx(
         basis: standing.basis, resultMinor: result.incomeMinor - result.expenseMinor - result.otherTaxMinor, frozenResultMinor: BigInt(frozen?.resultBeforeTaxMinor ?? '0'),
         taxDueMinor: BigInt(computation.taxDueMinor), bookedTaxMinor: result.bookedTaxMinor, deferredTaxMinor: result.deferredTaxMinor, otherTaxMinor: result.otherTaxMinor, openedMinor: result.openedMinor,
         ledgerDepreciationMinor: result.depreciationMinor, registerDepreciationMinor: assets.registerDepreciationMinor, taxDue: assets.taxDue,
-        chargedInDisposalMonth: assets.chargedInDisposalMonth, categoryV: assets.categoryV, statements: statements ? { toCorrect: statements.correctionRequiredAt !== null } : null,
+        chargedInDisposalMonth: assets.chargedInDisposalMonth, taxPlanGoesOn: assets.taxPlanGoesOn, categoryV: assets.categoryV, statements: statements ? { toCorrect: statements.correctionRequiredAt !== null } : null,
         activityReport: activityReport ?? (noActivity ? 'NOT_OWED' : null), losses: computation.losses.years, priorLosses,
     });
     const refunded = storedCitFacts(facts?.citFactsJson)?.overpaidUse === 'REFUND' && computation.balanceMinor.startsWith('-');

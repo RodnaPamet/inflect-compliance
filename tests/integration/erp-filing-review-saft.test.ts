@@ -87,6 +87,8 @@ beforeAll(async () => {
     await s.t.classify(book, 'SUPPLIER_BILL', service.id, 'IN_SERVICE_RC', { protocolDay: '2026-03-17', protocolNumber: '9000000001' });
     await s.a.owned(book, '2026-03-04', 360_000);
     const sold = await s.a.owned(book, '2026-05-06', 120_000);
+    // A month's life in the books, so they have written it off in full before it is scrapped.
+    const scrapped = await s.a.owned(book, '2026-10-05', 60_000, { components: [{ label: 'Laptop', costMinor: 60_000, lifeMonths: 1 }] });
     const bought = await prisma.erpSupplierBill.findMany({ where: { bookId: book.bookId, id: { notIn: [goods.id, service.id] } }, select: { id: true } });
     for (const b of bought) await s.t.classify(book, 'SUPPLIER_BILL', b.id, 'IN_DOM_20');
     await s.received(book, '2026-03-25', first, '1000.00');
@@ -97,6 +99,7 @@ beforeAll(async () => {
     for (const m of months(2026)) {
         if (m > '2026-02') await s.a.charge(book, m);
         if (m === '2026-10') await s.a.changed(book, sold.id, '2026-10-30', { kind: 'DISPOSAL', proceedsMinor: 50_000, proceedsAccount: '499' });
+        if (m === '2026-12') await s.a.changed(book, scrapped.id, '2026-12-15', { kind: 'DISPOSAL', proceedsMinor: 0 });
         if (m !== '2026-12') await s.closeMonth(book, m);
     }
     await s.mapCodes(book);
@@ -265,17 +268,21 @@ describe('the year against the register of assets', () => {
             SELECT 'FA-' || lpad(a."assetNumber"::text, 4, '0') AS id,
                    CASE WHEN a."disposedOn" IS NULL THEN a."costMinor" ELSE 0 END::int AS cost,
                    CASE WHEN a."disposedOn" IS NULL THEN a."costMinor" - coalesce(sum(l."amountMinor") FILTER (WHERE l."schedulePurpose" = 'BOOK'), 0) ELSE 0 END::int AS left,
-                   coalesce(sum(l."amountMinor") FILTER (WHERE l."schedulePurpose" = 'TAX'), 0)::int AS tax
+                   coalesce(sum(l."amountMinor") FILTER (WHERE l."schedulePurpose" = 'TAX' AND (a."disposedOn" IS NULL OR l."periodCode" < to_char(a."disposedOn", 'YYYY-MM'))), 0)::int AS tax
             FROM "FixedAsset" a LEFT JOIN ("ErpDepreciationLine" l JOIN "ErpDepreciationRun" r ON r."id" = l."runId" AND r."runStatus" = 'POSTED') ON l."assetId" = a."id"
-            WHERE a."bookId" = ${book.bookId} GROUP BY a."id" ORDER BY a."assetNumber"`;
+            WHERE a."bookId" = ${book.bookId} AND a."assetNumber" < 3 GROUP BY a."id" ORDER BY a."assetNumber"`;
         // 3600 over 12 months from April: nine of 300, 900 left. 1200 bought in May and sold in October: nothing left.
-        // For tax, 50% a year from the month of use: ten months are 1500, and six are 300. The
-        // register charges the month of the sale too; the corporate tax return warns of it (CIT_DISPOSAL_MONTH_CHARGED).
-        expect(register).toEqual([{ id: 'FA-0001', cost: 360_000, left: 90_000, tax: 150_000 }, { id: 'FA-0002', cost: 0, left: 0, tax: 30_000 }]);
+        // For tax, 50% a year from the month of use: ten months are 1500, and five are 250:
+        // the month of the sale carries none (чл. 60, ал. 2 ЗКПО), though the register charged it before the sale.
+        expect(register).toEqual([{ id: 'FA-0001', cost: 360_000, left: 90_000, tax: 150_000 }, { id: 'FA-0002', cost: 0, left: 0, tax: 25_000 }]);
         const assets = within(xml, 'Asset').map((a) => ({
             id: one(a, 'AssetID'), cost: cents(within(a, 'AcquisitionAndProductionCostsEnd')[0]), left: cents(within(a, 'BookValueEnd')[0]), tax: cents(within(one(a, 'ValuationDAP'), 'DepreciationForPeriod')[0]),
         }));
-        expect(assets).toEqual(register);
+        expect(assets.slice(0, 2)).toEqual(register);
+        // Scrapped when the books had written it off in full: for tax it goes on (чл. 60, ал. 3, т. 1), three months of 25 off 600.
+        const goesOn = one(within(xml, 'Asset')[2], 'ValuationDAP');
+        expect(['MonthWriteOffAccounting', 'MonthWriteOffTax', 'NumberMonthsDepreciationDuring', 'DepreciationForPeriod', 'AccumulatedDepreciation', 'TaxValueEndPeriod'].map((name) => within(goesOn, name)[0]))
+            .toEqual(['12', '0', '3', '75.00', '75.00', '525.00']);
         const [onBooks] = await prisma.$queryRaw<{ balance: number }[]>`
             SELECT sum(l."debitMinor" - l."creditMinor")::int AS balance FROM "ErpJournalLine" l JOIN "ErpJournal" j ON j."id" = l."journalId" JOIN "ErpAccount" a ON a."id" = l."accountId"
             WHERE j."bookId" = ${book.bookId} AND j."status" = 'POSTED' AND a."code" IN ('204', '2414')`;
