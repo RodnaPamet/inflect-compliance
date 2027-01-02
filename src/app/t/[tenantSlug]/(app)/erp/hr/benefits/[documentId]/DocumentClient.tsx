@@ -12,7 +12,7 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { MetaStrip } from '@/components/ui/meta-strip';
 import { Plus } from 'lucide-react';
 import { ApiClientError } from '@/lib/api-client';
-import { BENEFITS_PATH, benefitPath, deadlineOf, DOCUMENT_STATE_VARIANT } from '@/lib/erp/benefits/benefits-ui';
+import { BENEFITS_PATH, benefitPath, DOCUMENT_STATE_VARIANT, nextDeadlineOf } from '@/lib/erp/benefits/benefits-ui';
 import type { BenefitDocumentDetail } from '@/lib/erp/benefits/wire';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantHref } from '@/lib/tenant-context-provider';
@@ -22,6 +22,7 @@ import { useHrT } from '../../use-hr-ui';
 import { DocumentModal } from '../DocumentModal';
 import { BenefitDetailsModal } from './BenefitDetailsModal';
 import { CertificatesSection } from './CertificatesSection';
+import { ChangesSection } from './ChangesSection';
 import { DocumentFacts } from './DocumentFacts';
 import { HoldModal, ReleaseModal, WithdrawDocumentModal } from './DocumentStepModals';
 import { MissingPoints } from './MissingPoints';
@@ -44,7 +45,7 @@ export function DocumentClient({ documentId, viewer, today }: { documentId: stri
     const close = () => setAct(null);
     const missing = error instanceof ApiClientError && error.status === 404;
     const title = doc ? `${t(`erp.benefits.kind.${doc.documentKind}`)}, ${doc.person.name || t('erp.hr.common.nameUnknown')}` : t('erp.benefits.oneTitle');
-    const deadline = doc ? deadlineOf(doc, today) : null;
+    const deadline = doc ? nextDeadlineOf(doc, today) : null;
     const step = doc && { document: doc, onClose: close, onReread: reread, onDone: () => { close(); reread(); } };
 
     return (
@@ -61,7 +62,7 @@ export function DocumentClient({ documentId, viewer, today }: { documentId: stri
                             { label: t('erp.benefits.col.presentedOn'), value: formatDate(doc.presentedOn) },
                             ...(deadline === null
                                 ? []
-                                : [{ label: t('erp.benefits.col.fileBy'), value: <DeadlineCell dueOn={doc.fileBy} state={deadline} /> }]),
+                                : [{ label: t(deadline.ofChange ? 'erp.benefits.col.changeBy' : 'erp.benefits.col.fileBy'), value: <DeadlineCell dueOn={deadline.on} state={deadline.state} /> }]),
                         ]}
                     />
                 )
@@ -73,9 +74,10 @@ export function DocumentClient({ documentId, viewer, today }: { documentId: stri
         >
             {doc && (
                 <div className="space-y-section">
-                    <StandingNotices doc={doc} mayManage={viewer.manage} deadlineRuns={deadline !== null} />
+                    <StandingNotices doc={doc} mayManage={viewer.manage} deadlineRuns={deadline !== null && !deadline.ofChange} />
                     <MissingPoints doc={doc} mayManage={viewer.manage} onAct={setAct} />
                     <CertificatesSection doc={doc} viewer={viewer} onChanged={reread} />
+                    <ChangesSection doc={doc} viewer={viewer} today={today} onChanged={reread} />
                     <DocumentFacts doc={doc} onOpenDetails={() => setAct('details')} />
                 </div>
             )}

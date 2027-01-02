@@ -29,7 +29,11 @@ export const RECORD_CODES = ['INITIAL', 'CORRECTION', 'DELETION'] as const;
 export type RecordCode = (typeof RECORD_CODES)[number];
 export const COLUMN_CODES = ['REGULAR', 'CORRECTION'] as const;
 export type ColumnCode = (typeof COLUMN_CODES)[number];
-/** Declaration 6's own codes: pay for the month, income added after the 25th, tax withheld. */
+/**
+ * Declaration 6's own codes: pay for the month, income added after the 25th,
+ * tax withheld. The layout of 2013 lists 1 to 6 and 9 only; 7 and 8 came later
+ * and stand in the code table of НАП's own program (August 2026).
+ */
 export const PAYMENT_CODES = ['5', '6', '8'] as const;
 export type PaymentCode = (typeof PAYMENT_CODES)[number];
 export const FILED_RESULTS = ['PENDING', 'ACCEPTED', 'REJECTED'] as const;

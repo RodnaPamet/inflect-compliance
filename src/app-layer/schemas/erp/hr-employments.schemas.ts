@@ -5,6 +5,7 @@
  * of employment is answered with why it is not supported.
  */
 import { z } from 'zod';
+import { HOURS_BASES } from '@/lib/erp/hr/register-codes';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const id = z.string().min(1).max(40);
@@ -24,6 +25,10 @@ const terms = z
         startMinute: z.number().int(),
         breakMinutes: z.number().int(),
         annualLeaveDays: z.number().int(),
+        registerBasis: z.string().max(3).nullable().optional(),
+        activityCode: z.string().max(4).nullable().optional(),
+        workplaceCode: z.string().max(5).nullable().optional(),
+        hoursBasis: z.enum(HOURS_BASES).nullable().optional(),
         baseSalary: z.string().max(40).optional(),
         salaryCurrency: z.string().max(3).optional(),
     })

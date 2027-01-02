@@ -560,6 +560,13 @@ const LIST_QUERY_INDEXES: readonly CompositeIndex[] = [
             "usecases/erp/hr/payroll/profiles.ts finds the approved values in force for a month (equality on tenantId, bookId and "
             + 'profileStatus, range and ORDER BY on effectiveFrom), and lists a book\'s values on the same prefix (take bounded).',
     },
+    {
+        model: 'ErpOvertimeAgreement',
+        fields: ['tenantId', 'bookId', 'agreementStatus', 'fromYear'],
+        justification:
+            "usecases/erp/hr/overtime-agreements.ts finds the approved hours in force in a year (equality on tenantId, bookId and "
+            + 'agreementStatus, range and ORDER BY on fromYear), and lists a book\'s agreements on the same prefix (take bounded).',
+    },
     // ── The PM module's work items (Islestone module A2b) ──────────
     // Each shape is plan-checked nightly on the 10k seed (tests/pm-perf/plan-checked-queries.ts).
     {
@@ -1407,6 +1414,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpLeaveEntry:
         'usecases/erp/hr/absences.ts reads one employment\'s leave ledger (equality on tenantId and employmentId, ORDER BY entryOn, take 1000), ' +
         'served by [tenantId, employmentId, entryOn].',
+    ErpLabourRecord:
+        'usecases/erp/hr/labour-records.ts reads named employments\' records of one or two kinds (equality on tenantId, employmentId one or a ' +
+        'bounded set, recordKind, bounded), served by [tenantId, employmentId, recordKind] and the unique [employmentId, recordKind, subjectKey, recordNo].',
     ErpTimeMonthApproval:
         'usecases/erp/hr/months.ts reads one month\'s approvals (equality on tenantId and periodCode, ORDER BY revision, bounded), ' +
         'served by [tenantId, periodCode] and the unique [bookId, periodCode, revision].',
@@ -1505,6 +1515,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpInsuredPersonDetail:
         'usecases/erp/hr/declarations/details.ts reads named employments\' details (equality on kind, a bounded set of employments), served by ' +
         'the unique [employmentId, detailKind] and [tenantId, employmentId].',
+    ErpBenefitChange:
+        'Read with the one document it is about ([tenantId, documentId]); listed whole only by the owner export, a page of ids after the last one.',
     ErpNoiMandate:
         'usecases/erp/hr/benefits/mandates.ts lists one book\'s mandates and one signer\'s (equality on tenantId and bookId, bounded; a book has a ' +
         'handful), served by [tenantId, bookId, signerUserId].',
@@ -1528,6 +1540,12 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/owner-export.ts pages by id (equality on tenantId); one row a workspace at most, served by the unique [tenantId].',
     ErpDeclarationEmployerDetail:
         'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded); one row a book, served by [tenantId].',
+    ErpOfficialFile:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded by number and by size), and a filing lists its own few by the unique [tenantId, subjectId, …].',
+    ErpYearSettlement:
+        'usecases/erp/hr/year-end reads a book and year by the unique [tenantId, bookId, taxYear, employeeId, revision]; owner-export.ts pages by id (equality on tenantId, bounded).',
+    ErpYearStatement:
+        'usecases/erp/hr/year-end reads a book and year by the unique [tenantId, bookId, taxYear, sequence], a few rows; owner-export.ts pages by id (equality on tenantId, bounded).',
     ErpDeclarationProtocol:
         'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded by number and by size); one or two an attempt, served by [tenantId, attemptId].',
     // ── The PM module's work configuration (Islestone module A2a) ──

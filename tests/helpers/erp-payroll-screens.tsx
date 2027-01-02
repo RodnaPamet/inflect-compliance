@@ -150,7 +150,7 @@ export function runOf(over: Partial<PayRunView> = {}): PayRunView {
 }
 
 export function slipOf(input: PayrollInput, over: Partial<SpecialistPayslip> = {}): SpecialistPayslip {
-    const figures = figuresOf(input, input.engine === 'payroll-engine/2' ? PROFILE_2027 : PROFILE);
+    const figures = figuresOf(input, input.engine !== 'payroll-engine/1' ? PROFILE_2027 : PROFILE);
     return {
         id: 'slip-1',
         runId: 'run-1',

@@ -5,9 +5,10 @@
  */
 import { badRequest, ConflictError } from '@/lib/errors/types';
 import {
-    APPLICATION_FORMS, isSickNote, normalizeNoteNumber, refusalOf, SICK_NOTE_NUMBER, SICK_REASONS,
-    type ApplicationDetails, type DocumentDetails, type ServiceStatement, type SickNoteDetails,
+    APPLICATION_FORMS, isSickNote, needsLeaveOrder, normalizeNoteNumber, refusalOf, SICK_NOTE_NUMBER, SICK_REASONS,
+    type ApplicationDetails, type ApplicationForm, type ChildDetails, type DocumentDetails, type ParentDetails, type ServiceStatement, type SickNoteDetails,
 } from '@/lib/erp/benefits/contract';
+import { asksAdoption, asksDischarge, capacitiesFor, leaveReasonsFor, mayBeAdopted } from '@/lib/erp/benefits/noi-codes';
 import { isValidEgn, isValidLnch, normalizePersonalIdentifier } from '@/lib/erp/hr/identifiers';
 import { addCalendarDays } from '@/lib/working-days';
 import { invalidField, requireOneOf, requireReference } from '../payroll/setup';
@@ -45,30 +46,62 @@ function cleanSickNote(d: SickNoteDetails): SickNoteDetails {
     return {
         form: 'SICK_NOTE', number, reason: requireOneOf(d.reason, SICK_REASONS, 'reason'), issuedOn: requireDay(d.issuedOn, 'issuedOn'),
         ...span(d.leaveFrom, d.leaveTo, SICK_NOTE_MAX_DAYS), continuation: requireOneOf(d.continuation, ['FIRST', 'CONTINUATION'], 'continuation'),
-        continuesNumber, logNumber: requireText(d.logNumber, 'logNumber', 1, 60),
+        continuesNumber, logNumber: requireText(d.logNumber, 'logNumber', 1, 15),
     };
+}
+
+const identifierOf = (value: string | null, field: string): string | null => {
+    const identifier = value === null || value.trim() === '' ? null : normalizePersonalIdentifier(value);
+    if (identifier !== null && !isValidEgn(identifier) && !isValidLnch(identifier)) throw badRequest('This identifier is not valid.', invalidField(field));
+    return identifier;
+};
+const parentOf = (p: ParentDetails | null, field: string): ParentDetails | null =>
+    p && { fullName: requireText(p.fullName, `${field}.fullName`, 2, 84), identifier: identifierOf(p.identifier, `${field}.identifier`) };
+
+/** A child with no ЕГН is known to НОИ by the birth certificate and a parent; a father's leave at a birth may come before either. */
+function cleanChild(c: ChildDetails, at: string, form: ApplicationForm, leaveFrom: string): ChildDetails {
+    const identifier = identifierOf(c.identifier, `${at}.identifier`);
+    const bornOn = requireDay(c.bornOn, `${at}.bornOn`);
+    const hasEgn = identifier !== null && isValidEgn(identifier);
+    if (bornOn > leaveFrom) throw badRequest('The leave begins on or after the day the child was born.', invalidField(`${at}.bornOn`));
+    const child: ChildDetails = {
+        fullName: requireText(c.fullName, `${at}.fullName`, 2, 84), bornOn, identifier,
+        birthCertificate: hasEgn || c.birthCertificate === null ? null : {
+            number: requireText(c.birthCertificate.number, `${at}.birthCertificate.number`, 1, 15),
+            issuedOn: c.birthCertificate.issuedOn === null ? null : requireDay(c.birthCertificate.issuedOn, `${at}.birthCertificate.issuedOn`),
+        },
+        mother: hasEgn ? null : parentOf(c.mother, `${at}.mother`), father: hasEgn ? null : parentOf(c.father, `${at}.father`),
+    };
+    if ((child.birthCertificate?.issuedOn ?? bornOn) < bornOn) throw badRequest('A birth certificate is issued on or after the birth.', invalidField(`${at}.birthCertificate.issuedOn`));
+    if (!hasEgn && form !== 'ANNEX_3') {
+        if (!child.birthCertificate?.issuedOn) throw badRequest('A child with no ЕГН needs the number and the day of the birth certificate.', invalidField(`${at}.birthCertificate.number`));
+        if (!child.mother && !child.father) throw badRequest('A child with no ЕГН needs the name of a parent.', invalidField(`${at}.mother.fullName`));
+    }
+    return child;
 }
 
 function cleanApplication(d: ApplicationDetails): ApplicationDetails {
     refuseNotOffered(d.form);
+    const form = requireOneOf(d.form, APPLICATION_FORMS, 'form');
     const dates = span(d.leaveFrom, d.leaveTo, APPLICATION_MAX_DAYS);
-    const startsOn = requireDay(d.startsOn, 'startsOn');
-    if (startsOn > dates.leaveTo) throw badRequest('The benefit begins before the leave ends.', invalidField('startsOn'));
-    const identifier = d.child.identifier === null || d.child.identifier.trim() === '' ? null : normalizePersonalIdentifier(d.child.identifier);
-    if (identifier !== null && !isValidEgn(identifier) && !isValidLnch(identifier)) {
-        throw badRequest("The child's identifier is not valid.", invalidField('child.identifier'));
+    const capacity = requireOneOf(d.capacity, capacitiesFor(form), 'capacity');
+    const leaveReason = needsLeaveOrder(form) ? requireOneOf(d.leaveReason, leaveReasonsFor(form, capacity), 'leaveReason') : null;
+    if (d.children.length === 0) throw badRequest('Name the child.', invalidField('children'));
+    const children = d.children.map((c, i) => cleanChild(c, `children.${i}`, form, dates.leaveFrom));
+    const dischargedOn = asksDischarge(form, capacity) ? requireDay(d.dischargedOn, 'dischargedOn') : null;
+    if (dischargedOn !== null && (dischargedOn > dates.leaveFrom || children.some((c) => c.bornOn > dischargedOn))) {
+        throw badRequest('The child left the hospital after the birth and by the first day of the leave.', invalidField('dischargedOn'));
     }
+    if (asksAdoption(form, capacity) && d.adoption === null) throw badRequest('State the days of the adoption.', invalidField('adoption.handedOverOn'));
     return {
-        form: requireOneOf(d.form, APPLICATION_FORMS, 'form'), legalBasis: requireText(d.legalBasis, 'legalBasis', 2, 200),
-        capacity: requireText(d.capacity, 'capacity', 2, 80), startsOn, ...dates,
-        leaveOrder: d.leaveOrder === null ? null : {
-            number: requireText(d.leaveOrder.number, 'leaveOrder.number', 1, 60), signedOn: requireDay(d.leaveOrder.signedOn, 'leaveOrder.signedOn'),
+        form, capacity, leaveReason, ...dates, children, dischargedOn,
+        leaveOrder: d.leaveOrder === null || !needsLeaveOrder(form) ? null : {
+            number: requireText(d.leaveOrder.number, 'leaveOrder.number', 1, 15), signedOn: requireDay(d.leaveOrder.signedOn, 'leaveOrder.signedOn'),
         },
-        child: {
-            fullName: requireText(d.child.fullName, 'child.fullName', 2, 200), bornOn: requireDay(d.child.bornOn, 'child.bornOn'), identifier,
-            order: d.child.order, bornTogether: d.child.bornTogether, birthCertificate: requireText(d.child.birthCertificate, 'child.birthCertificate', 1, 120),
+        adoption: d.adoption === null || !mayBeAdopted(form, capacity) ? null : {
+            handedOverOn: requireDay(d.adoption.handedOverOn, 'adoption.handedOverOn'), courtOn: requireDay(d.adoption.courtOn, 'adoption.courtOn'),
         },
-        logNumber: requireText(d.logNumber, 'logNumber', 1, 60),
+        logNumber: requireText(d.logNumber, 'logNumber', 1, 15),
     };
 }
 

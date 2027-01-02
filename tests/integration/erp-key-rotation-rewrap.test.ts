@@ -110,6 +110,9 @@ const SEED: Record<string, Record<string, string | object>> = {
         employmentId: 'erp-rewrap-employment', componentKind: 'BONUS', fromPeriod: '2026-12', toPeriod: '2026-12', sourceReference: 'erp-rewrap',
         componentStatus: 'ENDED', recordedByUserId: 'erp-rewrap-user', endedByUserId: 'erp-rewrap-user', endedAt: NOW,
     },
+    ErpLabourRecord: {
+        employmentId: 'erp-rewrap-employment', recordKind: 'SERVICE_BEFORE', subjectKey: '-', recordNo: '1', recordedByUserId: 'erp-rewrap-user',
+    },
     ErpReliefStatement: {
         employmentId: 'erp-rewrap-employment', effectiveFrom: '2027-01', statementNumber: '1', sourceReference: 'erp-rewrap', recordedByUserId: 'erp-rewrap-user',
     },
@@ -166,6 +169,20 @@ const SEED: Record<string, Record<string, string | object>> = {
         bookId: 'erp-rewrap-book', declarationKind: 'CONTRIBUTIONS', periodLabel: '2026-12', openCode: 'FIGURES_DIFFER',
         openedByUserId: 'erp-rewrap-user', closeCode: 'RECONCILED', closedByUserId: 'erp-rewrap-approver', closedAt: NOW, version: '2',
     },
+    ErpDeclarationEmployerDetail: { bookId: 'erp-rewrap-book', activityRow: '62', updatedByUserId: 'erp-rewrap-user', updatedAt: NOW },
+    ErpOfficialFile: {
+        bookId: 'erp-rewrap-book', fileSubject: 'DECLARATION', subjectId: 'erp-rewrap-declaration', layoutCode: 'NAP_D1', layoutSha256: HEX, writerCode: 'w/1', contentHash: HEX,
+        officialName: 'EMPL2021.TXT', fileSha256: HEX, byteLength: '10', producedByUserId: 'erp-rewrap-user',
+    },
+    ErpYearSettlement: {
+        bookId: 'erp-rewrap-book', employeeId: 'erp-rewrap-employee', taxYear: '2026', revision: '1', settlementStatus: 'APPROVED', mainEmployer: 'true', sourceHash: HEX, contentHash: HEX, rulesCode: 'R/1',
+        preparedByUserId: 'erp-rewrap-user', decidedByUserId: 'erp-rewrap-approver', decidedAt: NOW, differenceDone: 'true', differenceOn: '2027-01-20', differenceByUserId: 'erp-rewrap-user', differenceRecordedAt: NOW,
+        commandId: 'erp-rewrap-settlement', commandHash: HEX, version: '3',
+    },
+    ErpYearStatement: {
+        bookId: 'erp-rewrap-book', taxYear: '2026', sequence: '1', statementStatus: 'APPROVED', peopleCount: '1', contentHash: HEX, preparedByUserId: 'erp-rewrap-user', decidedByUserId: 'erp-rewrap-approver', decidedAt: NOW,
+        commandId: 'erp-rewrap-statement', commandHash: HEX, version: '2',
+    },
     ErpDeclarationProtocol: {
         attemptId: 'erp-rewrap-attempt', protocolSha256: HEX, protocolMediaType: 'application/pdf', byteLength: '10', recordedByUserId: 'erp-rewrap-user',
     },
@@ -175,6 +192,10 @@ const SEED: Record<string, Record<string, string | object>> = {
         serviceStatedAt: NOW, heldByUserId: 'erp-rewrap-user', heldAt: NOW, releasedByUserId: 'erp-rewrap-user', releasedAt: NOW,
         withdrawalCode: 'ISSUER_ANNULLED', withdrawnByUserId: 'erp-rewrap-user', withdrawnAt: NOW, recordedByUserId: 'erp-rewrap-user',
         commandId: 'erp-rewrap-sick', commandHash: HEX,
+    },
+    ErpBenefitChange: {
+        bookId: 'erp-rewrap-book', employmentId: 'erp-rewrap-employment', documentId: 'erp-rewrap-sick', receivedOn: '2026-12-15', dueOn: '2026-12-18', changeHash: HEX,
+        changeStatus: 'WITHDRAWN', recordedByUserId: 'erp-rewrap-user', withdrawnByUserId: 'erp-rewrap-user', withdrawnAt: NOW, commandId: 'erp-rewrap-change', commandHash: HEX, version: '2',
     },
     ErpNoiCertificate: {
         bookId: 'erp-rewrap-book', employmentId: 'erp-rewrap-employment', documentId: 'erp-rewrap-sick', annex: 'ANNEX_9', recordCode: 'PRESENT',

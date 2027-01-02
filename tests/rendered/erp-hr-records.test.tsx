@@ -154,6 +154,7 @@ import type {
     EmploymentRow,
     HrAccess,
     PayView,
+    RegisterFileState,
     StatutoryView,
     SubmissionView,
 } from '@/lib/erp/hr/wire';
@@ -233,10 +234,12 @@ function hire(over: Partial<EmploymentEventView> = {}): EmploymentEventView {
         status: 'OPEN',
         escalationReference: null,
         escalatedAt: null,
+        prescriptionNumber: null,
+        prescriptionOn: null,
         version: 1,
         submissions: [],
         prepareRefusal: null,
-        can: { prepare: false, escalate: false, cancel: false },
+        can: { prepare: false, escalate: false, prescribe: false, cancel: false },
         ...over,
     };
 }
@@ -259,8 +262,14 @@ const CONTRACT: ContractVersionView = {
     startMinute: 540,
     breakMinutes: 60,
     annualLeaveDays: 20,
+    registerBasis: '001',
+    activityCode: '6920',
+    workplaceCode: '68134',
+    hoursBasis: 'DAY',
     createdAt: '2026-12-28T10:00:00.000Z',
 };
+
+const FILE: RegisterFileState = { missing: [], problems: [], obstacle: null, replaces: false, late: false, prescribed: false, canWrite: false };
 
 const MAY_NOTHING: EmploymentDetail['can'] = {
     amend: false,
@@ -528,6 +537,8 @@ describe('restricted data', () => {
         await click('erp-hr-contract-submit');
         const terms = sent()[0].body.terms as Record<string, unknown>;
         expect(terms).toMatchObject({ positionTitle: 'Accountant', signedOn: '2027-02-01' });
+        // The codes carry on; the change's own ground is asked for again.
+        expect(terms).toMatchObject({ registerBasis: null, activityCode: '6920', workplaceCode: '68134', hoursBasis: 'DAY' });
         expect(terms).not.toHaveProperty('baseSalary');
         expect(terms).not.toHaveProperty('salaryCurrency');
     });
@@ -663,20 +674,23 @@ describe('the register record', () => {
     });
 
     it('prepares a record, and says why it cannot be prepared', async () => {
-        show(detail({ events: [hire({ can: { prepare: true, escalate: false, cancel: false } })] }), ACCESS, 'register');
+        show(detail({ events: [hire({ can: { prepare: true, escalate: false, prescribe: false, cancel: false } })] }), ACCESS, 'register');
         answers.push(async () => jsonResponse(200, hire()));
         await click('erp-hr-prepare-ev-1');
+        expect(sent()).toEqual([]);
+        // Nothing typed asks for nothing: the record is made as it always was.
+        await click('erp-hr-prepare-submit');
         expect(sent()).toEqual([{ url: '/api/t/acme/erp/hr/events/ev-1/submissions', method: 'POST', body: {} }]);
         expect(mockRereads).toContain(DETAIL);
         cleanup();
-        show(detail({ events: [hire({ prepareRefusal: 'ESCALATION_REQUIRED', can: { prepare: false, escalate: true, cancel: false } })] }), ACCESS, 'register');
+        show(detail({ events: [hire({ prepareRefusal: 'ESCALATION_REQUIRED', can: { prepare: false, escalate: true, prescribe: false, cancel: false } })] }), ACCESS, 'register');
         expect(el('erp-hr-prepare-ev-1')).toBeNull();
         expect(text('erp-hr-prepare-refusal-ev-1')).toContain('Record the reference from the labour inspectorate first.');
         expect(el('erp-hr-escalate-ev-1')).not.toBeNull();
     });
 
     it('names what the next record is: the first one, or a correction of what was registered', () => {
-        const can = { prepare: true, escalate: false, cancel: false };
+        const can = { prepare: true, escalate: false, prescribe: false, cancel: false };
         show(detail({ events: [hire({ can }), hire({ id: 'ev-2', status: 'REGISTERED', can })] }), ACCESS, 'register');
         expect(text('erp-hr-prepare-ev-1')).toBe('Prepare record');
         expect(text('erp-hr-prepare-ev-2')).toBe('Prepare correction');
@@ -699,12 +713,130 @@ describe('the register record', () => {
             terminationGround: null,
             answersProtocol: null,
         };
-        mockSwrStore.set('/erp/hr/submissions/s-1/payload', { record, intact: false });
+        mockSwrStore.set('/erp/hr/submissions/s-1/payload', { record, intact: false, file: FILE, files: [] });
         show(withRecord({}), ACCESS, 'register');
         expect(mockSwrPaths).not.toContain('/erp/hr/submissions/s-1/payload');
         await click('erp-hr-record-s-1');
         expect(text('erp-hr-record')).toContain(EGN);
         expect(el('erp-hr-record-altered')).not.toBeNull();
+    });
+});
+
+describe('the file for the register', () => {
+    const withRecord = (s: Partial<SubmissionView>) => detail({ events: [hire({ submissions: [submission(s)] })] });
+    const PAYLOAD = '/erp/hr/submissions/s-1/payload';
+    const RECORD = {
+        employer: { taxpayerId: '000000000', legalName: 'Example Ltd' },
+        person: { statutoryName: 'Ana Petrova Example', identifierKind: 'EGN', personalIdentifier: EGN },
+        employmentNumber: 'E-0001',
+        occurredOn: '2026-12-28',
+        effectiveOn: '2027-01-04',
+        contract: null,
+        terminationGround: null,
+        answersProtocol: null,
+    };
+    async function open(file: Partial<RegisterFileState>, status: SubmissionView['status'] = 'APPROVED') {
+        mockSwrStore.set(PAYLOAD, { record: RECORD, intact: true, file: { ...FILE, canWrite: true, ...file }, files: [] });
+        show(withRecord({ status }), ACCESS, 'register');
+        await click('erp-hr-record-s-1');
+    }
+    const WRITE = 'erp-official-write-register';
+
+    it('is written from an approved record with nothing in its way, and read again', async () => {
+        await open({});
+        answers.push(async () => jsonResponse(201, { id: 'f-1', name: 'ETZ000000000.XML' }));
+        answers.push(async () => jsonResponse(404, {}));
+        await act(async () => {
+            fireEvent.click(el(WRITE)!);
+            await new Promise((r) => setTimeout(r, 0));
+        });
+        expect(fetchMock.mock.calls[0]).toEqual(['/api/t/acme/erp/hr/submissions/s-1/file', expect.objectContaining({ method: 'POST', body: '{}' })]);
+        expect(mockRereads).toContain(PAYLOAD);
+        expect(document.body.textContent).toContain('is not proof that the record was entered');
+    });
+
+    it('names each thing missing and each that does not fit, and offers no file', async () => {
+        await open({ missing: ['activityCode', 'endReason'], problems: [{ field: 'workinghours', code: 'BAD_VALUE' }] });
+        expect(text('erp-register-file-missing')).toContain('Activity code of the work');
+        expect(text('erp-register-file-missing')).toContain('Article of law for the end');
+        expect(text('erp-register-file-missing')).toContain('Field working hours, in whole hours: not a value the form takes');
+        expect(el(WRITE)).toBeNull();
+    });
+
+    it('waits for the prescription once the deadline has passed, then says where the file goes', async () => {
+        await open({ late: true });
+        expect(text('erp-register-file-late')).toContain('only on a prescription');
+        expect(el(WRITE)).toBeNull();
+        cleanup();
+        await open({ late: true, prescribed: true });
+        expect(el('erp-register-file-late')).toBeNull();
+        expect(text('erp-register-file-carrier')).toContain('NRA office');
+        expect(el(WRITE)).not.toBeNull();
+    });
+
+    it('says why a record has no file at all, and that one not yet approved gets it later', async () => {
+        await open({ obstacle: 'PRIOR_UNKNOWN' });
+        expect(text('erp-register-file-obstacle')).toContain('File the correction by hand.');
+        expect(el(WRITE)).toBeNull();
+        cleanup();
+        await open({ canWrite: false }, 'VALIDATED');
+        expect(document.body.textContent).toContain('once somebody else has approved the record');
+        expect(el(WRITE)).toBeNull();
+    });
+
+    it('takes what the end needs, and refuses half a length of service before it is sent', async () => {
+        const ending = hire({ eventKind: 'TERMINATION', terminationGround: 'MUTUAL_AGREEMENT', can: { prepare: true, escalate: false, prescribe: false, cancel: false } });
+        show(detail({ events: [ending] }), ACCESS, 'register');
+        await click('erp-hr-prepare-ev-1');
+        const reason = screen.getByTestId('erp-hr-prepare-reason');
+        expect(within(reason).getAllByRole('option').map((o) => o.textContent)).toEqual(['—', '002 · чл. 325, ал. 1, т. 1 КТ']);
+        fireEvent.change(reason, { target: { value: '002' } });
+        type('erp-hr-prepare-leave', '3');
+        type('erp-hr-prepare-service-years', '2');
+        type('erp-hr-prepare-service-months', '12');
+        await click('erp-hr-prepare-submit');
+        expect(text('erp-hr-prepare-error')).toContain('up to 11 months');
+        expect(sent()).toEqual([]);
+        type('erp-hr-prepare-service-months', '4');
+        answers.push(async () => jsonResponse(200, hire()));
+        await click('erp-hr-prepare-submit');
+        expect(sent()[0].body).toEqual({ end: { reasonCode: '002', usedLeaveDays: 3, serviceTime: '020400' } });
+    });
+
+    it('asks why an accepted record changes, with the day, and can forget what the last one said', async () => {
+        const can = { prepare: true, escalate: false, prescribe: false, cancel: false };
+        show(detail({ events: [hire({ status: 'REGISTERED', can, submissions: [submission({ status: 'ACCEPTED' })] })] }), ACCESS, 'register');
+        await click('erp-hr-prepare-ev-1');
+        fireEvent.change(screen.getByTestId('erp-hr-prepare-because'), { target: { value: 'GARNISHMENT_RECEIVED' } });
+        await click('erp-hr-prepare-submit');
+        expect(text('erp-hr-prepare-error')).toContain('Add the day it happened.');
+        pickDay('erp-hr-prepare-because-on', '2027-01-04');
+        await click('erp-hr-prepare-fresh');
+        answers.push(async () => jsonResponse(200, hire()));
+        await click('erp-hr-prepare-submit');
+        expect(sent()[0].body).toEqual({ names: null, garnishment: null, because: { kind: 'GARNISHMENT_RECEIVED', on: '2027-01-04' } });
+    });
+
+    it('records the prescription of a late record with the version on screen', async () => {
+        const can = { prepare: false, escalate: false, prescribe: true, cancel: false };
+        show(detail({ events: [hire({ deadlineState: 'LATE', can, version: 4 })] }), ACCESS, 'register');
+        expect(text('erp-hr-late-ev-1')).toContain('prescription of the labour inspectorate');
+        await click('erp-hr-prescribe-ev-1');
+        type('erp-hr-prescribe-number', 'PR-17');
+        await click('erp-hr-prescribe-submit');
+        expect(text('erp-hr-prescribe-error')).toContain('Add the date of the prescription.');
+        pickDay('erp-hr-prescribe-day', '2027-01-04');
+        answers.push(async () => jsonResponse(200, hire()));
+        await click('erp-hr-prescribe-submit');
+        expect(sent()).toEqual([
+            { url: '/api/t/acme/erp/hr/events/ev-1/prescription', method: 'POST', body: { prescriptionNumber: 'PR-17', prescriptionOn: '2027-01-04', expectedVersion: 4 } },
+        ]);
+    });
+
+    it('names what is not filed from here', () => {
+        show(detail(), ACCESS, 'register');
+        expect(text('erp-register-limits')).toContain('The start of work has no record of its own.');
+        expect(text('erp-register-limits')).toContain('A management contract is not an employment');
     });
 });
 

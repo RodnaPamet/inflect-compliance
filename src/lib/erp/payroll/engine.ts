@@ -11,9 +11,15 @@
  *
  * The readings an accountant still has to confirm: work on a public holiday
  * that falls on a week day earns the day and the supplement; overtime and
- * holiday supplements are counted on the salary alone; and pay codes do not
- * say on which day overtime was worked, so a rate below the weekend minimum
- * raises a notice.
+ * holiday supplements are counted on the salary alone.
+ *
+ * From `payroll-engine/3` the time says on which kind of day overtime was
+ * worked, and each kind has its rate (Labour Code art. 262(1)). An employer
+ * agrees one overtime rate; where the law's own minimum for the day is higher,
+ * the minimum is paid. Overtime on a public holiday is paid once at the
+ * holiday's rate (art. 262(1), point 3, and art. 264: twice the pay), never at
+ * both supplements. Before it, pay codes did not say, so a rate below the
+ * weekend minimum raises a notice.
  *
  * @module lib/erp/payroll/engine
  */
@@ -43,6 +49,8 @@ export const PAYSLIP_LINE_CODES = [
     'PERMANENT_ALLOWANCE',
     'PAID_LEAVE',
     'OVERTIME',
+    'OVERTIME_REST_DAY',
+    'OVERTIME_HOLIDAY',
     'HOLIDAY_SUPPLEMENT',
     'NIGHT_SUPPLEMENT',
     'EMPLOYER_SICK_PAY',
@@ -95,6 +103,8 @@ export const PAYROLL_NOTICES = [
 ] as const;
 export type PayrollNotice = (typeof PAYROLL_NOTICES)[number];
 
+/** The codes that came with the third calculation. An older one is never given them. */
+const BY_DAY_CODES: readonly string[] = ['OVERTIME_REST_DAY', 'OVERTIME_HOLIDAY'];
 /** A month's leave base needs this many worked days (Labour Code art. 177). */
 const LEAVE_BASE_WORKED_DAYS = 10;
 /** Overtime on a rest day (Labour Code art. 262). */
@@ -165,6 +175,8 @@ function inputIsSound(input: PayrollInput, ruleset: PayrollRuleset): boolean {
     if (input.engine !== payrollEngineOf(ruleset) || !rulesetCovers(ruleset, input.periodCode)) return false;
     if (!reliefsAreSound(input, ruleset)) return false;
     if (!isUnits(input.monthScheduledDays) || input.monthScheduledDays < 1 || input.monthScheduledDays > 31) return false;
+    if (readsTheDay(ruleset) !== (input.yearScheduledDays !== undefined)) return false;
+    if (input.yearScheduledDays !== undefined && (!isUnits(input.yearScheduledDays) || input.yearScheduledDays < 1 || input.yearScheduledDays > 366)) return false;
     if (!isUnits(input.unusedLeaveDays) || (input.leaveDailyMinor !== null && !isUnits(input.leaveDailyMinor))) return false;
     if (input.leaveBaseMonthDays != null && (!isUnits(input.leaveBaseMonthDays) || input.leaveBaseMonthDays < 1)) return false;
     let before = '';
@@ -195,6 +207,9 @@ export function hasNoEmployment(input: PayrollInput): boolean {
 
 /** The first calculation never held the pay to the minimum wage, and a month it paid is worked out again as it was. */
 const checksMinimumWage = (ruleset: PayrollRuleset) => payrollEngineOf(ruleset) !== 'payroll-engine/1';
+
+/** Overtime by its day, and leave pay by the ordinance (P32.3). */
+const readsTheDay = (ruleset: PayrollRuleset) => payrollEngineOf(ruleset) === 'payroll-engine/3';
 
 /** Totals say what food vouchers were taxed only under rules that tax them. */
 const withVoucherTax = (totals: PayslipTotals, ruleset: PayrollRuleset, voucherTaxMinor: number): PayslipTotals =>
@@ -271,7 +286,8 @@ export function calculatePayslip(
     if (checksMinimumWage(ruleset) && input.segments.some((s) => s.scheduledDays > 0 && belowMinimumWage(s, ruleset))) return isolated('PAY_BELOW_MINIMUM');
 
     // ─── The month's time ─────────────────────────────────────────────────
-    const known: readonly string[] = ERP_PAY_CODES;
+    const byDay = readsTheDay(ruleset);
+    const known: readonly string[] = byDay ? ERP_PAY_CODES : ERP_PAY_CODES.filter((c) => !BY_DAY_CODES.includes(c));
     if (Object.keys(input.time).some((code) => !known.includes(code))) return isolated('TIME_CODE_UNKNOWN');
     const units = (code: ErpPayCodeName) => (Object.hasOwn(input.time, code) ? input.time[code] : { minutes: 0, days: 0 });
     const monthDays = input.monthScheduledDays;
@@ -355,19 +371,30 @@ export function calculatePayslip(
         under: BigInt(sum(weights)),
     };
     const fromThisMonth = input.leaveDailyMinor === null;
-    const leaveDaily: Exact =
+    const yearDays = input.yearScheduledDays;
+    const ownDay: Exact =
         input.leaveDailyMinor === null
-            ? times(plus(agreedMonthly, exact([total('PERMANENT_ALLOWANCE')])), [], [monthDays])
+            ? yearDays !== undefined
+                // The month's agreed pay over the year's average month of working days (НСОРЗ чл. 18, ал. 1, изр. 2).
+                ? times(plus(agreedMonthly, exact([total('PERMANENT_ALLOWANCE')])), [12], [yearDays])
+                : times(plus(agreedMonthly, exact([total('PERMANENT_ALLOWANCE')])), [], [monthDays])
             : input.leaveBaseMonthDays != null
               ? exact([input.leaveDailyMinor, input.leaveBaseMonthDays], [monthDays])
               : exact([input.leaveDailyMinor]);
+    // A full day of leave is never paid under the minimum wage's day (НСОРЗ чл. 19, ал. 2).
+    const fullDays = segments.every((s) => s.dailyMinutes >= FULL_DAY_MINUTES);
+    const leaveDaily = byDay && fullDays ? larger(ownDay, exact([ruleset.minimumWageMinor], [monthDays])) : ownDay;
     const leaveOperands = {
         dailyMinor: cents(leaveDaily),
         ...(fromThisMonth
-            ? { agreedMonthlyMinor: cents(agreedMonthly) + total('PERMANENT_ALLOWANCE'), monthScheduledDays: monthDays }
+            ? {
+                  agreedMonthlyMinor: cents(agreedMonthly) + total('PERMANENT_ALLOWANCE'),
+                  ...(yearDays === undefined ? { monthScheduledDays: monthDays } : { yearScheduledDays: yearDays }),
+              }
             : input.leaveBaseMonthDays != null
               ? { baseDailyMinor: input.leaveDailyMinor ?? 0, baseMonthDays: input.leaveBaseMonthDays, monthScheduledDays: monthDays }
               : {}),
+        ...(leaveDaily === ownDay ? {} : { minimumWageMinor: ruleset.minimumWageMinor }),
     };
     if (paidLeaveDays + input.unusedLeaveDays > 0) {
         if (fromThisMonth) notices.add('LEAVE_BASE_THIS_MONTH');
@@ -388,17 +415,22 @@ export function calculatePayslip(
     const overtimeMinutes = units('OVERTIME').minutes;
     const holidayMinutes = units('HOLIDAY').minutes;
     const nightMinutes = units('NIGHT').minutes;
-    if (!single && overtimeMinutes + holidayMinutes > 0) notices.add('SUPPLEMENT_HOURLY_AVERAGED');
-    if (overtimeMinutes > 0 && profile.overtimeBp < REST_DAY_OVERTIME_BP) notices.add('OVERTIME_DAY_UNKNOWN');
-    if (overtimeMinutes > 0 && holidayMinutes > 0) notices.add('HOLIDAY_WITH_OVERTIME');
-    const overtime =
-        overtimeMinutes > 0
+    const restDayOvertimeMinutes = units('OVERTIME_REST_DAY').minutes;
+    const holidayOvertimeMinutes = units('OVERTIME_HOLIDAY').minutes;
+    if (!single && overtimeMinutes + restDayOvertimeMinutes + holidayOvertimeMinutes + holidayMinutes > 0) notices.add('SUPPLEMENT_HOURLY_AVERAGED');
+    if (!byDay && overtimeMinutes > 0 && profile.overtimeBp < REST_DAY_OVERTIME_BP) notices.add('OVERTIME_DAY_UNKNOWN');
+    if (!byDay && overtimeMinutes > 0 && holidayMinutes > 0) notices.add('HOLIDAY_WITH_OVERTIME');
+    const overtimeLine = (lineKey: string, code: PayslipLineCode, minutes: number, supplementBp: number, rule: string) =>
+        minutes > 0
             ? line(
-                  'overtime', 'EARNINGS', 'OVERTIME',
-                  cents(times(perMinute, [overtimeMinutes, FULL_BP + profile.overtimeBp], [FULL_BP])),
-                  { minutes: overtimeMinutes, hourlyMinor, supplementBp: profile.overtimeBp }, 'minimumOvertimeBp',
+                  lineKey, 'EARNINGS', code, cents(times(perMinute, [minutes, FULL_BP + supplementBp], [FULL_BP])),
+                  { minutes, hourlyMinor, supplementBp }, rule,
               )
             : 0;
+    const overtime =
+        overtimeLine('overtime', 'OVERTIME', overtimeMinutes, profile.overtimeBp, 'minimumOvertimeBp') +
+        overtimeLine('overtime-rest-day', 'OVERTIME_REST_DAY', restDayOvertimeMinutes, Math.max(profile.overtimeBp, ruleset.minimumRestDayOvertimeBp ?? 0), 'minimumRestDayOvertimeBp') +
+        overtimeLine('overtime-holiday', 'OVERTIME_HOLIDAY', holidayOvertimeMinutes, Math.max(profile.overtimeBp, profile.holidayBp), 'minimumHolidayBp');
     const holiday =
         holidayMinutes > 0
             ? line(
@@ -563,7 +595,9 @@ export function calculatePayslip(
     const employerContributionsMinor = sum(funds.map((f) => f.employerMinor));
 
     // ─── Tax, net and cost ────────────────────────────────────────────────
-    const taxableCashMinor = insurableCash + unusedLeave;
+    // The days the employer pays for a sickness are insured and not taxed, where the rules say so.
+    const untaxedSickPayMinor = ruleset.employerSickPayUntaxed ? employerSickPay : 0;
+    const taxableCashMinor = insurableCash - untaxedSickPayMinor + unusedLeave;
     const taxableBenefitsMinor = taxableBenefit + taxOnlyBenefit;
     const typedRelief = total('TAX_RELIEF');
     // The law takes the reduced capacity first and the children from what is left, and neither below nothing.
@@ -591,7 +625,7 @@ export function calculatePayslip(
     const taxBaseMinor = line(
         'tax-base', 'TAX', 'TAX_BASE',
         Math.max(0, taxableCashMinor + taxableBenefitsMinor - employeeContributionsMinor - reliefMinor),
-        { taxableCashMinor, taxableBenefitsMinor, employeeContributionsMinor, reliefMinor }, 'incomeTaxBp',
+        { taxableCashMinor, taxableBenefitsMinor, employeeContributionsMinor, reliefMinor, ...(untaxedSickPayMinor > 0 ? { untaxedSickPayMinor } : {}) }, 'incomeTaxBp',
     );
     const incomeTaxMinor = line(
         'income-tax', 'TAX', 'INCOME_TAX', share(taxBaseMinor, ruleset.incomeTaxBp),
@@ -609,7 +643,7 @@ export function calculatePayslip(
     const netDeductionsMinor = sum(
         of('NET_DEDUCTION').map((c) => line(`component:${c.id}`, 'DEDUCTION', 'NET_DEDUCTION', c.amountMinor, { label: c.label }, null, c.id)),
     );
-    const cashGrossMinor = taxableCashMinor + exemptAllowance;
+    const cashGrossMinor = taxableCashMinor + untaxedSickPayMinor + exemptAllowance;
     const netPayMinor = cashGrossMinor - employeeContributionsMinor - incomeTaxMinor - voucherTaxMinor - netDeductionsMinor;
     if (netPayMinor < 0 && options.netMayBeNegative !== true) return isolated('NET_NEGATIVE');
     line('net', 'NET', 'NET_PAY', netPayMinor, {

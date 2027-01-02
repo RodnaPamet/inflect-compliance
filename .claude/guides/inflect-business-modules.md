@@ -2265,7 +2265,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   writer (`reliefs.ts`), written once, its children and disability sealed and in
   no audit row or refusal. What a day off does to a statutory day is
   `src/lib/erp/tax-days.ts` alone: never move the 10th or the 25th until an
-  accountant says so. A run freezes its inputs and its posting map when prepared; approval
+  accountant says so. The minimum insurable income of each activity and group
+  (`insurance-floors.ts`, P32.2) is offered in the form and never filled by
+  itself; a typed floor under it is refused when proposed, and at calculation
+  from 2027 only, because 2026's approved profiles keep their results. A new
+  budget act adds a table there as it adds a rule set here. A run freezes its
+  inputs and its posting map when prepared; approval
   (never the preparer or submitter) rebuilds every input, compares every hash
   and refuses with codes only. Inputs, payslips, obligations and approved runs
   are written once: a mistake is corrected by a DELTA run, never by an edit,
@@ -2284,6 +2289,30 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   approver may be on the payroll, and it is shown. Kept 50 years (U21). The
   brakes are `src/lib/erp/payroll/brakes.ts`; reading and verifying approved
   payslips never stops.
+- **The Labour Code's limits on overtime and leave** (P32.3,
+  `docs/implementation-notes/2027-01-02-erp-labour-limits.md`;
+  `src/lib/erp/hr/{labour-limits,leave-years,overtime-book}.ts`). Overtime that
+  was WORKED is recorded and paid whatever it passes (КТ чл. 149, 262): a limit
+  of чл. 146, a missing case of чл. 144 or a protected person is a FINDING, and
+  from `LABOUR_LIMITS_FROM` (January 2027) the month waits
+  (`OVERTIME_NOT_ACKNOWLEDGED`) until a second person answers with a reason for
+  exactly those findings (keyed hash; a change asks again). Never turn one into
+  a refusal to record hours. The limits are the PERSON's in a book, across
+  employments, and a month's approval asks about every approved month of its
+  year too (`unansweredOvertimeInTx`): a change in January can pass a limit in an
+  approved March. A reader without the payroll key is never told that the law,
+  and not a statement, forbids somebody's overtime: that is their age. Statements (the case and order, the answer, the
+  service before, the years of an opening balance, a postponement) are
+  `ErpLabourRecord`, one sealed column, written once and numbered; which
+  protected group somebody is in is never stored. Employers may have up to 300
+  hours a year by an `ErpOvertimeAgreement` a second person approved; ending
+  one is a new proposal of 150. Time months carry `OVERTIME_REST_DAY` and
+  `OVERTIME_HOLIDAY`, and `payroll-engine/3` with `BG-2027-01-R2` pays them;
+  `BG-2027-01` stays, unused, in `REPLACED_RULESETS` with its hash. Leave is
+  used in the order it lapses (чл. 176а) in `leaveYears`, derived on reading:
+  the ledger's entries are never rewritten, and what lapsed is not paid at the
+  end. Reading the book of overtime goes on record, so no screen reads it
+  unasked; its report is a person's to file, and nothing is sent.
 - **ERP's invoices, bills and protocols of a VAT month**
   (`docs/implementation-notes/2026-12-31-erp-vat-month.md`). A sales document's
   lines are priced by the server from quantity, unit price and discount
@@ -2460,9 +2489,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   НАП's declarations 1 and 6 and НОИ's annexes 9 and 10. Every act takes
   payroll's keys and `erp.payroll_view` (НОИ: `erp.medical_view`), a PERSON,
   and two people always: P17's to P19's one-person settings do not reach here.
-  Nothing is sent. `ERP_DECLARATION_DISPATCH_ACTIVE` is false, no adapter names
-  an address (U17), and no official file is written: the layouts are not
-  pinned, so only a control sheet exists. Never write an exporter from memory.
+  Nothing is sent. `ERP_DECLARATION_DISPATCH_ACTIVE` is false and no adapter
+  names an address (U17). The official files a person uploads are the next
+  bullet's.
   A receipt is a number, never an acceptance; acceptance comes from the kept
   protocol. An UNKNOWN attempt is never repeated; a person records what the
   portal shows. The planner (`plan.ts`) files only what the authority has not
@@ -2481,6 +2510,39 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   and its releases. Locks: `lockTimeMonthsInTx`, `lockPayrollInTx`, then
   `lockErpBook`. The purge keeps every table (50 years, U21). The rules are not
   read by an accountant (U10).
+- **The official files of payroll and benefits** (P32, `src/lib/erp/official/`,
+  `usecases/erp/hr/official-files.ts`,
+  `docs/implementation-notes/2027-01-02-erp-official-files.md`): declarations 1
+  and 6, the employment register's record, the чл. 73 ал. 6 statement and НОИ's
+  annexes 9 and 10. ERP writes the file, a person checks it in the authority's
+  own program, signs and uploads it. Nothing is sent, and no certificate,
+  password or КЕП is ever asked for.
+  - **Never write or change an exporter from memory.** Each layout is pinned to
+    the bytes of the authority's document (`pins.ts`), and a file is written
+    only from a pinned one: the schema's own bytes, or the field table's digest.
+    A new form is a newly downloaded document, a new pin and a new reading.
+    Every file is checked against the published schema before it is kept.
+  - `acceptedBy` is null for every layout: nobody has loaded a file into the
+    authority's program yet, and the screens say so. Set it from that program's
+    report, never because our own check passed.
+  - A file is `ErpOfficialFile`: written once, sealed, with its SHA-256, found
+    again by what it states (keyed hash). Never regenerate a filed one; once the
+    authority answered, no other is written for it (`ERP_BENEFIT_ANSWERED`).
+    Raise the writer's code when the same content gives other bytes. A
+    rehearsal's file is named `TEST_…`.
+  - A refusal names the FIELD and what is wrong, never the value. Names go in
+    Cyrillic only; ERP transliterates nothing.
+  - НОИ's file is the live mandate's signer's alone, to write, list and take
+    away. What changes after НОИ accepted one (`ErpBenefitChange`, due three
+    working days after the employer learned of it) is certified on section II of
+    a certificate of its own; a correction of the paper itself is still CORRECT
+    or DELETE. The end of the contract is believed only from the employment
+    record. The log of papers names people with sickness papers, so each read of
+    it goes on record.
+  - The codes НОИ takes together (who asks, for which leave, which change) are
+    `benefits/noi-codes.ts`, read from its published lists. Certificates made
+    before P32 (`isPreparedAnew` false) carry no codes: discard and prepare
+    again, never fill them in.
 - **ERP's stock costing and Audit export (P26)** (`erp-costing.prisma`,
   `src/app-layer/usecases/erp/costing/`, pure rules in `src/lib/erp/costing/`;
   notes `docs/implementation-notes/2026-12-24-erp-stock-*.md`). A person starts

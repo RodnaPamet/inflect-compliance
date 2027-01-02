@@ -39,7 +39,7 @@ const states = async (s: FilingShop) => {
 
 describe('one month, filed and refused in parts', () => {
     let s: FilingShop;
-    beforeAll(async () => { s = await openFilingShop(prisma, 'fr-a', ['Synthetic Test Alfa', 'Synthetic Test Bravo', 'Synthetic Test Charlie']); });
+    beforeAll(async () => { s = await openFilingShop(prisma, 'fr-a', ['Синтетична Тестова Алфова', 'Синтетична Тестова Браво', 'Синтетична Тестова Чарлиева']); });
     afterAll(() => s.close());
 
     it('finishes a month whose one form was answered and whose other never arrived, after a name changed', async () => {
@@ -47,7 +47,7 @@ describe('one month, filed and refused in parts', () => {
         const { NAP_D1, NAP_D6 } = await s.handOff(Object.values(await s.ready(d.id)));
         await s.decide(await s.receipt(NAP_D1, 'A1'), 'ACCEPTED');
         await s.notSent(NAP_D6);
-        const { version } = await saveDeclarationName(s.w.clerk, s.people[0].id, { familyName: 'Alfova', initials: 'ST', expectedVersion: null });
+        const { version } = await saveDeclarationName(s.w.clerk, s.people[0].id, { familyName: 'Алфова-Новакова', initials: 'СТ', expectedVersion: null });
         expect(version).toBe(1);
 
         // It cannot be put aside: half of it stands at the authority. So the other half goes as approved.
@@ -96,7 +96,7 @@ describe('one month, filed and refused in parts', () => {
 
 describe('pay that moves between filings', () => {
     let s: FilingShop;
-    beforeAll(async () => { s = await openFilingShop(prisma, 'fr-b', ['Synthetic Test Delta', 'Synthetic Test Echo', 'Synthetic Test Foxtrot', 'Synthetic Test Golf'], { 'Synthetic Test Golf': { terms: false } }); });
+    beforeAll(async () => { s = await openFilingShop(prisma, 'fr-b', ['Синтетична Тестова Делтова', 'Синтетична Тестова Ехова', 'Синтетична Тестова Фокстротова', 'Синтетична Тестова Голфова'], { 'Синтетична Тестова Голфова': { terms: false } }); });
     afterAll(() => s.close());
 
     it('names somebody left out of payroll, and the month is not whole without them', async () => {
@@ -144,7 +144,7 @@ describe('pay that moves between filings', () => {
 
 describe('answers that come late, twice, or to the wrong filing', () => {
     let s: FilingShop;
-    beforeAll(async () => { s = await openFilingShop(prisma, 'fr-c', ['Synthetic Test Hotel', 'Synthetic Test India', 'Synthetic Test Juliet']); });
+    beforeAll(async () => { s = await openFilingShop(prisma, 'fr-c', ['Синтетична Тестова Хотелова', 'Синтетична Тестова Индиева', 'Синтетична Тестова Жулиетова']); });
     afterAll(() => s.close());
     const count = () => prisma.erpDeclarationAttemptEvent.count({ where: { tenantId: s.w.tenantId } });
 
@@ -196,7 +196,7 @@ describe('answers that come late, twice, or to the wrong filing', () => {
 
 describe('rows changed behind the usecases', () => {
     let s: FilingShop;
-    beforeAll(async () => { s = await openFilingShop(prisma, 'fr-d', ['Synthetic Test Kilo', 'Synthetic Test Lima', 'Synthetic Test Mike']); });
+    beforeAll(async () => { s = await openFilingShop(prisma, 'fr-d', ['Синтетична Тестова Килова', 'Синтетична Тестова Лимова', 'Синтетична Тестова Майкова']); });
     afterAll(() => s.close());
 
     const wrote = (sql: string, as: 'owner' | 'app_user' = 'owner') => writeAs(prisma, s.w.tenantId, sql, as);
@@ -260,7 +260,7 @@ describe('rows changed behind the usecases', () => {
 
 describe('one form taken and the other refused', () => {
     let s: FilingShop;
-    beforeAll(async () => { s = await openFilingShop(prisma, 'fr-e', ['Synthetic Test Papa', 'Synthetic Test Quebec', 'Synthetic Test Romeo']); });
+    beforeAll(async () => { s = await openFilingShop(prisma, 'fr-e', ['Синтетична Тестова Папова', 'Синтетична Тестова Квебекова', 'Синтетична Тестова Ромеова']); });
     afterAll(() => s.close());
     const sent = async (id: string) => { const d = await readDeclaration(s.w.clerk, id); return [d.records.length, d.columns.length]; };
     const services = async (id: string) => (await readDeclaration(s.w.clerk, id)).attempts.map((a) => a.service).sort();

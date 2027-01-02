@@ -70,6 +70,8 @@ export const august = (over: Partial<PayrollInput> = {}): PayrollInput =>
     });
 
 export const JANUARY = '2027-01';
+/** The working days of 2027: its 261 week days less twelve of holiday. */
+export const YEAR_DAYS_2027 = 249;
 
 /** As `PROFILE`, held to 2027: activity 62 carries 0.4%, and the floors are those of its annex. */
 export const PROFILE_2027: PayrollEmployerProfile = {
@@ -84,9 +86,10 @@ export const PROFILE_2027: PayrollEmployerProfile = {
 /** A full January 2027, twenty working days, on 1,000.00 a month, group 4, born after 1959. Nothing is stated for tax reliefs. */
 export const january = (over: Partial<PayrollInput> = {}): PayrollInput =>
     july({
-        engine: 'payroll-engine/2',
+        engine: 'payroll-engine/3',
         periodCode: JANUARY,
         monthScheduledDays: 20,
+        yearScheduledDays: YEAR_DAYS_2027,
         segments: [segment({ from: '2027-01-01', to: '2027-01-31', scheduledDays: 20 })],
         time: { REGULAR: days(20) },
         reliefs: null,

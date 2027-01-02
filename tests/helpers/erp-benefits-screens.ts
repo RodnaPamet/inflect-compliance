@@ -13,11 +13,11 @@ export function certificateSummary(over: Partial<CertificateSummary> = {}): Cert
 export function documentRow(over: Partial<BenefitDocumentRow> = {}): BenefitDocumentRow {
     return {
         id: 'd-1', bookId: 'b-1', person: PERSON, documentKind: 'SICK_NOTE', documentStatus: 'RECORDED', presentedOn: '2026-07-20', dueOn: '2026-08-10', fileBy: '2026-08-10',
-        state: 'TO_PREPARE', received: false, overdue: false, needsAbsence: false, needsService: false, certificate: null, version: 3, ...over,
+        state: 'TO_PREPARE', received: false, overdue: false, needsAbsence: false, needsService: false, certificate: null, changeDueOn: null, changeOverdue: false, version: 3, ...over,
     } as BenefitDocumentRow;
 }
 
-export const NOTHING: BenefitDocumentDetail['can'] = { change: false, hold: false, release: false, withdraw: false, prepare: false, restate: false };
+export const NOTHING: BenefitDocumentDetail['can'] = { change: false, hold: false, release: false, withdraw: false, prepare: false, restate: false, recordChange: false };
 
 export function documentDetail(over: Partial<BenefitDocumentDetail> = {}): BenefitDocumentDetail {
     return {
@@ -29,13 +29,13 @@ export function documentDetail(over: Partial<BenefitDocumentDetail> = {}): Benef
         absence: { id: 'a-1', from: '2026-07-13', to: '2026-07-17', status: 'APPROVED' },
         service: { sixMonths: 'MET', sixMonthsReachedOn: null, twelveMonths: 'MET', twelveMonthsReachedOn: null, evidenceReference: 'File 3', statedByName: 'Petya Ivanova', statedAt: '2026-07-20T09:00:00.000Z' },
         hold: null, withdrawalCode: null, keepUntil: '2076-07-20', lastCorrectionOn: '2026-10-20', next: { code: 'PRESENT', why: 'FIRST' }, problems: [], warnings: [],
-        certificates: [], absencesToLink: [], can: NOTHING, ...over,
+        certificates: [], changes: [], toReport: [], endedFrom: null, absencesToLink: [], can: NOTHING, ...over,
     } as BenefitDocumentDetail;
 }
 
 export function certificateView(over: Partial<BenefitCertificateView> = {}): BenefitCertificateView {
     return {
-        ...certificateSummary(), bookId: 'b-1', documentId: 'd-1', person: PERSON, warnings: [], acceptedWarnings: [], contentHash: HASH, preparedByName: 'Petya Ivanova',
+        ...certificateSummary(), bookId: 'b-1', documentId: 'd-1', changeId: null, person: PERSON, warnings: [], acceptedWarnings: [], contentHash: HASH, preparedByName: 'Petya Ivanova',
         submittedByName: null, decidedByName: null, discardCode: null, resultCodes: [], acceptedReference: null, createdAt: '2026-07-20T09:00:00.000Z', version: 2,
         can: { submit: false, approve: false, discard: false, readContent: false }, ...over,
     };

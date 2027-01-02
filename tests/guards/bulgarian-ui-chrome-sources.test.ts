@@ -552,6 +552,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         ],
         why: 'the one step writer of a certificate, and its two whole reads (P24.2)',
     },
+    'src/app-layer/usecases/erp/hr/benefits/changes.ts': {
+        sites: 1,
+        codes: ['ERP_BENEFIT_CHANGE_RECORDED', 'ERP_BENEFIT_CHANGE_WITHDRAWN'],
+        why: 'the two steps of a change told to НОИ name their audit action to one writer (P32.1)',
+    },
     'src/app-layer/usecases/erp/hr/benefits/documents.ts': {
         sites: 1,
         codes: [
@@ -704,6 +709,14 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
             'ERP_REGISTER_RECORD_CANCELLED', 'ERP_REGISTER_RECORD_COPY_GIVEN',
         ],
         why: 'a register record’s step names the status it reached (P22.2)',
+    },
+    'src/app-layer/usecases/erp/hr/year-end/settlements.ts': {
+        sites: 1,
+        codes: [
+            'ERP_YEAR_SETTLEMENT_PREPARED', 'ERP_YEAR_SETTLEMENT_APPROVED', 'ERP_YEAR_SETTLEMENT_DISCARDED', 'ERP_YEAR_SETTLEMENT_DIFFERENCE_RECORDED',
+            'ERP_YEAR_STATEMENT_PREPARED', 'ERP_YEAR_STATEMENT_APPROVED', 'ERP_YEAR_STATEMENT_DISCARDED', 'ERP_YEAR_STATEMENT_ANSWERED',
+        ],
+        why: 'ERP_YEAR_<record>_<verb>, the steps of a settled year and of its statement (P32.3)',
     },
     'src/app-layer/usecases/evidence-request-templates.ts': {
         sites: 1,

@@ -8,6 +8,9 @@ import type {
     Annex, BenefitDetails, CertificateDiscardCode, CertificateResult, CertificateStatus, DocumentDetails, DocumentKind,
     DocumentStatus, MandateRevocationCode, RecordCode, ServiceStatement, WithdrawalCode,
 } from './contract';
+import type { OfficialFileProblem, OfficialFileView } from '@/app-layer/usecases/erp/hr/official-files';
+import type { BenefitChangeDetails } from './changes';
+import type { ChangeKind } from './noi-codes';
 import type { CertificatePayload, CertificateProblem, CertificateStatements, CertificateWarning, DocumentState, NextRecord } from './certificates';
 
 /** A person as a list shows them. */
@@ -36,6 +39,9 @@ export interface BenefitDocumentRow {
     readonly needsAbsence: boolean;
     readonly needsService: boolean;
     readonly certificate: CertificateSummary | null;
+    /** The first day a change after the certificate is due by; null when none waits. */
+    readonly changeDueOn: string | null;
+    readonly changeOverdue: boolean;
     readonly version: number;
 }
 
@@ -63,6 +69,11 @@ export interface BenefitDocumentDetail extends BenefitDocumentRow {
     readonly problems: readonly CertificateProblem[];
     readonly warnings: readonly CertificateWarning[];
     readonly certificates: readonly CertificateSummary[];
+    readonly changes: readonly BenefitChangeView[];
+    /** What the records say and НОИ has not been told. */
+    readonly toReport: readonly ChangeKind[];
+    /** The first day without the contract, when it has ended. */
+    readonly endedFrom: string | null;
     /** Approved sickness of this employment that overlaps the note, to link. */
     readonly absencesToLink: ReadonlyArray<{ readonly id: string; readonly from: string; readonly to: string }>;
     readonly can: {
@@ -73,12 +84,47 @@ export interface BenefitDocumentDetail extends BenefitDocumentRow {
         readonly prepare: boolean;
         /** НОИ holds what the records say, and what is said only on the certificate can still be corrected. */
         readonly restate: boolean;
+        /** НОИ accepted the certificate, so what happens next is a change. */
+        readonly recordChange: boolean;
     };
+}
+
+export interface BenefitChangeView {
+    readonly id: string;
+    readonly receivedOn: string;
+    readonly dueOn: string;
+    readonly details: BenefitChangeDetails;
+    /** `WITHDRAWN`, or where its certificate stands. */
+    readonly state: DocumentState | 'WITHDRAWN';
+    readonly overdue: boolean;
+    readonly certificate: CertificateSummary | null;
+    readonly version: number;
+    readonly can: { readonly prepare: boolean; readonly withdraw: boolean };
+}
+
+/** One paper in the employer's log: whose, when and by when, and never what is wrong with them. */
+export interface BenefitPaperRow {
+    readonly kind: DocumentKind | 'CHANGE_DECLARATION';
+    readonly documentId: string;
+    readonly logNumber: string;
+    readonly receivedOn: string;
+    readonly person: BenefitPerson;
+    readonly dueOn: string;
+    readonly state: DocumentState | 'WITHDRAWN';
+    readonly acceptedReference: string | null;
+    readonly keepUntil: string;
+}
+export interface BenefitPaperLog {
+    readonly rows: readonly BenefitPaperRow[];
+    /** More were handed over that year than one page holds. */
+    readonly truncated: boolean;
 }
 
 export interface BenefitCertificateView extends CertificateSummary {
     readonly bookId: string;
     readonly documentId: string;
+    /** The change it tells НОИ of; null when it is about the paper itself. */
+    readonly changeId: string | null;
     readonly person: BenefitPerson;
     readonly warnings: readonly CertificateWarning[];
     readonly acceptedWarnings: readonly CertificateWarning[];
@@ -97,7 +143,7 @@ export interface BenefitCertificateView extends CertificateSummary {
         readonly submit: boolean;
         readonly approve: boolean;
         readonly discard: boolean;
-        /** The caller is the signer a live mandate names. */
+        /** The caller is the signer a live mandate names: they read it whole, and write its file. */
         readonly readContent: boolean;
     };
 }
@@ -109,6 +155,15 @@ export interface BenefitCertificateContent {
     readonly status: CertificateStatus;
     readonly contentHash: string;
     readonly content: CertificatePayload;
+}
+
+/** What stands between an approved certificate and НОИ's file, and the files written from it. */
+export interface CertificateFileState {
+    readonly files: readonly OfficialFileView[];
+    readonly missing: readonly string[];
+    readonly problems: readonly OfficialFileProblem[];
+    /** It was prepared before ERP wrote files, so it is discarded and prepared again. */
+    readonly preparedBefore: boolean;
 }
 
 export interface BenefitDetailsView {
@@ -163,6 +218,12 @@ export interface ChangeDocumentInput {
     readonly details?: DocumentDetails;
     readonly absenceId?: string | null;
     readonly service?: ServiceStatement;
+}
+
+export interface RecordChangeInput {
+    readonly receivedOn: string;
+    readonly details: BenefitChangeDetails;
+    readonly commandId: string;
 }
 
 export interface SaveBenefitDetailsInput extends Omit<BenefitDetails, 'account'> {

@@ -25,7 +25,7 @@ export const DUTY_FIRST_YEAR = 2026;
 export const DUTY_LAST_YEAR = 2030;
 export const DUTY_RULES_REVIEW = 'NOT_REVIEWED';
 
-export const DUTY_AUTHORITIES = ['NAP', 'NOI', 'NSI', 'EMPLOYMENT_REGISTER', 'COMMERCIAL_REGISTER'] as const;
+export const DUTY_AUTHORITIES = ['NAP', 'NOI', 'NSI', 'EMPLOYMENT_REGISTER', 'LABOUR_INSPECTORATE', 'COMMERCIAL_REGISTER'] as const;
 export type DutyAuthority = (typeof DUTY_AUTHORITIES)[number];
 
 /** What is done: something is filed, paid, or only has to be finished by the day. */
@@ -125,6 +125,8 @@ export const DUTIES = [
     { code: 'EMPLOYMENT_HIRE', authority: 'EMPLOYMENT_REGISTER', act: 'FILE', every: 'EVENT', condition: 'EMPLOYER', nominal: () => null, moves: 'TAX', source: read('КТ чл. 62 ал. 3', KT) },
     { code: 'EMPLOYMENT_AMENDMENT', authority: 'EMPLOYMENT_REGISTER', act: 'FILE', every: 'EVENT', condition: 'EMPLOYER', nominal: () => null, moves: 'TAX', source: read('КТ чл. 62 ал. 3', KT) },
     { code: 'EMPLOYMENT_TERMINATION', authority: 'EMPLOYMENT_REGISTER', act: 'FILE', every: 'EVENT', condition: 'EMPLOYER', nominal: () => null, moves: 'TAX', source: read('КТ чл. 62 ал. 3', KT) },
+    // ─── Labour Inspectorate ────────────────────────────────────────────────
+    { code: 'OVERTIME_REPORT', authority: 'LABOUR_INSPECTORATE', act: 'FILE', every: 'YEAR', condition: 'ASK', nominal: nextYearOn('01-31'), moves: 'UNREAD', source: read('КТ чл. 149 ал. 2', KT) },
     // ─── Commercial Register ────────────────────────────────────────────────
     { code: 'ANNUAL_STATEMENTS', authority: 'COMMERCIAL_REGISTER', act: 'FILE', every: 'YEAR', condition: 'OWED_BY_ALL', nominal: nextYearOn('09-30'), moves: 'UNREAD', source: read('ЗСч чл. 38 ал. 1', DV(154257)) },
     { code: 'NO_ACTIVITY_DECLARATION', authority: 'COMMERCIAL_REGISTER', act: 'FILE', every: 'YEAR', condition: 'ASK', nominal: nextYearOn('06-30'), moves: 'UNREAD', source: inPart('ЗСч чл. 38 ал. 9 т. 2', DV(154257)) },

@@ -72,6 +72,10 @@ describe('declaration 1', () => {
         expect(outcome(a, null).problems).toEqual(['IDENTITY_MISSING']);
         expect(outcome(a, { ...person('x'), statutoryName: 'Синтетичен Алфов' }).problems).toEqual(['NAME_NOT_DIVIDED']);
         expect(outcome(a, { ...person('x'), statutoryName: 'Синтетичен Алфов', nameParts: { familyName: 'АЛФОВ', initials: 'С' } }).record?.initials).toBe('С');
+        const latin = { ...person('x'), statutoryName: 'John Peter Smith' };
+        expect(outcome(a, latin).problems).toEqual(['NAME_NOT_DIVIDED']);
+        expect(outcome(a, { ...latin, nameParts: { familyName: 'SMITH', initials: 'JP' } }).problems).toEqual(['NAME_NOT_DIVIDED']);
+        expect(outcome(a, { ...latin, nameParts: { familyName: 'СМИТ', initials: 'ДП' } }).record?.familyName).toBe('СМИТ');
         const mining = { ...a, worker: { ...a.worker, category: 'I' as const } };
         expect(buildRecord({ periodLabel: OCTOBER, employerId: '1', activityRow: null, profile, input: mining, figures: figuresOf(a, profile), person: person('Алфов') }).problems).toEqual(['WORKER_NOT_SUPPORTED', 'ACTIVITY_ROW_MISSING']);
         const short = { ...b, time: { REGULAR: days(17), SICKNESS: days(4) } };

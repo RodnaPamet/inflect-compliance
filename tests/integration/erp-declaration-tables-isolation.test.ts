@@ -1,7 +1,7 @@
 /**
  * P24 — NO WORKSPACE READS ANOTHER'S PAYROLL DECLARATIONS (Inflect Business),
  * against the real database with row-level security live: what НАП and НОИ were
- * told, by whose mandate, on which sick note, and what came back, all thirteen
+ * told, by whose mandate, on which sick note, and what came back, all fourteen
  * tables. One row of each is written for the first workspace; the second one,
  * through its own context, sees none, changes none and writes none in the
  * first one's name, and the first one itself sees none once ERP is not held.
@@ -32,11 +32,15 @@ function rows(tenantId: string, a: string, b: string): Array<[string, Record<str
         ['ErpDeclarationLiability', { ...base('ErpDeclarationLiability'), declarationId: id('ErpDeclaration'), liability: 'INCOME_TAX', amountMinor: 1000, dueOn: at }],
         ['ErpDeclarationDispute', { ...base('ErpDeclarationDispute'), ...book, declarationKind: 'CONTRIBUTIONS', periodLabel: '2026-01', openCode: 'RESULT_UNCLEAR', openedByUserId: a }],
         ['ErpSickDocument', { ...base('ErpSickDocument'), ...book, ...person, ...command('ErpSickDocument'), documentKind: 'BENEFIT_APPLICATION', presentedOn: at, dueOn: new Date('2026-02-10T00:00:00Z'), sickDocumentDetails: '{}', sickNumberHash: hash, sickDocumentHash: hash, recordedByUserId: a }],
+        ['ErpBenefitChange', { ...base('ErpBenefitChange'), ...book, ...person, ...command('ErpBenefitChange'), documentId: id('ErpSickDocument'), receivedOn: at, dueOn: new Date('2026-02-10T00:00:00Z'), benefitChangeDetails: '{}', changeHash: hash, recordedByUserId: a }],
         ['ErpNoiMandate', { ...base('ErpNoiMandate'), ...book, ...command('ErpNoiMandate'), signerUserId: b, evidenceReference: 'DMS-1', evidenceSha256: hash, validFrom: at, requestedByUserId: a }],
         ['ErpNoiCertificate', { ...base('ErpNoiCertificate'), ...book, ...person, ...command('ErpNoiCertificate'), documentId: id('ErpSickDocument'), annex: 'ANNEX_10', recordCode: 'PRESENT', sequence: 1, certificatePayload: '{}', contentHash: hash, keyHash: hash, sourceHash: hash, warningCodes: [], acceptedWarnings: [], dueOn: at, preparedByUserId: a, resultCodes: [] }],
         ['ErpDeclarationAttempt', { ...base('ErpDeclarationAttempt'), ...book, ...command('ErpDeclarationAttempt'), attemptService: 'NAP_D1', declarationId: id('ErpDeclaration'), attemptNo: 1, attemptStatus: 'READY', contentHash: hash, adapterCode: 'NAP_PORTAL/1', attemptChannel: 'PORTAL_HANDOFF', ownerUserId: a, authorityId: 'authority-1', createdByUserId: a }],
         ['ErpDeclarationAttemptEvent', { ...base('ErpDeclarationAttemptEvent'), ...command('ErpDeclarationAttemptEvent'), attemptId: id('ErpDeclarationAttempt'), attemptVersion: 1, eventKind: 'PREPARED', toStatus: 'READY', occurredAt: at, acquisition: 'INFLECT', outcomeCodes: [], ownerUserId: a, recordedByUserId: a }],
         ['ErpDeclarationProtocol', { ...base('ErpDeclarationProtocol'), attemptId: id('ErpDeclarationAttempt'), protocolSha256: hash, protocolMediaType: 'text/plain', byteLength: 3, protocolBase64: 'YWJj', recordedByUserId: a }],
+        ['ErpOfficialFile', { ...base('ErpOfficialFile'), ...book, fileSubject: 'DECLARATION', subjectId: id('ErpDeclaration'), layoutCode: 'NAP_D1', layoutSha256: hash, writerCode: 'w/1', contentHash: 'h', officialName: 'F.TXT', fileSha256: hash, byteLength: 3, officialFileBase64: 'YWJj', producedByUserId: a }],
+        ['ErpYearSettlement', { ...base('ErpYearSettlement'), ...book, ...command('ErpYearSettlement'), employeeId: 'employee-1', taxYear: 2026, revision: 1, settlementStatus: 'PREPARED', mainEmployer: true, yearFacts: '{}', yearFigures: '{}', sourceHash: hash, contentHash: hash, rulesCode: 'R/1', warningCodes: [], acceptedWarnings: [], preparedByUserId: a }],
+        ['ErpYearStatement', { ...base('ErpYearStatement'), ...book, ...command('ErpYearStatement'), taxYear: 2026, sequence: 1, statementStatus: 'PREPARED', statementRows: '[]', peopleCount: 1, contentHash: hash, warningCodes: [], acceptedWarnings: [], preparedByUserId: a }],
     ];
 }
 
@@ -66,7 +70,7 @@ describe('the tables of a payroll declaration, between two workspaces (P24)', ()
     it('covers every table the schema file declares', async () => {
         const declared = await prisma.$queryRaw<Array<{ t: string }>>`
             SELECT table_name AS t FROM information_schema.tables WHERE table_schema = 'public'
-              AND (table_name LIKE 'ErpDeclaration%' OR table_name LIKE 'ErpNoi%' OR table_name IN ('ErpInsuredPersonDetail', 'ErpSickDocument'))`;
+              AND (table_name LIKE 'ErpDeclaration%' OR table_name LIKE 'ErpNoi%' OR table_name IN ('ErpBenefitChange', 'ErpInsuredPersonDetail', 'ErpOfficialFile', 'ErpSickDocument', 'ErpYearSettlement', 'ErpYearStatement'))`;
         expect(declared.map((d) => d.t).sort()).toEqual([...TABLES].sort());
     });
 

@@ -175,6 +175,35 @@ export function EscalationModal({ event, ...rest }: EventActProps) {
     );
 }
 
+/** The labour inspectorate's prescription a late record is entered on (чл. 62, ал. 4 КТ). */
+export function PrescriptionModal({ event, ...rest }: EventActProps) {
+    const t = useHrT();
+    const send = useHrSend();
+    const [number, setNumber] = useState(event.prescriptionNumber ?? '');
+    const [day, setDay] = useState(event.prescriptionOn ?? '');
+    return (
+        <HrDialog
+            id="erp-hr-prescribe"
+            title={t('erp.registerFile.prescription.title')}
+            description={t('erp.registerFile.prescription.description')}
+            submitLabel={t('erp.registerFile.prescription.submit')}
+            blocked={!event.can.prescribe}
+            version={event.version}
+            send={(expectedVersion) => {
+                if (!number.trim()) return t('erp.registerFile.problem.prescriptionNumber');
+                if (!day) return t('erp.registerFile.problem.prescriptionOn');
+                return send(`/erp/hr/events/${event.id}/prescription`, { prescriptionNumber: number.trim(), prescriptionOn: day, expectedVersion });
+            }}
+            {...rest}
+        >
+            <FormField label={t('erp.registerFile.prescription.number')} description={t('erp.hr.field.referenceHint')} required>
+                <Input id="erp-hr-prescribe-number" value={number} onChange={(e) => setNumber(e.target.value)} maxLength={120} autoComplete="off" />
+            </FormField>
+            <DayField id="erp-hr-prescribe-day" label={t('erp.registerFile.prescription.day')} value={day} onChange={setDay} required />
+        </HrDialog>
+    );
+}
+
 /** An amendment's event is discarded only once the contract was corrected back, so the dialog says it. */
 const DISCARD_TEXT = {
     HIRE: 'erp.hr.discardEvent.description',

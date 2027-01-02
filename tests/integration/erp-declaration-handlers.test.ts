@@ -50,7 +50,7 @@ const asks = (id: Record<string, string>): Record<string, { query?: string; body
         'GET declarations/[declarationId]': {},
         'GET declarations/[declarationId]/records/[recordId]': {},
         'GET declarations/[declarationId]/control-sheet': { query: '?form=D1' },
-        'GET declarations/[declarationId]/file': {},
+        'POST declarations/[declarationId]/file': { body: { form: 'D1' } },
         'GET declarations/[declarationId]/payments': {},
         'POST declarations/[declarationId]/payments': { body: { commandId } },
         'POST declarations/[declarationId]/submit': { body: version },
@@ -95,7 +95,7 @@ const written = async (tenantId: string) => {
     const where = { where: { tenantId } };
     return Promise.all([
         prisma.erpDeclaration.findMany(where), prisma.erpDeclarationAttempt.findMany(where), prisma.erpDeclarationAttemptEvent.count(where), prisma.erpDeclarationDispute.findMany(where),
-        prisma.erpDeclarationProtocol.count(where), prisma.erpDeclarationEmployerDetail.count(where), prisma.erpInsuredPersonDetail.count(where), prisma.erpPaymentObligation.count(where),
+        prisma.erpDeclarationProtocol.count(where), prisma.erpDeclarationEmployerDetail.count(where), prisma.erpInsuredPersonDetail.count(where), prisma.erpPaymentObligation.count(where), prisma.erpOfficialFile.count(where),
     ]);
 };
 
@@ -188,8 +188,7 @@ it('finds nothing of it for another workspace\'s owner, here or in their own', a
     expect(Object.entries(here).filter(([, said]) => !/^40[34]/.test(said))).toEqual([]);
     for (const name of handlers.keys()) {
         const a = await ask(stranger, other.tenantId, name);
-        // НАП's own file is refused before any record is read, whoever's it is.
-        expect([name, a.said]).toEqual([name, name.endsWith('/file') ? '409 ERP_DECLARATION_LAYOUT_NOT_PINNED' : expect.stringMatching(/^404/)]);
+        expect([name, a.said]).toEqual([name, expect.stringMatching(/^404/)]);
         expect([name, Object.values(ids).filter((id) => a.text.includes(id))]).toEqual([name, []]);
     }
     expect([await written(w.tenantId), await written(other.tenantId)]).toEqual(before);

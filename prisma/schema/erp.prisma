@@ -302,15 +302,20 @@ model ErpBook {
   timeMonths          ErpTimeMonthApproval[]
   payrollRuleReviews  ErpPayrollRuleReview[]
   payrollProfiles     ErpPayrollEmployerProfile[]
+  overtimeAgreements  ErpOvertimeAgreement[]
   payrollPostingMaps  ErpPayrollPostingMap[]
   payRuns             ErpPayRun[]
   declarations        ErpDeclaration[]
   declarationAttempts ErpDeclarationAttempt[]
   declarationDisputes ErpDeclarationDispute[]
+  officialFiles       ErpOfficialFile[]
+  yearSettlements     ErpYearSettlement[]
+  yearStatements      ErpYearStatement[]
   declarationDetail   ErpDeclarationEmployerDetail?
   sickDocuments       ErpSickDocument[]
   noiMandates         ErpNoiMandate[]
   noiCertificates     ErpNoiCertificate[]
+  benefitChanges      ErpBenefitChange[]
   dutyRecords         ErpDutyRecord[]
   tenant              Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 

@@ -9,6 +9,7 @@
  *
  * @module lib/erp/benefits/contract
  */
+import type { Capacity } from './noi-codes';
 
 /** The rules this folder follows. Not yet read by an accountant. */
 export const BENEFIT_RULES = { code: 'BG_NOI_BENEFITS_2026/1', review: 'NOT_REVIEWED' } as const;
@@ -109,31 +110,59 @@ export interface SickNoteDetails {
     readonly logNumber: string;
 }
 
+export interface ParentDetails {
+    readonly fullName: string;
+    readonly identifier: string | null;
+}
+
 export interface ChildDetails {
     readonly fullName: string;
     readonly bornOn: string;
     readonly identifier: string | null;
-    /** Which child it is for the parent: 1 for the first. */
-    readonly order: number;
-    /** Children born together. */
-    readonly bornTogether: number;
-    readonly birthCertificate: string;
+    /** What the birth certificate says: НОИ reads it for a child with no ЕГН. */
+    readonly birthCertificate: { readonly number: string; readonly issuedOn: string | null } | null;
+    readonly mother: ParentDetails | null;
+    readonly father: ParentDetails | null;
 }
 
 /** An application for a maternity or childcare benefit, as signed. */
 export interface ApplicationDetails {
     readonly form: ApplicationForm;
-    /** The law the benefit rests on, as the application cites it. */
-    readonly legalBasis: string;
-    /** Mother, father, adopter, guardian, as the application says. */
-    readonly capacity: string;
-    /** "Считано от": a field НОИ knows the certificate by. */
-    readonly startsOn: string;
+    /** Mother, father, adopter or guardian, by НОИ's number; null on a paper recorded before ERP asked for it. */
+    readonly capacity: Capacity | null;
+    /** The provision of the Labour Code that granted the leave, by НОИ's number. */
+    readonly leaveReason: number | null;
+    /** The day the benefit is asked from: НОИ wants it to be the first day of the leave. */
     readonly leaveFrom: string;
     readonly leaveTo: string;
     readonly leaveOrder: { readonly number: string; readonly signedOn: string } | null;
-    readonly child: ChildDetails;
+    /** One, or each of those born together. */
+    readonly children: readonly ChildDetails[];
+    /** The day the child left the hospital. */
+    readonly dischargedOn: string | null;
+    readonly adoption: { readonly handedOverOn: string; readonly courtOn: string } | null;
     readonly logNumber: string;
+}
+
+/** An application as it was recorded before P32, in words instead of НОИ's numbers. */
+interface UncodedApplication {
+    readonly form: ApplicationForm;
+    readonly startsOn: string;
+    readonly leaveTo: string;
+    readonly leaveOrder: ApplicationDetails['leaveOrder'];
+    readonly child: { readonly fullName: string; readonly bornOn: string; readonly identifier: string | null; readonly birthCertificate: string };
+    readonly logNumber: string;
+}
+
+/** What is stored of a document. An application recorded in words comes back without its numbers, so somebody states them. */
+export function documentDetailsOf(stored: unknown): DocumentDetails {
+    if (!('child' in (stored as object))) return stored as DocumentDetails;
+    const { form, startsOn, leaveTo, leaveOrder, child, logNumber } = stored as UncodedApplication;
+    const { birthCertificate, ...who } = child;
+    return {
+        form, capacity: null, leaveReason: null, leaveFrom: startsOn, leaveTo, leaveOrder, logNumber, dischargedOn: null, adoption: null,
+        children: [{ ...who, birthCertificate: { number: birthCertificate, issuedOn: null }, mother: null, father: null }],
+    };
 }
 
 export type DocumentDetails = SickNoteDetails | ApplicationDetails;
@@ -143,11 +172,11 @@ export const kindOf = (d: DocumentDetails): DocumentKind => (isSickNote(d) ? 'SI
 export const annexOf = (kind: DocumentKind): Annex => (kind === 'SICK_NOTE' ? 'ANNEX_9' : 'ANNEX_10');
 
 /** The first day the paper is about. */
-export const leaveStartOf = (d: DocumentDetails): string => (isSickNote(d) ? d.leaveFrom : d.startsOn);
+export const leaveStartOf = (d: DocumentDetails): string => d.leaveFrom;
 
 /** What makes a document one of its own: the note's number, or the application and its first day. */
 export function documentNumberOf(d: DocumentDetails): string {
-    return isSickNote(d) ? d.number : `${d.form}:${d.startsOn}`;
+    return isSickNote(d) ? d.number : `${d.form}:${d.leaveFrom}`;
 }
 
 /** `MET`, `NOT_MET`, or `NOT_REQUIRED` (an accident at work, or somebody under 18). */
@@ -166,6 +195,8 @@ export interface ServiceStatement {
 export interface BenefitDetails {
     readonly address: string;
     readonly postcode: string;
+    /** The town or village; empty on a record from before НОИ's file needed it. */
+    readonly city: string;
     readonly municipality: string;
     readonly district: string;
     readonly phone: string | null;

@@ -67,7 +67,7 @@ jest.setTimeout(300_000);
 /** What the filings keep for fifty years. */
 const KEPT = [
     'ErpDeclaration', 'ErpDeclarationAttempt', 'ErpDeclarationAttemptEvent', 'ErpDeclarationColumn', 'ErpDeclarationDispute', 'ErpDeclarationEmployerDetail', 'ErpDeclarationLiability',
-    'ErpDeclarationProtocol', 'ErpDeclarationRecord', 'ErpInsuredPersonDetail', 'ErpNoiCertificate', 'ErpNoiMandate', 'ErpSickDocument',
+    'ErpDeclarationProtocol', 'ErpDeclarationRecord', 'ErpInsuredPersonDetail', 'ErpNoiCertificate', 'ErpNoiMandate', 'ErpOfficialFile', 'ErpSickDocument',
 ] as const;
 const FIELDS = Object.entries(ENCRYPTED_FIELDS).filter(([m]) => (KEPT as readonly string[]).includes(m)).flatMap(([model, fields]) => fields.map((field) => ({ model, field })));
 const EVERY = ['erp.payroll_view', 'erp.medical_view', 'erp.bank_view', 'erp.treasury_view'];
@@ -119,7 +119,7 @@ async function readAll({ w, boss }: Opened): Promise<string> {
     const out: string[] = [];
     for (const r of FILING_ROUTES.filter((x) => x.method === 'GET')) {
         const a = await askFiling(boss, w.slug, r, w.ids);
-        expect([filingRouteName(r), r.path.endsWith('/file') ? 409 : 200]).toEqual([filingRouteName(r), a.status]);
+        expect([filingRouteName(r), 200]).toEqual([filingRouteName(r), a.status]);
         out.push(`${filingRouteName(r)} ${a.text.replace(/"requestId":"[^"]*"/, '')}`);
     }
     return out.join('\n');
@@ -178,7 +178,7 @@ afterAll(async () => {
 describe('what the filings know', () => {
     it('was planted: somebody with every key reads it', async () => {
         const text = await readAll(one);
-        for (const word of ['Quillara Boss Vandermeer', 'OKONJOVSKI', one.w.egn, 'Marzipan', 'TANGERINE', 'MARMALADE', 'Quarrelsome']) expect([word, text.includes(word)]).toEqual([word, true]);
+        for (const word of ['Куилара Бос Вандермеер', 'ОКОНЬОВСКИ', one.w.egn, 'Marzipan', 'TANGERINE', 'MARMALADE', 'Quarrelsome']) expect([word, text.includes(word)]).toEqual([word, true]);
         expect(amountsIn(text, theirs)).toEqual(theirs);
     });
 
@@ -209,7 +209,7 @@ describe('what the filings know', () => {
             tasks: (ctx) => listTasks(ctx, {}), taskMetrics: getTaskMetrics, bell: (ctx) => listMyNotifications(ctx),
             dashboard: (ctx) => getDashboardData(ctx), activity: (ctx) => getDashboardRecentActivity(ctx), trail: (ctx) => listAuditLogPage(ctx),
         };
-        for (const q of ['Okonjo', 'Quillara Boss Vandermeer', one.w.egn, 'E2026', 'declaration', 'sickness', 'SYN-FILED', ids.declarationId, ids.certificateId]) {
+        for (const q of ['Оконьо', 'Куилара Бос Вандермеер', one.w.egn, 'E2026', 'declaration', 'sickness', 'SYN-FILED', ids.declarationId, ids.certificateId]) {
             surfaces[`search ${q}`] = async (ctx) => (await getUnifiedSearch(ctx, q)).hits;
             surfaces[`crm search ${q}`] = async (ctx) => ({ ...(await searchCrm(ctx, q)), query: '' });
         }
@@ -393,7 +393,7 @@ describe('people leave, and then the workspace does', () => {
         expect(await rowsOf(slug)).toEqual(rows);
         // The restriction marks the person, and takes nothing out of what was filed about them.
         const after = await readAll(three);
-        for (const word of ['OKONJOVSKI', three.w.egn, 'TANGERINE']) expect([word, after.includes(word), said.includes(word)]).toEqual([word, true, true]);
+        for (const word of ['ОКОНЬОВСКИ', three.w.egn, 'TANGERINE']) expect([word, after.includes(word), said.includes(word)]).toEqual([word, true, true]);
 
         const makers = [s.w.clerk.userId as string, s.w.approver.userId as string];
         await prisma.tenantMembership.deleteMany({ where: { userId: { in: makers } } });
