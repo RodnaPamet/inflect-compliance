@@ -262,6 +262,12 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ErpDeclaration.contentHash':
         'A KEYED digest (HMAC) of a declaration\'s records and columns (Inflect Business P24): keyed because pay is ' +
         'guessable from a plain hash. Recomputed and compared by equality at approval and by every attempt, so it must be plaintext.',
+    'ErpYearSettlement.contentHash':
+        'A KEYED digest (HMAC) of one person\'s settled year (Inflect Business P32.3): keyed because a year\'s pay is ' +
+        'guessable from a plain hash. Recomputed and compared by equality at approval and before every paper, so it must be plaintext.',
+    'ErpYearStatement.contentHash':
+        'A KEYED digest (HMAC) of the people a yearly statement holds (Inflect Business P32.3), compared by equality at ' +
+        'approval and before its file is written, so it must be plaintext.',
     'ErpDeclarationAttempt.contentHash':
         'The approved declaration\'s or certificate\'s own keyed digest, copied (Inflect Business P24): which approved ' +
         'content this attempt files, compared by equality.',

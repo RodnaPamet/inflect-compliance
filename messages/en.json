@@ -36718,7 +36718,8 @@
           "runs": "Pay runs",
           "rules": "Legal rates",
           "employer": "Employer figures",
-          "accounts": "Accounts"
+          "accounts": "Accounts",
+          "year": "Year end"
         },
         "filters": {
           "status": "Status",
@@ -51319,6 +51320,357 @@
           "signatoryHint": "Who signs the certificates for the employer.",
           "choose": "Choose an office",
           "wrong": "Check this field: {field}."
+        }
+      },
+      "yearEnd": {
+        "intro": "Settle each person's income tax for the year, give them their certificate and prepare the yearly statement for the revenue agency. Every sum comes from approved pay runs.",
+        "year": "Year",
+        "yearHint": "The year the pay was paid in. December's pay paid in January belongs to the next year.",
+        "rulesMissingTitle": "The amounts for this year are not known",
+        "rulesMissing": "Inflect does not have the yearly amounts for {year}, so nobody can be settled.",
+        "formUnprovenTitle": "The form for this year has not been confirmed",
+        "formUnproven": "The revenue agency had published no separate form for {year} when this was made. The papers follow the forms for 2025, with the amounts in euro. Show them to your accountant first, and load the file into the agency's own program before filing.",
+        "formMissingTitle": "There is no form for this year yet",
+        "formMissing": "The revenue agency has not said which form {year} takes. People can be settled, and no certificate or statement is made.",
+        "moneyWaits": "Difference not recorded",
+        "revision": "Settlement {number}",
+        "preparedBy": "Prepared by {name} on {day}.",
+        "decidedBy": {
+          "APPROVED": "Approved by {name} on {day}.",
+          "DISCARDED": "Discarded by {name} on {day}."
+        },
+        "outdated": {
+          "PREPARED": "Payroll or this person's details changed since. Discard this settlement and prepare it again.",
+          "APPROVED": "Payroll or this person's details changed since it was approved. Prepare a new settlement."
+        },
+        "warningsTitle": "Check before you rely on it",
+        "findingAbout": "{about}: {finding}",
+        "col": {
+          "name": "Name",
+          "state": "Status",
+          "mainEmployer": "Main employer",
+          "difference": "Difference"
+        },
+        "state": {
+          "NOT_PREPARED": "Not prepared",
+          "PREPARED": "Waiting for approval",
+          "APPROVED": "Approved",
+          "OUTDATED": "Out of date"
+        },
+        "status": {
+          "PREPARED": "Waiting for approval",
+          "APPROVED": "Approved",
+          "DISCARDED": "Discarded"
+        },
+        "main": {
+          "YES": "Yes",
+          "NO": "No"
+        },
+        "difference": {
+          "none": "Nothing to settle",
+          "withhold": "{amount} to withhold",
+          "giveBack": "{amount} to give back"
+        },
+        "people": {
+          "title": "People paid in the year",
+          "terms": "Papers for tax reliefs come from {from} to {to}. The difference is withheld or given back by {by}.",
+          "singular": "person",
+          "plural": "people",
+          "emptyTitle": "Nobody was paid in this year",
+          "emptyDesc": "People appear here once a pay run with a payment day in this year is prepared."
+        },
+        "duties": {
+          "title": "What the employer owes",
+          "own": "Inflect works these sums out from the settlements and does nothing with them. They are not on any payslip, bank order, ledger entry or form 6. Enter them yourself with your accountant.",
+          "withhold": "To withhold by {day}",
+          "giveBack": "To give back by {day}",
+          "declare": "To pay and declare by {day}",
+          "declareHow": "{amount}, form 6, payment code {code}, for {month}",
+          "setOff": "The tax given back is taken off the income tax of the next months, one after another.",
+          "setOffMonth": "{setOff} set off, {pay} to pay",
+          "waiting": "{amount} is still to be set off against months whose pay is not approved yet."
+        },
+        "person": {
+          "subtitle": "Income tax for {year}",
+          "own": "This is your own year. Somebody else prepares and approves it."
+        },
+        "payroll": {
+          "title": "From approved pay runs",
+          "taxableMinor": "Taxable income",
+          "contributionsMinor": "Insurance paid by the person",
+          "taxMinor": "Income tax withheld",
+          "sickPayMinor": "Sick pay from the employer, taxed in payroll",
+          "exemptMinor": "Paid without tax",
+          "vouchersMinor": "Food vouchers without tax",
+          "typedReliefMinor": "Tax relief entered as an amount"
+        },
+        "result": {
+          "title": "The year",
+          "notSettled": "Another employer is the main one, so this employer does not settle the year. The person gets a certificate.",
+          "base": "Yearly tax base",
+          "reducedBase": "Tax base after reliefs",
+          "tax": "Tax for the year",
+          "withheld": "Tax withheld by all employers"
+        },
+        "relief": {
+          "capacity": "Reduced working capacity of 50% or more",
+          "insurance": "Supplementary voluntary insurance",
+          "lifeHealth": "Voluntary health insurance or life insurance",
+          "retirement": "Insurance years bought for a pension",
+          "donations": "Donations",
+          "children": "Children",
+          "disabledChildren": "Children with a disability"
+        },
+        "donation": {
+          "01": "Donations to recipients with code 01, up to 5% of the base",
+          "02": "Donations to recipients with code 02, up to 15% of the base",
+          "03": "Donations to recipients with code 03, up to 50% of the base"
+        },
+        "untaxed": {
+          "104": "104, food vouchers",
+          "105": "105, compensations (art. 24, para 2, item 8)",
+          "106": "106, one-off aid for birth, adoption, marriage or death",
+          "107": "107, benefits under the Social Insurance Code",
+          "108": "108, awards given under a statutory act",
+          "109": "109, compensatory sums, aid, travel and stay (art. 24, para 2, items 7, 16 and 17, and para 5)",
+          "110": "110, daily allowances on business trips",
+          "111": "111, employer's payments for voluntary insurance"
+        },
+        "incomes": {
+          "title": "Other income of the year",
+          "employer": "{name}, {id}",
+          "amounts": "Income {income}, insurance {contributions}, tax {tax}."
+        },
+        "stated": {
+          "title": "Statements and papers",
+          "paperMissing": "No paper recorded.",
+          "paper": "Paper received on {day}.",
+          "counted": "{count}. {paper}",
+          "certificateOf": "Certificate {number}, {name}"
+        },
+        "debts": {
+          "NONE": "No public debts.",
+          "WILL_FILE_RETURN": "Will file a yearly tax return."
+        },
+        "sickPay": {
+          "TAXED": "Keep it taxed, as in payroll",
+          "EXEMPT": "Treat it as untaxed income"
+        },
+        "rounding": {
+          "WHOLE_EURO": "Drop the cents",
+          "EXACT": "To the cent"
+        },
+        "form": {
+          "name": "Name",
+          "firstName": "First name",
+          "middleName": "Father's name",
+          "familyName": "Family name",
+          "nameHint": "Together they must match the name on the person's document: {name}",
+          "mainEmployer": "Was this the main employer on 31 December?",
+          "mainEmployerHint": "As the person stated in writing. Only the main employer on {day} settles the year.",
+          "reference": "The person's written statement",
+          "referenceHint": "Its number, or where it is kept.",
+          "paid": "Amount withheld for it, in euro",
+          "children": "How many children",
+          "paperOn": "Day the paper came",
+          "debts": "Statement about public debts",
+          "debtsHint": "Without it no relief is given.",
+          "debtsPaperOn": "Day the statement came",
+          "sickPay": "Sick pay from the employer",
+          "sickPayHint": "Payroll taxed {amount}. The Personal Income Tax Act, art. 24, para 2, item 14, says this pay is not taxed. Ask your accountant before you choose.",
+          "rounding": "How the difference is rounded",
+          "roundingHint": "The forms in leva drop the part below a whole lev. No form says how it is done in euro. Ask your accountant.",
+          "problem": {
+            "nameMissing": "Write the first and the family name.",
+            "mainEmployerMissing": "Say whether this was the main employer.",
+            "referenceMissing": "Write where the person's statement is.",
+            "amountUnread": "Write each amount in euro with at most two decimals, for example 120.50.",
+            "reliefAmountMissing": "Write the amount of each relief you ticked.",
+            "childrenMissing": "Write how many children, from 1 to 20.",
+            "otherMissing": "Each other employer needs an identifier of 9 or 10 digits, a name and the number of its certificate."
+          }
+        },
+        "reliefs": {
+          "title": "Tax reliefs",
+          "how": "Tick only what the person brought papers for from {from} to {to}.",
+          "otherOnly": "Only donations withheld from pay are stated here. The main employer gives the other reliefs."
+        },
+        "others": {
+          "title": "Other employers in the year",
+          "how": "Copy the sums from the certificate each of them gave the person, turned into euro.",
+          "one": "Other employer {number}",
+          "id": "Company identifier",
+          "name": "Name",
+          "reference": "Number of its certificate",
+          "taxableMinor": "Taxable income",
+          "contributionsMinor": "Insurance paid by the person",
+          "abroadMinor": "Insurance paid abroad",
+          "taxMinor": "Tax withheld",
+          "capacityMinor": "Relief already used for reduced capacity",
+          "insuranceMinor": "Relief already used for voluntary insurance",
+          "lifeHealthMinor": "Relief already used for health or life insurance",
+          "remove": "Remove other employer {number}",
+          "add": "Other employer"
+        },
+        "unsorted": {
+          "title": "What payroll does not say",
+          "untaxed": "Payroll paid {amount} without tax. Sort all of it by the agency's codes.",
+          "typed": "Payroll holds {amount} of tax relief without its kind. Say what each part was."
+        },
+        "prepare": {
+          "open": "Settle the year",
+          "again": "Prepare again",
+          "title": "Settle {year} for {name}",
+          "desc": "A second person approves it. Nothing is paid or filed.",
+          "submit": "Prepare settlement"
+        },
+        "approve": {
+          "open": "Approve",
+          "title": "Approve {year} for {name}",
+          "desc": "Check every figure against the papers. An approved settlement is never changed, only replaced by a new one.",
+          "submit": "Approve settlement",
+          "warnings": "Tick each point once you have checked it.",
+          "warningsMissing": "Tick every point first."
+        },
+        "discard": {
+          "open": "Discard",
+          "title": {
+            "settlement": "Discard the settlement",
+            "statement": "Discard the statement"
+          },
+          "desc": "It stays in the history and can no longer be approved.",
+          "submit": "Discard",
+          "code": {
+            "SOURCE_CHANGED": "Payroll or somebody's details changed.",
+            "FACTS_WRONG": "Something was entered wrongly.",
+            "OTHER": "Another reason."
+          }
+        },
+        "money": {
+          "open": "Record the difference",
+          "title": "What became of the difference",
+          "desc": {
+            "none": "This settlement finds no difference.",
+            "withhold": "{amount} is to be withheld by {day}. Say what was really done.",
+            "giveBack": "{amount} is to be given back by {day}. Say what was really done."
+          },
+          "again": "An earlier settlement of this year already withheld or gave back money. State the total of everything done for the year.",
+          "became": "What was done",
+          "option": {
+            "ALL": "All of it",
+            "PART": "Another amount",
+            "NONE": "Nothing"
+          },
+          "way": "Which way",
+          "wayOption": {
+            "WITHHELD": "Withheld from the person",
+            "GIVEN_BACK": "Given back to the person"
+          },
+          "amount": "Amount, in euro",
+          "day": "Day it was done",
+          "dayHint": "From {from} to {to}.",
+          "reference": "Proof",
+          "referenceHint": "The payslip, bank order or signed receipt that shows it.",
+          "submit": "Record",
+          "choose": "Say what was done.",
+          "dayMissing": "Choose the day.",
+          "referenceMissing": "Write the proof. If nothing was done, say why.",
+          "noneMoved": "Nothing was withheld or given back. {reference}",
+          "withheldOn": "{amount} withheld on {day}. {reference}",
+          "givenBackOn": "{amount} given back on {day}. {reference}"
+        },
+        "certificate": {
+          "title": "Certificate of income",
+          "how": "Print it and have it signed by the employer. It states what was really withheld and given back.",
+          "save": "Save the certificate"
+        },
+        "finding": {
+          "YEAR_NOT_OVER": "The year is not over. The main employer settles it from 31 December.",
+          "RUN_WAITING": "A pay run of this year with this person still waits for approval.",
+          "LEFT_OUT_OF_PAYROLL": "A pay run of this year left this person out.",
+          "MONTHS_NOT_IN_PAYROLL": "The person was employed in a month that has no approved pay run.",
+          "PAID_AND_TAXED_IN_DIFFERENT_YEARS": "A pay run was paid in one year and its tax withheld in another.",
+          "NOTHING_PAID": "Nothing was paid to this person in the year.",
+          "TAKEN_BACK_MORE_THAN_PAID": "Corrections took back more than was paid in the year.",
+          "EMPLOYER_ID_MISSING": "The employer has no company identifier in its books.",
+          "IDENTIFIER_MISSING": "The person's identifier or name is missing in their payroll details.",
+          "NAME_DIFFERS": "The name differs from the one on the person's document.",
+          "NOT_EMPLOYED_AT_YEAR_END": "The person did not work here on 31 December, so this employer cannot settle the year.",
+          "ONLY_MAIN_EMPLOYER_SETTLES": "Only the main employer gives reliefs, counts other employers, or settles a difference that was already withheld or given back.",
+          "RELIEF_PAPER_MISSING": "The day the paper came is missing.",
+          "RELIEF_PAPER_OUTSIDE_TERM": "The paper did not come from 30 November to 31 December. The person can claim this with their own tax return.",
+          "DEBTS_STATEMENT_MISSING": "Reliefs need the person's statement about public debts.",
+          "OTHER_EMPLOYER_IS_THIS_ONE": "This employer is listed as another employer.",
+          "UNTAXED_NOT_SORTED": "The untaxed sums by code do not add up to what payroll paid.",
+          "TYPED_RELIEF_NOT_SORTED": "The reliefs by kind do not add up to what payroll holds.",
+          "SICK_PAY_NOT_DECIDED": "Say whether the employer's sick pay is taxed.",
+          "ROUNDING_NOT_CHOSEN": "Choose how the difference is rounded.",
+          "AFTER_31_JANUARY": "It was prepared after 31 January, when the time to withhold or give back is over. The person settles the difference with their own tax return.",
+          "RUN_NOT_POSTED": "A pay run of the year is not posted to the ledger yet.",
+          "DECEMBER_NOT_IN_PAYROLL": "December's pay is not in this year. Check that it was paid in January and not missed.",
+          "RELIEF_LIMITED": "A relief was cut to what the law or the income allows.",
+          "MONTHLY_RELIEF_TAKEN_BACK": "A relief used month by month is larger than the one for the year, so tax is withheld again.",
+          "SICK_PAY_EXEMPTED": "Sick pay from the employer is treated as untaxed, though payroll taxed it.",
+          "SICK_PAY_TAXED": "Sick pay from the employer stays taxed, though the Personal Income Tax Act, art. 24, para 2, item 14, exempts it.",
+          "ROUNDING_NOT_CONFIRMED": "No form says how the difference is rounded in euro. The choice made here is not confirmed.",
+          "DIFFERENCE_ALREADY_SETTLED": "An earlier settlement of this year already withheld or gave back money."
+        },
+        "statement": {
+          "title": "Yearly statement of income from employment",
+          "terms": "Due by {by}. It can be corrected until {correct}.",
+          "none": "No statement has been prepared for this year.",
+          "open": "Prepare statement",
+          "correct": "Prepare correction",
+          "row": "Statement {number}, people: {people}, {day}",
+          "see": "View",
+          "seeNamed": "View statement {number}",
+          "prepareTitle": "Prepare the statement for {year}",
+          "prepareDesc": "A second person approves it. Nothing is sent to the agency.",
+          "prepareHow": "Everybody paid in the year needs an approved settlement with its difference recorded. After the agency accepts a statement, the next one holds only the people who changed.",
+          "prepareSubmit": "Prepare statement",
+          "gapOf": "{name}: {gap}",
+          "gap": {
+            "NOT_SETTLED": "no approved settlement",
+            "SETTLEMENT_OUTDATED": "the settlement is out of date",
+            "DIFFERENCE_NOT_RECORDED": "the difference is not recorded"
+          },
+          "warning": {
+            "FORM_NOT_CONFIRMED": "The layout is the one for 2025 with amounts in euro. The agency has not confirmed it for this year.",
+            "AFTER_28_FEBRUARY": "The term for the statement, 28 February, has passed.",
+            "AFTER_30_SEPTEMBER": "The term for corrections, 30 September, has passed."
+          },
+          "approveTitle": "Approve the statement for {year}",
+          "approveDesc": "People: {people}. Compare the sums with the approved pay runs. An approved statement is never changed.",
+          "approveSubmit": "Approve statement",
+          "total": {
+            "incomeMinor": "Taxable income, this employer",
+            "contributionsMinor": "Insurance paid by the people",
+            "taxMinor": "Tax withheld month by month",
+            "untaxedMinor": "Income without tax"
+          },
+          "people": "People in this statement",
+          "code": {
+            "0": "Filed for the first time",
+            "1": "Correction",
+            "8": "Deletion of an earlier entry"
+          },
+          "difference": "Difference for the year: {difference}.",
+          "writeFile": "Save the file for the statement",
+          "result": {
+            "ACCEPTED": "Accepted",
+            "REFUSED": "Refused"
+          },
+          "answered": "The agency answered on {day}, {reference}.",
+          "resultOpen": "Record the answer",
+          "resultTitle": "The agency's answer",
+          "resultDesc": "Record an answer to the whole file. If the agency refused it, the next statement repeats the same people.",
+          "resultSubmit": "Record answer",
+          "resultWhat": "Answer",
+          "resultMissing": "Choose the answer.",
+          "resultDay": "Day of the answer",
+          "reference": "Incoming number",
+          "referenceHint": "The number of the agency's answer.",
+          "referenceMissing": "Write the number."
         }
       }
     },

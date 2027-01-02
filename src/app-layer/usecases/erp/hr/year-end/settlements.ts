@@ -57,9 +57,11 @@ export function settlementContent(row: Pick<SettlementRow, 'yearFacts' | 'yearFi
     return content;
 }
 export const recordedDifference = (row: Pick<SettlementRow, 'differenceEvidence'>): RecordedDifference | null => (row.differenceEvidence === null ? null : storedJson<RecordedDifference>(row.differenceEvidence));
+/** Money of this year moved, or has to. An earlier settlement may have moved some though this one finds no difference. */
+export const hasDifference = (row: Pick<SettlementRow, 'warningCodes'>, figures: YearFigures): boolean => (figures.settled?.differenceMinor ?? 0) !== 0 || row.warningCodes.includes('DIFFERENCE_ALREADY_SETTLED');
 /** Nothing to withhold or give back, or somebody recorded what was. Null while that is not known. */
 export function movedOf(row: SettlementRow, figures: YearFigures): number | null {
-    if ((figures.settled?.differenceMinor ?? 0) === 0 && row.differenceDone === null) return 0;
+    if (row.differenceDone === null && !hasDifference(row, figures)) return 0;
     return recordedDifference(row)?.movedMinor ?? null;
 }
 
@@ -186,7 +188,9 @@ export async function approveYearSettlement(ctx: RequestContext, id: string, inp
         const subject = source.subjects.get(row.employeeId);
         if (!subject || subject.sourceHash !== row.sourceHash) throw yearSourceChanged();
         const again = await settleInTx(db, ctx, source, subject, facts, sofiaDay(now));
-        if (canonicalJson(again.figures) !== canonicalJson(figures)) throw yearSourceChanged();
+        // Money an earlier settlement moved meanwhile counts too: this one was prepared without knowing of it.
+        const knew = (codes: readonly string[]) => codes.includes('DIFFERENCE_ALREADY_SETTLED');
+        if (canonicalJson(again.figures) !== canonicalJson(figures) || knew(again.findings.map((f) => f.code)) !== knew(row.warningCodes)) throw yearSourceChanged();
         await assertErpEffectsOpenInTx(db, ctx, { bookId: row.bookId, domain: 'PAYROLL', act: 'ISSUE' });
         const done = await moveInTx(db, row, ctx.tenantId, { settlementStatus: 'APPROVED', decidedByUserId: actorId(ctx), decidedAt: now, acceptedWarnings });
         await auditYear(db, ctx, 'ErpYearSettlement', 'APPROVED', id, named(row));

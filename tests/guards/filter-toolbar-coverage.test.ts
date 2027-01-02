@@ -178,6 +178,8 @@ const EXEMPTIONS: Record<string, string> = {
         "Detail-page sub-table (Inflect Business P23) — fixed scope (the people of one pay run, whose totals above cover all of them); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/erp/hr/declarations/[declarationId]/RecordsPanel.tsx":
         "Detail-page sub-table (Inflect Business P24) — fixed scope (the records of one declaration, whose totals cover all of them); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/hr/payroll/year/YearView.tsx":
+        "Year sub-table (Inflect Business P32.3) — fixed scope (everybody paid in one year, whom the yearly statement needs whole); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/erp/hr/declarations/month/MonthPeople.tsx":
         "Month sub-table (Inflect Business P24) — fixed scope (the people of one month, compared whole with payroll above); not a faceted-filter surface.",
     // B4 (2026-06-07): the controls DETAIL page no longer has a DataTable —

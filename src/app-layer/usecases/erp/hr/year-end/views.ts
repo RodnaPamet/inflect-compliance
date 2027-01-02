@@ -24,7 +24,7 @@ import { recordPayRead } from '../payroll/run-records';
 import { mayApprovePayroll, mayPreparePayroll, readPayrollBookInTx } from '../payroll/setup';
 import { actorId, employeeNamesInTx, memberNamesInTx } from '../records';
 import { assertFormPublished, requireYear } from './guards';
-import { approvedOfPersonInTx, movedOf, readSettlementInTx, recordedDifference, settlementContent, settlementSelect } from './settlements';
+import { approvedOfPersonInTx, hasDifference, movedOf, readSettlementInTx, recordedDifference, settlementContent, settlementSelect } from './settlements';
 import { payrollOfSubjectInTx, yearSourceInTx } from './sources';
 import { readStatementInTx, settlementsInForceInTx, statementContent, statementSelect, YEAR_STATEMENTS_MAX, type StatementRecord, type StatementResult } from './statements';
 
@@ -205,7 +205,7 @@ export async function getYearSettlement(ctx: RequestContext, id: string): Promis
             difference: recorded === null ? null : { ...recorded, movedOn: row.differenceOn === null ? null : dateAsDay(row.differenceOn) },
             can: {
                 approve: approves && waits && !outdated && !own && row.preparedByUserId !== actorId(ctx), discard: (prepares || approves) && waits,
-                recordDifference: prepares && inForce && !own && row.differenceDone === null && (figures.settled?.differenceMinor ?? 0) !== 0,
+                recordDifference: prepares && inForce && !own && row.differenceDone === null && hasDifference(row, figures),
                 certificate: inForce && movedOf(row, figures) !== null && yearRulesOf(row.taxYear)?.form != null,
             },
         };

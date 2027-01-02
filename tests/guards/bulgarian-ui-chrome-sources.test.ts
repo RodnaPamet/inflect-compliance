@@ -695,6 +695,14 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         ],
         why: 'a register record’s step names the status it reached (P22.2)',
     },
+    'src/app-layer/usecases/erp/hr/year-end/settlements.ts': {
+        sites: 1,
+        codes: [
+            'ERP_YEAR_SETTLEMENT_PREPARED', 'ERP_YEAR_SETTLEMENT_APPROVED', 'ERP_YEAR_SETTLEMENT_DISCARDED', 'ERP_YEAR_SETTLEMENT_DIFFERENCE_RECORDED',
+            'ERP_YEAR_STATEMENT_PREPARED', 'ERP_YEAR_STATEMENT_APPROVED', 'ERP_YEAR_STATEMENT_DISCARDED', 'ERP_YEAR_STATEMENT_ANSWERED',
+        ],
+        why: 'ERP_YEAR_<record>_<verb>, the steps of a settled year and of its statement (P32.3)',
+    },
     'src/app-layer/usecases/evidence-request-templates.ts': {
         sites: 1,
         codes: ['EVIDENCE_REQUEST_TEMPLATE_ADDED', 'EVIDENCE_REQUEST_TEMPLATE_REMOVED'],

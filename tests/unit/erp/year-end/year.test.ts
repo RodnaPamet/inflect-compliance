@@ -102,6 +102,7 @@ describe('the settlement', () => {
         const f = settled(input(paid(400_000, 35_000, 50_000), { mainEmployer: false, rounding: null }, { employedAtYearEnd: false, today: '2026-08-01' }));
         expect(f).toMatchObject({ settled: null, withheldMinor: 35_000 });
         expect(codes(settleYear(input(paid(1, 0), { mainEmployer: false, otherEmployers: [other] })))).toEqual(['ONLY_MAIN_EMPLOYER_SETTLES']);
+        expect(codes(settleYear(input(paid(1, 0), { mainEmployer: false }, { settledBefore: true })))).toEqual(['ONLY_MAIN_EMPLOYER_SETTLES']);
         expect(codes(settleYear(input(paid(1, 0), {}, { employedAtYearEnd: false, today: '2026-12-30' })))).toEqual(['NOT_EMPLOYED_AT_YEAR_END', 'YEAR_NOT_OVER']);
     });
     it('asks what nobody may guess: sick pay, untaxed money, a typed relief, the rounding', () => {

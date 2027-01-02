@@ -98,7 +98,8 @@ export function settleYear(input: SettleInput): Settlement {
 
     if (!facts.mainEmployer) {
         // Donations withheld are stated on the certificate; every other relief and income is the main employer's to settle.
-        if (claims.some((c) => c.relief !== 'donations') || facts.otherEmployers.length > 0) block('ONLY_MAIN_EMPLOYER_SETTLES');
+        // So is a difference an earlier settlement moved already: no paper of another employer could state it.
+        if (input.settledBefore || claims.some((c) => c.relief !== 'donations') || facts.otherEmployers.length > 0) block('ONLY_MAIN_EMPLOYER_SETTLES');
         return done(() => figuresOf([own], null));
     }
 

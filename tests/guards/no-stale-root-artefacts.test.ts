@@ -36,6 +36,7 @@ function trackedFiles(): string[] {
     return execFileSync('git', ['ls-files', '-z'], {
         encoding: 'utf8',
         cwd: REPO_ROOT,
+        maxBuffer: 64 * 1024 * 1024,
     })
         .split('\0')
         .filter(Boolean);
