@@ -27,6 +27,7 @@ import { Heading } from '@/components/ui/typography';
 import { newErpCommandId } from '@/lib/erp/ledger-ui';
 import {
     isTaxRef,
+    TAX_CODES_ON_NUMBER,
     TAX_EXCLUSION_REASONS,
     TAX_UNSUPPORTED_REASONS,
     taxClaimPeriods,
@@ -38,6 +39,7 @@ import {
     type TaxSourceRow,
 } from '@/lib/erp/tax-ui';
 import { ChoiceField } from './fields';
+import { NumberProof, useNumberCheck } from './NumberProof';
 import { ProtocolFields, type ProtocolDraft } from './ProtocolFields';
 import { TaxFormModal } from './TaxFormModal';
 import { useTaxSend } from './use-tax-send';
@@ -85,6 +87,7 @@ export function ClassifyModal({
     );
     const [evidence, setEvidence] = useState<readonly string[]>([]);
     const [supportRef, setSupportRef] = useState('');
+    const [numberProof, setNumberProof] = useState('');
     const [typed, setTyped] = useState<ProtocolDraft>({ number: '', day: '', taxPointDay: source.taxPointDay });
     const [reason, setReason] = useState('');
     const claimPeriods = useMemo(() => taxClaimPeriods(periods, source), [periods, source]);
@@ -96,6 +99,8 @@ export function ClassifyModal({
     // The server takes the bill's own protocol by itself, so only another one is asked for and sent.
     const asksProtocol = protocol && !source.protocol;
     const wanted = decision === 'INCLUDE' ? taxEvidenceWanted(rulesChosen) : [];
+    const restsOnNumber = decision === 'INCLUDE' && source.register === 'SALES' && lines.some((l) => TAX_CODES_ON_NUMBER.includes(l.taxCode));
+    const numberCheck = useNumberCheck(source, restsOnNumber);
     const asksPeriod = !source.voided && !protocol && claimPeriods.length > 1;
 
     function change(index: number, patch: Partial<LineDraft>) {
@@ -115,6 +120,8 @@ export function ClassifyModal({
         if (asksProtocol && !/^\d{1,10}$/.test(typed.number.trim())) return t('erp.tax.need.protocolNumber');
         if (asksProtocol && !typed.day) return t('erp.tax.need.protocolDay');
         if (supportRef.trim() && !isTaxRef(supportRef)) return t('erp.tax.need.supportRef');
+        // A number VIES does not confirm leaves the document undecided until somebody names other proof.
+        if (restsOnNumber && (numberProof.trim() ? !isTaxRef(numberProof) : numberCheck.word !== 'VALID')) return t('erp.tax.need.numberProof');
         return null;
     }
 
@@ -129,6 +136,7 @@ export function ClassifyModal({
         if (!source.voided && decision === 'INCLUDE') {
             body.lines = lines.map((l, i) => ({ lineNo: i + 1, taxCode: l.taxCode, ...(l.deduction ? { deduction: l.deduction } : {}) }));
             if (wanted.length > 0) body.evidenceCodes = evidence.filter((e) => wanted.includes(e));
+            if (restsOnNumber && numberProof.trim()) body.numberProofRef = numberProof.trim();
             if (asksProtocol) {
                 body.protocolNumber = typed.number.trim();
                 body.protocolDay = typed.day;
@@ -225,6 +233,8 @@ export function ClassifyModal({
             )}
 
             {protocol && <ProtocolFields source={source} value={typed} onChange={(patch) => setTyped((held) => ({ ...held, ...patch }))} />}
+
+            {restsOnNumber && <NumberProof source={source} bookId={bookId} check={numberCheck} value={numberProof} onChange={setNumberProof} />}
 
             {wanted.length > 0 && (
                 <div className="space-y-compact" id="erp-tax-classify-evidence">

@@ -45,4 +45,16 @@ describe('a late bill claimed in a later month', () => {
         // Not out of the books: only half of it was taken back.
         expect(explained(bill(1600, -800, 'NONE'), bill(0, 1600, 1600))).toBe(1600);
     });
+
+    it.each([
+        ['one moved by a second person meets it in full', 1600, -1600],
+        ['a smaller one only as far as its own tax', 400, -400],
+        ['a larger one only as far as what was taken back', 2000, -1600],
+        ['a moved bill itself taken back meets nothing', -1600, 0],
+        ['none moved', 0, 0],
+    ])('a bill taken back: %s', (_name, moved, expected) => {
+        expect(Number(claimedLaterMinor([bill(1600, -1600, 'NONE')], BigInt(moved)))).toBe(expected);
+        // A moved bill is the caller's to account for. Without one taken back it changes nothing here.
+        expect(Number(claimedLaterMinor([bill(0, 500, 500)], BigInt(moved)))).toBe(500);
+    });
 });

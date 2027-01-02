@@ -91,7 +91,7 @@ const lostLines = z.array(ErpSaleLineBody.partial({ quantity: true, unit: true, 
 /** What a lost document said. Its number and its issue day are the lost line's, never the caller's. */
 const lostDocument = z.union([
     ErpSalesInvoiceBody.omit({ commandId: true, issueDay: true, routedSourceId: true })
-        .extend({ kind: z.literal('INVOICE'), lines: lostLines, routedSourceId: z.string().max(64).optional(), taxPointDay: day.optional() }).strict(),
+        .extend({ kind: z.literal('INVOICE'), lines: lostLines, routedSourceId: z.string().max(64).optional(), taxPointDay: day.optional(), currency: z.string().length(3).optional() }).strict(),
     ErpSalesNoteBody.omit({ commandId: true, issueDay: true }).extend({ invoiceId: z.string().max(64), lines: lostLines }).strict(),
 ]);
 

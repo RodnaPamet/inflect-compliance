@@ -12,6 +12,7 @@ import type { listErpAccounts } from '@/app-layer/usecases/erp/ledger-accounts';
 import type { getErpRouting } from '@/app-layer/usecases/erp/routing';
 import { openingMismatches, parseAmountMinor, parseSignedMinor } from './ledger';
 import { journalListPath, type Wire } from './ledger-ui';
+import { servicesCredentialCannotOpen, type NapCredentialKind } from './nap-credential';
 import type { SaftProfileWire } from './saft/saft-ui';
 import type { TaxRulesWire } from './tax-ui';
 
@@ -468,28 +469,31 @@ export function addDays(day: string, days: number): string {
  * The reference the server keeps for the place of the signature: a place named
  * in plain letters is written as one. What it names is never the signature.
  */
-export function keptAtRef(text: string): string | null {
+export function keptAtRef(text: string, kind: NapCredentialKind = 'KEP'): string | null {
     const typed = text.trim();
     if (/^vault:\/\/[A-Za-z0-9._-]{1,64}\/[A-Za-z0-9._\-/:]{1,200}$/.test(typed)) return typed;
     const name = typed.replace(/\s+/g, '-');
-    return /^[A-Za-z0-9._-]{1,100}$/.test(name) ? `vault://kep/${name}` : null;
+    return /^[A-Za-z0-9._-]{1,100}$/.test(name) ? `vault://${kind.toLowerCase()}/${name}` : null;
 }
 
 export interface AuthorityForm {
     representativeRef: string;
     services: NapService[];
+    /** What they sign with; empty until the person says. */
+    credentialKind: NapCredentialKind | '';
     keptAt: string;
     delegationEvidenceRef: string;
     validFrom: string;
     validTo: string;
 }
 
-export type AuthorityField = 'representativeRef' | 'services' | 'secretRef' | 'delegationEvidenceRef' | 'validFrom' | 'validTo';
+export type AuthorityField = 'representativeRef' | 'services' | 'credentialKind' | 'secretRef' | 'delegationEvidenceRef' | 'validFrom' | 'validTo';
 
 export interface AuthorityBody {
     taxpayerId: string;
     representativeRef: string;
     services: NapService[];
+    credentialKind: NapCredentialKind;
     secretRef: string;
     delegationEvidenceRef: string;
     validFrom: string;
@@ -503,8 +507,10 @@ export function authorityBody(form: AuthorityForm, taxpayerId: string, today: st
     const delegationEvidenceRef = form.delegationEvidenceRef.trim();
     if (!REFERENCE.test(representativeRef)) return { ok: false, field: 'representativeRef' };
     if (form.services.length === 0) return { ok: false, field: 'services' };
+    // A ПИК does not open every service: the sentence at the field says which ask for a КЕП.
+    if (form.credentialKind === '' || servicesCredentialCannotOpen(form.credentialKind, form.services).length > 0) return { ok: false, field: 'credentialKind' };
     if (!REFERENCE.test(delegationEvidenceRef)) return { ok: false, field: 'delegationEvidenceRef' };
-    const secretRef = keptAtRef(form.keptAt);
+    const secretRef = keptAtRef(form.keptAt, form.credentialKind);
     if (secretRef === null) return { ok: false, field: 'secretRef' };
     if (!form.validFrom) return { ok: false, field: 'validFrom' };
     if (!form.validTo || form.validTo < form.validFrom || form.validTo < today || form.validTo > addDays(form.validFrom, NAP_MAX_DAYS)) {
@@ -513,7 +519,7 @@ export function authorityBody(form: AuthorityForm, taxpayerId: string, today: st
     return {
         ok: true,
         body: {
-            taxpayerId, representativeRef, services: NAP_SERVICES.filter((s) => form.services.includes(s)), secretRef, delegationEvidenceRef,
+            taxpayerId, representativeRef, services: NAP_SERVICES.filter((s) => form.services.includes(s)), credentialKind: form.credentialKind, secretRef, delegationEvidenceRef,
             validFrom: form.validFrom, validTo: form.validTo,
         },
     };

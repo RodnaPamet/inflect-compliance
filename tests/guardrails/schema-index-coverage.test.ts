@@ -1118,9 +1118,12 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/open-items.ts reads the open disputes of a set of open items (equality on tenantId and bookId, openItemId ' +
         'IN, disputeStatus OPEN, take n), served by [tenantId, openItemId] and the partial unique on (tenantId, openItemId) WHERE OPEN.',
     ErpDueReminder:
-        'usecases/erp/open-items.ts::runErpDueReminders reads one book\'s queued reminders (equality on tenantId and bookId, ' +
-        'deliveryStatus, ORDER BY createdAt, take 200), served by [tenantId, bookId, createdAt] and the unique ' +
-        '[tenantId, openItemId, reminderStage].',
+        'usecases/erp/due-reminders.ts::sendErpDueReminders reads one book\'s queued reminders (equality on tenantId and bookId, ' +
+        'deliveryStatus, ORDER BY createdAt, take 400), served by [tenantId, bookId, createdAt]; the preview and collection.ts ' +
+        'read those of a set of open items (equality on tenantId, openItemId IN), served by the unique [tenantId, openItemId, reminderStage].',
+    ErpLateInterestRate:
+        'usecases/erp/late-interest-rates.ts reads a workspace\'s recorded half-years (equality on tenantId, ORDER BY fromDay, revision, ' +
+        'take 500, two half-years a year) and the last revision of one, served by the unique [tenantId, fromDay, revision].',
     ErpPurchaseOrder:
         'usecases/erp/purchase-orders.ts::listErpPurchaseOrders lists a workspace\'s orders (equality on tenantId, optional ' +
         'status/supplierId/warehouseId, ORDER BY createdAt, id, take 101), served by [tenantId, status, createdAt] and ' +

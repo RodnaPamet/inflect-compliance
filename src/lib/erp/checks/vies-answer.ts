@@ -8,9 +8,9 @@
  * error code, an empty page, a shape this file does not know, is UNKNOWN with
  * its reason: ask again later. It is never INVALID.
  *
- * The shapes follow the service's published description. No live answer was
- * read while this was written, and an answer that differs reads as
- * `UNEXPECTED_ANSWER`.
+ * The shapes follow the service's published description, and its live yes, no
+ * and error answers were read against them on 2027-01-01. A consultation number
+ * was not among them. An answer that differs reads as `UNEXPECTED_ANSWER`.
  *
  * @module lib/erp/checks/vies-answer
  */

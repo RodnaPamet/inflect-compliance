@@ -8,8 +8,9 @@
  * account, for exactly the tax the claim is about or exactly what is claimed,
  * and only the claimed part is accounted for. Everything else stays a
  * difference of the month. A bill taken back out of the books and claimed
- * nowhere takes its amount out of what the claimed ones added, so one entered
- * again is not counted twice. On its own it accounts for nothing.
+ * nowhere takes its amount out of what the claimed ones and those a second
+ * person moved added, so one entered again is not counted twice. On its own it
+ * accounts for nothing.
  */
 
 /** One bill on the month's VAT accounts, in cents, a debit positive. */
@@ -35,7 +36,8 @@ function within(amount: bigint, end: bigint): bigint {
     return amount < low ? low : amount > high ? high : amount;
 }
 
-export function claimedLaterMinor(bills: readonly LateBill[]): bigint {
+/** `movedMinor` is what the bills a second person moved added. The caller accounts for it; here it only meets what was taken back. */
+export function claimedLaterMinor(bills: readonly LateBill[], movedMinor = ZERO): bigint {
     let claimed = ZERO;
     let takenBack = ZERO;
     for (const b of bills) {
@@ -47,5 +49,5 @@ export function claimedLaterMinor(bills: readonly LateBill[]): bigint {
             claimed += within(b.claim.creditMinor - b.beforeMinor, b.afterMinor);
         }
     }
-    return claimed + within(takenBack, -claimed);
+    return claimed + within(takenBack, -(claimed + (movedMinor > ZERO ? movedMinor : ZERO)));
 }

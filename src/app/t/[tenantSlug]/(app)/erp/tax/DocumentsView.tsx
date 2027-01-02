@@ -17,7 +17,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { createColumns } from '@/components/ui/table';
 import { BulletList } from '@inflect/ui/components/ui/icons/glyphs';
 import { formatDate } from '@inflect/ui/lib/format-date';
-import { TAX_DOCUMENT_STATE_VARIANT, taxDocumentStateOf, taxMoney, type TaxSourceRow } from '@/lib/erp/tax-ui';
+import { numberStandsOpen, TAX_DOCUMENT_STATE_VARIANT, taxDocumentStateOf, taxMoney, type TaxSourceRow } from '@/lib/erp/tax-ui';
 import { ClassifyModal } from './ClassifyModal';
 import { ManualRecordModal } from './ManualRecordModal';
 import type { TaxViewProps } from './TaxClient';
@@ -106,8 +106,11 @@ export function DocumentsView({ scope, periods, filterDefs, strip, notice, rules
                     cell: ({ row }) => {
                         const codes = [...new Set(row.original.suggestions.filter((c): c is string => c !== null))];
                         return (
-                            <span className="line-clamp-2 max-w-48 whitespace-normal text-content-muted">
-                                {codes.length > 0 ? codes.map((c) => t(`erp.tax.code.${c}`)).join(', ') : t('erp.tax.documents.suggestsNothing')}
+                            <span className="block max-w-48 whitespace-normal">
+                                <span className="line-clamp-2 text-content-muted">
+                                    {codes.length > 0 ? codes.map((c) => t(`erp.tax.code.${c}`)).join(', ') : t('erp.tax.documents.suggestsNothing')}
+                                </span>
+                                {numberStandsOpen(row.original) && <span className="text-xs text-content-warning">{t('erp.tax.number.openInList')}</span>}
                             </span>
                         );
                     },

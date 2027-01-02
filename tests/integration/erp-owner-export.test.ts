@@ -97,6 +97,7 @@ beforeAll(async () => {
     mockBillingMode = 'SAAS';
     const clerk = await ctxOf(boss);
     const supplier = await createErpSupplier(clerk, { legalName: 'Seller EOOD', countryCode: 'BG' });
+    await prisma.erpLateInterestRate.create({ data: { tenantId: world.slug, fromDay: new Date('2026-07-01'), mainRate: '2.15', rateSource: 'https://www.ecb.europa.eu/rates', recordedByUserId: clerk.userId } });
     // One duty anybody with ERP may read of, and one that says somebody was hurt.
     for (const [dutyCode, authorityReference] of [['REGISTER_CHANGE', 'REG-77120'], ['WORK_ACCIDENT', 'ACC-77121']]) {
         await prisma.erpDutyRecord.create({ data: { tenantId: world.slug, bookId: world.s.w.bookId, dutyCode, periodLabel: '2026-03-10', recordNo: 1, dutyState: 'DONE', authorityReference, doneOn: new Date('2026-03-12'), recordedByUserId: clerk.userId, commandId: randomUUID() } });
@@ -151,6 +152,7 @@ describe('while the plan runs', () => {
             // The only entry of these books is a pay run's (`erp-owner-export-pay.test.ts`).
             'payroll/journal': await prisma.erpJournal.count(mine),
             'declarations/declaration': 1,
+            'books/late-interest-rate': 1,
             'filings/duty-record': 1,
             'absence/duty-record': 1,
         });

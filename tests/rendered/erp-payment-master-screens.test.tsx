@@ -153,14 +153,18 @@ import { PayeesClient } from '@/app/t/[tenantSlug]/(app)/erp/payments/payees/Pay
 import { PayeeSheet } from '@/app/t/[tenantSlug]/(app)/erp/payments/payees/PayeeSheet';
 import { ERP_FILING_SERVICES } from '@/lib/erp/nap-authority';
 import {
+    amountBody,
+    EMPTY_AMOUNT_FORM,
     limitsPath,
     obligationsPath,
+    payableReturnsPath,
     payeesPath,
     PAYMENT_LIMIT_STATUSES,
     type LimitWire,
     type ObligationWire,
     type PayeeWire,
 } from '@/lib/erp/payment-master-ui';
+import { PAYABLE_RETURN_KINDS } from '@/lib/erp/nap-payments';
 import {
     ERP_OBLIGATION_KINDS,
     ERP_OBLIGATION_STATUSES,
@@ -542,6 +546,132 @@ describe('an amount to pay', () => {
     });
 });
 
+describe('paying a tax to НАП', () => {
+    const copied = jest.fn(() => Promise.resolve());
+    const toNap = (over: Partial<ObligationWire> = {}) =>
+        amount({ status: 'APPROVED', napPayment: { code: '110000', taxpayerId: '831641791', document: { service: 'VAT_RETURN', periodLabel: '2026-03' } }, ...over } as Partial<ObligationWire>);
+    const show = (o: ObligationWire) => {
+        mockSwrStore.set(`/erp/payment-obligations/${o.id}`, o);
+        return render(<AmountSheet amountId={o.id} nameOf={nameOf} onClose={jest.fn()} onChanged={jest.fn()} />);
+    };
+    beforeEach(() => {
+        copied.mockClear();
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copied } });
+    });
+
+    it('gives each value to copy, and what is left rather than the whole amount', async () => {
+        show(toNap());
+        expect(byId('erp-nap-pay-code')).toHaveTextContent('110000 Taxes for the central budget');
+        expect(byId('erp-nap-pay-document')).toHaveTextContent('VAT return, 03.2026');
+        const values: string[] = [];
+        for (const line of ['code', 'taxpayer', 'document', 'amount', 'due']) {
+            await act(async () => void fireEvent.click(within(byId(`erp-nap-pay-${line}`) as HTMLElement).getByRole('button')));
+            values.push((copied.mock.calls.at(-1) as unknown as [string])[0]);
+        }
+        expect(values.slice(0, 4)).toEqual(['110000', '831641791', 'VAT return, 03.2026', '1050.00']);
+        expect(values[4]).toMatch(/14.*2026/);
+        expect(byId('erp-nap-pay-waiting')).toBeNull();
+    });
+
+    it('holds no account of the agency, says where to copy it from, and that paying shows no filing', () => {
+        show(toNap());
+        const panel = byId('erp-nap-pay') as HTMLElement;
+        // An account or a bank's code would be wrong on the day it changes: none is printed.
+        expect(panel.textContent).not.toMatch(/BG\d{2}[A-Z]{4}|[A-Z]{4}BG[A-Z0-9]{2}/);
+        expect(panel).toHaveTextContent("Copy the account from the agency's own page");
+        expect(panel).toHaveTextContent('by card in the agency\'s portal, at no fee');
+        expect(panel).toHaveTextContent('Paying does not show that the return was filed');
+        expect(byId('erp-nap-pay-site')).toHaveAttribute('href', 'https://nra.bg');
+        expect(byId('erp-nap-pay-portal')).toHaveAttribute('href', 'https://portal.nra.bg');
+    });
+
+    it('says an amount is not approved yet, and that an older one has no code', () => {
+        show(toNap({ status: 'PROPOSED', napPayment: { code: null, taxpayerId: '831641791', document: null } } as Partial<ObligationWire>));
+        expect(byId('erp-nap-pay-waiting')).toHaveTextContent('Pay it only after that.');
+        expect(byId('erp-nap-pay-code')).toHaveTextContent('No code recorded.');
+        expect(within(byId('erp-nap-pay-code') as HTMLElement).queryByRole('button')).toBeNull();
+        expect(byId('erp-nap-pay-document')).toHaveTextContent('VAT March');
+    });
+
+    it.each([
+        ['paid in full', { remaining: '0.00' }],
+        ['withdrawn', { status: 'WITHDRAWN' }],
+        ['in another currency', { currency: 'USD' }],
+        ['not a tax', { napPayment: null }],
+        ['withheld', { redacted: true, remaining: null, dueDay: null }],
+    ] as Array<[string, Partial<ObligationWire>]>)('offers nothing to type for an amount %s', (_what, over) => {
+        show(toNap(over));
+        expect(byId('erp-amount')).toBeInTheDocument();
+        expect(byId('erp-nap-pay')).toBeNull();
+    });
+});
+
+describe('preparing an amount from a return', () => {
+    const offer = (over: Record<string, unknown> = {}) => ({
+        kind: 'VAT_RETURN', period: '2026-03', outcome: 'TO_PREPARE', napPaymentCode: '110000', currency: 'EUR', whole: '1250.40', carried: '0.00', amount: '1250.40', dueDay: '2026-04-14',
+        sourceKey: 'vat:2026-03', sourceRevision: 1, filingId: 'f1', obligationId: null, ...over,
+    });
+    const show = async (answer: unknown) => {
+        mockApiGet.mockImplementation(() => Promise.resolve({ items: [payee({ id: 'p2', payeeKind: 'TAX_AUTHORITY', status: 'VERIFIED', legalName: 'NAP SOFIA' })], nextCursor: null }));
+        mockSwrStore.set('/erp/books/b1/accounts?kind=POSTING&controlKind=NONE', {
+            items: [{ id: 'a1', code: '453', label: 'VAT payable', currency: null, nature: 'CREDIT', restricted: false, requiredDimensions: [] }],
+        });
+        mockSwrStore.set('/erp/filings?bookId=b1', { items: [{ id: 'f1', service: 'VAT_RETURN', periodLabel: '2026-03' }] });
+        mockSwrStore.set(payableReturnsPath('b1'), answer);
+        render(
+            <AmountsClient books={[book()]} payroll={false} initialBookId="b1" initial={{ items: [amount({ id: 'o5' })], nextCursor: null } as never} initialPath={obligationsPath('b1')} serverFilters={{}} initialAmountId={null} />,
+        );
+        await settle();
+        await click('erp-payment-amounts-prepare');
+    };
+
+    it('fills the form in, and sends nothing until a person adds it', async () => {
+        await show({ bookId: 'b1', items: [offer(), offer({ kind: 'CIT_ADVANCE', period: '2026-Q2', sourceKey: 'cit-advance:2026-Q2', whole: '900.00', carried: '300.00', amount: '600.00', filingId: null })], truncated: false });
+        expect(byId('erp-amount-prepare')).toHaveTextContent('Nothing here is marked filed or paid.');
+        expect(byId('erp-amount-prepare-cit-advance-2026-Q2')).toHaveTextContent('Corporate tax instalment, quarter 2 of 2026');
+        expect(byId('erp-amount-prepare-cit-advance-2026-Q2')).toHaveTextContent(/The return says .*900\.00.*300\.00/);
+        expect(byId('erp-amount-prepare-vat-2026-03')).not.toHaveTextContent('The return says');
+        await click('erp-amount-prepare-pick-vat-2026-03');
+        await settle();
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(byId('erp-amount-add-from-return')).toHaveTextContent('Check it against the return');
+        // The payee and the account are the person's to choose.
+        await click('erp-amount-save');
+        expect(byId('erp-amount-add-error')).toHaveTextContent('Choose the payee.');
+        await pick('erp-amount-payee-pick', 'p2');
+        await pick('erp-amount-account', 'a1');
+        fetchMock.mockReturnValue(respond(201, { obligation: amount({ id: 'o9' }) }));
+        await click('erp-amount-save');
+        expect(sentBody()).toMatchObject({
+            obligationKind: 'TAX', sourceKey: 'vat:2026-03', sourceRevision: 1, label: 'VAT, 03.2026', payeeId: 'p2', ledgerAccountId: 'a1', amount: '1250.40', currency: 'EUR',
+            dueDay: '2026-04-14', filingId: 'f1', napPaymentCode: '110000',
+        });
+    });
+
+    it('offers no second amount while one for less stands, and opens that one', async () => {
+        await show({ bookId: 'b1', items: [offer({ outcome: 'STANDS_LOWER', carried: '1000.00', amount: '250.40', obligationId: 'o5' })], truncated: false });
+        expect(byId('erp-amount-prepare-pick-vat-2026-03')).toBeNull();
+        expect(byId('erp-amount-prepare-vat-2026-03')).toHaveTextContent('Withdraw it first');
+        mockSwrStore.set('/erp/payment-obligations/o5', amount({ id: 'o5' }));
+        await click('erp-amount-prepare-open-vat-2026-03');
+        expect(byId('erp-amount')).toBeInTheDocument();
+    });
+
+    it('says none only of a whole reading', async () => {
+        await show({ bookId: 'b1', items: [], truncated: true });
+        expect(byId('erp-amount-prepare-truncated')).toBeInTheDocument();
+        expect(byId('erp-amount-prepare-none')).toBeNull();
+    });
+
+    it('drops the payment code with the euro, and keeps it off a salary', () => {
+        const form = { ...EMPTY_AMOUNT_FORM, label: 'x', sourceKey: 'k', payeeId: 'p', ledgerAccountId: 'a', amount: '1.00', dueDay: '2026-04-14', napPaymentCode: '110000' as const };
+        expect(amountBody(form).body).toMatchObject({ napPaymentCode: '110000' });
+        expect(amountBody({ ...form, currency: 'USD' }).body).not.toHaveProperty('napPaymentCode');
+        expect(amountBody({ ...form, obligationKind: 'PAYROLL' }).body).not.toHaveProperty('napPaymentCode');
+        expect(amountBody({ ...form, napPaymentCode: '' }).body).not.toHaveProperty('napPaymentCode');
+    });
+});
+
 describe('the payment limits', () => {
     it('list the one in force and the one proposed', async () => {
         render(
@@ -661,6 +791,9 @@ describe('the copy', () => {
             ...ERP_FILING_SERVICES.map((v) => `amounts.service.${v}`),
             ...['approve', 'reject', 'withdraw'].flatMap((v) => [`amounts.step.${v}`, `amounts.stepDesc.${v}`, `amounts.done.${v}`]),
             'amounts.stepDesc.withdrawRest',
+            ...['month', 'quarter', 'year'].map((v) => `amounts.period.${v}`),
+            ...PAYABLE_RETURN_KINDS.map((v) => `amounts.prepare.name.${v}`),
+            ...['code', 'taxpayer', 'document', 'amount', 'due'].flatMap((v) => [`amounts.nap.${v}`, `amounts.nap.copy.${v}`]),
             ...['label', 'payee', 'amount', 'currency', 'ledgerAccount', 'dueDay', 'sourceKey', 'sourceRevision'].map((v) => `amounts.need.${v}`),
             ...PAYMENT_LIMIT_STATUSES.flatMap((v) => [`limits.status.${v}`, `limits.heading.${v}`]),
             ...['inForce', 'reject', 'withdraw'].flatMap((v) => [`limits.step.${v}`, `limits.stepDesc.${v}`, `limits.done.${v}`]),

@@ -178,6 +178,7 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
         { record: 'allocation', read: (db, q) => db.erpAllocation.findMany({ where: q.where, select: shapes.ALLOCATION, orderBy: BY_ID, take: q.take }) },
         { record: 'open-item-dispute', read: (db, q) => db.erpOpenItemDispute.findMany({ where: q.where, select: shapes.OPEN_ITEM_DISPUTE, orderBy: BY_ID, take: q.take }) },
         { record: 'due-reminder', read: (db, q) => db.erpDueReminder.findMany({ where: q.where, select: shapes.DUE_REMINDER, orderBy: BY_ID, take: q.take }) },
+        { record: 'late-interest-rate', read: (db, q) => db.erpLateInterestRate.findMany({ where: q.where, select: shapes.LATE_INTEREST_RATE, orderBy: BY_ID, take: q.take }) },
     ],
     sales: [
         { record: 'outlet', read: (db, q) => db.erpOutlet.findMany({ where: q.where, select: shapes.OUTLET, orderBy: BY_ID, take: q.take }) },

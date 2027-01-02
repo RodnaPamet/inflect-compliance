@@ -12,8 +12,8 @@ import * as tax from '@/app-layer/schemas/erp/tax.schemas';
 
 const SENT_ANYWAY = ['signingKey', 'privateKey', 'pin', 'password', 'portalPassword', 'certificate', 'secret', 'kepPin', 'token'];
 const SECRET_NAME = /pin$|password|passphrase|secret|private|certificate|credential|token|signingkey|activationcode/i;
-/** A reference into the customer's own vault, and the code Inflect itself gave to the second person. */
-const NOT_A_SECRET = ['ErpNapAuthorityRequestBody.secretRef', 'ErpNapAuthorityActivateBody.activationCode'];
+/** A reference into the customer's own vault, which KIND of credential it is, and the code Inflect itself gave to the second person. */
+const NOT_A_SECRET = ['ErpNapAuthorityRequestBody.secretRef', 'ErpNapAuthorityRequestBody.credentialKind', 'ErpNapAuthorityActivateBody.activationCode'];
 
 const bodies = [cit, packets, filings, saft, tax].flatMap((m) => Object.entries(m as Record<string, unknown>))
     .filter((e): e is [string, z.ZodType] => e[0].endsWith('Body') && e[1] instanceof z.ZodType);
@@ -39,6 +39,12 @@ it('reads every body of the filing, tax and SAF-T requests', () => {
 it('names no key, PIN or password in any of them', () => {
     const named = all.flatMap((o) => Object.keys(o.schema.properties ?? {}).filter((k) => SECRET_NAME.test(k)).map((k) => `${o.at}.${k}`));
     expect(named.sort()).toEqual([...NOT_A_SECRET].sort());
+});
+
+it('takes the kind of a credential as one of two words, never as text', () => {
+    const kind = (filings.ErpNapAuthorityRequestBody.shape.credentialKind as z.ZodType);
+    expect(kind.safeParse('KEP').success && kind.safeParse('PIK').success).toBe(true);
+    for (const other of ['1234567890', '', 'kep', null]) expect(kind.safeParse(other).success).toBe(false);
 });
 
 it('closes every object inside them to a member nobody declared', () => {

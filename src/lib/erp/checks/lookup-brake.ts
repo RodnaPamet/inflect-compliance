@@ -2,10 +2,11 @@
  * The brakes of ERP's two look-ups (Inflect Business P30), a leaf module so a
  * rehearsal can hold one without touching what it stops.
  *
- * Both ship OFF: whether Inflect may ask a public service that needs no login
- * is the owner's decision (U33, D7 of the Bulgarian company guide), and
- * turning one on is a reviewed one-line diff, never an environment variable or
- * a workspace's setting.
+ * Both are ON since the owner's decision of 2027-01-01 (U33, D7 of the
+ * Bulgarian company guide): Inflect may ask these two public services, which
+ * need no login. Setting one back to `false` is the rollback. Either way it is
+ * a reviewed one-line diff, never an environment variable or a workspace's
+ * setting.
  *
  * - `ERP_VIES_LOOKUP_ACTIVE`: asking VIES about a VAT number. Two VAT numbers
  *   leave, the one asked about and the company's own, and nothing else.
@@ -17,6 +18,6 @@
  *
  * @module lib/erp/checks/lookup-brake
  */
-export const ERP_VIES_LOOKUP_ACTIVE = false;
+export const ERP_VIES_LOOKUP_ACTIVE = true;
 
-export const ERP_ECB_RATES_ACTIVE = false;
+export const ERP_ECB_RATES_ACTIVE = true;

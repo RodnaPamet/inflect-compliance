@@ -64,6 +64,8 @@ export interface CloseBlocker {
     /** The record it is about, by its number or reference; never a person. */
     readonly ref?: string;
     readonly count?: number;
+    /** What all the records of the code come to, in minor units of the month's currency. Left out where it is not known. */
+    readonly amountMinor?: string;
 }
 
 /** Something that explains a source beside its figures and holds nothing back. */

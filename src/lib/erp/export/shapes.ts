@@ -162,8 +162,13 @@ export const OPEN_ITEM_DISPUTE = {
 export const DUE_REMINDER = {
     id: true, bookId: true, openItemId: true, reminderStage: true, dueDay: true, outstandingMinor: true, currency: true, customerId: true,
     channel: true, deliveryStatus: true, deliveryRef: true, deliveredAt: true, withdrawnReason: true, withdrawnAt: true, asOfDay: true,
-    createdByUserId: true, createdAt: true,
+    reviewedByUserId: true, reviewHash: true, lateInterestMinor: true, collectionCostMinor: true, createdByUserId: true, createdAt: true,
 } satisfies Prisma.ErpDueReminderSelect;
+
+/** The central bank's rate of a half-year as a person read it. The ones Inflect carries are the same for everybody. */
+export const LATE_INTEREST_RATE = {
+    id: true, fromDay: true, revision: true, mainRate: true, rateSource: true, recordedByUserId: true, createdAt: true,
+} satisfies Prisma.ErpLateInterestRateSelect;
 
 // ─── sales ───
 
@@ -204,7 +209,7 @@ export const SALES_DOCUMENT = {
     id: true, bookId: true, kind: true, status: true, advance: true, routedSourceId: true, relatesToDocumentId: true, noteReason: true,
     seriesPrefix: true, number: true, documentNumber: true, taxPointDay: true, issueDay: true, dueDay: true, currency: true, customerId: true,
     sellerJson: true, buyerJson: true, linesJson: true, netMinor: true, vatMinor: true, grossMinor: true, vatRegistered: true, paymentChannel: true,
-    fiscalTreatment: true, outletRef: true, holdCode: true, contentHash: true, artifactRevision: true, artifactSha256: true, voidCode: true,
+    eurRate: true, eurRateDay: true, eurRateSource: true, fiscalTreatment: true, outletRef: true, holdCode: true, contentHash: true, artifactRevision: true, artifactSha256: true, voidCode: true,
     voidedByUserId: true, voidedAt: true, journalId: true, createdByUserId: true, issuedAt: true, createdAt: true,
 } satisfies Prisma.ErpSalesDocumentSelect;
 
@@ -502,7 +507,7 @@ export const TAX_ENTRY = {
     documentDay: true, taxPointDay: true, originPeriodCode: true, periodCode: true, currency: true, counterpartyJson: true, subject: true,
     linesJson: true, evidenceCode: true, supportRef: true, originalEntryId: true, supersedesEntryId: true, rulesetVersion: true, entryStatus: true,
     holdCode: true, blockCode: true, exclusionCode: true, correctionBasis: true, decidedByUserId: true, decidedAlone: true, decidedAt: true,
-    contentHash: true, createdByUserId: true, createdAt: true,
+    numberStanding: true, numberProofRef: true, contentHash: true, createdByUserId: true, createdAt: true,
 } satisfies Prisma.ErpTaxEntrySelect;
 
 /** The protocol by which a book charges itself the VAT of what it bought abroad. */
@@ -542,7 +547,7 @@ export const TAX_PACKAGE_FILE = {
 // ─── filings: what goes to an authority, the profit tax and SAF-T among it ───
 
 export const FILING_AUTHORITY = {
-    id: true, taxpayerId: true, representativeRef: true, services: true, channel: true, delegationEvidenceRef: true, validFrom: true, validTo: true,
+    id: true, taxpayerId: true, representativeRef: true, services: true, channel: true, credentialKind: true, delegationEvidenceRef: true, validFrom: true, validTo: true,
     status: true, requestedByUserId: true, activatedByUserId: true, activatedAt: true, lastCheckedAt: true, lastCheckOutcome: true, revokedAt: true,
     revokedByUserId: true, revocationCode: true, createdAt: true, updatedAt: true,
 } satisfies Prisma.ErpNapAuthoritySelect;
@@ -759,7 +764,7 @@ export const PAYMENT_LIMIT = {
 
 export const PAYMENT_OBLIGATION = {
     id: true, bookId: true, obligationKind: true, obligationSource: true, sourceKey: true, sourceRevision: true, obligationLabel: true, payeeId: true,
-    ledgerAccountId: true, amountMinor: true, currency: true, dueDay: true, filingId: true, obligationStatus: true, createdByUserId: true,
+    ledgerAccountId: true, amountMinor: true, currency: true, napPaymentCode: true, dueDay: true, filingId: true, obligationStatus: true, createdByUserId: true,
     decidedByUserId: true, decidedAt: true, withdrawnByUserId: true, withdrawnAt: true, createdAt: true,
 } satisfies Prisma.ErpPaymentObligationSelect;
 
@@ -1119,7 +1124,7 @@ export const DATE_ONLY: ReadonlySet<string> = new Set([
     'accrualOn', 'acquiredDay', 'acquiredOn', 'actualStartOn', 'adjustmentDay', 'allocationDay', 'alternativeRegimeFrom', 'alternativeRegimeTo', 'answeredOn', 'asOfDay', 'bookingDay',
     'columnDay', 'correctBy', 'correctionDueDay', 'countDay', 'cutoverDay', 'deadline', 'disposedOn', 'documentDate', 'documentDay', 'doneOn', 'dueDay', 'dueOn',
     'effectiveFrom', 'effectiveOn', 'effectiveTo', 'employeeCopyOn', 'endedOn', 'endsOn', 'entryDate', 'entryDay', 'entryOn', 'eurRateDay',
-    'executionDay', 'expectedDay', 'expiryDay', 'filedOn', 'happenedOn', 'inServiceOn', 'issueDay', 'lastEntryDay', 'nativeFrom', 'occurredDay', 'occurredOn', 'openingDay', 'orderedDay', 'outcomeDay', 'payOn',
+    'executionDay', 'expectedDay', 'expiryDay', 'filedOn', 'fromDay', 'happenedOn', 'inServiceOn', 'issueDay', 'lastEntryDay', 'nativeFrom', 'occurredDay', 'occurredOn', 'openingDay', 'orderedDay', 'outcomeDay', 'payOn',
     'paymentOn', 'periodFrom', 'periodTo', 'presentedOn', 'protocolDay', 'protocolOn', 'receivedOn', 'refileDueDay', 'registeredStartOn', 'remediateBy',
     'reversesOn', 'scheduledStartOn', 'signedOn', 'startsOn', 'submitBy', 'taxPointDay', 'termEndsOn', 'unmatchDay', 'validFrom', 'validTo', 'validUntil',
     'valueDay', 'voucherDay', 'withholdingOn', 'workedOn',

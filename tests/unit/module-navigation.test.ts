@@ -91,7 +91,7 @@ describe('railGroups', () => {
         // So is an illness: the sick notes open with the medical key alone.
         expect(hrefs(['erp.medical_view'])).toEqual([...books, 'erp/hr/benefits']);
         // The documents, the books and the move from a former system (P27) are read with the books.
-        const withBooks = ['erp', 'erp/invoices', 'erp/bills', 'erp/customers', 'erp/suppliers', ...books.slice(1).flatMap((b) => (b === 'erp/filings' ? ['erp/deadlines', b] : [b])), 'erp/books', 'erp/cutover'];
+        const withBooks = ['erp', 'erp/invoices', 'erp/bills', 'erp/customers', 'erp/suppliers', 'erp/receivables', ...books.slice(1).flatMap((b) => (b === 'erp/filings' ? ['erp/deadlines', b, 'erp/mandates'] : [b])), 'erp/books', 'erp/cutover'];
         expect(hrefs(['erp_accounting.view'])).toEqual(withBooks);
     });
 });

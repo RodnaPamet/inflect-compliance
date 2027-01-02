@@ -134,7 +134,8 @@ describe('ERP’s owner export against the schema', () => {
     });
 
     it('exports no column that holds a secret, a token or a key of the store', () => {
-        expect(coverage.columnsLike(/token|secret|credential|storageKey|pathKey|activationCode/i)).toEqual([]);
+        // `KEP` or `PIK`: which kind of signature the agency takes, never the signature.
+        expect(coverage.columnsLike(/token|secret|credential|storageKey|pathKey|activationCode/i)).toEqual(['ErpNapAuthority.credentialKind']);
         expect(coverage.columnsLike(/seal$/i)).toEqual([]);
     });
 

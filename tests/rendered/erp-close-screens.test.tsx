@@ -467,6 +467,23 @@ describe('one close', () => {
         expect(screen.queryByTestId('erp-close-blocker-VIES_NOT_PREPARED')).toBeNull();
     });
 
+    it('says how much VAT of moved bills no month claims, and that it is not known rather than zero', () => {
+        const vat = item('VAT');
+        const warned = (amountMinor?: string) => ({
+            ...vat, reading: { ...vat.reading, warnings: ['501', '502'].map((ref) => ({ code: 'VAT_NOT_CLAIMED', ref, count: 2, ...(amountMinor ? { amountMinor } : {}) })) },
+        }) as CloseItemWire;
+        const { unmount } = renderRun({ items: [warned('1160')] });
+        const said = screen.getByTestId('erp-close-blocker-VAT_NOT_CLAIMED');
+        expect(said).toHaveTextContent(/11\.60.* of the VAT on bills moved to a later month is claimed in no month/);
+        expect(said).toHaveTextContent('Concerns: 501, 502');
+        expect(byId('erp-close-sign-VAT')).not.toBeNull();
+        unmount();
+        renderRun({ items: [warned()] });
+        const unknown = screen.getByTestId('erp-close-blocker-VAT_NOT_CLAIMED');
+        expect(unknown).toHaveTextContent('How much is not known until');
+        expect(unknown).not.toHaveTextContent(/0\.00|\{amount\}/);
+    });
+
     it('signs a line that agrees with the version of that line', async () => {
         fetchMock.mockReturnValue(respond(200, {}));
         renderRun({ items: [item('RECEIVABLES')] });
