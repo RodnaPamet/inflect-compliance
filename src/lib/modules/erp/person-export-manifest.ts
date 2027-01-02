@@ -180,4 +180,10 @@ export const ERP_PERSON_EXPORT_MANIFEST: PersonExportManifest = {
     ErpCitProfile: {},
     ErpOwnerDecision: {},
     ErpYearInventory: {},
+    ErpBenefitChange: { employmentId: { via: 'ErpEmployment' } },
+    ErpLabourRecord: { employmentId: { via: 'ErpEmployment' } },
+    ErpOfficialFile: {},
+    ErpOvertimeAgreement: {},
+    ErpYearSettlement: { employeeId: SUBJECT },
+    ErpYearStatement: {},
 };

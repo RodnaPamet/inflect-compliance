@@ -28,6 +28,7 @@ import type { ModulePersonExporter } from '../person-export/types';
 
 /** The tables of pay and of the personal number: `erp.payroll_view`. */
 export const ERP_PAY_TABLES: ReadonlySet<string> = new Set([
+    'ErpBenefitChange',
     'ErpDeclarationRecord',
     'ErpEmployeeStatutoryRecord',
     'ErpEmploymentContractVersion',
@@ -38,6 +39,7 @@ export const ERP_PAY_TABLES: ReadonlySet<string> = new Set([
     'ErpPayslip',
     'ErpReliefStatement',
     'ErpSalaryInstruction',
+    'ErpYearSettlement',
 ]);
 
 /** The tables of sickness and its kind: `erp.medical_view`. */
