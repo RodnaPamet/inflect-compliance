@@ -132,6 +132,8 @@ const ADMIN_ONLY_ROUTES = [
     'admin/crm/products/[productId]/route.ts',
     'admin/crm/quote-settings/route.ts',
     'admin/crm/order-settings/route.ts',
+    // A departed owner's private records handed over (owner decision, 2027-01-01), a person only.
+    'admin/crm/record-handover/route.ts',
     // ERP's bank match rule (P20): the approver's key, a person.
     'admin/erp/bank-match-approval/route.ts',
     // CRM's accounting connections (P07.2), the same section on finance's key,

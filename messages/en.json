@@ -23463,6 +23463,7 @@
       "CRM_INTAKE_FORM_STATUS_CHANGED": "CRM intake form status changed",
       "CRM_INTAKE_RECEIVED": "CRM intake form submission received",
       "CRM_LEAD_ASSIGNED": "CRM lead assigned",
+      "CRM_RECORDS_HANDED_OVER": "CRM private records handed over",
       "CRM_LEAD_CONVERTED": "CRM lead converted into a customer",
       "CRM_LEAD_CREATED": "CRM lead created",
       "CRM_LEAD_DISQUALIFIED": "CRM lead disqualified",
@@ -32595,6 +32596,25 @@
             "stale": "The template changed since you read it. Read it again and make your change again.",
             "loadFailed": "The template could not be read. It may have been removed from this organization."
           }
+        },
+        "recordHandover": {
+          "navLabel": "Records of people who left",
+          "breadcrumb": "CRM records of people who left",
+          "heading": "Records of people who left",
+          "intro": "A private customer or contact is its owner's alone, so nobody can open it once that person leaves. Give each departed owner's private records to somebody who stays. They stay private, now the new owner's, together with the deals there and the open tasks about them. Private notes stay with their author.",
+          "counts": "Private customers: {accounts}. Private contacts: {people}. Deals they owned there: {deals}.",
+          "unnamed": "A former member",
+          "to": "Hand over to",
+          "toPlaceholder": "Choose a member who can read CRM",
+          "handOver": "Hand over",
+          "confirmTitle": "Hand over these records?",
+          "confirmBody": "Every private customer and contact that {name} kept goes to the person you chose, with the deals there and the open tasks about them. The change is recorded and cannot be undone here.",
+          "confirm": "Hand over records",
+          "done": "Handed over {accounts} customers, {people} contacts, {deals} deals and {tasks} tasks.",
+          "moreRemains": "Handed over {accounts} customers, {people} contacts, {deals} deals and {tasks} tasks. More remain: hand over again to continue.",
+          "emptyTitle": "Nothing to hand over",
+          "emptyBody": "No former member owns private CRM records here.",
+          "truncated": "Only the first 100 former owners are listed. Hand these over to see the rest."
         }
       },
       "deals": {
