@@ -185,7 +185,7 @@ describe('a margin’s Excel file and report', () => {
             const sheets = marginSheets(book, await marginWorkbookWords(locale));
             const periodRows = sheets.find(({ name }) => name === (locale === 'en' ? 'Periods' : 'Периоди'))!.rows;
             expect(periodRows.map((row) => row.filter((cell) => typeof cell === 'number'))).toEqual(
-                book.view.figures.periods.map((period) => expect.arrayContaining([Number(period.revenue), Number(period.cost), Number(period.margin), Number(page.rate(period).text!.replace(',', '.').replace('%', ''))])),
+                book.view.figures.periods.map((period) => expect.arrayContaining([Number(period.revenue), Number(period.cost), Number(period.margin), Number(page.rate(period).text!.replaceAll(',', '.').replaceAll('%', ''))])),
             );
         }
     });
