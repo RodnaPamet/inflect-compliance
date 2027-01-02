@@ -18,9 +18,16 @@ import { assertActingAsPerson } from '@/app-layer/policies/person-only.policies'
 import type { CollectedSection } from '@/lib/dsar-person-export/collect';
 import { exportReadContext } from '../module-owner-export';
 import { personExportHooks } from '../person-export-hooks';
+import type { RelatedRecords } from '../person-export-types';
 import { personIdsOfRequest } from './platform-section';
 
 const SECTION_TX_TIMEOUT_MS = 60_000;
+
+/** The CRM accounts the contact belongs to, from CRM's own part. */
+function crmAccountsOf(section: CollectedSection): string[] {
+    const links = section.tables.filter((t) => t.model === 'CrmAccountPerson' && t.use === 'SUBJECT');
+    return [...new Set(links.flatMap((t) => t.rows.map((r) => r.accountId)).filter((id): id is string => typeof id === 'string'))];
+}
 
 export async function readModulePersonSections(
     ctx: RequestContext,
@@ -34,14 +41,19 @@ export async function readModulePersonSections(
     if (Object.keys(person).length === 0) throw notFound('The person this request names is no longer held.');
     const out: Partial<Record<GrantedModuleId, CollectedSection>> = {};
     const hooks = personExportHooks();
-    for (const moduleId of Object.keys(hooks) as GrantedModuleId[]) {
+    const related: RelatedRecords = {};
+    // CRM first: what it finds (the contact's accounts) is what ERP reads through.
+    const order = (Object.keys(hooks) as GrantedModuleId[]).sort((a, b) => (a === 'CRM' ? -1 : b === 'CRM' ? 1 : a.localeCompare(b)));
+    for (const moduleId of order) {
         const exporter = hooks[moduleId];
         if (!exporter) continue;
-        out[moduleId] = await runInTenantReadContext(
+        const section = await runInTenantReadContext(
             exportReadContext(ctx, moduleId),
-            (db) => exporter.read(db, ctx.tenantId, person),
+            (db) => exporter.read(db, ctx.tenantId, person, related),
             { timeout: SECTION_TX_TIMEOUT_MS },
         );
+        out[moduleId] = section;
+        if (moduleId === 'CRM') related.crmAccountIds = crmAccountsOf(section);
     }
     return out;
 }

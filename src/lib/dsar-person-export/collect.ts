@@ -67,6 +67,12 @@ export interface CollectedSection {
 
 export interface CollectOptions {
     tenantId: string;
+    /**
+     * Rows of a model the caller found as the person's by other means (an
+     * individual customer through its CRM account), read through as a `via`
+     * column would read through the person's own rows.
+     */
+    throughIds?: Readonly<Record<string, readonly string[]>>;
     /** Keyed hashes a KEY column is searched with; none leaves KEY columns unread. */
     keyValues?: readonly string[];
     /** Models with no `tenantId` that may be read all the same. */
@@ -192,7 +198,10 @@ export async function collectPersonSection(
     }
     for (const { model, column, via } of deferred) {
         const through = tables.filter((t) => t.model === via && t.use === 'SUBJECT');
-        const ids = [...new Set(through.flatMap((t) => t.rows.map((r) => r.id)).filter((id): id is string => typeof id === 'string'))];
+        const ids = [...new Set([
+            ...through.flatMap((t) => t.rows.map((r) => r.id)).filter((id): id is string => typeof id === 'string'),
+            ...(options.throughIds?.[via] ?? []),
+        ])];
         if (ids.length === 0) continue;
         const fields = MODELS.get(model);
         const delegate = fields ? modelDelegate<ReadDelegate>(db, model) : undefined;

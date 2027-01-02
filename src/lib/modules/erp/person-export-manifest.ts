@@ -59,7 +59,7 @@ export const ERP_PERSON_EXPORT_MANIFEST: PersonExportManifest = {
     ErpDeliveryOutcome: {},
     ErpDepreciationRun: {},
     ErpDimensionValue: {},
-    ErpDueReminder: {},
+    ErpDueReminder: { customerId: { via: 'ErpCustomer' } },
     ErpDutyRecord: {},
     ErpEmployeeStatutoryRecord: {
         employeeId: SUBJECT,
@@ -131,8 +131,8 @@ export const ERP_PERSON_EXPORT_MANIFEST: PersonExportManifest = {
     ErpSaftParty: {},
     ErpSaftProfile: {},
     ErpSalaryInstruction: { employmentId: { via: 'ErpEmployment' } },
-    ErpSalesDocument: {},
-    ErpSalesOrder: {},
+    ErpSalesDocument: { customerId: { via: 'ErpCustomer' } },
+    ErpSalesOrder: { customerId: { via: 'ErpCustomer' } },
     ErpSelfChargeProtocol: {},
     ErpShift: { employmentId: { via: 'ErpEmployment' } },
     ErpSickDocument: { employmentId: { via: 'ErpEmployment' } },
@@ -174,4 +174,6 @@ export const ERP_PERSON_EXPORT_MANIFEST: PersonExportManifest = {
     ErpDeclarationRecord: { employmentId: { via: 'ErpEmployment' } },
     ErpPayslip: { employmentId: { via: 'ErpEmployment' } },
     ErpTimeMonthLine: { employmentId: { via: 'ErpEmployment' } },
+    ErpJournalLine: { customerId: { via: 'ErpCustomer' } },
+    ErpOpenItem: { customerId: { via: 'ErpCustomer' } },
 };

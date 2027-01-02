@@ -10,7 +10,16 @@
 import type { PrismaTx } from '@/lib/db-context';
 import type { CollectedSection, PersonIds } from '@/lib/dsar-person-export/collect';
 
+/**
+ * What another module's part found that this one reads through: the CRM
+ * accounts the contact belongs to, by which ERP finds an individual customer.
+ * Passed by Platform; a module never reads another's tables.
+ */
+export interface RelatedRecords {
+    crmAccountIds?: readonly string[];
+}
+
 export interface ModulePersonExporter {
     /** Read what the module holds about the person, in the workspace `tenantId`. */
-    read(db: PrismaTx, tenantId: string, person: PersonIds): Promise<CollectedSection>;
+    read(db: PrismaTx, tenantId: string, person: PersonIds, related: RelatedRecords): Promise<CollectedSection>;
 }

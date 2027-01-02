@@ -10,8 +10,10 @@ import type { GrantedModuleId } from '@/lib/modules/gate';
 import type { ModulePersonExporter } from './person-export-types';
 import { crmPersonExporter } from '@/lib/modules/crm/person-export';
 import { erpPersonExporter } from '@/lib/modules/erp/person-export';
+import { pmPersonExporter } from '@/lib/modules/pm/person-export';
 
 export const personExportHooks = (): Partial<Readonly<Record<GrantedModuleId, ModulePersonExporter>>> => ({
     CRM: crmPersonExporter,
     ERP: erpPersonExporter,
+    PM: pmPersonExporter,
 });
