@@ -24383,7 +24383,15 @@
       "ERP_PAY_RELIEFS_STATED": "Декларирани данъчни облекчения за заплатите",
       "ERP_VAT_NUMBER_CHECKED": "Проверен ДДС номер в системата на ЕС",
       "ERP_VAT_CHECK_RECORDED": "Ръчно записана проверка на ДДС номер",
-      "ERP_DUTY_RECORDED": "Записано задължение"
+      "ERP_DUTY_RECORDED": "Записано задължение",
+      "ERP_YEAR_SETTLEMENT_PREPARED": "Годишно изравняване на данъка подготвено",
+      "ERP_YEAR_SETTLEMENT_APPROVED": "Годишно изравняване на данъка одобрено",
+      "ERP_YEAR_SETTLEMENT_DISCARDED": "Годишно изравняване на данъка отхвърлено",
+      "ERP_YEAR_SETTLEMENT_DIFFERENCE_RECORDED": "Записано какво е станало с годишна разлика в данъка",
+      "ERP_YEAR_STATEMENT_PREPARED": "Годишна справка за доходите подготвена",
+      "ERP_YEAR_STATEMENT_APPROVED": "Годишна справка за доходите одобрена",
+      "ERP_YEAR_STATEMENT_DISCARDED": "Годишна справка за доходите отхвърлена",
+      "ERP_YEAR_STATEMENT_ANSWERED": "Записан отговор по годишна справка за доходите"
     },
     "entity": {
       "access_review": "Преглед на достъпа",
@@ -25184,7 +25192,9 @@
       "erp_duty_record": "Запис за задължение",
       "erp_reference_rate": "Референтен курс",
       "erp_reference_rate_read": "Прочит на референтни курсове",
-      "erp_official_file": "Официален файл за подаване"
+      "erp_official_file": "Официален файл за подаване",
+      "erp_year_settlement": "Годишно изравняване на данъка на служител",
+      "erp_year_statement": "Годишна справка за доходите по трудови правоотношения"
     }
   },
   "workspaceText": {

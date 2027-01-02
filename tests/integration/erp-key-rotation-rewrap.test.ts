@@ -170,6 +170,15 @@ const SEED: Record<string, Record<string, string | object>> = {
         bookId: 'erp-rewrap-book', fileSubject: 'DECLARATION', subjectId: 'erp-rewrap-declaration', layoutCode: 'NAP_D1', layoutSha256: HEX, writerCode: 'w/1', contentHash: HEX,
         officialName: 'EMPL2021.TXT', fileSha256: HEX, byteLength: '10', producedByUserId: 'erp-rewrap-user',
     },
+    ErpYearSettlement: {
+        bookId: 'erp-rewrap-book', employeeId: 'erp-rewrap-employee', taxYear: '2026', revision: '1', settlementStatus: 'APPROVED', mainEmployer: 'true', sourceHash: HEX, contentHash: HEX, rulesCode: 'R/1',
+        preparedByUserId: 'erp-rewrap-user', decidedByUserId: 'erp-rewrap-approver', decidedAt: NOW, differenceDone: 'true', differenceOn: '2027-01-20', differenceByUserId: 'erp-rewrap-user', differenceRecordedAt: NOW,
+        commandId: 'erp-rewrap-settlement', commandHash: HEX, version: '3',
+    },
+    ErpYearStatement: {
+        bookId: 'erp-rewrap-book', taxYear: '2026', sequence: '1', statementStatus: 'APPROVED', peopleCount: '1', contentHash: HEX, preparedByUserId: 'erp-rewrap-user', decidedByUserId: 'erp-rewrap-approver', decidedAt: NOW,
+        commandId: 'erp-rewrap-statement', commandHash: HEX, version: '2',
+    },
     ErpDeclarationProtocol: {
         attemptId: 'erp-rewrap-attempt', protocolSha256: HEX, protocolMediaType: 'application/pdf', byteLength: '10', recordedByUserId: 'erp-rewrap-user',
     },

@@ -308,6 +308,8 @@ model ErpBook {
   declarationAttempts ErpDeclarationAttempt[]
   declarationDisputes ErpDeclarationDispute[]
   officialFiles       ErpOfficialFile[]
+  yearSettlements     ErpYearSettlement[]
+  yearStatements      ErpYearStatement[]
   declarationDetail   ErpDeclarationEmployerDetail?
   sickDocuments       ErpSickDocument[]
   noiMandates         ErpNoiMandate[]

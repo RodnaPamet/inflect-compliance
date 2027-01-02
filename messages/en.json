@@ -24383,7 +24383,15 @@
       "ERP_PAY_RELIEFS_STATED": "Tax reliefs stated for payroll",
       "ERP_VAT_NUMBER_CHECKED": "VAT number checked in VIES",
       "ERP_VAT_CHECK_RECORDED": "VIES check recorded by hand",
-      "ERP_DUTY_RECORDED": "Duty recorded"
+      "ERP_DUTY_RECORDED": "Duty recorded",
+      "ERP_YEAR_SETTLEMENT_PREPARED": "Yearly tax settlement prepared",
+      "ERP_YEAR_SETTLEMENT_APPROVED": "Yearly tax settlement approved",
+      "ERP_YEAR_SETTLEMENT_DISCARDED": "Yearly tax settlement discarded",
+      "ERP_YEAR_SETTLEMENT_DIFFERENCE_RECORDED": "What became of a yearly tax difference recorded",
+      "ERP_YEAR_STATEMENT_PREPARED": "Yearly statement of income prepared",
+      "ERP_YEAR_STATEMENT_APPROVED": "Yearly statement of income approved",
+      "ERP_YEAR_STATEMENT_DISCARDED": "Yearly statement of income discarded",
+      "ERP_YEAR_STATEMENT_ANSWERED": "Answer to a yearly statement of income recorded"
     },
     "entity": {
       "access_review": "Access review",
@@ -25184,7 +25192,9 @@
       "erp_duty_record": "Duty record",
       "erp_reference_rate": "Reference rate",
       "erp_reference_rate_read": "Reading of reference rates",
-      "erp_official_file": "Official file of a filing"
+      "erp_official_file": "Official file of a filing",
+      "erp_year_settlement": "Yearly tax settlement of an employee",
+      "erp_year_statement": "Yearly statement of income from employment"
     }
   },
   "workspaceText": {

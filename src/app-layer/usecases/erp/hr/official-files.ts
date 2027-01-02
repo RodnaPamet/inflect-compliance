@@ -151,6 +151,7 @@ export async function officialFilesInTx(db: PrismaTx, tenantId: string, subject:
 async function assertMayRead(ctx: RequestContext, subject: OfficialFileSubject, subjectId: string): Promise<void> {
     switch (subject) {
         case 'DECLARATION': return assertPayrollRead(ctx, 'ErpDeclaration', subjectId);
+        case 'YEAR_STATEMENT': return assertPayrollRead(ctx, 'ErpYearStatement', subjectId);
         default: throw notFound('File not found.', { reason: 'ERP_HR_NOT_FOUND' });
     }
 }

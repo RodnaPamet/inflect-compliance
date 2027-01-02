@@ -24,7 +24,12 @@ export interface SettleInput {
     readonly person: { readonly statutoryName: string; readonly identType: 0 | 1; readonly identifier: string } | null;
     readonly employedAtYearEnd: boolean;
     /** What the year's pay runs say beside the figures. */
-    readonly runs: { readonly waiting: boolean; readonly leftOut: boolean; readonly datesSplit: boolean; readonly unposted: boolean; readonly count: number };
+    readonly runs: { readonly waiting: boolean; readonly leftOut: boolean; readonly datesSplit: boolean; readonly unposted: boolean; readonly count: number;
+        /** A month of the year they were employed in, and no approved pay run holds them: pay given elsewhere would be left out. */
+        readonly monthsMissing: boolean;
+        /** The same for December, this one or the one before, which may have been paid in the year or not. */
+        readonly decemberMissing: boolean;
+    };
     /** The difference of an earlier settlement was withheld or returned already. */
     readonly settledBefore: boolean;
 }
@@ -53,6 +58,7 @@ export function settleYear(input: SettleInput): Settlement {
 
     if (runs.waiting) block('RUN_WAITING');
     if (runs.leftOut) block('LEFT_OUT_OF_PAYROLL');
+    if (runs.monthsMissing) block('MONTHS_NOT_IN_PAYROLL');
     if (runs.datesSplit) block('PAID_AND_TAXED_IN_DIFFERENT_YEARS');
     if (runs.count === 0) block('NOTHING_PAID');
     if ([payroll.taxableMinor, payroll.contributionsMinor, payroll.taxMinor, payroll.sickPayMinor, payroll.exemptMinor, payroll.vouchersMinor, payroll.typedReliefMinor, ...Object.values(payroll.reliefs)].some((n) => n < 0)) {
@@ -62,6 +68,7 @@ export function settleYear(input: SettleInput): Settlement {
     if (person === null || !/^[0-9A-Z]{9,10}$/.test(person.identifier)) block('IDENTIFIER_MISSING');
     else if (spaced([facts.firstName, facts.middleName, facts.familyName].filter((n) => n !== '').join(' ')) !== spaced(person.statutoryName)) block('NAME_DIFFERS');
     if (runs.unposted) warn('RUN_NOT_POSTED');
+    if (runs.decemberMissing) warn('DECEMBER_NOT_IN_PAYROLL');
 
     // ─── What payroll holds without saying what it is ─────────────────────
     const typed = facts.typedReliefs ?? NO_MONTHLY_RELIEF;

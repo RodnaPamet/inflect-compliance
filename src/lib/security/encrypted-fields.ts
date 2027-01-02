@@ -973,6 +973,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // P32: what an official file says is a whole month of people, and it names
     // who represents the employer and how to reach them.
     ErpOfficialFile: ['officialFileBase64'],
+    // P32.3: a person's year of pay, tax and reliefs, and the papers behind them.
+    ErpYearSettlement: ['yearFacts', 'yearFigures', 'differenceEvidence'],
+    ErpYearStatement: ['statementRows'],
     ErpDeclarationEmployerDetail: ['employerFilingDetails'],
     // A sick note's number, reason and dates, what somebody stated about a
     // person's insured service, and a certificate to НОИ, which repeats them all.

@@ -529,6 +529,13 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
     ErpOfficialFile:
         'officialFileBase64 is the exact bytes ERP wrote for an authority (Inflect Business P32), from approved records ' +
         'sanitised when they were saved, kept with their SHA-256. It is served only as a file download, never as markup.',
+    ErpYearSettlement:
+        'yearFacts holds names, references and employers, each through sanitizePlainText in usecases/erp/hr/year-end/facts.ts ' +
+        '(Inflect Business P32.3), with codes, days and whole cents; yearFigures is worked out from them and from payslips, and a ' +
+        'change would break the keyed hash an approver named. differenceEvidence goes through requireReference, which sanitises it.',
+    ErpYearStatement:
+        'statementRows is built from approved settlements (Inflect Business P32.3), whose texts were sanitised when they were ' +
+        'saved. A change here would break the keyed hash an approver named.',
     ErpNoiCertificate:
         'certificatePayload is built from the saved details, document and payroll records, each sanitised when it was ' +
         'recorded (Inflect Business P24). A change here would break the keyed hash an approver named.',

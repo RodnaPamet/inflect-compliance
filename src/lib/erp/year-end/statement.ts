@@ -18,12 +18,12 @@ export type StatementCode = 0 | 1 | 8;
 
 /** One person as the statement states them. */
 export type StatementPerson = Omit<YearFigures, 'payroll' | 'donationsWithheld'> & {
-    /** The difference really was withheld, or given back, by 31 January. */
-    readonly differenceDone: boolean;
+    /** What of the difference really was withheld (above zero) or given back (below) by 31 January. */
+    readonly movedMinor: number;
 };
 export interface StatementRow { readonly employeeId: string; readonly code: StatementCode; readonly stated: StatementPerson }
 
-export const statedOf = ({ payroll: _payroll, donationsWithheld: _withheld, ...stated }: YearFigures, differenceDone: boolean): StatementPerson => ({ ...stated, differenceDone });
+export const statedOf = ({ payroll: _payroll, donationsWithheld: _withheld, ...stated }: YearFigures, movedMinor: number): StatementPerson => ({ ...stated, movedMinor });
 const keyOf = (p: StatementPerson) => `${p.person.identType}:${p.person.identifier}:${p.mainEmployer}`;
 const same = (a: StatementPerson, b: StatementPerson) => canonicalJson(a) === canonicalJson(b);
 
@@ -77,10 +77,8 @@ const money = (minor: number) => (minor / 100).toFixed(2);
 const some = (name: string, minor: number): XmlNode[] => (minor === 0 ? [] : [leaf(name, money(minor))]);
 const text = (name: string, value: string | null): XmlNode[] => (value ? [leaf(name, value)] : []);
 
-/** The part of the difference that was withheld (above zero) or given back (below). */
-export const differenceDoneMinor = (p: Pick<StatementPerson, 'settled' | 'differenceDone'>): number => (p.differenceDone ? (p.settled?.differenceMinor ?? 0) : 0);
 /** The tax withheld for the year in all. */
-export const taxWithheld = (p: Pick<StatementPerson, 'withheldMinor' | 'settled' | 'differenceDone'>): number => p.withheldMinor + differenceDoneMinor(p);
+export const taxWithheld = (p: Pick<StatementPerson, 'withheldMinor' | 'movedMinor'>): number => p.withheldMinor + p.movedMinor;
 
 function personNode({ code, stated: p }: StatementRow, filer: StatementFiler): XmlNode {
     const head: XmlNode[] = [
@@ -98,7 +96,7 @@ function personNode({ code, stated: p }: StatementRow, filer: StatementFiler): X
         ...p.untaxed.map((u) => branch('rowsenum', [leaf('incomecode', u.code), leaf('employereik', filer.employerId), leaf('employername', filer.name), leaf('income', money(u.amountMinor))])),
     ];
     const s = p.settled;
-    const done = differenceDoneMinor(p);
+    const done = p.movedMinor;
     // An employer who is not the main one states only the children's reliefs it used in advance.
     const children = s ? s.reliefs : p.monthly;
     const childNodes = [...some('taxreductionchildren', children.children), ...some('taxreductionchildrendisab', children.disabledChildren)];

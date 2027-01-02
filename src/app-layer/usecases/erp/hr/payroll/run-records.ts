@@ -49,7 +49,7 @@ export async function readPayRunInTx(db: PrismaTx, ctx: RequestContext, runId: s
 }
 
 /** Record that somebody read pay: which record, and never what it says. */
-export async function recordPayRead(db: PrismaTx, ctx: RequestContext, entityType: 'ErpPayRun' | 'ErpPayslip', entityId: string): Promise<void> {
+export async function recordPayRead(db: PrismaTx, ctx: RequestContext, entityType: 'ErpPayRun' | 'ErpPayslip' | 'ErpYearSettlement' | 'ErpYearStatement', entityId: string): Promise<void> {
     await logEvent(db, ctx, { action: 'ERP_PAY_READ', entityType, entityId, detailsJson: { category: 'access', event: 'erp_pay_read' } });
 }
 

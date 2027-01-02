@@ -537,3 +537,103 @@ model ErpOfficialFile {
   @@index([tenantId, bookId])
   @@schema("public")
 }
+
+/// One person's year with one employer (P32.3): what their approved payslips
+/// of that year come to, the tax the main employer settled (ЗДДФЛ чл. 49), and
+/// what the certificate of income says. Prepared by one person and approved by
+/// another, and never changed after that: a payroll correction is settled by
+/// the next revision. The newest approved one is in force.
+model ErpYearSettlement {
+  id                   String    @id @default(cuid())
+  tenantId             String
+  bookId               String
+  /// The person, a plain id: one settlement covers all their employments here.
+  employeeId           String
+  /// The calendar year the pay was paid in.
+  taxYear              Int
+  revision             Int
+  /// `PREPARED`, `APPROVED` or `DISCARDED`.
+  settlementStatus     String
+  /// The employee stated that this is their main employer on 31 December.
+  /// Otherwise nothing is settled and only the certificate is given.
+  mainEmployer         Boolean
+  /// Encrypted: what was typed from the employee's statements and papers.
+  yearFacts            String
+  /// Encrypted: what was worked out, and whom it is about.
+  yearFigures          String
+  /// Keyed digests: of the payslips and the person it was read from, and of
+  /// what it says.
+  sourceHash           String
+  contentHash          String
+  rulesCode            String
+  warningCodes         String[]
+  acceptedWarnings     String[]
+  preparedByUserId     String
+  preparedAt           DateTime  @default(now())
+  decidedByUserId      String?
+  decidedAt            DateTime?
+  discardCode          String?
+  /// Recorded once after approval: the difference was withheld or given back
+  /// by 31 January, or it was not.
+  differenceDone       Boolean?
+  differenceOn         DateTime? @db.Date
+  /// Encrypted: where that is shown.
+  differenceEvidence   String?
+  differenceByUserId   String?
+  differenceRecordedAt DateTime?
+  commandId            String
+  commandHash          String
+  version              Int       @default(1)
+
+  book   ErpBook @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  // One undecided settlement of a person and year: a partial unique in the migration.
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, taxYear, employeeId, revision])
+  @@index([tenantId, employeeId])
+  @@schema("public")
+}
+
+/// One filing of the yearly statement of pay and tax (ЗДДФЛ чл. 73, ал. 6;
+/// P32.3): everybody the first time, and later only whoever changed. Built
+/// from approved settlements, approved by a second person. A person files it
+/// and records what НАП answered.
+model ErpYearStatement {
+  id               String    @id @default(cuid())
+  tenantId         String
+  bookId           String
+  taxYear          Int
+  sequence         Int
+  /// `PREPARED`, `APPROVED` or `DISCARDED`.
+  statementStatus  String
+  /// Encrypted: each person with НАП's correction code, as the file states them.
+  statementRows    String
+  peopleCount      Int
+  /// Keyed digest of the rows.
+  contentHash      String
+  warningCodes     String[]
+  acceptedWarnings String[]
+  preparedByUserId String
+  preparedAt       DateTime  @default(now())
+  decidedByUserId  String?
+  decidedAt        DateTime?
+  discardCode      String?
+  /// `ACCEPTED` or `REFUSED`, for the whole file, recorded once.
+  statementResult  String?
+  /// НАП's incoming number, or where its refusal is kept.
+  resultReference  String?
+  resultOn         DateTime? @db.Date
+  resultByUserId   String?
+  commandId        String
+  commandHash      String
+  version          Int       @default(1)
+
+  book   ErpBook @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  // One unsettled statement of a book and year: a partial unique in the migration.
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, taxYear, sequence])
+  @@schema("public")
+}

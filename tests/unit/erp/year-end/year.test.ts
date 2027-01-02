@@ -21,9 +21,9 @@ const facts = (more: Partial<YearFacts> = {}): YearFacts => ({
 });
 const paid = (taxableMinor: number, taxMinor: number, contributionsMinor = 0, more: Partial<PayrollYear> = {}): PayrollYear => ({ ...EMPTY_PAYROLL_YEAR, taxableMinor, taxMinor, contributionsMinor, ...more });
 const input = (payroll: PayrollYear, f: Partial<YearFacts> = {}, more: Partial<SettleInput> = {}): SettleInput => ({
-    rules: yearRulesOf(2026)!, today: '2027-01-10', facts: facts(f), payroll, employer: { id: '208694564', name: 'Синтетика ООД' },
+    rules: yearRulesOf(2026)!, today: '2027-01-10', facts: facts(f), payroll, employer: { id: '123456786', name: 'Синтетика ООД' },
     person: { statutoryName: 'Синтетична  Тестова Първа', identType: 0, identifier: '8001010000' }, employedAtYearEnd: true,
-    runs: { waiting: false, leftOut: false, datesSplit: false, unposted: false, count: 12 }, settledBefore: false, ...more,
+    runs: { waiting: false, leftOut: false, datesSplit: false, unposted: false, monthsMissing: false, decemberMissing: false, count: 12 }, settledBefore: false, ...more,
 });
 const codes = (s: ReturnType<typeof settleYear>, severity = 'BLOCKER') => s.findings.filter((f) => f.severity === severity).map((f) => f.code);
 const settled = (i: SettleInput): YearFigures => {
@@ -79,7 +79,7 @@ describe('the settlement', () => {
         expect(f.incomes).toHaveLength(2);
         expect(f.incomes[1]).toMatchObject({ taxableMinor: 600_000, contributionsMinor: 60_000, taxMinor: 44_000 });
         expect(f.settled).toMatchObject({ baseMinor: 1_400_000, taxMinor: 140_000, differenceMinor: 16_000 });
-        expect(codes(settleYear(input(paid(1, 0), { otherEmployers: [{ ...other, employerId: '208694564' }] })))).toEqual(['OTHER_EMPLOYER_IS_THIS_ONE']);
+        expect(codes(settleYear(input(paid(1, 0), { otherEmployers: [{ ...other, employerId: '123456786' }] })))).toEqual(['OTHER_EMPLOYER_IS_THIS_ONE']);
     });
     it('holds each relief to its share of the base and to the income there is', () => {
         const s = settleYear(input(paid(1_000_000, 100_000), {
@@ -112,9 +112,9 @@ describe('the settlement', () => {
         expect(settled(input(year, { ...sorted, sickPay: 'EXEMPT' }))).toMatchObject({ settled: { baseMinor: 990_000 }, untaxed: [{ code: '104' }, { code: '107', amountMinor: 10_000 }, { code: '109' }] });
     });
     it('names every state of payroll that leaves the year open', () => {
-        const runs = { waiting: true, leftOut: true, datesSplit: true, unposted: true, count: 0 };
+        const runs = { waiting: true, leftOut: true, datesSplit: true, unposted: true, monthsMissing: true, decemberMissing: true, count: 0 };
         const s = settleYear(input({ ...paid(-1, 0) }, { familyName: 'Втора' }, { runs, employer: { id: null, name: 'X' } }));
-        expect(codes(s)).toEqual(['RUN_WAITING', 'LEFT_OUT_OF_PAYROLL', 'PAID_AND_TAXED_IN_DIFFERENT_YEARS', 'NOTHING_PAID', 'TAKEN_BACK_MORE_THAN_PAID', 'EMPLOYER_ID_MISSING', 'NAME_DIFFERS']);
+        expect(codes(s)).toEqual(['RUN_WAITING', 'LEFT_OUT_OF_PAYROLL', 'MONTHS_NOT_IN_PAYROLL', 'PAID_AND_TAXED_IN_DIFFERENT_YEARS', 'NOTHING_PAID', 'TAKEN_BACK_MORE_THAN_PAID', 'EMPLOYER_ID_MISSING', 'NAME_DIFFERS']);
         expect(codes(settleYear(input(paid(1, 0), {}, { person: null })))).toEqual(['IDENTIFIER_MISSING']);
         expect(yearRulesOf(2025)).toBeNull();
     });
@@ -130,11 +130,11 @@ describe('what the year owes', () => {
 });
 
 describe('the statement', () => {
-    const filer = { employerId: '208694564', name: 'Синтетика ООД', phone: '02 000 0000', email: null, representative: 'Синтетична Управителка' };
-    const person = (n: number, taxableMinor = 1_000_000, done = true): StatementPerson => ({
-        ...statedOf(settled(input(paid(taxableMinor, 103_130, 120_000), { otherEmployers: [other], children: { count: 1, paperOn: PAPER } })), done),
-        person: { firstName: 'Синтетична', middleName: '', familyName: 'Първа', identType: 0, identifier: `80010100${String(n).padStart(2, '0')}` },
-    });
+    const filer = { employerId: '123456786', name: 'Синтетика ООД', phone: '02 000 0000', email: null, representative: 'Синтетична Управителка' };
+    const person = (n: number, taxableMinor = 1_000_000, moved?: number): StatementPerson => {
+        const f = settled(input(paid(taxableMinor, 103_130, 120_000), { otherEmployers: [other], children: { count: 1, paperOn: PAPER } }));
+        return { ...statedOf(f, moved ?? f.settled!.differenceMinor), person: { firstName: 'Синтетична', middleName: '', familyName: 'Първа', identType: 0, identifier: `80010100${String(n).padStart(2, '0')}` } };
+    };
     const ten = new Map(Array.from({ length: 10 }, (_, n) => [`p${n}`, person(n)]));
 
     it('files everybody once, and then the one of ten who changed', () => {
@@ -155,16 +155,17 @@ describe('the statement', () => {
         expect(planStatement(gone, held)).toEqual([{ employeeId: 'p9', code: 8, stated: ten.get('p9') }]);
     });
     it('writes НАП\'s layout for a main employer, another one and a deletion', () => {
-        const notMain = statedOf(settled(input(paid(400_000, 35_000, 50_000, { vouchersMinor: 500, reliefs: { ...NO_MONTHLY_RELIEF, children: 10_000 } }), { mainEmployer: false, rounding: null })), false);
+        const notMain = statedOf(settled(input(paid(400_000, 35_000, 50_000, { vouchersMinor: 500, reliefs: { ...NO_MONTHLY_RELIEF, children: 10_000 } }), { mainEmployer: false, rounding: null })), 0);
         const xml = writeYearStatement(2026, filer, [{ employeeId: 'a', code: 0, stated: person(1) }, { employeeId: 'b', code: 1, stated: notMain }, { employeeId: 'c', code: 8, stated: person(2) }]);
         expect(checkOfficialXml('NAP_ART_73_6', xml)).toEqual([]);
         expect(xml).toContain('<diff18>-458.07</diff18><sum19refund>458.07</sum19refund></taxbase49><sumtaxdeducted>1013.23</sumtaxdeducted>');
         expect(xml).toContain('<taxbase49><taxreductionchildren>100.00</taxreductionchildren></taxbase49><sumtaxdeducted>350.00</sumtaxdeducted>');
-        expect(xml).toContain('<incomecode>104</incomecode><employereik>208694564</employereik>');
+        expect(xml).toContain('<incomecode>104</incomecode><employereik>123456786</employereik>');
         expect(xml.endsWith('<ident>8001010002</ident><ismainemployer>1</ismainemployer></rowsenum></part2></dec736>')).toBe(true);
     });
-    it('does not say a difference was returned when it was not', () => {
-        const xml = writeYearStatement(2026, filer, [{ employeeId: 'a', code: 0, stated: person(1, 1_000_000, false) }]);
+    it('says only what of a difference was really returned', () => {
+        const xml = writeYearStatement(2026, filer, [{ employeeId: 'a', code: 0, stated: person(1, 1_000_000, 0) }]);
+        expect(writeYearStatement(2026, filer, [{ employeeId: 'a', code: 0, stated: person(1, 1_000_000, -5_000) }])).toContain('<diff18>-458.07</diff18><sum19refund>50.00</sum19refund></taxbase49><sumtaxdeducted>1421.30</sumtaxdeducted>');
         expect(xml).toContain('<diff18>-458.07</diff18></taxbase49><sumtaxdeducted>1471.30</sumtaxdeducted>');
     });
     it('adds up what this employer paid, without the other one', () => {
@@ -173,12 +174,12 @@ describe('the statement', () => {
 });
 
 describe('the certificate', () => {
-    const made = (figures: YearFigures, differenceDone = true) => ({ taxYear: 2026, figures, differenceDone, contentHash: 'a'.repeat(64), approvedAt: new Date('2027-01-10T00:00:00Z'), rehearsal: false });
-    const at = (figures: YearFigures, no: string, done = true) => certificateModel(made(figures, done)).rows.find((r) => r.no === no)!.amount;
+    const made = (figures: YearFigures, movedMinor = figures.settled?.differenceMinor ?? 0) => ({ taxYear: 2026, figures, movedMinor, contentHash: 'a'.repeat(64), approvedAt: new Date('2027-01-10T00:00:00Z'), rehearsal: false });
+    const at = (figures: YearFigures, no: string, moved?: number) => certificateModel(made(figures, moved)).rows.find((r) => r.no === no)!.amount;
     it('states the whole settlement for the main employer', () => {
         const f = settled(input(paid(1_200_000, 103_130), { capacity: { paperOn: PAPER } }));
         expect(['6', '7', '11.1', '16', '17', '18', '19', '20'].map((no) => at(f, no).replace(/\u00A0/g, ' '))).toEqual(['12 000,00 EUR', '4 049,43 EUR', '', '795,06 EUR', '-236,24 EUR', '0,00 EUR', '236,24 EUR', '795,06 EUR']);
-        expect(at(f, '20', false).replace(/\u00A0/g, ' ')).toBe('1 031,30 EUR');
+        expect(at(f, '20', 0).replace(/\u00A0/g, ' ')).toBe('1 031,30 EUR');
         expect(certificateModel(made(f)).untaxed).toBeNull();
     });
     it('leaves the yearly rows empty for any other employer, and prints the untaxed form', async () => {

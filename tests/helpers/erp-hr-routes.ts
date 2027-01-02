@@ -166,7 +166,7 @@ type Handler = (req: NextRequest, ctx: { params: Promise<Record<string, string>>
 export const handlers = new Map<string, Handler>();
 
 /** Areas whose own suites ask every handler: payroll in `erp-payroll-routes.ts`, benefits in `erp-benefits-documents`, declarations in `erp-declaration-handlers`. */
-export const SWEPT_APART = ['payroll', 'benefits', 'declarations', 'filing-attempts'] as const;
+export const SWEPT_APART = ['payroll', 'benefits', 'declarations', 'filing-attempts', 'official-files', 'year-end'] as const;
 /** Every handler git lists under the module's employment routes, those apart. */
 export async function loadHandlers(): Promise<string[]> {
     const found: string[] = [];

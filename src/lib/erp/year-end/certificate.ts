@@ -14,12 +14,13 @@ import { SAFE_BOTTOM_Y } from '@/lib/pdf/layout';
 import { BRAND, CONTENT_WIDTH, createPdfDocument, FONT, MARGINS, PAGE_HEIGHT } from '@/lib/pdf/pdfKitFactory';
 import { renderTable } from '@/lib/pdf/table';
 import { DONATION_CODES, type DonationCode, type UntaxedCode, type YearFigures } from './contract';
-import { differenceDoneMinor, taxWithheld } from './statement';
+import { taxWithheld } from './statement';
 
 export interface CertificateInput {
     readonly taxYear: number;
     readonly figures: YearFigures;
-    readonly differenceDone: boolean;
+    /** What of the difference was withheld (above zero) or given back (below). */
+    readonly movedMinor: number;
     readonly contentHash: string;
     readonly approvedAt: Date;
     readonly rehearsal: boolean;
@@ -52,14 +53,13 @@ const UNTAXED_WORDS: Readonly<Record<UntaxedCode, string>> = {
 const DONATION_SHARE: Readonly<Record<DonationCode, string>> = { '01': '5%', '02': '15%', '03': '50%' };
 
 /** The words and figures of the certificate. Pure. */
-export function certificateModel({ taxYear, figures: f, differenceDone }: CertificateInput): CertificateModel {
+export function certificateModel({ taxYear, figures: f, movedMinor }: CertificateInput): CertificateModel {
     const amount = (minor: number) => printedAmount(minor, 'EUR', 'bg');
     const own = f.incomes[0];
     const s = f.settled;
     // A row the form leaves to the other kind of employer stays empty, never zero.
     const main = (pick: (settled: NonNullable<typeof s>) => number) => (s === null ? '' : amount(pick(s)));
     const either = (relief: 'capacity' | 'insurance' | 'lifeHealth' | 'children' | 'disabledChildren') => amount(s ? s.reliefs[relief] : f.monthly[relief]);
-    const done = differenceDoneMinor({ settled: s, differenceDone });
     const row = (no: string, label: string, value: string): CertificateRow => ({ no, label, amount: value });
     return {
         employerId: own.employerId, employerName: own.name, mainEmployer: f.mainEmployer ? 'ДА' : 'НЕ',
@@ -83,9 +83,9 @@ export function certificateModel({ taxYear, figures: f, differenceDone }: Certif
             row('15', 'Годишна данъчна основа по чл. 49, ал. 1 от ЗДДФЛ след намаленията', main((x) => x.reducedBaseMinor)),
             row('16', 'Дължим годишен данък, определен по реда на чл. 49 от ЗДДФЛ (ред 15 х 10 %)', main((x) => x.taxMinor)),
             row('17', 'Разлика между ред 16 и сбора от сумите на авансовия данък за доходите с код 101 и 103', main((x) => x.differenceMinor)),
-            row('18', 'Сума по ред 17, удържана от лицето до 31 януари на следващата година', main(() => Math.max(0, done))),
-            row('19', 'Сума по ред 17, възстановена на лицето до 31 януари на следващата година', main(() => Math.max(0, -done))),
-            row('20', 'Общ размер на удържания данък за доходите от трудови правоотношения (авансов данък + ред 18 – ред 19)', amount(taxWithheld({ withheldMinor: f.withheldMinor, settled: s, differenceDone }))),
+            row('18', 'Сума по ред 17, удържана от лицето до 31 януари на следващата година', main(() => Math.max(0, movedMinor))),
+            row('19', 'Сума по ред 17, възстановена на лицето до 31 януари на следващата година', main(() => Math.max(0, -movedMinor))),
+            row('20', 'Общ размер на удържания данък за доходите от трудови правоотношения (авансов данък + ред 18 – ред 19)', amount(taxWithheld({ withheldMinor: f.withheldMinor, movedMinor }))),
         ],
         untaxed: f.untaxed.length === 0 ? null : {
             title: `за необлагаеми доходи от трудови правоотношения, изплатени през ${taxYear} г. (по чл. 45, ал. 1 от ЗДДФЛ)`,
