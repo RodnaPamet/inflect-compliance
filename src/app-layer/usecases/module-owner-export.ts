@@ -168,10 +168,12 @@ async function assertExportingPerson(ctx: RequestContext, moduleId: GrantedModul
 }
 
 /**
- * The context the exporter's one transaction runs under: the caller's own,
- * holding `moduleId` to READ and nothing else more. Never returned.
+ * The context an exporter's one transaction runs under: the caller's own,
+ * holding `moduleId` to READ and nothing else more. Handed only to a READ ONLY
+ * transaction: this export's and the one-person export's
+ * (`usecases/person-export/module-sections.ts`).
  */
-function exportReadContext(ctx: RequestContext, moduleId: GrantedModuleId): RequestContext {
+export function exportReadContext(ctx: RequestContext, moduleId: GrantedModuleId): RequestContext {
     const readKey = MODULE_ROW_READ_KEYS[moduleId][0];
     let appPermissions = ctx.appPermissions;
     if (readKey) {

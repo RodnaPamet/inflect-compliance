@@ -87,4 +87,13 @@ describe('kindOfColumn', () => {
         expect(kindOfColumn(fieldsOf('UserSession'), 'userId')).toBe('ACCOUNT');
         expect(kindOfColumn(fieldsOf('CrmAccount'), 'ownerUserId')).toBe('ACCOUNT');
     });
+
+    it('searches a KEY column with the hashes given, and lists it as unread without them', async () => {
+        const { db, calls } = fakeDb(() => [{ id: 'sub1' }]);
+        const out = await collectPersonSection(db, { CrmSuppression: { contactHash: 'KEY' } }, { CRM_CONTACT: 'p1' }, { tenantId: 't1', keyValues: ['h1', 'h1', 'h2'] });
+        expect(calls.find((c) => c.model === 'CrmSuppression')!.args.where).toEqual({ contactHash: { in: ['h1', 'h2'] }, tenantId: 't1' });
+        expect(out.tables).toContainEqual(expect.objectContaining({ model: 'CrmSuppression', use: 'KEY', rows: [{ id: 'sub1' }] }));
+        const none = await collectPersonSection(db, { CrmSuppression: { contactHash: 'KEY' } }, { CRM_CONTACT: 'p1' }, { tenantId: 't1' });
+        expect(none.notRead).toContainEqual({ model: 'CrmSuppression', column: 'contactHash', reason: 'KEY' });
+    });
 });

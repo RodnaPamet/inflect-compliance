@@ -98,6 +98,11 @@ const SOURCE_EXTENSIONS = /\.(?:d\.ts|tsx|ts|jsx|js|mjs|cjs|json|prisma)$/;
  */
 const SEAMS = [
     {
+        importer: 'src/app-layer/usecases/person-export-hooks',
+        target: 'src/lib/modules/{m}/person-export',
+        reason: "F4: a one-person export reads what each module holds about the person through the module's declared exporter, in a read-only transaction that holds the module. The dependency points from Platform to the module, never back.",
+    },
+    {
         importer: 'src/app-layer/usecases/data-subject-hooks',
         target: 'src/lib/modules/{m}/data-subjects',
         reason: "F4: a data subject request may name a person a module holds (a CRM contact). Platform's register asks the module's declared step whether the handler may record it and what the register may show of it. The dependency points from Platform to the module, never back.",
@@ -272,6 +277,7 @@ const PLATFORM_APP_LAYER = [
     { path: 'src/app-layer/policies/common', reason: 'assertCanRead / assertCanWrite / assertCanAdmin, the shared policy floor.' },
     { path: 'src/app-layer/policies/person-only.policies', reason: "Platform's refusal of an API key or an agent where only the signed-in person may act (`NOT_A_PERSON`); a module's inbox is a person's, as Platform's bell is." },
     { path: 'src/app-layer/usecases/member-removal-hooks', reason: "The member-removal hook's interface a module implements (P8). Its registry imports the module's declared hook through a SEAM." },
+    { path: 'src/app-layer/usecases/person-export-types', reason: "What a module answers for a one-person export: the exporter's interface a module implements, types only. Platform's registry imports the module's declared exporter through a SEAM." },
     { path: 'src/app-layer/usecases/data-subject-types', reason: "What a module answers about a person a data subject request names: the hook's interface a module implements, types only. Platform's registry imports the module's declared step through a SEAM." },
     { path: 'src/app-layer/usecases/leaver-access-types', reason: "What ends with its maker's membership: the hook's interface a module implements, types only. Platform's registry imports the module's declared hook through a SEAM." },
     { path: 'src/app-layer/usecases/active-maker', reason: "The question a module asks before it writes a key or a link that ends with its maker's membership: are they an active member, held for the transaction." },

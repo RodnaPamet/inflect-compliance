@@ -12,8 +12,11 @@
  *            a secret or key material (`isSecretField`);
  *   NAMED    only what says the person is named: the record's id, the column
  *            (their role in it) and its dates;
- *   KEY, leftOut  are not read here. A KEY is searched by the module that
- *            holds it; a column left out is reported with its reason.
+ *   KEY      searched with the keyed hashes the caller passes
+ *            (`keyValues`: a CRM contact's address and number); the rows
+ *            found come with their own fields, as a SUBJECT's do. With no
+ *            values it is reported as not read.
+ *   leftOut  not read, and reported with its reason.
  *
  * A model with no `tenantId` is held across workspaces and is not this
  * workspace's to release: it is reported, not read, unless the caller names it
@@ -38,7 +41,7 @@ export type PersonIds = Readonly<Partial<Record<PersonKind, string>>>;
 export interface CollectedTable {
     model: string;
     column: string;
-    use: 'SUBJECT' | 'NAMED';
+    use: 'SUBJECT' | 'NAMED' | 'KEY';
     rows: Readonly<Record<string, unknown>>[];
     /** More rows exist than were read: this table is not whole. */
     truncated: boolean;
@@ -59,6 +62,8 @@ export interface CollectedSection {
 
 export interface CollectOptions {
     tenantId: string;
+    /** Keyed hashes a KEY column is searched with; none leaves KEY columns unread. */
+    keyValues?: readonly string[];
     /** Models with no `tenantId` that may be read all the same. */
     crossWorkspaceModels?: readonly string[];
     rowCap?: number;
@@ -132,7 +137,7 @@ export async function collectPersonSection(
         const readable = tenantScoped || crossWorkspace.has(model);
         // A model with no id (a join row) is read unordered; its cut is still reported.
         const hasId = scalars.some((f) => f.name === 'id');
-        const read = async (column: string, id: string, shown: readonly string[]) => {
+        const read = async (column: string, id: string | { in: string[] }, shown: readonly string[]) => {
             const select = Object.fromEntries(shown.map((n) => [n, true]));
             const rows = await delegate.findMany({
                 where: { [column]: id, ...(tenantScoped ? { tenantId: options.tenantId } : {}) },
@@ -156,7 +161,9 @@ export async function collectPersonSection(
                 continue;
             }
             if (use === 'KEY') {
-                notRead.push({ model, column, reason: 'KEY' });
+                const values = [...new Set(options.keyValues ?? [])];
+                if (values.length === 0 || !readable) notRead.push({ model, column, reason: readable ? 'KEY' : 'HELD_ACROSS_WORKSPACES' });
+                else tables.push({ model, column, use, ...(await read(column, { in: values }, subjectFields)) });
                 continue;
             }
             const kind = kindOfColumn(fields, column);
