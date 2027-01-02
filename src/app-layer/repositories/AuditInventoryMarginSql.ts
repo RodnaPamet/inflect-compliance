@@ -90,6 +90,12 @@ const FIGURE_COLUMNS = `count(*)::int AS "lines", count("revenue")::int AS "reve
 /** The same, over rows that are already figures. */
 const SUMMED_COLUMNS = `sum("lines")::int AS "lines", sum("revenueLines")::int AS "revenueLines", sum("costedLines")::int AS "costedLines",
     sum("purchaseCostedLines")::int AS "purchaseCostedLines", sum("quantity") AS "quantity", sum("revenue") AS "revenue", sum("cost") AS "cost"`;
+/**
+ * 8H: the lines' values as filed (before VAT comes off) and their own costs (before a purchase
+ * average), added up beside the figures, so what the run read can be held to what the import summed.
+ */
+const FILED_COLUMNS = `COALESCE(sum("filed"), 0) AS "filed", count("filed")::int AS "filedLines", COALESCE(sum("own"), 0) AS "own", count("own")::int AS "ownLines"`;
+const SUMMED_FILED = `COALESCE(sum("filed"), 0) AS "filed", COALESCE(sum("filedLines"), 0)::int AS "filedLines", COALESCE(sum("own"), 0) AS "own", COALESCE(sum("ownLines"), 0)::int AS "ownLines"`;
 /** A figure as JSON from the columns of `at`, with its margin only when every line has a revenue and a cost. */
 function figureJson(at: string, extra = ''): string {
     const c = (column: string) => `${at}."${column}"`;
@@ -150,6 +156,7 @@ export function marginSql(ctx: Ctx, run: MarginToRun): Prisma.Sql {
         sold AS (
             SELECT "itemCode" COLLATE "C" AS "code", date_trunc(${unit}, "onDate"::timestamp)::date AS "p", "onDate", "lineNo", "quantity",
                    ${raw(revenueOf(parameters.vatRate))} AS "revenue", ${raw(valueSql(DATASET_KIND_SPECS.SALES_LINES.costValue!))} AS "own",
+                   ${raw(valueSql(DATASET_KIND_SPECS.SALES_LINES.value!))} AS "filed",
                    "itemName", "productGroup" COLLATE "C" AS "group", "unit", NULLIF(${raw(UNIT_KEY)}, '') COLLATE "C" AS "unitKey"
               FROM ${rowsOf(ctx, 'SALES_LINES', run.salesDatasetId)}
                ${groups === null ? empty : sql`AND ("productGroup" = ANY (${named}::text[]) OR (${withoutGroup} AND "productGroup" IS NULL))`}
@@ -162,10 +169,11 @@ export function marginSql(ctx: Ctx, run: MarginToRun): Prisma.Sql {
         cells AS (
             SELECT "code", "p", ${raw(FIGURE_COLUMNS)},
                    (count(*) FILTER (WHERE ${raw(BELOW)}))::int AS "belowLines", COALESCE(sum("cost" - "revenue") FILTER (WHERE ${raw(BELOW)}), 0) AS "belowBy",
+                   ${raw(FILED_COLUMNS)},
                    ${raw(latestText('"itemName"'))} AS "nameAt", ${raw(latestText('"group"'))} AS "groupAt", ${raw(latestText('"unit"'))} AS "unitAt"
               FROM costed GROUP BY "code", "p" OFFSET 0),
         items AS (
-            SELECT "code", ${raw(SUMMED_COLUMNS)}, sum("belowLines")::int AS "belowLines", sum("belowBy") AS "belowBy", (max("nameAt"))[3] AS "name", (max("groupAt"))[3] AS "group", (max("unitAt"))[3] AS "unit",
+            SELECT "code", ${raw(SUMMED_COLUMNS)}, ${raw(SUMMED_FILED)}, sum("belowLines")::int AS "belowLines", sum("belowBy") AS "belowBy", (max("nameAt"))[3] AS "name", (max("groupAt"))[3] AS "group", (max("unitAt"))[3] AS "unit",
                    row_number() OVER (ORDER BY sum("revenue") DESC, "code") AS "rank"
               FROM cells GROUP BY "code" OFFSET 0),
         kept AS (SELECT * FROM items WHERE "rank" <= ${MARGIN_LISTED_MAX} OFFSET 0),
@@ -211,7 +219,7 @@ export function marginSql(ctx: Ctx, run: MarginToRun): Prisma.Sql {
              WHERE g."rank" <= ${MARGIN_GROUPS_SHOWN}
              GROUP BY g."rank", g."group", gi."items", g."lines", g."revenueLines", g."costedLines", g."purchaseCostedLines", g."quantity", g."revenue", g."cost"),
         others AS (SELECT count(*)::int AS "groups", ${raw(SUMMED_COLUMNS)} FROM byGroup WHERE "rank" > ${MARGIN_GROUPS_SHOWN}),
-        whole AS (SELECT ${raw(SUMMED_COLUMNS)}, count(*)::int AS "items" FROM items),
+        whole AS (SELECT ${raw(SUMMED_COLUMNS)}, ${raw(SUMMED_FILED)}, count(*)::int AS "items" FROM items),
         figures AS (
             SELECT jsonb_build_object(
                 'all', (SELECT ${raw(figureJson('w', `'items', w."items", 'groups', (SELECT count(*)::int FROM byGroup), `))} FROM whole w),
@@ -227,6 +235,9 @@ export function marginSql(ctx: Ctx, run: MarginToRun): Prisma.Sql {
                 'groups', (SELECT COALESCE(jsonb_agg("json" ORDER BY "rank"), '[]'::jsonb) FROM shownGroups),
                 'otherGroups', (SELECT CASE WHEN o."groups" > 0 THEN jsonb_build_object('groups', o."groups", 'all', ${raw(figureJson('o'))}) END FROM others o),
                 'listed', (SELECT count(*)::int FROM kept),
+                -- 8H: the file as it was read, through the same cells as every figure, for the page to reconcile to the import.
+                'filed', (SELECT jsonb_build_object('lines', w."lines", 'valueLines', w."filedLines", 'value', ${raw(text('w."filed"'))},
+                                 'ownCostLines', w."ownLines", 'ownCost', ${raw(text('w."own"'))}) FROM whole w),
                 'found', jsonb_build_object(${raw(
                     MARGIN_FOUND.map(
                         (outcome) =>

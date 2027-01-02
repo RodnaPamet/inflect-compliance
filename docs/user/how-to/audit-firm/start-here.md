@@ -26,10 +26,11 @@ Infleqt Audit is the edition of Inflect for audit firms. Your firm is an organiz
 8. Compare what you counted with the client's list, and conclude. See [Evaluate a count](evaluate-a-count.md).
 9. Compare what the client's stock is carried at with what it can be sold for. See [Value a client's stock](value-the-stock.md).
 10. Find the items that have not been issued for a long time. See [Find slow-moving stock](age-the-stock.md).
-11. Bring a count made on another day to the day of the stock list. See [Bring a count to the year end](count-on-another-day.md).
-12. Check that the receipts and issues near the period end were booked on the right side of it. See [Test the cut-off of the stock](test-the-cutoff.md).
-13. Make a finding of what the stock work found, or ask the client about it. See [Raise a finding or ask the client from the stock work](raise-a-finding-from-inventory.md).
-14. Keep track of what is waiting: the request list, {{ui:myDay.title}}, the dashboards, notifications and the Excel export. See [Stay on top of requests](stay-on-top-of-requests.md).
+11. Work out what each of the client's products sold for, cost and left, in every period, and find the margins that need a look. See [Work out the client's margins](work-out-margins.md).
+12. Bring a count made on another day to the day of the stock list. See [Bring a count to the year end](count-on-another-day.md).
+13. Check that the receipts and issues near the period end were booked on the right side of it. See [Test the cut-off of the stock](test-the-cutoff.md).
+14. Make a finding of what the stock work found, or ask the client about it. See [Raise a finding or ask the client from the stock work](raise-a-finding-from-inventory.md).
+15. Keep track of what is waiting: the request list, {{ui:myDay.title}}, the dashboards, notifications and the Excel export. See [Stay on top of requests](stay-on-top-of-requests.md).
 
 ## What happens next
 

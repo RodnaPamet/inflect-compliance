@@ -26617,7 +26617,8 @@
           "products": "Products",
           "productPeriods": "Product periods",
           "decisions": "Decisions",
-          "conclusions": "Conclusions"
+          "conclusions": "Conclusions",
+          "reconcile": "Reconciliation"
         },
         "yes": "Yes",
         "record": {
@@ -26659,7 +26660,8 @@
           "listed": "Products listed",
           "madeBy": "Calculated by",
           "setAside": "Set aside",
-          "exportedAt": "This file was made, UTC"
+          "exportedAt": "This file was made, UTC",
+          "reconciled": "Reconciliation"
         },
         "columns": {
           "what": "What",
@@ -26700,7 +26702,14 @@
           "standing": "Standing",
           "replaced": "Replaced by a later one",
           "lastOld": "The last, given before the last change",
-          "last": "The last"
+          "last": "The last",
+          "check": "Check",
+          "state": "Result",
+          "runLines": "Lines, this margin",
+          "runAmount": "Amount, this margin",
+          "againstLines": "Lines held to",
+          "againstAmount": "Amount held to",
+          "notChecked": "Why not checked"
         }
       },
       "marginReport": {
@@ -26731,7 +26740,9 @@
           "products": "Products",
           "found": "Found",
           "shortfall": "Shortfall",
-          "decision": "Last decision"
+          "decision": "Last decision",
+          "check": "Check",
+          "result": "Result"
         },
         "found": {
           "first": "Shown: the {shown} with the largest shortfall of {kept}; the Excel file has them all.",
@@ -30115,6 +30126,36 @@
       "pdf": "PDF",
       "pdfFailed": "The PDF could not be made. Try again.",
       "pdfRefused": "The PDF could not be made: {why}"
+    },
+    "reconcile": {
+      "title": "Reconciliation",
+      "state": {
+        "MATCH": "Every figure reconciles to the sales file and adds up, to the cent.",
+        "DIFFERS": "Some figures do not reconcile. Do not rely on this margin until the difference is explained.",
+        "NOT_CHECKED": "The figures add up, but not all of them could be held to the sales file."
+      },
+      "badge": {
+        "MATCH": "Matches",
+        "DIFFERS": "Differs",
+        "NOT_CHECKED": "Not checked"
+      },
+      "check": {
+        "LINES": "Lines read, against the lines of the sales file",
+        "REVENUE": "Revenue as filed, before VAT, against the sales file's total",
+        "OWN_COST": "Cost on the lines themselves, against the sales file's total",
+        "PERIODS": "The periods added up, against the whole",
+        "GROUPS": "The groups added up, against the whole"
+      },
+      "run": "This margin",
+      "against": "Held to",
+      "lines": "{count, plural, one {# line} other {# lines}}",
+      "notChecked": {
+        "MADE_BEFORE": "This margin was made before it kept what it read of the file. Work it out again to check it.",
+        "SOME_GROUPS": "This margin reads only the groups chosen, so it is not held to the whole file.",
+        "FILE_GONE": "The sales file's record is gone, so there is nothing to hold it to."
+      },
+      "exactly": "Compared exactly, to the millionth, and shown to the cent.",
+      "listDiffers": "Does not reconcile"
     }
   },
   "auditInventoryAgeing": {

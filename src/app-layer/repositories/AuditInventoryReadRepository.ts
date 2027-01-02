@@ -210,6 +210,7 @@ export interface PlaceOfList {
     drawable: Drawable;
 }
 
+const TOTALS_SELECT = { id: true, rowsStored: true, valueTotal: true, valueMissingRows: true, costValueTotal: true, costMissingRows: true } as const satisfies Prisma.AuditDatasetSelect;
 const FILE_SELECT = { sourceFileName: true, sourceFileSha256: true, sheetName: true, readingJson: true, mappingJson: true, leftOutAbove: true, leftOutBelow: true } as const satisfies Prisma.AuditDatasetSelect;
 
 /** Until the transaction ends. Off for what an index holds in the order asked: until the statistics know a new list the planner would read it all and sort it. */
@@ -536,6 +537,13 @@ export class AuditInventoryReadRepository {
     }
 
     /** The client's file a list came from and how it was read. Both are known also once the list was deleted. */
+    /** What the import summed of these files, which a margin reconciles to (8H). */
+    static async totalsOf(db: PrismaTx, ctx: Ctx, datasetIds: readonly string[]): Promise<Map<string, Prisma.AuditDatasetGetPayload<{ select: typeof TOTALS_SELECT }>>> {
+        if (datasetIds.length === 0) return new Map();
+        const rows = await db.auditDataset.findMany({ where: { tenantId: ctx.tenantId, id: { in: [...datasetIds] } }, select: TOTALS_SELECT, take: datasetIds.length });
+        return new Map(rows.map((row) => [row.id, row]));
+    }
+
     static async fileOf(db: PrismaTx, ctx: Ctx, datasetId: string): Promise<Prisma.AuditDatasetGetPayload<{ select: typeof FILE_SELECT }> | null> {
         return db.auditDataset.findFirst({ where: { id: datasetId, tenantId: ctx.tenantId }, select: FILE_SELECT });
     }
