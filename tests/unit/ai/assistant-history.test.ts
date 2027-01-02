@@ -80,9 +80,8 @@ import {
     AskAssistantSchema,
     askAssistant,
     streamAssistant,
-    HISTORY_REFUSAL_SENTENCE,
-    GUARD_REFUSAL_PREFIXES,
 } from '@/app-layer/usecases/assistant';
+import { HISTORY_REFUSAL_SENTENCE, GUARD_REFUSAL_PREFIXES } from '@/app-layer/ai/assistant/refusal-sentences';
 import { EARLIER_TURNS_RULE } from '@/app-layer/ai/assistant/system-prompt';
 import {
     AssistantHistorySchema,
