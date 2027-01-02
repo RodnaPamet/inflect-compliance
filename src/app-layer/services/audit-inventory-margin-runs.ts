@@ -253,8 +253,7 @@ export async function toMarginView(db: PrismaTx, ctx: RequestContext, run: Store
         can: {
             record: open && mayRecordInventory(ctx),
             review: open && mayReviewInventory(ctx) && conclusion !== null && !outOfDate && review === null && conclusion.concludedByUserId !== ctx.userId,
-            // The Excel file and the PDF of a margin are 8e's.
-            export: false,
+            export: mayRecordInventory(ctx),
         },
     };
 }

@@ -26576,6 +26576,148 @@
           "lastOld": "The last, given before the last change",
           "last": "The last"
         }
+      },
+      "marginWorkbook": {
+        "sheets": {
+          "record": "Summary",
+          "periods": "Periods",
+          "groups": "Groups",
+          "groupPeriods": "Group periods",
+          "products": "Products",
+          "productPeriods": "Product periods",
+          "decisions": "Decisions",
+          "conclusions": "Conclusions"
+        },
+        "yes": "Yes",
+        "record": {
+          "client": "Client",
+          "firm": "Audit firm",
+          "audit": "Audit",
+          "name": "Calculation",
+          "sales": "Sales",
+          "salesFile": "File of the sales",
+          "salesHash": "SHA-256 of that file",
+          "currency": "Currency",
+          "vatRate": "VAT rate the sales include, %",
+          "vatNotIncluded": "Taken without VAT",
+          "purchases": "Purchase costs",
+          "purchasesFile": "File of the purchase costs",
+          "purchasesHash": "SHA-256 of that file",
+          "purchasesVatRate": "VAT rate the purchase costs include, %",
+          "noPurchases": "None: only each line's own cost",
+          "period": "Period",
+          "groups": "Product groups",
+          "allGroups": "All",
+          "thinPercent": "Thin below, % of revenue",
+          "sharpPoints": "Sharp move from, points",
+          "thresholds": "Exceptions",
+          "yours": "About the figures",
+          "warning": "Note",
+          "items": "Products sold",
+          "groupsCount": "Product groups",
+          "revenue": "Revenue",
+          "cost": "Cost",
+          "margin": "Margin",
+          "marginPercent": "Margin %",
+          "lines": "Sales lines",
+          "costedLines": "Lines with a cost",
+          "purchaseCostedLines": "Lines whose cost came from purchases",
+          "found": "products found",
+          "shortfall": "shortfall",
+          "kept": "products listed",
+          "listed": "Products listed",
+          "madeBy": "Calculated by",
+          "setAside": "Set aside",
+          "exportedAt": "This file was made, UTC"
+        },
+        "columns": {
+          "what": "What",
+          "value": "Value",
+          "startOn": "First day",
+          "endOn": "Last day",
+          "partial": "Sales cover part of it",
+          "quantity": "Sold",
+          "revenue": "Revenue",
+          "cost": "Cost",
+          "margin": "Margin",
+          "marginPercent": "Margin %",
+          "lines": "Lines",
+          "costedLines": "Lines with a cost",
+          "purchaseCostedLines": "Cost from purchases",
+          "group": "Product group",
+          "items": "Products",
+          "rank": "No.",
+          "code": "Code",
+          "name": "Name",
+          "unit": "Unit",
+          "shortfall": "Shortfall",
+          "belowCostLines": "Lines below their cost",
+          "movedFrom": "Moved from the period of",
+          "movedTo": "To the period of",
+          "decision": "Last decision",
+          "explained": "Explained",
+          "left": "Left unexplained",
+          "note": "Note",
+          "outcome": "Found as",
+          "number": "Number",
+          "about": "Amount it is about",
+          "by": "By",
+          "at": "At, UTC",
+          "conclusion": "Conclusion",
+          "reviewedBy": "Reviewed by",
+          "reviewedAt": "Reviewed at, UTC",
+          "standing": "Standing",
+          "replaced": "Replaced by a later one",
+          "lastOld": "The last, given before the last change",
+          "last": "The last"
+        }
+      },
+      "marginReport": {
+        "title": "Profitability",
+        "made": {
+          "title": "What it was worked out from",
+          "client": "Client",
+          "firm": "Audit firm",
+          "audit": "Audit",
+          "name": "Calculation",
+          "sales": "Sales",
+          "salesFile": "File of the sales",
+          "salesHash": "SHA-256 of that file",
+          "vat": "VAT",
+          "vatRate": "The sales include VAT at {rate}%, taken out",
+          "vatNotIncluded": "The sales are taken without VAT",
+          "purchases": "Cost where a line has none",
+          "noPurchases": "None: only each line's own cost",
+          "period": "Periods",
+          "groups": "Product groups",
+          "allGroups": "All",
+          "madeBy": "Calculated"
+        },
+        "whole": {
+          "items": "Products sold: {items}, in product groups: {groups}."
+        },
+        "columns": {
+          "products": "Products",
+          "found": "Found",
+          "shortfall": "Shortfall",
+          "decision": "Last decision"
+        },
+        "found": {
+          "first": "Shown: the {shown} with the largest shortfall of {kept}; the Excel file has them all.",
+          "undecided": "Not decided"
+        },
+        "products": {
+          "first": "The {shown} with the largest revenue of the {listed} listed; the Excel file has them all, with every period.",
+          "all": "All {listed} listed products; the Excel file has every period of each."
+        },
+        "conclusion": {
+          "title": "Conclusion",
+          "by": "Concluded by",
+          "reviewed": "Reviewed by",
+          "notReviewed": "Not reviewed yet",
+          "outOfDate": "This conclusion was given before the last change to what it stands on.",
+          "none": "No conclusion has been given."
+        }
       }
     },
     "erpStockException": {
@@ -29931,6 +30073,14 @@
           "NOT_CHOSEN": "Not in the groups the earlier margin was made over"
         }
       }
+    },
+    "result": {
+      "excel": "Excel",
+      "excelFailed": "The Excel file could not be made. Try again.",
+      "excelRefused": "The Excel file could not be made: {why}",
+      "pdf": "PDF",
+      "pdfFailed": "The PDF could not be made. Try again.",
+      "pdfRefused": "The PDF could not be made: {why}"
     }
   },
   "auditInventoryAgeing": {
