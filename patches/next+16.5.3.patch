@@ -16,6 +16,84 @@ index b1550ca..0680662 100644
                      }, stats));
                  return resolve([
                      result,
+diff --git a/node_modules/next/dist/build/entries.js b/node_modules/next/dist/build/entries.js
+index 1a38af9..b642738 100644
+--- a/node_modules/next/dist/build/entries.js
++++ b/node_modules/next/dist/build/entries.js
+@@ -318,6 +318,31 @@ function runDependingOnPageType(params) {
+     params.onServer();
+     return;
+ }
++// Patched: of the list of every route the app loader reads only the static segments beside each
++// dynamic one of its own page. As published each entry's request carries the whole list: for
++// 2,500 entries 220 KB each, and webpack keeps three or four copies of every request.
++function pathsBesideDynamicSegments(allPaths) {
++    const isDynamic = (segment)=>segment.startsWith('[') && segment.endsWith(']');
++    const segmentsOf = (path)=>(0, _apppaths.normalizeAppPath)(path).split('/').filter(Boolean);
++    // parent -> static segment below it -> the first path that has it there
++    const beside = new Map();
++    allPaths.forEach((path, order)=>segmentsOf(path).forEach((segment, level, segments)=>{
++            if (isDynamic(segment)) return;
++            const parent = segments.slice(0, level).join('/');
++            if (!beside.has(parent)) beside.set(parent, new Map());
++            if (!beside.get(parent).has(segment)) beside.get(parent).set(segment, order);
++        }));
++    return (ownPaths)=>{
++        const found = new Set();
++        for (const path of ownPaths || [])segmentsOf(path).forEach((segment, level, segments)=>{
++            if (!isDynamic(segment)) return;
++            for (const order of (beside.get(segments.slice(0, level).join('/')) || new Map()).values())found.add(order);
++        });
++        return [
++            ...found
++        ].sort((a, b)=>a - b).map((order)=>allPaths[order]);
++    };
++}
+ async function createEntrypoints(params) {
+     const { config, pages, pagesDir, isDev, rootDir, rootPaths, appDir, appPaths, appDefaultPaths, pageExtensions, deferredEntriesFilter } = params;
+     const deferredEntries = config.experimental.deferredEntries;
+@@ -402,6 +427,7 @@ async function createEntrypoints(params) {
+                 v.sort(_apppaths.compareAppPaths)
+             ]));
+     }
++    const besideDynamicSegmentsOf = pathsBesideDynamicSegments(Object.keys(appPathsPerRoute));
+     const getEntryHandler = (mappings, pagesType)=>async (page)=>{
+             if (pagesType === _pagetypes.PAGE_TYPES.APP && config.experimental.strictRouteMatching && !((0, _apppaths.normalizeAppPath)(page) in appPathsPerRoute)) {
+                 return;
+@@ -479,7 +505,7 @@ async function createEntrypoints(params) {
+                             pagePath: absolutePagePath,
+                             appDir,
+                             appPaths: matchedAppPaths,
+-                            allNormalizedAppPaths: Object.keys(appPathsPerRoute),
++                            allNormalizedAppPaths: besideDynamicSegmentsOf(matchedAppPaths),
+                             pageExtensions,
+                             basePath: config.basePath,
+                             assetPrefix: config.assetPrefix,
+@@ -554,7 +580,7 @@ async function createEntrypoints(params) {
+                                 pagePath: absolutePagePath,
+                                 appDir: appDir,
+                                 appPaths: matchedAppPaths,
+-                                allNormalizedAppPaths: Object.keys(appPathsPerRoute),
++                                allNormalizedAppPaths: besideDynamicSegmentsOf(matchedAppPaths),
+                                 pageExtensions,
+                                 basePath: config.basePath,
+                                 assetPrefix: config.assetPrefix,
+diff --git a/node_modules/next/dist/build/webpack/loaders/next-app-loader/index.js b/node_modules/next/dist/build/webpack/loaders/next-app-loader/index.js
+index 9099a35..a4fb3df 100644
+--- a/node_modules/next/dist/build/webpack/loaders/next-app-loader/index.js
++++ b/node_modules/next/dist/build/webpack/loaders/next-app-loader/index.js
+@@ -644,7 +644,10 @@ const nextAppLoader = async function nextAppLoader() {
+         appPaths
+     ] : appPaths || [];
+     // All normalized app paths for computing static siblings across route groups
+-    const allNormalizedAppPaths = allNormalizedAppPathsOption ?? [];
++    // Patched: a list of one arrives as a text, as `appPaths` above.
++    const allNormalizedAppPaths = typeof allNormalizedAppPathsOption === 'string' ? [
++        allNormalizedAppPathsOption
++    ] : allNormalizedAppPathsOption ?? [];
+     const resolveParallelSegments = (pathname)=>{
+         const matched = {};
+         let existingChildrenPath;
 diff --git a/node_modules/next/dist/build/webpack/plugins/flight-client-entry-plugin.js b/node_modules/next/dist/build/webpack/plugins/flight-client-entry-plugin.js
 index 2bf2e8d..900e5b7 100644
 --- a/node_modules/next/dist/build/webpack/plugins/flight-client-entry-plugin.js

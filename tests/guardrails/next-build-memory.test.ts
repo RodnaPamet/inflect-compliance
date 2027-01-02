@@ -4,12 +4,13 @@
  * The production build of this product came within 0.2 GB of its 8 GB heap
  * (docs/implementation-notes/2026-12-28-build-memory.md). Three things that Next
  * keeps filled a quarter of it, and more than half while the client is compiled.
- * One more took four minutes, the square of the product's size
+ * Two more took the square of the product's size, one in memory, one in time
  * (docs/implementation-notes/2027-01-02-build-time.md):
  *
  *   - the server's finished compilation, until the whole build had ended;
  *   - the path of each traced file, made anew for every page that uses it;
  *   - the unminified code of every chunk, all read out at once;
+ *   - the path of every route, in the request of each of them;
  *   - everything below each page and each route handler, walked for each of them anew.
  *
  * Each has a test here that runs Next's own code on something small. They fail when
@@ -138,6 +139,35 @@ const MANY_ENTRIES = `
     });
 `;
 
+const ENTRY_REQUESTS = `
+    const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+    require('next/dist/server/require-hook');
+    const { createEntrypoints } = require('next/dist/build/entries');
+    const appLoader = require('next/dist/build/webpack/loaders/next-app-loader').default;
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'entry-requests-')));
+    const files = { 'layout.js': 'Layout', 'shop/[id]/page.js': 'Item', 'shop/sale/page.js': 'Sale' };
+    for (let i = 0; i < 60; i++) files['other' + i + '/page.js'] = 'Other';
+    for (const [file, name] of Object.entries(files)) {
+        fs.mkdirSync(path.join(dir, 'app', path.dirname(file)), { recursive: true });
+        fs.writeFileSync(path.join(dir, 'app', file), 'export default function ' + name + '({ children }) { return children ?? null; }');
+    }
+    const pages = Object.keys(files).filter((file) => file.endsWith('page.js'));
+    (async () => {
+        const { server } = await createEntrypoints({
+            config: { experimental: {}, basePath: '', assetPrefix: '' }, pages: {}, isDev: false, rootDir: dir, rootPaths: {}, appDir: path.join(dir, 'app'),
+            appPaths: Object.fromEntries(pages.map((file) => ['/' + file.slice(0, -3), 'private-next-app-dir/' + file])), pageExtensions: ['js', 'jsx'],
+        });
+        const requests = Object.values(server).map((entry) => entry.import);
+        const item = requests.find((request) => request.includes('name=app%2Fshop%2F%5Bid%5D%2Fpage&'));
+        const code = await appLoader.call({
+            getOptions: () => require('node:querystring').parse(item.slice(item.indexOf('?') + 1, -1)),
+            _module: { buildInfo: {} }, _compilation: { inputFileSystem: fs }, addContextDependency() {}, addMissingDependency() {},
+        });
+        fs.rmSync(dir, { recursive: true, force: true });
+        process.stdout.write(JSON.stringify({ entries: requests.length, namingAnUnrelatedRoute: requests.filter((request) => request.split('other').length > 12).length, besideTheItem: code.includes('["sale"]') }));
+    })();
+`;
+
 /** Runs a script against Next's own files, in a process that can be asked to collect its garbage. */
 function outcomeOf(script: string): unknown {
     const run = spawnSync(process.execPath, ['--expose-gc', '-e', script], {
@@ -165,5 +195,9 @@ describe('what next build holds in memory', () => {
 
     it('what no client component is below is passed by, not walked for each page', () => {
         expect(outcomeOf(MANY_ENTRIES)).toEqual({ pagesWithTheButton: 40, walkedForEachPage: false });
+    }, 90_000);
+
+    it("an entry's request names the paths beside its own dynamic segments, not every route of the product", () => {
+        expect(outcomeOf(ENTRY_REQUESTS)).toEqual({ entries: 62, namingAnUnrelatedRoute: 0, besideTheItem: true });
     }, 90_000);
 });
