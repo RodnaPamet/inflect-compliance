@@ -28,12 +28,14 @@ const mockUsecases = (file: string, actual: Record<string, unknown>): Record<str
             name,
             typeof value !== 'function' ? value : async (_ctx: unknown, ...args: unknown[]) => {
                 mockCalls.push({ fn: `${file}.${name}`, args });
-                return { from: name, replayed: mockReplay, written: !mockReplay, items: [{ outcome: mockReplay ? 'EXISTING' : 'CREATED' }] };
+                return { from: name, body: 'a,b', mimeType: 'text/csv', fileName: 'x.csv', replayed: mockReplay, written: !mockReplay, items: [{ outcome: mockReplay ? 'EXISTING' : 'CREATED' }] };
             },
         ]),
     );
 jest.mock('@/app-layer/usecases/erp/hr/payroll/rule-reviews', () => mockUsecases('rule-reviews', jest.requireActual('@/app-layer/usecases/erp/hr/payroll/rule-reviews')));
 jest.mock('@/app-layer/usecases/erp/hr/payroll/profiles', () => mockUsecases('profiles', jest.requireActual('@/app-layer/usecases/erp/hr/payroll/profiles')));
+jest.mock('@/app-layer/usecases/erp/hr/payroll/overtime-agreements', () => mockUsecases('overtime-agreements', jest.requireActual('@/app-layer/usecases/erp/hr/payroll/overtime-agreements')));
+jest.mock('@/app-layer/usecases/erp/hr/payroll/overtime-book', () => mockUsecases('overtime-book', jest.requireActual('@/app-layer/usecases/erp/hr/payroll/overtime-book')));
 jest.mock('@/app-layer/usecases/erp/hr/payroll/posting-maps', () => mockUsecases('posting-maps', jest.requireActual('@/app-layer/usecases/erp/hr/payroll/posting-maps')));
 jest.mock('@/app-layer/usecases/erp/hr/payroll/pay-terms', () => mockUsecases('pay-terms', jest.requireActual('@/app-layer/usecases/erp/hr/payroll/pay-terms')));
 jest.mock('@/app-layer/usecases/erp/hr/payroll/components', () => mockUsecases('components', jest.requireActual('@/app-layer/usecases/erp/hr/payroll/components')));
@@ -107,7 +109,8 @@ describe('each route', () => {
         expect(res.status).toBe(r.creates ? 201 : 200);
         expect(res.headers.get('cache-control')).toBe('private, no-store');
         expect(mockCalls).toEqual([{ fn: r.usecase, args: r.args }]);
-        expect(await res.json()).toEqual({ from: r.usecase.split('.')[1], replayed: false, written: true, items: [{ outcome: 'CREATED' }] });
+        if (r.file) return expect([await res.text(), res.headers.get('content-type')]).toEqual(['a,b', 'text/csv']);
+        expect(await res.json()).toMatchObject({ from: r.usecase.split('.')[1], replayed: false, written: true, items: [{ outcome: 'CREATED' }] });
     });
 
     it.each(table)('%s answers 200 for what had already been done', async (_name, r) => {

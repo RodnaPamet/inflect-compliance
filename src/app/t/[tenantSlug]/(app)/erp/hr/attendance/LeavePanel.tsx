@@ -15,6 +15,7 @@ import { FormProblem } from '../_time/TimeBits';
 import { BalanceFigures } from '../_time/BalanceFigures';
 import { hrTimePath } from '../_time/time-ui';
 import { useHrSend, useHrTimeT } from '../_time/use-hr-time';
+import { LeaveStatementsSection } from './LeaveStatements';
 
 export function LeavePanel({ employmentId, mayRecordOpening }: { employmentId: string; mayRecordOpening: boolean }) {
     const t = useHrTimeT();
@@ -78,6 +79,7 @@ export function LeavePanel({ employmentId, mayRecordOpening }: { employmentId: s
                     </div>
                 </div>
             )}
+            {data && <LeaveStatementsSection employmentId={employmentId} openingRecorded={data.openingRecorded} onChanged={() => void mutate()} />}
         </section>
     );
 }

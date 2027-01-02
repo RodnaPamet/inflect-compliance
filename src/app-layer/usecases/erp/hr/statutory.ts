@@ -13,13 +13,16 @@ import { logEvent } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { hashForLookup } from '@/lib/security/encryption';
 import { sanitizePlainText } from '@/lib/security/sanitize';
-import { isValidIban, isValidPersonalIdentifier, maskTail, normalizeIban, normalizePersonalIdentifier } from '@/lib/erp/hr/identifiers';
+import { egnBirthDay, isValidIban, isValidPersonalIdentifier, maskTail, normalizeIban, normalizePersonalIdentifier } from '@/lib/erp/hr/identifiers';
+import { adultOn } from '@/lib/erp/hr/labour-limits';
 import type { IdentifierKind, StatutoryInput, StatutoryView } from '@/lib/erp/hr/wire';
 import { erpStaleVersion } from '../policy';
 import { readEmploymentInTx } from './employment-views';
 import { assertNotOwnRecord } from './own';
-import { assertErpHr, assertPayrollView, holdsBankView, refuseHr } from './policy';
+import { assertErpHr, assertPayrollView, holdsBankView, holdsPayrollView, refuseHr } from './policy';
 import { actorId, asHrRefusal } from './records';
+
+const MINOR_LEAVE_DAYS = 26;
 
 const recordSelect = {
     id: true, employeeId: true, statutoryName: true, identifierKind: true, personalIdentifier: true, bankIban: true, version: true,
@@ -61,6 +64,38 @@ function viewOf(ctx: RequestContext, r: StatutoryRecord): StatutoryView {
 
 export async function statutoryRecordInTx(db: PrismaTx, tenantId: string, employeeId: string): Promise<StatutoryRecord | null> {
     return db.erpEmployeeStatutoryRecord.findFirst({ where: { tenantId, employeeId }, select: recordSelect });
+}
+
+/**
+ * The day each person was born, where their identifier says it: an ЕГН does,
+ * and a foreigner's number does not. For rules about age alone (P32.3): a
+ * caller answers with what the rule found, never with a day or an age.
+ */
+export async function birthDaysInTx(db: PrismaTx, tenantId: string, employeeIds: readonly string[]): Promise<Map<string, string>> {
+    const wanted = [...new Set(employeeIds)];
+    if (wanted.length === 0) return new Map();
+    const rows = await db.erpEmployeeStatutoryRecord.findMany({
+        where: { tenantId, employeeId: { in: wanted }, identifierKind: 'EGN' }, select: { employeeId: true, personalIdentifier: true }, take: wanted.length,
+    });
+    return new Map(rows.flatMap((r) => {
+        const born = egnBirthDay(r.personalIdentifier);
+        return born === null ? [] : [[r.employeeId, born] as const];
+    }));
+}
+
+/**
+ * Somebody under 18 has at least 26 working days of paid leave, the year they
+ * turn 18 included (КТ чл. 305, ал. 4). Asked only of a person who may read the
+ * identity anyway: the refusal says that the person is or was a minor.
+ */
+export async function assertMinorLeaveInTx(
+    db: PrismaTx, ctx: RequestContext, employeeId: string, terms: { readonly annualLeaveDays: number; readonly effectiveFrom: string }, typed: CheckedStatutory | null,
+): Promise<void> {
+    if (terms.annualLeaveDays >= MINOR_LEAVE_DAYS || !holdsPayrollView(ctx)) return;
+    const born = typed?.identifierKind === 'EGN' ? egnBirthDay(typed.personalIdentifier) : ((await birthDaysInTx(db, ctx.tenantId, [employeeId])).get(employeeId) ?? null);
+    if (born !== null && terms.effectiveFrom.slice(0, 4) <= adultOn(born).slice(0, 4)) {
+        throw new ConflictError('Somebody under 18 has at least 26 working days of paid leave a year, the year they turn 18 included.', { reason: 'ERP_HR_LEAVE_DAYS_MINOR' });
+    }
 }
 
 /** Whether a checked record says what is stored; an account left out is not compared. */

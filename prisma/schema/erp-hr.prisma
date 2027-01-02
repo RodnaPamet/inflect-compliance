@@ -60,6 +60,7 @@ model ErpEmployment {
   shifts           ErpShift[]
   absences         ErpAbsence[]
   leaveEntries     ErpLeaveEntry[]
+  labourRecords    ErpLabourRecord[]
   timeLines        ErpTimeMonthLine[]
   payTerms         ErpPayTerms[]
   payComponents    ErpPayComponent[]
@@ -395,6 +396,63 @@ model ErpLeaveEntry {
   @@unique([absenceId, entryKind])
   @@index([tenantId, employmentId, entryOn])
   @@index([tenantId, absenceId])
+  @@schema("public")
+}
+
+/// What the Labour Code asks about one person's overtime and leave and no
+/// other record says (P32.3): the case of art. 144 a shift's overtime was
+/// for, who answered for a month past a limit and why, the service before a
+/// first job's leave, the years of leave brought in, and leave postponed.
+/// Written once; the highest number about a subject decides.
+model ErpLabourRecord {
+  id               String   @id @default(cuid())
+  tenantId         String
+  employmentId     String
+  /// OVERTIME_CASE, OVERTIME_ACKNOWLEDGED, SERVICE_BEFORE, OPENING_YEARS or LEAVE_POSTPONED.
+  recordKind       String
+  /// The shift, the month `YYYY-MM`, the leave's year, or `-`.
+  subjectKey       String
+  /// Numbered in order within the subject.
+  recordNo         Int
+  /// Encrypted JSON: what was stated. A reason or a consent is personal.
+  labourFacts      String
+  recordedByUserId String
+  recordedAt       DateTime @default(now())
+
+  employment ErpEmployment @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Cascade)
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([employmentId, recordKind, subjectKey, recordNo])
+  @@index([tenantId, employmentId, recordKind])
+  @@schema("public")
+}
+
+/// The overtime hours a collective agreement allows this employer in a year
+/// (Labour Code art. 146(2)). Proposed by one person, decided once by
+/// another; the approved one that starts latest by a year is in force in it.
+model ErpOvertimeAgreement {
+  id               String                  @id @default(cuid())
+  tenantId         String
+  bookId           String
+  /// Numbered in order within the book.
+  agreementNumber  Int
+  fromYear         Int
+  /// 150, which ends an agreement, to 300.
+  yearHours        Int
+  /// The collective agreement and its clause.
+  sourceReference  String
+  agreementStatus  ErpPayrollProfileStatus @default(DRAFT)
+  preparedByUserId String
+  preparedAt       DateTime                @default(now())
+  decidedByUserId  String?
+  decidedAt        DateTime?
+  version          Int                     @default(1)
+
+  book   ErpBook @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, agreementNumber])
+  @@index([tenantId, bookId, agreementStatus, fromYear])
   @@schema("public")
 }
 

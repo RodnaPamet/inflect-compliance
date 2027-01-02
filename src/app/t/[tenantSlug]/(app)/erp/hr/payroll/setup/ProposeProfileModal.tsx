@@ -131,7 +131,7 @@ export function ProposeProfileModal({ bookId, today, latest, onClose, onReread }
             <div className="grid grid-cols-1 gap-default sm:grid-cols-2">
                 {text('activityCode', { hint: true })}
                 {text('workAccident', { hint: true, numeric: true })}
-                {text('overtime', { numeric: true })}
+                {text('overtime', { hint: true, numeric: true })}
                 {text('holiday', { numeric: true })}
                 {text('night', { hint: true, numeric: true })}
             </div>

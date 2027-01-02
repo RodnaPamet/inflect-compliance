@@ -12,13 +12,28 @@
  */
 import type { CalendarDay } from '@/lib/working-days';
 import { eachDay, isScheduledDay, versionInForce, type ContractTerms } from './contracts';
-import { shiftMinutes, type ShiftTimes } from './attendance';
+import { overtimeMinutes, shiftMinutes, type ShiftTimes } from './attendance';
 
 export type AbsenceKind = 'PAID_LEAVE' | 'UNPAID_LEAVE' | 'SICKNESS';
 
-/** The codes payroll takes, in the order lines are written. */
-export const ERP_PAY_CODES = ['REGULAR', 'OVERTIME', 'NIGHT', 'HOLIDAY', 'PAID_LEAVE', 'UNPAID_LEAVE', 'SICKNESS'] as const;
+/**
+ * The codes payroll takes, in the order lines are written. OVERTIME is that
+ * of working days alone from `OVERTIME_BY_DAY_FROM` on, and HOLIDAY then is
+ * the work on a public holiday that is not overtime.
+ */
+export const ERP_PAY_CODES = [
+    'REGULAR', 'OVERTIME', 'OVERTIME_REST_DAY', 'OVERTIME_HOLIDAY', 'NIGHT', 'HOLIDAY', 'PAID_LEAVE', 'UNPAID_LEAVE', 'SICKNESS',
+] as const;
 export type ErpPayCodeName = (typeof ERP_PAY_CODES)[number];
+/** Every kind of overtime: together they are the hours that were worked over the agreed time. */
+export const OVERTIME_PAY_CODES = ['OVERTIME', 'OVERTIME_REST_DAY', 'OVERTIME_HOLIDAY'] as const satisfies readonly ErpPayCodeName[];
+
+/**
+ * The first month whose overtime is told apart by the day it fell on (Labour
+ * Code art. 262). The months of 2026 were approved and paid without it, so
+ * they keep their lines and a correction compares like with like.
+ */
+export const OVERTIME_BY_DAY_FROM = '2027-01';
 
 export interface MonthShift extends ShiftTimes {
     readonly workedOn: CalendarDay;
@@ -54,6 +69,8 @@ export const MONTH_BLOCKER_CODES = [
     'LEAVE_NOT_DECIDED',
     'SHIFT_DURING_ABSENCE',
     'DAY_UNACCOUNTED',
+    /** Overtime past a limit of the Labour Code, or without what the law asks for, that nobody has answered for. It is worked and will be paid. */
+    'OVERTIME_NOT_ACKNOWLEDGED',
 ] as const;
 export type MonthBlockerCode = (typeof MONTH_BLOCKER_CODES)[number];
 
@@ -152,9 +169,18 @@ export function monthTimeLines(
         // Two shifts of one day are one day worked.
         add('REGULAR', m.regular, m.regular > 0 && !workedDays.has(s.workedOn) ? 1 : 0);
         if (m.regular > 0) workedDays.add(s.workedOn);
-        add('OVERTIME', m.overtime, 0);
         add('NIGHT', m.night, 0);
-        add('HOLIDAY', m.holiday, 0);
+        const terms = month.startsOn.slice(0, 7) < OVERTIME_BY_DAY_FROM ? null : versionInForce(e.versions, s.workedOn);
+        if (terms === null) {
+            add('OVERTIME', m.overtime, 0);
+            add('HOLIDAY', m.holiday, 0);
+            continue;
+        }
+        const of = overtimeMinutes(s, s.overtimeMinutes, e.timeZone, terms.workDays);
+        add('OVERTIME', of.workingDay, 0);
+        add('OVERTIME_REST_DAY', of.restDay, 0);
+        add('OVERTIME_HOLIDAY', of.holiday, 0);
+        add('HOLIDAY', Math.max(0, m.holiday - of.holiday), 0);
     }
     for (const day of employedDays(e, eachDay(month.startsOn, month.endsOn))) {
         const away = e.absences.find((a) => a.absenceStatus === 'APPROVED' && covers(a, day));

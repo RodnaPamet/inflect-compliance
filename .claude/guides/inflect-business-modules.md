@@ -2284,6 +2284,26 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   approver may be on the payroll, and it is shown. Kept 50 years (U21). The
   brakes are `src/lib/erp/payroll/brakes.ts`; reading and verifying approved
   payslips never stops.
+- **The Labour Code's limits on overtime and leave** (P32.3,
+  `docs/implementation-notes/2027-01-02-erp-labour-limits.md`;
+  `src/lib/erp/hr/{labour-limits,leave-years,overtime-book}.ts`). Overtime that
+  was WORKED is recorded and paid whatever it passes (КТ чл. 149, 262): a limit
+  of чл. 146, a missing case of чл. 144 or a protected person is a FINDING, and
+  from `LABOUR_LIMITS_FROM` (January 2027) the month waits
+  (`OVERTIME_NOT_ACKNOWLEDGED`) until a second person answers with a reason for
+  exactly those findings (keyed hash; a change asks again). Never turn one into
+  a refusal to record hours. Statements (the case and order, the answer, the
+  service before, the years of an opening balance, a postponement) are
+  `ErpLabourRecord`, one sealed column, written once and numbered; which
+  protected group somebody is in is never stored. Employers may have up to 300
+  hours a year by an `ErpOvertimeAgreement` a second person approved; ending
+  one is a new proposal of 150. Time months carry `OVERTIME_REST_DAY` and
+  `OVERTIME_HOLIDAY`, and `payroll-engine/3` with `BG-2027-01-R2` pays them;
+  `BG-2027-01` stays, unused, in `REPLACED_RULESETS` with its hash. Leave is
+  used oldest first and lapses by чл. 176а in `leaveYears`, derived on reading:
+  the ledger's entries are never rewritten, and what lapsed is not paid at the
+  end. Reading the book of overtime goes on record, so no screen reads it
+  unasked; its report is a person's to file, and nothing is sent.
 - **ERP's invoices, bills and protocols of a VAT month**
   (`docs/implementation-notes/2026-12-31-erp-vat-month.md`). A sales document's
   lines are priced by the server from quantity, unit price and discount

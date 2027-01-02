@@ -13,6 +13,7 @@ import { ConflictError, internal } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate, periodBounds } from '@/lib/erp/books';
 import { eachDay, isScheduledDay, liveVersions, versionInForce } from '@/lib/erp/hr/contracts';
 import { earnedLeaveDays, leaveBalance } from '@/lib/erp/hr/leave';
+import { ERP_PAY_CODES } from '@/lib/erp/hr/months';
 import { parseAmountMinor } from '@/lib/erp/ledger';
 import { sicknessEpisodesForMonth, sicknessSpells, type SicknessCertificate } from '@/lib/erp/payroll/episodes';
 import { monthOfDay } from '@/lib/erp/payroll/deadlines';
@@ -22,7 +23,7 @@ import {
     type AgreedMonth, type ContractSegment, type PayrollInput, type PayrollRuleset, type PayslipFigures,
 } from '@/lib/erp/payroll/types';
 import { addCalendarDays } from '@/lib/working-days';
-import { employedFrom } from '../leave-ledger';
+import { employedFrom, leaveStanding, readLeaveLedgersInTx } from '../leave-ledger';
 import { timeMonthContentHash } from '../months';
 import { readTimeEmploymentsInTx, type TimeEmployment } from '../time-employments';
 import { componentsInForceInTx } from './components';
@@ -31,7 +32,8 @@ import { reliefsInForceInTx } from './reliefs';
 
 /** As many as one time approval covers. */
 export const PAY_RUN_PEOPLE_MAX = 2_000;
-const PAY_CODE_LINES = 14;
+/** Each code at most twice: what was found, and what a reopened month took away. */
+const PAY_CODE_LINES = 2 * ERP_PAY_CODES.length;
 const ROWS_MAX = 100_000;
 /** How far back a spell of sickness is followed. Its paid days are long over by then. */
 const SICKNESS_DAYS_BACK = 400;
@@ -141,6 +143,21 @@ export async function effectiveFiguresInTx(
     return out;
 }
 
+/**
+ * The same, less what lapsed by the last day of work (КТ чл. 224, ал. 1: leave
+ * whose right has not lapsed). Months before the third calculation keep the
+ * count they were approved with.
+ */
+async function unlapsedLeaveInTx(db: PrismaTx, tenantId: string, ended: readonly TimeEmployment[]): Promise<Map<string, number>> {
+    if (ended.length === 0) return new Map();
+    const ledgers = await readLeaveLedgersInTx(db, tenantId, ended.map((e) => e.id));
+    return new Map(ended.map((e) => {
+        const ledger = ledgers.get(e.id);
+        if (!ledger || e.endedOn === null || employedFrom(e) === null) return [e.id, 0];
+        return [e.id, Math.max(0, leaveStanding(e, ledger, e.endedOn).years.available)];
+    }));
+}
+
 /** Unused leave of the people whose employment ended in the month, in working days. */
 async function unusedLeaveInTx(db: PrismaTx, tenantId: string, ended: readonly TimeEmployment[]): Promise<Map<string, number>> {
     if (ended.length === 0) return new Map();
@@ -211,11 +228,15 @@ export function segmentsOf(e: TimeEmployment, month: PayMonth, away: ReadonlySet
     return out;
 }
 
-/** The whole month's working days on the person's schedule, before and after the employment too. */
-export function monthScheduledDaysOf(e: Pick<TimeEmployment, 'versions'>, month: PayMonth): number {
+function scheduledDaysOf(e: Pick<TimeEmployment, 'versions'>, from: string, to: string): number {
     const first = liveVersions(e.versions)[0];
     if (!first) return 0;
-    return eachDay(month.startsOn, month.endsOn).filter((d) => isScheduledDay(versionInForce(e.versions, d) ?? first, d)).length;
+    return eachDay(from, to).filter((d) => isScheduledDay(versionInForce(e.versions, d) ?? first, d)).length;
+}
+
+/** The whole month's working days on the person's schedule, before and after the employment too. */
+export function monthScheduledDaysOf(e: Pick<TimeEmployment, 'versions'>, month: PayMonth): number {
+    return scheduledDaysOf(e, month.startsOn, month.endsOn);
 }
 
 /** What a contract agreed for the whole month of one day: the salary in force on it and that month's permanent allowances. */
@@ -284,7 +305,8 @@ export async function freezePayrollInputsInTx(db: PrismaTx, tenantId: string, f:
     // A few months at most: a spell is followed back `SICKNESS_DAYS_BACK` days.
     const componentsOfOnset = new Map<string, Awaited<ReturnType<typeof componentsInForceInTx>>>();
     for (const m of onsetMonths) componentsOfOnset.set(m, await componentsInForceInTx(db, tenantId, ids, m));
-    const unused = await unusedLeaveInTx(
+    const byDay = payrollEngineOf(ruleset) === 'payroll-engine/3';
+    const unused = await (byDay ? unlapsedLeaveInTx : unusedLeaveInTx)(
         db, tenantId, employments.filter((e) => e.endedOn !== null && monthOfDay(e.endedOn) === month.periodCode),
     );
 
@@ -327,6 +349,7 @@ export async function freezePayrollInputsInTx(db: PrismaTx, tenantId: string, f:
             leaveBaseMonthDays: leave?.leaveBaseMonthDays ?? null,
             unusedLeaveDays: unused.get(e.id) ?? 0,
             secondEmployment: doubled.has(e.id),
+            ...(byDay ? { yearScheduledDays: scheduledDaysOf(e, `${month.periodCode.slice(0, 4)}-01-01`, `${month.periodCode.slice(0, 4)}-12-31`) } : {}),
             ...(reliefs === null ? {} : { reliefs: reliefsOf(e.id) }),
         };
     });

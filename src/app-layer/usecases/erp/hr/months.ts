@@ -29,7 +29,8 @@ import type { MonthBlockerView, MonthLineView, MonthView, ReopenCause } from '@/
 import { erpPageSize, erpStaleVersion } from '../policy';
 import { assertErpHr, assertPayrollView, holdsHrKey, holdsMedicalView, holdsPayrollView, openEmploymentWhere } from './policy';
 import { actorId, asHrRefusal, employeeNamesInTx, lockTimeMonthsInTx, memberNamesInTx, todayIn } from './records';
-import { readTimeEmploymentsInTx } from './time-employments';
+import { answersForOvertime, overtimeOfMonthInTx } from './overtime';
+import { bookInTx, readTimeEmploymentsInTx, requireBookInTx, type TimeEmployment } from './time-employments';
 
 /** What one approval covers; a month past either is refused, never cut short. */
 const MONTH_EMPLOYMENTS_MAX = 2000;
@@ -82,22 +83,6 @@ export function timeMonthContentHash(
 function requirePeriod(value: unknown): PeriodBounds {
     if (!isPeriodCode(value)) throw badRequest('A period is YYYY-MM.', { reason: 'ERP_FIELD_INVALID', field: 'period' });
     return periodBounds(value);
-}
-
-/** The employer named, else the one the workspace's employments are on. */
-async function bookInTx(db: PrismaTx, ctx: RequestContext, bookId: string | undefined): Promise<string | null> {
-    const tenantId = ctx.tenantId;
-    if (bookId !== undefined) return (await db.erpBook.findFirst({ where: { id: bookId, tenantId }, select: { id: true } }))?.id ?? null;
-    const first = await db.erpEmployment.findFirst({
-        where: { tenantId, ...openEmploymentWhere(ctx) }, select: { bookId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
-    return first?.bookId ?? null;
-}
-
-async function requireBookInTx(db: PrismaTx, ctx: RequestContext, bookId: string | undefined): Promise<string> {
-    const found = await bookInTx(db, ctx, bookId);
-    if (found === null) throw notFound('Month not found.', { reason: 'ERP_HR_NOT_FOUND' });
-    return found;
 }
 
 async function lastApprovalInTx(db: PrismaTx, tenantId: string, bookId: string, periodCode: string): Promise<ApprovalRow | null> {
@@ -189,10 +174,23 @@ async function previewInTx(db: PrismaTx, tenantId: string, bookId: string, month
     }));
     return {
         lines,
-        blockers: monthBlockers(month, judged, todayIn(ERP_DEFAULT_TIME_ZONE, new Date())),
+        blockers: [
+            ...monthBlockers(month, judged, todayIn(ERP_DEFAULT_TIME_ZONE, new Date())),
+            ...(answersForOvertime(month.periodCode) ? await unansweredOvertimeInTx(db, tenantId, bookId, month, employments) : []),
+        ],
         restrictedIds: new Set(employments.filter((e) => e.restricted).map((e) => e.id)),
         contentHash: timeMonthContentHash({ bookId, periodCode: month.periodCode, revision: (last?.revision ?? 0) + 1 }, lines),
     };
+}
+
+/** Whose overtime nobody has answered for yet: one line a person, on the day of the first finding. The hours stay and are paid. */
+async function unansweredOvertimeInTx(
+    db: PrismaTx, tenantId: string, bookId: string, month: PeriodBounds, employments: readonly TimeEmployment[],
+): Promise<MonthBlocker[]> {
+    const people = await overtimeOfMonthInTx(db, tenantId, bookId, month, employments);
+    return [...people.values()].filter((o) => !o.settled).map((o) => ({
+        code: 'OVERTIME_NOT_ACKNOWLEDGED', employmentId: o.employment.id, employmentNumber: o.employment.employmentNumber, day: o.standing.findings[0].day,
+    }));
 }
 
 /** The lines a reader may see: no restricted employment, and absence as one line unless they hold the medical key. */

@@ -92,6 +92,47 @@ export function shiftMinutes(shift: ShiftTimes, overtime: number, timeZone: stri
     };
 }
 
+/** A shift's overtime by the day it fell on, and the part of it at night. The first three add up to it. */
+export interface OvertimeMinutes {
+    readonly workingDay: number;
+    readonly restDay: number;
+    readonly holiday: number;
+    readonly night: number;
+}
+
+/**
+ * When a shift's overtime was worked: the whole shift when all of it is
+ * overtime, else its last minutes. The shift records no clock time for its
+ * break, so the break is never inside the end of the day.
+ */
+export function overtimeSpan(shift: ShiftTimes, overtime: number): { readonly from: Date; readonly to: Date } {
+    const all = overtime >= workedMinutes(shift);
+    return { from: all ? shift.startsAt : new Date(shift.endsAt.getTime() - overtime * MINUTE_MS), to: shift.endsAt };
+}
+
+/**
+ * Overtime by what it earns (Labour Code art. 262(1)): each minute by the
+ * local day it was worked on. A public holiday on a rest day is a holiday.
+ */
+export function overtimeMinutes(shift: ShiftTimes, overtime: number, timeZone: string, workDays: readonly number[]): OvertimeMinutes {
+    if (overtime <= 0) return { workingDay: 0, restDay: 0, holiday: 0, night: 0 };
+    const { from, to } = overtimeSpan(shift, overtime);
+    const first = shiftDay(from, timeZone);
+    let holiday = 0;
+    let restDay = 0;
+    let night = 0;
+    for (const day of [addCalendarDays(first, -1), first, addCalendarDays(first, 1)]) {
+        const next = addCalendarDays(day, 1);
+        const minutes = overlapMinutes(from, to, startOfLocalDay(day, timeZone), startOfLocalDay(next, timeZone));
+        if (isPublicHoliday(day)) holiday += minutes;
+        else if (!workDays.includes(isoWeekDay(day))) restDay += minutes;
+        night += overlapMinutes(from, to, localInstant(day, NIGHT_STARTS_AT * 60, timeZone), localInstant(next, NIGHT_ENDS_AT * 60, timeZone));
+    }
+    holiday = Math.min(holiday, overtime);
+    restDay = Math.min(restDay, overtime - holiday);
+    return { workingDay: overtime - holiday - restDay, restDay, holiday, night: Math.min(night, overtime) };
+}
+
 /** The shift the contract plans on a day. */
 export function plannedShift(terms: ContractTerms, day: CalendarDay, timeZone: string): ShiftTimes {
     const startsAt = localInstant(day, terms.startMinute, timeZone);

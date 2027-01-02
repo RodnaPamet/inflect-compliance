@@ -109,6 +109,9 @@ const SEED: Record<string, Record<string, string | object>> = {
         employmentId: 'erp-rewrap-employment', componentKind: 'BONUS', fromPeriod: '2026-12', toPeriod: '2026-12', sourceReference: 'erp-rewrap',
         componentStatus: 'ENDED', recordedByUserId: 'erp-rewrap-user', endedByUserId: 'erp-rewrap-user', endedAt: NOW,
     },
+    ErpLabourRecord: {
+        employmentId: 'erp-rewrap-employment', recordKind: 'SERVICE_BEFORE', subjectKey: '-', recordNo: '1', recordedByUserId: 'erp-rewrap-user',
+    },
     ErpReliefStatement: {
         employmentId: 'erp-rewrap-employment', effectiveFrom: '2027-01', statementNumber: '1', sourceReference: 'erp-rewrap', recordedByUserId: 'erp-rewrap-user',
     },

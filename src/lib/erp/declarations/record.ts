@@ -8,6 +8,7 @@
  *
  * @module lib/erp/declarations/record
  */
+import { OVERTIME_PAY_CODES } from '@/lib/erp/hr/months';
 import type { PayrollEmployerProfile, PayrollInput, PayslipFigures } from '@/lib/erp/payroll/types';
 import { ZERO_D6, type D1Key, type D1Record, type D6Amounts, type DeclarationFindingCode, type DeclarationNameParts } from './contract';
 
@@ -65,6 +66,8 @@ export function buildRecord(s: RecordSource): RecordOutcome {
     const operand = (key: string, name: string) => Number(line(key)?.operands[name] ?? 0);
     const rate = (side: 'employer' | 'employee', ...funds: string[]) => funds.reduce((n, f) => n + operand(`${side}:${f}`, 'rateBp'), 0);
     const units = (code: string) => input.time[code] ?? { minutes: 0, days: 0 };
+    // Every hour over the agreed time, whatever day it fell on.
+    const overtimeMinutes = OVERTIME_PAY_CODES.reduce((n, code) => n + units(code).minutes, 0);
 
     const insuredDays = input.segments.reduce((n, g) => n + g.scheduledDays, 0);
     const employerSickDays = input.sickness.reduce((n, e) => n + e.employerDays, 0);
@@ -89,7 +92,7 @@ export function buildRecord(s: RecordSource): RecordOutcome {
             // Agreed hours are rounded up from half an hour.
             insuredDays, legalDailyHours: LEGAL_DAILY_HOURS, agreedDailyHours: Math.round(last.dailyMinutes / 60),
             paidDays, fundSickDays, unpaidLeaveDays, employerSickDays,
-            hours: hoursOf(units('REGULAR').minutes + units('PAID_LEAVE').minutes + units('OVERTIME').minutes), overtimeHours: hoursOf(units('OVERTIME').minutes),
+            hours: hoursOf(units('REGULAR').minutes + units('PAID_LEAVE').minutes + overtimeMinutes), overtimeHours: hoursOf(overtimeMinutes),
             sickHealthIncomeMinor: amount('sickness-health-base'), sickHealthRateBp: operand('employer:HEALTH:sickness', 'rateBp'),
             insurableIncomeMinor: totals.insurableBaseMinor,
             stateEmployerBp: rate('employer', 'PENSIONS', 'SICKNESS_MATERNITY', 'UNEMPLOYMENT'), stateEmployeeBp: rate('employee', 'PENSIONS', 'SICKNESS_MATERNITY', 'UNEMPLOYMENT'),

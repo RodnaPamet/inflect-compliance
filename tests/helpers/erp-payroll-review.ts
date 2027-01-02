@@ -20,7 +20,8 @@ export interface Asked {
 }
 const read = async (res: Response): Promise<Asked> => {
     const text = await res.text();
-    const json = JSON.parse(text || '{}') as { error?: { details?: { reason?: string } } };
+    // The book of overtime comes as a file too.
+    const json = JSON.parse(res.headers.get('content-type')?.includes('json') ? text : '{}') as { error?: { details?: { reason?: string } } };
     return { status: res.status, reason: json.error?.details?.reason, text };
 };
 /** `200`, or `409 ERP_…`. */

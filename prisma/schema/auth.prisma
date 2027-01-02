@@ -574,6 +574,8 @@ model Tenant {
   erpDeclarationAttemptEvents     ErpDeclarationAttemptEvent[]
   erpDeclarationProtocols         ErpDeclarationProtocol[]
   erpOfficialFiles                ErpOfficialFile[]
+  erpLabourRecords                ErpLabourRecord[]
+  erpOvertimeAgreements           ErpOvertimeAgreement[]
   erpSickDocuments                ErpSickDocument[]
   erpNoiMandates                  ErpNoiMandate[]
   erpNoiCertificates              ErpNoiCertificate[]
