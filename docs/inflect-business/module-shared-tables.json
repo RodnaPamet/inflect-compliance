@@ -34,9 +34,10 @@
     },
     "TenantMembership": {
       "kinds": [
-        "read"
+        "read",
+        "raw"
       ],
-      "reason": "Whether a person named as an owner, assignee, host or mailbox member is an ACTIVE member of the workspace who reads CRM. As a service, CRM would call the identity service's member lookup."
+      "reason": "Whether a person named as an owner, assignee, host or mailbox member is an ACTIVE member of the workspace who reads CRM, and, in a record handover, a FOR SHARE lock on the new owner's membership so that it cannot end until the handover commits. As a service, CRM would call the identity service's member lookup, and the lock would be the service's hold on the membership."
     },
     "User": {
       "kinds": [

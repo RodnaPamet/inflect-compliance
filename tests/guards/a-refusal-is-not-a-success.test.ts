@@ -343,9 +343,12 @@ describe('an executor that computes a refusal must report one', () => {
             // 143 since `erp-unconfirmed-effect-watch` and `erp-authority-check`
             // (Inflect Business P27), which refuse nothing: an effect without an
             // answer, or records that disagree, become a task.
-            callSites: 143,
+            // 144 since `company-papers-sweep` (Inflect Business P38), which
+            // refuses nothing: a paper given to an Owner and a bell already
+            // rung are counted, and a workspace that failed throws at the end.
+            callSites: 144,
             carryingASignal: 33,
-            withoutASignal: 110,
+            withoutASignal: 111,
         });
     });
 

@@ -7,6 +7,8 @@ import { renderSalesPdf, salesPdfModel, type SalesPdfInput } from '@/lib/erp/doc
 import { printedAmount, printedDecimal, printedIban, printedPercent } from '@/lib/erp/documents/format';
 import { REHEARSAL_MARK } from '@/lib/erp/cutover/test-mark';
 import { saftAddressLine } from '@/lib/erp/saft/profile-rules';
+import { cancellationPdfModel, renderCancellationPdf } from '@/lib/erp/documents/cancellation-pdf';
+import { cancellationProtocolEnded, protocolOptional } from '@/lib/erp/cancellation';
 import type { SalesContent } from '@/lib/erp/sales';
 
 const NBSP = '\u00A0';
@@ -126,4 +128,28 @@ it('figures are written digit by digit', () => {
     expect(printedIban('BG80BNBG96611020345678').split(NBSP)).toEqual(['BG80', 'BNBG', '9661', '1020', '3456', '78']);
     const place = { street: 'ул. Първа', number: '5', detail: 'ап. 2', building: null, city: 'София', postalCode: '1000', region: null };
     expect([saftAddressLine({ ...place, country: 'BG' }), saftAddressLine({ ...place, country: 'DE' })]).toEqual(['ул. Първа 5, ап. 2, 1000 София', 'ул. Първа 5, ап. 2, 1000 София, DE']);
+});
+
+it('a cancellation protocol says what чл. 116 ал. 4 asks: the ground, both documents with their days, and room for both signatures', async () => {
+    const replacement: SalesContent = { ...content, documentNumber: '0000000003', issueDay: '2027-02-02' };
+    const given = { cancelled: content, replacement, voidCode: 'ISSUED_IN_ERROR', protocolDay: '2027-02-03', contentHash: 'b'.repeat(64), rehearsal: false, locale: 'bg' } as const;
+    const m = cancellationPdfModel(given);
+    expect([m.title, m.number]).toEqual(['ПРОТОКОЛ ЗА АНУЛИРАНЕ', 'Фактура № 0000000002']);
+    expect(m.facts).toEqual(['по чл. 116, ал. 4 от ЗДДС', `Дата на съставяне: 03.02.2027${NBSP}г.`]);
+    expect(m.rows).toMatchObject([
+        { what: 'Анулиран', document: 'Фактура № 0000000002', day: `31.01.2027${NBSP}г.` },
+        { what: 'Издаден вместо него', document: 'Фактура № 0000000003', day: `02.02.2027${NBSP}г.` },
+    ]);
+    expect(m.notes[0]).toBe('Основание за анулирането: документът е издаден погрешно');
+    expect(m.notes.filter((n) => n.includes('подпис'))).toHaveLength(2);
+    expect([m.supplier.details[0], m.buyer.details[0]]).toEqual(['ЕИК: 200000613', 'ЕИК: 987654321']);
+    const alone = cancellationPdfModel({ ...given, replacement: null, locale: 'en' });
+    expect(alone.rows).toHaveLength(1);
+    expect(alone.notes).toContain('No new document was issued in place of the cancelled one.');
+    expect((await renderCancellationPdf(given)).equals(await renderCancellationPdf(given))).toBe(true);
+});
+
+it('the protocol ends on 30 June 2028, and a replacement of the same day makes it optional', () => {
+    expect([cancellationProtocolEnded('2028-06-30'), cancellationProtocolEnded('2028-07-01')]).toEqual([false, true]);
+    expect([protocolOptional('2027-01-31', '2027-01-31'), protocolOptional('2027-01-31', '2027-02-01'), protocolOptional('2027-01-31', null)]).toEqual([true, false, false]);
 });

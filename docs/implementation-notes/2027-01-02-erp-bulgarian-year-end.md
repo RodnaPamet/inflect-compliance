@@ -36,7 +36,7 @@ frozen close (P18) ─ approved statements ─ worksheet in thousands ─ НСИ
 
 | Path | Role |
 | --- | --- |
-| `prisma/schema/erp-year-end.prisma`, migration `20270415100000_erp_bulgarian_year_end` | The year-end records, their triggers and row policies |
+| `prisma/schema/erp-year-end.prisma`, migration `20270415200000_erp_bulgarian_year_end` | The year-end records, their triggers and row policies |
 | `src/lib/erp/activity-report/` | The report's rows by code, the worksheet, its CSV |
 | `src/lib/erp/year-end/` | The count, the owner's decision, the page's helpers |
 | `src/lib/erp/cit/{expense-tax,profile}.ts`, `cit/xml/` | Taxes on expenses, the company's details, the file |

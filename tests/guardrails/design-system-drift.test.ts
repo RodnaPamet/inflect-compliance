@@ -407,6 +407,13 @@ const MIGRATED_PAGES = [
     'crm/finance/accounting/UnlinkRecordDialog.tsx',
     'crm/finance/accounting/accounting-links-ui.ts',
     // P10.1b — the sales orders, their sheet and dialogs.
+    // Inflect Business P38 — the company papers list.
+    'company-papers/page.tsx',
+    'company-papers/CompanyPapersClient.tsx',
+    'company-papers/PaperSheet.tsx',
+    'company-papers/StandingModal.tsx',
+    'company-papers/StartPapersModal.tsx',
+    'tasks/[taskId]/CompanyPaperNotice.tsx',
     'crm/orders/page.tsx',
     'crm/orders/OrdersClient.tsx',
     'crm/orders/OrderSheet.tsx',

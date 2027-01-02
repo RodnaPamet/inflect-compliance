@@ -551,6 +551,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/routed-sources/[sourceId]/review',
         'erp/sales-documents',
         'erp/sales-documents/[documentId]',
+        'erp/sales-documents/[documentId]/cancellation-protocol',
         'erp/sales-documents/[documentId]/document',
         'erp/sales-documents/[documentId]/notes',
         'erp/sales-documents/[documentId]/pdf',

@@ -868,6 +868,21 @@ executorRegistry.register('task-due-notification', async (payload) => {
     );
 });
 
+// ── company-papers-sweep (Inflect Business P38) ──────────────────────
+
+executorRegistry.register('company-papers-sweep', async (payload) => {
+    const startedAt = new Date().toISOString();
+    const startMs = performance.now();
+    const { runCompanyPapersSweep } = await import('./company-papers-sweep');
+    const { prisma } = await import('@/lib/prisma');
+    const r = await runCompanyPapersSweep(prisma, { tenantId: payload.tenantId, tz: env.NOTIFICATIONS_TZ });
+    return makeResult('company-papers-sweep', startedAt, startMs, r.scanned, r.handedOver + r.notified, 0, {
+        handedOver: r.handedOver,
+        overdue: r.overdue,
+        notified: r.notified,
+    });
+});
+
 // ── evidence-request-due-notification (#6040) ────────────────────────
 
 executorRegistry.register('evidence-request-due-notification', async (payload) => {

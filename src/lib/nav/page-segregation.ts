@@ -250,6 +250,10 @@ export const SUBPAGES: readonly string[] = [
     '/access-reviews',
     '/access-reviews/[reviewId]',
 
+    // Company papers (Inflect Business P38): reached from the Tasks page's
+    // Views menu and from each paper's task, never from the sidebar.
+    '/company-papers',
+
     // Admin subpages
     // `/admin/agents*` are REDIRECT SHIMS now (#2427/#2428) — the real pages
     // live under `/agents`. Classified so the RQ4-1 ratchet can see them; back
