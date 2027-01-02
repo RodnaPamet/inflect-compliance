@@ -82,6 +82,7 @@ const RECORDED_DIRECTLY = [
     'src/app-layer/usecases/crm/delivery-notes.ts',
     'src/app-layer/usecases/crm/quote-documents.ts',
     'src/app-layer/usecases/erp/supplier-bills.ts',
+    'src/app-layer/usecases/person-export/person-exports.ts',
     'src/app/api/t/[tenantSlug]/reports/pdf/generate/route.ts',
 ];
 

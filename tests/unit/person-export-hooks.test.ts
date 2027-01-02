@@ -9,9 +9,9 @@ jest.mock('@/lib/dsar-person-export/collect', () => ({
     collectPersonSection: (...a: unknown[]) => (collect as any)(...a),
 }));
 
-import { personExportHooks } from '@/app-layer/usecases/person-export-hooks';
+import { personExportHooks } from '@/app-layer/usecases/person-export/hooks';
 import { crmPersonExporter } from '@/app-layer/usecases/crm/person-export';
-import type { ModulePersonExporter } from '@/app-layer/usecases/person-export-types';
+import type { ModulePersonExporter } from '@/app-layer/usecases/person-export/types';
 import { CRM_PERSON_EXPORT_MANIFEST } from '@/lib/modules/crm/person-export-manifest';
 import { ERP_MEDICAL_TABLES, ERP_PAY_TABLES, ERP_TRADE_TABLES, erpPersonExporter } from '@/app-layer/usecases/erp/person-export';
 import { pmPersonExporter } from '@/app-layer/usecases/pm/person-export';

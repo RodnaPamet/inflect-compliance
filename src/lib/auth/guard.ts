@@ -147,6 +147,9 @@ function isStaticAsset(pathname: string): boolean {
  *     (P06.3a): the token's hash names the link, and the handler refuses a
  *     revoked or expired link, a workspace that does not hold CRM, and a link
  *     whose creator may no longer read the revision
+ *   - `GET /api/dsar-export/<token>`                 — a one-person export's
+ *     one-time link (F4): the token's hash names the export, and the handler
+ *     refuses one that is not released, a lapsed link and a deleted workspace
  *   - `GET|POST /api/crm-booking/<token>`            — a CRM booking link
  *     (P08.3b): the token's hash names the link, and the handler refuses a
  *     revoked or lapsed link, a workspace that does not hold CRM, and a
@@ -179,6 +182,7 @@ export const PUBLIC_API_REGEXES: readonly RegExp[] = [
     /^\/api\/trust\/(?:[^/]+\/access-request|download\/[^/]+)$/,
     /^\/api\/crm-intake\/[^/]+$/,
     /^\/api\/crm-quote-document\/[^/]+$/,
+    /^\/api\/dsar-export\/[^/]+$/,
     /^\/api\/crm-booking\/[^/]+$/,
     /^\/api\/pm-intake\/(?:forms\/[^/]+|confirm)$/,
     /^\/api\/pm-share\/[^/]+\/pictures\/[^/]+$/,

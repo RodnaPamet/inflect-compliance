@@ -544,6 +544,8 @@ model Tenant {
   erpCashVouchers                 ErpCashVoucher[]
   erpCashCounts                   ErpCashCount[]
   erpBankApprovalSetting          ErpBankApprovalSetting?
+  dsarPersonExports               DsarPersonExport[]
+  dsarExportSetting               DsarExportSetting?
   erpTaxRulesetReviews            ErpTaxRulesetReview[]
   erpTaxApproverSettings          ErpTaxApproverSetting[]
   erpTaxCoefficients              ErpTaxCoefficient[]
@@ -3289,6 +3291,7 @@ model DataSubjectRequest {
   /// key: Platform keeps no key into a module's table
   /// (`module-schema-relations`), and the register outlives the module.
   crmPersonId        String?
+  personExports      DsarPersonExport[]
   createdAt          DateTime                 @default(now())
   updatedAt          DateTime                 @updatedAt
 
@@ -3296,5 +3299,66 @@ model DataSubjectRequest {
   @@index([employeeId])
   @@index([recordedInTenantId, subjectKind])
   @@index([status, requestedAt])
+  @@schema("public")
+}
+
+/// One file of everything a workspace holds about one person (F4 step 7),
+/// made for a data subject request. What it holds is summarised by counts
+/// (`summaryJson`, no values); the file itself is a stored ZIP, deleted on
+/// delivery, expiry or discard, and its SHA-256 stays. The link's token is
+/// kept only as its hash.
+model DsarPersonExport {
+  id               String                 @id @default(cuid())
+  tenantId         String
+  requestId        String
+  status           DsarPersonExportStatus @default(PREPARED)
+  preparedByUserId String
+  preparedAt       DateTime               @default(now())
+  /// Each module and table with its row count, what was not read and why.
+  summaryJson      Json
+  /// The restricted keys of the sealed parts that hold rows: a releaser holds every one.
+  sealedBy         String[]
+  fileRecordId     String?
+  sha256           String
+  sizeBytes        Float
+  releasedByUserId String?
+  releasedAt       DateTime?
+  /// One person prepared and released it, as the workspace's setting allowed. Never cleared.
+  releasedAlone    Boolean                @default(false)
+  linkTokenHash    String?                @unique
+  linkExpiresAt    DateTime?
+  deliveredAt      DateTime?
+  /// LINK or HANDLER: how the one delivery was made.
+  deliveredBy      String?
+  fileDeletedAt    DateTime?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  request    DataSubjectRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  fileRecord FileRecord?        @relation(fields: [fileRecordId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, requestId])
+  @@index([tenantId, status, linkExpiresAt])
+  @@index([requestId])
+  @@index([fileRecordId])
+  @@schema("public")
+}
+
+/// Whether one person may both prepare and release a one-person export here
+/// (F4). Off by default; an owner switches it. One row per workspace, each
+/// change the next version.
+model DsarExportSetting {
+  id                  String   @id @default(cuid())
+  tenantId            String   @unique
+  onePersonMayRelease Boolean  @default(false)
+  version             Int      @default(1)
+  /// Plain id of the owner who changed it last.
+  changedByUserId     String
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
   @@schema("public")
 }

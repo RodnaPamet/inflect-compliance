@@ -6,7 +6,7 @@ Step 4 of the one-person export (F4).
 
 Each module answers for its own records through a declared exporter
 (`src/lib/modules/<m>/person-export.ts`, a SEAM from
-`usecases/person-export-hooks.ts`), which reads the module's own manifest with
+`usecases/person-export/hooks.ts`), which reads the module's own manifest with
 `collectPersonSection`. `readModulePersonSections`
 (`usecases/person-export/module-sections.ts`) calls each in a READ ONLY
 transaction of the workspace that holds that module to read and nothing more:
@@ -24,8 +24,8 @@ found by a hash come with their own fields, as a subject's do.
 | File | Role |
 | --- | --- |
 | `src/lib/dsar-person-export/collect.ts` | `KEY` columns searched with the hashes given |
-| `src/app-layer/usecases/person-export-types.ts` | the exporter's interface |
-| `src/app-layer/usecases/person-export-hooks.ts` | each module's exporter |
+| `src/app-layer/usecases/person-export/types.ts` | the exporter's interface |
+| `src/app-layer/usecases/person-export/hooks.ts` | each module's exporter |
 | `src/app-layer/usecases/crm/person-export.ts`, `src/lib/modules/crm/person-export.ts` | CRM's exporter and its entry point |
 | `src/app-layer/usecases/person-export/module-sections.ts` | every module's part, each in its own read |
 | `eslint-rules/module-boundaries.js` | the new SEAM and the types file |

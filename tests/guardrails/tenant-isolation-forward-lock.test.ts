@@ -105,6 +105,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpBankMatchMovement: 'tests/integration/erp-bank-matches.test.ts',
     ErpBankMatchTarget: 'tests/integration/erp-bank-matches.test.ts',
     ErpBankApprovalSetting: 'tests/integration/erp-bank-one-person.test.ts',
+    DsarPersonExport: 'tests/integration/person-exports.test.ts',
+    DsarExportSetting: 'tests/integration/person-exports.test.ts',
     ErpTaxRulesetReview: 'tests/integration/erp-tax-packages.test.ts',
     ErpTaxApproverSetting: 'tests/integration/erp-tax-approver.test.ts',
     ErpTaxCoefficient: 'tests/integration/erp-tax-packages.test.ts',

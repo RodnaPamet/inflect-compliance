@@ -384,6 +384,46 @@ one-time-use prefix in the evidence S3 bucket with a 7-day signed URL:
   (decrypted via the per-tenant DEK — it is the user's data).
 - `metadata.json` — version, timestamp, request id, signed checksum.
 
+## The one-person export (F4)
+
+An access request is answered with one file of everything the workspace that
+recorded it holds about the person, whether the request names an account, an
+employee or a CRM contact. It is built by `usecases/person-export/`:
+
+- **Prepare.** A handler holding `admin.compliance_dsar_manage` prepares it from
+  a verified request (`POST /api/t/:slug/admin/dsar-requests/:id/exports`). Each
+  part of the product reads its own tables, as its manifest classifies them
+  (`src/lib/dsar-person-export/platform-manifest.ts`,
+  `src/lib/modules/<m>/person-export-manifest.ts`, held by
+  `tests/guardrails/person-export-manifest.test.ts`): the rows about the person
+  with their own fields, less secrets and key material, and the records that
+  name them with the role and dates. The file is a ZIP with one JSON file per
+  part and a `README.txt` that lists every table, its count, anything cut at the
+  per-table cap, what was not read and why, and each file's SHA-256. Nothing
+  found is refused as not found. The register shows counts only.
+- **Release.** A second person holding the same key releases it
+  (`…/exports/:exportId/release`), and must also hold the key of every sealed
+  part that holds rows: pay and sickness (`erp.payroll_view`,
+  `erp.medical_view`) and an individual's trade (`erp_accounting.view`). The
+  preparer may release their own only where an owner has switched on the
+  workspace's setting (`…/dsar-requests/export-setting`, off by default); the
+  export then records `releasedAlone` for good, and the database refuses it
+  while the setting is off. Nobody prepares or releases an export about
+  themselves.
+- **Deliver.** Release answers a one-time link, valid seven days
+  (`/api/dsar-export/<token>`, the token kept only as its hash). It opens once;
+  the releaser's own download (`…/download`) is the fallback and counts as the
+  one delivery. The file is deleted as it is handed over.
+- **Expire.** The daily `data-lifecycle` job ends a released export whose link
+  lapsed, and a prepared one nobody released within seven days, and deletes
+  their files. The export row keeps its counts, its people and the file's
+  SHA-256.
+
+Each workspace answers for its own records: a person who belongs to several
+asks each. Of the tables held across workspaces only the person's own account
+row is read, and the assistant's conversations, which only the person can read,
+are left out with the reason.
+
 ## What happens to authored content
 
 Content the user **authored** (Risk descriptions, Task comments, evidence they

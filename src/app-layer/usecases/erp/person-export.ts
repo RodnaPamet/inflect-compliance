@@ -1,6 +1,6 @@
 /**
  * ERP's part of a one-person export (F4 step 5), reached only through
- * Platform's registry (`usecases/person-export-hooks.ts`) and ERP's declared
+ * Platform's registry (`usecases/person-export/hooks.ts`) and ERP's declared
  * entry point `src/lib/modules/erp/person-export.ts`.
  *
  * It reads ERP's manifest (`src/lib/modules/erp/person-export-manifest.ts`):
@@ -24,7 +24,7 @@
 import type { PrismaTx } from '@/lib/db-context';
 import { collectPersonSection, isSecretField, PERSON_EXPORT_ROW_CAP, type CollectedTable } from '@/lib/dsar-person-export/collect';
 import { ERP_PERSON_EXPORT_MANIFEST } from '@/lib/modules/erp/person-export-manifest';
-import type { ModulePersonExporter } from '../person-export-types';
+import type { ModulePersonExporter } from '../person-export/types';
 
 /** The tables of pay and of the personal number: `erp.payroll_view`. */
 export const ERP_PAY_TABLES: ReadonlySet<string> = new Set([

@@ -20,7 +20,7 @@ records that name the person, private projects included.
 
 | File | Role |
 | --- | --- |
-| `src/app-layer/usecases/person-export-types.ts` | `RelatedRecords`, passed by Platform |
+| `src/app-layer/usecases/person-export/types.ts` | `RelatedRecords`, passed by Platform |
 | `src/lib/dsar-person-export/collect.ts` | `throughIds`: rows found by other means, read through |
 | `src/app-layer/usecases/erp/person-export.ts` | individual customers and their trade, sealed |
 | `src/lib/modules/erp/person-export-manifest.ts` | five tables read through a customer |

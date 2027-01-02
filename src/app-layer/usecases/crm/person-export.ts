@@ -1,6 +1,6 @@
 /**
  * CRM's part of a one-person export (F4 step 4), reached only through
- * Platform's registry (`usecases/person-export-hooks.ts`) and CRM's declared
+ * Platform's registry (`usecases/person-export/hooks.ts`) and CRM's declared
  * entry point `src/lib/modules/crm/person-export.ts`.
  *
  * It reads CRM's manifest (`src/lib/modules/crm/person-export-manifest.ts`)
@@ -14,7 +14,7 @@
 import type { PrismaTx } from '@/lib/db-context';
 import { collectPersonSection, type PersonIds } from '@/lib/dsar-person-export/collect';
 import { CRM_PERSON_EXPORT_MANIFEST } from '@/lib/modules/crm/person-export-manifest';
-import type { ModulePersonExporter } from '../person-export-types';
+import type { ModulePersonExporter } from '../person-export/types';
 
 /** The keyed hashes a contact is found by elsewhere in CRM. */
 async function keysOf(db: PrismaTx, tenantId: string, person: PersonIds): Promise<string[]> {

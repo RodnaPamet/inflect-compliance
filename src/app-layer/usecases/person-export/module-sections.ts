@@ -1,6 +1,6 @@
 /**
  * The modules' parts of a one-person export (F4 step 4): each module's
- * declared exporter (`usecases/person-export-hooks.ts`), each in a READ ONLY
+ * declared exporter (`usecases/person-export/hooks.ts`), each in a READ ONLY
  * transaction of the workspace that holds that module to read and nothing
  * more, as the owner's module export does. A module is read whether or not
  * the workspace still uses it: what it holds is held either way.
@@ -11,17 +11,15 @@
  * @module app-layer/usecases/person-export/module-sections
  */
 import type { RequestContext } from '@/app-layer/types';
-import { runInTenantContext, runInTenantReadContext } from '@/lib/db-context';
+import { runInTenantContext } from '@/lib/db-context';
 import { forbidden, notFound } from '@/lib/errors/types';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 import { assertActingAsPerson } from '@/app-layer/policies/person-only.policies';
 import type { CollectedSection } from '@/lib/dsar-person-export/collect';
-import { exportReadContext } from '../module-owner-export';
-import { personExportHooks } from '../person-export-hooks';
-import type { RelatedRecords } from '../person-export-types';
+import { inPersonExportRead } from '../module-owner-export';
+import { personExportHooks } from './hooks';
+import type { RelatedRecords } from './types';
 import { personIdsOfRequest } from './platform-section';
-
-const SECTION_TX_TIMEOUT_MS = 60_000;
 
 /** The CRM accounts the contact belongs to, from CRM's own part. */
 function crmAccountsOf(section: CollectedSection): string[] {
@@ -47,11 +45,7 @@ export async function readModulePersonSections(
     for (const moduleId of order) {
         const exporter = hooks[moduleId];
         if (!exporter) continue;
-        const section = await runInTenantReadContext(
-            exportReadContext(ctx, moduleId),
-            (db) => exporter.read(db, ctx.tenantId, person, related),
-            { timeout: SECTION_TX_TIMEOUT_MS },
-        );
+        const section = await inPersonExportRead(ctx, moduleId, (db) => exporter.read(db, ctx.tenantId, person, related));
         out[moduleId] = section;
         if (moduleId === 'CRM') related.crmAccountIds = crmAccountsOf(section);
     }

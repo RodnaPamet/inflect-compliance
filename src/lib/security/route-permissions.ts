@@ -150,6 +150,18 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
         note: 'Grant, read or withdraw tenant-wide calendar consent (audited).',
     },
     {
+        path: new RegExp(`^${T}\\/admin\\/dsar-requests\\/export-setting$`),
+        methods: ['GET'],
+        permission: 'admin.compliance_dsar_view',
+        note: 'Reading whether one person may both prepare and release a one-person export (F4).',
+    },
+    {
+        path: new RegExp(`^${T}\\/admin\\/dsar-requests\\/export-setting$`),
+        methods: ['PUT'],
+        permission: 'admin.owner_management',
+        note: 'An owner decides whether one person may both prepare and release a one-person export (F4).',
+    },
+    {
         path: new RegExp(`^${T}\\/admin\\/dsar-requests(\\/.*)?$`),
         methods: ['GET'],
         permission: 'admin.compliance_dsar_view',

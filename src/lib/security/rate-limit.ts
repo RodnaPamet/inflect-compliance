@@ -615,6 +615,15 @@ export const PM_API_KEY_WORKSPACE_LIMIT: RateLimitConfig = {
 };
 
 /**
+ * Opening a one-person export's link (F4 step 7): 10 per minute per IP. A link
+ * opens once; the budget is for a caller guessing tokens (256 random bits).
+ */
+export const DSAR_EXPORT_LINK_LIMIT: RateLimitConfig = {
+    maxAttempts: 10,
+    windowMs: 60 * 1000,
+};
+
+/**
  * Opening a CRM quote customer link (Inflect Business P06.3a): 30 per minute
  * per IP. A customer opens an offer a handful of times; the budget bounds a
  * caller guessing tokens (256 random bits each) and a link passed around too

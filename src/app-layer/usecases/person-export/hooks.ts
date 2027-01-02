@@ -7,7 +7,7 @@
  * A function, because a module's use cases may import whoever imports this.
  */
 import type { GrantedModuleId } from '@/lib/modules/gate';
-import type { ModulePersonExporter } from './person-export-types';
+import type { ModulePersonExporter } from './types';
 import { crmPersonExporter } from '@/lib/modules/crm/person-export';
 import { erpPersonExporter } from '@/lib/modules/erp/person-export';
 import { pmPersonExporter } from '@/lib/modules/pm/person-export';

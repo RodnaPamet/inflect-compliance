@@ -168,12 +168,10 @@ async function assertExportingPerson(ctx: RequestContext, moduleId: GrantedModul
 }
 
 /**
- * The context an exporter's one transaction runs under: the caller's own,
- * holding `moduleId` to READ and nothing else more. Handed only to a READ ONLY
- * transaction: this export's and the one-person export's
- * (`usecases/person-export/module-sections.ts`).
+ * The context the exporter's one transaction runs under: the caller's own,
+ * holding `moduleId` to READ and nothing else more. Never returned.
  */
-export function exportReadContext(ctx: RequestContext, moduleId: GrantedModuleId): RequestContext {
+function exportReadContext(ctx: RequestContext, moduleId: GrantedModuleId): RequestContext {
     const readKey = MODULE_ROW_READ_KEYS[moduleId][0];
     let appPermissions = ctx.appPermissions;
     if (readKey) {
@@ -185,8 +183,17 @@ export function exportReadContext(ctx: RequestContext, moduleId: GrantedModuleId
 }
 
 /** The one place that context is used: a READ ONLY transaction, handed to the module's own exporter. */
-function inExport<T>(ctx: RequestContext, moduleId: GrantedModuleId, work: (db: PrismaTx) => Promise<T>): Promise<T> {
-    return runInTenantReadContext(exportReadContext(ctx, moduleId), work);
+function inExport<T>(ctx: RequestContext, moduleId: GrantedModuleId, work: (db: PrismaTx) => Promise<T>, options?: { timeout?: number }): Promise<T> {
+    return runInTenantReadContext(exportReadContext(ctx, moduleId), work, options);
+}
+
+/**
+ * The same read, for a one-person export (F4): each module's exporter reads
+ * what it holds about the person in a READ ONLY transaction that holds that
+ * module and nothing more (`usecases/person-export/module-sections.ts`).
+ */
+export function inPersonExportRead<T>(ctx: RequestContext, moduleId: GrantedModuleId, work: (db: PrismaTx) => Promise<T>): Promise<T> {
+    return inExport(ctx, moduleId, work, { timeout: 60_000 });
 }
 
 /** The standing of the module, and the switch its own exporter waits for. */

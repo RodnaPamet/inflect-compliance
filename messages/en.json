@@ -23037,6 +23037,12 @@
       "DELETEMANY": "Delete many",
       "DSAR_CANCELED": "DSAR canceled",
       "DSAR_COMPLETED": "DSAR completed",
+      "DSAR_EXPORT_DELIVERED": "Person export delivered",
+      "DSAR_EXPORT_DISCARDED": "Person export discarded",
+      "DSAR_EXPORT_EXPIRED": "Person export link expired",
+      "DSAR_EXPORT_PREPARED": "Person export prepared",
+      "DSAR_EXPORT_RELEASED": "Person export released",
+      "DSAR_EXPORT_SETTING_CHANGED": "Who may release a person export changed",
       "DSAR_REJECTED": "DSAR rejected",
       "DSAR_REQUESTED": "DSAR requested",
       "DSAR_STARTED": "DSAR started",
@@ -24404,6 +24410,8 @@
       "ERP_DUTY_RECORDED": "Duty recorded"
     },
     "entity": {
+      "dsar_person_export": "Person export",
+      "dsar_export_setting": "Person export setting",
       "access_review": "Access review",
       "access_review_agent_narrowing": "Access review agent narrowing",
       "access_review_agent_pack": "Access review agent pack",

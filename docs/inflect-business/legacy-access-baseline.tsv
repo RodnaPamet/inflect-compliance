@@ -654,6 +654,13 @@ api	admin/device-tokens/[tokenId]	DELETE	ADMIT	ADMIT	REFUSE
 api	admin/dsar-requests	GET	ADMIT	ADMIT	ADMIT
 api	admin/dsar-requests	POST	ADMIT	ADMIT	ADMIT
 api	admin/dsar-requests	PATCH	ADMIT	ADMIT	ADMIT
+api	admin/dsar-requests/[id]/exports	GET	ADMIT	ADMIT	ADMIT
+api	admin/dsar-requests/[id]/exports	POST	ADMIT	ADMIT	ADMIT
+api	admin/dsar-requests/[id]/exports/[exportId]/discard	POST	ADMIT	ADMIT	ADMIT
+api	admin/dsar-requests/[id]/exports/[exportId]/download	POST	ADMIT	ADMIT	ADMIT
+api	admin/dsar-requests/[id]/exports/[exportId]/release	POST	ADMIT	ADMIT	ADMIT
+api	admin/dsar-requests/export-setting	GET	ADMIT	ADMIT	ADMIT
+api	admin/dsar-requests/export-setting	PUT	ADMIT	ADMIT	ADMIT
 api	admin/entra-entitlement/access-packages	GET	ADMIT	ADMIT	REFUSE
 api	admin/entra-entitlement/assignment-policies	GET	ADMIT	ADMIT	REFUSE
 api	admin/erp/bank-match-approval	GET	REFUSE	REFUSE	REFUSE
@@ -2974,6 +2981,7 @@ flat	crm-quote-document/[token]	GET	REFUSE	REFUSE	REFUSE
 flat	csp-report	POST	UNGATED	UNGATED	UNGATED
 flat	dashboard	GET	ADMIT	ADMIT	ADMIT
 flat	docs	GET	UNGATED	UNGATED	UNGATED
+flat	dsar-export/[token]	GET	UNGATED	UNGATED	UNGATED
 flat	evals/nightly-switches	GET	UNGATED	UNGATED	UNGATED
 flat	evidence	GET	ADMIT	ADMIT	ADMIT
 flat	evidence	POST	ADMIT	ADMIT	ADMIT

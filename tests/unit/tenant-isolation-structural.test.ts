@@ -289,6 +289,12 @@ describe('Structural Guard: Tenant Isolation Conventions', () => {
             // the link's creator in that workspace
             // (`usecases/crm/quote-document-public.ts`). Mirrors `crm-intake`.
             'crm-quote-document',
+            // F4 — `/api/dsar-export/[token]`, a one-person export's one-time
+            // link. The caller is the person the request is about, with no
+            // session; the workspace comes from the export row found by its
+            // token's SHA-256, never from the request
+            // (`usecases/person-export/person-exports.ts`). Mirrors `crm-quote-document`.
+            'dsar-export',
             // Inflect Business P08.3b — `/api/crm-booking/[token]`, a CRM
             // booking link. The caller is a customer with no session; the
             // workspace comes from the link row found by its token's SHA-256,

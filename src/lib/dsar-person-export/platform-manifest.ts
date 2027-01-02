@@ -168,6 +168,8 @@ export const PLATFORM_PERSON_EXPORT_MANIFEST: PersonExportManifest = {
     AuditLog: { userId: NAMED },
     AuthSession: { userId: SUBJECT },
     AutomationRule: {},
+    DsarExportSetting: {},
+    DsarPersonExport: {},
     DataSubjectRequest: { crmPersonId: SUBJECT, employeeId: SUBJECT, userId: SUBJECT },
     EvalNightlySwitch: {},
     FileRecord: {},

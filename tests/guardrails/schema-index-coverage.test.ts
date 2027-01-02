@@ -1762,6 +1762,11 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         "repositories/pm/WorkItemTransitionRepository.ts reads the items ever in a cycle (equality on tenantId and cycleId, "
         + 'DISTINCT workItemId, take 5,001), served by [tenantId, cycleId, workItemId], and those items\' rows (equality on '
         + 'tenantId, workItemId IN, at <= now, take 100,000), served by [tenantId, workItemId, at] (A6b).',
+    DsarPersonExport:
+        'usecases/person-export/person-exports.ts reads one request\'s exports newest first (equality on tenantId ' +
+        'and requestId, ORDER BY preparedAt DESC, id DESC, take 50), served by [tenantId, requestId]: a request has a ' +
+        'handful; the daily expiry reads by status and date across workspaces, served by [tenantId, status, linkExpiresAt] ' +
+        'and the unique linkTokenHash for a public open.',
     CrmQuoteDocumentLink:
         'usecases/crm/quote-documents.ts reads one revision\'s customer links newest first (equality on tenantId ' +
         'and revisionId, ORDER BY createdAt DESC, take 100), served by [tenantId, revisionId, createdAt]; a ' +

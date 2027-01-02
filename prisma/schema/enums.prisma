@@ -2293,6 +2293,21 @@ enum DataSubjectKind {
   @@schema("public")
 }
 
+/// A one-person export's life (F4): prepared by a handler, released by a
+/// second person (or the same one where the workspace allows it), delivered
+/// once by its link or the handler's download, else expired or discarded.
+/// Its file is deleted on delivery, expiry or discard; the row and its
+/// checksum stay.
+enum DsarPersonExportStatus {
+  PREPARED
+  RELEASED
+  DELIVERED
+  EXPIRED
+  DISCARDED
+
+  @@schema("public")
+}
+
 /// DSAR workflow state. RECEIVED → VERIFIED (email click, or an admin
 /// recording out-of-band verification) → IN_PROGRESS → COMPLETED, or
 /// → REJECTED (see rejectionReason), or → CANCELED.
