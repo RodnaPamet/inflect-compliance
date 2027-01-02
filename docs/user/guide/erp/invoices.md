@@ -20,6 +20,19 @@ An invoice is issued within five days of the tax event. From 1 July 2028 it may 
 
 An issued invoice cannot be edited. Open it to issue a note that corrects it.
 
+## Cancel a wrong invoice
+
+Open the invoice and choose **{{ui:modules.erp.invoices.step.void}}**. This works until the invoice is in the ledger, has a note, or is in a VAT return. After that, correct it with a note.
+
+If your customer has already put the wrong invoice in their VAT register, they need a cancellation protocol to deduct the VAT on the new one:
+
+1. Issue the correct invoice first, if there is one.
+2. Open the cancelled invoice and choose **{{ui:modules.erp.invoices.step.cancellation}}**.
+3. Pick the invoice issued in its place, or **{{ui:modules.erp.invoices.cancellation.none}}**.
+4. Print it twice, sign both copies with the customer and keep one each. Nothing is sent for you.
+
+You can skip the protocol when both invoices were issued on the same day. From 1 July 2028 a credit note replaces it.
+
 ## Services to businesses abroad
 
 You can invoice services to businesses in the EU and outside it. The invoice says why no VAT is charged.

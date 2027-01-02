@@ -89,6 +89,11 @@ export const ErpSalesVoidBody = z
     .object({ expectedVersion: version, voidCode: z.enum(['ISSUED_IN_ERROR', 'DUPLICATE', 'NOT_DELIVERED']) })
     .strict();
 
+/** A voided document's cancellation protocol: the document issued in its place, or null for none. */
+export const ErpCancellationProtocolBody = z
+    .object({ expectedVersion: version, replacedByDocumentId: z.string().min(1).max(64).nullable() })
+    .strict();
+
 export const ErpSalesDocumentListQuery = z
     .object({
         bookId: z.string().max(64).optional(),

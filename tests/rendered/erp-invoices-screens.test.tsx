@@ -118,11 +118,11 @@ const DOC = {
     seller: { entityLabel: 'Our Ltd', taxpayerId: '175074752', vatNumber: 'BG175074752', address: '2 High Street, Sofia', iban: IBAN },
     lines: [{ label: 'Consulting', netMinor: 10000, vatRateBp: 2000, quantity: '2', unit: 'hours', unitPrice: '50' }],
     netMinor: 10000, vatMinor: 2000, grossMinor: 12000, vatRegistered: true, paymentChannel: 'BANK_TRANSFER', holdCode: null, voidCode: null, voidedAt: null,
-    journalId: null, version: 1, eurRate: null, eurRateDay: null, eurRateSource: null,
+    journalId: null, version: 1, eurRate: null, eurRateDay: null, eurRateSource: null, cancelProtocolDay: null, replacedByDocumentId: null,
 };
 const detail = (over: { document?: Record<string, unknown> } & Record<string, unknown> = {}): InvoiceDetail =>
-    ({ related: [], relatedTruncated: false, journals: [], voidBlock: null, ...over, document: { ...DOC, ...over.document } }) as unknown as InvoiceDetail;
-const NONE = { post: false, note: false, void: false };
+    ({ related: [], relatedTruncated: false, journals: [], voidBlock: null, cancellation: null, ...over, document: { ...DOC, ...over.document } }) as unknown as InvoiceDetail;
+const NONE = { post: false, note: false, void: false, cancellation: false };
 const showOne = (d: InvoiceDetail, can: Partial<typeof NONE> = {}) => render(<InvoiceClient detail={d} policies={POLICIES} can={{ ...NONE, ...can }} today={TODAY} />);
 
 function respond(status: number, body: unknown) {
@@ -462,5 +462,48 @@ describe('one invoice', () => {
         fetchMock.mockReturnValueOnce(respond(200, {}));
         await press(el('erp-invoice-void-confirm'));
         expect(sent()).toEqual({ url: '/api/t/acme/erp/sales-documents/d1/void', body: { expectedVersion: 1, voidCode: 'DUPLICATE' } });
+    });
+
+    const LATER = { id: 'd9', documentNumber: '0000000043', issueDay: '2027-01-14', buyerName: 'Borovets Ltd' };
+    const voided = (document: Record<string, unknown> = {}, cancellation: Record<string, unknown> = {}) => detail({
+        document: { status: 'VOIDED', voidCode: 'ISSUED_IN_ERROR', voidedAt: '2027-01-14T08:00:00.000Z', version: 2, ...document },
+        voidBlock: 'NOT_ISSUED', cancellation: { replacement: null, candidates: [LATER], candidatesTruncated: false, ...cancellation },
+    });
+
+    it('once voided, draws up its cancellation protocol naming the document in its place', async () => {
+        showOne(voided(), { cancellation: true });
+        expect(el('erp-invoice-cancellation-facts')).toHaveTextContent('to deduct the tax on the new one');
+        expect(el('erp-invoice-cancellation-pdf-bg')).toBeNull();
+        await press(el('erp-invoice-cancellation-open'));
+        expect(el('erp-invoice-cancellation-confirm')).toBeDisabled();
+        await choose('erp-invoice-cancellation-replacement', 'd9');
+        expect(el('erp-invoice-cancellation-same-day')).toBeNull();
+        fetchMock.mockReturnValueOnce(respond(200, {}));
+        await press(el('erp-invoice-cancellation-confirm'));
+        expect(sent()).toEqual({ url: '/api/t/acme/erp/sales-documents/d1/cancellation-protocol', body: { expectedVersion: 2, replacedByDocumentId: 'd9' } });
+    });
+
+    it('says a replacement of the same day needs no protocol, and takes none at all as an answer', async () => {
+        showOne(voided({}, { candidates: [{ ...LATER, issueDay: '2027-01-13' }] }), { cancellation: true });
+        await press(el('erp-invoice-cancellation-open'));
+        await choose('erp-invoice-cancellation-replacement', 'd9');
+        expect(el('erp-invoice-cancellation-same-day')).not.toBeNull();
+        await choose('erp-invoice-cancellation-replacement', 'none');
+        fetchMock.mockReturnValueOnce(respond(200, {}));
+        await press(el('erp-invoice-cancellation-confirm'));
+        expect(sent().body).toEqual({ expectedVersion: 2, replacedByDocumentId: null });
+    });
+
+    it('prints a protocol already drawn up, also for a reader who may change nothing', async () => {
+        const open = jest.spyOn(window, 'open').mockReturnValue(null);
+        showOne(voided({ cancelProtocolDay: '2027-01-15', replacedByDocumentId: 'd9' }, { replacement: LATER }));
+        expect(el('erp-invoice-cancellation-facts').querySelector('a')).toHaveAttribute('href', '/t/acme/erp/invoices/d9');
+        expect(el('erp-invoice-cancellation-open')).toBeNull();
+        await press(el('erp-invoice-cancellation-pdf-bg'));
+        expect(open.mock.calls[0][0]).toBe('/api/t/acme/erp/sales-documents/d1/cancellation-protocol?lang=bg');
+        open.mockRestore();
+        cleanup();
+        showOne(voided());
+        expect(el('erp-invoice-cancellation-facts')).toBeNull();
     });
 });

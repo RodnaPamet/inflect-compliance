@@ -25,6 +25,7 @@ export type InvoiceRow = InvoicePage['items'][number];
 export type InvoiceDetail = Wire<Awaited<ReturnType<typeof getErpSalesDocumentPage>>>;
 export type InvoiceDocument = InvoiceDetail['document'];
 export type VoidBlock = NonNullable<InvoiceDetail['voidBlock']>;
+export type InvoiceCancellation = NonNullable<InvoiceDetail['cancellation']>;
 
 export const INVOICE_PAGE_SIZE = 50;
 export const INVOICE_STATUSES = ['HELD', 'ISSUED', 'VOIDED'] as const;
@@ -63,6 +64,10 @@ export function invoiceListPath(bookId: string, filter: { status?: string | null
 }
 
 export const invoicePdfPath = (id: string, lang: 'bg' | 'en') => `${INVOICES_PATH}/${id}/pdf?lang=${lang}`;
+
+/** Where a voided document's cancellation protocol is drawn up, and printed once it is. */
+export const cancellationPath = (id: string) => `${INVOICES_PATH}/${id}/cancellation-protocol`;
+export const cancellationPdfPath = (id: string, lang: 'bg' | 'en') => `${cancellationPath(id)}?lang=${lang}`;
 
 /** Customers for the picker. Naming the book adds each one's VAT number and whether an address is written down. */
 export const customerSearchPath = (bookId: string, term: string) => `/erp/customers${query({ status: 'ACTIVE', limit: '50', bookId, q: term.trim() })}`;
