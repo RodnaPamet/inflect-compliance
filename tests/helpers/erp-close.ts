@@ -15,6 +15,7 @@ import { postErpSourceEvent } from '@/app-layer/usecases/erp/journals';
 import { freezeErpCloseRun, lockErpCloseRun } from '@/app-layer/usecases/erp/close/lock';
 import { getErpCloseRun, signErpCloseItem, startErpCloseRun } from '@/app-layer/usecases/erp/close/runs';
 import { openErpAreas } from './erp-cutover-fixture';
+import { yearEndTables } from './erp-year-end';
 
 export async function lockPeriodForTest(prisma: PrismaClient, periodId: string, closedByUserId: string): Promise<void> {
     await prisma.$transaction(async (tx) => {
@@ -59,6 +60,7 @@ export interface CloseCompany {
 /** What a close and its statements write, children first, for a fixture that takes down the rest itself. */
 export function closeTables(prisma: PrismaClient): NonNullable<Parameters<LedgerWorld['tearDown']>[0]> {
     return [
+        ...yearEndTables(prisma),
         (q) => prisma.erpPublicationPackage.deleteMany(q), (q) => prisma.erpStatementSignature.deleteMany(q), (q) => prisma.erpStatementSet.deleteMany(q),
         (q) => prisma.erpStatementComparative.deleteMany(q), (q) => prisma.erpStatementMapping.deleteMany(q), (q) => prisma.erpReportingProfile.deleteMany(q),
         (q) => prisma.taskLink.deleteMany(q), (q) => prisma.task.deleteMany(q),

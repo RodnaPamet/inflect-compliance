@@ -10,6 +10,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
 import { CIT_ENTRY_KINDS, CIT_ENTRY_MAX_MINOR, entryMinor, factMinor, type CitEntryKind } from '@/lib/erp/cit/contract';
+import { isCitExpenseKind } from '@/lib/erp/cit/expense-tax';
 import { CIT_ROW_OF } from '@/lib/erp/cit/rows';
 import { minorAsText } from '@/lib/erp/ledger';
 import { sanitizePlainText } from '@/lib/security/sanitize';
@@ -27,10 +28,10 @@ export interface CitEntryInput {
     readonly bookId: string;
     readonly taxYear: number;
     readonly entryKind: string;
-    /** The row's code, the year of the loss, or the month `01`..`12` an advance was for. */
+    /** The row's code, the year of the loss, the month `01`..`12` an advance was for, or the kind of taxed expense. */
     readonly entryCode: string;
     readonly amount: string;
-    /** A loss: how much earlier years already used. */
+    /** A loss: how much earlier years already used. A taxed expense: the income of the same kind it is reduced by. */
     readonly used?: string | null;
     /** An advance: the day it was paid. */
     readonly occurredOn?: string | null;
@@ -68,6 +69,21 @@ function cleanAdvanceMonth(code: string): string {
     return code;
 }
 
+function cleanExpenseKind(code: string): string {
+    if (!isCitExpenseKind(code)) throw badRequest('This kind of expense is not taxed on its own.', { reason: 'ERP_FIELD_INVALID', field: 'entryCode' });
+    return code;
+}
+
+/** Each kind of entry reads its code in its own way. */
+function cleanEntryCode(kind: CitEntryKind, code: string, taxYear: number, addition: boolean): string {
+    switch (kind) {
+        case 'ADJUSTMENT': return cleanAdjustmentCode(code, addition);
+        case 'LOSS': return cleanLossYear(code, taxYear);
+        case 'ADVANCE': return cleanAdvanceMonth(code);
+        case 'EXPENSE_TAX': return cleanExpenseKind(code);
+    }
+}
+
 function cleanPaidOn(value: unknown, taxYear: number, now: Date): string {
     const day = cleanDay(value, 'occurredOn');
     if (day < `${taxYear}-01-01` || day > sofiaDay(now)) {
@@ -103,7 +119,7 @@ function cleanAmount(value: unknown, zeroAnswers: boolean): number {
 }
 
 function onlyFor(kind: CitEntryKind, input: CitEntryInput): void {
-    const extra = input.used != null && kind !== 'LOSS' ? 'used' : input.occurredOn != null && kind !== 'ADVANCE' ? 'occurredOn' : null;
+    const extra = input.used != null && kind !== 'LOSS' && kind !== 'EXPENSE_TAX' ? 'used' : input.occurredOn != null && kind !== 'ADVANCE' ? 'occurredOn' : null;
     if (extra) throw badRequest('This kind of entry has no such field.', { reason: 'ERP_FIELD_INVALID', field: extra });
 }
 
@@ -117,8 +133,8 @@ function cleanEntry(input: CitEntryInput, taxYear: number, now: Date) {
     }
     return {
         entryKind, amountMinor,
-        entryCode: entryKind === 'ADJUSTMENT' ? cleanAdjustmentCode(code, input.addition === true) : entryKind === 'LOSS' ? cleanLossYear(code, taxYear) : cleanAdvanceMonth(code),
-        usedMinor: entryKind === 'LOSS' ? cleanUsed(input.used, amountMinor) : null,
+        entryCode: cleanEntryCode(entryKind, code, taxYear, input.addition === true),
+        usedMinor: entryKind === 'LOSS' || entryKind === 'EXPENSE_TAX' ? cleanUsed(input.used, amountMinor) : null,
         occurredOn: entryKind === 'ADVANCE' ? cleanPaidOn(input.occurredOn, taxYear, now) : null,
         proofRef: cleanTaxRef(input.proofRef, 'proofRef'), proofSha256: input.proofSha256 ?? null,
         citExplanation: cleanExplanation(input.explanation, entryKind === 'ADJUSTMENT'),

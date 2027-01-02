@@ -36,9 +36,10 @@ import { CONFINED_ROLES } from '@/lib/roles';
 import { holdsHrKey, holdsMedicalView, holdsPayrollView, openEmploymentWhere, refuseHr } from './hr/policy';
 import { assertErp, assertErpCommandId, assertErpPerson, holdsErpKey, isErpPerson } from './policy';
 import { cleanTaxRef, lockTaxBook, oneOf, readTaxBook, sofiaDay } from './tax-support';
+import { activityDutyInTx } from './year-end/activity-standing';
 
 /** Where ERP itself keeps a duty's state. */
-export type DutyKeeper = 'TAX' | 'FILINGS' | 'STATEMENTS' | 'PAYROLL' | 'BENEFITS' | 'EMPLOYMENT';
+export type DutyKeeper = 'TAX' | 'FILINGS' | 'STATEMENTS' | 'YEAR_END' | 'PAYROLL' | 'BENEFITS' | 'EMPLOYMENT';
 /** OWED: it is. CONDITIONAL: only if its condition is met, which nobody has said. UNDECIDED: a decision about the filing is missing. */
 export type DutyPosition = 'OWED' | 'CONDITIONAL' | 'UNDECIDED';
 export type DutyStanding = 'OPEN' | 'DONE' | 'NOT_OWED' | 'KEPT_ELSEWHERE';
@@ -103,6 +104,8 @@ interface Known {
     /** A read was cut at its limit, so a count or a month may be incomplete. */
     readonly truncated: boolean;
     readonly statements: ReadonlyMap<string, { readonly filed: boolean; readonly reference: string | null; readonly filedOn: string | null }>;
+    /** The activity report of the year before the one listed, where the year-end page has a word on it. */
+    readonly activity: ReadonlyMap<string, NonNullable<Awaited<ReturnType<typeof activityDutyInTx>>>>;
     /** Benefit papers handed in per month and how many are settled; null without the medical key. */
     readonly benefits: ReadonlyMap<string, { readonly papers: number; readonly accepted: number }> | null;
     /** Months somebody was employed in, as far as the caller may know. */
@@ -158,6 +161,10 @@ function fromOtherKeepers(known: Known, code: DutyCode, period: string): Answer 
     if (code === 'ANNUAL_STATEMENTS') {
         const said = known.statements.get(period);
         if (said) return { ...OPEN_ANSWER, keeper: 'STATEMENTS', standing: said.filed ? 'DONE' : 'OPEN', reference: said.reference, doneOn: said.filedOn };
+    }
+    if (code === 'ACTIVITY_REPORT') {
+        const said = known.activity.get(period);
+        if (said) return { ...OPEN_ANSWER, keeper: 'YEAR_END', standing: said.standing, reference: said.reference, doneOn: said.filedOn, changedSince: said.toCorrect };
     }
     if (code === 'BENEFIT_CERTIFICATES') {
         if (known.healthHidden) return { ...OPEN_ANSWER, position: 'CONDITIONAL', keeper: 'BENEFITS', standing: 'KEPT_ELSEWHERE' };
@@ -216,6 +223,7 @@ async function knownInTx(db: PrismaTx, ctx: RequestContext, bookId: string, year
     const packages = await db.erpPublicationPackage.findMany({
         where: { ...where, fiscalYear: year - 1, packageStatus: { not: 'WITHDRAWN' } }, orderBy: { packageNo: 'desc' }, take: 20, select: { packageStatus: true, externalReference: true, filedOn: true },
     });
+    const activity = await activityDutyInTx(db, ctx.tenantId, bookId, year - 1);
     const usesPayroll = (await db.erpDeclaration.findFirst({ where, select: { id: true } })) !== null;
     const records = await recordsInTx(db, ctx, bookId);
     const benefits = mayReadHealth(ctx) ? await benefitsInTx(db, ctx, bookId, year) : null;
@@ -231,6 +239,7 @@ async function knownInTx(db: PrismaTx, ctx: RequestContext, bookId: string, year
         filings: new Map(calendars.flat().map((r) => [`${r.service}|${r.periodLabel}`, r])),
         declarations: new Map(declarations.map((d) => [`${d.declarationKind}|${d.periodLabel}`, d.settledOutcome === 'ACCEPTED' ? 'ACCEPTED' as const : 'OPEN' as const])),
         statements: new Map(packages.length > 0 ? [[String(year - 1), { filed: Boolean(filed), reference: filed?.externalReference ?? null, filedOn: filed?.filedOn ? dateAsDay(filed.filedOn) : null }]] : []),
+        activity: new Map(activity ? [[String(year - 1), activity]] : []),
         benefits: benefits?.months ?? null,
         employed: employed.in,
     };
@@ -388,6 +397,7 @@ async function keptElsewhereInTx(db: PrismaTx, ctx: RequestContext, bookId: stri
         return (await db.erpDeclaration.findFirst({ where: { ...where, ...one }, select: { id: true } })) !== null;
     }
     if (code === 'ANNUAL_STATEMENTS') return (await db.erpPublicationPackage.count({ where: { ...where, fiscalYear: Number(period), packageStatus: { not: 'WITHDRAWN' } } })) > 0;
+    if (code === 'ACTIVITY_REPORT') return (await activityDutyInTx(db, ctx.tenantId, bookId, Number(period))) !== null;
     if (code === 'BENEFIT_CERTIFICATES') {
         const [from, to] = [dayAsDate(startOf(period)), dayAsDate(endOf(period))];
         return (await db.erpSickDocument.findFirst({ where: { ...where, employment: openEmploymentWhere(ctx), documentStatus: { not: 'WITHDRAWN' }, presentedOn: { gte: from, lte: to } }, select: { id: true } })) !== null;

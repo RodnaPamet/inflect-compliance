@@ -37,6 +37,7 @@ import { isRateText, normaliseAccountCode } from '@/lib/erp/ledger';
 import { euroPerUnit, saleInEuro, type SaleLine } from '@/lib/erp/pricing';
 import {
     billPostingPlan,
+    ERP_BILLS_SOURCE_SYSTEM,
     salesPostingPlan,
     type ErpPostingEffect,
     type PlannedPosting,
@@ -48,8 +49,7 @@ import { getErpSupplierBill } from './supplier-bills';
 import { assertErpPerson, erpStaleVersion, isErpRecordId } from './policy';
 import { lockErpBook } from './book-lock';
 
-/** The source system a supplier bill's journal is posted under. */
-export const ERP_BILLS_SOURCE_SYSTEM = 'ERP_BILLS';
+export { ERP_BILLS_SOURCE_SYSTEM };
 
 type ControlRole = 'RECEIVABLE' | 'PAYABLE' | 'VAT' | 'NONE';
 

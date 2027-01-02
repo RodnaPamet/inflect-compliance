@@ -10,6 +10,7 @@
  * Shares are basis points (10,000 is 100%); money is minor units of the
  * year's own currency.
  */
+import type { CitExpenseTaxLine } from './contract';
 import { CIT_ROWS, type CitRowRule } from './rows';
 
 export interface CitLossRule {
@@ -34,6 +35,8 @@ export interface CitRuleset {
         readonly published: boolean;
         /** The form year the row numbers are taken from. */
         readonly rowNumbersOf: 2024 | 2025;
+        /** The form year НАП's file layout is taken from: the newest one published. */
+        readonly xmlLayoutOf: 2025;
     };
     readonly rateBp: number;
     readonly losses: CitLossRule;
@@ -52,6 +55,8 @@ export interface CitRuleset {
     };
     /** The largest annual rate of a car, and of an electric one acquired from a year on. */
     readonly cars: { readonly maxRateBp: number; readonly electricMaxRateBp: number | null; readonly electricFrom: string | null };
+    /** The rate of each tax on expenses (чл. 216). */
+    readonly expenseTaxes: Readonly<Record<CitExpenseTaxLine['kind'], number>>;
     readonly rows: readonly CitRowRule[];
 }
 
@@ -60,9 +65,10 @@ const OLD_LOSSES: CitLossRule = { termYears: 5, capBp: 10_000, oldestYear: null 
 const NEW_LOSSES: CitLossRule = { termYears: 10, capBp: 7_000, oldestYear: 2021 };
 
 const COMMON = {
-    status: 'NOT_REVIEWED', retrievedOn: '2026-12-22', rateBp: 1_000,
+    status: 'NOT_REVIEWED', retrievedOn: '2027-01-02', rateBp: 1_000,
     donations: { limit10Bp: 1_000, limit50Bp: 5_000, limit15Bp: 1_500, togetherBp: 6_500 },
     thinCapitalisation: { debtToEquity: 3, resultShareBp: 7_500 },
+    expenseTaxes: { REPRESENTATION: 1_000, SOCIAL_IN_KIND: 1_000, PRIVATE_USE: 300 },
     rows: CIT_ROWS,
 } as const;
 
@@ -73,9 +79,9 @@ const advanceInterest = (year: number) => ({
 
 export const CIT_RULESETS: readonly CitRuleset[] = [
     {
-        ...COMMON, version: 'BG_CIT_2025/1', taxYear: 2025, currency: 'BGN',
-        basis: 'ЗКПО за 2025 г.; образец 1010, ДВ бр. 22 от 24.02.2026 г. (номерата на редовете са по вторичен източник)',
-        form: { number: '1010', year: 2025, published: true, rowNumbersOf: 2025 },
+        ...COMMON, version: 'BG_CIT_2025/2', taxYear: 2025, currency: 'BGN',
+        basis: 'ЗКПО за 2025 г.; образец 1010, ДВ бр. 22 от 24.02.2026 г. (номерата на редовете са по структурата на файла на НАП за 2025 г.)',
+        form: { number: '1010', year: 2025, published: true, rowNumbersOf: 2025, xmlLayoutOf: 2025 },
         losses: OLD_LOSSES, lossesNextYear: OLD_LOSSES,
         // EUR 3,000,000 at the fixed rate.
         interestLimit: { thresholdMinor: '586749000', shareBp: 3_000 },
@@ -83,18 +89,20 @@ export const CIT_RULESETS: readonly CitRuleset[] = [
         advanceInterest: advanceInterest(2025), cars: { maxRateBp: 2_500, electricMaxRateBp: null, electricFrom: null },
     },
     {
-        ...COMMON, version: 'BG_CIT_2026/1', taxYear: 2026, currency: 'EUR',
+        ...COMMON, version: 'BG_CIT_2026/2', taxYear: 2026, currency: 'EUR',
         basis: 'ЗКПО за 2026 г.; образец 1010 за 2026 г. не е публикуван, номерата на редовете са от образеца за 2025 г.',
-        form: { number: '1010', year: 2026, published: false, rowNumbersOf: 2025 },
+        form: { number: '1010', year: 2026, published: false, rowNumbersOf: 2025, xmlLayoutOf: 2025 },
         losses: OLD_LOSSES, lossesNextYear: NEW_LOSSES,
         interestLimit: { thresholdMinor: '300000000', shareBp: 3_000 }, nextAdvances: EUR_ADVANCES,
         advanceInterest: advanceInterest(2026), cars: { maxRateBp: 2_500, electricMaxRateBp: 5_000, electricFrom: '2026-01-01' },
     },
     {
-        ...COMMON, version: 'BG_CIT_2027/1', taxYear: 2027, currency: 'EUR',
+        ...COMMON, version: 'BG_CIT_2027/2', taxYear: 2027, currency: 'EUR',
         basis: 'ЗКПО, изм. ДВ бр. 110 от 08.12.2026 г.; образец 1010 за 2027 г. не е публикуван; данъкът върху свръхпечалбата (§ 52) не е включен',
-        form: { number: '1010', year: 2027, published: false, rowNumbersOf: 2025 },
+        form: { number: '1010', year: 2027, published: false, rowNumbersOf: 2025, xmlLayoutOf: 2025 },
         losses: NEW_LOSSES, lossesNextYear: NEW_LOSSES,
+        // § 16: the private use of a company car goes from 3% to 7%.
+        expenseTaxes: { REPRESENTATION: 1_000, SOCIAL_IN_KIND: 1_000, PRIVATE_USE: 700 },
         interestLimit: { thresholdMinor: '300000000', shareBp: 3_000 }, nextAdvances: EUR_ADVANCES,
         advanceInterest: advanceInterest(2027), cars: { maxRateBp: 2_500, electricMaxRateBp: 5_000, electricFrom: '2026-01-01' },
     },

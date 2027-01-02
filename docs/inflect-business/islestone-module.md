@@ -7428,6 +7428,56 @@ As built (9.2d, one request asks once who is asking), 2026-12-31:
 - **Tests.** `tests/unit/request-module-access.test.ts`, `tests/integration/tenant-context-binding.test.ts`,
   `tests/guards/request-module-access.test.ts`.
 
+As built (9.2e, a screen asks the server for less; #7026), 2026-12-31:
+
+- **Several reads in one request** (`GET pm/together`). What a screen reads at one moment goes out as one
+  request. Each read goes through its own route with all of its checks and gets its own status and body back;
+  `src/lib/modules/pm/contract/reads-together.ts` lists which may, and none that writes, streams or belongs to
+  a visitor from outside. The browser gathers them by itself (`src/lib/pm/reads-together.ts`): a read that is
+  alone keeps its address, and a server that does not know the request gets each read as before. For a
+  signed-in person only, 24 reads at most, charged by the number of reads (`docs/rate-limiting.md`).
+- **No page is fetched before anybody follows its link** (`src/components/pm/links.tsx`). Each link of the
+  module fetched the page behind it when it came into view, two requests a link.
+- **A link in a row acts alone,** in every table of the product. A click on a project's name opened its page
+  twice, once by the link and once by the row; with Ctrl held it opened a new tab and left the list as well.
+  Where a click selects the row, one on its link no longer does.
+- **A ticked row of a long list shows its tick.** Above a thousand rows the table draws those in sight, and a
+  changed selection did not reach them until they were scrolled away and back.
+- **A page's placeholder is drawn in the browser** (`src/components/pm/skeletons.tsx`). It was 38 KB of every
+  page's answer, more than the page.
+- **A page's timings go out together,** four to eight to a request, and at once when the page is left.
+- **How earlier forecasts held is worked out only for the details,** some fifty forecasts each time. The summary on a
+  project's page asks without it (`record=0`); the release before takes that word already.
+- **What a screen costs the one server process,** in milliseconds of its main thread, measured on one machine
+  before and after this part and the next one:
+
+  | | requests before | after | ms before | after |
+  |---|---:|---:|---:|---:|
+  | arrive on My Work | 28 | 12 | 291 | 191 |
+  | open a project | 25 | 4 | 238 | 79 |
+  | open an item | 20 | 5 | 170 | 70 |
+  | list to board | 6 | 1 | 98 | 51 |
+
+- **The load runs ask what a browser asks** (`scripts/pm-perf/screens.mjs`), recorded from the built app. A
+  test holds it to the list above.
+- **Tests.** `tests/integration/pm-reads-together.test.ts` compares every read alone and together for an
+  owner, a viewer, a guest and a private project; `tests/unit/pm/reads-together.test.ts`,
+  `tests/rendered/pm-reads-together.test.tsx`, `tests/rendered/data-table-row-link.test.tsx`,
+  `tests/guards/pm-links-fetch-nothing-ahead.test.ts`.
+
+As built (9.2f, an address finds its route at once), 2026-12-31:
+
+- **Next.js finds a route by trying the pattern of every dynamic route in turn.** The product has 2,271 of
+  them and the module's stand near the end, so each of its requests tried about 1,500: a quarter of the time
+  of a small request, on the one thread that serves everybody.
+- **A patch of `next`** (`patches/next+16.5.3.patch`, `resolve-routes.js`): a tree of the routes by the parts
+  of their addresses says which can fit, three at most, and Next tries those alone and in the same order.
+  Whether one fits is still decided by its own pattern. In development every route is tried, as before.
+- **An update of Next** stops at `npm ci` when the patch no longer fits; `docs/dependency-risk-review.md`
+  says what to look at.
+- **Tests.** `tests/guardrails/next-route-lookup.test.ts` runs the patched code over every route of the
+  product and compares it with trying them all.
+
 As built (8.4b, a project can be private and every read knows it), 2026-12-26:
 
 - **Readers only.** `Project.isPrivate` and `ProjectMember` exist, and every read asks them. In this part no

@@ -47,7 +47,7 @@ const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Sofia' }).for
 const signature = (signerRole: 'PREPARER' | 'MANAGER', contentHash: string, by = signerRole as string) =>
     ({ signerRole, contentHash, signedOn: TODAY, evidenceReference: `DMS-${by}`, evidenceSha256: sha(by) });
 const publication = (setId: string) => ({
-    commandId: command(), setId, adoption: { evidenceReference: 'DMS-ADOPT-1', sha256: sha('a'), adoptedOn: TODAY }, representative: { evidenceReference: 'DMS-POWER-1', sha256: sha('p') },
+    commandId: command(), setId, route: 'ATTACHED' as const, adoption: { evidenceReference: 'DMS-ADOPT-1', sha256: sha('a'), adoptedOn: TODAY }, representative: { evidenceReference: 'DMS-POWER-1', sha256: sha('p') },
     attachments: [{ component: 'NOTES' as const, evidenceReference: 'DMS-NOTES-1', sha256: sha('n') }, { component: 'ACTIVITY_REPORT' as const, evidenceReference: 'DMS-REPORT-1', sha256: sha('r') }],
 });
 const accrual = (reversesOn: string) => ({

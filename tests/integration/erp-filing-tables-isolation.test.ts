@@ -27,6 +27,10 @@ function rows(tenantId: string, a: string, b: string): Array<[string, Record<str
         ['ErpFilingApproverSetting', { ...base('ErpFilingApproverSetting'), ...book, revision: 1, secondApprover: false, changedByUserId: a }],
         ['ErpCitYear', { ...base('ErpCitYear'), ...book, taxYear: 2026, citFactsJson: {}, statedByUserId: a, updatedByUserId: a }],
         ['ErpCitEntry', { ...base('ErpCitEntry'), ...book, ...command('ErpCitEntry'), taxYear: 2026, entryKind: 'ADJUSTMENT', entryCode: '7092', amountMinor: 200000, proofRef: 'DMS-2', citExplanation: 'A fine', entryStatus: 'ACTIVE', statedByUserId: a }],
+        ['ErpActivityReport', { ...base('ErpActivityReport'), ...book, ...command('ErpActivityReport'), fiscalYear: 2026, revision: 1, reportKind: 'OUTSIDE', reportStatus: 'FILED', preparedByUserId: a, incomingNumber: 'NSI-1', filedOn: at, filedByUserId: a, proofRef: 'DMS-3', proofSha256: hash }],
+        ['ErpYearInventory', { ...base('ErpYearInventory'), ...book, ...command('ErpYearInventory'), fiscalYear: 2026, revision: 1, inventoryKind: 'EXEMPT_SMALL', netSalesMinor: '0', proofRef: 'DMS-4', proofSha256: hash, statedByUserId: a }],
+        ['ErpOwnerDecision', { ...base('ErpOwnerDecision'), ...book, ...command('ErpOwnerDecision'), fiscalYear: 2026, decisionNo: 1, setId: 'set-1', setHash: hash, resultMinor: '0', allocationsJson: [], decidedOn: at, proofRef: 'DMS-5', proofSha256: hash, statedByUserId: a }],
+        ['ErpCitProfile', { ...base('ErpCitProfile'), ...book, revision: 1, citProfileJson: '{}', changedByUserId: a }],
         ['ErpSaftProfile', { ...base('ErpSaftProfile'), ...book, revision: 1, saftProfileJson: '{}', changedByUserId: a }],
         ['ErpSaftParty', { ...base('ErpSaftParty'), ...book, partyKind: 'CUSTOMER', partyId: 'c-1', revision: 1, saftPartyJson: '{}', changedByUserId: a }],
         ['ErpSaftMapping', { ...base('ErpSaftMapping'), ...book, mappingKind: 'ACCOUNT', sourceKey: '411', targetCode: '411', revision: 1, changedByUserId: a }],
@@ -63,7 +67,8 @@ describe('the tables of a tax filing, between two workspaces (P19)', () => {
     it('covers every table the schema file declares', async () => {
         const declared = await prisma.$queryRaw<Array<{ t: string }>>`
             SELECT table_name AS t FROM information_schema.tables WHERE table_schema = 'public'
-              AND (table_name LIKE 'ErpCit%' OR table_name LIKE 'ErpSaft%' OR (table_name LIKE 'ErpFiling%' AND table_name <> 'ErpFilingObligation'))`;
+              AND (table_name LIKE 'ErpCit%' OR table_name LIKE 'ErpSaft%' OR (table_name LIKE 'ErpFiling%' AND table_name <> 'ErpFilingObligation')
+                OR table_name IN ('ErpActivityReport', 'ErpYearInventory', 'ErpOwnerDecision'))`;
         expect(declared.map((d) => d.t).sort()).toEqual([...TABLES].sort());
     });
 

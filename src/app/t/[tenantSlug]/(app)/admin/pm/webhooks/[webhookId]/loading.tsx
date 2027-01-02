@@ -1,4 +1,4 @@
-import { SkeletonDetailPage } from '@/components/ui/skeleton';
+import { SkeletonDetailPage } from '@/components/pm/skeletons';
 
 /** A webhook's delivery log: instant feedback on the navigation from the webhooks page. */
 export default function PmWebhookDeliveriesLoading() {

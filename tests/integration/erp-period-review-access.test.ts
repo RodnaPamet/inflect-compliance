@@ -98,7 +98,7 @@ const accrual = () => ({
     adjustmentKind: 'ACCRUAL', lines: [closeLine('602', 'DEBIT', '9.00'), closeLine('498', 'CREDIT', '9.00')], reversesOn: '2026-02-01', evidenceReference: 'NOTE-1', commandId: closeCommand(),
 });
 const publication = (setId: string) => ({
-    commandId: command(), setId, adoption: { evidenceReference: 'DMS-ADOPT-1', sha256: sha('a'), adoptedOn: TODAY }, representative: { evidenceReference: 'DMS-POWER-1', sha256: sha('p') },
+    commandId: command(), setId, route: 'ATTACHED' as const, adoption: { evidenceReference: 'DMS-ADOPT-1', sha256: sha('a'), adoptedOn: TODAY }, representative: { evidenceReference: 'DMS-POWER-1', sha256: sha('p') },
     attachments: [{ component: 'NOTES' as const, evidenceReference: 'DMS-NOTES-1', sha256: sha('n') }, { component: 'ACTIVITY_REPORT' as const, evidenceReference: 'DMS-REPORT-1', sha256: sha('r') }],
 });
 const signature = (signerRole: 'PREPARER' | 'MANAGER', contentHash: string) => ({ signerRole, contentHash, signedOn: TODAY, evidenceReference: `DMS-${signerRole}`, evidenceSha256: sha(signerRole) });

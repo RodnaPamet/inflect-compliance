@@ -370,7 +370,7 @@ describe('what a widget is over', () => {
         renderTimeline(<DashboardView dashboard={dashboard({ widgets: [forecast] })} {...PAGE} />);
         const widget = await region('Forecast');
         expect(within(widget).getByText('Open items, 1 filter')).toBeInTheDocument();
-        await waitFor(() => expect(calls.filter((c) => c.path === '/analytics/forecast').map((c) => c.search.toString())[0]).toBe('projectId=proj-1&historyWeeks=26&share=50'));
+        await waitFor(() => expect(calls.filter((c) => c.path === '/analytics/forecast').map((c) => c.search.toString())[0]).toBe('projectId=proj-1&historyWeeks=26&share=50&record=0'));
     });
 });
 

@@ -32,3 +32,11 @@ export const ErpBillPostingBody = z
         rate: rate.optional(),
     })
     .strict();
+
+/** The amount on the person's screen, in cents; the server works out its own and refuses another one. */
+export const ErpBillTaxToCostBody = z
+    .object({
+        expectedAmountMinor: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+        costAccount: account.nullable().optional(),
+    })
+    .strict();

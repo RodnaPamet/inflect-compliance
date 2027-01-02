@@ -42,7 +42,7 @@ const sign = (c: StatementsCompany, set: { id: string; contentHash: string }, si
     signerRole, contentHash: set.contentHash, signedOn: today(), evidenceReference: `DMS-SIGN-${signerRole}`, evidenceSha256: sha(signerRole),
 });
 const publication = (setId: string) => ({
-    commandId: command(), setId, adoption: { evidenceReference: 'DMS-ADOPT-1', sha256: sha('adoption'), adoptedOn: today() },
+    commandId: command(), setId, route: 'ATTACHED' as const, adoption: { evidenceReference: 'DMS-ADOPT-1', sha256: sha('adoption'), adoptedOn: today() },
     representative: { evidenceReference: 'DMS-POWER-1', sha256: sha('power') },
     attachments: [
         { component: 'NOTES' as const, evidenceReference: 'DMS-NOTES-1', sha256: sha('notes') },

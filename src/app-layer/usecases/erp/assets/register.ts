@@ -27,7 +27,7 @@ const factsSelect = {
     components: { select: { id: true, componentNo: true, label: true, costMinor: true }, orderBy: { componentNo: 'asc' } },
     schedules: {
         select: {
-            componentId: true, schedulePurpose: true, revision: true, depreciableMinor: true, residualMinor: true, lifeMonths: true, annualRateBp: true,
+            componentId: true, schedulePurpose: true, revision: true, depreciableMinor: true, residualMinor: true, lifeMonths: true, annualRateBp: true, rateThroughPeriod: true, laterRateBp: true,
             priorDepreciatedMinor: true, firstPeriod: true,
         },
         orderBy: { revision: 'asc' },
@@ -99,7 +99,7 @@ export async function loadRegisterInTx(db: PrismaTx, tenantId: string, bookId: s
     const assets = rows.map((r): AssetFacts => {
         const schedulesOf = (componentId: string) => r.schedules.filter((s) => s.componentId === componentId).map((s): AssetSchedule => ({
             purpose: s.schedulePurpose as SchedulePurpose, revision: s.revision, depreciableMinor: s.depreciableMinor, residualMinor: s.residualMinor,
-            lifeMonths: s.lifeMonths, annualRateBp: s.annualRateBp, priorMinor: s.priorDepreciatedMinor, firstPeriod: s.firstPeriod,
+            lifeMonths: s.lifeMonths, annualRateBp: s.annualRateBp, rateThroughPeriod: s.rateThroughPeriod, laterRateBp: s.laterRateBp, priorMinor: s.priorDepreciatedMinor, firstPeriod: s.firstPeriod,
         }));
         // An opening record is the register's from the first day of the month it takes the asset over.
         const openedIn = r.schedules.find((s) => s.schedulePurpose === 'BOOK' && s.revision === 1)?.firstPeriod;

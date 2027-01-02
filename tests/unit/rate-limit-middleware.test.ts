@@ -65,6 +65,7 @@ import {
     PM_INTAKE_PUBLIC_SUBMIT_HOURLY_LIMIT,
     PM_INTAKE_CONFIRM_LIMIT,
     PM_COLLAB_TOKEN_LIMIT,
+    PM_READS_TOGETHER_LIMIT,
     PM_UPLOAD_CHUNK_LIMIT,
     PM_API_KEY_READ_LIMIT,
     PM_API_KEY_WRITE_LIMIT,
@@ -593,6 +594,7 @@ describe('Preset policy sanity', () => {
         ['PM_SLACK_RECEIVER_LIMIT', PM_SLACK_RECEIVER_LIMIT, 1_200, 60 * 1000, undefined],
         // The page editor's collaboration tokens (A25a): one page asks every 45 seconds.
         ['PM_COLLAB_TOKEN_LIMIT', PM_COLLAB_TOKEN_LIMIT, 120, 60 * 1000, undefined],
+        ['PM_READS_TOGETHER_LIMIT', PM_READS_TOGETHER_LIMIT, 600, 60 * 1000, undefined],
         // Uploads (A31a, Islestone's decision 453): 60 starts an hour, 600 chunks a minute, per person.
         ['PM_UPLOAD_START_LIMIT', PM_UPLOAD_START_LIMIT, 60, 60 * 60 * 1000, undefined],
         ['PM_UPLOAD_CHUNK_LIMIT', PM_UPLOAD_CHUNK_LIMIT, 600, 60 * 1000, undefined],

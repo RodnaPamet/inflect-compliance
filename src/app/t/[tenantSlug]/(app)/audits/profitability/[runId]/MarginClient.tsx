@@ -42,6 +42,7 @@ import { MarginExceptions } from './MarginExceptions';
 import { figureColumns, Products } from './MarginParts';
 import { GroupSheet, MarginTrends } from './MarginTrends';
 import { MarginCompare } from './MarginCompare';
+import { ExportMargin } from './MarginExport';
 
 type GroupRow = MarginFigure & { key: string; group: string | null };
 
@@ -233,11 +234,15 @@ export function MarginClient({ tenantSlug, runId }: { tenantSlug: string; runId:
             }
             actions={
                 run &&
-                !notMargin &&
-                run.can.record && (
-                    <Button variant="secondary" size="sm" onClick={() => setSettingAside(true)} id="margin-set-aside">
-                        {t('run.setAside')}
-                    </Button>
+                !notMargin && (
+                    <>
+                        {run.can.export && <ExportMargin runId={run.id} />}
+                        {run.can.record && (
+                            <Button variant="secondary" size="sm" onClick={() => setSettingAside(true)} id="margin-set-aside">
+                                {t('run.setAside')}
+                            </Button>
+                        )}
+                    </>
                 )
             }
         >

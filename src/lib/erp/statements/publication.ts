@@ -1,20 +1,32 @@
 /**
  * What is published for a year and where (Inflect Business P18.3). Pure.
  *
- * Statements are published through the Commercial Register of the Registry
- * Agency with application Г2. Inflect prepares the list of what goes in; a
- * person signs and files it in the agency's own portal, and records its number.
+ * Statements up to 2025 are published through the Commercial Register of the
+ * Registry Agency with application Г2. From 2026 they go in at the single
+ * entry point for annual statements, by one of two routes (Inflect Business
+ * P35.3): the statistics institute makes them from the filed activity report,
+ * or the company attaches its own. Inflect prepares the list of what goes in;
+ * a person signs and files it in the agency's own portal, and records its
+ * number.
  *
  * STATUS: TO_BE_CONFIRMED. The deadline is the general one of the Accountancy
- * Act, 30 September of the following year; it was the day for the year 2024.
- * The agency announced on 2 December 2026 that filings change from 2027 with
- * one entry point for annual statements, so the channel for 2026 and later is
- * not yet known. A year not listed has no recorded facts and says so.
+ * Act, 30 September of the following year. The entry point, its two routes and
+ * the two packages a year at most are read from Council of Ministers decree
+ * 355 of 2026, and nobody has filed one yet. A year not listed has no recorded
+ * facts and says so.
  */
 import type { AttachedComponent, ProfileComponent, SignerRole } from './profile';
 
-export const PUBLICATION_CONTRACT = 'inflect-erp-publication/1';
+export const PUBLICATION_CONTRACT = 'inflect-erp-publication/2';
+/** What a package prepared before the two routes says it is. */
+export const PUBLICATION_CONTRACT_1 = 'inflect-erp-publication/1';
 export const PUBLICATION_APPLICATION = 'Г2';
+
+/** How a year's statements reach the register at the single entry point. */
+export const PUBLICATION_ROUTES = ['GENERATED_BY_NSI', 'ATTACHED'] as const;
+export type PublicationRoute = (typeof PUBLICATION_ROUTES)[number];
+/** The most packages the entry point takes for one year. */
+export const PUBLICATION_PACKAGES_MAX = 2;
 
 export interface PublicationFacts {
     readonly fiscalYear: number;
@@ -27,7 +39,7 @@ export interface PublicationFacts {
 export const PUBLICATION_FACTS: readonly PublicationFacts[] = [
     { fiscalYear: 2024, channel: 'REGISTRY_AGENCY_G2', deadline: '2025-09-30', status: 'TO_BE_CONFIRMED' },
     { fiscalYear: 2025, channel: 'REGISTRY_AGENCY_G2', deadline: '2026-09-30', status: 'TO_BE_CONFIRMED' },
-    { fiscalYear: 2026, channel: 'SINGLE_ENTRY_POINT', deadline: null, status: 'TO_BE_CONFIRMED' },
+    { fiscalYear: 2026, channel: 'SINGLE_ENTRY_POINT', deadline: '2027-09-30', status: 'TO_BE_CONFIRMED' },
 ];
 
 export function publicationFactsOf(fiscalYear: number): PublicationFacts | null {
@@ -38,8 +50,13 @@ export interface EvidenceRef { readonly evidenceReference: string; readonly sha2
 export interface Attachment extends EvidenceRef { readonly component: AttachedComponent }
 
 export interface PublicationManifest {
-    readonly contract: typeof PUBLICATION_CONTRACT;
-    readonly application: typeof PUBLICATION_APPLICATION;
+    readonly contract: typeof PUBLICATION_CONTRACT | typeof PUBLICATION_CONTRACT_1;
+    /** The register's own application; null at the single entry point. */
+    readonly application: typeof PUBLICATION_APPLICATION | null;
+    /** Null for a year with one way in, and absent from a package prepared before there were two. */
+    readonly route?: PublicationRoute | null;
+    /** The filed activity report it follows. */
+    readonly activityReport?: { readonly incomingNumber: string; readonly filedOn: string } | null;
     readonly facts: PublicationFacts | null;
     readonly entity: { readonly label: string; readonly taxpayerId: string };
     readonly fiscalYear: number;

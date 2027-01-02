@@ -22,7 +22,7 @@ import { ERP_MAX_MINOR } from '@/lib/erp/ledger';
 import { contentHashOf } from '@/lib/erp/vat/hash';
 import { firstBookPeriod, firstTaxPeriod, type AssetShare } from '@/lib/erp/assets/depreciation';
 import { ASSET_ACCOUNT_FIELDS, type AssetAccounts } from '@/lib/erp/assets/register';
-import { ASSET_TAX_RULESET, taxRateFor, type TaxAssetCategory } from '@/lib/erp/assets/tax-ruleset';
+import { ASSET_TAX_RULESET, isAssetTaxRegime, taxTermsFor, type AssetTaxRegime, type TaxAssetCategory } from '@/lib/erp/assets/tax-ruleset';
 import { assertErpCommandId, assertErpPerson, erpFingerprint, erpStaleVersion, isErpRecordId } from '../policy';
 import { asJson, cleanPeriodCode, cleanTaxRef, lockTaxBook, oneOf, readTaxBook } from '../tax-support';
 import { accountsOf, assetClassSelect, type AssetClassRow } from './classes';
@@ -84,6 +84,8 @@ export interface AssetDraftInput {
     itAssetId?: string | null;
     acquiredOn: string;
     inServiceOn: string;
+    /** The rule the tax rate is taken under; the category's own when absent. */
+    taxRegime?: AssetTaxRegime;
     components: AssetComponentInput[];
     shares?: AssetShareInput[];
 }
@@ -93,7 +95,7 @@ interface PlannedComponent {
     label: string;
     costMinor: number;
     book: { depreciableMinor: number; residualMinor: number; lifeMonths: number; priorMinor: number; firstPeriod: string };
-    tax: { depreciableMinor: number; annualRateBp: number; priorMinor: number; firstPeriod: string };
+    tax: { depreciableMinor: number; annualRateBp: number; rateThroughPeriod: string | null; laterRateBp: number | null; priorMinor: number; firstPeriod: string };
 }
 
 /** What was typed, cleaned, before anything of the book is read. */
@@ -131,22 +133,26 @@ function cleanDraft(input: AssetDraftInput) {
         };
     });
     if (input.itAssetId && !isErpRecordId(input.itAssetId)) throw badRequest('An IT asset is named by its id.', { reason: 'ERP_FIELD_INVALID', field: 'itAssetId' });
+    if (input.taxRegime !== undefined && !isAssetTaxRegime(input.taxRegime)) throw badRequest('This tax rule is not one the register knows.', { reason: 'ERP_FIELD_INVALID', field: 'taxRegime' });
     const costMinor = components.reduce((n, c) => n + c.costMinor, 0);
     if (costMinor > ERP_MAX_MINOR) throw badRequest('The components add up to more than one journal line takes.', { reason: 'ERP_FIELD_INVALID', field: 'components' });
     return {
         label: cleanAssetLabel(input.label), reference: cleanTaxRef(input.reference, 'reference'), source, openingPeriod, acquiredOn, inServiceOn, components, costMinor,
-        itAssetId: input.itAssetId ? input.itAssetId : null,
+        itAssetId: input.itAssetId ? input.itAssetId : null, ...(input.taxRegime && input.taxRegime !== 'ORDINARY' ? { taxRegime: input.taxRegime } : {}),
         shares: cleanShares(input.shares), fromPeriod: openingPeriod ?? inServiceOn.slice(0, 7),
     };
 }
 type CleanDraft = ReturnType<typeof cleanDraft>;
 
 function planComponents(d: CleanDraft, assetClass: AssetClassRow): PlannedComponent[] {
+    const regime: AssetTaxRegime = d.taxRegime ?? 'ORDINARY';
+    const firstPeriod = d.openingPeriod ?? firstTaxPeriod(d.inServiceOn);
     return d.components.map((c, i) => {
-        const rate = taxRateFor(assetClass.taxCategory as TaxAssetCategory, c.taxRateBp);
+        const rate = taxTermsFor({ category: assetClass.taxCategory as TaxAssetCategory, statedBp: c.taxRateBp, regime, acquiredOn: d.acquiredOn, inServiceOn: d.inServiceOn, firstPeriod });
         if ('refused' in rate) {
             const details = { reason: 'ERP_ASSET_TAX_RATE', refusal: rate.refused, capBp: rate.capBp, taxCategory: assetClass.taxCategory, componentNo: i + 1 };
             if (rate.refused === 'RATE_REQUIRED') throw badRequest('This tax category has no single rate. State the annual rate.', details);
+            if (rate.refused === 'REGIME_NOT_FOR_IT') throw badRequest('This higher tax rate is for other assets: read its category and days.', { ...details, taxRegime: regime });
             throw badRequest('The annual tax rate is above what the category allows, or not a rate.', details);
         }
         return {
@@ -155,7 +161,7 @@ function planComponents(d: CleanDraft, assetClass: AssetClassRow): PlannedCompon
                 depreciableMinor: c.costMinor - c.residualMinor - c.priorBookMinor, residualMinor: c.residualMinor, lifeMonths: c.lifeMonths ?? assetClass.usefulLifeMonths,
                 priorMinor: c.priorBookMinor, firstPeriod: d.openingPeriod ?? firstBookPeriod(d.inServiceOn),
             },
-            tax: { depreciableMinor: c.costMinor - c.priorTaxMinor, annualRateBp: rate.rateBp, priorMinor: c.priorTaxMinor, firstPeriod: d.openingPeriod ?? firstTaxPeriod(d.inServiceOn) },
+            tax: { depreciableMinor: c.costMinor - c.priorTaxMinor, annualRateBp: rate.rateBp, rateThroughPeriod: rate.throughPeriod, laterRateBp: rate.laterRateBp, priorMinor: c.priorTaxMinor, firstPeriod },
         };
     });
 }
@@ -205,7 +211,7 @@ export async function draftErpAsset(ctx: RequestContext, bookId: string, input: 
         const contentHash = contentHashOf({
             bookId, classId: assetClass.id, accounts, label: d.label, source: { ...d.source, account: sourceAccount }, reference: d.reference, itAssetId: d.itAssetId,
             acquiredOn: d.acquiredOn, inServiceOn: d.inServiceOn, costMinor: d.costMinor, components, shares: d.shares, fromPeriod: d.fromPeriod,
-            taxCategory: assetClass.taxCategory, taxRuleset: ASSET_TAX_RULESET.version,
+            taxCategory: assetClass.taxCategory, taxRuleset: ASSET_TAX_RULESET.version, taxRegime: d.taxRegime ?? 'ORDINARY',
         });
         const newest = await db.fixedAsset.aggregate({ where: { tenantId: ctx.tenantId, bookId }, _max: { assetNumber: true } });
         const scope = { tenantId: ctx.tenantId };
@@ -228,7 +234,7 @@ export async function draftErpAsset(ctx: RequestContext, bookId: string, input: 
                     { ...own, schedulePurpose: 'BOOK', depreciableMinor: c.book.depreciableMinor, residualMinor: c.book.residualMinor, lifeMonths: c.book.lifeMonths, priorDepreciatedMinor: c.book.priorMinor, firstPeriod: c.book.firstPeriod },
                     {
                         ...own, schedulePurpose: 'TAX', depreciableMinor: c.tax.depreciableMinor, residualMinor: 0, annualRateBp: c.tax.annualRateBp, taxCategory: assetClass.taxCategory,
-                        rulesetVersion: ASSET_TAX_RULESET.version, priorDepreciatedMinor: c.tax.priorMinor, firstPeriod: c.tax.firstPeriod,
+                        taxRegime: d.taxRegime ?? 'ORDINARY', rateThroughPeriod: c.tax.rateThroughPeriod, laterRateBp: c.tax.laterRateBp, rulesetVersion: ASSET_TAX_RULESET.version, priorDepreciatedMinor: c.tax.priorMinor, firstPeriod: c.tax.firstPeriod,
                     },
                 ];
             }),

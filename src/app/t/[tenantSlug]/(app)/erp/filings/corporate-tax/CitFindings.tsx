@@ -88,6 +88,8 @@ function FindingPlace({ place, index, tenantSlug, bookId, year, data, go }: CitP
             ? `/t/${tenantSlug}/erp/assets?book=${book}`
             : place === 'statements'
               ? `/t/${tenantSlug}/erp/financial-statements?book=${book}&year=${year}`
+              : place === 'yearEnd'
+                ? `/t/${tenantSlug}/erp/year-end?book=${book}&year=${year}`
               : runId
                 ? closeRunHref(tenantSlug, bookId, runId)
                 : `/t/${tenantSlug}/erp/close?book=${book}`;

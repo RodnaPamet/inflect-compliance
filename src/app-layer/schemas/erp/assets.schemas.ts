@@ -8,7 +8,7 @@ import { ASSET_CLOSED_CODES } from '@/app-layer/usecases/erp/assets/support';
 import { ASSET_STATUSES } from '@/app-layer/usecases/erp/assets/reads';
 import { DEPRECIATION_RUN_STATUSES } from '@/app-layer/usecases/erp/assets/depreciation';
 import { parseSignedMinor } from '@/lib/erp/ledger';
-import { TAX_ASSET_CATEGORIES } from '@/lib/erp/assets/tax-ruleset';
+import { ASSET_TAX_REGIMES, TAX_ASSET_CATEGORIES } from '@/lib/erp/assets/tax-ruleset';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const periodCode = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
@@ -54,7 +54,7 @@ export const ErpAssetDraftBody = z
             z.object({ kind: z.literal('JOURNAL'), journalId: id, accountCode: code }).strict(),
             z.object({ kind: z.literal('OPENING'), openingPeriod: periodCode }).strict(),
         ]),
-        reference: ref, itAssetId: id.nullish(), acquiredOn: day, inServiceOn: day,
+        reference: ref, itAssetId: id.nullish(), acquiredOn: day, inServiceOn: day, taxRegime: z.enum(ASSET_TAX_REGIMES).optional(),
         components: z
             .array(
                 z

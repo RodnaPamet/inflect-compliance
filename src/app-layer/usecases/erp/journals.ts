@@ -32,6 +32,7 @@ import { badRequest, ConflictError, forbidden, notFound } from '@/lib/errors/typ
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dateAsDay, dayAsDate, isCalendarDay, periodOfDay } from '@/lib/erp/books';
 import { ERP_STOCK_COST_SOURCE } from '@/lib/erp/costing/contract';
+import { ERP_BILL_TAX_SOURCE_SYSTEM, ERP_BILLS_SOURCE_SYSTEM } from '@/lib/erp/document-posting';
 import { ERP_POSTING_ACTIVE } from '@/lib/erp/posting-brake';
 import {
     convertMinor,
@@ -62,6 +63,7 @@ import {
     isErpRecordId,
     recordErpDenial,
 } from './policy';
+import { taxKeptByAssetsInTx } from './bill-tax';
 import { lockErpBook } from './book-lock';
 
 // ─── Shapes ───────────────────────────────────────────────────────────────
@@ -734,6 +736,43 @@ export async function postBankReversalInTx(
 }
 
 /**
+ * A bill's posting and the entry that moved its tax to cost leave the books in
+ * the opposite order they came: the second stands on the first. Nor is tax
+ * taken out of a cost that a fixed asset already carries.
+ */
+async function assertTaxToCostAllowsReversal(db: PrismaTx, ctx: RequestContext, bookId: string, source: { sourceSystem: string; sourceId: string }): Promise<void> {
+    if (source.sourceSystem === ERP_BILLS_SOURCE_SYSTEM) {
+        const move = await db.erpSourceEvent.findFirst({
+            where: {
+                tenantId: ctx.tenantId, bookId, sourceSystem: ERP_BILL_TAX_SOURCE_SYSTEM, sourceId: source.sourceId,
+                journal: { status: { not: 'DISCARDED' }, reversals: { none: { status: 'POSTED' } } },
+            },
+            select: { journalId: true },
+        });
+        if (move) throw new ConflictError('VAT of this bill was moved to its cost. Reverse that entry first.', { reason: 'ERP_TAX_TO_COST_STANDS', journalId: move.journalId });
+    }
+    if (source.sourceSystem === ERP_BILL_TAX_SOURCE_SYSTEM) {
+        if ((await taxKeptByAssetsInTx(db, { tenantId: ctx.tenantId, bookId }, [source.sourceId])).size > 0) {
+            throw new ConflictError('A fixed asset carries this VAT in its cost, so it stays there.', { reason: 'ERP_TAX_TO_COST_IN_ASSET' });
+        }
+    }
+}
+
+/**
+ * Tax is taken out of a cost in the first open month from that entry on. Later,
+ * an open month between them, or its year, would be closed with a cost that is
+ * known to be wrong.
+ */
+async function assertFirstOpenMonth(db: PrismaTx, ctx: RequestContext, original: { bookId: string; entryDate: Date }, periodCode: string): Promise<void> {
+    const first = await db.erpFiscalPeriod.findFirst({
+        where: { tenantId: ctx.tenantId, bookId: original.bookId, status: 'OPEN', periodCode: { gte: periodOfDay(dateAsDay(original.entryDate)) } }, orderBy: { periodCode: 'asc' }, select: { periodCode: true },
+    });
+    if (first && first.periodCode !== periodCode) {
+        throw new ConflictError('Reverse this entry in the first open month from its own on, so that no month in between keeps a wrong cost.', { reason: 'ERP_TAX_TO_COST_REVERSE_MONTH', periodCode: first.periodCode });
+    }
+}
+
+/**
  * Draft the reversal of a posted journal: the same lines, sides swapped, on
  * a day in an open period not before the original. A reversal is always
  * restricted (posted by a second person), and a journal has one reversal
@@ -775,6 +814,7 @@ export async function reverseErpJournal(
         if (await db.erpSourceEvent.findFirst({ where: { tenantId: ctx.tenantId, journalId, sourceSystem: ERP_STOCK_COST_SOURCE }, select: { id: true } })) {
             throw new ConflictError('What stock posted is corrected in stock, never by a reversal.', { reason: 'ERP_JOURNAL_KEPT_BY_STOCK' });
         }
+        if (original.source) await assertTaxToCostAllowsReversal(db, ctx, original.bookId, original.source);
         if (input.entryDate < dateAsDay(original.entryDate)) invalid('entryDate', 'A reversal is booked on or after the original\'s day.', 'ERP_JOURNAL_REVERSAL_INVALID');
         const live = await db.erpJournal.findFirst({ where: { tenantId: ctx.tenantId, reversesJournalId: journalId, status: { not: 'DISCARDED' } }, select: { id: true } });
         if (live) throw new ConflictError('This journal already has a reversal.', { reason: 'ERP_JOURNAL_ALREADY_REVERSED', reversalId: live.id });
@@ -782,6 +822,7 @@ export async function reverseErpJournal(
         if (period.currency !== original.currency) {
             throw new ConflictError('The reversal\'s period keeps another currency.', { reason: 'ERP_JOURNAL_PERIOD_MISMATCH' });
         }
+        if (original.source?.sourceSystem === ERP_BILL_TAX_SOURCE_SYSTEM) await assertFirstOpenMonth(db, ctx, original, period.periodCode);
         const id = await insertReversal(db, ctx, original, period.id, { commandKey, commandHash, entryDate: input.entryDate, memo: cleanText(input.memo, 'memo', 500) });
         await logEvent(db, ctx, { action: 'ERP_JOURNAL_REVERSAL_DRAFTED', entityType: 'ErpJournal', entityId: id, detailsJson: auditDetails('erp_journal_reversal_drafted', {
             bookId: original.bookId, reversesJournalId: journalId, ...auditedTotal(original.source?.subledger, minorAsText(original.totalMinor)), currency: original.currency,

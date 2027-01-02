@@ -5,7 +5,7 @@
  */
 import type { PrismaTx } from '@/lib/db-context';
 import type { EventContent } from '@/lib/erp/assets/events';
-import { scheduleIn } from '@/lib/erp/assets/depreciation';
+import { annualRateIn, scheduleIn } from '@/lib/erp/assets/depreciation';
 import { assetWrittenOff, componentWrittenOff, heldOn, openingWrittenOff, type AssetFacts, type ComponentFacts } from '@/lib/erp/assets/register';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
 import { SAFT_ASSET_MOVEMENTS } from '@/lib/erp/saft/codes';
@@ -114,11 +114,12 @@ const noTaxPlan = (valuationClass: string): SaftAssetTaxValuation => ({
     accumulatedMinor: 0, endValueMinor: 0,
 });
 
-/** The components that share a tax rate, the asset's own order kept. */
-function byTaxRate(y: AssetYear): Map<number, Pair[]> {
+/** The components that share a tax rate at the end of the year, the asset's own order kept. */
+function byTaxRate(y: AssetYear, lastPeriod: string): Map<number, Pair[]> {
     const out = new Map<number, Pair[]>();
     for (const p of y.pairs) {
-        const rate = scheduleIn(p.now.schedules, 'TAX', '9999-12')?.annualRateBp;
+        const schedule = scheduleIn(p.now.schedules, 'TAX', '9999-12');
+        const rate = schedule && annualRateIn(schedule, lastPeriod);
         if (rate !== null && rate !== undefined) out.set(rate, [...(out.get(rate) ?? []), p]);
     }
     return out;
@@ -136,7 +137,7 @@ function recordsOf(c: SaftCompany, y: AssetYear, detail: Detail, supplier: OwnPa
         const { costBeginMinor, costEndMinor, bookBeginMinor, bookEndMinor, impairedMinor } = book;
         return [{ ...head, plans: null, notDepreciated: { costBeginMinor, costEndMinor, valueBeginMinor: bookBeginMinor, valueEndMinor: bookEndMinor, revaluedMinor: -impairedMinor } }];
     }
-    const groups = plan.category === NO_TAX_PLAN ? [] : [...byTaxRate(y)];
+    const groups = plan.category === NO_TAX_PLAN ? [] : [...byTaxRate(y, c.endsOn.slice(0, 7))];
     const plans = groups.length === 0
         ? [{ book, tax: noTaxPlan(plan.valuationClass) }]
         : groups.map(([rate, pairs], i) => ({ book: i === 0 ? book : NO_BOOK_PLAN, tax: taxValuation(y, pairs, rate, plan) }));
