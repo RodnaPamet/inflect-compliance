@@ -26,7 +26,7 @@ unreleased exports the same way.
 
 | File | Role |
 | --- | --- |
-| `prisma/migrations/20270414110000_dsar_person_exports/` | the two tables, CHECK, triggers, grants and row policies |
+| `prisma/migrations/20270416110000_dsar_person_exports/` | the two tables, CHECK, triggers, grants and row policies |
 | `src/app-layer/usecases/person-export/person-exports.ts` | prepare, list, release, discard, download, the public open, expiry, the setting |
 | `src/lib/dsar-person-export/export-file.ts` | the ZIP and its cover file |
 | `src/app/api/t/[tenantSlug]/admin/dsar-requests/[id]/exports/**`, `…/dsar-requests/export-setting` | the handler's and the owner's routes |

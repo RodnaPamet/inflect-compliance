@@ -29,7 +29,7 @@ CRM for the names the reader may see.
 | File | Role |
 | --- | --- |
 | `prisma/schema/enums.prisma`, `auth.prisma`, `personnel.prisma` | `DataSubjectKind`, the two new columns, the relation |
-| `prisma/migrations/20270414100000_dsar_subject_kinds` | columns, CHECK, trigger, row policy |
+| `prisma/migrations/20270416100000_dsar_subject_kinds` | columns, CHECK, trigger, row policy |
 | `src/app-layer/usecases/dsar-register.ts` | records and lists each kind |
 | `src/app-layer/usecases/data-subject-{types,hooks}.ts`, `crm/data-subjects.ts`, `src/lib/modules/crm/data-subjects.ts` | CRM's part, through the seam |
 | `src/app-layer/jobs/dsar-erasure-request.ts` | the erasure refuses `NOT_AN_ACCOUNT` |

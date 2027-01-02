@@ -171,4 +171,32 @@ describeFn('a one-person export, from preparing to delivery (integration)', () =
         expect((await discardPersonExport(ctxOf(ids.handler), prepared.id)).status).toBe('DISCARDED');
         expect(await reasonOf(preparePersonExport(ctxOf(ids.subject), requestId))).toBe('DSAR_EXPORT_ABOUT_SELF');
     });
+
+    it('answers a request about a CRM contact with the contact in the file, end to end', async () => {
+        const contact = await prisma.crmPerson.create({
+            data: { tenantId: tenant, fullName: `Vera Contact ${runId}`, nameKey: `vera contact ${runId}`, visibility: 'PRIVATE', ownerUserId: ids.handler },
+        });
+        const contactRequest = await prisma.dataSubjectRequest.create({
+            data: { subjectKind: 'CRM_CONTACT', crmPersonId: contact.id, type: 'EXPORT', status: 'IN_PROGRESS', recordedInTenantId: tenant },
+        });
+        try {
+            const prepared = await preparePersonExport(ctxOf(ids.handler), contactRequest.id);
+            expect(prepared.summary.parts.CRM?.tables).toContainEqual(expect.objectContaining({ model: 'CrmPerson', column: 'id', rows: 1 }));
+            const released = await releasePersonExport(ctxOf(ids.second), prepared.id);
+            const zip = await JSZip.loadAsync((await openPersonExportLink(released.token)).bytes);
+            const crm = await zip.file('crm.json')!.async('string');
+            expect(crm).toContain(`Vera Contact ${runId}`);
+            const cover = await zip.file('README.txt')!.async('string');
+            expect(cover).toContain(`Request: ${contactRequest.id} (CRM_CONTACT)`);
+            expect(cover).toMatch(/crm\.json {2}[0-9a-f]{64}/);
+        } finally {
+            await prisma.$transaction(async (tx: typeof prisma) => {
+                await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = 'replica'`);
+                await tx.$executeRawUnsafe(`DELETE FROM "DsarPersonExport" WHERE "requestId" = $1`, contactRequest.id);
+                await tx.$executeRawUnsafe(`DELETE FROM "CrmTimelineEvent" WHERE "tenantId" = $1`, tenant);
+                await tx.$executeRawUnsafe(`DELETE FROM "CrmPerson" WHERE "id" = $1`, contact.id);
+            });
+            await prisma.dataSubjectRequest.delete({ where: { id: contactRequest.id } });
+        }
+    });
 });

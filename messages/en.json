@@ -10158,6 +10158,42 @@
         "ACCOUNT": "A member",
         "EMPLOYEE": "An employee",
         "CRM_CONTACT": "A CRM contact"
+      },
+      "export": {
+        "title": "Export for the person",
+        "intro": "One file of everything this workspace holds about the person, prepared by you and released by a second person. You see counts only.",
+        "loading": "Loading the exports…",
+        "none": "No export yet.",
+        "prepare": "Prepare export",
+        "release": "Release",
+        "discard": "Discard",
+        "download": "Download instead",
+        "failed": "The export could not be changed. Try again.",
+        "linkOnce": "Send this link to the person. It opens once, for seven days, and is shown only now.",
+        "copyLink": "Copy link",
+        "prepared": "Prepared {date}",
+        "rows": "Records found: {count}",
+        "truncated": "Some tables held more records than one export reads.",
+        "sealed": "Holds sealed parts: {keys}. Whoever releases it needs access to each.",
+        "alone": "Prepared and released by one person, as the workspace allowed.",
+        "linkUntil": "Link open until {date}",
+        "onePerson": "One person may prepare and release",
+        "status": {
+          "PREPARED": "Prepared",
+          "RELEASED": "Released",
+          "DELIVERED": "Delivered",
+          "EXPIRED": "Expired",
+          "DISCARDED": "Discarded"
+        },
+        "delivered": {
+          "LINK": "Opened by its link {date}",
+          "HANDLER": "Downloaded by the releaser {date}"
+        },
+        "key": {
+          "erp_payroll_view": "pay",
+          "erp_medical_view": "sickness",
+          "erp_accounting_view": "trade"
+        }
       }
     },
     "writeLadder": {

@@ -40,6 +40,7 @@ import { DSAR_TRANSITIONS } from '@/app-layer/domain/dsar-status';
 import { useTenantContext, useTenantHref } from '@/lib/tenant-context-provider';
 
 import { buildDsarFilters, DSAR_FILTER_KEYS, type DsarFilterLabels } from './filter-defs';
+import { PersonExportPanel } from './PersonExportPanel';
 
 /** Whom a request is about (F4). */
 export type SubjectKind = 'ACCOUNT' | 'EMPLOYEE' | 'CRM_CONTACT';
@@ -525,6 +526,15 @@ function RequestSheet({
                                         'dsar-sheet-reason',
                                     )}
                             </dl>
+
+                            {row.type === 'EXPORT' && row.status !== 'RECEIVED' && (
+                                <PersonExportPanel
+                                    tenantSlug={tenantSlug}
+                                    requestId={row.id}
+                                    canManage={canManage}
+                                    mayPrepare={row.status === 'VERIFIED' || row.status === 'IN_PROGRESS'}
+                                />
+                            )}
 
                             {!canManage || next.length === 0 ? (
                                 <div className="space-y-tight text-sm">
