@@ -30,7 +30,10 @@ export interface CitYearChecks {
     readonly registerDepreciationMinor: bigint;
     /** Assets with tax depreciation of the year still to charge. */
     readonly taxDue: ReadonlyArray<{ readonly assetNumber: number; readonly amountMinor: bigint }>;
+    /** Charges of a disposal's own month, which the return counts as tax value instead. */
     readonly chargedInDisposalMonth: ReadonlyArray<{ readonly assetNumber: number; readonly periodCode: string; readonly amountMinor: bigint }>;
+    /** Disposed of when the books had written them off in full: what tax still has to write off. */
+    readonly taxPlanGoesOn: ReadonlyArray<{ readonly assetNumber: number; readonly amountMinor: bigint }>;
     readonly categoryV: ReadonlyArray<{ readonly assetNumber: number; readonly annualRateBp: number; readonly inServiceOn: string; readonly electric: boolean }>;
     readonly statements: { readonly toCorrect: boolean } | null;
     /** The year's filed activity report; `NOT_OWED` for a company with no activity. */
@@ -82,12 +85,15 @@ export function citYearFindings(ruleset: CitRuleset, checks: CitYearChecks): Fil
     add(checks.ledgerDepreciationMinor !== checks.registerDepreciationMinor, 'CIT_DEPRECIATION_OUTSIDE_REGISTER', {
         ledgerMinor: checks.ledgerDepreciationMinor.toString(), registerMinor: checks.registerDepreciationMinor.toString(),
     });
-    const more = (code: 'CIT_TAX_DEPRECIATION_DUE' | 'CIT_DISPOSAL_MONTH_CHARGED' | 'CIT_CAR_RATE') => (n: number) => citFinding(code, { values: { more: String(n) } });
+    const more = (code: 'CIT_TAX_DEPRECIATION_DUE' | 'CIT_DISPOSAL_MONTH_CHARGED' | 'CIT_TAX_PLAN_GOES_ON' | 'CIT_CAR_RATE') => (n: number) => citFinding(code, { values: { more: String(n) } });
     out.push(...named(checks.taxDue, (a) => citFinding('CIT_TAX_DEPRECIATION_DUE', { subject: String(a.assetNumber), values: { amountMinor: a.amountMinor.toString() } }), more('CIT_TAX_DEPRECIATION_DUE')));
     out.push(...named(
         checks.chargedInDisposalMonth,
         (a) => citFinding('CIT_DISPOSAL_MONTH_CHARGED', { subject: String(a.assetNumber), values: { periodCode: a.periodCode, amountMinor: a.amountMinor.toString() } }),
         more('CIT_DISPOSAL_MONTH_CHARGED'),
+    ));
+    out.push(...named(
+        checks.taxPlanGoesOn, (a) => citFinding('CIT_TAX_PLAN_GOES_ON', { subject: String(a.assetNumber), values: { amountMinor: a.amountMinor.toString() } }), more('CIT_TAX_PLAN_GOES_ON'),
     ));
     const cars = checks.categoryV.map((c) => carRateFinding(ruleset, c)).filter((f): f is FilingFinding => f !== null);
     out.push(...named(cars, (f) => f, more('CIT_CAR_RATE')));

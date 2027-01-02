@@ -155,6 +155,8 @@ export interface SaftAssetTaxValuation {
     readonly annualRateBp: number;
     /** `1` to `12`, or `0` for none. */
     readonly monthWrittenOff: number;
+    /** The same, or 0 while tax goes on writing it off. */
+    readonly taxMonthWrittenOff: number;
     readonly monthsCharged: number;
     readonly chargedMinor: number;
     readonly accumulatedMinor: number;

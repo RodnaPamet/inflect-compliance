@@ -55,7 +55,7 @@ const D = (code: string, amount: string) => closeLine(code, 'DEBIT', amount);
 const C = (code: string, amount: string) => closeLine(code, 'CREDIT', amount);
 /** The year above, in cents, by the row of the agency's form. */
 const BY_HAND = {
-    '7010': '60000', '7020': '100000', '7092': '45000', '7096': '359000', '8010': '45000', '8020': '105000', '8210': '373995',
+    '7010': '60000', '7020': '100000', '7092': '45000', '7096': '359000', '8010': '40000', '8020': '110000', '8210': '373995',
 } as const;
 const TOTALS = {
     accountingResultMinor: '3410000', resultBeforeLossesMinor: '3824000', taxResultMinor: '3450005', taxDueMinor: '345001', advancesMinor: '370002', balanceMinor: '-25001',

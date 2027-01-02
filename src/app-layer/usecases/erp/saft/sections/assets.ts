@@ -1,10 +1,13 @@
 /**
  * Fixed assets and what happened to them in a year (Inflect Business P19),
  * read from the register P18 keeps. Every figure is the register's own at the
- * two ends of the year; nothing is depreciated again here.
+ * two ends of the year; nothing is depreciated again here. Tax alone has no
+ * charge for the month an asset leaves (чл. 60, ал. 2 ЗКПО), so that month's is
+ * taken out.
  */
 import type { PrismaTx } from '@/lib/db-context';
 import type { EventContent } from '@/lib/erp/assets/events';
+import { taxPlanAfterDisposal } from '@/lib/erp/assets/tax-ruleset';
 import { annualRateIn, scheduleIn } from '@/lib/erp/assets/depreciation';
 import { assetWrittenOff, componentWrittenOff, heldOn, openingWrittenOff, type AssetFacts, type ComponentFacts } from '@/lib/erp/assets/register';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
@@ -95,23 +98,28 @@ const NO_BOOK_PLAN: SaftAssetValuation = {
     costBeginMinor: 0, costEndMinor: 0, additionMinor: 0, disposalMinor: 0, lifeMonths: 0, bookBeginMinor: 0, chargedMinor: 0, impairedMinor: 0, accumulatedMinor: 0, bookEndMinor: 0,
 };
 
-interface TaxPlan { readonly valuationClass: string; readonly category: string; readonly monthsCharged: number }
+/** How an asset's tax plan ended: `endsIn` is null while tax goes on writing it off, and `lastCharge` is what its last month was charged, by component. */
+interface TaxEnd { readonly endsIn: string | null; readonly lastCharge: ReadonlyMap<string, number> }
+interface TaxPlan { readonly valuationClass: string; readonly category: string; readonly monthsCharged: number; readonly end: TaxEnd | null }
 
 function taxValuation(y: AssetYear, pairs: readonly Pair[], rateBp: number, plan: TaxPlan): SaftAssetTaxValuation {
     const cost = sum(pairs.map((p) => p.now.costMinor));
     const accrued = writtenBefore({ ...y, pairs }, 'TAX');
     const accumulated = sum(pairs.map((p) => componentWrittenOff(p.now, 'TAX')));
+    const last = plan.end?.lastCharge;
+    const planned = y.heldAfter || (plan.end !== null && plan.end.endsIn === null);
     return {
-        valuationClass: plan.valuationClass, category: plan.category, depreciableMinor: cost, annualRateBp: rateBp, monthsCharged: plan.monthsCharged,
+        valuationClass: plan.valuationClass, category: plan.category, depreciableMinor: cost, annualRateBp: rateBp, monthsCharged: Math.max(0, plan.monthsCharged - (last && last.size > 0 ? 1 : 0)),
         // What the year opened with, so an asset bought in it opens with nothing.
         accruedBeginMinor: y.heldBefore ? accrued : 0, openValueMinor: y.heldBefore ? cost - accrued : 0,
-        chargedMinor: chargedIn(pairs, 'TAX'), monthWrittenOff: y.leftOn ? monthOf(y.leftOn) : 0,
-        accumulatedMinor: y.heldAfter ? accumulated : 0, endValueMinor: y.heldAfter ? cost - accumulated : 0,
+        chargedMinor: chargedIn(pairs, 'TAX') - sum(pairs.map((p) => last?.get(p.now.id) ?? 0)), monthWrittenOff: y.leftOn ? monthOf(y.leftOn) : 0,
+        taxMonthWrittenOff: y.leftOn && !planned ? monthOf(y.leftOn) : 0,
+        accumulatedMinor: planned ? accumulated : 0, endValueMinor: planned ? cost - accumulated : 0,
     };
 }
 const noTaxPlan = (valuationClass: string): SaftAssetTaxValuation => ({
     valuationClass, category: NO_TAX_PLAN, depreciableMinor: 0, annualRateBp: 0, monthsCharged: 0, accruedBeginMinor: 0, openValueMinor: 0, chargedMinor: 0, monthWrittenOff: 0,
-    accumulatedMinor: 0, endValueMinor: 0,
+    taxMonthWrittenOff: 0, accumulatedMinor: 0, endValueMinor: 0,
 });
 
 /** The components that share a tax rate at the end of the year, the asset's own order kept. */
@@ -152,6 +160,7 @@ interface PageFacts {
     readonly journals: ReadonlyMap<string, JournalFact>;
     readonly batches: readonly Batch[];
     readonly monthsCharged: ReadonlyMap<string, number>;
+    readonly taxEnds: ReadonlyMap<string, TaxEnd>;
     readonly changes: readonly Change[];
     readonly suppliers: ReadonlyMap<string, OwnParty>;
     readonly recognition: ReadonlyMap<string, string>;
@@ -170,6 +179,18 @@ async function pageFacts(db: PrismaTx, c: SaftCompany, details: readonly Detail[
         where: { tenantId, bookId: c.book.id, assetId: { in: ids }, eventStatus: 'APPROVED', eventKind: { in: ['IMPAIRMENT', 'DISPOSAL'] }, effectiveOn: { gte: dayAsDate(c.startsOn), lte: dayAsDate(c.endsOn) } },
         orderBy: [{ assetId: 'asc' }, { eventNo: 'asc' }], take: ROWS_MAX, select: { assetId: true, eventKind: true, effectiveOn: true, journalId: true, contentJson: true },
     });
+    const taxEnds = new Map<string, TaxEnd>();
+    const left = events.flatMap((e) => {
+        const gone = (e.contentJson as unknown as EventContent).disposal;
+        return gone ? [{ assetId: e.assetId, endsIn: taxPlanAfterDisposal(gone) === 'ENDS' ? dateAsDay(e.effectiveOn).slice(0, 7) : null }] : [];
+    });
+    const lastMonths = left.flatMap((l) => (l.endsIn === null ? [] : [{ assetId: l.assetId, periodCode: l.endsIn }]));
+    const lastCharges = lastMonths.length === 0 ? [] : await db.erpDepreciationLine.groupBy({
+        by: ['assetId', 'componentId'], where: { AND: [{ ...lines, schedulePurpose: 'TAX' }, { OR: lastMonths }] }, _sum: { amountMinor: true }, orderBy: [{ assetId: 'asc' }, { componentId: 'asc' }], take: ROWS_MAX,
+    });
+    for (const l of left) {
+        taxEnds.set(l.assetId, { endsIn: l.endsIn, lastCharge: new Map(lastCharges.filter((x) => x.assetId === l.assetId).map((x) => [x.componentId, x._sum?.amountMinor ?? 0])) });
+    }
     const billIds = [...new Set(details.flatMap((d) => d.sourceBillId ?? []))];
     const bills = await db.erpSupplierBill.findMany({ where: { tenantId, id: { in: billIds } }, select: { id: true, supplierId: true, journalId: true }, take: billIds.length + 1 });
     const parties = await loadSaftParties(db, c, 'SUPPLIER', bills.map((b) => b.supplierId));
@@ -184,7 +205,7 @@ async function pageFacts(db: PrismaTx, c: SaftCompany, details: readonly Detail[
     const monthsCharged = new Map<string, number>();
     for (const m of months) monthsCharged.set(m.assetId, (monthsCharged.get(m.assetId) ?? 0) + 1);
     return {
-        journals: new Map(journals.map((j) => [j.id, { number: j.number as number, day: dateAsDay(j.entryDate) }])), monthsCharged, recognition,
+        journals: new Map(journals.map((j) => [j.id, { number: j.number as number, day: dateAsDay(j.entryDate) }])), monthsCharged, taxEnds, recognition,
         batches: charged.map((x) => ({ assetId: x.assetId, journalId: runOf.get(x.runId) ?? null, amountMinor: x._sum?.amountMinor ?? 0 })),
         changes: events.map((e) => ({ assetId: e.assetId, kind: e.eventKind, day: dateAsDay(e.effectiveOn), journalId: e.journalId, content: e.contentJson as unknown as EventContent })),
         suppliers: new Map(details.flatMap((d) => {
@@ -265,7 +286,7 @@ export async function loadAssets(db: PrismaTx, c: SaftCompany, own: OwnParty, af
         if (!mapped) c.findings.block('ASSET_CLASS_UNMAPPED', d.assetClass.code);
         if (y.opening && !y.facts.recognisedOn.endsWith('-01-01')) c.findings.warn('ASSET_TAKEN_OVER_IN_YEAR', assetCode(d.assetNumber));
         const detail = mapped?.detail as { valuationClass?: string } | null | undefined;
-        const plan = { category: mapped?.targetCode ?? NO_TAX_PLAN, valuationClass: detail?.valuationClass ?? 'Материални', monthsCharged: facts.monthsCharged.get(d.id) ?? 0 };
+        const plan = { category: mapped?.targetCode ?? NO_TAX_PLAN, valuationClass: detail?.valuationClass ?? 'Материални', monthsCharged: facts.monthsCharged.get(d.id) ?? 0, end: facts.taxEnds.get(d.id) ?? null };
         return {
             subject: assetCode(d.assetNumber), records: recordsOf(c, y, d, facts.suppliers.get(d.id) ?? own, plan), movements: movementsOf(c, y, d, facts),
             balances: y.heldAfter

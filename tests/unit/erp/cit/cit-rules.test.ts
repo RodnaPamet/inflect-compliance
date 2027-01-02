@@ -255,7 +255,7 @@ describe('what is left to a person', () => {
 describe('the year against its close', () => {
     const agrees: CitYearChecks = {
         basis: 'LOCKED', resultMinor: cents(10), frozenResultMinor: cents(10), taxDueMinor: cents(1), bookedTaxMinor: cents(1), deferredTaxMinor: ZERO, otherTaxMinor: ZERO, openedMinor: ZERO,
-        ledgerDepreciationMinor: ZERO, registerDepreciationMinor: ZERO, taxDue: [], chargedInDisposalMonth: [], categoryV: [], statements: { toCorrect: false },
+        ledgerDepreciationMinor: ZERO, registerDepreciationMinor: ZERO, taxDue: [], chargedInDisposalMonth: [], taxPlanGoesOn: [], categoryV: [], statements: { toCorrect: false },
         activityReport: { incomingNumber: 'NSI-1', toCorrect: false }, losses: [], priorLosses: null,
     };
     const found = (over: Partial<CitYearChecks>) => citYearFindings(EUR, { ...agrees, ...over }).map((f) => `${f.severity} ${f.code}${f.subject ? ` ${f.subject}` : ''}`);
@@ -279,6 +279,7 @@ describe('the year against its close', () => {
             'WARNING CIT_TAX_LEFT_OUT', 'WARNING CIT_OPENING_RESULT', 'WARNING CIT_DEPRECIATION_OUTSIDE_REGISTER', 'WARNING CIT_STATEMENTS_NOT_APPROVED',
         ]);
         expect(found({ statements: { toCorrect: true } })).toEqual(['WARNING CIT_STATEMENTS_TO_CORRECT']);
+        expect(found({ taxPlanGoesOn: [{ assetNumber: 4, amountMinor: cents(9) }] })).toEqual(['WARNING CIT_TAX_PLAN_GOES_ON 4']);
         expect(found({ chargedInDisposalMonth: [{ assetNumber: 3, periodCode: '2026-07', amountMinor: cents(1) }] })).toEqual(['WARNING CIT_DISPOSAL_MONTH_CHARGED 3']);
     });
 

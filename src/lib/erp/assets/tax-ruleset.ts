@@ -38,8 +38,12 @@ export interface AssetTaxRuleset {
     /** Categories whose rate follows the asset's legal life, so it must be stated. */
     readonly rateMustBeStated: readonly TaxAssetCategory[];
     readonly startRule: TaxStartRule;
-    /** The last month tax depreciation is charged for an asset that is disposed of. */
-    readonly endRule: 'THROUGH_DISPOSAL_MONTH';
+    /**
+     * The last month of tax depreciation of an asset that is disposed of. The
+     * register charges whole months before a disposal, so the returns move the
+     * month's own charge to the tax value (`taxPlanAfterDisposal`).
+     */
+    readonly endRule: 'MONTH_BEFORE_DISPOSAL';
     /** From what value a purchase is a tax asset, by the day it was acquired. Newest first. */
     readonly assetFrom: ReadonlyArray<{ readonly acquiredFrom: string; readonly valueMinor: number }>;
     /** Acquired and in use from a day on: twice the category's rate, never above 100%, through one last month. */
@@ -51,12 +55,12 @@ export interface AssetTaxRuleset {
 export const ASSET_TAX_RULESET: AssetTaxRuleset = {
     version: 'BG_CITA_ART55/2',
     status: 'NOT_REVIEWED',
-    basis: 'ЗКПО, чл. 50 и 55',
+    basis: 'ЗКПО, чл. 50, 55, 58 и 60',
     // VI is one third a year at most, kept as 33.33% so it never exceeds it.
     maxAnnualRateBp: { I: 400, II: 3000, III: 1000, IV: 5000, V: 2500, VI: 3333, VII: 1500 },
     rateMustBeStated: ['VI'],
     startRule: 'MONTH_IN_SERVICE',
-    endRule: 'THROUGH_DISPOSAL_MONTH',
+    endRule: 'MONTH_BEFORE_DISPOSAL',
     assetFrom: [
         { acquiredFrom: '2027-01-01', valueMinor: 100_000 },
         { acquiredFrom: '1900-01-01', valueMinor: 35_790 },
@@ -64,6 +68,15 @@ export const ASSET_TAX_RULESET: AssetTaxRuleset = {
     aiDouble: { from: '2027-01-01', throughPeriod: '2029-12' },
     electricCar: { category: 'V', from: '2026-01-01', maxAnnualRateBp: 5000 },
 };
+
+/**
+ * What a disposal does to an asset's tax plan (чл. 60). It ends at the start of
+ * the month of the disposal (ал. 2), unless the books had written the asset off
+ * in full: then it goes on until tax has too (ал. 3, т. 1 и ал. 4).
+ */
+export function taxPlanAfterDisposal(d: { readonly carryingMinor: number; readonly taxCarryingMinor: number }): 'ENDS' | 'GOES_ON' {
+    return d.carryingMinor === 0 && d.taxCarryingMinor > 0 ? 'GOES_ON' : 'ENDS';
+}
 
 /** The value from which something acquired that day is an asset for tax. The books' own threshold may be lower. */
 export function taxAssetFromMinor(acquiredOn: string, ruleset: AssetTaxRuleset = ASSET_TAX_RULESET): number {

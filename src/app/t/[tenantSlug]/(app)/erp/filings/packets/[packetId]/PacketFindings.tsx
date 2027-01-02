@@ -24,7 +24,7 @@ const SEVERITIES = ['BLOCKER', 'WARNING'] as const;
 const SHOWN = 8;
 
 const ABOUT: Readonly<Record<string, 'asset' | 'year' | 'line' | 'annex'>> = {
-    CIT_TAX_DEPRECIATION_DUE: 'asset', CIT_DISPOSAL_MONTH_CHARGED: 'asset', CIT_CAR_RATE: 'asset',
+    CIT_TAX_DEPRECIATION_DUE: 'asset', CIT_DISPOSAL_MONTH_CHARGED: 'asset', CIT_TAX_PLAN_GOES_ON: 'asset', CIT_CAR_RATE: 'asset',
     CIT_LOSS_DIFFERS_FROM_PRIOR: 'year', CIT_LOSS_EXPIRED: 'year', CIT_LOSS_RIGHT_LOST: 'year', CIT_LOSSES_CHANGE_RULES: 'year', CIT_FORM_NOT_PUBLISHED: 'year',
     CIT_ROW_TO_CONFIRM: 'line', CIT_CREDIT_ABOVE_TAX: 'line', CIT_REDUCTION_ABOVE_TAX: 'line', CIT_INTEREST_BOTH_RULES: 'line', CIT_ANNEX_NEEDED: 'annex',
 };
