@@ -55,6 +55,7 @@ import { logger } from '@/lib/observability/logger';
 import { buildSystemContext } from '../context-system';
 import { logEvent } from '../events/audit';
 import type { RequestContext } from '../types';
+import { handOverLeaversPapersInTx } from './company-papers-tasks';
 import { leaverAccessHooks } from './leaver-access-hooks';
 import type { LeaverAccessCount, LeaverAccessRow, LeaverAccessSource, LeaverScope } from './leaver-access-types';
 import { sentPeerInvitations } from './peer-invitations';
@@ -210,6 +211,11 @@ export async function stopLeaverAccessInTx(
     if (tenantIds.length === 0 || userIds?.length === 0) return [];
     const left = userIds && (await whoHasLeft(db, tenantIds, userIds));
     if (left?.size === 0) return [];
+    // What they were to DO goes to somebody, where what they MADE stops: their
+    // company papers (Inflect Business P38). A workspace that ended has nobody.
+    if (left && userIds) {
+        await handOverLeaversPapersInTx(db, actor, tenantIds.flatMap((tenantId) => userIds.map((userId) => ({ tenantId, userId }))).filter((p) => left.has(pairOf(p))));
+    }
 
     const now = new Date();
     const counts = (await countLeaverAccess(db, { tenantIds, makers: userIds && { in: userIds } }, now)).filter((r) => !left || left.has(pairOf(r)));

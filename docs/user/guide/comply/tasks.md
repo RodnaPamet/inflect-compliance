@@ -49,7 +49,7 @@ Use the page to move compliance work to closure: see what is open, overdue or du
 - **{{ui:tasks.list.addBtn}}** opens the new-task dialog. Only roles that can create tasks see it.
 - The **{{ui:common.ui.filter}}** button holds the search and the filters. Its search box, **{{ui:tasks.list.searchPlaceholder}}**, matches a task's title or its reference, such as TSK-12, as you type. The filters are {{ui:tasks.filters.status}}, {{ui:tasks.filters.type}}, {{ui:tasks.filters.severity}}, {{ui:tasks.filters.source}}, {{ui:tasks.filters.due}}, {{ui:tasks.filters.awaitingReview}}, {{ui:tasks.filters.assignee}} and {{ui:tasks.filters.linkedControl}}. Each active filter shows as a pill beside the button; remove a pill to drop that filter. Filters are kept in the page address, so a filtered view can be bookmarked or shared with a colleague who has access to the workspace.
 - **{{ui:tasks.list.assignedToMe}}** and **{{ui:tasks.list.awaitingMyReview}}** filter to your own work. See below.
-- **{{ui:common.ui.viewsMenu}}** holds **{{ui:tasks.list.showDeleted}}**, for Owners and Admins.
+- **{{ui:common.ui.viewsMenu}}** holds **{{ui:tasks.list.companyPapers}}**, and **{{ui:tasks.list.showDeleted}}** for Owners and Admins.
 - Two settings buttons close the row. The first chooses which table columns are shown, the second which summary cards.
 
 Some filters work differently from the others:

@@ -23,6 +23,7 @@
  *   - evidence-request-due-notification: daily at 08:05 local (NOTIFICATIONS_TZ) (in-app evidence request deadline reminders)
  *   - evidence-request-release: hourly 08:02-20:02 local (NOTIFICATIONS_TZ) (drafts opened on their release date)
  *   - client-request-digest: Mondays at 08:10 local (NOTIFICATIONS_TZ) (the client users' weekly summary email)
+ *   - company-papers-sweep:    daily at 08:15 local (NOTIFICATIONS_TZ) (company papers: overdue bells, papers nobody looks after)
  *   - retention-sweep:         daily at 04:00 UTC (evidence archival)
  *   - notification-dispatch:   daily at 07:00 UTC (single-pass: monitors + digest dispatch)
  *
@@ -685,6 +686,18 @@ export const SCHEDULED_JOBS: ScheduleDefinition[] = [
         tz: env.NOTIFICATIONS_TZ,
         description:
             'Create in-app TASK_DUE notifications for tasks one week before, one day before, and on their due date.',
+        defaultPayload: {},
+    },
+    {
+        name: 'company-papers-sweep',
+        // Daily at 08:15 in NOTIFICATIONS_TZ, after the task and evidence
+        // request scans of the same morning. Every bell is keyed on the paper,
+        // its due day and the step it has reached, so a repeat writes nothing
+        // and a missed day is made up by the next.
+        pattern: '15 8 * * *',
+        tz: env.NOTIFICATIONS_TZ,
+        description:
+            'Ring for company papers past their day (the day after, a week after, then every 30 days) and give a paper nobody looks after to the workspace\'s longest-standing owner.',
         defaultPayload: {},
     },
     {

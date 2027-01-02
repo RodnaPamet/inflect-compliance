@@ -239,6 +239,23 @@ export const STOCK_NOTIFICATIONS = sentences({
         title: 'Most of the AI for {module} is used',
         body: '{module} has used 80 percent or more of the AI that the plan includes this month. Once it is used up, no new agent run, draft or suggestion starts until {date}. Everything else goes on.',
     },
+    // The company papers list (Inflect Business P38). `{date}` is the day the
+    // paper was due (YYYY-MM-DD). `{number}` counts papers, never one a bell.
+    COMPANY_PAPER_OVERDUE: {
+        type: 'GENERAL',
+        title: 'A company paper is overdue',
+        body: '{label} was due on {date} and is not done.',
+    },
+    COMPANY_PAPERS_NOT_WATCHED: {
+        type: 'GENERAL',
+        title: 'Company papers nothing reminds you of',
+        body: 'This many company papers have no open task or no date: {number}.',
+    },
+    COMPANY_PAPERS_YOURS: {
+        type: 'GENERAL',
+        title: 'Company papers are now yours',
+        body: 'You now look after this many company papers: {number}.',
+    },
     // A skill of a module that people here mostly refused (H7), told to owners and admins.
     MODULE_SKILL_PAUSED: {
         type: 'GENERAL',
