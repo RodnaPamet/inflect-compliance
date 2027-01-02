@@ -37,6 +37,7 @@ export function CertificateFilePanel({ certificate: c }: { certificate: BenefitC
             <OfficialFiles
                 id={`erp-benefit-file-${c.sequence}`}
                 level={3}
+                settled={answered}
                 files={data.files}
                 program="NOI"
                 choices={answered || data.preparedBefore || needs.length > 0 ? [] : [{ key: `noi-${c.sequence}`, label: t(`erp.benefits.file.write.${c.annex}`), path, body: {} }]}

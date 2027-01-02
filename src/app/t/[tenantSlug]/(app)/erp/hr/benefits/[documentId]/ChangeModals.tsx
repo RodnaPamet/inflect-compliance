@@ -68,7 +68,7 @@ export function RecordChangeModal({ document: doc, today, ...dialog }: DocumentS
             )}
             <div className={PAIR}>
                 <DayField id="benefit-change-received" label={t('erp.benefits.changes.receivedOn')} required value={draft.receivedOn} onChange={(receivedOn) => set({ receivedOn })} description={t('erp.benefits.changes.receivedHint')} />
-                <TextField id="benefit-change-log" label={t('erp.benefits.changes.logNumber')} required={asks.declaration} value={draft.logNumber} onChange={(logNumber) => set({ logNumber })} description={t('erp.benefits.changes.logHint')} maxLength={15} />
+                <TextField id="benefit-change-log" label={t('erp.benefits.changes.logNumber')} required={asks.declaration} value={draft.logNumber} onChange={(logNumber) => set({ logNumber })} description={asks.declaration ? undefined : t('erp.benefits.changes.logHint')} maxLength={15} />
                 {asks.since && <DayField id="benefit-change-since" label={t('erp.benefits.changes.since')} required value={draft.since} onChange={(since) => set({ since })} description={t('erp.benefits.changes.sinceHint')} />}
                 {asks.death && <DayField id="benefit-change-died" label={t('erp.benefits.changes.diedOn')} required value={draft.diedOn} onChange={(diedOn) => set({ diedOn })} />}
                 {asks.paidLeave && (

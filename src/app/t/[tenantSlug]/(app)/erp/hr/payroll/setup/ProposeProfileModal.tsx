@@ -160,7 +160,7 @@ export function ProposeProfileModal({ bookId, today, latest, onClose, onReread }
                 <p className="text-xs text-content-muted">{t('erp.payroll.profile.floorsHint')}</p>
                 {published ? (
                     <div className="flex flex-wrap items-center justify-between gap-compact">
-                        <p className="min-w-0 flex-1 text-xs text-content-muted" id="erp-payroll-profile-published">
+                        <p className="min-w-0 basis-60 grow text-xs text-content-muted" id="erp-payroll-profile-published">
                             {t('erp.payroll.profile.published.rows', { rows: published.rows.join(', ') })}
                         </p>
                         <Button variant="secondary" size="sm" onClick={fillFromLaw} id="erp-payroll-profile-use-published">

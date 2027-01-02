@@ -49,6 +49,7 @@ export function FilingPanel({ d, onChanged }: { d: DeclarationDetail; onChanged:
                     .filter((form) => d.can.writeFiles && (form === 'D1' ? d.recordCount : d.columnCount) > 0)
                     .map((form) => ({ key: form, label: t(`erp.official.write.${form}`), path: declarationFilePath(d.id), body: { form } }))}
                 onWritten={onChanged}
+                settled={d.outcome !== null}
             />
             {done && (
                 <InlineNotice variant="success" id="erp-declaration-filing-done" onDismiss={() => setDone(null)}>

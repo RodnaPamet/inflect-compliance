@@ -19,7 +19,7 @@ import { useHrSend, useHrT } from './use-hr-ui';
 
 const SHOWN_PROBLEMS = 20;
 
-export function OfficialFiles({ files, choices, program, onWritten, fieldName = (field) => field, id = 'erp-official', level = 2 }: {
+export function OfficialFiles({ files, choices, program, onWritten, fieldName = (field) => field, settled = false, id = 'erp-official', level = 2 }: {
     files: readonly OfficialFileView[];
     /** Empty for somebody who may not write one: they still see the kept files. */
     choices: readonly OfficialFileChoice[];
@@ -28,6 +28,8 @@ export function OfficialFiles({ files, choices, program, onWritten, fieldName = 
     onWritten: () => void;
     /** What a field of this file is called on the screens; its own name when left out. */
     fieldName?: (field: string) => string;
+    /** The authority has answered this record: its files are kept, and how to try one is no longer the question. */
+    settled?: boolean;
     /** One of its own where a page shows several. */
     id?: string;
     level?: 2 | 3;
@@ -70,11 +72,11 @@ export function OfficialFiles({ files, choices, program, onWritten, fieldName = 
     if (files.length === 0 && choices.length === 0) return null;
     const problems = problemsIn(refusal?.details ?? null);
     const missing = missingIn(refusal?.details ?? null);
-    const unproven = files.length === 0 || files.some((f) => !f.layoutAccepted);
+    const unproven = !settled && (files.length === 0 || files.some((f) => !f.layoutAccepted));
     return (
         <section className="space-y-compact" aria-label={t('erp.official.title')} id={`${id}-files`}>
             <Heading level={level}>{t('erp.official.title')}</Heading>
-            <p className="text-sm text-content-muted">{t(`erp.official.how.${program}`)}</p>
+            {!settled && <p className="text-sm text-content-muted">{t(`erp.official.how.${program}`)}</p>}
             {unproven && (
                 <InlineNotice variant="warning" id={`${id}-unproven`} title={t('erp.official.unprovenTitle')}>
                     {t(`erp.official.unproven.${program}`)}
