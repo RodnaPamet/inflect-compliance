@@ -979,6 +979,7 @@ api	audits/inventory/runs/[runId]/compare	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/runs/[runId]/conclusion	POST	REFUSE	REFUSE	ADMIT
 api	audits/inventory/runs/[runId]/decisions	POST	REFUSE	REFUSE	ADMIT
 api	audits/inventory/runs/[runId]/export	GET	REFUSE	REFUSE	ADMIT
+api	audits/inventory/runs/[runId]/report	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/runs/[runId]/results	GET	REFUSE	REFUSE	ADMIT
 api	audits/inventory/runs/[runId]/review	POST	REFUSE	REFUSE	ADMIT
 api	audits/nis2-gap	GET	ADMIT	ADMIT	REFUSE
@@ -1890,6 +1891,8 @@ api	erp/routed-sources/[sourceId]/review	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents	GET	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents/[documentId]	GET	REFUSE	REFUSE	REFUSE
+api	erp/sales-documents/[documentId]/cancellation-protocol	GET	REFUSE	REFUSE	REFUSE
+api	erp/sales-documents/[documentId]/cancellation-protocol	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents/[documentId]/document	GET	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents/[documentId]/notes	POST	REFUSE	REFUSE	REFUSE
 api	erp/sales-documents/[documentId]/pdf	GET	REFUSE	REFUSE	REFUSE
@@ -1934,6 +1937,7 @@ api	erp/supplier-bills/[billId]/order-statement	POST	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills/[billId]/order-statement/confirm	POST	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills/[billId]/post	POST	REFUSE	REFUSE	REFUSE
 api	erp/supplier-bills/[billId]/reject	POST	REFUSE	REFUSE	REFUSE
+api	erp/supplier-bills/[billId]/tax-to-cost	POST	REFUSE	REFUSE	REFUSE
 api	erp/suppliers	GET	REFUSE	REFUSE	REFUSE
 api	erp/suppliers	POST	REFUSE	REFUSE	REFUSE
 api	erp/suppliers/[supplierId]	GET	REFUSE	REFUSE	REFUSE

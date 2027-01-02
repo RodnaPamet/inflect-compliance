@@ -13,6 +13,7 @@ import type { RequestContext } from '@/app-layer/types';
 import { runInTenantContext, type PrismaTx } from '@/lib/db-context';
 import { logEvent, type AuditEventDetails } from '@/app-layer/events/audit';
 import { badRequest, ConflictError, forbidden, internal, notFound } from '@/lib/errors/types';
+import { ERP_BILL_TAX_SOURCE_SYSTEM, ERP_BILLS_SOURCE_SYSTEM } from '@/lib/erp/document-posting';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { dayAsDate, periodBounds } from '@/lib/erp/books';
 import { ERP_TAX_PACKAGES_ACTIVE } from '@/lib/erp/tax-brake';
@@ -29,7 +30,6 @@ import { RETURN_BOXES, type ReturnBoxes } from '@/lib/erp/vat/ruleset';
 import {
     assertErp, assertErpCommandId, assertErpPerson, erpFingerprint, erpPageSize, erpStaleVersion, holdsErpKey, isErpPerson, isErpRecordId, recordErpDenial,
 } from './policy';
-import { ERP_BILLS_SOURCE_SYSTEM } from './document-posting';
 import { ERP_SALES_SOURCE_SYSTEM } from './sales-documents';
 import {
     asJson, cleanPeriodCode, FROZEN_PACKAGE_STATUSES, invalidateDraftsInTx, lockTaxBook, oneOf, readTaxBook, rulesOfPeriod, sofiaDay,
@@ -104,9 +104,10 @@ async function ledgerFacts(db: PrismaTx, tenantId: string, bookId: string, fisca
     })).map((s) => [s.journalId, s]));
     return journals.map((j) => {
         const from = j.reversesJournalId ? reversed.get(j.reversesJournalId) : j.source;
-        const kind = from?.sourceSystem === ERP_SALES_SOURCE_SYSTEM ? 'SALES_DOCUMENT' : from?.sourceSystem === ERP_BILLS_SOURCE_SYSTEM ? 'SUPPLIER_BILL' : null;
+        const kind = from?.sourceSystem === ERP_SALES_SOURCE_SYSTEM ? 'SALES_DOCUMENT' : from?.sourceSystem === ERP_BILLS_SOURCE_SYSTEM || from?.sourceSystem === ERP_BILL_TAX_SOURCE_SYSTEM ? 'SUPPLIER_BILL' : null;
         return {
             journalId: j.id, journalNumber: j.number, source: kind && from ? { kind, id: from.sourceId } : null, netMinor: net.get(j.id) ?? 0,
+            ...(from?.sourceSystem === ERP_BILL_TAX_SOURCE_SYSTEM ? { toCost: true } : {}),
         } as LedgerVatFact;
     });
 }

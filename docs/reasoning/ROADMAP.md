@@ -4,7 +4,7 @@
 > against `49bfc63303`; no cited coverage, evidence or mapping code moved between the two). Supersedes the unreviewed
 > "Tensor Logic implementation roadmap". Findings: [REVIEW.md](REVIEW.md), section "Inflect".
 > Gate results: [Review.csv](Review.csv). Brought up to date on 25 December 2026, with the owner's decisions of
-> 31 December, and on 1 January 2027 for F3 and F4.
+> 31 December, and on 1 and 2 January 2027 for F3 and F4.
 
 ## Current state (true today)
 
@@ -16,7 +16,7 @@
 | F1, the projection | Built, found wrong on 24 December, repaired. It agrees with both real sweeps. |
 | F2, the evidence-gap panel | Built, found wrong, repaired. Off by default. Nobody has measured whether it saves review time. The study is prepared, and nobody has done it. |
 | F3, audit | Planned again in three small steps, and the first is built: a page says when the request its data came from was reopened after the import. The product counts stock against the book itself now, so half of the offline code is removed. The other half runs on made-up fixtures, and nothing in the product reaches it. |
-| F4, ERP and Bulgarian filings | The first slice is run: ERP named all six planned mistakes, and six gaps were found beside them. All six are repaired. No accountant or payroll person has read the fixtures. |
+| F4, ERP and Bulgarian filings | The first slice is run: ERP named all six planned mistakes, and six gaps were found beside them. All six are repaired. Tax that may not be deducted now has a way to the cost, and December waits for it. No accountant or payroll person has read the fixtures. |
 | F5, the invoice evidence chain | Built, found wrong, repaired. One of seven cases failed as written. The owner decided it on 31 December, and it is repaired. A finance person still has to try it. |
 | F6, release per module | Rehearsed on CRM. Not released to a chosen pilot workspace. |
 | C4, say when a read was cut | Built. Three of its five gates had been passed wrongly; all three are repaired. |
@@ -318,6 +318,7 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 | An Editor and a Reader can open ERP's books, and see there what customers owe. Should that change? | No. The user guide says how to give a seller a custom role without ERP | Nothing to build |
 | Six repairs were found by F4's first slice. Are they built? | Yes, all six | Yes, in the change that carries this line (1 January 2027) |
 | A bill is moved to a later month by a second person, and part of its tax is claimed nowhere. Should its own month wait? | No. Warn, and do not hold the month. Repair the false objection found beside it | Yes, both (1 January 2027; F4's row 7) |
+| The law says where tax that may not be deducted goes (read on 2 January 2027, not confirmed by an accountant). Is it built, and may a month wait for it? | Record it and build it. January to November warn, and only December waits | Yes (2 January 2027; "What the law says", under F4) |
 | Are counted tests and seeded random tests accepted where they replaced human or live ones? | Yes, as final. Reviews by people stay open | Nothing to build |
 
 **NIS2's mappings, in production** (`VM check`, run 53061321609, 1 January 2027, six live workspaces, counts only).
@@ -447,9 +448,17 @@ behind Business P03–P26 and the audit snapshot receiver. Then that was true of
   | 4 | An accepted monthly SAF-T file, and then the month's books changed | "Changed since it was filed": the calendar and the file's page. Reopening the month names the file |
   | 5 | An approved pay run that left somebody out, and a close that agreed without a word | The run's number, as a warning in the close. Not who, and not how many |
   | 6 | A hire whose start has passed and whose register record is not registered | A warning in the time month and when it is approved. A restricted hire is named to payroll only |
-  | 7 | A bill a second person moved to a later month, part of whose tax no month claims. Added on 1 January 2027 by the owner's decision | How much of such bills' tax is claimed nowhere, and their numbers: a warning in the close of the month they stand in. Before the year's share of partial credit is recorded it says that the amount is not known |
+  | 7 | A bill a second person moved to a later month, part of whose tax no month claims. Added on 1 January 2027 by the owner's decision | How much of such bills' tax is claimed nowhere, and their numbers: a warning in the close of the month they stand in. Before the year's share of partial credit is recorded it says that the amount is not known. Since 2 January 2027 it names every such bill of the month, and a person can put the tax in the cost |
 
-- **Repairs 2 to 7 only warn.** They hold no month, and there is no new page, no migration and no new setting. None says
+- **What the law says about tax that may not be deducted, and what is built on it (2 January 2027).** It is part of the
+  price of what was bought (СС 16 т. 4, СС 2 т. 5.1; ЗСч чл. 24 ал. 2). It is put there by a correcting entry (ЗСч чл. 11
+  ал. 1 т. 4), in the bill's own month while that is open and in the first open month otherwise. A bill's page now has
+  "Add VAT to the cost", which works the amount out and posts it for the person who asks. January to November warn of a bill
+  whose tax is claimed nowhere, and **December waits until every bill of the year is put right**, as the owner decided. Read
+  in the law on kik-info.com; **no accountant has confirmed it.** Design, sources and limits:
+  `docs/implementation-notes/2027-01-02-bill-vat-to-cost.md`.
+- **Repairs 2 to 7 only warn.** They hold no month, and there is no new page, no migration and no new setting. What holds
+  December is the bullet above. None says
   that a correction is owed. A SAF-T file is compared by the journals posted since, never by its source hash: one new name in the master records
   would mark every file made before.
 - **Ordinary months raise nothing.** A year in one book, with 12 VAT returns, 3 VIES statements and 12 monthly SAF-T files,
@@ -461,16 +470,17 @@ behind Business P03–P26 and the audit snapshot receiver. Then that was true of
   have, and a SAF-T file keeps a hash of their ids in that order. The service and the id decide the order now
   (`frozenPackagesInTx`).
 - **Known limits.**
-  - A late bill of which only a part may be deducted still gets an objection for the rest, until a second person moves it to
-    the later month. That was so before. Once its own month's return is accepted, the other way out that leaves it
-    as it is, is to take the bill back and enter it again under another number.
+  - A late bill claimed straight in a later month, of which only a part may be deducted, still gets an objection for the rest
+    until that rest is put in the cost. Then the month agrees. Taking the bill back and entering it again under another
+    number also closed the month, and does not fit the law: the books then hold a number no document has (ЗСч чл. 6 ал. 1
+    т. 1).
   - **A bill a second person moved is accepted whole, and the tax that no month claims is said as a warning (row 7).** The
-    owner decided on 1 January 2027: warn, do not hold the month. A month that waited could be put right only by taking the
-    bill back and entering it again under a number the supplier did not give it, because no journal and no closing entry may
-    touch a VAT account. So the tax stays on the account until somebody does that, or until ERP has a way to take posted tax
-    that is not deducted to the cost. If the year's share of partial credit is recorded again, the amount moves with it. The
-    yearly correction of partial credit is not in it. The amount is counted bill by bill, so it may differ from the return
-    by up to half a cent for each bill with a partial credit.
+    owner decided on 1 January 2027: warn, do not hold the month. It stays on the account until a person puts it in the
+    cost, and December waits for that. The amount is counted bill by bill, so it may differ from the return by up to half a
+    cent for each bill with a partial credit.
+  - **Not covered by the way to the cost.** The yearly correction of partial credit is a line of December's return, and ERP
+    writes no entry for it. Goods in stock or sold, and an asset already registered, do not pick the amount up: the person
+    chooses the account. A bill left out of every return is not named. December looks at its own year only.
   - **A late bill taken back while the later month still claims its tax is not told apart.** February's close says nothing,
     and it is right: nothing stands in February. March's return lists the 16.00 as a correction of an earlier month, for a
     person to sign, as it lists every late claim. It does not say that the bill is gone. March's close agrees with what was
@@ -478,9 +488,9 @@ behind Business P03–P26 and the audit snapshot receiver. Then that was true of
   - A VIES statement approved and not filed yet, and then made short, is not marked. A return recorded as filed with no file
     in the product cannot be compared. The yearly asset file and the files made on request are not covered.
 - **What waits for people.** The fixtures were built and run by an agent. No person has read them, so none counts as approved.
-  - *An accountant or a tax lead:* (1) is a bill claimed straight in a later month rightly taken as explained in its own, and
-    what should happen when only part of its tax may be deducted: where does the rest go, on which day, and may the month
-    wait for it; (2) does "changed since it was filed" ever mean that a
+  - *An accountant or a tax lead:* (1) is the reading above right: the tax goes to the cost, on the
+    bill's own day or the first open month's, and only the year's end waits; where does the yearly correction of partial
+    credit go in the books (ЗДДС чл. 73 ал. 8), and what happens with goods already sold; (2) does "changed since it was filed" ever mean that a
     correction is owed, for VAT, VIES or SAF-T, and by when; (3) should a missing VIES statement hold the month?
   - *A payroll reviewer*, on the payroll fixtures as a separate set: (4) may the close say that a run left somebody out, in a
     small group too; (5) should a hire not registered yet hold the time month?
@@ -495,7 +505,7 @@ behind Business P03–P26 and the audit snapshot receiver. Then that was true of
   | SAF-T | The file against the ledger, the open items, sales and purchases, and the VAT return's boxes | `tieMonthInTx` and `tieYearInTx` in `src/app-layer/usecases/erp/saft/tie-outs.ts`; the separate validator in `src/lib/erp/saft/validator/` |
   | Filings | One number per receipt; a receipt is not an acceptance; an expired mandate stops a filing; whether a month changed after it was filed | `src/app-layer/usecases/erp/tax-standing.ts`; `src/app-layer/usecases/erp/filing/standing.ts`; `src/app-layer/usecases/erp/filing/attempt-outcomes.ts`; `src/lib/erp/nap-authority.ts` |
 
-**What F4 must never do.** It never writes to the ledger, a tax entry, a package, a packet, an attempt or a statement. It
+**What F4 must never do.** By itself it never writes to the ledger (the entry above is a person's act on a bill's page), a tax entry, a package, a packet, an attempt or a statement. It
 never files, hands off or records a filing, and never changes a filing's status. It never says that a correction is owed or
 gives tax advice. Its strongest sentence is "changed since it was filed". Amounts are compared exactly, in minor
 units, with no tolerance. An unknown input stays unresolved. The SAF-T validator gate stays as it is, and F4 never marks a
@@ -660,11 +670,11 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 | F2, the reviewer study: the material is prepared; what is left is three people's time, and then a measurement on real workspaces | No code |
 | F3, what is left of its plan: orders 2 and 3 | S to M, and S |
 | F4, what is left: three people read the fixtures and answer five questions | No code |
-| F4, a way to take posted tax that is not deducted to the cost. The warning on a moved bill then has something to send a person to. After the accountant's answer (1) | M |
+| F4, an entry for the yearly correction of partial credit. After the accountant's answer (1) | S |
 | F5, what is left: the person test | No code |
 | F6, turning both slices on for a pilot and counting what they flag | S to prepare, then some weeks of use |
 
-### Where it stands (25 December 2026; F3, F4 and the owner's decisions corrected on 1 January 2027)
+### Where it stands (25 December 2026; F3, F4 and the owner's decisions corrected on 1 and 2 January 2027)
 
 | Done | Can be done now, by anybody on the code | Blocked, and by whom |
 |---|---|---|
@@ -677,7 +687,7 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 | An invoice ERP also issued is named, and blocks a second one until it is settled (F5) | — | — |
 | The offline half of F3 (FC2), compared with the product's own count; what the product does itself is removed. F3's order 1: a request reopened after its file was imported is said on the data and on the work that stands on it | — | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study, and after it real workspaces to measure review time on; a finance reviewer for F5; an owner with an operator for F6; a controller, a tax lead and a payroll reviewer for F4's fixtures |
 | The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2) | — | **Other work:** F3 on an audit firm that uses the product; real refusals in F5 on a real accounting provider |
-| F4's first slice, run, and the six gaps it found, repaired. Its follow-up, a moved bill whose tax is not all claimed, is said as a warning and holds nothing | — | **People:** an accountant says where tax that is not deducted goes; then ERP can be given a way to post it there |
+| F4's first slice, run, and the six gaps it found, repaired. Its follow-up, a moved bill whose tax is not all claimed, is said as a warning. Tax that is not deducted has a way to the cost since 2 January 2027, and December waits for it | — | **People:** an accountant confirms the reading of the law, and says where the yearly correction of partial credit goes |
 | History of links and mapping strength, and coverage on two dates, off by default | — | — |
 | Both of NIS2's representations count in inherited coverage, coverage on two dates and the evidence-gap panel | — | — |
 | A help guide for the evidence chain | — | — |

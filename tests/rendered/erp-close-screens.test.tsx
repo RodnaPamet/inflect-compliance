@@ -467,14 +467,14 @@ describe('one close', () => {
         expect(screen.queryByTestId('erp-close-blocker-VIES_NOT_PREPARED')).toBeNull();
     });
 
-    it('says how much VAT of moved bills no month claims, and that it is not known rather than zero', () => {
+    it('says how much VAT of the month\'s bills no month claims, and that it is not known rather than zero', () => {
         const vat = item('VAT');
         const warned = (amountMinor?: string) => ({
             ...vat, reading: { ...vat.reading, warnings: ['501', '502'].map((ref) => ({ code: 'VAT_NOT_CLAIMED', ref, count: 2, ...(amountMinor ? { amountMinor } : {}) })) },
         }) as CloseItemWire;
         const { unmount } = renderRun({ items: [warned('1160')] });
         const said = screen.getByTestId('erp-close-blocker-VAT_NOT_CLAIMED');
-        expect(said).toHaveTextContent(/11\.60.* of the VAT on bills moved to a later month is claimed in no month/);
+        expect(said).toHaveTextContent(/11\.60.* of the VAT on this month’s bills is claimed in no month/);
         expect(said).toHaveTextContent('Concerns: 501, 502');
         expect(byId('erp-close-sign-VAT')).not.toBeNull();
         unmount();
@@ -482,6 +482,22 @@ describe('one close', () => {
         const unknown = screen.getByTestId('erp-close-blocker-VAT_NOT_CLAIMED');
         expect(unknown).toHaveTextContent('How much is not known until');
         expect(unknown).not.toHaveTextContent(/0\.00|\{amount\}/);
+    });
+
+    it('holds December for the same VAT of any bill of the year, names the bills, and links to them', () => {
+        const vat = item('VAT');
+        const held = (amountMinor?: string) => ({
+            ...vat, reading: { ...vat.reading, agrees: false, blockers: ['501', '502'].map((ref) => ({ code: 'VAT_YEAR_NOT_IN_COST', ref, count: 2, ...(amountMinor ? { amountMinor } : {}) })) },
+        }) as CloseItemWire;
+        const { unmount } = renderRun({ items: [held('1720')] });
+        const said = screen.getByTestId('erp-close-blocker-VAT_YEAR_NOT_IN_COST');
+        expect(said).toHaveTextContent(/17\.20.* of the VAT on this year’s bills .* the year cannot be closed without it/);
+        expect(said).toHaveTextContent('Concerns: 501, 502');
+        expect(said.querySelector('a')).toHaveAttribute('href', '/t/acme/erp/bills?book=b1');
+        expect(byId('erp-close-sign-VAT')).toBeNull();
+        unmount();
+        renderRun({ items: [held()] });
+        expect(screen.getByTestId('erp-close-blocker-VAT_YEAR_NOT_IN_COST')).toHaveTextContent('How much is not known until');
     });
 
     it('signs a line that agrees with the version of that line', async () => {
@@ -878,7 +894,7 @@ describe('the words', () => {
         const inside = ['ERP_CLOSE_REVERSED_BY_HAND'];
         expect(reasons.filter((r) => !inside.includes(r) && !(CLOSE_REFUSALS as readonly string[]).includes(r))).toEqual([]);
         const read = serverText(new RegExp(`^${USECASES}/(sources/|steps)|^src/app-layer/usecases/erp/(assets/close-source|tax-standing)`));
-        const blockers = codes(read, /(?:\{ code: |blockersOf\(|named\()'([A-Z]+_[A-Z_]+)'/g);
+        const blockers = codes(read, /(?:\{ code: |blockersOf\(|named\(|left: |otherwise: )'([A-Z]+_[A-Z_]+)'/g);
         expect(blockers.sort()).toEqual([...CLOSE_BLOCKERS].sort());
     });
 

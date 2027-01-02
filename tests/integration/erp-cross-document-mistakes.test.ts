@@ -588,7 +588,7 @@ describe('a month that is filed and not closed yet', () => {
         // Claimed straight in March, a bill is taken only as far as it is claimed: the difference says it, and the month waits.
         await claimInMarch(b, late.id, 'PARTIAL');
         expect(complaintsOf([await vat()])).toEqual(['VAT.VAT_MOVEMENT 960']);
-        expect(notClaimedOf(await vat())).toEqual([]);
+        expect(notClaimedOf(await vat())).toEqual(['0000000501 960 of 1']);
     });
 
     it('a bill the ledger took at another rate than its return is said for what stays on the account', async () => {
@@ -632,7 +632,7 @@ describe('a month that is filed and not closed yet', () => {
         expect(await vatOf(b, '2026-02')).not.toHaveProperty('warnings');
     });
 
-    it('no journal and no closing entry takes that rest off the VAT account, and the filed month is not prepared again for it', async () => {
+    it('no journal and no closing entry of a person takes that rest off the VAT account: only the bill\'s own entry does', async () => {
         const b = await filedFebruary('CD8', '200000913');
         const february = async () => complaintsOf(await closeOf(b, '2026-02'));
         const late = await t.bill(b, seller, '0000000601', '2026-02-24', 8_000);
@@ -640,7 +640,7 @@ describe('a month that is filed and not closed yet', () => {
         await claimInMarch(b, late.id, 'PARTIAL');
         expect(await february()).toEqual(['VAT.VAT_MOVEMENT 960']);
 
-        // The €9.60 belongs to the cost. No journal and no closing entry may put it there.
+        // The €9.60 belongs to the cost, and only the bill's own entry puts it there (erp-bill-tax-to-cost.test.ts).
         const clerk = await t.as('clerk');
         const lines = [{ accountCode: '602', side: 'DEBIT' as const, amount: '9.60' }, { accountCode: '4531', side: 'CREDIT' as const, amount: '9.60' }];
         expect(await reasonOf(draftErpJournal(clerk, b.bookId, { commandId: t.cmd(), entryDate: '2026-02-26', memo: 'Tax to cost', lines }))).toBe('ERP_CONTROL_ACCOUNT_PROTECTED');
@@ -664,7 +664,7 @@ describe('a month that is filed and not closed yet', () => {
         expect(await february()).toEqual([]);
     });
 
-    it('a bill once posted with its tax to recover is put right only by taking it back and entering it again under another number', async () => {
+    it('a bill posted as a cost from the start has nothing to move, and one entered again under another number is the long way round', async () => {
         const b = await filedFebruary('CD9', '200000920');
         const february = async () => complaintsOf(await closeOf(b, '2026-02'));
         // Posted as a cost from the start, tax that may not be deducted is on no VAT account, and there is nothing to explain.
@@ -688,7 +688,7 @@ describe('a month that is filed and not closed yet', () => {
         expect(await reasonOf(postErpSupplierBill(clerk, late.id, { ...asCost, expectedVersion: version }))).toBe('ERP_SOURCE_PAYLOAD_CHANGED');
         expect(await reasonOf(t.bill(b, seller, '0000000702', '2026-02-24', 8_000))).toBe('ERP_BILL_DUPLICATE');
 
-        // Under another number it is taken: posted as a cost, and left out of the returns, which keep the bill under its own number.
+        // Under another number it is taken. The books then hold a number no document has (ЗСч чл. 6 ал. 1 т. 1): moving the tax to cost is the way.
         const again = await t.bill(b, seller, '0000000702-A', '2026-02-24', 8_000, 2000, { post: false });
         await postErpSupplierBill(clerk, again.id, { ...asCost, expectedVersion: again.version });
         await leaveOut(b, again.id);

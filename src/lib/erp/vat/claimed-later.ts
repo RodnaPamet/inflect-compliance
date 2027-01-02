@@ -11,9 +11,14 @@
  * nowhere takes its amount out of what the claimed ones and those a second
  * person moved added, so one entered again is not counted twice. On its own it
  * accounts for nothing.
+ *
+ * Tax moved to the bill's cost left the VAT account by an entry the product
+ * worked out itself. That entry is accounted for as it stands, and so is as
+ * much of the bill's own posting, whoever claims the rest and whatever share
+ * of the year is recorded later.
  */
 
-/** One bill on the month's VAT accounts, in cents, a debit positive. */
+/** One bill's own posting on the month's VAT accounts, in cents, a debit positive. */
 export interface LateBill {
     /** What it posted before the month's return was prepared: a person has seen that. */
     readonly beforeMinor: bigint;
@@ -27,6 +32,8 @@ export interface LateBill {
         | 'OTHER'
         /** What the later return takes as credit, and the whole tax it takes it from. */
         | { readonly creditMinor: bigint; readonly taxMinor: bigint };
+    /** What entries to the bill's cost put on those accounts before the return and after it: a credit, so negative. */
+    readonly toCost?: { readonly beforeMinor: bigint; readonly afterMinor: bigint };
 }
 
 const ZERO = BigInt(0);
@@ -40,14 +47,19 @@ function within(amount: bigint, end: bigint): bigint {
 export function claimedLaterMinor(bills: readonly LateBill[], movedMinor = ZERO): bigint {
     let claimed = ZERO;
     let takenBack = ZERO;
+    let toCost = ZERO;
     for (const b of bills) {
+        const moved = b.toCost ? -(b.toCost.beforeMinor + b.toCost.afterMinor) : ZERO;
+        toCost += b.toCost?.afterMinor ?? ZERO;
         const stands = b.beforeMinor + b.afterMinor;
-        if (b.claim === 'NONE') {
-            if (b.accounts === 0) takenBack += b.afterMinor;
-        } else if (b.claim !== 'OTHER' && b.accounts === 1 && (stands === b.claim.taxMinor || stands === b.claim.creditMinor)) {
+        if (b.claim === 'NONE' && b.accounts === 0) {
+            takenBack += b.afterMinor;
+        } else if (typeof b.claim !== 'string' && b.accounts === 1 && (stands === b.claim.taxMinor || stands === b.claim.creditMinor)) {
             // What stood here before the return was prepared is covered first.
-            claimed += within(b.claim.creditMinor - b.beforeMinor, b.afterMinor);
+            claimed += within(b.claim.creditMinor + moved - b.beforeMinor, b.afterMinor);
+        } else if (moved > b.beforeMinor) {
+            claimed += within(moved - b.beforeMinor, b.afterMinor);
         }
     }
-    return claimed + within(takenBack, -(claimed + (movedMinor > ZERO ? movedMinor : ZERO)));
+    return toCost + claimed + within(takenBack, -(claimed + (movedMinor > ZERO ? movedMinor : ZERO)));
 }

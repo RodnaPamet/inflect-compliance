@@ -2292,7 +2292,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   addresses come from the SAF-T profiles, and a missing one refuses the invoice
   BEFORE a number is used. The protocol under чл. 117 is `ErpSelfChargeProtocol`,
   one writer (`self-charge-protocols.ts`), one live per bill, voided and never
-  deleted; both registers take its number from it. A bill in another currency
+  deleted; both registers take its number from it. The one under чл. 116 ал. 4
+  (`sales-cancellation.ts`) belongs to a VOIDED document alone, until 30 June
+  2028, and changes no register or journal. A bill in another currency
   is approved only with its euro rate. A ruleset is a new version per year:
   changing `BG_VAT_RULESET_2026` or `_2027` changes its hash, and so asks for a
   new accountant's review.

@@ -24078,6 +24078,7 @@
       "ERP_CHART_STARTED": "Starter chart of accounts added",
       "ERP_SALES_DOCUMENT_ISSUED": "Sales document issued",
       "ERP_SALES_DOCUMENT_HELD": "Sales document held",
+      "ERP_CANCELLATION_PROTOCOL_DRAWN_UP": "Cancellation protocol drawn up",
       "ERP_SALES_DOCUMENT_VOIDED": "Sales document voided",
       "ERP_SALES_DOCUMENT_POSTED": "Sales document posted to the ledger",
       "ERP_SUPPLIER_BILL_CAPTURED": "Supplier bill captured",
@@ -26584,6 +26585,148 @@
           "replaced": "Replaced by a later one",
           "lastOld": "The last, given before the last change",
           "last": "The last"
+        }
+      },
+      "marginWorkbook": {
+        "sheets": {
+          "record": "Summary",
+          "periods": "Periods",
+          "groups": "Groups",
+          "groupPeriods": "Group periods",
+          "products": "Products",
+          "productPeriods": "Product periods",
+          "decisions": "Decisions",
+          "conclusions": "Conclusions"
+        },
+        "yes": "Yes",
+        "record": {
+          "client": "Client",
+          "firm": "Audit firm",
+          "audit": "Audit",
+          "name": "Calculation",
+          "sales": "Sales",
+          "salesFile": "File of the sales",
+          "salesHash": "SHA-256 of that file",
+          "currency": "Currency",
+          "vatRate": "VAT rate the sales include, %",
+          "vatNotIncluded": "Taken without VAT",
+          "purchases": "Purchase costs",
+          "purchasesFile": "File of the purchase costs",
+          "purchasesHash": "SHA-256 of that file",
+          "purchasesVatRate": "VAT rate the purchase costs include, %",
+          "noPurchases": "None: only each line's own cost",
+          "period": "Period",
+          "groups": "Product groups",
+          "allGroups": "All",
+          "thinPercent": "Thin below, % of revenue",
+          "sharpPoints": "Sharp move from, points",
+          "thresholds": "Exceptions",
+          "yours": "About the figures",
+          "warning": "Note",
+          "items": "Products sold",
+          "groupsCount": "Product groups",
+          "revenue": "Revenue",
+          "cost": "Cost",
+          "margin": "Margin",
+          "marginPercent": "Margin %",
+          "lines": "Sales lines",
+          "costedLines": "Lines with a cost",
+          "purchaseCostedLines": "Lines whose cost came from purchases",
+          "found": "products found",
+          "shortfall": "shortfall",
+          "kept": "products listed",
+          "listed": "Products listed",
+          "madeBy": "Calculated by",
+          "setAside": "Set aside",
+          "exportedAt": "This file was made, UTC"
+        },
+        "columns": {
+          "what": "What",
+          "value": "Value",
+          "startOn": "First day",
+          "endOn": "Last day",
+          "partial": "Sales cover part of it",
+          "quantity": "Sold",
+          "revenue": "Revenue",
+          "cost": "Cost",
+          "margin": "Margin",
+          "marginPercent": "Margin %",
+          "lines": "Lines",
+          "costedLines": "Lines with a cost",
+          "purchaseCostedLines": "Cost from purchases",
+          "group": "Product group",
+          "items": "Products",
+          "rank": "No.",
+          "code": "Code",
+          "name": "Name",
+          "unit": "Unit",
+          "shortfall": "Shortfall",
+          "belowCostLines": "Lines below their cost",
+          "movedFrom": "Moved from the period of",
+          "movedTo": "To the period of",
+          "decision": "Last decision",
+          "explained": "Explained",
+          "left": "Left unexplained",
+          "note": "Note",
+          "outcome": "Found as",
+          "number": "Number",
+          "about": "Amount it is about",
+          "by": "By",
+          "at": "At, UTC",
+          "conclusion": "Conclusion",
+          "reviewedBy": "Reviewed by",
+          "reviewedAt": "Reviewed at, UTC",
+          "standing": "Standing",
+          "replaced": "Replaced by a later one",
+          "lastOld": "The last, given before the last change",
+          "last": "The last"
+        }
+      },
+      "marginReport": {
+        "title": "Profitability",
+        "made": {
+          "title": "What it was worked out from",
+          "client": "Client",
+          "firm": "Audit firm",
+          "audit": "Audit",
+          "name": "Calculation",
+          "sales": "Sales",
+          "salesFile": "File of the sales",
+          "salesHash": "SHA-256 of that file",
+          "vat": "VAT",
+          "vatRate": "The sales include VAT at {rate}%, taken out",
+          "vatNotIncluded": "The sales are taken without VAT",
+          "purchases": "Cost where a line has none",
+          "noPurchases": "None: only each line's own cost",
+          "period": "Periods",
+          "groups": "Product groups",
+          "allGroups": "All",
+          "madeBy": "Calculated"
+        },
+        "whole": {
+          "items": "Products sold: {items}, in product groups: {groups}."
+        },
+        "columns": {
+          "products": "Products",
+          "found": "Found",
+          "shortfall": "Shortfall",
+          "decision": "Last decision"
+        },
+        "found": {
+          "first": "Shown: the {shown} with the largest shortfall of {kept}; the Excel file has them all.",
+          "undecided": "Not decided"
+        },
+        "products": {
+          "first": "The {shown} with the largest revenue of the {listed} listed; the Excel file has them all, with every period.",
+          "all": "All {listed} listed products; the Excel file has every period of each."
+        },
+        "conclusion": {
+          "title": "Conclusion",
+          "by": "Concluded by",
+          "reviewed": "Reviewed by",
+          "notReviewed": "Not reviewed yet",
+          "outOfDate": "This conclusion was given before the last change to what it stands on.",
+          "none": "No conclusion has been given."
         }
       }
     },
@@ -29943,6 +30086,14 @@
           "NOT_CHOSEN": "Not in the groups the earlier margin was made over"
         }
       }
+    },
+    "result": {
+      "excel": "Excel",
+      "excelFailed": "The Excel file could not be made. Try again.",
+      "excelRefused": "The Excel file could not be made: {why}",
+      "pdf": "PDF",
+      "pdfFailed": "The PDF could not be made. Try again.",
+      "pdfRefused": "The PDF could not be made: {why}"
     }
   },
   "auditInventoryAgeing": {
@@ -46865,7 +47016,7 @@
           "STOCK_LAYERS_DIFFER": "For some items the deliveries still in stock do not add up to the value of the item. Ask support for help.",
           "PAY_RUN_NOT_POSTED": "Some approved pay runs are not in the ledger yet, or their entry waits for a second person. Finish entering them.",
           "PAY_RUN_NOT_APPROVED": "Some pay runs that belong to this month are not approved yet. Approve them or discard them.",
-          "VAT_NOT_CLAIMED": "{amount} of the VAT on bills moved to a later month is claimed in no month. It stays on the VAT account.",
+          "VAT_NOT_CLAIMED": "{amount} of the VAT on this month’s bills is claimed in no month and still stands on the VAT account. It belongs to the cost: open each bill and add it there.",
           "VIES_NOT_PREPARED": "The month has sales to businesses in other EU countries, and no VIES statement is prepared for it. Prepare it.",
           "VIES_CHANGED": "The filed VIES statement holds other sales than the month does now. Check whether it needs to be corrected.",
           "PAY_RUN_PEOPLE_LEFT_OUT": "An approved pay run of this month left somebody out, so these figures do not hold their pay. Check that it is handled separately.",
@@ -46876,9 +47027,13 @@
           "BANK_STATEMENT_GAP": "A bank statement is missing between two others. Import it.",
           "BANK_LINES_UNDECIDED": "Some statement lines may repeat a transaction. Decide which ones are new.",
           "BANK_TRANSACTIONS_OPEN": "Some bank transactions are not in the books of this month yet. Match them, with a day in the month.",
-          "BANK_OTHER_CURRENCY": "This bank account holds entries in a currency it is not kept in. Reverse them and post them again."
+          "BANK_OTHER_CURRENCY": "This bank account holds entries in a currency it is not kept in. Reverse them and post them again.",
+          "VAT_COST_CHANGED": "VAT of these bills was added to their cost, and the bills were then treated another way for VAT. Open each bill, reverse that entry and add the right amount.",
+          "VAT_YEAR_NOT_IN_COST": "{amount} of the VAT on this year’s bills is claimed in no month and still stands on the VAT account. It belongs to the cost, and the year cannot be closed without it: open each bill and add it there.",
+          "VAT_YEAR_COST_CHANGED": "VAT of these bills was added to their cost, and the bills were then treated another way for VAT. The year cannot be closed until each is put right: open the bill, reverse that entry and add the right amount.",
+          "VAT_COST_IN_ASSET": "VAT of these bills is part of the cost of a fixed asset, and the bills were then treated another way for VAT. ERP cannot take it out of the asset. Ask your accountant which entry is needed."
         },
-        "vatClaimNotKnown": "Part of the VAT on bills moved to a later month may be claimed in no month. How much is not known until the year's share of partial credit is recorded.",
+        "vatClaimNotKnown": "Part of the VAT on some bills may be claimed in no month. How much is not known until the year’s share of partial credit is recorded.",
         "blockerNamed": "Concerns: {names}",
         "blockerNamedMore": "Concerns: {names} and {more} more",
         "blockerCount": "Records: {count}",
@@ -46891,7 +47046,8 @@
           "stock": "Open the stock check",
           "payroll": "Open payroll for the month",
           "bank": "Open the bank accounts",
-          "bankMatches": "Open the bank matches"
+          "bankMatches": "Open the bank matches",
+          "bills": "Open the bills"
         },
         "balanceKind": {
           "RECEIVABLE": "Receivables",
@@ -50374,7 +50530,9 @@
         "step": {
           "post": "Enter in the ledger",
           "note": "Correct with a note",
-          "void": "Void"
+          "void": "Void",
+          "cancellation": "Cancellation protocol",
+          "cancellationChange": "Change the protocol"
         },
         "pdf": {
           "bg": "PDF in Bulgarian",
@@ -50475,6 +50633,25 @@
           "ERP_SALES_PRIVATE_BUYER_ABROAD": "Sales to private people abroad are not covered yet, because their country’s VAT may be due. Issue this one elsewhere, with your accountant’s advice.",
           "ERP_SALES_GOODS_ABROAD": "Goods sold abroad are not covered yet: they need proof of transport or an export declaration. Issue this one elsewhere, with your accountant’s advice.",
           "ERP_SALES_CASH_OR_CARD": "Cash and card payments need a fiscal receipt, which Inflect does not print. Choose another way of paying."
+        },
+        "cancellation": {
+          "section": "Cancellation protocol",
+          "title": "Cancellation protocol for {number}",
+          "desc": "You and the customer each keep a signed copy. It is needed when either of you has already put the document in a VAT register.",
+          "replacement": "Issued in its place",
+          "none": "No new document",
+          "option": "{number} · {day} · {customer}",
+          "more": "Showing the next {count} documents by number.",
+          "sameDay": "Both documents were issued on the same day, so the law lets you go without a protocol.",
+          "confirm": "Draw up the protocol",
+          "done": "The protocol is ready to print and sign",
+          "drawnUp": "Drawn up on",
+          "pdf": {
+            "bg": "Protocol in Bulgarian",
+            "en": "Protocol in English"
+          },
+          "sign": "Print it twice and sign both copies with the customer. Inflect sends nothing.",
+          "when": "If the customer has already put this document in their VAT register, they need a cancellation protocol to deduct the tax on the new one."
         }
       },
       "bills": {
@@ -50647,6 +50824,25 @@
           "fixVat": "Choose an account for VAT on purchases, usually 4531.",
           "fixPayable": "Choose an account for what you owe suppliers, usually 401."
         },
+        "moveTax": {
+          "action": "Add VAT to the cost",
+          "title": "Add the VAT to the cost",
+          "description": "{amount} of the VAT on this bill cannot be claimed in a VAT return, so it is part of what the purchase cost you. It moves from account {account} to the cost, with the day of the bill’s own entry, {day}.",
+          "descriptionLater": "{amount} of the VAT on this bill cannot be claimed in a VAT return, so it is part of what the purchase cost you. The bill’s own month is closed, so it moves from account {account} to the cost on {day}, the first day of the next open month.",
+          "confirm": "Add to the cost",
+          "account": "Cost account",
+          "accountHint": "This is usually the bill’s own account. If the goods are already counted in stock, or the purchase is already in the asset register, this entry does not change their value there: ask your accountant which account to use.",
+          "done": "The VAT is added to the cost.",
+          "fact": "VAT added to the cost",
+          "state": {
+            "READY": "{amount} of the VAT on this bill cannot be claimed in a VAT return. It belongs to the cost of the purchase, and is not there yet.",
+            "SHARE_MISSING": "Part of the VAT on this bill cannot be claimed and belongs to the cost. How much is not known until the year’s share of partial credit is recorded on the VAT page.",
+            "NO_OPEN_MONTH": "Part of the VAT on this bill cannot be claimed and belongs to the cost. Open the next month of your books to add it.",
+            "WAITS_FOR_SECOND_PERSON": "An entry that adds {amount} of VAT to the cost is written. A second person has to post it.",
+            "MOVED_OTHERWISE": "{amount} of VAT was added to the cost, and the VAT page now treats this bill another way. Reverse that entry, then add the right amount.",
+            "KEPT_BY_ASSET": "{amount} of VAT is part of the cost of a fixed asset, and the VAT page now treats this bill another way. The entry cannot be reversed while the asset carries it. Ask your accountant which entry is needed."
+          }
+        },
         "protocol": {
           "title": "Protocol for VAT you charge yourself",
           "why": "This supplier is abroad and charged no Bulgarian VAT, so your company charges it to itself. You do that with a protocol, within 15 days of the tax day.",
@@ -50747,7 +50943,13 @@
           "ERP_PROTOCOL_SERIES_MISSING": "Protocols have no numbering yet. Choose one under Company books, then issue the protocol.",
           "ERP_PROTOCOL_REPORTED": "An approved VAT return already includes this. Withdraw the return on the VAT page first.",
           "ERP_SERIES_EXHAUSTED": "This numbering has no numbers left. Choose another one under Company books.",
-          "ERP_PROTOCOL_STATE": "This protocol was voided already."
+          "ERP_PROTOCOL_STATE": "This protocol was voided already.",
+          "ERP_TAX_TO_COST_NOTHING": "This bill has no VAT left to add to the cost.",
+          "ERP_TAX_TO_COST_UNDECIDED": "Decide on the VAT page first how this bill goes into a VAT return.",
+          "ERP_TAX_TO_COST_SHARE_MISSING": "Record the year’s share of partial credit on the VAT page first.",
+          "ERP_TAX_TO_COST_NO_OPEN_MONTH": "No month from this bill’s own on is open. Open the next one under Company books first.",
+          "ERP_TAX_TO_COST_TAKE_BACK": "Reverse the earlier entry for this bill’s VAT first.",
+          "ERP_TAX_TO_COST_BILL_REVERSED": "The bill’s own entry is being reversed. Post or discard that reversal first."
         }
       },
       "checks": {
