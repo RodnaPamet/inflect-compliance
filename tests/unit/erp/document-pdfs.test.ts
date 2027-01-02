@@ -31,7 +31,7 @@ it('an invoice prints everything the Act lists', () => {
     expect(m.supplier).toMatchObject({ name: 'Примерна фирма ООД', details: ['ЕИК: 200000613', 'ДДС №: BG200000613', 'Адрес: ул. Примерна 1, 1000 София'] });
     expect(m.buyer.details).toEqual(['ЕИК: 987654321', 'ДДС №: BG987654321', 'Адрес: бул. Друг 2, 4000 Пловдив']);
     expect(m.rows[0]).toMatchObject({ label: 'Консултация', quantity: '164,6', unit: 'час', unitPrice: '75,00', rate: '20%', net: `12${NBSP}345,00${NBSP}EUR` });
-    expect(m.rows[1]).toMatchObject({ discount: '10%', rate: '0%' });
+    expect(m.rows[1]).toMatchObject({ discount: '10%', rate: '-' });
     expect(m.totals.map((t) => t.amount)).toEqual([`12${NBSP}795,00${NBSP}EUR`, `2${NBSP}469,00${NBSP}EUR`, `15${NBSP}264,00${NBSP}EUR`]);
     expect(m.notes[0]).toBe('Основание за неначисляване на ДДС (ред 2): Освободена доставка, чл. 45 от ЗДДС');
     expect(m.notes.at(-1)).toContain('BG80');
@@ -52,9 +52,29 @@ it('a sale in another currency says its tax base, its VAT and its rate in euro',
     expect(m.rates.slice(2)).toEqual([
         `Преизчислено в евро: 1 EUR = 1,1 USD (28.01.2027${NBSP}г., по ЕЦБ)`,
         `Данъчна основа при 20%: 11${NBSP}222,73${NBSP}EUR, ДДС 2${NBSP}244,55${NBSP}EUR`,
-        `Данъчна основа при 0%: 409,09${NBSP}EUR, ДДС 0,00${NBSP}EUR`,
+        `Данъчна основа, за която не се начислява ДДС: 409,09${NBSP}EUR`,
     ]);
     expect(salesPdfModel(input()).rates).toHaveLength(2);
+});
+
+it.each([
+    ['SERVICE_TO_EU', 'обратно начисляване, чл. 21, ал. 2 от ЗДДС'],
+    ['NOT_REGISTERED', 'чл. 113, ал. 9 от ЗДДС'],
+] as const)('a document whose tax is not the supplier\'s to state, %s, prints no rate and no tax (ЗДДС чл. 114 ал. 4, чл. 113 ал. 9)', (ground, words) => {
+    const line = { label: 'Услуга', netMinor: 90000, vatRateBp: 0, quantity: '10', unit: 'час', unitPrice: '90', ground };
+    const m = salesPdfModel(input({ lines: [line], currency: 'USD', eurRate: '1.1', eurRateDay: '2027-01-28' }));
+    expect(m.rows[0].rate).toBe('-');
+    expect(m.totals.map((t) => t.label)).toEqual(['Данъчна основа', 'Обща сума']);
+    expect([...m.rates, m.rows[0].rate].join(' ')).not.toMatch(/\d%/);
+    expect(m.rates.at(-1)).toBe(`Данъчна основа, за която не се начислява ДДС: 818,18${NBSP}EUR`);
+    expect(m.notes[0]).toContain(words);
+});
+
+it('a service outside the EU prints no rate and says that the tax is nothing', () => {
+    const line = { label: 'Услуга', netMinor: 90000, vatRateBp: 0, quantity: '10', unit: 'час', unitPrice: '90', ground: 'SERVICE_OUTSIDE_EU' as const };
+    const m = salesPdfModel(input({ lines: [line] }));
+    expect(m.rows[0].rate).toBe('-');
+    expect(m.totals[1]).toMatchObject({ label: 'ДДС', amount: `0,00${NBSP}EUR` });
 });
 
 it('from 1 July 2028 a credit note names the account too', () => {
