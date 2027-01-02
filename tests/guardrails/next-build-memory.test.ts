@@ -3,11 +3,14 @@
  *
  * The production build of this product came within 0.2 GB of its 8 GB heap
  * (docs/implementation-notes/2026-12-28-build-memory.md). Three things that Next
- * keeps filled a quarter of it, and more than half while the client is compiled:
+ * keeps filled a quarter of it, and more than half while the client is compiled.
+ * One more took four minutes, the square of the product's size
+ * (docs/implementation-notes/2027-01-02-build-time.md):
  *
  *   - the server's finished compilation, until the whole build had ended;
  *   - the path of each traced file, made anew for every page that uses it;
- *   - the unminified code of every chunk, all read out at once.
+ *   - the unminified code of every chunk, all read out at once;
+ *   - everything below each page and each route handler, walked for each of them anew.
  *
  * Each has a test here that runs Next's own code on something small. They fail when
  * the patch is lost, and when a new version of Next holds on in another way.
@@ -107,6 +110,34 @@ const FEW_AT_ONCE = `
     });
 `;
 
+const MANY_ENTRIES = `
+    require('next/dist/server/require-hook');
+    const { FlightClientEntryPlugin } = require('next/dist/build/webpack/plugins/flight-client-entry-plugin');
+    let walked = 0;
+    const file = (name, rsc, imports) => ({ resource: name, resourceResolveData: { path: name }, loaders: [], buildInfo: { rsc }, buildMeta: {}, imports });
+    const link = (to) => ({ dependency: { request: to.resource }, module: to, resolvedModule: to });
+    const button = file('/p/button.tsx', { type: 'client', isClientRef: true, clientEntryType: 'auto' }, []);
+    const server = [];
+    for (let i = 0; i < 50; i++) server.push(file('/p/server' + i + '.ts', { type: 'server' }, i > 0 ? [link(server[i - 1])] : []));
+    const entries = new Map(), files = [button, ...server];
+    for (let i = 0; i < 40; i++) {
+        const page = file('/p/app/page' + i + '.tsx', { type: 'server' }, [link(server[49]), link(button)]);
+        const root = { ...file('', undefined, [link(page)]), buildInfo: {} };
+        entries.set('app/page' + i + '/page', { dependencies: [{ request: 'next-app-loader?', root }] });
+        files.push(page, root);
+    }
+    const compilation = {
+        entries, modules: new Set(files), options: { context: '/p' },
+        moduleGraph: { getOutgoingConnections: (mod) => { walked++; return mod.imports; }, getParentBlockIndex: () => 0, getResolvedModule: (dependency) => dependency.root },
+    };
+    const plugin = new FlightClientEntryPlugin({ dev: false, appDir: '/p/app', isEdgeServer: false, encryptionKey: '' });
+    const found = [];
+    plugin.injectClientEntryAndSSRModules = (entry) => { found.push(Object.keys(entry.clientImports).join()); return [false, undefined, undefined, { root: file('', undefined, []) }]; };
+    plugin.createClientEntries({ outputPath: '/none' }, compilation).then(() => {
+        process.stdout.write(JSON.stringify({ pagesWithTheButton: found.filter((names) => names === '/p/button.tsx').length, walkedForEachPage: walked > 50 * 40 }));
+    });
+`;
+
 /** Runs a script against Next's own files, in a process that can be asked to collect its garbage. */
 function outcomeOf(script: string): unknown {
     const run = spawnSync(process.execPath, ['--expose-gc', '-e', script], {
@@ -130,5 +161,9 @@ describe('what next build holds in memory', () => {
 
     it('a hundred chunks are read out a few at a time, and each is let go once it is minified', () => {
         expect(outcomeOf(FEW_AT_ONCE)).toEqual({ errors: 0, minified: 100, few: true, firstHeldAtTheEnd: false });
+    }, 90_000);
+
+    it('what no client component is below is passed by, not walked for each page', () => {
+        expect(outcomeOf(MANY_ENTRIES)).toEqual({ pagesWithTheButton: 40, walkedForEachPage: false });
     }, 90_000);
 });

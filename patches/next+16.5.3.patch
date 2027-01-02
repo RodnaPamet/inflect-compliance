@@ -16,6 +16,96 @@ index b1550ca..0680662 100644
                      }, stats));
                  return resolve([
                      result,
+diff --git a/node_modules/next/dist/build/webpack/plugins/flight-client-entry-plugin.js b/node_modules/next/dist/build/webpack/plugins/flight-client-entry-plugin.js
+index 2bf2e8d..900e5b7 100644
+--- a/node_modules/next/dist/build/webpack/plugins/flight-client-entry-plugin.js
++++ b/node_modules/next/dist/build/webpack/plugins/flight-client-entry-plugin.js
+@@ -179,6 +179,7 @@ class FlightClientEntryPlugin {
+         const addActionEntryList = [];
+         const actionMapsPerEntry = {};
+         const createdActionIds = new Set();
++        const leadNowhere = modulesThatLeadNowhere(compilation);
+         // For each SC server compilation entry, we need to create its corresponding
+         // client component entry.
+         (0, _utils1.forEachEntryModule)(compilation, ({ name, entryModule })=>{
+@@ -199,7 +200,8 @@ class FlightClientEntryPlugin {
+                 const { clientComponentImports, actionImports, cssImports } = this.collectComponentInfoFromServerEntryDependency({
+                     entryRequest,
+                     compilation,
+-                    resolvedModule: connection.resolvedModule
++                    resolvedModule: connection.resolvedModule,
++                    leadNowhere
+                 });
+                 actionImports.forEach(([dep, actions])=>actionEntryImports.set(dep, actions));
+                 const isAbsoluteRequest = _path.default.isAbsolute(entryRequest);
+@@ -454,7 +456,7 @@ class FlightClientEntryPlugin {
+         }
+         return collectedActions;
+     }
+-    collectComponentInfoFromServerEntryDependency({ entryRequest, compilation, resolvedModule }) {
++    collectComponentInfoFromServerEntryDependency({ entryRequest, compilation, resolvedModule, leadNowhere }) {
+         // Keep track of checked modules to avoid infinite loops with recursive imports.
+         const visitedOfClientComponentsTraverse = new Set();
+         // Info to collect.
+@@ -463,7 +465,7 @@ class FlightClientEntryPlugin {
+         const CSSImports = new Set();
+         const filterClientComponents = (mod, importedIdentifiers)=>{
+             var _getModuleBuildInfo_rsc;
+-            if (!mod) return;
++            if (!mod || leadNowhere.has(mod)) return;
+             const modResource = getModuleResource(mod);
+             if (!modResource) return;
+             if (visitedOfClientComponentsTraverse.has(modResource)) {
+@@ -770,6 +772,49 @@ function addClientImport(mod, modRequest, clientComponentImports, importedIdenti
+         }
+     }
+ }
++// Patched: the modules from which no client component, style sheet or server action can
++// be reached. Next walks everything below each entry, route handlers too, which took the
++// square of the product's size. Passing these by changes nothing it collects: it remembers
++// where it has been by path, so a path counts only when every module that has it leads nowhere.
++function modulesThatLeadNowhere(compilation) {
++    const importers = new Map();
++    const byResource = new Map();
++    const waiting = [];
++    for (const mod of compilation.modules){
++        const modResource = getModuleResource(mod);
++        if (!modResource) continue;
++        const same = byResource.get(modResource);
++        if (same) same.push(mod);
++        else byResource.set(modResource, [
++            mod
++        ]);
++        const buildInfo = (0, _getmodulebuildinfo.getModuleBuildInfo)(mod);
++        if (!buildInfo || (buildInfo.rsc == null ? void 0 : buildInfo.rsc.actionIds) || (0, _utils.isCSSMod)(mod) || (0, _utils.isClientComponentEntryModule)(mod)) waiting.push(modResource);
++        for (const connection of compilation.moduleGraph.getOutgoingConnections(mod)){
++            const imported = connection.resolvedModule && getModuleResource(connection.resolvedModule);
++            if (!imported) continue;
++            const known = importers.get(imported);
++            if (known) known.add(modResource);
++            else importers.set(imported, new Set([
++                modResource
++            ]));
++        }
++    }
++    const leadSomewhere = new Set(waiting);
++    while(waiting.length > 0){
++        for (const importer of importers.get(waiting.pop()) || []){
++            if (!leadSomewhere.has(importer)) {
++                leadSomewhere.add(importer);
++                waiting.push(importer);
++            }
++        }
++    }
++    const leadNowhere = new Set();
++    for (const [modResource, mods] of byResource){
++        if (!leadSomewhere.has(modResource)) mods.forEach((mod)=>leadNowhere.add(mod));
++    }
++    return leadNowhere;
++}
+ function getModuleResource(mod) {
+     var _mod_resourceResolveData, _mod_resourceResolveData1, _mod_matchResource;
+     const modPath = ((_mod_resourceResolveData = mod.resourceResolveData) == null ? void 0 : _mod_resourceResolveData.path) || '';
 diff --git a/node_modules/next/dist/build/webpack/plugins/minify-webpack-plugin/src/index.js b/node_modules/next/dist/build/webpack/plugins/minify-webpack-plugin/src/index.js
 index fec8339..9dcdf2b 100644
 --- a/node_modules/next/dist/build/webpack/plugins/minify-webpack-plugin/src/index.js
