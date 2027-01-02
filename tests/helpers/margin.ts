@@ -17,6 +17,11 @@ export const marginView = (over: Partial<MarginRunView> = {}): MarginRunView => 
         otherGroups: null, listed: 1,
     },
     warnings: [], decided: { NEGATIVE: NONE, BELOW_COST: NONE, THIN: NONE, SHARP_MOVE: NONE },
+    reconciled: { state: 'NOT_CHECKED', checks: [
+        { check: 'LINES', state: 'NOT_CHECKED', why: 'MADE_BEFORE' }, { check: 'REVENUE', state: 'NOT_CHECKED', why: 'MADE_BEFORE' }, { check: 'OWN_COST', state: 'NOT_CHECKED', why: 'MADE_BEFORE' },
+        { check: 'PERIODS', state: 'MATCH', run: { lines: 1, amount: '30' }, against: { lines: 1, amount: '30' } },
+        { check: 'GROUPS', state: 'MATCH', run: { lines: 1, amount: '30' }, against: { lines: 1, amount: '30' } },
+    ] },
     audit: { id: 'a-1', title: 'FY2025', status: 'IN_PROGRESS' }, closed: false, requestsReopened: [], newer: null, formulasChanged: false,
     conclusions: [], conclusionOutOfDate: false, changedSince: null, lastSignOff: 0, standsOn: 'x', can: { record: true, review: false, export: true }, ...over,
 });

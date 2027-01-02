@@ -14,7 +14,7 @@ jest.mock('@/lib/audit-inventory/runs', () => ({ ...jest.requireActual('@/lib/au
 import { prismaTestClient } from '../helpers/db';
 import { resetMachine } from '../helpers/dataset-work';
 import { inventoryWorld, refusal } from '../helpers/inventory-world';
-import { listMarginResults, listMarginRuns, makeMarginRun, type MarginResultRow, type MarginRunView } from '@/app-layer/usecases/audit-inventory-margin';
+import { getMarginRun, listMarginResults, listMarginRuns, makeMarginRun, type MarginResultRow, type MarginRunView } from '@/app-layer/usecases/audit-inventory-margin';
 import { concludeMarginRun, decideMarginResult } from '@/app-layer/usecases/audit-inventory-run-judgement';
 import { raiseInventoryFollowUp } from '@/app-layer/usecases/audit-inventory-follow-ups';
 import { ConcludeInventoryCountSchema, DecideMarginResultSchema, MakeMarginRunSchema, RaiseInventoryFollowUpSchema, type MakeMarginRunInput } from '@/app-layer/schemas/audit-inventory.schemas';
@@ -356,5 +356,62 @@ describe('the same as a plain walk over the lines', () => {
         expect(sum(run.figures.groups.map(({ all }) => all.cost))).toBe(run.figures.all.cost);
         expect(sum(expected.map(({ revenue }) => revenue))).toBe(run.figures.all.revenue);
         expect(run.warnings).toEqual(purchaseCurrency === 'BGN' ? ['LEV_AND_EURO_COMPARED'] : []);
+        // 8H: every line read once, and the sums as filed are the import's own, to the millionth, whatever VAT and purchases did.
+        expect(run.reconciled.checks.map(({ check, state }) => [check, state])).toEqual(['LINES', 'REVENUE', 'OWN_COST', 'PERIODS', 'GROUPS'].map((check) => [check, 'MATCH']));
+        expect(run.figures.filed!.lines).toBe(sold.length);
+    });
+});
+
+describe('whether a margin reconciles to its sales file (8H)', () => {
+    const sides = (run: MarginRunView) => Object.fromEntries(run.reconciled.checks.map((one) => [one.check, one.state === 'NOT_CHECKED' ? one.why : [one.state, one.run, one.against]]));
+
+    it('holds the lines, the revenue as filed and the lines’ own cost to the import’s sums, and the parts to the whole', async () => {
+        const run = await make(await sales(EXAMPLE));
+        expect(run.reconciled.state).toBe('MATCH');
+        // 50 − 10 + 24 + 30 + 9 = 103 on five lines; A's three lines carry their own cost, 30 − 6 + 16 = 40.
+        expect(sides(run)).toEqual({
+            LINES: ['MATCH', { lines: 5, amount: null }, { lines: 5, amount: null }],
+            REVENUE: ['MATCH', { lines: 5, amount: '103' }, { lines: 5, amount: '103' }],
+            OWN_COST: ['MATCH', { lines: 3, amount: '40' }, { lines: 3, amount: '40' }],
+            PERIODS: ['MATCH', { lines: 5, amount: '103' }, { lines: 5, amount: '103' }],
+            GROUPS: ['MATCH', { lines: 5, amount: '103' }, { lines: 5, amount: '103' }],
+        });
+    });
+
+    it('holds revenue as filed, before VAT comes off, and the costs from purchases are not the file’s', async () => {
+        const run = await make(await sales(EXAMPLE, { vatIncluded: true }), { vatRate: '20', purchases: { datasetId: await purchases(BOUGHT), includesVat: false, vatRate: null } });
+        expect(run.figures.all.revenue).not.toBe('103');
+        expect(run.figures.all.purchaseCostedLines).toBeGreaterThan(0);
+        expect(run.reconciled.state).toBe('MATCH');
+        expect(sides(run).REVENUE).toEqual(['MATCH', { lines: 5, amount: '103' }, { lines: 5, amount: '103' }]);
+        expect(sides(run).OWN_COST).toEqual(['MATCH', { lines: 3, amount: '40' }, { lines: 3, amount: '40' }]);
+    });
+
+    it('says a margin of some groups is not held to the whole file', async () => {
+        const run = await make(await sales(EXAMPLE), { groups: ['G1'] });
+        expect(run.reconciled.state).toBe('NOT_CHECKED');
+        expect(run.reconciled.checks.map((one) => [one.check, one.state === 'NOT_CHECKED' ? one.why : one.state])).toEqual([
+            ['LINES', 'SOME_GROUPS'],
+            ['REVENUE', 'SOME_GROUPS'],
+            ['OWN_COST', 'SOME_GROUPS'],
+            ['PERIODS', 'MATCH'],
+            ['GROUPS', 'MATCH'],
+        ]);
+    });
+
+    it('says so when the file’s total is a millionth away, and when a run kept nothing as filed', async () => {
+        const salesId = await sales(EXAMPLE);
+        const run = await make(salesId);
+        // What a dataset established never changes, so its guard is stepped past, as only a test can.
+        const past = (change: ReturnType<typeof prisma.$executeRaw>) => prisma.$transaction([prisma.$executeRaw`SET LOCAL session_replication_role = replica`, change]);
+        await past(prisma.$executeRaw`UPDATE "AuditDataset" SET "valueTotal" = "valueTotal" + 0.000001 WHERE "id" = ${salesId}`);
+        const read = await getMarginRun(ctxOf(), run.id);
+        expect(read.reconciled.state).toBe('DIFFERS');
+        expect(sides(read).REVENUE).toEqual(['DIFFERS', { lines: 5, amount: '103' }, { lines: 5, amount: '103.000001' }]);
+        expect(sides(read).LINES).toEqual(['MATCH', { lines: 5, amount: null }, { lines: 5, amount: null }]);
+        await past(prisma.$executeRaw`UPDATE "AuditInventoryRun" SET "figures" = "figures" - 'filed' WHERE "id" = ${run.id}`);
+        const before = await getMarginRun(ctxOf(), run.id);
+        expect(before.reconciled.state).toBe('NOT_CHECKED');
+        expect(before.reconciled.checks.map((one) => (one.state === 'NOT_CHECKED' ? one.why : one.state))).toEqual(['MADE_BEFORE', 'MADE_BEFORE', 'MADE_BEFORE', 'MATCH', 'MATCH']);
     });
 });

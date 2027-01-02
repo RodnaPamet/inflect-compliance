@@ -68,7 +68,16 @@ export function MarginsClient({ tenantSlug, initialAuditId }: { tenantSlug: stri
                     header: t('list.setAside'),
                     meta: { cardHidden: true },
                     accessorFn: (r) => (r.setAside ? 1 : 0),
-                    cell: ({ row: { original: r } }) => (r.setAside ? <StatusBadge size="sm" variant="neutral">{t('list.setAside')}</StatusBadge> : null),
+                    cell: ({ row: { original: r } }) =>
+                        r.setAside ? (
+                            <StatusBadge size="sm" variant="neutral">
+                                {t('list.setAside')}
+                            </StatusBadge>
+                        ) : r.reconciled.state === 'DIFFERS' ? (
+                            <StatusBadge size="sm" variant="error">
+                                {t('reconcile.listDiffers')}
+                            </StatusBadge>
+                        ) : null,
                 },
                 {
                     id: 'made',

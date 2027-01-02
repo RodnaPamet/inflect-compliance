@@ -17,7 +17,8 @@ import { resetMachine } from '../helpers/dataset-work';
 import { inventoryWorld, refusal } from '../helpers/inventory-world';
 import { makeMarginRun, type MarginRunView } from '@/app-layer/usecases/audit-inventory-margin';
 import { concludeMarginRun, decideMarginResult } from '@/app-layer/usecases/audit-inventory-run-judgement';
-import { exportMarginRun, readMarginBook } from '@/app-layer/usecases/audit-inventory-margin-export';
+import { exportMarginRun, marginSheets, marginWorkbookWords, readMarginBook } from '@/app-layer/usecases/audit-inventory-margin-export';
+import { marginText } from '@/lib/audit-inventory/margin-text';
 import { marginReportContent, printMarginRun } from '@/app-layer/usecases/audit-inventory-margin-print';
 import { ConcludeInventoryCountSchema, DecideMarginResultSchema, MakeMarginRunSchema } from '@/app-layer/schemas/audit-inventory.schemas';
 import { workspaceTranslator } from '@/lib/i18n/workspace-text';
@@ -112,12 +113,23 @@ describe('a margin’s Excel file and report', () => {
             for (const said of ['<v>600</v>', '<v>443</v>', '<v>157</v>', '<v>26.2</v>', '<v>450</v>', '<v>343</v>', '<v>107</v>', '<v>23.8</v>', '<v>33.3</v>', NOTE, CONCLUSION, 'S2'])
                 expect(text).toContain(said);
             expect(text).toContain(locale === 'en' ? 'Product periods' : 'Продукти по периоди');
+            // 8H: the reconciliation sheet and the Summary's row, every check matching.
+            expect(text).toContain(locale === 'en' ? 'Reconciliation' : 'Равнение');
+            expect(text.split(locale === 'en' ? '>Matches<' : '>Съвпада<').length - 1).toBeGreaterThanOrEqual(5);
         }
 
         const book = await readMarginBook(ctxOf(), run.id);
         expect(book.rows.LISTED.map(({ code }) => code)).toEqual(['S2', 'S', 'E', 'T', 'M', 'L', 'R', 'Z']);
         const en = marginReportContent(book, { wording: await reportWording('en'), tRun: await workspaceTranslator('en', 'auditProfitability') });
-        const [, whole, periods, , found, , conclusion] = en;
+        const [, whole, reconciled, periods, , found, , conclusion] = en;
+        expect(reconciled!.blocks[0]).toEqual({ kind: 'text', text: 'Every figure reconciles to the sales file and adds up, to the cent. Compared exactly, to the millionth, and shown to the cent.' });
+        expect(table(reconciled!.blocks, 0).map(({ run: made, against, state }) => [made, against, state])).toEqual([
+            ['12 lines', '12 lines', 'Matches'],
+            ['12 lines, 600.00 EUR', '12 lines, 600.00 EUR', 'Matches'],
+            ['12 lines, 443.00 EUR', '12 lines, 443.00 EUR', 'Matches'],
+            ['12 lines, 600.00 EUR', '12 lines, 600.00 EUR', 'Matches'],
+            ['12 lines, 600.00 EUR', '12 lines, 600.00 EUR', 'Matches'],
+        ]);
         expect(whole!.blocks[0]).toEqual({
             kind: 'metrics',
             metrics: [
@@ -155,6 +167,27 @@ describe('a margin’s Excel file and report', () => {
         }
         const exported = await prisma.auditLog.findMany({ where: { tenantId: A, entityId: run.id, action: 'INVENTORY_EXPORTED' }, select: { detailsJson: true } });
         expect(exported.map(({ detailsJson }) => (detailsJson as { what: string }).what).sort()).toEqual(['MARGIN_REPORT', 'MARGIN_REPORT', 'MARGIN_WORKBOOK', 'MARGIN_WORKBOOK']);
+    });
+
+    it('write every figure as the page writes it, in both languages (8H)', async () => {
+        const run = await decidedMargin();
+        const book = await readMarginBook(ctxOf(), run.id);
+        const { currency } = book.view.list;
+        for (const locale of ['en', 'bg'] as const) {
+            const page = marginText(locale);
+            const sections = marginReportContent(book, { wording: await reportWording(locale), tRun: await workspaceTranslator(locale, 'auditProfitability') });
+            const [, whole, , periods, , , products] = sections;
+            const all = book.view.figures.all;
+            expect(whole!.blocks[0]).toMatchObject({ metrics: [{ value: page.cents(all.revenue, currency) }, { value: page.cents(all.cost, currency) }, { value: page.cents(all.margin!, currency) }, { value: page.rate(all).text }] });
+            expect(table(periods!.blocks, 0).map(({ revenue, rate }) => [revenue, rate])).toEqual(book.view.figures.periods.map((period) => [page.cents(period.revenue, currency), page.rate(period).text]));
+            expect(table(products!.blocks, 0).map(({ revenue, rate }) => [revenue, rate])).toEqual(book.rows.LISTED.map((row) => [page.cents(row.revenue, currency), page.rate(row).text]));
+            // The workbook holds each of those amounts as the number the page rounds.
+            const sheets = marginSheets(book, await marginWorkbookWords(locale));
+            const periodRows = sheets.find(({ name }) => name === (locale === 'en' ? 'Periods' : 'Периоди'))!.rows;
+            expect(periodRows.map((row) => row.filter((cell) => typeof cell === 'number'))).toEqual(
+                book.view.figures.periods.map((period) => expect.arrayContaining([Number(period.revenue), Number(period.cost), Number(period.margin), Number(page.rate(period).text!.replace(',', '.').replace('%', ''))])),
+            );
+        }
     });
 
     it('are refused without fieldwork, outside the audit edition and for what is not a margin', async () => {

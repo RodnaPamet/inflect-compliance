@@ -407,6 +407,17 @@ The two confined roles of the audit work: `EXTERNAL_AUDITOR` (a firm's auditor g
   sentence for why there is none. The PDF shows only the first products of each list and says so;
   the Excel file has them all. What either says is plain data (`marginSheets`,
   `marginReportContent`), so a test reads it without a file.
+  **Whether it adds up** (8H, #6267): a run keeps, in `figures.filed`, what it read of the file
+  as filed (lines, their value before VAT, the lines' own cost), and `reconcileMargin`
+  (`lib/audit-inventory/margin-reconcile.ts`) holds that, when it is read, to the import's own
+  sums (`AuditDataset.rowsStored`, `valueTotal`, `costValueTotal` and their missing counts), and
+  the periods and groups to the whole, exactly in millionths. Never compare a figure after VAT or
+  purchase costs with the file's total: only the values as filed are the file's. A run made
+  before it kept them, a run of chosen groups and a file whose record is gone say NOT_CHECKED
+  with the reason, never MATCH. Every figure is WRITTEN through `marginText`
+  (`lib/audit-inventory/margin-text.ts`), by the page, the workbook's words and the PDF alike, from
+  its decimal text and never a float; the rules are in the help how-to
+  `docs/user/how-to/audit-firm/work-out-margins.md`.
   Every sign-out goes through `useSignOut` or
   `SignOutForm`, which ask while anything waits; the lint rule
   `local/sign-out-single-seam` holds that.

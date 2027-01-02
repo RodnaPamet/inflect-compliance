@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * ONE MARGIN (Infleqt Audit 8a, 8b, 8c, 8d): the whole, what it found and what the auditor decides
+ * ONE MARGIN (Infleqt Audit 8a, 8b, 8c, 8d, 8H): the whole, whether it reconciles to the sales file, what it found and what the auditor decides
  * and concludes of it, the trend of its margin rate, the margin beside an earlier year's, each
  * period, each product group (opened, with its own trend, periods and products), and the products
  * with the largest revenue, each with every period it sold in. Everything shown is what the run
@@ -43,6 +43,7 @@ import { figureColumns, Products } from './MarginParts';
 import { GroupSheet, MarginTrends } from './MarginTrends';
 import { MarginCompare } from './MarginCompare';
 import { ExportMargin } from './MarginExport';
+import { MarginReconciliation } from './MarginReconciliation';
 
 type GroupRow = MarginFigure & { key: string; group: string | null };
 
@@ -279,6 +280,7 @@ export function MarginClient({ tenantSlug, runId }: { tenantSlug: string; runId:
                         </div>
                     </div>
                     <Whole run={run} />
+                    <MarginReconciliation run={run} />
                     <MarginExceptions at={{ run, onRun, readAgain: readRun }} />
                     <MarginTrends run={run} />
                     <MarginCompare run={run} />
