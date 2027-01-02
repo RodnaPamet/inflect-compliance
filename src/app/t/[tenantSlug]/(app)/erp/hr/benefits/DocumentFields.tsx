@@ -1,12 +1,10 @@
 'use client';
 
-/** What the paper says, as somebody copies it from the paper: a sick note, or an application for a benefit. */
-import { FormField } from '@/components/ui/form-field';
+/** What a sick note says, as somebody copies it from the paper, and what the employer knows of the insured service. */
 import { InlineNotice } from '@/components/ui/inline-notice';
-import { NumberStepper } from '@/components/ui/number-stepper';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { isRefusedReason, SERVICE_STATES, type ApplicationDraft, type FormChoice, type NoteDraft, type ReasonChoice, type ServiceDraft } from '@/lib/erp/benefits/benefits-ui';
-import { APPLICATION_FORMS, needsLeaveOrder, REFUSED_SICK_REASONS, SICK_REASONS, type Continuation, type ServiceState } from '@/lib/erp/benefits/contract';
+import { isRefusedReason, SERVICE_STATES, type NoteDraft, type ReasonChoice, type ServiceDraft } from '@/lib/erp/benefits/benefits-ui';
+import { REFUSED_SICK_REASONS, SICK_REASONS, type Continuation, type ServiceState } from '@/lib/erp/benefits/contract';
 import { DayField } from '../DayField';
 import { useHrT } from '../use-hr-ui';
 import { Choice, TextField } from './fields';
@@ -38,7 +36,7 @@ export function RadioChoice({ id, label, options, value, onChange }: {
     );
 }
 
-const PAIR = 'grid grid-cols-1 gap-default md:grid-cols-2';
+export const PAIR = 'grid grid-cols-1 gap-default md:grid-cols-2';
 
 export function SickNoteFields({ draft, set }: { draft: NoteDraft; set: (part: Partial<NoteDraft>) => void }) {
     const t = useHrT();
@@ -74,53 +72,7 @@ export function SickNoteFields({ draft, set }: { draft: NoteDraft; set: (part: P
             {draft.continuation === 'CONTINUATION' && (
                 <TextField id="benefit-doc-continues" label={t('erp.benefits.field.continuesNumber')} value={draft.continuesNumber} onChange={(continuesNumber) => set({ continuesNumber })} description={t('erp.benefits.hint.continuesNumber')} maxLength={20} />
             )}
-            <TextField id="benefit-doc-log" label={t('erp.benefits.field.logNumber')} required value={draft.logNumber} onChange={(logNumber) => set({ logNumber })} description={t('erp.benefits.hint.logNumber')} maxLength={60} />
-        </>
-    );
-}
-
-export function ApplicationFields({ draft, set }: { draft: ApplicationDraft; set: (part: Partial<ApplicationDraft>) => void }) {
-    const t = useHrT();
-    const orderNeeded = draft.form !== '' && draft.form !== 'OTHER' && needsLeaveOrder(draft.form);
-    return (
-        <>
-            <Choice
-                id="benefit-doc-form"
-                label={t('erp.benefits.field.form')}
-                required
-                options={[...APPLICATION_FORMS, 'OTHER' as const].map((f) => ({ value: f, label: t(`erp.benefits.form.${f}`) }))}
-                value={draft.form}
-                onChange={(v) => set({ form: v as FormChoice })}
-                placeholder={t('erp.benefits.choose')}
-            />
-            {draft.form === 'OTHER' && (
-                <InlineNotice variant="warning" id="benefit-doc-form-refused">
-                    {t('erp.benefits.refusedForm')}
-                </InlineNotice>
-            )}
-            <div className={PAIR}>
-                <TextField id="benefit-doc-basis" label={t('erp.benefits.field.legalBasis')} required value={draft.legalBasis} onChange={(legalBasis) => set({ legalBasis })} description={t('erp.benefits.hint.legalBasis')} maxLength={200} />
-                <TextField id="benefit-doc-capacity" label={t('erp.benefits.field.capacity')} required value={draft.capacity} onChange={(capacity) => set({ capacity })} description={t('erp.benefits.hint.capacity')} maxLength={100} />
-                <DayField id="benefit-doc-from" label={t('erp.benefits.field.leaveFrom')} required value={draft.leaveFrom} onChange={(leaveFrom) => set({ leaveFrom })} />
-                <DayField id="benefit-doc-to" label={t('erp.benefits.field.leaveTo')} required value={draft.leaveTo} onChange={(leaveTo) => set({ leaveTo })} />
-                <DayField id="benefit-doc-starts" label={t('erp.benefits.field.startsOn')} required value={draft.startsOn} onChange={(startsOn) => set({ startsOn })} description={t('erp.benefits.hint.startsOn')} />
-            </div>
-            <p className="text-sm text-content-muted">{t(orderNeeded || draft.form === '' ? 'erp.benefits.hint.order' : 'erp.benefits.hint.orderOptional')}</p>
-            <div className={PAIR}>
-                <TextField id="benefit-doc-order" label={t('erp.benefits.field.orderNumber')} required={orderNeeded} value={draft.orderNumber} onChange={(orderNumber) => set({ orderNumber })} maxLength={60} />
-                <DayField id="benefit-doc-order-day" label={t('erp.benefits.field.orderSignedOn')} required={orderNeeded} value={draft.orderSignedOn} onChange={(orderSignedOn) => set({ orderSignedOn })} />
-                <TextField id="benefit-doc-child" label={t('erp.benefits.field.childName')} required value={draft.childName} onChange={(childName) => set({ childName })} maxLength={200} />
-                <DayField id="benefit-doc-child-born" label={t('erp.benefits.field.childBornOn')} required value={draft.childBornOn} onChange={(childBornOn) => set({ childBornOn })} />
-                <TextField id="benefit-doc-child-id" label={t('erp.benefits.field.childIdentifier')} value={draft.childIdentifier} onChange={(childIdentifier) => set({ childIdentifier })} description={t('erp.benefits.hint.childIdentifier')} maxLength={10} inputMode="numeric" />
-                <TextField id="benefit-doc-birth" label={t('erp.benefits.field.birthCertificate')} required value={draft.birthCertificate} onChange={(birthCertificate) => set({ birthCertificate })} description={t('erp.benefits.hint.birthCertificate')} maxLength={100} />
-                <FormField label={t('erp.benefits.field.childOrder')}>
-                    <NumberStepper id="benefit-doc-child-order" value={draft.childOrder} onChange={(childOrder) => set({ childOrder })} min={1} max={20} />
-                </FormField>
-                <FormField label={t('erp.benefits.field.bornTogether')}>
-                    <NumberStepper id="benefit-doc-born-together" value={draft.bornTogether} onChange={(bornTogether) => set({ bornTogether })} min={1} max={10} />
-                </FormField>
-            </div>
-            <TextField id="benefit-doc-log" label={t('erp.benefits.field.logNumber')} required value={draft.logNumber} onChange={(logNumber) => set({ logNumber })} description={t('erp.benefits.hint.logNumber')} maxLength={60} />
+            <TextField id="benefit-doc-log" label={t('erp.benefits.field.logNumber')} required value={draft.logNumber} onChange={(logNumber) => set({ logNumber })} description={t('erp.benefits.hint.logNumber')} maxLength={15} />
         </>
     );
 }

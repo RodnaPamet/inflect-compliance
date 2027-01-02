@@ -52,6 +52,9 @@ tests/stress/results/
 playwright-report/
 # The PM latency run's figures (scripts/pm-perf/run.mjs)
 pm-perf-report/
+# The copy a security test is run against: its secrets, keys and scope files
+# (scripts/security-copy/cli.ts)
+.security-copy/
 blob-report/
 # ad-hoc Playwright JSON reporter dumps (debugging)
 playwright-results*.json

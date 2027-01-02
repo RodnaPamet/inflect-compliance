@@ -49,7 +49,7 @@ function DetailsFacts({ view }: { view: BenefitDetailsView }) {
     return (
         <Facts
             items={[
-                { label: t('erp.benefits.details.address'), value: `${d.address}, ${d.postcode} ${d.municipality}, ${d.district}` },
+                { label: t('erp.benefits.details.address'), value: `${d.address}, ${d.postcode} ${[d.city, d.municipality, d.district].filter(Boolean).join(', ')}` },
                 { label: t('erp.benefits.details.insuredCode'), value: d.insuredCode },
                 { label: t('erp.benefits.details.account'), value: d.account ? `${d.account.iban}, ${d.account.bank}` : t('erp.benefits.details.accountMissing') },
                 ...(d.account ? [{ label: t('erp.benefits.details.declaredOn'), value: formatDate(d.account.declaredOn) }] : []),
@@ -64,7 +64,7 @@ function DetailsForm({ person, mayReadBank, view, onClose, onSaved, onReread }: 
     const [draft, setDraft] = useState<DetailsDraft>(() => detailsDraftOf(view));
     const set = (part: Partial<DetailsDraft>) => setDraft((d) => ({ ...d, ...part }));
     const account = view.details?.account ?? null;
-    const field = (key: 'address' | 'municipality' | 'district' | 'postcode' | 'insuredCode' | 'phone' | 'contactEmail', required: boolean, maxLength: number, extra: { hint?: boolean; inputMode?: 'numeric' | 'tel' | 'email' } = {}) => (
+    const field = (key: 'address' | 'city' | 'municipality' | 'district' | 'postcode' | 'insuredCode' | 'phone' | 'contactEmail', required: boolean, maxLength: number, extra: { hint?: boolean; inputMode?: 'numeric' | 'tel' | 'email' } = {}) => (
         <TextField
             id={`benefit-details-${key}`}
             label={t(`erp.benefits.details.${key}`)}
@@ -96,14 +96,15 @@ function DetailsForm({ person, mayReadBank, view, onClose, onSaved, onReread }: 
             onReread={onReread}
             onClose={onClose}
         >
-            {field('address', true, 200)}
+            {field('address', true, 100)}
             <div className="grid grid-cols-1 gap-default md:grid-cols-2">
                 {field('postcode', true, 4, { inputMode: 'numeric' })}
-                {field('municipality', true, 100)}
-                {field('district', true, 100)}
+                {field('city', true, 50)}
+                {field('municipality', true, 30)}
+                {field('district', true, 30)}
                 {field('insuredCode', true, 2, { hint: true, inputMode: 'numeric' })}
                 {field('phone', false, 40, { inputMode: 'tel' })}
-                {field('contactEmail', false, 200, { inputMode: 'email' })}
+                {field('contactEmail', false, 50, { inputMode: 'email' })}
             </div>
             <section className="space-y-default border-t border-border-subtle pt-default" aria-labelledby="benefit-details-account-title">
                 <div>

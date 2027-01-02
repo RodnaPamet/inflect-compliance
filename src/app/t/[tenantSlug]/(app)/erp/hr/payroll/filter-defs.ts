@@ -5,7 +5,7 @@ import { CalendarDays, CircleDot } from 'lucide-react';
 import { formatMonthYear } from '@inflect/ui/lib/format-date';
 import { PAY_RUN_STATUSES, recentMonths, type PayrollTranslate } from './payroll-ui';
 
-export const PAYROLL_VIEWS = ['runs', 'rules', 'employer', 'accounts'] as const;
+export const PAYROLL_VIEWS = ['runs', 'year', 'rules', 'employer', 'accounts'] as const;
 export type PayrollView = (typeof PAYROLL_VIEWS)[number];
 
 export const payrollViewOf = (raw: string | null | undefined): PayrollView => PAYROLL_VIEWS.find((v) => v === raw) ?? 'runs';

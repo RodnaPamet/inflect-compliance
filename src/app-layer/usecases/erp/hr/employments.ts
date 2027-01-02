@@ -29,8 +29,9 @@ import { cancelOpenEventsInTx, owedWhere, recordEmploymentEventInTx } from './ev
 import { assertNotForSelf, assertNotOwnRecord } from './own';
 import { assertErpHr, assertPayrollView, holdsPayrollView, openEmploymentWhere } from './policy';
 import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, pageGone, requireDay, todayIn } from './records';
+import { syncCorrectionOwedInTx } from './register-terms';
 import { restrictStepsInTx } from './steps';
-import { checkStatutory, lockStatutoryInTx, sameStatutory, statutoryRecordInTx, writeStatutoryInTx } from './statutory';
+import { assertMinorLeaveInTx, checkStatutory, lockStatutoryInTx, sameStatutory, statutoryRecordInTx, writeStatutoryInTx } from './statutory';
 import { escapeLike } from '@/lib/db/like-text';
 
 /** The only kind of employment this build may keep: a private-sector labour contract. */
@@ -202,6 +203,8 @@ export async function createEmployment(ctx: RequestContext, input: EmploymentCre
                 });
             }
 
+            await assertMinorLeaveInTx(db, ctx, person.id, terms, statutory);
+
             const employmentNumber = await nextNumberInTx(db, ctx.tenantId);
             const employment = await db.erpEmployment.create({
                 data: {
@@ -325,6 +328,9 @@ export async function startEmployment(
                 await refuseApprovedMonthsInTx(db, ctx.tenantId, e.bookId, actualStartOn);
                 return { data: { status: 'ACTIVE', actualStartOn: dayAsDate(actualStartOn) }, action: 'ERP_EMPLOYMENT_STARTED', details: { actualStartOn } };
             });
+            // The register was told the agreed day: another one is owed a correcting record.
+            const hire = await db.erpEmploymentEvent.findFirst({ where: { tenantId: ctx.tenantId, employmentId, eventKind: 'HIRE', status: 'REGISTERED' }, select: { id: true } });
+            if (hire) await syncCorrectionOwedInTx(db, ctx.tenantId, { id: hire.id, today: todayIn((await readEmploymentInTx(db, ctx, employmentId)).timeZone, now) });
             return employmentDetailInTx(db, ctx, employmentId, now);
         }),
     );

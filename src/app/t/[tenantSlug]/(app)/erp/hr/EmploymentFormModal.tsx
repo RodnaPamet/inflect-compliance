@@ -25,6 +25,7 @@ import { ContractTermsFields } from './ContractTermsFields';
 import { EMPTY_CONTRACT, termsOf } from './contract-draft';
 import { HrDialog } from './HrDialog';
 import { HR_EMPLOYERS_PATH } from './hr-ui';
+import { RegisterTermsFields } from './RegisterTermsFields';
 import { EMPTY_STATUTORY, isBlankStatutory, statutoryOf } from './statutory-draft';
 import { StatutoryFields } from './StatutoryFields';
 import { useCommandId, useHrSend, useHrT } from './use-hr-ui';
@@ -134,6 +135,7 @@ export function EmploymentFormModal({
             </div>
             <Heading level={3}>{t('erp.hr.create.contractHeading')}</Heading>
             <ContractTermsFields draft={contract} onChange={setContract} pay="required" idPrefix="erp-hr-new" />
+            <RegisterTermsFields draft={contract} onChange={setContract} first idPrefix="erp-hr-new" />
             <div className="space-y-tight">
                 <Heading level={3}>{t('erp.hr.statutory.title')}</Heading>
                 <p className="text-sm text-content-muted">{t('erp.hr.create.statutoryHint')}</p>

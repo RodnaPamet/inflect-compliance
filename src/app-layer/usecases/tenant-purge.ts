@@ -166,6 +166,9 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpShift',
     'ErpTimeMonthApproval',
     'ErpTimeMonthLine',
+    // P32.3: what the Labour Code asks about overtime and leave.
+    'ErpLabourRecord',
+    'ErpOvertimeAgreement',
     // P23 (U21): the payroll itself, its rules, its results and what it owes.
     // Foreign keys only to the Tenant tombstone, the retained book, employment
     // and journal, and each other; people and accounts are plain ids.
@@ -184,6 +187,7 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     // the retained book, employment and absence, and each other; people,
     // authorities and payments are plain ids.
     'ErpDeclaration',
+    'ErpBenefitChange',
     'ErpDeclarationAttempt',
     'ErpDeclarationAttemptEvent',
     'ErpDeclarationColumn',
@@ -195,7 +199,10 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpInsuredPersonDetail',
     'ErpNoiCertificate',
     'ErpNoiMandate',
+    'ErpOfficialFile',
     'ErpSickDocument',
+    'ErpYearSettlement',
+    'ErpYearStatement',
     // P14.2b: the НАП filing register and the authorities a filing was
     // handed off under are the record of what was filed, when and by whose
     // mandate. An obligation cascades only from its retained book; an

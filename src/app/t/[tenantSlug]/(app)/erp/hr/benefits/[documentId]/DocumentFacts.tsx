@@ -5,11 +5,13 @@ import { Button } from '@/components/ui/button';
 import { cardVariants } from '@/components/ui/card';
 import { Heading } from '@/components/ui/typography';
 import type { ApplicationDetails, SickNoteDetails } from '@/lib/erp/benefits/contract';
+import { CAPACITY_WORDS, LEAVE_WORDS, type Words } from '@/lib/erp/benefits/noi-words';
 import type { BenefitDocumentDetail } from '@/lib/erp/benefits/wire';
 import { cn } from '@inflect/ui/lib/cn';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { Facts, type Fact } from '../../Facts';
 import { useHrT, type HrTranslate } from '../../use-hr-ui';
+import { useNoiWords } from '../use-noi-words';
 
 const range = (t: HrTranslate, from: string, to: string) => t('erp.benefits.absence.option', { from: formatDate(from), to: formatDate(to) });
 
@@ -27,28 +29,43 @@ function noteFacts(t: HrTranslate, d: SickNoteDetails): Fact[] {
     ];
 }
 
-function applicationFacts(t: HrTranslate, d: ApplicationDetails): Fact[] {
+type Say = (words: Words) => string;
+
+function applicationFacts(t: HrTranslate, say: Say, d: ApplicationDetails): Fact[] {
+    const notStated = t('erp.benefits.service.notStated');
     return [
         { label: t('erp.benefits.field.form'), value: t(`erp.benefits.form.${d.form}`) },
-        { label: t('erp.benefits.field.legalBasis'), value: d.legalBasis },
-        { label: t('erp.benefits.field.capacity'), value: d.capacity },
-        { label: t('erp.benefits.field.startsOn'), value: formatDate(d.startsOn) },
+        { label: t('erp.benefits.field.capacity'), value: d.capacity === null ? notStated : say(CAPACITY_WORDS[d.capacity]) },
+        ...(d.leaveReason === null ? [] : [{ label: t('erp.benefits.field.leaveReason'), value: say(LEAVE_WORDS[d.leaveReason]) }]),
         { label: t('erp.benefits.field.leave'), value: range(t, d.leaveFrom, d.leaveTo) },
         {
             label: t('erp.benefits.field.order'),
             value: d.leaveOrder ? t('erp.benefits.orderOf', { number: d.leaveOrder.number, date: formatDate(d.leaveOrder.signedOn) }) : t('erp.hr.common.none'),
         },
-        { label: t('erp.benefits.field.childName'), value: d.child.fullName },
-        { label: t('erp.benefits.field.childBornOn'), value: formatDate(d.child.bornOn) },
-        { label: t('erp.benefits.field.birthCertificate'), value: d.child.birthCertificate },
-        { label: t('erp.benefits.field.childOrder'), value: String(d.child.order) },
-        { label: t('erp.benefits.field.bornTogether'), value: String(d.child.bornTogether) },
+        ...(d.dischargedOn ? [{ label: t('erp.benefits.field.dischargedOn'), value: formatDate(d.dischargedOn) }] : []),
+        ...(d.adoption
+            ? [
+                  { label: t('erp.benefits.field.handedOverOn'), value: formatDate(d.adoption.handedOverOn) },
+                  { label: t('erp.benefits.field.courtOn'), value: formatDate(d.adoption.courtOn) },
+              ]
+            : []),
+        ...d.children.flatMap((c) => [
+            { label: t('erp.benefits.field.childName'), value: c.fullName },
+            { label: t('erp.benefits.field.childBornOn'), value: formatDate(c.bornOn) },
+            ...(c.birthCertificate
+                ? [{
+                      label: t('erp.benefits.field.birthCertificate'),
+                      value: c.birthCertificate.issuedOn ? t('erp.benefits.orderOf', { number: c.birthCertificate.number, date: formatDate(c.birthCertificate.issuedOn) }) : c.birthCertificate.number,
+                  }]
+                : []),
+        ]),
         { label: t('erp.benefits.field.logNumber'), value: d.logNumber },
     ];
 }
 
 export function DocumentFacts({ doc, onOpenDetails }: { doc: BenefitDocumentDetail; onOpenDetails: () => void }) {
     const t = useHrT();
+    const say = useNoiWords();
     const { details, service } = doc;
     const months = (state: string, on: string | null) => (on ? t('erp.benefits.service.withDay', { state: t(`erp.benefits.serviceState.${state}`), date: formatDate(on) }) : t(`erp.benefits.serviceState.${state}`));
     return (
@@ -61,7 +78,7 @@ export function DocumentFacts({ doc, onOpenDetails }: { doc: BenefitDocumentDeta
                     {t('erp.benefits.details.open')}
                 </Button>
             </div>
-            <Facts items={details.form === 'SICK_NOTE' ? noteFacts(t, details) : applicationFacts(t, details)} />
+            <Facts items={details.form === 'SICK_NOTE' ? noteFacts(t, details) : applicationFacts(t, say, details)} />
             <Heading level={3}>{t('erp.benefits.facts.around')}</Heading>
             <Facts
                 items={[

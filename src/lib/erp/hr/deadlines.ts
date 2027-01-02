@@ -10,7 +10,11 @@
  *   person starts work (`startBlocker` in `submissions.ts` holds the second half);
  * - an amendment: within 3 days;
  * - a termination: within 7 days of the day the employment ended;
- * - a refused record: answered within 3 days of the protocol.
+ * - a refused record: answered within 3 days of the protocol;
+ * - a garnishment received or lifted: within 3 days; a compensation under
+ *   чл. 222, ал. 2 or 3 КТ paid, or a court's decision in force: within 7
+ *   (P32.2). None opens an event of its own: each is stated in a correcting
+ *   record of one the register holds.
  *
  * Days are calendar days counted from the day after the event. A last day
  * that is not a working day moves to the next working day.
@@ -32,6 +36,11 @@ export const REGISTER_DEADLINE_DAYS: Readonly<Record<EmploymentEventKind, number
     AMENDMENT: 3,
     TERMINATION: 7,
 };
+
+/** What makes a filed record say something new without the contract changing. */
+export const REGISTER_FACT_DAYS = { GARNISHMENT_RECEIVED: 3, GARNISHMENT_LIFTED: 3, COMPENSATION_PAID: 7, COURT_DECISION: 7 } as const;
+export type RegisterFactKind = keyof typeof REGISTER_FACT_DAYS;
+export const REGISTER_FACT_KINDS = Object.keys(REGISTER_FACT_DAYS) as RegisterFactKind[];
 
 /** Days to answer a refused record, from the day of its protocol. */
 export const REMEDIATION_DEADLINE_DAYS = 3;
@@ -55,6 +64,11 @@ export function registerClockStartsOn(kind: EmploymentEventKind, event: { readon
 /** The last day to submit a record whose clock counts from `from`. */
 export function registerDeadline(kind: EmploymentEventKind, from: CalendarDay): CalendarDay {
     return nextWorkingDay(addCalendarDays(from, REGISTER_DEADLINE_DAYS[kind]));
+}
+
+/** The last day to file a fact of `on`. */
+export function registerFactDeadline(kind: RegisterFactKind, on: CalendarDay): CalendarDay {
+    return nextWorkingDay(addCalendarDays(on, REGISTER_FACT_DAYS[kind]));
 }
 
 /** The last day to answer a refusal whose protocol is dated `protocolOn`. */

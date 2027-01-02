@@ -28,8 +28,16 @@ export const DeclarationSubmitBody = z.object({ expectedVersion: version }).stri
 export const DeclarationApproveBody = z.object({ expectedVersion: version, contentHash: hash, acceptedWarnings: z.array(z.string().max(60)).max(20) }).strict();
 export const DeclarationDiscardBody = z.object({ expectedVersion: version, discardCode: z.enum(DECLARATION_DISCARD_CODES) }).strict();
 export const DeclarationSheetQuery = z.object({ form: z.enum(['D1', 'D6']) }).strict();
+export const DeclarationFileBody = DeclarationSheetQuery;
 export const DeclarationNameBody = z.object({ familyName: z.string().max(120), initials: z.string().max(20), expectedVersion: version.nullable() }).strict();
-export const DeclarationEmployerBody = z.object({ bookId: id, activityRow: z.string().max(10), expectedVersion: version.nullable() }).strict();
+const text = z.string().max(200);
+const EmployerFilingBody = z
+    .object({
+        region: text, municipality: text, city: text, postCode: text, street: text, phone: text, email: text, noiOffice: z.number().int().nullable(),
+        representative: z.object({ firstName: text, middleName: text, familyName: text, position: text }).strict(),
+    })
+    .strict();
+export const DeclarationEmployerBody = z.object({ bookId: id, activityRow: z.string().max(10), filing: EmployerFilingBody.optional(), expectedVersion: version.nullable() }).strict();
 export const DeclarationBookQuery = z.object({ bookId: id }).strict();
 
 export const AttemptPrepareBody = z.object({ authorityId: id, ownerUserId: id, commandId }).strict();

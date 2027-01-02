@@ -957,6 +957,10 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     ErpEmploymentContractVersion: ['baseSalary'],
     ErpEmploymentSubmission: ['registerPayload', 'registerRefusalText'],
     ErpAbsence: ['medicalCertificateRef', 'medicalNote'],
+    // P32.3: why somebody worked past a limit, whether they agreed to it, and
+    // when they first worked. Which protected group a person is in is never
+    // written, and that they may not work overtime is near enough to it.
+    ErpLabourRecord: ['labourFacts'],
     // P23 — what somebody is paid, and where. A component's label can name a
     // court or a creditor; the frozen input, the figures and the change are the
     // whole payslip, and each hash beside them is keyed.
@@ -973,10 +977,19 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     ErpDeclarationColumn: ['columnPayload'],
     ErpDeclarationDispute: ['disputeNote'],
     ErpDeclarationProtocol: ['protocolBase64'],
+    // P32: what an official file says is a whole month of people, and it names
+    // who represents the employer and how to reach them.
+    ErpOfficialFile: ['officialFileBase64'],
+    // P32.3: a person's year of pay, tax and reliefs, and the papers behind them.
+    ErpYearSettlement: ['yearFacts', 'yearFigures', 'differenceEvidence'],
+    ErpYearStatement: ['statementRows'],
+    ErpDeclarationEmployerDetail: ['employerFilingDetails'],
     // A sick note's number, reason and dates, what somebody stated about a
     // person's insured service, and a certificate to НОИ, which repeats them all.
     ErpSickDocument: ['sickDocumentDetails', 'insuredServiceStatement', 'sickHoldReference'],
     ErpNoiCertificate: ['certificatePayload'],
+    // P32.1: a death, the end of a contract or another account, told to НОИ later.
+    ErpBenefitChange: ['benefitChangeDetails'],
     // P09.2 — a campaign revision's subject and text in each language.
     // Named apart from every other model's columns, as above.
     CrmCampaignRevision: [

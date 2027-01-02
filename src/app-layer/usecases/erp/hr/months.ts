@@ -29,13 +29,16 @@ import type { MonthBlockerView, MonthLineView, MonthView, ReopenCause } from '@/
 import { erpPageSize, erpStaleVersion } from '../policy';
 import { assertErpHr, assertPayrollView, holdsHrKey, holdsMedicalView, holdsPayrollView, openEmploymentWhere } from './policy';
 import { actorId, asHrRefusal, employeeNamesInTx, lockTimeMonthsInTx, memberNamesInTx, todayIn } from './records';
-import { readTimeEmploymentsInTx } from './time-employments';
+import { unansweredOvertimeInTx } from './overtime';
+import { bookInTx, readTimeEmploymentsInTx, requireBookInTx } from './time-employments';
 
 /** What one approval covers; a month past either is refused, never cut short. */
 const MONTH_EMPLOYMENTS_MAX = 2000;
 const MONTH_ROWS_MAX = 100_000;
 const MONTH_LINES_MAX = MONTH_EMPLOYMENTS_MAX * ERP_PAY_CODES.length * 2;
 const MONTHS_LISTED = 12;
+/** The largest employer's month is judged, with its year's overtime, in one transaction. */
+const MONTH_TX = { timeout: 60_000 } as const;
 
 const ABSENCE_CODES: readonly ErpPayCodeName[] = ['PAID_LEAVE', 'UNPAID_LEAVE', 'SICKNESS'];
 
@@ -82,22 +85,6 @@ export function timeMonthContentHash(
 function requirePeriod(value: unknown): PeriodBounds {
     if (!isPeriodCode(value)) throw badRequest('A period is YYYY-MM.', { reason: 'ERP_FIELD_INVALID', field: 'period' });
     return periodBounds(value);
-}
-
-/** The employer named, else the one the workspace's employments are on. */
-async function bookInTx(db: PrismaTx, ctx: RequestContext, bookId: string | undefined): Promise<string | null> {
-    const tenantId = ctx.tenantId;
-    if (bookId !== undefined) return (await db.erpBook.findFirst({ where: { id: bookId, tenantId }, select: { id: true } }))?.id ?? null;
-    const first = await db.erpEmployment.findFirst({
-        where: { tenantId, ...openEmploymentWhere(ctx) }, select: { bookId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
-    return first?.bookId ?? null;
-}
-
-async function requireBookInTx(db: PrismaTx, ctx: RequestContext, bookId: string | undefined): Promise<string> {
-    const found = await bookInTx(db, ctx, bookId);
-    if (found === null) throw notFound('Month not found.', { reason: 'ERP_HR_NOT_FOUND' });
-    return found;
 }
 
 async function lastApprovalInTx(db: PrismaTx, tenantId: string, bookId: string, periodCode: string): Promise<ApprovalRow | null> {
@@ -187,10 +174,18 @@ async function previewInTx(db: PrismaTx, tenantId: string, bookId: string, month
         if (!e) throw internal('A month line names an employment that was not read.');
         return { ...l, employmentNumber: e.employmentNumber, employeeId: e.employeeId, restricted: e.restricted };
     }));
+    // The hours stay and are paid, whoever answers.
+    const unanswered = await unansweredOvertimeInTx(db, tenantId, bookId, month);
     return {
         lines,
-        blockers: monthBlockers(month, judged, todayIn(ERP_DEFAULT_TIME_ZONE, new Date())),
-        restrictedIds: new Set(employments.filter((e) => e.restricted).map((e) => e.id)),
+        blockers: [
+            ...monthBlockers(month, judged, todayIn(ERP_DEFAULT_TIME_ZONE, new Date())),
+            ...unanswered.map((o): MonthBlocker => ({
+                code: o.periodCode === month.periodCode ? 'OVERTIME_NOT_ACKNOWLEDGED' : 'OVERTIME_OTHER_MONTH_NOT_ACKNOWLEDGED',
+                employmentId: o.employment.id, employmentNumber: o.employment.employmentNumber, day: o.day,
+            })),
+        ],
+        restrictedIds: new Set([...employments, ...unanswered.map((o) => o.employment)].filter((e) => e.restricted).map((e) => e.id)),
         contentHash: timeMonthContentHash({ bookId, periodCode: month.periodCode, revision: (last?.revision ?? 0) + 1 }, lines),
     };
 }
@@ -351,7 +346,7 @@ export async function getTimeMonth(ctx: RequestContext, period: string, query: {
             // An earlier approval is a record; the month's own read decides what can be done now.
             can: { ...summary.can, approve: false },
         };
-    });
+    }, MONTH_TX);
 }
 
 /** Approve the month for payroll, exactly as previewed. */
@@ -401,7 +396,7 @@ export async function approveTimeMonth(
             },
         });
         return monthViewInTx(db, ctx, bookId, month);
-    }));
+    }, MONTH_TX));
 }
 
 /**

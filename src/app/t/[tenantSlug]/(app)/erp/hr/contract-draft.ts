@@ -5,6 +5,7 @@
  * The pay is text throughout, a decimal and never a float, and is only in the
  * draft of somebody who may read it.
  */
+import type { HoursBasis } from '@/lib/erp/hr/register-codes';
 import { isSalaryText } from '@/lib/erp/hr/register-record';
 import type { ContractBasis, ContractTermsInput, ContractVersionView } from '@/lib/erp/hr/wire';
 import { hoursOfMinutes, minuteOfTime, minutesOfHours, timeOfMinute, wholeNumber } from './hr-ui';
@@ -21,6 +22,11 @@ export interface ContractDraft {
     startTime: string;
     breakMinutes: string;
     annualLeaveDays: string;
+    /** The register's own codes, each empty until somebody knows it. */
+    registerBasis: string;
+    activityCode: string;
+    workplaceCode: string;
+    hoursBasis: HoursBasis | '';
     baseSalary: string;
     salaryCurrency: string;
 }
@@ -38,6 +44,10 @@ export const EMPTY_CONTRACT: ContractDraft = {
     startTime: '09:00',
     breakMinutes: '60',
     annualLeaveDays: '20',
+    registerBasis: '',
+    activityCode: '',
+    workplaceCode: '',
+    hoursBasis: '',
     baseSalary: '',
     salaryCurrency: 'EUR',
 };
@@ -56,6 +66,11 @@ export function draftOf(version: ContractVersionView, keepDays: boolean): Contra
         startTime: timeOfMinute(version.startMinute),
         breakMinutes: String(version.breakMinutes),
         annualLeaveDays: String(version.annualLeaveDays),
+        // A change rests on a ground of its own.
+        registerBasis: keepDays ? (version.registerBasis ?? '') : '',
+        activityCode: version.activityCode ?? '',
+        workplaceCode: version.workplaceCode ?? '',
+        hoursBasis: version.hoursBasis ?? '',
         baseSalary: '',
         salaryCurrency: 'EUR',
     };
@@ -73,6 +88,8 @@ export type ContractProblem =
     | 'startTime'
     | 'breakMinutes'
     | 'annualLeaveDays'
+    | 'activityCode'
+    | 'workplaceCode'
     | 'baseSalary';
 
 /** The terms a draft names, or the first thing wrong with it. The server decides everything again. */
@@ -92,6 +109,8 @@ export function termsOf(draft: ContractDraft, pay: 'required' | 'optional' | 'hi
     if (startMinute === null) return { problem: 'startTime' };
     if (breakMinutes === null) return { problem: 'breakMinutes' };
     if (annualLeaveDays === null) return { problem: 'annualLeaveDays' };
+    if (!/^(\d{4})?$/.test(draft.activityCode.trim())) return { problem: 'activityCode' };
+    if (!/^(\d{5})?$/.test(draft.workplaceCode.trim())) return { problem: 'workplaceCode' };
     if (pay === 'required' ? !isSalaryText(salary) : pay === 'optional' && salary !== '' && !isSalaryText(salary)) return { problem: 'baseSalary' };
     return {
         terms: {
@@ -106,6 +125,10 @@ export function termsOf(draft: ContractDraft, pay: 'required' | 'optional' | 'hi
             startMinute,
             breakMinutes,
             annualLeaveDays,
+            registerBasis: draft.registerBasis || null,
+            activityCode: draft.activityCode.trim() || null,
+            workplaceCode: draft.workplaceCode.trim() || null,
+            hoursBasis: draft.hoursBasis || null,
             // Absent keeps the former pay, which is also what somebody who may not read it sends.
             ...(pay !== 'hidden' && salary !== '' ? { baseSalary: salary, salaryCurrency: draft.salaryCurrency } : {}),
         },

@@ -89,13 +89,12 @@ async function sweep(as: string, slug = world.slug, headers?: Record<string, str
 }
 const all = (answer: string) => Object.fromEntries(FILING_ROUTES.map((r) => [nameOf(r), answer]));
 const reads = FILING_ROUTES.filter((r) => r.method === 'GET');
+/** Asking for payments or a file that are already there changes nothing, and nobody confirms a power of attorney they recorded. */
+const KNOWN = ['POST declarations/[declarationId]/file 200', 'POST declarations/[declarationId]/payments 200', 'POST payroll/runs/[runId]/payments 200', 'POST benefits/mandates/[mandateId]/activation 403 ERP_BENEFIT_SAME_PERSON'];
 /** What an owner holding every key hears: a read answers, and each write is refused for what it says. */
-const FILES = { 'GET declarations/[declarationId]/file': '409 ERP_DECLARATION_LAYOUT_NOT_PINNED', 'GET benefits/certificates/[certificateId]/file': '409 ERP_BENEFIT_LAYOUT_NOT_PINNED' };
-/** Asking for payments that are already there changes nothing, and nobody confirms a power of attorney they recorded. */
-const KNOWN = ['POST declarations/[declarationId]/payments 200', 'POST payroll/runs/[runId]/payments 200', 'POST benefits/mandates/[mandateId]/activation 403 ERP_BENEFIT_SAME_PERSON'];
 async function expectOpen() {
     const got = await sweep(boss);
-    expect(Object.fromEntries(reads.map((r) => [nameOf(r), got[nameOf(r)]]))).toEqual({ ...Object.fromEntries(reads.map((r) => [nameOf(r), '200'])), ...FILES });
+    expect(Object.fromEntries(reads.map((r) => [nameOf(r), got[nameOf(r)]]))).toEqual(Object.fromEntries(reads.map((r) => [nameOf(r), '200'])));
     const shut = Object.entries(got).filter(([n, a]) => !n.startsWith('GET') && !/^40(0|4 ERP_|9)/.test(a) && a !== '404' && !KNOWN.includes(`${n} ${a}`));
     expect(shut).toEqual([]);
 }
@@ -175,7 +174,7 @@ describe('the workspace gains and loses ERP', () => {
             const got = await sweep(boss);
             expect(Object.entries(got).filter(([n, a]) => !n.startsWith('GET') && a !== '403 MODULE_READ_ONLY')).toEqual([]);
             // Choosing who files, and reading an attempt's papers, take the key of whoever may file, and a workspace that may not write has none.
-            const refused = Object.entries(got).filter(([n, a]) => n.startsWith('GET') && a !== '200' && !(n in FILES)).map(([n, a]) => `${n}: ${a}`);
+            const refused = Object.entries(got).filter(([n, a]) => n.startsWith('GET') && a !== '200').map(([n, a]) => `${n}: ${a}`);
             expect(refused).toEqual([
                 'GET declarations/choices: 403',
                 'GET filing-attempts/[attemptId]/protocols/[protocolId]: 403 ERP_HR_PAYROLL_PREPARE_REQUIRED',
@@ -304,7 +303,7 @@ describe('callers that are not a person of this workspace', () => {
             // A list without a book in it is their own, and it is empty.
             const empty = a.status === 200 && ['GET benefits/documents', 'GET benefits/certificates'].includes(nameOf(r)) && /"rows":\[\]/.test(a.text);
             // Said before any record is looked up, so it is the same for every id: the content is unusable, or no file is made at all yet.
-            const blind = a.said === '400 ERP_FIELD_INVALID' || a.said === (FILES as Record<string, string>)[nameOf(r)];
+            const blind = a.said === '400 ERP_FIELD_INVALID';
             if (!empty && !blind && a.status !== 404) wrong.push(`${nameOf(r)}: ${a.said}`);
             for (const word of [...world.planted, world.ids.bookId, 'SYN-FILED']) if (a.text.includes(word)) wrong.push(`${nameOf(r)} says ${word}`);
         }

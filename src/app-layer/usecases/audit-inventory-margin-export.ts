@@ -16,6 +16,7 @@ import { runInTenantContext } from '@/lib/db-context';
 import { forbidden, notFound } from '@/lib/errors/types';
 import { readPartyNames } from '@/lib/edition/party-names';
 import { MARGIN_FOUND, MARGIN_OUTCOMES, marginPercent, type MarginFigure, type MarginFound, type MarginOutcome } from '@/lib/audit-inventory/margin';
+import type { MarginCheckResult } from '@/lib/audit-inventory/margin-reconcile';
 import { workspaceTranslator, type WorkspaceTranslator } from '@/lib/i18n/workspace-text';
 import type { Locale } from '@/lib/locale-constants';
 import { writeXlsx, type XlsxCell, type XlsxSheet } from '@/lib/xlsx/write-xlsx';
@@ -163,6 +164,7 @@ function recordSheet({ view, files, client, firm, madeAt }: MarginBook, { t, tRu
                 : [],
         ),
         [r('listed'), figures.listed],
+        [r('reconciled'), tRun(`reconcile.state.${view.reconciled.state}`)],
         [r('madeBy'), `${nameOf(view.madeBy)}, ${atUtc(view.madeAt)}`],
         ...(view.setAside
             ? ([[r('setAside'), `${nameOf(view.setAside.by)}, ${atUtc(view.setAside.at)}: ${tRun(`aside.code.${view.setAside.code}`)}${view.setAside.note ? `. ${view.setAside.note}` : ''}`]] as Row[])
@@ -320,10 +322,30 @@ function conclusionsSheet({ view }: MarginBook, { t }: Words): XlsxSheet {
     );
 }
 
+/** Whether it adds up, check by check, as the page says it (8H). */
+function reconcileSheet({ view }: MarginBook, { t, tRun }: Words): XlsxSheet {
+    const made = (one: MarginCheckResult) => (one.state === 'NOT_CHECKED' ? null : one);
+    return sheetOf(
+        { t },
+        'reconcile',
+        [
+            { key: 'check', width: 56, wrap: true, cell: (one: MarginCheckResult) => tRun(`reconcile.check.${one.check}`) },
+            { key: 'state', width: 16, cell: (one) => tRun(`reconcile.badge.${one.state}`) },
+            { key: 'runLines', cell: (one) => made(one)?.run.lines ?? '' },
+            { key: 'runAmount', width: 18, cell: (one) => amountCell(made(one)?.run.amount ?? null) },
+            { key: 'againstLines', cell: (one) => made(one)?.against.lines ?? '' },
+            { key: 'againstAmount', width: 18, cell: (one) => amountCell(made(one)?.against.amount ?? null) },
+            { key: 'notChecked', width: 60, wrap: true, cell: (one) => (one.state === 'NOT_CHECKED' ? tRun(`reconcile.notChecked.${one.why}`) : '') },
+        ],
+        view.reconciled.checks,
+    );
+}
+
 /** The sheets of one margin, in the order the file has them. Pure, so a test reads them without a file. */
 export function marginSheets(book: MarginBook, words: Words): XlsxSheet[] {
     return [
         recordSheet(book, words),
+        reconcileSheet(book, words),
         periodsSheet(book, words),
         groupsSheet(book, words),
         groupPeriodsSheet(book, words),

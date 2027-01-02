@@ -23,7 +23,7 @@ import { saveDeclarationEmployer, saveDeclarationName } from '@/app-layer/usecas
 import { keepProtocol, readProtocol } from '@/app-layer/usecases/erp/hr/declarations/outcomes';
 import { proposeDeclarationPayments } from '@/app-layer/usecases/erp/hr/declarations/payments';
 import { recordAttemptStep } from '@/app-layer/usecases/erp/hr/declarations/steps';
-import { exportDeclarationFile, exportDeclarationSheet, readDeclaration, readDeclarationMonth, readDeclarationRecord } from '@/app-layer/usecases/erp/hr/declarations/views';
+import { exportDeclarationSheet, readDeclaration, readDeclarationMonth, readDeclarationRecord } from '@/app-layer/usecases/erp/hr/declarations/views';
 import { withdrawErpPaymentObligation } from '@/app-layer/usecases/erp/payment-obligations';
 
 jest.mock('@/lib/erp/declarations/brakes', () => require('../helpers/erp-declaration-brakes').mockedBrakes());
@@ -40,7 +40,7 @@ let authorityId: string;
 beforeAll(async () => {
     w = await openPayoutShop(prisma, 'decl');
     people = [];
-    for (const name of ['Synthetic Test Alfa', 'Synthetic Test Bravo', 'Synthetic Test Charlie']) people.push(await w.shop.person(name));
+    for (const name of ['Синтетична Тестова Алфова', 'Синтетична Тестова Браво', 'Синтетична Тестова Чарлиева']) people.push(await w.shop.person(name));
     await w.shop.work(people, JULY);
     await w.shop.approveMonth(JULY);
     await w.shop.pay(JULY);
@@ -130,7 +130,7 @@ it('one rejection repeats no accepted filing and no payment', async () => {
     expect(between.liabilities.map((l) => l.difference)).toEqual(['0.00', '0.00', '0.00', '0.00']);
 
     // ── The correction ───────────────────────────────────────────────────
-    await saveDeclarationName(w.clerk, people[1].id, { familyName: 'Bravo', initials: 'ST', expectedVersion: null });
+    await saveDeclarationName(w.clerk, people[1].id, { familyName: 'Браво', initials: 'СТ', expectedVersion: null });
     const again = await approved(await prepare());
     const second = await readDeclaration(w.clerk, again.id);
     expect(second.records.map((r) => [r.employmentId, r.code])).toEqual([[people[1].id, 'INITIAL']]);
@@ -207,9 +207,8 @@ it('keeps a protocol as it came, once, and says who read what', async () => {
 
     const d = a.declarationId as string;
     const record = await readDeclarationRecord(w.clerk, d, (await readDeclaration(w.clerk, d)).records[0].id, 'en');
-    expect(record.fields.find((f) => f.item === '6')?.value).toBe('ALFA');
+    expect(record.fields.find((f) => f.item === '6')?.value).toBe('АЛФОВА');
     expect((await exportDeclarationSheet(w.clerk, d, 'D1', 'bg')).csv.trim().split('\n')).toHaveLength(4);
-    expect(await reasonOf(exportDeclarationFile(w.clerk, d))).toBe('ERP_DECLARATION_LAYOUT_NOT_PINNED');
     const trail = await prisma.auditLog.findMany({ where: { tenantId: w.tenantId, entity: 'ErpDeclaration', entityId: d }, select: { action: true } });
     expect(trail.map((t) => t.action)).toEqual(expect.arrayContaining(['ERP_DECLARATION_READ', 'ERP_DECLARATION_RECORD_READ', 'ERP_DECLARATION_SHEET_EXPORTED']));
 
@@ -218,7 +217,7 @@ it('keeps a protocol as it came, once, and says who read what', async () => {
     expect(salary).toBeGreaterThan(100_000);
     const stored = await prisma.$queryRaw<unknown[]>`SELECT r.*, d."findingsJson", d."contentHash" FROM "ErpDeclarationRecord" r JOIN "ErpDeclaration" d ON d."id" = r."declarationId" WHERE d."id" = ${d}`;
     const audited = await prisma.auditLog.findMany({ where: { tenantId: w.tenantId } });
-    for (const text of [JSON.stringify(stored), JSON.stringify(audited)]) expect([amountsIn(text, [salary]), text.includes('ALFA')]).toEqual([[], false]);
+    for (const text of [JSON.stringify(stored), JSON.stringify(audited)]) expect([amountsIn(text, [salary]), text.includes('АЛФОВА')]).toEqual([[], false]);
 });
 
 it('withdraws what is owed only while no declaration needs it', async () => {

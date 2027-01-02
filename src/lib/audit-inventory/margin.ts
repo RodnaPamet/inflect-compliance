@@ -109,6 +109,15 @@ export interface MarginPeriodFigure extends MarginFigure {
     partial: boolean;
 }
 
+/** What the statement read of the sales file, before VAT and purchases: `figures.filed` (8H). */
+export interface MarginFiled {
+    lines: number;
+    valueLines: number;
+    value: string;
+    ownCostLines: number;
+    ownCost: string;
+}
+
 export interface MarginFigures {
     /** `items`: the products sold; `groups`: the product groups, the lines without one counted as one. */
     all: MarginFigure & { items: number; groups: number };
@@ -123,6 +132,8 @@ export interface MarginFigures {
     listed: number;
     /** Of each exception, how many products it found and how many are kept. Absent on a run of the first rules. */
     found?: Record<MarginFound, { items: number; kept: number; shortfall: string }>;
+    /** What the statement read of the file as it is, for the page to reconcile to the import's totals. Absent on a run made before 8H. */
+    filed?: MarginFiled;
 }
 
 const ZERO = BigInt(0);

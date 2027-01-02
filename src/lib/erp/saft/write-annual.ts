@@ -44,7 +44,7 @@ export function writeAsset(w: SaftXmlWriter, a: SaftAsset): void {
             w.group('ValuationDAP', () => {
                 w.raw('ValuationClass', t.valuationClass).raw('CategoryTaxDepreciable', t.category).money('TaxDepreciableValue', t.depreciableMinor).money('AccruedTaxDepreciation', t.accruedBeginMinor);
                 w.money('TaxValueAsset', t.openValueMinor).raw('AnnualTaxDepreciationRate', percent(t.annualRateBp));
-                w.raw('MonthChangeAssetValue', '0').raw('MonthSuspensionResumptionAccrual', '0').raw('MonthWriteOffAccounting', t.monthWrittenOff).raw('MonthWriteOffTax', t.monthWrittenOff);
+                w.raw('MonthChangeAssetValue', '0').raw('MonthSuspensionResumptionAccrual', '0').raw('MonthWriteOffAccounting', t.monthWrittenOff).raw('MonthWriteOffTax', t.taxMonthWrittenOff);
                 w.raw('NumberMonthsDepreciationDuring', t.monthsCharged).money('DepreciationForPeriod', t.chargedMinor).money('AccumulatedDepreciation', t.accumulatedMinor).money('TaxValueEndPeriod', t.endValueMinor);
             });
         });

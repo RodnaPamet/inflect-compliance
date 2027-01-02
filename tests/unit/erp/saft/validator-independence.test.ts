@@ -2,6 +2,9 @@
  * The exporter and the validator share no code, so a mistake in one is not a
  * mistake in both. The validator reads its own part of the folder and the
  * stored schema; the exporter takes `validateSaft` from it and nothing else.
+ * One more validator, the one that holds НАП's and НОИ's employee files against
+ * their schemas, takes the XML reader alone, and the SAF-T exporter does not
+ * know it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,6 +14,9 @@ import { REPO_ROOT, repoRelativeFiles } from '../../../helpers/repo-files';
 const SAFT = 'src/lib/erp/saft/';
 const OWN = [`${SAFT}validator/`, `${SAFT}schema/`];
 const ENTRY = [`${SAFT}validator`, `${SAFT}validator/index`];
+/** The other validator, and the one thing it takes. */
+const OTHER_VALIDATOR = 'src/lib/erp/official/xsd.ts';
+const READER = `${SAFT}validator/xml`;
 const isOwn = (file: string) => OWN.some((folder) => file.startsWith(folder));
 
 type Import = { readonly target: string; readonly names: readonly string[] };
@@ -50,6 +56,7 @@ function shared(file: string, source: string): string[] {
     return importsOf(file, source).flatMap(({ target, names }) => {
         if (isOwn(file)) return target.startsWith('node:') || OWN.some((folder) => `${target}/`.startsWith(folder)) ? [] : [`${file} reads ${target}`];
         if (!OWN.some((folder) => `${target}/`.startsWith(folder))) return [];
+        if (file === OTHER_VALIDATOR && target === READER && names.join() === 'readXml') return [];
         const taken = names.filter((name) => !['validateSaft', 'SaftVerdict', 'SaftFinding', 'SaftExpected'].includes(name));
         return ENTRY.includes(target) && taken.length === 0 ? [] : [`${file} takes ${names.join(', ')} from ${target}`];
     });
@@ -73,6 +80,10 @@ it.each([
     [`${SAFT}schema/index.ts`, "const codes = await import('../codes');"],
     [`${SAFT}write-monthly.ts`, "import { cents } from './validator/amounts';"],
     [`${SAFT}write-monthly.ts`, "import { loadSchema, validateSaft } from './validator';"],
+    [`${SAFT}write-monthly.ts`, "import { readXml } from './validator/xml';"],
+    ['src/lib/erp/official/xml.ts', "import { readXml } from '@/lib/erp/saft/validator/xml';"],
+    [OTHER_VALIDATOR, "import { readXml, LineIndex } from '@/lib/erp/saft/validator/xml';"],
+    [OTHER_VALIDATOR, "import { validateSaft, loadSchema } from '@/lib/erp/saft/validator';"],
     [`${SAFT}write-monthly.ts`, "import * as all from '@/lib/erp/saft/validator';"],
     ['src/app-layer/usecases/erp/filings.ts', "import { publishedSchemaBytes } from '@/lib/erp/saft/schema';"],
 ])('%s may not hold %s', (file, line) => {
@@ -81,4 +92,11 @@ it.each([
 
 it('the exporter may take the verdict', () => {
     expect(shared(`${SAFT}write-monthly.ts`, "import { validateSaft, type SaftVerdict } from './validator';")).toEqual([]);
+});
+
+it('the exporter does not know the other validator, and that one reads nothing of the exporter', () => {
+    const source = (file: string) => importsOf(file, fs.readFileSync(path.join(REPO_ROOT, file), 'utf8')).map((one) => one.target);
+    const exporter = files.filter((file) => file.startsWith(SAFT) && !isOwn(file));
+    expect(exporter.flatMap(source).filter((target) => target.startsWith('src/lib/erp/official'))).toEqual([]);
+    expect(source(OTHER_VALIDATOR)).toEqual([READER]);
 });

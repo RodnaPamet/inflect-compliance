@@ -35,6 +35,7 @@ export const declarationPath = (id: string): string => `${DECLARATIONS_PATH}/${i
 export const declarationRecordPath = (id: string, recordId: string): string => `${declarationPath(id)}/records/${recordId}`;
 export const declarationPaymentsPath = (id: string): string => `${declarationPath(id)}/payments`;
 export const controlSheetPath = (id: string, form: 'D1' | 'D6'): string => `${declarationPath(id)}/control-sheet?form=${form}`;
+export const declarationFilePath = (id: string): string => `${declarationPath(id)}/file`;
 export const filingChoicesPath = (bookId: string): string => `${DECLARATIONS_PATH}/choices?bookId=${encodeURIComponent(bookId)}`;
 export const employerDetailPath = (bookId: string): string => `${DECLARATIONS_PATH}/employer?bookId=${encodeURIComponent(bookId)}`;
 export const namePartsPath = (employmentId: string): string => `${DECLARATIONS_PATH}/names/${employmentId}`;

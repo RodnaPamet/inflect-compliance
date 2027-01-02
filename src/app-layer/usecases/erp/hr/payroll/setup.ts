@@ -49,7 +49,7 @@ export function requireReference(value: string, field: string): string {
     return text;
 }
 
-export function requireOneOf<T extends string>(value: string, allowed: readonly T[], field: string): T {
+export function requireOneOf<T extends string | number>(value: string | number | null, allowed: readonly T[], field: string): T {
     const found = allowed.find((a) => a === value);
     if (found === undefined) throw badRequest('Choose one of the offered values.', invalidField(field));
     return found;

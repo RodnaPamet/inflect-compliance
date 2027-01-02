@@ -10,7 +10,7 @@ import { ACCOUNT, application, at, LIVES, MET, NOW, openBenefitShop, sickNote, t
 import { IBAN, reasonOf } from '../helpers/erp-payroll-fixtures';
 import { cancelAbsence } from '@/app-layer/usecases/erp/hr/absences';
 import {
-    approveNoiCertificate, discardNoiCertificate, exportNoiCertificateFile, exportNoiControlSheet, listNoiCertificates, prepareNoiCertificate,
+    approveNoiCertificate, discardNoiCertificate, exportNoiControlSheet, listNoiCertificates, prepareNoiCertificate,
     readNoiCertificate, readNoiCertificateContent, submitNoiCertificate,
 } from '@/app-layer/usecases/erp/hr/benefits/certificates';
 import { saveBenefitDetails } from '@/app-layer/usecases/erp/hr/benefits/details';
@@ -78,7 +78,6 @@ describe('a sick note, handed over to accepted', () => {
         const sheet = await exportNoiControlSheet(shop.signer, made.id, 'bg', NOW);
         expect(sheet.csv).toContain(note.number);
         expect(sheet.filename).toBe(`noi-certificate-${made.id.slice(-8)}.csv`);
-        expect(await reasonOf(exportNoiCertificateFile(shop.signer, made.id))).toBe('ERP_BENEFIT_LAYOUT_NOT_PINNED');
 
         const forAttempt = await runInTenantContext(shop.signer, (db) => certificateForAttemptInTx(db, shop.signer, made.id));
         expect(forAttempt).toMatchObject({
@@ -108,7 +107,7 @@ describe('a sick note, handed over to accepted', () => {
         const made = await shop.approved(d);
         expect(made).toMatchObject({ annex: 'ANNEX_10', status: 'APPROVED' });
         const said = (await readNoiCertificateContent(shop.signer, made.id, NOW)).content as Annex10;
-        expect(said).toMatchObject({ dailyHours: 8, application: { form: 'ANNEX_2', startsOn: '2026-07-20' } });
+        expect(said).toMatchObject({ dailyHours: 8, application: { form: 'ANNEX_2', from: '2026-07-20' } });
         expect(await shop.file(made, { outcome: 'ACCEPTED' })).toMatchObject({ result: 'ACCEPTED' });
     });
 
@@ -129,7 +128,7 @@ describe('a sick note, handed over to accepted', () => {
     it('offers preparing when all that is missing is said while preparing', async () => {
         const person = await shop.person('Synthetic Worker Unpaid');
         const details = application();
-        const day = new Date(`${details.startsOn}T00:00:00Z`);
+        const day = new Date(`${details.leaveFrom}T00:00:00Z`);
         const leave = await prisma.erpAbsence.create({
             data: { tenantId: shop.ws.tenantId, employmentId: person.id, absenceKind: 'UNPAID_LEAVE', startsOn: day, endsOn: day, workingDays: 1, requestedByUserId: shop.preparer.userId },
         });
@@ -258,7 +257,7 @@ describe('when the records move', () => {
         const d = await shop.paper(person);
         const made = await shop.approved(d, {}, at('2026-09-09'));
         const answer = await shop.file(made, { outcome: 'REJECTED', codes: ['E-104'] }, at('2026-09-10'));
-        expect(answer).toEqual({ certificateId: made.id, documentId: d.id, result: 'RETURNED', refile: { documentId: d.id, recordCode: 'PRESENT', dueOn: '2026-09-15' } });
+        expect(answer).toEqual({ certificateId: made.id, documentId: d.id, result: 'RETURNED', refile: { documentId: d.id, changeId: null, recordCode: 'PRESENT', dueOn: '2026-09-15' } });
         const view = await readBenefitDocument(shop.preparer, d.id, at('2026-09-11'));
         expect(view).toMatchObject({ state: 'RETURNED', overdue: false, next: { code: 'PRESENT', why: 'RETURNED' }, certificate: { refileDueOn: '2026-09-15' } });
         const again = await shop.approved(view, {}, at('2026-09-11'));

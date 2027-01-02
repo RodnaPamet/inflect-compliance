@@ -6,9 +6,9 @@
  * @module lib/erp/hr/identifiers
  */
 
-import { isValidEgn } from '@/lib/personal-number/egn';
+import { egnBirthDay, isValidEgn } from '@/lib/personal-number/egn';
 
-export { isValidEgn };
+export { egnBirthDay, isValidEgn };
 
 export type PersonalIdentifierKind = 'EGN' | 'LNCH' | 'NAP_SERVICE_NUMBER';
 

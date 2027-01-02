@@ -19,7 +19,7 @@ export function declarationSummary(over: Partial<DeclarationSummary> = {}): Decl
     };
 }
 
-export const NO_STEP: DeclarationDetail['can'] = { submit: false, approve: false, discard: false, prepareAttempt: false, handOff: false, record: false, prepareAgain: false };
+export const NO_STEP: DeclarationDetail['can'] = { submit: false, approve: false, discard: false, prepareAttempt: false, handOff: false, record: false, writeFiles: false, prepareAgain: false };
 
 export function attemptOf(over: Partial<DeclarationDetail['attempts'][number]> = {}): DeclarationDetail['attempts'][number] {
     return {
@@ -42,7 +42,7 @@ export function declarationOf(over: Partial<DeclarationDetail> = {}): Declaratio
             id: 'c-1', code: 'REGULAR', paymentCode: '5', month: '2026-07', day: '2026-07-31', amounts: [{ liability: 'STATE_INSURANCE', amount: '512.40' }, { liability: 'HEALTH_INSURANCE', amount: '160.00' }],
             result: 'PENDING', resultCodes: [], acceptedReference: null,
         }],
-        attempts: [], dispatchActive: true, can: NO_STEP, approveBlockedBecause: null, ...over,
+        attempts: [], files: [], dispatchActive: true, can: NO_STEP, approveBlockedBecause: null, ...over,
     };
 }
 

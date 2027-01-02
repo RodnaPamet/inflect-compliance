@@ -77,7 +77,7 @@ const reasonOf = async (act: Promise<unknown>) => {
 const inTx = <T>(read: (db: PrismaTx) => Promise<T>) => runInTenantContext(preparer, read);
 
 const profile = (over: Partial<EmployerProfileInput> = {}): EmployerProfileInput => ({
-    effectiveFrom: '2026-08', economicActivityCode: '6920', workAccidentBp: 40, occupationFloors: { '2': '1200.00', '4': '700.5' },
+    effectiveFrom: '2026-08', economicActivityCode: '6920', workAccidentBp: 40, occupationFloors: { '2': '1200.00', '4': '720.5' },
     overtimeBp: 5_000, holidayBp: 10_000, nightPerHourMilli: 100_000, sourceReference: 'SYN-PROFILE-1', commandId: randomUUID(), ...over,
 });
 const terms = (over: Partial<PayTermsInput> = {}): PayTermsInput => ({
@@ -219,7 +219,7 @@ describe('the employer’s values', () => {
     it('are proposed by one person and decided once by another', async () => {
         const input = profile();
         const made = await proposeErpPayrollProfile(preparer, ws.bookId, input);
-        expect(made).toMatchObject({ status: 'DRAFT', occupationFloors: { '2': '1200.00', '4': '700.50' }, can: { decide: false }, replayed: false });
+        expect(made).toMatchObject({ status: 'DRAFT', occupationFloors: { '2': '1200.00', '4': '720.50' }, can: { decide: false }, replayed: false });
         expect(await proposeErpPayrollProfile(preparer, ws.bookId, input)).toMatchObject({ id: made.id, replayed: true });
         expect(await reasonOf(proposeErpPayrollProfile(preparer, ws.bookId, { ...input, workAccidentBp: 50 }))).toBe('ERP_HR_COMMAND_REUSED');
         expect(await reasonOf(proposeErpPayrollProfile(approver, ws.bookId, input))).toBe('ERP_HR_COMMAND_REUSED');
@@ -236,7 +236,7 @@ describe('the employer’s values', () => {
 
         expect(await inTx((db) => profileInForceInTx(db, ws.tenantId, ws.bookId, '2026-07'))).toBeNull();
         expect(await inTx((db) => profileInForceInTx(db, ws.tenantId, ws.bookId, '2026-09'))).toMatchObject({
-            id: made.id, contentHash: made.contentHash, profile: { economicActivityCode: '6920', occupationFloorsMinor: { '2': 120_000, '4': 70_050 }, nightPerHourMilli: 100_000 },
+            id: made.id, contentHash: made.contentHash, profile: { economicActivityCode: '6920', occupationFloorsMinor: { '2': 120_000, '4': 72_050 }, nightPerHourMilli: 100_000 },
         });
     });
 
@@ -256,6 +256,8 @@ describe('the employer’s values', () => {
         const problems = async (over: Partial<EmployerProfileInput>) => (await refusal(proposeErpPayrollProfile(preparer, ws.bookId, profile(over)))).details?.problems;
         expect(await problems({ nightPerHourMilli: 93_029 })).toEqual(['NIGHT_BELOW_MINIMUM']);
         expect(await problems({ workAccidentBp: 111, occupationFloors: { '2': '620.19' } })).toEqual(['WORK_ACCIDENT_RATE_OUT_OF_RANGE', 'FLOOR_BELOW_MINIMUM_WAGE']);
+        // The amount the law gives group 2 of this activity: 826 from August.
+        expect(await problems({ occupationFloors: { '2': '825.99' } })).toEqual(['FLOOR_BELOW_PUBLISHED']);
         // The ceiling moved in August.
         expect(await problems({ effectiveFrom: '2026-07', occupationFloors: { '1': '2200.00' } })).toEqual(['FLOOR_ABOVE_MAXIMUM_BASE']);
         expect(await problems({ occupationFloors: { '1': '2200.00' } })).toBeUndefined();

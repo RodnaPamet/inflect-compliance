@@ -33,7 +33,7 @@ export const MET: ServiceStatement = {
 };
 export const ACCOUNT: BenefitAccount = { iban: IBAN, bic: 'BNBGBGSD', bank: 'Synthetic Bank', declaredOn: '2026-07-31', filedBeforeOn: null };
 export const LIVES = {
-    address: '1 Synthetic Street', postcode: '1000', municipality: 'Sofia', district: 'Sofia city', phone: null, contactEmail: null, insuredCode: '01',
+    address: 'ул. Синтетична 1', postcode: '1000', city: 'София', municipality: 'Столична', district: 'София-град', phone: null, contactEmail: null, insuredCode: '01',
 };
 
 let numbers = 0;
@@ -43,9 +43,13 @@ export const sickNote = (over: Partial<SickNoteDetails> = {}): SickNoteDetails =
     leaveFrom: '2026-07-27', leaveTo: '2026-08-07', continuation: 'FIRST', continuesNumber: null, logNumber: 'IN-SYN-17', ...over,
 });
 export const application = (over: Partial<ApplicationDetails> = {}): ApplicationDetails => ({
-    form: 'ANNEX_2', legalBasis: 'Synthetic basis, article 50', capacity: 'mother', startsOn: '2026-07-20', leaveFrom: '2026-07-20', leaveTo: '2026-12-01',
+    form: 'ANNEX_2', capacity: 1, leaveReason: 1, leaveFrom: '2026-07-20', leaveTo: '2026-12-01', dischargedOn: null, adoption: null,
     leaveOrder: { number: 'ORD-SYN-3', signedOn: '2026-07-17' },
-    child: { fullName: 'Synthetic Child', bornOn: '2026-07-19', identifier: null, order: 1, bornTogether: 1, birthCertificate: 'SYN-BC-1' }, logNumber: 'IN-SYN-18', ...over,
+    children: [{
+        fullName: 'Дете Синтетично Измислено', bornOn: '2026-07-19', identifier: null, birthCertificate: { number: '1234', issuedOn: '2026-07-20' },
+        mother: { fullName: 'Майка Синтетична Измислена', identifier: null }, father: null,
+    }],
+    logNumber: 'IN-SYN-18', ...over,
 });
 
 export interface BenefitShop {
@@ -129,7 +133,9 @@ export async function openBenefitShop(prisma: PrismaClient, label: string): Prom
             const mine = { where: { tenantId } };
             await prisma.erpDeclarationAttemptEvent.deleteMany(mine);
             await prisma.erpDeclarationAttempt.deleteMany(mine);
+            await prisma.erpOfficialFile.deleteMany(mine);
             await prisma.erpNoiCertificate.deleteMany(mine);
+            await prisma.erpBenefitChange.deleteMany(mine);
             await prisma.erpSickDocument.deleteMany(mine);
             await prisma.erpNoiMandate.deleteMany(mine);
             await prisma.erpInsuredPersonDetail.deleteMany(mine);

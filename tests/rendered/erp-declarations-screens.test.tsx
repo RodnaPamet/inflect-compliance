@@ -206,6 +206,23 @@ describe('its filing', () => {
         expect(screen.getByTestId('attempt-NAP_D1-1')).toHaveTextContent('Boyan Kolev');
     });
 
+    it('writes the file of each form for its preparer only, and says it was never tried', async () => {
+        filing({ can: { ...NO_STEP, writeFiles: true } });
+        expect(byId('erp-official-unproven')).not.toBeNull();
+        expect(byId('erp-official-write-D1')).not.toBeNull();
+        api.answers.push({ status: 409, body: { error: { code: 'CONFLICT', message: 'No form.' } } });
+        await press('erp-official-write-D6');
+        expect(api.sent[0]).toMatchObject({ url: '/api/t/acme/erp/hr/declarations/d-1/file', body: { form: 'D6' } });
+        expect(byId('erp-official-refused')).toHaveTextContent('No form.');
+    });
+
+    it('keeps the written files for everybody else, with no button to write one', () => {
+        filing({ outcome: 'ACCEPTED', files: [{ id: 'f-1', name: 'EMPL2021.TXT', layoutAccepted: false, producedAt: '2026-08-12T10:00:00.000Z', producedByName: null, sha256: NOTICE }] });
+        expect(byId('erp-official-kept')).toHaveTextContent('EMPL2021.TXT');
+        expect(byId('erp-official-write-D1')).toBeNull();
+        expect(byId('erp-official-unproven')).toBeNull();
+    });
+
     it('hands both forms off in one act', async () => {
         filing({ attempts: bothForms({}), can: { ...NO_STEP, handOff: true, record: true } });
         await press('erp-declaration-filing-handoff');

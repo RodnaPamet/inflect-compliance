@@ -23,10 +23,10 @@ import { registerClockStartsOn, registerDeadline, type EmploymentEventKind } fro
 import type { EmploymentEventView, HrPage } from '@/lib/erp/hr/wire';
 import { moduleTasksChanged } from '../../task-module';
 import { erpPageSize, erpStaleVersion, isErpRecordId } from '../policy';
-import { eventCancelRefusal, needsEscalation, readEventViewsInTx } from './event-views';
+import { eventCancelRefusal, needsEscalation, readEventViewsInTx, takesPrescription } from './event-views';
 import { assertNotOwnRecord } from './own';
 import { assertErpHr, openEmploymentWhere } from './policy';
-import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, pageGone, todayIn } from './records';
+import { actorId, asHrRefusal, lockEmploymentInTx, lockTimeMonthsInTx, pageGone, requireDay, todayIn } from './records';
 import { undoneAmendmentsInTx } from './register-terms';
 import { openStepsInTx, settleStepsInTx } from './steps';
 
@@ -82,9 +82,9 @@ export async function recordEmploymentEventInTx(db: PrismaTx, ctx: RequestContex
 
 const eventFacts = {
     id: true, employmentId: true, eventKind: true, status: true, submitBy: true, correctBy: true, contractVersionId: true,
-    escalationReference: true, version: true,
+    escalationReference: true, prescriptionNumber: true, prescriptionOn: true, occurredOn: true, version: true,
     employment: { select: { id: true, bookId: true, employmentNumber: true, status: true, endedOn: true, timeZone: true, version: true } },
-    submissions: { select: { id: true, attempt: true, status: true, remediateBy: true } },
+    submissions: { select: { id: true, attempt: true, status: true, remediateBy: true, submitBy: true } },
 } satisfies Prisma.ErpEmploymentEventSelect;
 
 async function readEvent(db: PrismaTx, ctx: RequestContext, eventId: string) {
@@ -207,6 +207,52 @@ export async function escalateEmploymentEvent(
             entityType: 'ErpEmploymentEvent',
             entityId: e.id,
             detailsJson: { category: 'custom', event: 'erp_employment_event_escalated', employmentId: e.employmentId, eventKind: e.eventKind },
+        });
+        return readEventInTx(db, ctx, e.id);
+    });
+}
+
+/**
+ * Record the labour inspectorate's prescription a late record is entered on
+ * (чл. 62, ал. 4 КТ). It is not the reference of an escalation: that one says
+ * the delay was reported, this one lets the register enter the record. A new
+ * prescription replaces the former, which the audit trail keeps.
+ */
+export async function recordPrescription(
+    ctx: RequestContext,
+    eventId: string,
+    input: { prescriptionNumber: string; prescriptionOn: string; expectedVersion: number },
+): Promise<EmploymentEventView> {
+    await assertErpHr(ctx, 'manage', 'ErpEmploymentEvent', eventId);
+    await assertNotOwnRecord(ctx, 'event', eventId);
+    const prescriptionNumber = hrReference(input.prescriptionNumber, 'prescriptionNumber');
+    const prescriptionOn = requireDay(input.prescriptionOn, 'prescriptionOn');
+    return runInTenantContext(ctx, async (db) => {
+        await lockEmploymentInTx(db, ctx.tenantId, (await readEvent(db, ctx, eventId)).employmentId);
+        const e = await readEvent(db, ctx, eventId);
+        const same = e.prescriptionNumber === prescriptionNumber && e.prescriptionOn !== null && dateAsDay(e.prescriptionOn) === prescriptionOn;
+        if (same && e.version === input.expectedVersion + 1) return readEventInTx(db, ctx, e.id);
+        if (e.version !== input.expectedVersion) throw erpStaleVersion('employment event', await readEventInTx(db, ctx, e.id));
+        const today = todayIn(e.employment.timeZone, new Date());
+        if (!takesPrescription(e, e, today)) {
+            throw new ConflictError('A prescription is recorded for a record past its term.', { reason: 'ERP_REGISTER_PRESCRIPTION_NOT_NEEDED' });
+        }
+        if (prescriptionOn > today) throw badRequest('That day has not come yet.', { reason: 'ERP_HR_DATE_ORDER', field: 'prescriptionOn' });
+        if (prescriptionOn < dateAsDay(e.occurredOn)) throw badRequest('That day is before the step it follows.', { reason: 'ERP_HR_DATE_ORDER', field: 'prescriptionOn' });
+        await asHrRefusal(() =>
+            db.erpEmploymentEvent.update({
+                where: { id: e.id },
+                data: { prescriptionNumber, prescriptionOn: dayAsDate(prescriptionOn), prescriptionAt: new Date(), prescriptionByUserId: actorId(ctx), version: { increment: 1 } },
+                select: { id: true },
+            }),
+        );
+        await logEvent(db, ctx, {
+            action: 'ERP_REGISTER_PRESCRIPTION_RECORDED',
+            entityType: 'ErpEmploymentEvent',
+            entityId: e.id,
+            detailsJson: {
+                category: 'custom', event: 'erp_register_prescription_recorded', employmentId: e.employmentId, eventKind: e.eventKind, prescriptionNumber, prescriptionOn,
+            },
         });
         return readEventInTx(db, ctx, e.id);
     });

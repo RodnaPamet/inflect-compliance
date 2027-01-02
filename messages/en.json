@@ -24093,6 +24093,11 @@
       "ERP_NOI_CERTIFICATE_ANSWERED": "Answer to a benefit certificate recorded",
       "ERP_NOI_CERTIFICATE_READ": "Benefit certificate read",
       "ERP_NOI_CERTIFICATE_SHEET_EXPORTED": "Control sheet of a benefit certificate exported",
+      "ERP_BENEFIT_CHANGE_RECORDED": "Change after a benefit certificate recorded",
+      "ERP_BENEFIT_CHANGE_WITHDRAWN": "Change after a benefit certificate withdrawn",
+      "ERP_BENEFIT_LOG_READ": "Log of benefit papers read",
+      "ERP_OFFICIAL_FILE_WRITTEN": "Official file written",
+      "ERP_OFFICIAL_FILE_DOWNLOADED": "Official file downloaded",
       "ERP_FILING_ATTEMPT_PREPARED": "Filing attempt prepared",
       "ERP_FILING_ATTEMPT_HANDED_OFF": "Filing attempt handed off",
       "ERP_FILING_ATTEMPT_SIGNING_REFUSED": "Signing refused on a filing attempt",
@@ -24460,7 +24465,22 @@
       "ERP_OWNER_DECISION_REMOVED": "Owner’s decision on the year’s result removed",
       "ERP_YEAR_INVENTORY_STATED": "Yearly inventory count stated",
       "ERP_YEAR_INVENTORY_APPROVED": "Yearly inventory count confirmed",
-      "ERP_YEAR_INVENTORY_DECLINED": "Yearly inventory count refused"
+      "ERP_YEAR_INVENTORY_DECLINED": "Yearly inventory count refused",
+      "ERP_YEAR_SETTLEMENT_PREPARED": "Yearly tax settlement prepared",
+      "ERP_YEAR_SETTLEMENT_APPROVED": "Yearly tax settlement approved",
+      "ERP_YEAR_SETTLEMENT_DISCARDED": "Yearly tax settlement discarded",
+      "ERP_YEAR_SETTLEMENT_DIFFERENCE_RECORDED": "What became of a yearly tax difference recorded",
+      "ERP_YEAR_STATEMENT_PREPARED": "Yearly statement of income prepared",
+      "ERP_YEAR_STATEMENT_APPROVED": "Yearly statement of income approved",
+      "ERP_YEAR_STATEMENT_DISCARDED": "Yearly statement of income discarded",
+      "ERP_YEAR_STATEMENT_ANSWERED": "Answer to a yearly statement of income recorded",
+      "ERP_OVERTIME_CASE_RECORDED": "Reason for overtime recorded",
+      "ERP_OVERTIME_ACKNOWLEDGED": "Passed overtime limits accepted with a reason",
+      "ERP_OVERTIME_AGREEMENT_PROPOSED": "Yearly overtime limit prepared",
+      "ERP_OVERTIME_AGREEMENT_DECIDED": "Yearly overtime limit decided",
+      "ERP_LEAVE_STATED": "Statement about paid leave recorded",
+      "ERP_OVERTIME_BOOK_READ": "Book of overtime read",
+      "ERP_REGISTER_PRESCRIPTION_RECORDED": "Labour inspectorate prescription recorded for the Employment Register"
     },
     "entity": {
       "dsar_person_export": "Person export",
@@ -25073,6 +25093,7 @@
       "erp_sick_document": "Benefit document",
       "erp_noi_mandate": "Mandate for benefit certificates",
       "erp_noi_certificate": "Benefit certificate",
+      "erp_benefit_change": "Change after a benefit certificate",
       "erp_filing_scope": "Filing scope decision",
       "erp_filing_approver_setting": "Second approver setting for tax filings",
       "erp_cit_year": "Corporate tax facts of a year",
@@ -25266,7 +25287,12 @@
       "erp_activity_report": "Activity report",
       "erp_year_inventory": "Yearly count",
       "erp_owner_decision": "Owner's decision",
-      "erp_cit_profile": "Company details for the tax return"
+      "erp_cit_profile": "Company details for the tax return",
+      "erp_official_file": "Official file of a filing",
+      "erp_year_settlement": "Yearly tax settlement of an employee",
+      "erp_year_statement": "Yearly statement of income from employment",
+      "erp_labour_record": "Statement about working time or leave",
+      "erp_overtime_agreement": "Yearly overtime limit"
     }
   },
   "workspaceText": {
@@ -26669,7 +26695,8 @@
           "products": "Products",
           "productPeriods": "Product periods",
           "decisions": "Decisions",
-          "conclusions": "Conclusions"
+          "conclusions": "Conclusions",
+          "reconcile": "Reconciliation"
         },
         "yes": "Yes",
         "record": {
@@ -26711,7 +26738,8 @@
           "listed": "Products listed",
           "madeBy": "Calculated by",
           "setAside": "Set aside",
-          "exportedAt": "This file was made, UTC"
+          "exportedAt": "This file was made, UTC",
+          "reconciled": "Reconciliation"
         },
         "columns": {
           "what": "What",
@@ -26752,7 +26780,14 @@
           "standing": "Standing",
           "replaced": "Replaced by a later one",
           "lastOld": "The last, given before the last change",
-          "last": "The last"
+          "last": "The last",
+          "check": "Check",
+          "state": "Result",
+          "runLines": "Lines, this margin",
+          "runAmount": "Amount, this margin",
+          "againstLines": "Lines held to",
+          "againstAmount": "Amount held to",
+          "notChecked": "Why not checked"
         }
       },
       "marginReport": {
@@ -26783,7 +26818,9 @@
           "products": "Products",
           "found": "Found",
           "shortfall": "Shortfall",
-          "decision": "Last decision"
+          "decision": "Last decision",
+          "check": "Check",
+          "result": "Result"
         },
         "found": {
           "first": "Shown: the {shown} with the largest shortfall of {kept}; the Excel file has them all.",
@@ -30167,6 +30204,36 @@
       "pdf": "PDF",
       "pdfFailed": "The PDF could not be made. Try again.",
       "pdfRefused": "The PDF could not be made: {why}"
+    },
+    "reconcile": {
+      "title": "Reconciliation",
+      "state": {
+        "MATCH": "Every figure reconciles to the sales file and adds up, to the cent.",
+        "DIFFERS": "Some figures do not reconcile. Do not rely on this margin until the difference is explained.",
+        "NOT_CHECKED": "The figures add up, but not all of them could be held to the sales file."
+      },
+      "badge": {
+        "MATCH": "Matches",
+        "DIFFERS": "Differs",
+        "NOT_CHECKED": "Not checked"
+      },
+      "check": {
+        "LINES": "Lines read, against the lines of the sales file",
+        "REVENUE": "Revenue as filed, before VAT, against the sales file's total",
+        "OWN_COST": "Cost on the lines themselves, against the sales file's total",
+        "PERIODS": "The periods added up, against the whole",
+        "GROUPS": "The groups added up, against the whole"
+      },
+      "run": "This margin",
+      "against": "Held to",
+      "lines": "{count, plural, one {# line} other {# lines}}",
+      "notChecked": {
+        "MADE_BEFORE": "This margin was made before it kept what it read of the file. Work it out again to check it.",
+        "SOME_GROUPS": "This margin reads only the groups chosen, so it is not held to the whole file.",
+        "FILE_GONE": "The sales file's record is gone, so there is nothing to hold it to."
+      },
+      "exactly": "Compared exactly, to the millionth, and shown to the cent.",
+      "listDiffers": "Does not reconcile"
     }
   },
   "auditInventoryAgeing": {
@@ -36300,7 +36367,8 @@
           "contracts": "Contracts",
           "register": "Register",
           "pay": "Pay",
-          "steps": "Steps"
+          "steps": "Steps",
+          "leave": "Leave"
         },
         "common": {
           "close": "Close",
@@ -36399,7 +36467,9 @@
           "protocolOn": "Add the protocol date.",
           "protocolSha256": "Choose the protocol file, or write its checksum: 64 characters, digits and the letters a to f.",
           "outcomeCode": "Choose the reason.",
-          "employeeCopyOn": "Add the day the copy was given."
+          "employeeCopyOn": "Add the day the copy was given.",
+          "activityCode": "The activity code has four digits. Leave it empty if you do not know it.",
+          "workplaceCode": "The settlement code has five digits. Leave it empty if you do not know it."
         },
         "create": {
           "open": "Employment",
@@ -36738,7 +36808,9 @@
             "DAY_UNACCOUNTED": "A working day has no shift and no absence.",
             "HIRE_NOT_REGISTERED": "The hire is not in the employment register yet.",
             "HIRE_COPY_NOT_GIVEN": "The hire is registered, but the person has not been given their copy yet.",
-            "OTHER": "Something else needs settling. Ask your administrator."
+            "OTHER": "Something else needs settling. Ask your administrator.",
+            "OVERTIME_NOT_ACKNOWLEDGED": "Overtime passes a limit of the law or has no recorded reason. Open Overtime and answer for it.",
+            "OVERTIME_OTHER_MONTH_NOT_ACKNOWLEDGED": "Overtime in another month, approved already, now passes a limit or is no longer what was answered for. Open Overtime for the month of that day and answer for it."
           },
           "moreDays": "and {count} more",
           "warnings": "Was to start by the end of the month and is not in it",
@@ -36808,7 +36880,9 @@
           "REGULAR": "Regular hours",
           "OVERTIME": "Overtime",
           "NIGHT": "Night work",
-          "HOLIDAY": "Work on a public holiday"
+          "HOLIDAY": "Work on a public holiday",
+          "OVERTIME_REST_DAY": "Overtime on a day of rest",
+          "OVERTIME_HOLIDAY": "Overtime on a public holiday"
         },
         "need": {
           "person": "Choose a person.",
@@ -36822,14 +36896,15 @@
         },
         "attendance": {
           "title": "Attendance",
-          "description": "Shifts, absences and the month for payroll.",
+          "description": "Shifts, absences, overtime and the month for payroll.",
           "forbidden": "You need permission to read employment records to open attendance. Ask your administrator.",
           "loadingAria": "Loading attendance",
           "viewLabel": "What to show",
           "view": {
             "shifts": "Shifts",
             "absences": "Absences",
-            "months": "Month for payroll"
+            "months": "Month for payroll",
+            "overtime": "Overtime"
           }
         },
         "shifts": {
@@ -36935,7 +37010,8 @@
           "openingDays": "Days brought forward",
           "asOf": "As of",
           "openingConfirm": "Record balance",
-          "openingFailed": "The balance could not be recorded. Try again."
+          "openingFailed": "The balance could not be recorded. Try again.",
+          "lapsed": "Lapsed"
         },
         "team": {
           "title": "Leave",
@@ -36984,7 +37060,8 @@
           "runs": "Pay runs",
           "rules": "Legal rates",
           "employer": "Employer figures",
-          "accounts": "Accounts"
+          "accounts": "Accounts",
+          "year": "Year end"
         },
         "filters": {
           "status": "Status",
@@ -37109,7 +37186,9 @@
           "FOOD_VOUCHER": "Food vouchers",
           "REDUCED_CAPACITY_RELIEF": "Relief for reduced working capacity",
           "CHILD_RELIEF": "Relief for children",
-          "VOUCHER_TAX": "Tax on food vouchers"
+          "VOUCHER_TAX": "Tax on food vouchers",
+          "OVERTIME_REST_DAY": "Overtime on a day of rest",
+          "OVERTIME_HOLIDAY": "Overtime on a public holiday"
         },
         "how": {
           "SALARY": "{salaryMinor} a month for {monthScheduledDays} working days of {dailyMinutes}. Worked: {workedMinutes}.",
@@ -37144,7 +37223,12 @@
           "CHILD_RELIEF": "{children, plural, one {1 child} other {# children}}: {childrenMinor} a month, and not more than the {baseMinor} left to tax.",
           "CHILD_RELIEF_DISABLED": "{children, plural, one {1 child} other {# children}}: {childrenMinor}. With a disability: {disabledChildren}, for {disabledMinor} more. Together not more than the {baseMinor} left to tax.",
           "VOUCHER_TAX": "{vouchersMinor} of vouchers − {untaxedMinor} untaxed = {taxedMinor} × {rateBp}.",
-          "NET_PAY_VOUCHERS": "{cashGrossMinor} gross − {employeeContributionsMinor} employee contributions − {incomeTaxMinor} tax − {voucherTaxMinor} tax on food vouchers − {netDeductionsMinor} other deductions."
+          "NET_PAY_VOUCHERS": "{cashGrossMinor} gross − {employeeContributionsMinor} employee contributions − {incomeTaxMinor} tax − {voucherTaxMinor} tax on food vouchers − {netDeductionsMinor} other deductions.",
+          "OVERTIME_REST_DAY": "{minutes} at {hourlyMinor} an hour plus {supplementBp}.",
+          "OVERTIME_HOLIDAY": "{minutes} at {hourlyMinor} an hour plus {supplementBp}. The public holiday supplement is not added again.",
+          "LEAVE_AGREED_YEAR": "{days, plural, one {1 day} other {# days}} × {dailyMinor} a day. The day is the agreed pay of {agreedMonthlyMinor} over the average month of a year with {yearScheduledDays} working days.",
+          "LEAVE_MINIMUM": "{days, plural, one {1 day} other {# days}} × {dailyMinor} a day. The day is raised to the minimum wage of {minimumWageMinor} a month.",
+          "TAX_BASE_SICK_PAY": "{taxableCashMinor} in money, without {untaxedSickPayMinor} of sick pay that is not taxed, + {taxableBenefitsMinor} in kind − {employeeContributionsMinor} employee contributions − {reliefMinor} tax relief."
         },
         "fund": {
           "PENSIONS": "Pensions Fund",
@@ -37557,7 +37641,8 @@
           "evidenceHint": "For example the accountant’s name and the date of the letter.",
           "vouchers": "untaxed up to {untaxed}, {rate} above it, at most {maximum}",
           "accident": "Work accident contribution by activity",
-          "accidentRow": "{rate}: {divisions}"
+          "accidentRow": "{rate}: {divisions}",
+          "untaxed": "Not taxed"
         },
         "rule": {
           "minimumWageMinor": "Minimum monthly wage",
@@ -37575,7 +37660,9 @@
           "childRelief": "Relief for one, two, and three or more children, a month",
           "disabledChild": "Relief for each child with a disability, a month",
           "reducedCapacityReliefMinor": "Relief for reduced working capacity, a month",
-          "foodVouchers": "Food vouchers, a month"
+          "foodVouchers": "Food vouchers, a month",
+          "minimumRestDayOvertimeBp": "Overtime on a day of rest, at least",
+          "employerSickPayUntaxed": "Income tax on the employer's sick pay"
         },
         "profile": {
           "intro": "What depends on the employer: its activity, the minimum insurable income by occupational group, and the supplements it pays. One person enters them and another approves them.",
@@ -37628,7 +37715,8 @@
             "reference": "For example the law and its annex, or the company pay rules.",
             "activityCode2025": "Four digits of KID-2025, the classification in force since 2025.",
             "workAccidentIs": "The law sets {rate} for this activity.",
-            "nightAtLeast": "At least {rate} for this month. Up to three decimals."
+            "nightAtLeast": "At least {rate} for this month. Up to three decimals.",
+            "overtime": "For a working day. From 2027 overtime on a day of rest is paid at least at the law’s higher rate, and on a public holiday at the rate for holidays."
           },
           "problem": {
             "ACTIVITY_CODE_MISSING": "Enter the economic activity code.",
@@ -37641,7 +37729,15 @@
             "HOLIDAY_BELOW_MINIMUM": "The public holiday supplement is below the legal minimum.",
             "NIGHT_BELOW_MINIMUM": "The night work supplement is below the legal minimum.",
             "ACTIVITY_CODE_NOT_KID_2025": "This is not a four-digit code of KID-2025. Codes of the older KID-2008 no longer count.",
-            "WORK_ACCIDENT_RATE_NOT_OF_ACTIVITY": "The law sets another work accident contribution for this activity."
+            "WORK_ACCIDENT_RATE_NOT_OF_ACTIVITY": "The law sets another work accident contribution for this activity.",
+            "FLOOR_BELOW_PUBLISHED": "A minimum insurable income is below the amount the law sets for this activity."
+          },
+          "published": {
+            "amount": "By law {amount}.",
+            "between": "By law {least} to {most}, by the kind of work.",
+            "rows": "Row in the law’s table: {rows}. The amounts are for the employer’s main activity, never under the minimum wage, and not checked by an accountant.",
+            "use": "Use the amounts by law",
+            "none": "No published amounts are held for this activity and month. Enter them from the State Social Security Budget Act."
           }
         },
         "accounts": {
@@ -37888,7 +37984,7 @@
         },
         "employer": {
           "title": "Employer details",
-          "desc": "Form 1 names the employer’s row in the table of minimum insured income.",
+          "desc": "What the official forms state about the employer.",
           "submit": "Save details",
           "wrong": "Write the row as a number from 1 to 999.",
           "row": "Row in the minimum income table",
@@ -37991,7 +38087,8 @@
           "desc": "Form 1 asks for the family name and the initials of {name} apart. The name in the employee list does not show which is which.",
           "submit": "Save name",
           "familyMissing": "Write the family name.",
-          "initialsWrong": "Write one or two letters.",
+          "familyNotCyrillic": "Write the family name in Cyrillic letters. The form takes no others.",
+          "initialsWrong": "Write one or two letters, in Cyrillic.",
           "family": "Family name",
           "initials": "Initials",
           "initialsHint": "The first letters of the first name and the father’s name.",
@@ -38010,7 +38107,7 @@
         "seeRuns": "See the pay runs",
         "finding": {
           "IDENTITY_MISSING": "The personal number is not entered.",
-          "NAME_NOT_DIVIDED": "The name cannot be divided into a family name and initials.",
+          "NAME_NOT_DIVIDED": "Form 1 needs the family name and the initials in Cyrillic letters. They cannot be read from this name.",
           "WORKER_NOT_SUPPORTED": "This kind of worker cannot be declared from here yet. File this person at the NRA portal.",
           "ACTIVITY_CODE_NOT_FOUR_DIGITS": "The activity code in the contract does not have four digits.",
           "ACTIVITY_ROW_MISSING": "The employer’s row in the minimum income table is not entered.",
@@ -40312,7 +40409,8 @@
           "CIT_TAX_LEFT_OUT": "Tax booked outside the close was left out",
           "CIT_OPENING_RESULT": "The year holds amounts brought in with opening balances",
           "CIT_DEPRECIATION_OUTSIDE_REGISTER": "Depreciation on the books differs from the asset register",
-          "CIT_DISPOSAL_MONTH_CHARGED": "An asset was charged for its month of disposal",
+          "CIT_DISPOSAL_MONTH_CHARGED": "Tax depreciation stops before the month of disposal",
+          "CIT_TAX_PLAN_GOES_ON": "Tax still writes off an asset that has left",
           "CIT_CAR_RATE": "The tax depreciation rate of a car is above the limit",
           "CIT_STATEMENTS_NOT_APPROVED": "The financial statements are not approved",
           "CIT_STATEMENTS_TO_CORRECT": "The approved financial statements need a correction",
@@ -40350,7 +40448,8 @@
           "CIT_TAX_LEFT_OUT": "{amount} of corporate tax was booked with an ordinary entry. It is left out of the result before tax. Check that entry.",
           "CIT_OPENING_RESULT": "{amount} of the year’s result came in with opening balances, so its entries are not in this book.",
           "CIT_DEPRECIATION_OUTSIDE_REGISTER": "The ledger shows {ledger} of depreciation and the asset register {register}. The line follows the ledger.",
-          "CIT_DISPOSAL_MONTH_CHARGED": "Asset {about} was charged {amount} for {periodCode}, the month it was disposed of. Check whether that month may be charged for tax.",
+          "CIT_DISPOSAL_MONTH_CHARGED": "Asset {about} left in {periodCode}. Tax has no depreciation for that month, so the return counts its {amount} in the tax value written off.",
+          "CIT_TAX_PLAN_GOES_ON": "Asset {about} left when the books had written it off in full. Tax still has {amount} to write off, a year at a time. Add each year's part by hand to annual tax depreciation.",
           "CIT_CAR_RATE": "Car {about} is charged at {ratePercent}% a year. The highest rate for a car is {maxPercent}%. Only an electric car acquired since 2026 may have up to 50%.",
           "CIT_STATEMENTS_NOT_APPROVED": "The return rests on the year’s financial statements, and none is approved yet.",
           "CIT_STATEMENTS_TO_CORRECT": "The year changed after the statements were approved. Prepare a new revision.",
@@ -41581,7 +41680,8 @@
           "CIT_TAX_LEFT_OUT": "Corporate tax was booked with an ordinary entry and is left out of the result before tax. Check that entry.",
           "CIT_OPENING_RESULT": "Part of the year’s result came in with opening balances, so its entries are not in this book.",
           "CIT_DEPRECIATION_OUTSIDE_REGISTER": "Depreciation in the ledger is not what the asset register shows. The return follows the ledger.",
-          "CIT_DISPOSAL_MONTH_CHARGED": "An asset was charged for the month it was disposed of. Check whether that month may be charged for tax.",
+          "CIT_DISPOSAL_MONTH_CHARGED": "An asset left during the year. Tax has no depreciation for the month it left, so the return counts that charge in the tax value written off.",
+          "CIT_TAX_PLAN_GOES_ON": "An asset left when the books had written it off in full. Tax goes on writing it off. Add each year's part by hand to annual tax depreciation.",
           "CIT_CAR_RATE": "A car is charged above the usual highest rate. Check whether it is an electric one.",
           "CIT_STATEMENTS_NOT_APPROVED": "The return rests on the year’s financial statements, and none is approved yet.",
           "CIT_STATEMENTS_TO_CORRECT": "The year changed after the financial statements were approved. Prepare a new revision of them.",
@@ -41836,7 +41936,8 @@
           "state": "State",
           "presentedOn": "Handed over",
           "fileBy": "File by",
-          "next": "Next step"
+          "next": "Next step",
+          "changeBy": "File the change by"
         },
         "kind": {
           "SICK_NOTE": "Sick note",
@@ -41868,7 +41969,8 @@
           "RECORD_ANSWER": "Record what NSSI answered",
           "FILE_AGAIN": "Correct and file again",
           "DELETE_RECORD": "Prepare the deletion",
-          "NOTHING": "Nothing"
+          "NOTHING": "Nothing",
+          "FILE_CHANGE": "Certify the change"
         },
         "empty": {
           "title": "No documents yet",
@@ -41943,9 +42045,7 @@
           "continuesNumber": "Number of the note it continues",
           "logNumber": "Number in the employer’s log",
           "form": "Application",
-          "legalBasis": "Legal basis",
           "capacity": "Applies as",
-          "startsOn": "Benefit from",
           "order": "Order for the leave",
           "orderNumber": "Order number",
           "orderSignedOn": "Order date",
@@ -41953,22 +42053,26 @@
           "childBornOn": "Child born on",
           "childIdentifier": "Child’s personal number",
           "birthCertificate": "Birth certificate",
-          "childOrder": "Which child of the mother",
-          "bornTogether": "Children born together",
-          "absence": "Absence"
+          "absence": "Absence",
+          "leaveReason": "Leave granted under",
+          "dischargedOn": "Child left the hospital on",
+          "handedOverOn": "Child handed over for adoption on",
+          "courtOn": "Court decision in force from",
+          "birthCertificateOn": "Birth certificate issued on",
+          "motherName": "Mother’s full name",
+          "motherIdentifier": "Mother’s personal number",
+          "fatherName": "Father’s full name",
+          "fatherIdentifier": "Father’s personal number"
         },
         "hint": {
           "number": "As printed on the note: E20 and nine digits.",
           "continuesNumber": "Printed on the note. Leave it empty when the note does not show it.",
           "logNumber": "The number under which the employer entered the paper.",
-          "legalBasis": "As the application cites it, for example the article of the Social Insurance Code.",
-          "capacity": "As the application says: mother, father, adopter or guardian.",
-          "startsOn": "The first day the benefit is asked for.",
-          "order": "This application needs the order that grants the leave.",
-          "orderOptional": "Fill it in when an order was issued.",
           "childIdentifier": "Leave it empty while the child has none.",
-          "birthCertificate": "Number and date of the certificate.",
-          "presentedOn": "The day the employee gave it to the employer. The deadline at NSSI runs from this day."
+          "presentedOn": "The day the employee gave it to the employer. The deadline at NSSI runs from this day.",
+          "leaveReason": "The article of the Labour Code named in the order.",
+          "benefitFrom": "The benefit is paid from this day.",
+          "adoption": "Only for an adopted child."
         },
         "absence": {
           "none": "No absence linked",
@@ -41988,7 +42092,8 @@
             "PRESENT": "New",
             "CORRECT": "Correction",
             "DELETE": "Deletion"
-          }
+          },
+          "ofChange": "Change"
         },
         "change": {
           "open": "Change",
@@ -42118,7 +42223,9 @@
           "BEGINS_AFTER_EMPLOYMENT_ENDED": "The leave begins after the employment ended, so the employer files no certificate for it.",
           "INSURED_THAT_DAY_NOT_STATED": "The person was on unpaid leave on the first day. Say while preparing whether they were insured.",
           "CONTRACT_TERM_NOT_STATED": "The contract has a trial period. Say while preparing whether its term is indefinite.",
-          "LEAVE_ORDER_MISSING": "The order for the leave is not recorded."
+          "LEAVE_ORDER_MISSING": "The order for the leave is not recorded.",
+          "TOWN_NOT_STATED": "The town or village of the person is not recorded.",
+          "APPLICATION_NOT_CODED": "The application does not say who applies and under which article the leave was granted."
         },
         "fix": {
           "DOCUMENT": "Change the document",
@@ -42144,7 +42251,8 @@
           "PAST_DUE": "The deadline has passed.",
           "OTHER_EMPLOYMENTS_HERE": "The person has another employment here. It may need a certificate of its own.",
           "PROBATION_CONTRACT": "The contract has a trial period. Check what the certificate says about its term.",
-          "CORRECTION_ON_INSTRUCTION": "The time for corrections has passed. It is filed on an order from NSSI."
+          "CORRECTION_ON_INSTRUCTION": "The time for corrections has passed. It is filed on an order from NSSI.",
+          "NAME_PARTS_GUESSED": "The full name was split into first, middle and family name. Check the three parts."
         },
         "facts": {
           "title": "What the document says",
@@ -42178,7 +42286,8 @@
           "bank": "Bank",
           "declaredOn": "Declared on",
           "filedBeforeOn": "The account was already declared to NSSI on",
-          "filedBeforeHint": "Fill it in when an earlier certificate already carried this account."
+          "filedBeforeHint": "Fill it in when an earlier certificate already carried this account.",
+          "city": "Town or village"
         },
         "certificates": {
           "title": "Certificates",
@@ -42479,10 +42588,7 @@
           "logNumber": "Enter the number in the employer’s log.",
           "form": "Choose the application.",
           "formNotOffered": "Inflect does not prepare a certificate for this application.",
-          "legalBasis": "Enter the legal basis.",
           "capacity": "Enter who the person applies as.",
-          "startsOn": "Enter the first day of the benefit.",
-          "orderWhole": "Enter both the number and the date of the order.",
           "order": "Enter the order for the leave.",
           "childName": "Enter the full name of the child.",
           "childBornOn": "Enter the day the child was born.",
@@ -42519,7 +42625,117 @@
           "signer": "Choose the signer.",
           "reference": "Say where the mandate is kept.",
           "validFrom": "Enter the first day.",
-          "validTo": "The last day is before the first."
+          "validTo": "The last day is before the first.",
+          "leaveReason": "Choose the article the leave was granted under.",
+          "dischargedOn": "Enter the day the child left the hospital.",
+          "adoption": "Enter both days of the adoption.",
+          "parent": "Enter the name of a parent.",
+          "city": "Enter the town or village.",
+          "changeReceivedOn": "Enter the day the employer learned of it.",
+          "change": {
+            "KINDS": "Choose what changed.",
+            "NOT_FOR_THIS_PAPER": "This change does not go with this document.",
+            "ONE_DEATH": "Record each death on its own.",
+            "DIED_ON": "Enter the day of death.",
+            "SINCE": "Enter the day the change counts from.",
+            "OUTSIDE_THE_LEAVE": "These days are outside the leave of this document.",
+            "PAID_LEAVE": "Enter the days of the paid leave and its order.",
+            "OTHER_TEXT": "Describe the change.",
+            "NOT_YET": "A change is recorded once it has happened.",
+            "NEEDS_DECLARATION": "Enter the log number of the employee’s declaration."
+          }
+        },
+        "changeDue": "A change after the certificate",
+        "child": {
+          "title": "The child",
+          "numbered": "Child {number}",
+          "add": "Another child born with this one",
+          "remove": "Remove",
+          "removeAria": "Remove child {number}",
+          "paperNeeded": "Without a personal number, NSSI needs the birth certificate and one parent.",
+          "paperLater": "Fill these in if the child has no personal number yet and the birth certificate is issued."
+        },
+        "file": {
+          "needsTitle": "The file for NSSI still needs",
+          "preparedBefore": "This certificate was prepared before Inflect wrote files for NSSI. Put it aside and prepare it again to get a file.",
+          "write": {
+            "ANNEX_9": "Save the file of Annex No. 9",
+            "ANNEX_10": "Save the file of Annex No. 10"
+          },
+          "field": {
+            "employerTitle": "Name of the employer",
+            "personNames": "Names of the person",
+            "personAddress": "Address of the person",
+            "account": "Account for the benefit",
+            "interruptedFrom": "Day the insurance was interrupted",
+            "dailyHours": "Daily working hours",
+            "childNames": "Names of the child",
+            "parentNames": "Names of the parents"
+          }
+        },
+        "changes": {
+          "title": "Changes after the certificate",
+          "hint": "NSSI hears of a change within three working days after the employer learns of it.",
+          "record": "Record a change",
+          "recordHint": "Tick everything that changed on the same day. Another day is another change.",
+          "recordSubmit": "Record change",
+          "what": "What changed",
+          "toReportTitle": "NSSI does not know of this yet",
+          "toReport": "{changes}. Record it as a change.",
+          "withdrawn": "Withdrawn",
+          "late": "Late",
+          "receivedOn": "Employer learned on",
+          "receivedHint": "The day the declaration was handed over, or the day it was known here.",
+          "dueOn": "Legal deadline",
+          "since": "Counts from",
+          "sinceHint": "For an ended contract, the day after the last one worked.",
+          "diedOn": "Date of death",
+          "paidLeave": "Paid leave",
+          "paidFrom": "Paid leave from",
+          "paidTo": "Paid leave to",
+          "other": "What else changed",
+          "logNumber": "Log number of the declaration",
+          "logHint": "Leave it empty when nobody handed over a declaration.",
+          "noDeclaration": "No declaration",
+          "notEnded": "The contract has not ended here yet. Record its end first.",
+          "accountFirst": "First save the new account under Benefit details.",
+          "prepare": {
+            "open": "Prepare its certificate",
+            "title": "Prepare the certificate of this change",
+            "description": "It names the certificate NSSI holds and adds only this change."
+          },
+          "withdraw": {
+            "open": "Withdraw",
+            "title": "Withdraw this change",
+            "description": "For a change recorded in error. It stays in the history and cannot be brought back.",
+            "submit": "Withdraw change"
+          }
+        },
+        "log": {
+          "title": "Log of papers",
+          "description": "Every sick note, application and declaration handed to the employer, in the order they came. Opening it is recorded.",
+          "loadingAria": "Loading the log of papers",
+          "year": "Year",
+          "download": "Download log",
+          "truncated": "Only the first {count} papers are shown.",
+          "resourceSingular": "paper",
+          "resourcePlural": "papers",
+          "col": {
+            "number": "Log number",
+            "received": "Received",
+            "due": "Due at NSSI",
+            "noiNumber": "NSSI number",
+            "keepUntil": "Keep until"
+          },
+          "kind": {
+            "SICK_NOTE": "Sick note",
+            "BENEFIT_APPLICATION": "Benefit application",
+            "CHANGE_DECLARATION": "Declaration of a change"
+          },
+          "empty": {
+            "title": "No papers this year",
+            "desc": "A paper is listed here once it is recorded."
+          }
         }
       },
       "salaryPayments": {
@@ -51492,7 +51708,8 @@
           "NOI": "NSSI (social security)",
           "NSI": "NSI (statistics)",
           "EMPLOYMENT_REGISTER": "Employment Register",
-          "COMMERCIAL_REGISTER": "Commercial Register"
+          "COMMERCIAL_REGISTER": "Commercial Register",
+          "LABOUR_INSPECTORATE": "Labour Inspectorate"
         },
         "duty": {
           "VAT_RETURN": "VAT return and ledgers",
@@ -51526,7 +51743,8 @@
           "BENEFICIAL_OWNER_CHANGE": "Change of beneficial owner",
           "WAGE_TAX_DECLARATION": "Declaration 6 for wage tax",
           "PERSONAL_TAX_DECLARATION": "Declaration of tax withheld from people",
-          "FOREIGN_TAX_DECLARATION": "Declaration of tax withheld from companies abroad"
+          "FOREIGN_TAX_DECLARATION": "Declaration of tax withheld from companies abroad",
+          "OVERTIME_REPORT": "Report on the year's overtime"
         },
         "when": {
           "VAT_RETURN": "Every month while the company is registered for VAT, also with nothing to report.",
@@ -51560,7 +51778,8 @@
           "BENEFICIAL_OWNER_CHANGE": "Within seven days, when the owners are not the people entered as partners.",
           "WAGE_TAX_DECLARATION": "When wages were paid in the month before.",
           "PERSONAL_TAX_DECLARATION": "When tax was withheld in that quarter on dividends or civil contracts.",
-          "FOREIGN_TAX_DECLARATION": "When tax was withheld in that quarter on payments to companies abroad."
+          "FOREIGN_TAX_DECLARATION": "When tax was withheld in that quarter on payments to companies abroad.",
+          "OVERTIME_REPORT": "Only for a year in which somebody worked overtime. The totals are under Attendance, in the Overtime view."
         },
         "shown": {
           "OVERDUE": "Overdue",
@@ -51714,6 +51933,437 @@
           "link": "Open the NRA’s portal",
           "credentials": "The VAT return, VIES, the annual tax return, SAF-T and the request for an API key take an electronic signature (KEP). The social insurance declarations and the employment register also take a PIK. An API key of the NRA is valid for 365 days.",
           "secrets": "Never enter a password, a PIN, a PIK or the signature itself here. Inflect keeps only the name of the place where it is kept."
+        }
+      },
+      "official": {
+        "title": "Files to upload",
+        "how": {
+          "NAP": "Load the file into the NRA's own program, correct what it finds, then sign and upload it in the NRA portal. Inflect sends nothing.",
+          "NOI": "Check the file in the NSSI portal first: its check asks for no signature. Correct what it finds, then sign and submit it there. Inflect sends nothing."
+        },
+        "unprovenTitle": "Not yet tried with the authority",
+        "unproven": {
+          "NAP": "No file of this kind has passed the NRA's own program yet. Load it there first. Until it passes, have your accountant file as before.",
+          "NOI": "No file of this kind has been taken by the NSSI yet. Check it there first. Until one is taken, have your accountant file as before."
+        },
+        "write": {
+          "D1": "Save the file of form 1",
+          "D6": "Save the file of form 6"
+        },
+        "download": "Save again",
+        "downloadNamed": "Save {name} again",
+        "downloadFailed": "The file could not be saved. Try again.",
+        "written": "Written {when} by {who}",
+        "somebody": "somebody who has left",
+        "hash": "SHA-256: {hash}",
+        "problem": "Field {field}: {what}",
+        "problemAbout": "Employment {about}, field {field}: {what}",
+        "code": {
+          "TOO_LONG": "too long",
+          "WRONG_LENGTH": "the wrong length",
+          "NEGATIVE": "below zero",
+          "NOT_A_NUMBER": "not a number the form takes",
+          "LETTERS_NOT_ALLOWED": "has characters the form does not take",
+          "MISSING": "missing",
+          "UNKNOWN_ELEMENT": "not part of the form",
+          "MISSING_ELEMENT": "missing",
+          "TOO_MANY": "given too many times",
+          "WRONG_ORDER": "out of order",
+          "BAD_VALUE": "not a value the form takes",
+          "TEXT_NOT_ALLOWED": "holds text where none belongs",
+          "NOT_WELL_FORMED": "cannot be read"
+        },
+        "field": {
+          "taxpayerId": "Company number of the book",
+          "region": "District",
+          "municipality": "Municipality",
+          "city": "Town or village",
+          "postCode": "Postcode",
+          "street": "Street and number",
+          "phone": "Phone",
+          "email": "Email",
+          "noiOffice": "NSSI office",
+          "firstName": "Signatory's first name",
+          "middleName": "Signatory's middle name",
+          "familyName": "Signatory's family name",
+          "position": "Signatory's position",
+          "personAddress": "The person's address",
+          "personAccount": "The person's bank account",
+          "serviceStatement": "The insured service stated for the person",
+          "registerNumber": "Number in the log of papers received",
+          "changedOn": "Day of the change",
+          "registerBasis": "Ground of the contract in the register",
+          "contractSignedOn": "Day the first contract was signed",
+          "personNames": "First, middle and family name",
+          "activityCode": "Activity code of the work",
+          "workplaceCode": "Settlement code of the workplace",
+          "hoursBasis": "Working time agreed by",
+          "startOn": "Day work starts",
+          "endReason": "Article of law for the end",
+          "usedLeaveDays": "Leave used this year, in days",
+          "serviceTime": "Length of service under this contract"
+        },
+        "employer": {
+          "filingHint": "The address and the office are needed for the NSSI's certificates. Write them in Bulgarian.",
+          "signatoryHint": "Who signs the certificates for the employer.",
+          "choose": "Choose an office",
+          "wrong": "Check this field: {field}."
+        }
+      },
+      "payrollYear": {
+        "intro": "Settle each person's income tax for the year, give them their certificate and prepare the yearly statement for the revenue agency. Every sum comes from approved pay runs.",
+        "year": "Year",
+        "yearHint": "The year of the payment day on the pay run, not of the bank transfer. December's pay paid in January belongs to the next year.",
+        "rulesMissingTitle": "The amounts for this year are not known",
+        "rulesMissing": "Inflect does not have the yearly amounts for {year}, so nobody can be settled.",
+        "formUnprovenTitle": "The form for this year has not been confirmed",
+        "formUnproven": "As of 2 January 2027 the revenue agency had published no separate form for {year}. The papers follow the forms for 2025, with the amounts in euro. Show them to your accountant first, and load the file into the agency's own program before filing.",
+        "formMissingTitle": "There is no form for this year yet",
+        "formMissing": "The revenue agency has not said which form {year} takes. People can be settled, and no certificate or statement is made.",
+        "moneyWaits": "Difference not recorded",
+        "revision": "Settlement {number}",
+        "preparedBy": "Prepared by {name} on {day}.",
+        "decidedBy": {
+          "APPROVED": "Approved by {name} on {day}.",
+          "DISCARDED": "Discarded by {name} on {day}."
+        },
+        "outdated": {
+          "PREPARED": "Payroll or this person's details changed since. Discard this settlement and prepare it again.",
+          "APPROVED": "Payroll or this person's details changed since it was approved. Prepare a new settlement."
+        },
+        "warningsTitle": "Check before you rely on it",
+        "findingAbout": "{about}: {finding}",
+        "col": {
+          "name": "Name",
+          "state": "Status",
+          "mainEmployer": "Main employer",
+          "difference": "Difference"
+        },
+        "state": {
+          "NOT_PREPARED": "Not prepared",
+          "PREPARED": "Waiting for approval",
+          "APPROVED": "Approved",
+          "OUTDATED": "Out of date"
+        },
+        "status": {
+          "PREPARED": "Waiting for approval",
+          "APPROVED": "Approved",
+          "DISCARDED": "Discarded"
+        },
+        "main": {
+          "YES": "Yes",
+          "NO": "No"
+        },
+        "difference": {
+          "none": "Nothing to settle",
+          "withhold": "{amount} to withhold",
+          "giveBack": "{amount} to give back"
+        },
+        "people": {
+          "title": "People paid in the year",
+          "terms": "Papers for tax reliefs come from {from} to {to}. The difference is withheld or given back by {by}.",
+          "singular": "person",
+          "plural": "people",
+          "emptyTitle": "Nobody was paid in this year",
+          "emptyDesc": "People appear here once a pay run with a payment day in this year is prepared."
+        },
+        "duties": {
+          "title": "What the employer owes",
+          "own": "Inflect works these sums out from the settlements and does nothing with them. They are not on any payslip, bank order, ledger entry or form 6. Enter them yourself with your accountant.",
+          "withhold": "To withhold by {day}",
+          "giveBack": "To give back by {day}",
+          "declare": "To pay and declare by {day}",
+          "declareHow": "{amount}, form 6, payment code {code}, for {month}",
+          "setOff": "The tax given back is taken off the income tax of the next months, one after another.",
+          "setOffMonth": "{setOff} set off, {pay} to pay",
+          "waiting": "{amount} is still to be set off against months whose pay is not approved yet."
+        },
+        "person": {
+          "subtitle": "Income tax for {year}",
+          "own": "This is your own year. Somebody else prepares and approves it."
+        },
+        "payroll": {
+          "title": "From approved pay runs",
+          "taxableMinor": "Taxable income",
+          "contributionsMinor": "Insurance paid by the person",
+          "taxMinor": "Income tax withheld",
+          "sickPayMinor": "Sick pay from the employer, taxed in payroll",
+          "exemptMinor": "Paid without tax",
+          "vouchersMinor": "Food vouchers without tax",
+          "typedReliefMinor": "Tax relief entered as an amount",
+          "untaxedSickPayMinor": "Sick pay from the employer, not taxed"
+        },
+        "result": {
+          "title": "The year",
+          "notSettled": "Another employer is the main one, so this employer does not settle the year. The person gets a certificate.",
+          "base": "Yearly tax base",
+          "reducedBase": "Tax base after reliefs",
+          "tax": "Tax for the year",
+          "withheld": "Tax withheld by all employers"
+        },
+        "relief": {
+          "capacity": "Reduced working capacity of 50% or more",
+          "insurance": "Supplementary voluntary insurance",
+          "lifeHealth": "Voluntary health insurance or life insurance",
+          "retirement": "Insurance years bought for a pension",
+          "donations": "Donations",
+          "children": "Children",
+          "disabledChildren": "Children with a disability"
+        },
+        "donation": {
+          "01": "Donations to recipients with code 01, up to 5% of the base",
+          "02": "Donations to recipients with code 02, up to 15% of the base",
+          "03": "Donations to recipients with code 03, up to 50% of the base"
+        },
+        "untaxed": {
+          "104": "104, food vouchers",
+          "105": "105, compensations (art. 24, para 2, item 8)",
+          "106": "106, one-off aid for birth, adoption, marriage or death",
+          "107": "107, benefits under the Social Insurance Code",
+          "108": "108, awards given under a statutory act",
+          "109": "109, compensatory sums, aid, travel and stay (art. 24, para 2, items 7, 16 and 17, and para 5)",
+          "110": "110, daily allowances on business trips",
+          "111": "111, employer's payments for voluntary insurance",
+          "OTHER": "No code: untaxed pay the forms do not ask for"
+        },
+        "incomes": {
+          "title": "Other income of the year",
+          "employer": "{name}, {id}",
+          "amounts": "Income {income}, insurance {contributions}, tax {tax}."
+        },
+        "stated": {
+          "title": "Statements and papers",
+          "paperMissing": "No paper recorded.",
+          "paper": "Paper received on {day}.",
+          "counted": "{count}. {paper}",
+          "certificateOf": "Certificate {number}, {name}"
+        },
+        "debts": {
+          "NONE": "No public debts.",
+          "WILL_FILE_RETURN": "Will file a yearly tax return."
+        },
+        "sickPay": {
+          "TAXED": "Keep it taxed, as in payroll",
+          "EXEMPT": "Treat it as untaxed income"
+        },
+        "rounding": {
+          "WHOLE_EURO": "Drop the cents",
+          "EXACT": "To the cent"
+        },
+        "form": {
+          "name": "Name",
+          "firstName": "First name",
+          "middleName": "Father's name",
+          "familyName": "Family name",
+          "nameHint": "Together they must match the name on the person's document: {name}",
+          "mainEmployer": "Was this the main employer on 31 December?",
+          "mainEmployerHint": "As the person stated in writing. Only the main employer on {day} settles the year.",
+          "reference": "The person's written statement",
+          "referenceHint": "Its number, or where it is kept.",
+          "paid": "Amount withheld for it, in euro",
+          "children": "How many children",
+          "paperOn": "Day the paper came",
+          "debts": "Statement about public debts",
+          "debtsHint": "Without it no relief is given.",
+          "debtsPaperOn": "Day the statement came",
+          "sickPay": "Sick pay from the employer",
+          "sickPayHint": "Payroll taxed {amount}. The Personal Income Tax Act, art. 24, para 2, item 14, says this pay is not taxed. Ask your accountant before you choose.",
+          "rounding": "How the difference is rounded",
+          "roundingHint": "The forms in leva drop the part below a whole lev. No form says how it is done in euro. Ask your accountant.",
+          "problem": {
+            "nameMissing": "Write the first and the family name.",
+            "mainEmployerMissing": "Say whether this was the main employer.",
+            "referenceMissing": "Write where the person's statement is.",
+            "amountUnread": "Write each amount in euro with at most two decimals, for example 120.50.",
+            "reliefAmountMissing": "Write the amount of each relief you ticked.",
+            "childrenMissing": "Write how many children, from 1 to 20.",
+            "otherMissing": "Each other employer needs an identifier of 9 or 10 digits, a name and the number of its certificate."
+          }
+        },
+        "reliefs": {
+          "title": "Tax reliefs",
+          "how": "Tick only what the person brought papers for from {from} to {to}.",
+          "otherOnly": "Only donations withheld from pay are stated here. The main employer gives the other reliefs."
+        },
+        "others": {
+          "title": "Other employers in the year",
+          "how": "Copy the sums from the certificate each of them gave the person, turned into euro.",
+          "one": "Other employer {number}",
+          "id": "Company identifier",
+          "name": "Name",
+          "reference": "Number of its certificate",
+          "taxableMinor": "Taxable income",
+          "contributionsMinor": "Insurance paid by the person",
+          "abroadMinor": "Insurance paid abroad",
+          "taxMinor": "Tax withheld",
+          "capacityMinor": "Relief already used for reduced capacity",
+          "insuranceMinor": "Relief already used for voluntary insurance",
+          "lifeHealthMinor": "Relief already used for health or life insurance",
+          "remove": "Remove other employer {number}",
+          "add": "Other employer"
+        },
+        "unsorted": {
+          "title": "What payroll does not say",
+          "untaxed": "Payroll paid {amount} without tax. Sort all of it by the agency's codes.",
+          "typed": "Payroll holds {amount} of tax relief without its kind. Say what each part was."
+        },
+        "prepare": {
+          "open": "Settle the year",
+          "again": "Prepare again",
+          "title": "Settle {year} for {name}",
+          "desc": "A second person approves it. Nothing is paid or filed.",
+          "submit": "Prepare settlement"
+        },
+        "approve": {
+          "open": "Approve",
+          "title": "Approve {year} for {name}",
+          "desc": "Check every figure against the papers. An approved settlement is never changed, only replaced by a new one.",
+          "submit": "Approve settlement",
+          "warnings": "Tick each point once you have checked it.",
+          "warningsMissing": "Tick every point first."
+        },
+        "discard": {
+          "open": "Discard",
+          "title": {
+            "settlement": "Discard the settlement",
+            "statement": "Discard the statement"
+          },
+          "desc": "It stays in the history and can no longer be approved.",
+          "submit": "Discard",
+          "code": {
+            "SOURCE_CHANGED": "Payroll or somebody's details changed.",
+            "FACTS_WRONG": "Something was entered wrongly.",
+            "OTHER": "Another reason."
+          }
+        },
+        "money": {
+          "open": "Record the difference",
+          "title": "What became of the difference",
+          "desc": {
+            "none": "This settlement finds no difference.",
+            "withhold": "{amount} is to be withheld by {day}. Say what was really done.",
+            "giveBack": "{amount} is to be given back by {day}. Say what was really done."
+          },
+          "again": "An earlier settlement of this year already withheld or gave back money. State the total of everything done for the year.",
+          "became": "What was done",
+          "option": {
+            "ALL": "All of it",
+            "PART": "Another amount",
+            "NONE": "Nothing"
+          },
+          "way": "Which way",
+          "wayOption": {
+            "WITHHELD": "Withheld from the person",
+            "GIVEN_BACK": "Given back to the person"
+          },
+          "amount": "Amount, in euro",
+          "day": "Day it was done",
+          "dayHint": "From {from} to {to}.",
+          "reference": "Proof",
+          "referenceHint": "The payslip, bank order or signed receipt that shows it.",
+          "submit": "Record",
+          "choose": "Say what was done.",
+          "dayMissing": "Choose the day.",
+          "referenceMissing": "Write the proof. If nothing was done, say why.",
+          "noneMoved": "Nothing was withheld or given back. {reference}",
+          "withheldOn": "{amount} withheld on {day}. {reference}",
+          "givenBackOn": "{amount} given back on {day}. {reference}"
+        },
+        "certificate": {
+          "title": "Certificate of income",
+          "how": "Print it and have it signed by the employer. It states what was really withheld and given back.",
+          "save": "Save the certificate"
+        },
+        "finding": {
+          "YEAR_NOT_OVER": "The year is not over. The main employer settles it from 31 December.",
+          "RUN_WAITING": "A pay run of this year with this person still waits for approval.",
+          "LEFT_OUT_OF_PAYROLL": "A pay run of this year left this person out.",
+          "MONTHS_NOT_IN_PAYROLL": "The person was employed in a month that has no approved pay run.",
+          "PAID_AND_TAXED_IN_DIFFERENT_YEARS": "A pay run was paid in one year and its tax withheld in another.",
+          "NOTHING_PAID": "Nothing was paid to this person in the year.",
+          "TAKEN_BACK_MORE_THAN_PAID": "Corrections took back more than was paid in the year.",
+          "EMPLOYER_ID_MISSING": "The employer has no company identifier in its books.",
+          "IDENTIFIER_MISSING": "The person's identifier or name is missing in their payroll details.",
+          "NAME_DIFFERS": "The name differs from the one on the person's document.",
+          "NOT_EMPLOYED_AT_YEAR_END": "The person did not work here on 31 December, so this employer cannot settle the year.",
+          "ONLY_MAIN_EMPLOYER_SETTLES": "Only the main employer gives reliefs, counts other employers, or settles a difference that was already withheld or given back.",
+          "RELIEF_PAPER_MISSING": "The day the paper came is missing.",
+          "RELIEF_PAPER_OUTSIDE_TERM": "The paper did not come from 30 November to 31 December. The person can claim this with their own tax return.",
+          "DEBTS_STATEMENT_MISSING": "Reliefs need the person's statement about public debts.",
+          "OTHER_EMPLOYER_IS_THIS_ONE": "This employer is listed as another employer.",
+          "UNTAXED_NOT_SORTED": "The untaxed sums by code do not add up to what payroll paid.",
+          "TYPED_RELIEF_NOT_SORTED": "The reliefs by kind do not add up to what payroll holds.",
+          "SICK_PAY_NOT_DECIDED": "Say whether the employer's sick pay is taxed.",
+          "ROUNDING_NOT_CHOSEN": "Choose how the difference is rounded.",
+          "AFTER_31_JANUARY": "It was prepared after 31 January, when the time to withhold or give back is over. The person settles the difference with their own tax return.",
+          "RUN_NOT_POSTED": "A pay run of the year is not posted to the ledger yet.",
+          "DECEMBER_NOT_IN_PAYROLL": "December's pay is not in this year. Check that it was paid in January and not missed.",
+          "RELIEF_LIMITED": "A relief was cut to what the law or the income allows.",
+          "MONTHLY_RELIEF_TAKEN_BACK": "A relief used month by month is larger than the one for the year, so tax is withheld again.",
+          "SICK_PAY_EXEMPTED": "Sick pay from the employer is treated as untaxed, though payroll taxed it.",
+          "SICK_PAY_TAXED": "Sick pay from the employer stays taxed, though the Personal Income Tax Act, art. 24, para 2, item 14, exempts it.",
+          "UNTAXED_NOT_STATED": "Some untaxed pay has no code, so neither the certificate nor the statement shows it.",
+          "ROUNDING_NOT_CONFIRMED": "No form says how the difference is rounded in euro. The choice made here is not confirmed.",
+          "DIFFERENCE_ALREADY_SETTLED": "An earlier settlement of this year already withheld or gave back money."
+        },
+        "statement": {
+          "title": "Yearly statement of income from employment",
+          "terms": "Due by {by}. It can be corrected until {correct}.",
+          "none": "No statement has been prepared for this year.",
+          "open": "Prepare statement",
+          "correct": "Prepare correction",
+          "row": "Statement {number} of {day}, {people, plural, one {# person} other {# people}}",
+          "see": "View",
+          "seeNamed": "View statement {number}",
+          "prepareTitle": "Prepare the statement for {year}",
+          "prepareDesc": "A second person approves it. Nothing is sent to the agency.",
+          "prepareHow": "Everybody paid in the year needs an approved settlement with its difference recorded. After the agency accepts a statement, the next one holds only the people who changed. If one person cannot be settled here, have your accountant prepare the whole statement elsewhere.",
+          "prepareSubmit": "Prepare statement",
+          "gapOf": "{name}: {gap}",
+          "gap": {
+            "NOT_SETTLED": "no approved settlement",
+            "SETTLEMENT_OUTDATED": "the settlement is out of date",
+            "DIFFERENCE_NOT_RECORDED": "the difference is not recorded",
+            "MOVED_BEYOND_DIFFERENCE": "more was withheld or given back than the newest settlement finds, and the agency refuses a file that says so; put the money right and settle the year again"
+          },
+          "warning": {
+            "FORM_NOT_CONFIRMED": "The layout is the one for 2025 with amounts in euro. The agency has not confirmed it for this year.",
+            "AFTER_28_FEBRUARY": "The term for the statement, 28 February, has passed.",
+            "AFTER_30_SEPTEMBER": "The term for corrections, 30 September, has passed.",
+            "SECOND_FILING_NEEDED": "This statement deletes somebody's entry. Once the agency accepts it, prepare another one that states them anew."
+          },
+          "approveTitle": "Approve the statement for {year}",
+          "approveDesc": "People: {people}. Compare the sums with the approved pay runs. An approved statement is never changed.",
+          "approveSubmit": "Approve statement",
+          "total": {
+            "incomeMinor": "Taxable income, this employer",
+            "contributionsMinor": "Insurance paid by the people",
+            "taxMinor": "Tax withheld month by month",
+            "untaxedMinor": "Income without tax"
+          },
+          "people": "People in this statement",
+          "code": {
+            "0": "Filed for the first time",
+            "1": "Correction",
+            "8": "Deletion of an earlier entry"
+          },
+          "difference": "Difference for the year: {difference}.",
+          "writeFile": "Save the file for the statement",
+          "result": {
+            "ACCEPTED": "Accepted",
+            "REFUSED": "Refused"
+          },
+          "answered": "The agency answered on {day}, {reference}.",
+          "resultOpen": "Record the answer",
+          "resultTitle": "The agency's answer",
+          "resultDesc": "Record an answer to the whole file. If the agency refused it, the next statement repeats the same people.",
+          "resultSubmit": "Record answer",
+          "resultWhat": "Answer",
+          "resultMissing": "Choose the answer.",
+          "resultDay": "Day of the answer",
+          "reference": "Incoming number",
+          "referenceHint": "The number of the agency's answer.",
+          "referenceMissing": "Write the number."
         }
       },
       "yearEnd": {
@@ -52067,6 +52717,395 @@
           "ERP_OWNER_DECISION_STATE": "This decision was already removed.",
           "NO_ANSWER": "No answer came. Check your connection and send it again. It is recorded only once.",
           "generic": "That could not be done. Reload the page and try again."
+        }
+      },
+      "labourLimits": {
+        "kept": "Overtime that was worked always stays on record and is paid. Where it passes a limit of the Labour Code or has no recorded reason, the month waits until somebody answers for it.",
+        "keptBefore": "Overtime that was worked always stays on record and is paid. Until the end of 2026 the limits are only shown here, and no month waits for an answer.",
+        "none": "No overtime this month",
+        "noneHint": "People appear here when a shift with overtime is recorded.",
+        "personSingular": "person",
+        "personPlural": "people",
+        "standing": {
+          "within": "Within the limits",
+          "answered": "Answered",
+          "waiting": "Waits for an answer",
+          "shown": "Over a limit or no reason"
+        },
+        "use": {
+          "heading": "Used of each limit",
+          "of": "{used} of {limit}",
+          "month": "This month",
+          "night": "At night this month",
+          "week": "Heaviest week",
+          "weekNight": "Heaviest week at night",
+          "twoDays": "Two working days in a row",
+          "twoDaysNight": "Two working days in a row, at night",
+          "year": "This year",
+          "outside": "Outside the limits"
+        },
+        "findings": "What to answer for",
+        "finding": {
+          "CASE_NOT_RECORDED": "{day}: nobody recorded why overtime was worked.",
+          "PERSON_NOT_ALLOWED": "{day}: this person may not work overtime.",
+          "YEAR": "{used} this year, and the limit is {limit}. Passed on {day}.",
+          "MONTH": "{used} this month, and the limit is {limit}. Passed on {day}.",
+          "MONTH_NIGHT": "{used} at night this month, and the limit is {limit}. Passed on {day}.",
+          "WEEK": "{used} in the week {days}, and the limit is {limit}. Passed on {day}.",
+          "WEEK_NIGHT": "{used} at night in the week {days}, and the limit is {limit}. Passed on {day}.",
+          "TWO_DAYS": "{used} in two working days in a row ({days}), and the limit is {limit}.",
+          "TWO_DAYS_NIGHT": "{used} at night in two working days in a row ({days}), and the limit is {limit}."
+        },
+        "answer": {
+          "open": "Answer with a reason",
+          "title": "Overtime in {month}",
+          "description": "Say why it came to this. The hours stay as they are and are paid. Your answer is kept with the month.",
+          "reason": "Reason",
+          "reasonHint": "Do not write about anybody’s health or family.",
+          "reasonMissing": "Write the reason.",
+          "submit": "Record answer",
+          "waiting": "The month cannot be approved until somebody who approves time answers for this, other than the person themselves.",
+          "needsCase": "Some of these shifts have no case on record. Record it first, or ask somebody who reads payroll to answer.",
+          "again": "Something changed since the last answer, so it has to be given again before the month is approved.",
+          "given": "{who}, {when}: {reason}"
+        },
+        "shifts": "Shifts with overtime",
+        "kind": {
+          "workingDayMinutes": "{time} on a working day",
+          "restDayMinutes": "{time} on a day of rest",
+          "holidayMinutes": "{time} on a public holiday",
+          "nightMinutes": "of it {time} at night"
+        },
+        "case": {
+          "1": "Work for the defence of the country (art. 144, point 1)",
+          "2": "Work of Ministry of the Interior staff in the cases the law lists (art. 144, point 2)",
+          "3": "Preventing, controlling and overcoming the effects of disasters (art. 144, point 3)",
+          "4": "Urgent work the public needs: restoring water, power, heating, sewerage, transport or communications, and medical aid (art. 144, point 4)",
+          "5": "Emergency restoration and repairs of premises, machines or other equipment (art. 144, point 5)",
+          "6": "Finishing work that was begun and cannot be finished in regular hours (art. 144, point 6)",
+          "7": "Intensive seasonal work (art. 144, point 7)"
+        },
+        "person": {
+          "NOT_PROTECTED": "The law does not protect this person from overtime",
+          "AGREED_IN_WRITING": "The law protects this person, and they agreed in writing for this overtime",
+          "NOT_ALLOWED": "This person may not work overtime."
+        },
+        "order": "Order {number} of {day}.",
+        "agreed": "Agreed in writing on {day}.",
+        "restGiven": "Day of rest given on {day}.",
+        "noCase": "No reason recorded",
+        "caseForm": {
+          "open": "Record reason",
+          "change": "Change reason",
+          "openNamed": "Record reason for {day}",
+          "changeNamed": "Change reason for {day}",
+          "title": "Overtime on {day}",
+          "description": "Overtime is allowed only in the cases of Labour Code art. 144, on a written order. If none of them fits, leave it unrecorded: the month is then approved only with a reason.",
+          "descriptionBefore": "Overtime is allowed only in the cases of Labour Code art. 144, on a written order.",
+          "submit": "Record reason",
+          "case": "Why it was worked",
+          "orderNumber": "Number of the order",
+          "orderedOn": "Day of the order",
+          "person": "Who worked it",
+          "personHint": "The law protects (art. 147) people under 18, women who are pregnant or in an advanced stage of in vitro treatment, mothers of children up to 6 or of children with disabilities, people moved to lighter work for their health, people who study while working, and people on reduced hours for harmful work. Consent helps only some of them: never under 18 or in pregnancy. Do not write down which of these it is.",
+          "agreedOn": "Day of the written consent",
+          "restDayOn": "Day of rest given for it",
+          "restDayHint": "After work on a day of rest the law gives a day of rest in the week that follows. Leave it empty if none was given yet.",
+          "caseMissing": "Choose why overtime was worked.",
+          "orderMissing": "Enter the number and the day of the order.",
+          "personMissing": "Say who worked it.",
+          "agreedMissing": "Enter the day of the written consent."
+        },
+        "year": {
+          "heading": "Overtime in {year}",
+          "hours": "One person may work at most {hours} hours of overtime this year."
+        },
+        "agreement": {
+          "line": "From {year}: {hours} hours a year",
+          "status": {
+            "DRAFT": "Waiting for approval",
+            "APPROVED": "Approved",
+            "REJECTED": "Rejected"
+          },
+          "preparedBy": "Entered by {name} on {day}.",
+          "decidedBy": {
+            "APPROVED": "Approved by {name} on {day}.",
+            "REJECTED": "Rejected by {name} on {day}."
+          },
+          "approve": "Approve",
+          "reject": "Reject",
+          "open": "Yearly limit",
+          "title": "Yearly limit of overtime",
+          "description": "The law allows 150 hours a year, and a collective agreement up to 300 (Labour Code art. 146). It counts after somebody else approves it.",
+          "submit": "Send for approval",
+          "field": {
+            "fromYear": "From year",
+            "yearHours": "Hours a year",
+            "sourceReference": "Collective agreement"
+          },
+          "hoursHint": "From 150 to 300. Enter 150 when an agreement ended.",
+          "sourceHint": "Its number, its day and the clause.",
+          "yearWrong": "Enter the year with four digits.",
+          "hoursWrong": "Enter the hours as a whole number from 150 to 300.",
+          "sourceMissing": "Say which collective agreement allows it.",
+          "decideTitle": {
+            "APPROVED": "Approve the yearly limit",
+            "REJECTED": "Reject the yearly limit"
+          },
+          "decideHint": {
+            "APPROVED": "From {year} a person may work up to {hours} hours of overtime a year.",
+            "REJECTED": "The limit of {hours} hours from {year} will not apply."
+          },
+          "decideSubmit": {
+            "APPROVED": "Approve limit",
+            "REJECTED": "Reject limit"
+          }
+        },
+        "book": {
+          "report": "If anybody worked overtime in {year}, a report on it is due at the labour inspectorate by {due}. You file it yourself. Nothing is sent from here.",
+          "file": {
+            "BOOK_CSV": "Book of overtime (CSV)",
+            "BOOK_PDF": "Book of overtime (PDF)",
+            "REPORT_PDF": "Totals for the report (PDF)"
+          },
+          "failed": "The file could not be downloaded. Try again.",
+          "open": "Show the book for {year}",
+          "people": "People with overtime",
+          "all": "All overtime",
+          "night": "Of it at night",
+          "kind": {
+            "WORKING_DAY": "On working days",
+            "REST_DAY": "On days of rest",
+            "HOLIDAY": "On public holidays",
+            "MIXED": "On more than one kind of day"
+          },
+          "dayKind": "Kind of day",
+          "order": "Order",
+          "paid": "Paid",
+          "notPaid": "Not known yet",
+          "gaps": "Before you use it",
+          "openMonths": "Not in it, because the time is not approved: {months}.",
+          "withoutOrder": "{count, plural, one {# shift has no order recorded.} other {# shifts have no order recorded.}}",
+          "withoutAmount": "{count, plural, one {# shift has no known payment: the payroll of its month is not approved or does not match.} other {# shifts have no known payment: the payroll of their month is not approved or does not match.}}",
+          "overYear": "{count, plural, one {# person passed the limit of {hours} hours a year.} other {# people passed the limit of {hours} hours a year.}}",
+          "rowSingular": "line",
+          "rowPlural": "lines",
+          "empty": "No overtime in the approved months",
+          "emptyHint": "Shifts appear here once the month they are in is approved."
+        },
+        "leave": {
+          "year": "{year}: {days, plural, one {# day} other {# days}} left, to be used by {day}.",
+          "yearPostponed": "{year}: {days, plural, one {# day} other {# days}} left. It was postponed and does not lapse yet.",
+          "notice": {
+            "LAPSES_THIS_YEAR": "{days, plural, one {# day} other {# days}} of {year} can be used until {day} and then lapse.",
+            "USE_BY_JUNE": "{days, plural, one {# day} other {# days}} of {year} should be used by {day}.",
+            "PAST_JUNE": "{days, plural, one {# day} other {# days}} of {year} should have been used by {day}. They can still be used.",
+            "HALF_NOT_USED": "Less than half of the leave of {year} was used in that year: {days, plural, one {# day} other {# days}} short.",
+            "OPENING_YEARS_NOT_STATED": "It is not recorded which years the days brought forward are from, so they are counted in the year before the balance. Older days may lapse sooner.",
+            "SERVICE_NOT_STATED": "It is not recorded whether this is a first job. In a first job paid leave can be used from {day}."
+          },
+          "stated": "Recorded about this leave",
+          "record": "Record",
+          "change": "Change",
+          "postpone": "Postponed leave",
+          "service": "Service before this job: {months, plural, one {# month.} other {# months.}}",
+          "serviceNone": "Service before this job is not recorded.",
+          "opening": "Days brought forward: {years}.",
+          "openingYear": "{days} of {year}",
+          "openingNone": "It is not recorded which years the days brought forward are from.",
+          "postponed": "{year}: {days, plural, one {# day} other {# days}} postponed.",
+          "for": {
+            "EMPLOYER": "For the work of the employer.",
+            "OTHER_LEAVE": "Because of another leave.",
+            "OWN_WISH": "At the person’s own wish."
+          },
+          "reasonStands": "The reason still stands.",
+          "reasonEnded": "The reason fell away in {year}.",
+          "title": {
+            "SERVICE_BEFORE": "Service before this job",
+            "OPENING_YEARS": "Years of the days brought forward",
+            "LEAVE_POSTPONED": "Postponed leave"
+          },
+          "description": {
+            "SERVICE_BEFORE": "In a first job paid leave can be used after four months of service (Labour Code art. 155).",
+            "OPENING_YEARS": "Leave lapses two years after the end of its year, so each day needs its year. The days add up to the balance brought forward.",
+            "LEAVE_POSTPONED": "The two years of postponed leave count from the year in which the reason fell away (Labour Code art. 176a)."
+          },
+          "submit": "Save",
+          "field": {
+            "months": "Months of service before",
+            "evidence": "Where this is from",
+            "year": "Year of the leave",
+            "days": "Days",
+            "postponedDays": "Days postponed",
+            "postponedFor": "Why it was postponed",
+            "reasonEndedIn": "Year in which the reason fell away"
+          },
+          "monthsHint": "Whole months. Enter 0 for a first job.",
+          "evidenceHint": "For example the page of the employment record book, or the certificate of the former employer.",
+          "postponedDaysHint": "Enter 0 to take the postponement back.",
+          "reasonEndedHint": "Leave it empty while the reason still stands.",
+          "anotherYear": "Another year",
+          "monthsMissing": "Enter the months as a whole number, 0 for a first job.",
+          "evidenceMissing": "Say where this is from.",
+          "yearsWrong": "Enter each year with four digits and the days as whole numbers.",
+          "serviceFirst": "This is a first job."
+        }
+      },
+      "registerFile": {
+        "choose": "Choose",
+        "searchBasis": "Search grounds…",
+        "otherReason": "another ground",
+        "terms": {
+          "title": "For the employment register",
+          "hint": "The NRA's file states these. Leave empty what you do not know yet: the file says what it still needs.",
+          "basis": "Ground in the register",
+          "changeBasis": "Ground of this change in the register",
+          "changeBasisHint": "What the change itself rests on, not the first contract.",
+          "activityCodeHint": "Four digits from the national classification of economic activities, for the work this person does. Four zeros for work that supports several activities.",
+          "workplaceCodeHint": "Five digits from the register of settlements. Five zeros for several settlements or a posting abroad, five nines for remote work from several places.",
+          "hoursBasisHint": "The file takes whole hours: up to 8 a day or 40 a week."
+        },
+        "hoursBasis": {
+          "DAY": "the day",
+          "WEEK": "the week"
+        },
+        "basis": {
+          "b001": "Open-ended contract (Labour Code, art. 67, para. 1, item 1)",
+          "b002": "Fixed term of up to three years (art. 68, para. 1, item 1 or para. 6)",
+          "b003": "Until a given work is done (art. 68, para. 1, item 2)",
+          "b004": "In place of an absent person (art. 68, para. 1, item 3)",
+          "b005": "Until a post filled by competition is taken (art. 68, para. 1, item 4)",
+          "b006": "For the length of a term of office (art. 68, para. 1, item 5)",
+          "b008": "Agreement under art. 107 with art. 83",
+          "b009": "Agreement under art. 107 with art. 89",
+          "b010": "Second contract with the same employer (art. 110)",
+          "b011": "Second contract with another employer (art. 111)",
+          "b012": "Work on certain days of the month (art. 114, para. 1)",
+          "b013": "Employment declared by the labour inspectorate (art. 405a)",
+          "b014": "Contract for training at work (art. 230)",
+          "b015": "Standing in for a colleague (art. 259)",
+          "b016": "Traineeship contract (art. 233b)",
+          "b017": "Art. 68, para. 1, item 2 or 3 with art. 121a, para. 2, item 1",
+          "b018": "Posting abroad to provide services (art. 121a, para. 1, item 1)",
+          "b019": "Change of basic pay (art. 119, para. 1 or art. 118, para. 3)",
+          "b020": "Change of working time (art. 119, para. 1 or art. 138a, para. 1 or 2)",
+          "b021": "Change of term, position, agreed leave or place of work (art. 119, para. 1)"
+        },
+        "prepare": {
+          "description": "The record is made from what is recorded about the employment. Add here what only the NRA's file asks for. Nothing is required now.",
+          "submit": "Prepare",
+          "start": "The day work starts is part of this record. Give the person a copy of the protocol that shows it before they start work. If the day changes later, a correcting record is filed.",
+          "fresh": "Start again: forget what the last record said in the fields left empty here"
+        },
+        "because": {
+          "label": "Why the accepted record changes",
+          "hint": "Something new has a deadline of its own.",
+          "MISTAKE": "It was filed with a mistake, or the contract was corrected",
+          "GARNISHMENT_RECEIVED": "A garnishment for maintenance arrived (3 days)",
+          "GARNISHMENT_LIFTED": "The garnishment for maintenance was lifted (3 days)",
+          "COMPENSATION_PAID": "Compensation at the end was paid (7 days)",
+          "COURT_DECISION": "A court decision entered into force (7 days)",
+          "day": {
+            "GARNISHMENT_RECEIVED": "Arrived on",
+            "GARNISHMENT_LIFTED": "Lifted on",
+            "COMPENSATION_PAID": "Paid on",
+            "COURT_DECISION": "In force from"
+          }
+        },
+        "endReasonHint": "Only articles that agree with the ground already recorded are listed.",
+        "service": {
+          "years": "Years",
+          "months": "Months",
+          "days": "Days",
+          "text": "{years} y, {months} m, {days} d"
+        },
+        "garnishment": {
+          "label": "Garnishment for maintenance",
+          "hint": "Only a notice under art. 512, para. 5 of the Civil Procedure Code is stated in the register. Other garnishments are not.",
+          "unsaid": "Not stated",
+          "YES": "There is one",
+          "NO": "There is none"
+        },
+        "names": {
+          "hint": "Needed only when the full name is not two or three words. Together the three fields are the name on the identity document.",
+          "first": "First name",
+          "middle": "Middle name",
+          "family": "Family name"
+        },
+        "problem": {
+          "names": "Write at least the first and the family name, or leave all three empty.",
+          "usedLeaveDays": "Write the leave used as whole days.",
+          "serviceTime": "Write the length of service as years, up to 11 months and up to 30 days.",
+          "otherTime": "Write the time that does not count as service as years, up to 11 months and up to 30 days.",
+          "becauseOn": "Add the day it happened.",
+          "prescriptionNumber": "Write the number of the prescription.",
+          "prescriptionOn": "Add the date of the prescription."
+        },
+        "prescription": {
+          "open": "Record prescription",
+          "title": "Prescription of the labour inspectorate",
+          "description": "After the deadline the register takes a record only on a prescription that is in force. Write its number and date.",
+          "submit": "Save prescription",
+          "number": "Number of the prescription",
+          "day": "Date of the prescription"
+        },
+        "late": {
+          "title": "The deadline has passed",
+          "office": "The register takes this record only on a prescription of the labour inspectorate that is in force. Ask the inspectorate for one, then record its number and date. The file is then taken to an NRA office on a data carrier with a signed cover letter, not through the portal.",
+          "text": "After the deadline the register enters this record, or deletes the one it holds, only on a prescription of the labour inspectorate that is in force. Record its number and date on the event. Until then no file is written.",
+          "carrier": "The deadline has passed, so the portal does not take this file. Take it to an NRA office on a data carrier, with a signed cover letter and the prescription."
+        },
+        "noFile": "No file is written for this record",
+        "obstacle": {
+          "RECORD_OLD": "It was prepared before files could be written. File it by hand, or cancel it and prepare another.",
+          "PRIOR_UNKNOWN": "The record it corrects was filed without the register's codes, so what the register holds is not known here. File the correction by hand.",
+          "LATER_RECORDS_STAND": "The register deletes a contract only after the records of its changes and of its end. Delete those at the register first."
+        },
+        "needs": "The file still needs",
+        "needsWhere": "Codes are added by correcting the contract. The rest is added when the record is prepared: cancel this one and prepare another.",
+        "replaces": "Something the register finds the record by has changed. The file first deletes the record it holds and then files the new one.",
+        "afterApproval": "The file is written once somebody else has approved the record.",
+        "write": "Save the file for the register",
+        "proofHint": "A file, or a number from the portal, is not proof that the record was entered. Only the protocol of the NRA is.",
+        "element": {
+          "eik": "company number",
+          "egn": "personal number",
+          "egntype": "kind of personal number",
+          "firstname": "first name",
+          "secondname": "middle name",
+          "thirdname": "family name",
+          "contractdate": "day the contract was signed",
+          "contracttype": "ground in the register",
+          "begindate": "day work starts",
+          "termdate": "last day of the term",
+          "changedate": "day the change was signed",
+          "entrydate": "day the change takes effect",
+          "salary": "basic pay",
+          "codenkpd": "occupation code",
+          "codekid": "activity code",
+          "codeekatte": "settlement code",
+          "codehours": "how working time is agreed",
+          "workinghours": "working hours, in whole hours",
+          "vacationdays": "paid leave a year",
+          "usedvacation": "leave used",
+          "enddate": "day of the end",
+          "endreason": "article of law for the end",
+          "compensation222": "Compensation under art. 222, para. 2 paid on",
+          "compensation106": "Compensation under art. 222, para. 3 or 4 paid on",
+          "experience": "length of service",
+          "noexperience": "Time that does not count as service",
+          "commcode": "garnishment for maintenance"
+        },
+        "limits": {
+          "title": "What is not filed from here",
+          "start": "The start of work has no record of its own. It is a field of the contract's record, filed with it or added later by a correction.",
+          "employerChange": "A change of employer has a form of its own and a deadline of 10 days. File it in the portal by hand.",
+          "deletion": "Deleting a record without a new one, for a person who never came to work or a dismissal a court found unlawful, is done by hand.",
+          "office": "A refused record filed again after its first deadline is taken only at an NRA office, on a data carrier with a signed cover letter.",
+          "trips": "An ordinary business trip is not filed. A posting under art. 121a, para. 1, item 1 is a change of the contract.",
+          "management": "A management contract is not an employment, so no record is filed for it.",
+          "inspectorate": "What the labour inspectorate enters itself is not filed by the employer."
         }
       }
     },

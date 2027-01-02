@@ -59,9 +59,13 @@ const EXEMPTIONS: Record<string, string> = {
     'admin/integrations/[connectionId]/LegacyAccessMappingCard.tsx':
         'detail-page sub-table — column mapping sits between a drift notice, a value-map editor and a save action',
     // P22.3 — one month's hours, inside the month's own section of the attendance page.
+    'erp/hr/attendance/OvertimePeopleTable.tsx': 'sub-table — a month\'s overtime above the year\'s limit and book',
+    'erp/hr/attendance/OvertimeYear.tsx': 'sub-table — the year\'s book of overtime under its totals',
     'erp/hr/attendance/MonthLinesTable.tsx': 'sub-table — a month\'s lines under its blockers and its approval',
     // P23 — the people of one pay run, a tab of its detail page.
     'erp/hr/payroll/[runId]/PeoplePanel.tsx': 'detail-page sub-table — one pay run\'s people, a tab under its totals',
+    // P32.3 — the people of a year, between the year's notices and what the employer owes.
+    'erp/hr/payroll/year/YearView.tsx': 'sub-table — a year\'s people above its duties and its statements, one view of the payroll page',
     // P24 — the people a declaration names, and a month's standing person by person.
     'erp/hr/declarations/[declarationId]/RecordsPanel.tsx': 'detail-page sub-table — one declaration\'s records, a tab',
     'erp/hr/declarations/month/MonthPeople.tsx': 'sub-table — a month\'s people under its totals and its check',

@@ -284,7 +284,7 @@ describe('the packet of the year', () => {
         expect(codes(d.findings)).toEqual(expect.arrayContaining(['CIT_STATEMENTS_NOT_APPROVED', 'CIT_DISPOSAL_MONTH_CHARGED', 'CIT_FORM_NOT_PUBLISHED']));
         expect(content).toMatchObject({ document: 'WORKING_SCHEDULE', taxYear: 2026, currency: 'EUR', close: { basis: 'LOCKED', bookedTaxMinor: '116000', approvedStatements: null } });
         expect(Object.fromEntries(['0100', '0200', '7010', '7020', '7092', '8010', '8020'].map((code) => [code, rowOf(content, code)]))).toEqual({
-            '0100': '2000000', '0200': '570000', '7010': '15000', '7020': '55000', '7092': '30000', '8010': '15000', '8020': '55000',
+            '0100': '2000000', '0200': '570000', '7010': '15000', '7020': '55000', '7092': '30000', '8010': '12500', '8020': '57500',
         });
         expect(content.computation.rows.find((r) => r.code === '7092')?.sources).toEqual([expect.objectContaining({ kind: 'ENTRY', entryId: fines, amountMinor: '30000' })]);
         expect(content.computation).toMatchObject({ taxDueMinor: '116000', balanceMinor: '16000', losses: { deductedMinor: '300000' } });

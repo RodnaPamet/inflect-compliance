@@ -129,7 +129,7 @@ const ASSET: SaftAsset = {
     id: 'A-1', accountId: '206', text: 'Автомобил', supplierName: 'Доставчик Тест ООД', supplierId: SELLER_ID, supplierAddress: address(), acquiredDay: '2026-06-15', startedDay: '2026-06-15', notDepreciated: null,
     plans: {
         book: { costBeginMinor: 0, costEndMinor: 1_200_000, lifeMonths: 48, additionMinor: 1_200_000, disposalMinor: 0, bookBeginMinor: 0, chargedMinor: 150_000, impairedMinor: 0, accumulatedMinor: 150_000, bookEndMinor: 1_050_000 },
-        tax: { valuationClass: 'Материални', category: '5', depreciableMinor: 1_200_000, accruedBeginMinor: 0, openValueMinor: 0, annualRateBp: 2_500, monthWrittenOff: 0, monthsCharged: 6, chargedMinor: 150_000, accumulatedMinor: 150_000, endValueMinor: 1_050_000 },
+        tax: { valuationClass: 'Материални', category: '5', depreciableMinor: 1_200_000, accruedBeginMinor: 0, openValueMinor: 0, annualRateBp: 2_500, monthWrittenOff: 0, taxMonthWrittenOff: 0, monthsCharged: 6, chargedMinor: 150_000, accumulatedMinor: 150_000, endValueMinor: 1_050_000 },
     },
 };
 const LAND: SaftAsset = { ...ASSET, id: 'A-2', accountId: '2011', text: 'Земя', startedDay: null, plans: null, notDepreciated: { costBeginMinor: 0, costEndMinor: 500_000, revaluedMinor: 0, valueBeginMinor: 0, valueEndMinor: 500_000 } };

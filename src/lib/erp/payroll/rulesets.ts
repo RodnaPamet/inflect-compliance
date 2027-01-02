@@ -16,6 +16,7 @@
  */
 import { ACCIDENT_BP_2027, activityDivision } from './accident-rates';
 import { isServiceMonth } from './deadlines';
+import { publishedFloorsFor } from './insurance-floors';
 import type { FundRate, LabourCategory, PayrollEmployerProfile, PayrollEngine, PayrollRuleset, PensionCohort, RuleSource } from './types';
 
 const BUDGET_ACT = 'State Social Security Budget Act 2026, State Gazette 68 of 28 July 2026';
@@ -158,11 +159,38 @@ const RULES_2027: PayrollRuleset = {
     sources: sourcesOf2027(),
 };
 
-/** Every rule set, oldest first. */
+const INCOME_TAX_ACT = 'kik-info.com/normativna-baza/zakoni/zddfl/';
+const LABOUR_CODE = 'kik-info.com/normativna-baza/kodeksi/kt/';
+const SOURCES_2027_R2: readonly RuleSource[] = [
+    source('minimumOvertimeBp', 'Labour Code art. 262(1), point 1: 50% on a working day', LABOUR_CODE),
+    source('minimumRestDayOvertimeBp', 'Labour Code art. 262(1), point 2: 75% on a day of rest', LABOUR_CODE),
+    source('minimumHolidayBp', 'Labour Code art. 262(1), point 3, and art. 264: a public holiday pays at least double, overtime or not', LABOUR_CODE),
+    source('employerSickPayUntaxed', 'Income Taxes on Natural Persons Act art. 24(2), point 14: benefits under part one of the Social Security Code, those the employer pays under its art. 40(5) too, are not taxable income', INCOME_TAX_ACT),
+    source('leaveBase', 'Labour Code art. 177 and 224; Ordinance on the structure and organisation of wages art. 17, 18 and 19(2)', PAY_ORDINANCE),
+];
+
+/**
+ * 2027 read again (P32.3): the same figures, with the overtime rate of each
+ * kind of day and leave pay by the ordinance. It is a revision of its own and
+ * not an edit, because a review names a hash and a reviewed one must not move.
+ */
+const RULES_2027_R2: PayrollRuleset = {
+    ...RULES_2027,
+    code: 'BG-2027-01-R2',
+    engine: 'payroll-engine/3',
+    minimumRestDayOvertimeBp: 7_500,
+    employerSickPayUntaxed: true,
+    sources: [...SOURCES_2027_R2, ...RULES_2027.sources.filter((s) => !SOURCES_2027_R2.some((again) => again.rule === s.rule))],
+};
+
+/** Rule sets another one took the place of before any month was paid by them. Kept as they were reviewed, and no month uses them. */
+export const REPLACED_RULESETS: readonly PayrollRuleset[] = [RULES_2027];
+
+/** Every rule set a month is worked out by, oldest first. */
 export const PAYROLL_RULESETS: readonly PayrollRuleset[] = [
     { code: 'BG-2026-01', validFrom: '2026-01', validTo: '2026-07', maximumBaseMinor: 211_164, selfInsuredMinimumMinor: 55_066, ...RULES_2026 },
     { code: 'BG-2026-08', validFrom: '2026-08', validTo: '2026-12', maximumBaseMinor: 230_000, selfInsuredMinimumMinor: 62_020, ...RULES_2026 },
-    RULES_2027,
+    RULES_2027_R2,
 ];
 
 /** The calculation a rule set's months are worked out with. */
@@ -186,7 +214,7 @@ export function rulesetForPeriod(periodCode: string): PayrollRuleset | null {
 
 /** A shipped rule set by its code. */
 export function rulesetByCode(code: string): PayrollRuleset | null {
-    return PAYROLL_RULESETS.find((r) => r.code === code) ?? null;
+    return [...PAYROLL_RULESETS, ...REPLACED_RULESETS].find((r) => r.code === code) ?? null;
 }
 
 export const EMPLOYER_PROFILE_PROBLEMS = [
@@ -197,6 +225,7 @@ export const EMPLOYER_PROFILE_PROBLEMS = [
     'FLOORS_MISSING',
     'FLOOR_GROUP_UNKNOWN',
     'FLOOR_BELOW_MINIMUM_WAGE',
+    'FLOOR_BELOW_PUBLISHED',
     'FLOOR_ABOVE_MAXIMUM_BASE',
     'OVERTIME_BELOW_MINIMUM',
     'HOLIDAY_BELOW_MINIMUM',
@@ -217,6 +246,10 @@ export function accidentRateOf(activityCode: string, ruleset: Pick<PayrollRulese
     return division !== null && Object.hasOwn(rates, division) ? rates[division] : 'NO_SUCH_ACTIVITY';
 }
 
+/** 2026's months were reviewed and paid before the published minimums were held here, so a profile approved for them keeps calculating. */
+const BEFORE_PUBLISHED_FLOORS: readonly PayrollEngine[] = ['payroll-engine/1', 'payroll-engine/2'];
+const holdsPublishedFloors = (ruleset: PayrollRuleset) => !BEFORE_PUBLISHED_FLOORS.includes(payrollEngineOf(ruleset));
+
 /**
  * What is wrong with an employer profile under a month's rules; empty when it
  * may be used. A group without a floor is not a problem of the profile: only a
@@ -236,9 +269,25 @@ export function employerProfileProblems(profile: PayrollEmployerProfile, ruleset
     if (floors.length === 0) found.push('FLOORS_MISSING');
     if (floors.some(([group]) => !/^[1-9]$/.test(group))) found.push('FLOOR_GROUP_UNKNOWN');
     if (floors.some(([, minor]) => !wholeAtLeast(minor, ruleset.minimumWageMinor))) found.push('FLOOR_BELOW_MINIMUM_WAGE');
+    if (holdsPublishedFloors(ruleset) && belowPublished(profile, ruleset, ruleset.validFrom)) found.push('FLOOR_BELOW_PUBLISHED');
     if (floors.some(([, minor]) => minor > ruleset.maximumBaseMinor)) found.push('FLOOR_ABOVE_MAXIMUM_BASE');
     if (!wholeAtLeast(profile.overtimeBp, ruleset.minimumOvertimeBp)) found.push('OVERTIME_BELOW_MINIMUM');
     if (!wholeAtLeast(profile.holidayBp, ruleset.minimumHolidayBp)) found.push('HOLIDAY_BELOW_MINIMUM');
     if (!wholeAtLeast(profile.nightPerHourMilli, ruleset.minimumNightPerHourMilli)) found.push('NIGHT_BELOW_MINIMUM');
+    return found;
+}
+
+/** Whether a group's floor is under the published minimum of the activity. A floor under the minimum wage is named as that alone. */
+function belowPublished(profile: PayrollEmployerProfile, ruleset: PayrollRuleset, periodCode: string): boolean {
+    const published = publishedFloorsFor(profile.economicActivityCode, periodCode)?.byGroup ?? {};
+    return Object.entries(profile.occupationFloorsMinor).some(
+        ([group, minor]) => minor >= ruleset.minimumWageMinor && Object.hasOwn(published, group) && minor < published[group].leastMinor,
+    );
+}
+
+/** What is wrong with a profile somebody proposes from a month on. The published minimum is asked for every month it is held for. */
+export function proposedProfileProblems(profile: PayrollEmployerProfile, ruleset: PayrollRuleset, effectiveFrom: string): EmployerProfileProblem[] {
+    const found = employerProfileProblems(profile, ruleset);
+    if (!found.includes('FLOOR_BELOW_PUBLISHED') && belowPublished(profile, ruleset, effectiveFrom)) found.push('FLOOR_BELOW_PUBLISHED');
     return found;
 }

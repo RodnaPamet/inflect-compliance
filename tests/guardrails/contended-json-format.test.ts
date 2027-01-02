@@ -526,11 +526,13 @@ const GOVERNED: Readonly<Record<string, Format>> = {
         // Moved 2026-12-31 by one sorted ADDITION, docs/runbooks/erp-cutover.md
         // (Inflect Business P27), after `docs/runbooks/enabling-the-flue-engine.md`
         // ('en' < 'er'), +3/-0; recomputed with the guard's own `keyOrderSha`.
+        // Moved 2026-12-31 by one sorted addition, docs/security-copy.md, between
+        // docs/sap/… and docs/security-hardening.md: +3/-0.
         //
         // Moved 2027-01-02 by one sorted ADDITION, docs/runbooks/dsar-person-export.md
         // (F4), after `docs/runbooks/dsar-erasure.md` ('e' < 'p'), +3/-0; recomputed
         // with the guard's own `keyOrderSha`.
-        keyOrderSha: '3853d804225a670090611e0c0ee486987da97f02914ea437aa2a20ea6e82aa08',
+        keyOrderSha: '753c95e960d00f7dc1fa5067d6e67825b3c6b3c210e94634468d55acd177b70d',
     },
     // NO keyOrderSha for the two catalogues, deliberately. They gain keys on
     // essentially every i18n PR — #3289 added eighteen while this guard was in

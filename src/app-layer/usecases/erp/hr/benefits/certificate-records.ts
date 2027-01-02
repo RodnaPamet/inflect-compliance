@@ -15,9 +15,9 @@ import { mayBenefits } from './gate';
 import { isNamedSignerInTx } from './mandates';
 
 export const certificateSelect = {
-    id: true, bookId: true, employmentId: true, documentId: true, annex: true, recordCode: true, sequence: true, aboutCertificateId: true, contentHash: true,
+    id: true, bookId: true, employmentId: true, documentId: true, changeId: true, annex: true, recordCode: true, sequence: true, aboutCertificateId: true, contentHash: true,
     sourceHash: true, warningCodes: true, acceptedWarnings: true, dueOn: true, certificateStatus: true, preparedByUserId: true, submittedByUserId: true,
-    decidedByUserId: true, discardCode: true, certificateResult: true, resultCodes: true, acceptedReference: true, refileDueDay: true, commandHash: true,
+    decidedByUserId: true, decidedAt: true, discardCode: true, certificateResult: true, resultCodes: true, acceptedReference: true, refileDueDay: true, commandHash: true,
     version: true, createdAt: true, employment: { select: { employeeId: true, employmentNumber: true } },
     attempts: { where: { attemptStatus: { not: 'NOT_SENT' } }, select: { id: true }, take: 1 },
 } satisfies Prisma.ErpNoiCertificateSelect;
@@ -56,7 +56,7 @@ export async function certificateViewsInTx(db: PrismaTx, ctx: RequestContext, ro
         const { certificateStatus: status } = c;
         return {
             id: c.id, annex: c.annex, recordCode: c.recordCode, sequence: c.sequence, status, result: c.certificateResult, dueOn: dateAsDay(c.dueOn),
-            refileDueOn: c.refileDueDay && dateAsDay(c.refileDueDay), bookId: c.bookId, documentId: c.documentId,
+            refileDueOn: c.refileDueDay && dateAsDay(c.refileDueDay), bookId: c.bookId, documentId: c.documentId, changeId: c.changeId,
             person: { employmentId: c.employmentId, employmentNumber: c.employment.employmentNumber, name: people.get(c.employment.employeeId) ?? '' },
             warnings: c.warningCodes, acceptedWarnings: c.acceptedWarnings, contentHash: c.contentHash, preparedByName: members.get(c.preparedByUserId) ?? null,
             submittedByName: members.get(c.submittedByUserId ?? '') ?? null, decidedByName: members.get(c.decidedByUserId ?? '') ?? null, discardCode: c.discardCode,

@@ -19,7 +19,9 @@ import {
     type MarginParameters,
     type MarginWarning,
 } from '@/lib/audit-inventory/margin';
+import { reconcileMargin, type MarginReconciliation } from '@/lib/audit-inventory/margin-reconcile';
 import { mayRecordInventory, mayReviewInventory } from '../policies/audit-inventory.policies';
+import { AuditInventoryReadRepository } from '../repositories/AuditInventoryReadRepository';
 import { AuditInventoryJudgementRepository, type StoredDecision, type StoredSignOff } from '../repositories/AuditInventoryJudgementRepository';
 import { AuditInventoryRunRepository, type StoredResult, type StoredRun } from '../repositories/AuditInventoryRunRepository';
 import type { RequestContext } from '../types';
@@ -56,6 +58,8 @@ export interface MarginRunSummary extends RunBasics {
     warnings: MarginWarning[];
     /** Of each exception, what was decided. */
     decided: Record<MarginFound, DecidedAbout>;
+    /** Whether its figures add up to what the import summed of the sales file, and within themselves (8H). */
+    reconciled: MarginReconciliation;
 }
 
 /** What a margin said when somebody concluded about it. */
@@ -141,14 +145,24 @@ export async function toMarginSummaries(db: PrismaTx, ctx: RequestContext, runs:
         runs.map(({ id }) => id),
         MARGIN_FOUND,
     );
-    return runs.map((run, i) => ({
-        ...basics[i]!,
-        procedure: 'MARGIN',
-        parameters: marginParametersOf(run),
-        figures: marginFiguresOf(run),
-        warnings: run.warnings as MarginWarning[],
-        decided: decided(run.id),
-    }));
+    const totals = await AuditInventoryReadRepository.totalsOf(db, ctx, [...new Set(runs.map(({ stockDatasetId }) => stockDatasetId))]);
+    return runs.map((run, i) => {
+        const [parameters, figures] = [marginParametersOf(run), marginFiguresOf(run)];
+        const file = totals.get(run.stockDatasetId);
+        return {
+            ...basics[i]!,
+            procedure: 'MARGIN',
+            parameters,
+            figures,
+            warnings: run.warnings as MarginWarning[],
+            decided: decided(run.id),
+            reconciled: reconcileMargin(
+                figures,
+                parameters,
+                file ? { rowsStored: file.rowsStored, valueTotal: text(file.valueTotal), valueMissingRows: file.valueMissingRows, costValueTotal: text(file.costValueTotal), costMissingRows: file.costMissingRows } : null,
+            ),
+        };
+    });
 }
 
 const NONE_FOUND = { items: 0, kept: 0, shortfall: '0' };

@@ -240,8 +240,8 @@ describe('sickness to HR without erp.medical_view', () => {
 describe('one request, one movement of the balance', () => {
     it('takes the days once under concurrent decisions and retries, and gives them back once', async () => {
         const e = await person('balanced', manager1.employeeId);
-        expect(await readLeaveBalance(hr, e.employmentId, NOW)).toEqual({
-            employmentId: e.employmentId, through: '2026-12-31', opening: 0, earned: 20, taken: 0, requested: 0, available: 20, openingRecorded: false,
+        expect(await readLeaveBalance(hr, e.employmentId, NOW)).toMatchObject({
+            employmentId: e.employmentId, through: '2026-12-31', opening: 0, earned: 20, taken: 0, requested: 0, lapsed: 0, available: 20, openingRecorded: false,
         });
         const input = { absenceKind: 'PAID_LEAVE' as const, startsOn: '2026-03-09', endsOn: '2026-03-13', commandId: command() };
         const asked = await Promise.all([1, 2, 3].map(() => requestMyLeave(e.ctx, input, NOW)));

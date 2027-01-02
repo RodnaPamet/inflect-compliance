@@ -764,6 +764,9 @@
         "docs/scheduled-notification-system.md": {
             "class": "authoritative"
         },
+        "docs/security-copy.md": {
+            "class": "authoritative"
+        },
         "docs/security-hardening.md": {
             "class": "authoritative"
         },

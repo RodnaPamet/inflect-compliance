@@ -384,6 +384,8 @@ const RICH_TEXT_COVERAGE: Readonly<
     ErpEmploymentContractVersion: { usecases: ['src/app-layer/usecases/erp/hr/contracts.ts'], sanitizer: 'sanitizePlainText' },
     ErpEmploymentSubmission: { usecases: ['src/app-layer/usecases/erp/hr/submissions.ts'], sanitizer: 'sanitizePlainText' },
     ErpAbsence: { usecases: ['src/app-layer/usecases/erp/hr/absences.ts'], sanitizer: 'sanitizePlainText' },
+    // P32.3 — an overtime order's number and why a limit was passed, each through `labourText`.
+    ErpLabourRecord: { usecases: ['src/app-layer/usecases/erp/hr/labour-records.ts'], sanitizer: 'sanitizePlainText' },
     // P23 — what a payroll specialist typed: a pay component's label, and the
     // notes on a run.
     ErpPayComponent: { usecases: ['src/app-layer/usecases/erp/hr/payroll/components.ts'], sanitizer: 'sanitizePlainText' },
@@ -392,7 +394,9 @@ const RICH_TEXT_COVERAGE: Readonly<
     // what a reviewer found about a month in doubt, and a benefit's address and
     // a sick note's particulars, both through `requireText` in benefits/gate.ts.
     ErpInsuredPersonDetail: { usecases: ['src/app-layer/usecases/erp/hr/declarations/details.ts', 'src/app-layer/usecases/erp/hr/benefits/gate.ts'], sanitizer: 'sanitizePlainText' },
+    ErpDeclarationEmployerDetail: { usecases: ['src/app-layer/usecases/erp/hr/declarations/details.ts'], sanitizer: 'sanitizePlainText' },
     ErpDeclarationDispute: { usecases: ['src/app-layer/usecases/erp/hr/declarations/disputes.ts'], sanitizer: 'sanitizePlainText' },
+    ErpBenefitChange: { usecases: ['src/app-layer/usecases/erp/hr/benefits/gate.ts'], sanitizer: 'sanitizePlainText' },
     ErpSickDocument: { usecases: ['src/app-layer/usecases/erp/hr/benefits/gate.ts'], sanitizer: 'sanitizePlainText' },
     // P27.1 — a record of a former system, every text of it sanitised in `stageErpMigrationRows`.
     ErpMigrationRow: { usecases: ['src/app-layer/usecases/erp/cutover/migration-packs.ts'], sanitizer: 'sanitizePlainText' },
@@ -526,6 +530,16 @@ const NON_RICH_TEXT_MODELS: Readonly<Record<string, string>> = {
     ErpDeclarationProtocol:
         'protocolBase64 is the exact bytes an authority returned (Inflect Business P24), kept with their SHA-256; a ' +
         'sanitiser would destroy the evidence. It is served only as a file download, never as markup.',
+    ErpOfficialFile:
+        'officialFileBase64 is the exact bytes ERP wrote for an authority (Inflect Business P32), from approved records ' +
+        'sanitised when they were saved, kept with their SHA-256. It is served only as a file download, never as markup.',
+    ErpYearSettlement:
+        'yearFacts holds names, references and employers, each through sanitizePlainText in usecases/erp/hr/year-end/facts.ts ' +
+        '(Inflect Business P32.3), with codes, days and whole cents; yearFigures is worked out from them and from payslips, and a ' +
+        'change would break the keyed hash an approver named. differenceEvidence goes through requireReference, which sanitises it.',
+    ErpYearStatement:
+        'statementRows is built from approved settlements (Inflect Business P32.3), whose texts were sanitised when they were ' +
+        'saved. A change here would break the keyed hash an approver named.',
     ErpNoiCertificate:
         'certificatePayload is built from the saved details, document and payroll records, each sanitised when it was ' +
         'recorded (Inflect Business P24). A change here would break the keyed hash an approver named.',
