@@ -32,6 +32,7 @@ export interface FilingIds {
     readonly disputeId: string;
     readonly documentId: string;
     readonly certificateId: string;
+    readonly changeId: string;
     readonly mandateId: string;
     readonly runId: string;
     readonly authorityId: string;
@@ -70,6 +71,8 @@ const D = 'declarations/[declarationId]';
 const T = 'filing-attempts/[attemptId]';
 const N = 'benefits/documents/[documentId]';
 const C = 'benefits/certificates/[certificateId]';
+/** Other circumstances that nobody named. */
+const NO_CHANGE = { kinds: ['OTHER'], since: '2026-08-05', diedOn: null, paidLeave: null, otherText: null, logNumber: null };
 /** A month nobody was ever paid for. */
 const NEVER = '2025-03';
 
@@ -118,6 +121,11 @@ export const FILING_ROUTES: readonly FilingRoute[] = [
     { method: 'POST', path: `${N}/release`, keys: KEEP, body: () => STALE },
     { method: 'POST', path: `${N}/withdrawal`, keys: KEEP, body: () => ({ ...STALE, code: 'RECORDED_IN_ERROR' }) },
     { method: 'POST', path: `${N}/certificates`, keys: KEEP, body: () => ({ ...STALE, commandId: command() }) },
+    { method: 'POST', path: `${N}/changes`, keys: KEEP, body: () => ({ receivedOn: '2026-08-05', details: NO_CHANGE, commandId: command() }) },
+    { method: 'POST', path: `${N}/changes/[changeId]/certificates`, keys: KEEP, body: () => ({ ...STALE, commandId: command() }) },
+    { method: 'POST', path: `${N}/changes/[changeId]/withdrawal`, keys: KEEP, body: () => STALE },
+    { method: 'GET', path: 'benefits/log', keys: SICK, query: (i) => `${book(i)}&year=2026` },
+    { method: 'GET', path: 'benefits/log/export', keys: SICK, query: (i) => `${book(i)}&year=2026` },
     { method: 'GET', path: 'benefits/certificates', keys: SICK },
     { method: 'GET', path: C, keys: SICK },
     { method: 'POST', path: `${C}/submit`, keys: KEEP, body: () => STALE },
@@ -126,12 +134,13 @@ export const FILING_ROUTES: readonly FilingRoute[] = [
     { method: 'GET', path: `${C}/content`, keys: SICK },
     { method: 'GET', path: `${C}/control-sheet`, keys: SICK },
     { method: 'GET', path: `${C}/file`, keys: SICK },
+    { method: 'POST', path: `${C}/file`, keys: SICK },
     { method: 'GET', path: `${C}/attempts`, keys: KEEP },
     { method: 'POST', path: `${C}/attempts`, keys: KEEP, body: () => ({ mandateId: 'mandate-none', commandId: command() }) },
     { method: 'GET', path: 'benefits/employments/[employmentId]/details', keys: SICK },
     {
         method: 'PUT', path: 'benefits/employments/[employmentId]/details', keys: KEEP,
-        body: () => ({ ...STALE, address: '2 Synthetic Street', postcode: '1000', municipality: 'Sofia', district: 'Sofia city', phone: null, contactEmail: null, insuredCode: '01' }),
+        body: () => ({ ...STALE, address: '2 Synthetic Street', postcode: '1000', city: 'Sofia', municipality: 'Sofia', district: 'Sofia city', phone: null, contactEmail: null, insuredCode: '01' }),
     },
     { method: 'GET', path: 'benefits/mandates', keys: SICK, query: book },
     {

@@ -19,6 +19,7 @@ import { Facts } from '../../Facts';
 import { useHrT } from '../../use-hr-ui';
 import { AttemptsPanel } from '../_filing/AttemptsPanel';
 import { CertificateContentSheet } from './CertificateContentSheet';
+import { CertificateFilePanel } from './CertificateFilePanel';
 import { ApproveCertificateModal, DiscardCertificateModal, SubmitCertificateModal } from './CertificateStepModals';
 import type { BenefitViewer } from './DocumentClient';
 
@@ -31,9 +32,11 @@ interface Props {
     mandates: readonly NoiMandateView[] | null;
     mandatesFailed: boolean;
     onChanged: () => void;
+    /** It certifies a change after another certificate. */
+    ofChange?: boolean;
 }
 
-export function CertificateCard({ summary, viewer, mandates, mandatesFailed, onChanged }: Props) {
+export function CertificateCard({ summary, ofChange = false, viewer, mandates, mandatesFailed, onChanged }: Props) {
     const t = useHrT();
     const { data: certificate, error, mutate } = useTenantSWR<BenefitCertificateView>(benefitPath.certificate(summary.id));
     const [act, setAct] = useState<Act | null>(null);
@@ -48,7 +51,7 @@ export function CertificateCard({ summary, viewer, mandates, mandatesFailed, onC
         <article className="space-y-default py-4 first:pt-0 last:pb-0" data-certificate={c.sequence} aria-labelledby={`erp-benefit-certificate-${c.sequence}`}>
             <div className="flex flex-wrap items-center gap-tight">
                 <Heading level={3} id={`erp-benefit-certificate-${c.sequence}`}>
-                    {t('erp.benefits.certificates.name', { number: c.sequence, record: t(`erp.benefits.record.code.${c.recordCode}`) })}
+                    {t('erp.benefits.certificates.name', { number: c.sequence, record: t(ofChange ? 'erp.benefits.record.ofChange' : `erp.benefits.record.code.${c.recordCode}`) })}
                 </Heading>
                 <StatusBadge variant={certificateVariant(c)} size="sm">
                     {t(`erp.benefits.certificates.word.${certificateWord(c)}`)}
@@ -65,6 +68,7 @@ export function CertificateCard({ summary, viewer, mandates, mandatesFailed, onC
                     <CertificateFacts certificate={certificate} />
                     <Steps certificate={certificate} onAct={setAct} />
                     <Reading certificate={certificate} mandates={mandates} mandatesFailed={mandatesFailed} onOpen={() => setAct('content')} />
+                    {certificate.status === 'APPROVED' && certificate.can.readContent && <CertificateFilePanel certificate={certificate} />}
                     {certificate.status === 'APPROVED' && viewer.manage && (
                         <AttemptsPanel certificate={certificate} ownMandate={mandates ? ownMandateOf(mandates, viewer.userId) : null} onChanged={changed} />
                     )}

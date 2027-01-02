@@ -985,6 +985,8 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // person's insured service, and a certificate to НОИ, which repeats them all.
     ErpSickDocument: ['sickDocumentDetails', 'insuredServiceStatement', 'sickHoldReference'],
     ErpNoiCertificate: ['certificatePayload'],
+    // P32.1: a death, the end of a contract or another account, told to НОИ later.
+    ErpBenefitChange: ['benefitChangeDetails'],
     // P09.2 — a campaign revision's subject and text in each language.
     // Named apart from every other model's columns, as above.
     CrmCampaignRevision: [

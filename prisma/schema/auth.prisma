@@ -581,6 +581,7 @@ model Tenant {
   erpSickDocuments                ErpSickDocument[]
   erpNoiMandates                  ErpNoiMandate[]
   erpNoiCertificates              ErpNoiCertificate[]
+  erpBenefitChanges               ErpBenefitChange[]
   erpFilingScopes                 ErpFilingScope[]
   erpFilingApproverSettings       ErpFilingApproverSetting[]
   erpCitYears                     ErpCitYear[]

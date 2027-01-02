@@ -69,9 +69,9 @@ export async function saveBenefitDetails(ctx: RequestContext, employmentId: stri
     const insuredCode = input.insuredCode.trim();
     if (!/^\d{2}$/.test(insuredCode)) throw badRequest('The code for the kind of insured person has two digits.', invalidField('insuredCode'));
     const said = {
-        address: requireText(input.address, 'address', 3, 300), postcode, municipality: requireText(input.municipality, 'municipality', 2, 80),
-        district: requireText(input.district, 'district', 2, 80), phone: optionalText(input.phone, 'phone', 40),
-        contactEmail: optionalText(input.contactEmail, 'contactEmail', 200), insuredCode,
+        address: requireText(input.address, 'address', 3, 100), postcode, city: requireText(input.city, 'city', 2, 50), municipality: requireText(input.municipality, 'municipality', 2, 30),
+        district: requireText(input.district, 'district', 2, 30), phone: optionalText(input.phone, 'phone', 40),
+        contactEmail: optionalText(input.contactEmail, 'contactEmail', 50), insuredCode,
     };
     const account = input.account ? cleanAccount(input.account) : input.account;
     return writeBenefits(ctx, async (db) => {

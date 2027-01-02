@@ -9,7 +9,6 @@
 import type { PrismaTx } from '@/lib/db-context';
 import { internal } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
-import type { PayAmounts } from '@/lib/erp/payroll/delta';
 import { monthAfter } from '@/lib/erp/payroll/deadlines';
 import type { PayslipFigures } from '@/lib/erp/payroll/types';
 import { payrollYearOf, type YearSlip } from '@/lib/erp/year-end/payroll-year';
@@ -17,6 +16,7 @@ import type { PayrollYear } from '@/lib/erp/year-end/contract';
 import { yearDays } from '@/lib/erp/year-end/rules';
 import type { SettleInput } from '@/lib/erp/year-end/settle';
 import { PAY_RUN_PEOPLE_MAX } from '../payroll/inputs';
+import { payTotalsOf } from '../payroll/run-records';
 import { yearDigest } from './guards';
 
 /** Twelve months, the one before, and a correction or two of each. More is not read in part. */
@@ -128,7 +128,7 @@ export async function yearSourceInTx(db: PrismaTx, tenantId: string, bookId: str
     let incomeTaxMinor = 0;
     let contributionsMinor = 0;
     for (const r of approved) {
-        const { totals } = r.totalsJson as unknown as PayAmounts;
+        const { totals } = payTotalsOf(r.totalsJson);
         incomeTaxMinor += totals.incomeTaxMinor;
         contributionsMinor += totals.employeeContributionsMinor;
     }

@@ -395,6 +395,7 @@ const RICH_TEXT_COVERAGE: Readonly<
     ErpInsuredPersonDetail: { usecases: ['src/app-layer/usecases/erp/hr/declarations/details.ts', 'src/app-layer/usecases/erp/hr/benefits/gate.ts'], sanitizer: 'sanitizePlainText' },
     ErpDeclarationEmployerDetail: { usecases: ['src/app-layer/usecases/erp/hr/declarations/details.ts'], sanitizer: 'sanitizePlainText' },
     ErpDeclarationDispute: { usecases: ['src/app-layer/usecases/erp/hr/declarations/disputes.ts'], sanitizer: 'sanitizePlainText' },
+    ErpBenefitChange: { usecases: ['src/app-layer/usecases/erp/hr/benefits/gate.ts'], sanitizer: 'sanitizePlainText' },
     ErpSickDocument: { usecases: ['src/app-layer/usecases/erp/hr/benefits/gate.ts'], sanitizer: 'sanitizePlainText' },
     // P27.1 — a record of a former system, every text of it sanitised in `stageErpMigrationRows`.
     ErpMigrationRow: { usecases: ['src/app-layer/usecases/erp/cutover/migration-packs.ts'], sanitizer: 'sanitizePlainText' },

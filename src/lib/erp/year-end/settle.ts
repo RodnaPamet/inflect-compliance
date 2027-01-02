@@ -9,8 +9,8 @@
  * 31 December and a statement about public debts (ал. 4).
  */
 import {
-    DONATION_CODES, MONTHLY_RELIEFS, NO_MONTHLY_RELIEF, sumOf, UNTAXED_CODES,
-    type DonationCode, type IncomeRow, type MonthlyReliefAmounts, type PayrollYear, type SettledYear, type UntaxedCode, type YearBlocker, type YearFacts, type YearFigures, type YearFinding, type YearRelief, type YearWarning,
+    DONATION_CODES, eachRelief, MONTHLY_RELIEFS, NO_MONTHLY_RELIEF, sumOf, UNTAXED_CODES,
+    type DonationCode, type IncomeRow, type PayrollYear, type SettledYear, type UntaxedCode, type YearBlocker, type YearFacts, type YearFigures, type YearFinding, type YearRelief, type YearWarning,
 } from './contract';
 import { yearDays, type YearRules } from './rules';
 
@@ -73,7 +73,7 @@ export function settleYear(input: SettleInput): Settlement {
     // ─── What payroll holds without saying what it is ─────────────────────
     const typed = facts.typedReliefs ?? NO_MONTHLY_RELIEF;
     if (sumOf(typed) !== payroll.typedReliefMinor) block('TYPED_RELIEF_NOT_SORTED');
-    const monthly = Object.fromEntries(MONTHLY_RELIEFS.map((r) => [r, payroll.reliefs[r] + typed[r]])) as unknown as MonthlyReliefAmounts;
+    const monthly = eachRelief((r) => payroll.reliefs[r] + typed[r]);
     if (facts.untaxed.reduce((n, u) => n + u.amountMinor, 0) !== payroll.exemptMinor) block('UNTAXED_NOT_SORTED');
     if (payroll.sickPayMinor > 0) {
         if (facts.sickPay === null) block('SICK_PAY_NOT_DECIDED');

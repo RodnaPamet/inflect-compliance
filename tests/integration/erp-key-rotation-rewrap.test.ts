@@ -192,6 +192,10 @@ const SEED: Record<string, Record<string, string | object>> = {
         withdrawalCode: 'ISSUER_ANNULLED', withdrawnByUserId: 'erp-rewrap-user', withdrawnAt: NOW, recordedByUserId: 'erp-rewrap-user',
         commandId: 'erp-rewrap-sick', commandHash: HEX,
     },
+    ErpBenefitChange: {
+        bookId: 'erp-rewrap-book', employmentId: 'erp-rewrap-employment', documentId: 'erp-rewrap-sick', receivedOn: '2026-12-15', dueOn: '2026-12-18', changeHash: HEX,
+        changeStatus: 'WITHDRAWN', recordedByUserId: 'erp-rewrap-user', withdrawnByUserId: 'erp-rewrap-user', withdrawnAt: NOW, commandId: 'erp-rewrap-change', commandHash: HEX, version: '2',
+    },
     ErpNoiCertificate: {
         bookId: 'erp-rewrap-book', employmentId: 'erp-rewrap-employment', documentId: 'erp-rewrap-sick', annex: 'ANNEX_9', recordCode: 'PRESENT',
         sequence: '1', contentHash: HEX, keyHash: HEX, sourceHash: HEX, dueOn: '2026-12-10', certificateStatus: 'APPROVED', warningCodes: '{}',

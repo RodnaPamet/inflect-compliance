@@ -2483,9 +2483,9 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   НАП's declarations 1 and 6 and НОИ's annexes 9 and 10. Every act takes
   payroll's keys and `erp.payroll_view` (НОИ: `erp.medical_view`), a PERSON,
   and two people always: P17's to P19's one-person settings do not reach here.
-  Nothing is sent. `ERP_DECLARATION_DISPATCH_ACTIVE` is false, no adapter names
-  an address (U17), and no official file is written: the layouts are not
-  pinned, so only a control sheet exists. Never write an exporter from memory.
+  Nothing is sent. `ERP_DECLARATION_DISPATCH_ACTIVE` is false and no adapter
+  names an address (U17). The official files a person uploads are the next
+  bullet's.
   A receipt is a number, never an acceptance; acceptance comes from the kept
   protocol. An UNKNOWN attempt is never repeated; a person records what the
   portal shows. The planner (`plan.ts`) files only what the authority has not
@@ -2504,6 +2504,39 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   and its releases. Locks: `lockTimeMonthsInTx`, `lockPayrollInTx`, then
   `lockErpBook`. The purge keeps every table (50 years, U21). The rules are not
   read by an accountant (U10).
+- **The official files of payroll and benefits** (P32, `src/lib/erp/official/`,
+  `usecases/erp/hr/official-files.ts`,
+  `docs/implementation-notes/2027-01-02-erp-official-files.md`): declarations 1
+  and 6, the employment register's record, the чл. 73 ал. 6 statement and НОИ's
+  annexes 9 and 10. ERP writes the file, a person checks it in the authority's
+  own program, signs and uploads it. Nothing is sent, and no certificate,
+  password or КЕП is ever asked for.
+  - **Never write or change an exporter from memory.** Each layout is pinned to
+    the bytes of the authority's document (`pins.ts`), and a file is written
+    only from a pinned one: the schema's own bytes, or the field table's digest.
+    A new form is a newly downloaded document, a new pin and a new reading.
+    Every file is checked against the published schema before it is kept.
+  - `acceptedBy` is null for every layout: nobody has loaded a file into the
+    authority's program yet, and the screens say so. Set it from that program's
+    report, never because our own check passed.
+  - A file is `ErpOfficialFile`: written once, sealed, with its SHA-256, found
+    again by what it states (keyed hash). Never regenerate a filed one; once the
+    authority answered, no other is written for it (`ERP_BENEFIT_ANSWERED`).
+    Raise the writer's code when the same content gives other bytes. A
+    rehearsal's file is named `TEST_…`.
+  - A refusal names the FIELD and what is wrong, never the value. Names go in
+    Cyrillic only; ERP transliterates nothing.
+  - НОИ's file is the live mandate's signer's alone, to write, list and take
+    away. What changes after НОИ accepted one (`ErpBenefitChange`, due three
+    working days after the employer learned of it) is certified on section II of
+    a certificate of its own; a correction of the paper itself is still CORRECT
+    or DELETE. The end of the contract is believed only from the employment
+    record. The log of papers names people with sickness papers, so each read of
+    it goes on record.
+  - The codes НОИ takes together (who asks, for which leave, which change) are
+    `benefits/noi-codes.ts`, read from its published lists. Certificates made
+    before P32 (`isPreparedAnew` false) carry no codes: discard and prepare
+    again, never fill them in.
 - **ERP's stock costing and Audit export (P26)** (`erp-costing.prisma`,
   `src/app-layer/usecases/erp/costing/`, pure rules in `src/lib/erp/costing/`;
   notes `docs/implementation-notes/2026-12-24-erp-stock-*.md`). A person starts

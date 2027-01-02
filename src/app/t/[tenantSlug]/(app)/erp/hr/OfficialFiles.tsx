@@ -19,7 +19,7 @@ import { useHrSend, useHrT } from './use-hr-ui';
 
 const SHOWN_PROBLEMS = 20;
 
-export function OfficialFiles({ files, choices, program, onWritten, fieldName = (field) => field }: {
+export function OfficialFiles({ files, choices, program, onWritten, fieldName = (field) => field, id = 'erp-official', level = 2 }: {
     files: readonly OfficialFileView[];
     /** Empty for somebody who may not write one: they still see the kept files. */
     choices: readonly OfficialFileChoice[];
@@ -28,6 +28,9 @@ export function OfficialFiles({ files, choices, program, onWritten, fieldName = 
     onWritten: () => void;
     /** What a field of this file is called on the screens; its own name when left out. */
     fieldName?: (field: string) => string;
+    /** One of its own where a page shows several. */
+    id?: string;
+    level?: 2 | 3;
 }) {
     const t = useHrT();
     const send = useHrSend();
@@ -69,11 +72,11 @@ export function OfficialFiles({ files, choices, program, onWritten, fieldName = 
     const missing = missingIn(refusal?.details ?? null);
     const unproven = files.length === 0 || files.some((f) => !f.layoutAccepted);
     return (
-        <section className="space-y-compact" aria-label={t('erp.official.title')} id="erp-official-files">
-            <Heading level={2}>{t('erp.official.title')}</Heading>
+        <section className="space-y-compact" aria-label={t('erp.official.title')} id={`${id}-files`}>
+            <Heading level={level}>{t('erp.official.title')}</Heading>
             <p className="text-sm text-content-muted">{t(`erp.official.how.${program}`)}</p>
             {unproven && (
-                <InlineNotice variant="warning" id="erp-official-unproven" title={t('erp.official.unprovenTitle')}>
+                <InlineNotice variant="warning" id={`${id}-unproven`} title={t('erp.official.unprovenTitle')}>
                     {t(`erp.official.unproven.${program}`)}
                 </InlineNotice>
             )}
@@ -87,7 +90,7 @@ export function OfficialFiles({ files, choices, program, onWritten, fieldName = 
                 </div>
             )}
             {refusal && (
-                <div className="space-y-tight text-sm text-content-error" role="alert" id="erp-official-refused">
+                <div className="space-y-tight text-sm text-content-error" role="alert" id={`${id}-refused`}>
                     <p>{refusal.message}</p>
                     {missing.length > 0 && (
                         <ul className="list-disc pl-5">
@@ -106,7 +109,7 @@ export function OfficialFiles({ files, choices, program, onWritten, fieldName = 
                 </div>
             )}
             {files.length > 0 && (
-                <ul className="divide-y divide-border-subtle" id="erp-official-kept">
+                <ul className="divide-y divide-border-subtle" id={`${id}-kept`}>
                     {files.map((f) => (
                         <li key={f.id} className="flex flex-wrap items-center justify-between gap-compact py-compact">
                             <div className="min-w-0">

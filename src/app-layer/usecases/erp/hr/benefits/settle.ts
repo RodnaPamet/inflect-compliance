@@ -42,7 +42,7 @@ export async function certificateForAttemptInTx(db: PrismaTx, ctx: RequestContex
     const d = await readDocumentInTx(db, ctx, c.documentId);
     return {
         id: c.id, bookId: c.bookId, documentId: c.documentId, annex: c.annex, recordCode: c.recordCode, contentHash: c.contentHash,
-        periodLabel: d.presentedOn.slice(0, 7), dueOn: dateAsDay(c.dueOn), status: c.certificateStatus, decided: c.certificateResult !== 'PENDING',
+        periodLabel: (d.changes.find((x) => x.id === c.changeId)?.receivedOn ?? d.presentedOn).slice(0, 7), dueOn: dateAsDay(c.dueOn), status: c.certificateStatus, decided: c.certificateResult !== 'PENDING',
         sourceChanged: c.certificateResult === 'PENDING' && (await sourceMovedInTx(db, ctx, c)),
     };
 }
@@ -59,8 +59,8 @@ export interface SettledCertificate {
     readonly certificateId: string;
     readonly documentId: string;
     readonly result: Exclude<CertificateResult, 'PENDING'>;
-    /** What is filed next for the document, and by when; null when nothing is. */
-    readonly refile: { readonly documentId: string; readonly recordCode: RecordCode; readonly dueOn: string } | null;
+    /** What is filed next for the document, or for the change after it, and by when; null when nothing is. */
+    readonly refile: { readonly documentId: string; readonly changeId: string | null; readonly recordCode: RecordCode; readonly dueOn: string } | null;
 }
 
 const MAX_CODES = 50;
@@ -91,8 +91,8 @@ export async function settleCertificateInTx(db: PrismaTx, ctx: RequestContext, c
     const refileOn = refileDueOn(day);
     const settled = (dueOn: string): SettledCertificate => ({
         certificateId: c.id, documentId: c.documentId, result,
-        refile: !accepted ? { documentId: c.documentId, recordCode: c.recordCode, dueOn }
-            : c.recordCode === 'DELETE' && d.documentStatus === 'RECORDED' ? { documentId: c.documentId, recordCode: 'PRESENT', dueOn: presentAgainDueOn(d.dueOn, leaveStartOf(d.details), day) } : null,
+        refile: !accepted ? { documentId: c.documentId, changeId: c.changeId, recordCode: c.recordCode, dueOn }
+            : c.recordCode === 'DELETE' && d.documentStatus === 'RECORDED' ? { documentId: c.documentId, changeId: null, recordCode: 'PRESENT', dueOn: presentAgainDueOn(d.dueOn, leaveStartOf(d.details), day) } : null,
     });
     if (c.certificateResult !== 'PENDING') {
         if (c.certificateResult !== result || c.acceptedReference !== acceptedReference || c.resultCodes.join() !== codes.join()) {

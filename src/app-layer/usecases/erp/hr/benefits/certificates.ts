@@ -6,8 +6,9 @@
  * approving work it out again: an absence, a contract or a paper that moved
  * meanwhile stops it, and it is discarded and prepared anew.
  *
- * There is no file for НОИ: its layout was not found in a form ERP could
- * check, so a person files from the control sheet.
+ * A change after НОИ accepted one has a certificate of its own (P32), prepared
+ * in `changes` and moved by the same steps. The file is written in
+ * `certificate-file`, by the signer alone.
  */
 import type { PrismaTx } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
@@ -18,7 +19,8 @@ import { dayAsDate } from '@/lib/erp/books';
 import { annexOf, CERTIFICATE_DISCARD_CODES, leaveStartOf, type CertificateDiscardCode, type CertificateStatus, type RecordCode } from '@/lib/erp/benefits/contract';
 import type { CertificateStatements, CertificateWarning } from '@/lib/erp/benefits/certificates';
 import { lastCorrectionOn, presentAgainDueOn } from '@/lib/erp/benefits/deadlines';
-import { sheetRows, type SheetLocale } from '@/lib/erp/benefits/sheet';
+import type { SheetLocale } from '@/lib/erp/benefits/noi-words';
+import { sheetRows } from '@/lib/erp/benefits/sheet';
 import type { BenefitCertificateContent, BenefitCertificateView, BenefitPage, PrepareCertificateInput } from '@/lib/erp/benefits/wire';
 import { markedRows } from '@/lib/erp/cutover/test-mark';
 import { ERP_DECLARATION_PREPARE_ACTIVE } from '@/lib/erp/declarations/brakes';
@@ -28,10 +30,11 @@ import { readPayrollBookInTx, requireOneOf, requireReference } from '../payroll/
 import { openEmploymentWhere, refuseHr } from '../policy';
 import { actorId, lockEmploymentInTx, lockTimeMonthsInTx, pageGone, requireDay, todayIn } from '../records';
 import { certificateOf, certificateSelect, certificateViewInTx, certificateViewsInTx, readCertificateInTx, type CertificateRow } from './certificate-records';
-import { readDocumentInTx, type DocumentRecord } from './document-records';
+import { changeIn, workOutChangeInTx } from './change-records';
+import { changeStanding, readDocumentInTx, type DocumentRecord } from './document-records';
 import { assertBenefits, benefitDigest, commandReused, mayBenefits, optionalText, readBenefits, requireText, writeBenefits } from './gate';
-import { isNamedSignerInTx } from './mandates';
-import { contentDigest, keyDigest, planInTx, readStoredCertificateInTx, workOutInTx, type StoredCertificate } from './sources';
+import { assertReadsCertificate } from './signer';
+import { assertPreparedAnew, contentDigest, keyDigest, planInTx, readStoredCertificateInTx, workOutInTx, type StoredCertificate } from './sources';
 import { assertErpEffectsOpenInTx, isErpRehearsalInTx } from '../../cutover/authority';
 
 const ENTITY = 'ErpNoiCertificate';
@@ -54,17 +57,17 @@ function cleanStatements(input: PrepareCertificateInput): CertificateStatements 
         insuredThatDay, probationIs, countIn, interruptedFrom: interruptedFrom ? requireDay(interruptedFrom, 'interruptedFrom') : interruptedFrom,
         paidLeave: paidLeave ? {
             from: requireDay(paidLeave.from, 'paidLeave.from'), to: requireDay(paidLeave.to, 'paidLeave.to'),
-            orderNumber: requireText(paidLeave.orderNumber, 'paidLeave.orderNumber', 1, 60), orderedOn: requireDay(paidLeave.orderedOn, 'paidLeave.orderedOn'),
+            orderNumber: requireText(paidLeave.orderNumber, 'paidLeave.orderNumber', 1, 15), orderedOn: requireDay(paidLeave.orderedOn, 'paidLeave.orderedOn'),
         } : paidLeave,
-        otherCircumstances: otherCircumstances === undefined ? undefined : optionalText(otherCircumstances, 'otherCircumstances', 1_000),
+        otherCircumstances: otherCircumstances === undefined ? undefined : optionalText(otherCircumstances, 'otherCircumstances', 250),
     };
 }
 
-const contentAltered = () =>
+export const contentAltered = () =>
     new ConflictError('This certificate no longer matches what was prepared. Nothing may be filed from it.', { reason: 'ERP_BENEFIT_CONTENT_ALTERED' });
 const documentDigest = (documentId: string, about: string) => benefitDigest('sources', { deletes: about, documentId });
 
-interface Drafted {
+export interface Drafted {
     readonly recordCode: RecordCode;
     readonly stored: StoredCertificate;
     readonly aboutCertificateId: string | null;
@@ -117,12 +120,38 @@ async function draftInTx(db: PrismaTx, ctx: RequestContext, d: DocumentRecord, i
 }
 
 export async function prepareNoiCertificate(ctx: RequestContext, documentId: string, input: PrepareCertificateInput, now: Date = new Date()): Promise<BenefitCertificateView> {
+    const { commandId, expectedVersion, ...said } = input;
+    return prepareInTx(ctx, documentId, { commandId, command: { documentId, expectedVersion, said }, changeId: null }, now, async (db, d) => {
+        if (d.version !== expectedVersion) throw erpStaleVersion('document', { id: d.id, version: d.version });
+        return draftInTx(db, ctx, d, input, now);
+    });
+}
+
+/** Tell НОИ of a change after it accepted the certificate: due three working days after the employer learned of it. */
+export async function prepareNoiChangeCertificate(ctx: RequestContext, documentId: string, changeId: string, input: { readonly expectedVersion: number; readonly commandId: string }, now: Date = new Date()): Promise<BenefitCertificateView> {
+    const { commandId, expectedVersion } = input;
+    return prepareInTx(ctx, documentId, { commandId, command: { documentId, changeId, expectedVersion }, changeId }, now, async (db, d) => {
+        const change = changeIn(d, changeId);
+        if (change.version !== expectedVersion) throw erpStaleVersion('change', { id: change.id, version: change.version });
+        const at = changeStanding(change, d.employment.timeZone, now);
+        if (at === null || !(at.state === 'TO_PREPARE' || at.state === 'RETURNED')) throw new ConflictError('There is nothing to file for this change now.', { reason: 'ERP_BENEFIT_NOTHING_TO_FILE', why: at?.state ?? 'WITHDRAWN' });
+        const { content, sourceHash, accountHash } = await workOutChangeInTx(db, ctx, d, change);
+        return {
+            recordCode: 'PRESENT', stored: { content, statements: {}, instructionReference: null }, aboutCertificateId: null, sourceHash, accountHash,
+            warnings: todayIn(d.employment.timeZone, now) > at.dueOn ? ['PAST_DUE'] : [], dueOn: at.dueOn,
+        };
+    });
+}
+
+async function prepareInTx(
+    ctx: RequestContext, documentId: string, by: { readonly commandId: string; readonly command: object; readonly changeId: string | null }, now: Date,
+    draft: (db: PrismaTx, d: DocumentRecord) => Promise<Drafted>,
+): Promise<BenefitCertificateView> {
     await assertBenefits(ctx, 'manage', 'ErpSickDocument', documentId);
     if (!ERP_DECLARATION_PREPARE_ACTIVE) throw new ConflictError('Preparing declarations and certificates is paused.', { reason: 'ERP_DECLARATION_PREPARE_PAUSED' });
-    const { commandId: _commandId, expectedVersion, ...said } = input;
-    const commandId = assertErpCommandId(_commandId);
+    const commandId = assertErpCommandId(by.commandId);
     await assertNotOwnRecord(ctx, 'sickDocument', documentId);
-    const commandHash = benefitDigest('command', { documentId, expectedVersion, said });
+    const commandHash = benefitDigest('command', by.command);
     return writeBenefits(ctx, async (db) => {
         const peek = await readDocumentInTx(db, ctx, documentId);
         await lockForInTx(db, ctx, peek.bookId, peek.employmentId);
@@ -132,22 +161,28 @@ export async function prepareNoiCertificate(ctx: RequestContext, documentId: str
             return { ...(await certificateViewInTx(db, ctx, certificateOf(before), now)), replayed: true };
         }
         const d = await readDocumentInTx(db, ctx, documentId);
-        if (d.version !== expectedVersion) throw erpStaleVersion('document', { id: d.id, version: d.version });
         await readPayrollBookInTx(db, ctx, d.bookId, true);
-        const c = await draftInTx(db, ctx, d, input, now);
-        const made = await db.erpNoiCertificate.create({
-            data: {
-                tenantId: ctx.tenantId, bookId: d.bookId, employmentId: d.employmentId, documentId: d.id, annex: annexOf(d.documentKind), recordCode: c.recordCode,
-                sequence: (d.certificates.at(-1)?.summary.sequence ?? 0) + 1, aboutCertificateId: c.aboutCertificateId, certificatePayload: JSON.stringify(c.stored),
-                contentHash: contentDigest(c.stored.content), keyHash: keyDigest(c.stored.content), sourceHash: c.sourceHash, accountHash: c.accountHash,
-                warningCodes: [...c.warnings], acceptedWarnings: [], dueOn: dayAsDate(c.dueOn), preparedByUserId: actorId(ctx), resultCodes: [], commandId, commandHash,
-            },
-            select: certificateSelect,
-        });
-        const row = certificateOf(made);
-        await logCertificate(db, ctx, 'ERP_NOI_CERTIFICATE_PREPARED', row);
-        return certificateViewInTx(db, ctx, row, now);
+        return createCertificateInTx(db, ctx, d, await draft(db, d), { commandId, commandHash, changeId: by.changeId }, now);
     });
+}
+
+/** The draft's row. Both kinds of certificate are numbered together. */
+async function createCertificateInTx(
+    db: PrismaTx, ctx: RequestContext, d: DocumentRecord, c: Drafted,
+    by: { readonly commandId: string; readonly commandHash: string; readonly changeId: string | null }, now: Date,
+): Promise<BenefitCertificateView> {
+    const made = await db.erpNoiCertificate.create({
+        data: {
+            tenantId: ctx.tenantId, bookId: d.bookId, employmentId: d.employmentId, documentId: d.id, annex: annexOf(d.documentKind), recordCode: c.recordCode,
+            sequence: d.nextSequence, aboutCertificateId: c.aboutCertificateId, certificatePayload: JSON.stringify(c.stored),
+            contentHash: contentDigest(c.stored.content), keyHash: keyDigest(c.stored.content), sourceHash: c.sourceHash, accountHash: c.accountHash,
+            warningCodes: [...c.warnings], acceptedWarnings: [], dueOn: dayAsDate(c.dueOn), preparedByUserId: actorId(ctx), resultCodes: [], ...by,
+        },
+        select: certificateSelect,
+    });
+    const row = certificateOf(made);
+    await logCertificate(db, ctx, 'ERP_NOI_CERTIFICATE_PREPARED', row);
+    return certificateViewInTx(db, ctx, row, now);
 }
 
 /** Whether today's records still give this very certificate. */
@@ -156,6 +191,10 @@ export async function sourceMovedInTx(db: PrismaTx, ctx: RequestContext, c: Cert
     if (contentDigest(stored.content) !== c.contentHash) return true;
     if (c.recordCode === 'DELETE') return c.sourceHash !== documentDigest(c.documentId, c.aboutCertificateId ?? '');
     const d = await readDocumentInTx(db, ctx, c.documentId);
+    if (c.changeId !== null) {
+        const change = d.changes.find((x) => x.id === c.changeId);
+        return d.documentStatus !== 'RECORDED' || change === undefined || change.withdrawn || (await workOutChangeInTx(db, ctx, d, change)).sourceHash !== c.sourceHash;
+    }
     return d.documentStatus !== 'RECORDED' || (await workOutInTx(db, ctx, d, stored.statements)).sourceHash !== c.sourceHash;
 }
 
@@ -278,16 +317,15 @@ export async function readNoiCertificate(ctx: RequestContext, certificateId: str
 }
 
 /** The whole text, for the one person a live mandate names and never about themselves. Every read goes on record. */
-async function readWhole<T>(ctx: RequestContext, certificateId: string, action: string, now: Date, show: (c: CertificateRow, stored: StoredCertificate, rehearsal: boolean) => T): Promise<T> {
-    await assertBenefits(ctx, 'view', ENTITY, certificateId);
-    await assertNotOwnRecord(ctx, 'certificate', certificateId);
-    const named = await readBenefits(ctx, async (db) => isNamedSignerInTx(db, ctx, (await readCertificateInTx(db, ctx, certificateId)).bookId, now));
-    if (!named) await refuseHr(ctx, ENTITY, certificateId, 'ERP_BENEFIT_NOT_THE_SIGNER');
-    return readBenefits(ctx, async (db) => {
+export async function readWhole<T>(
+    ctx: RequestContext, certificateId: string, action: string, now: Date, show: (c: CertificateRow, stored: StoredCertificate, db: PrismaTx) => T | Promise<T>, mode: 'READ' | 'WRITE' = 'READ',
+): Promise<T> {
+    await assertReadsCertificate(ctx, certificateId, now);
+    return (mode === 'WRITE' ? writeBenefits : readBenefits)(ctx, async (db) => {
         const c = await readCertificateInTx(db, ctx, certificateId);
         const stored = await readStoredCertificateInTx(db, ctx.tenantId, c.id);
         if (contentDigest(stored.content) !== c.contentHash) throw contentAltered();
-        const shown = show(c, stored, await isErpRehearsalInTx(db, ctx.tenantId));
+        const shown = await show(c, stored, db);
         await logEvent(db, ctx, { action, entityType: ENTITY, entityId: c.id, detailsJson: { category: 'access', event: action.toLowerCase(), bookId: c.bookId } });
         return shown;
     });
@@ -301,19 +339,14 @@ export async function readNoiCertificateContent(ctx: RequestContext, certificate
 
 /** What the signer types into НОИ's form, item by item. Only an approved certificate is filed. */
 export async function exportNoiControlSheet(ctx: RequestContext, certificateId: string, locale: SheetLocale, now: Date = new Date()): Promise<{ readonly csv: string; readonly filename: string }> {
-    return readWhole(ctx, certificateId, 'ERP_NOI_CERTIFICATE_SHEET_EXPORTED', now, (c, stored, rehearsal) => {
+    return readWhole(ctx, certificateId, 'ERP_NOI_CERTIFICATE_SHEET_EXPORTED', now, async (c, stored, db) => {
         if (c.certificateStatus !== 'APPROVED') throw new ConflictError('Only an approved certificate is filed.', { reason: 'ERP_BENEFIT_NOT_APPROVED' });
+        assertPreparedAnew(stored.content);
         const head = locale === 'bg' ? ['Точка', 'Поле', 'Стойност'] : ['Item', 'Field', 'Value'];
         return {
-            csv: toCsv(markedRows([head, ...sheetRows(stored.content, c.recordCode, locale).map((r) => [r.item, r.label, r.value])], rehearsal)),
+            csv: toCsv(markedRows([head, ...sheetRows(stored.content, c.recordCode, locale).map((r) => [r.item, r.label, r.value])], await isErpRehearsalInTx(db, ctx.tenantId))),
             // The name on a shared disk says nothing about whose it is.
             filename: `noi-certificate-${c.id.slice(-8)}.csv`,
         };
     });
-}
-
-/** The file НОИ would read. Refused by name until its layout can be checked. */
-export async function exportNoiCertificateFile(ctx: RequestContext, certificateId: string): Promise<never> {
-    await assertBenefits(ctx, 'view', ENTITY, certificateId);
-    throw new ConflictError('ERP writes no file for НОИ yet: its layout could not be checked. File from the control sheet.', { reason: 'ERP_BENEFIT_LAYOUT_NOT_PINNED' });
 }

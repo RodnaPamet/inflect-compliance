@@ -78,7 +78,7 @@ export function RegisterFilePanel({ submissionId, status, file, files, onWritten
                 onWritten={onWritten}
                 fieldName={nameOf}
             />
-            {(ready || files.length > 0) && <p className="text-sm text-content-muted">{t('erp.registerFile.noProof')}</p>}
+            {(ready || files.length > 0) && <p className="text-sm text-content-muted">{t('erp.registerFile.proofHint')}</p>}
         </div>
     );
 }

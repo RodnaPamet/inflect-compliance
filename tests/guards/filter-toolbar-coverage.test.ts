@@ -174,6 +174,10 @@ const EXEMPTIONS: Record<string, string> = {
         "Detail-page lines sub-table (Inflect Business P06.3c) — fixed scope (the stored lines of one quote revision, at most 100, in the order they were priced); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/erp/hr/attendance/MonthLinesTable.tsx":
         "Attendance month sub-table (Inflect Business P22.3) — fixed scope (the lines of one month's payroll preview, read whole before approval); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/hr/attendance/OvertimePeopleTable.tsx":
+        "Attendance month sub-table (Inflect Business P32.4) — fixed scope (everybody with overtime in one month, answered for before approval); not a faceted-filter surface.",
+    "src/app/t/[tenantSlug]/(app)/erp/hr/attendance/OvertimeYear.tsx":
+        "Overtime book sub-table (Inflect Business P32.4) — fixed scope (everybody's overtime of one year, which the labour inspectorate's report needs whole); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/erp/hr/payroll/[runId]/PeoplePanel.tsx":
         "Detail-page sub-table (Inflect Business P23) — fixed scope (the people of one pay run, whose totals above cover all of them); not a faceted-filter surface.",
     "src/app/t/[tenantSlug]/(app)/erp/hr/declarations/[declarationId]/RecordsPanel.tsx":

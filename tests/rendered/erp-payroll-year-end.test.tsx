@@ -44,7 +44,7 @@ const openPerson = async (name = 'Mila Georgieva') => {
     await settle();
 };
 
-const payroll = { taxableMinor: 2_220_000, contributionsMinor: 305_916, taxMinor: 191_408, sickPayMinor: 0, exemptMinor: 0, vouchersMinor: 0, reliefs: NO_MONTHLY_RELIEF, typedReliefMinor: 0 };
+const payroll = { taxableMinor: 2_220_000, contributionsMinor: 305_916, taxMinor: 191_408, sickPayMinor: 0, untaxedSickPayMinor: 0, exemptMinor: 0, vouchersMinor: 0, reliefs: NO_MONTHLY_RELIEF, typedReliefMinor: 0 };
 const row = (over: Partial<YearPersonRow> = {}): YearPersonRow => ({ employeeId: 'p-1', name: 'Mila Georgieva', state: 'NOT_PREPARED', settlementId: null, mainEmployer: null, employedAtYearEnd: true, differenceMinor: null, movedMinor: null, own: false, ...over });
 const NO_DUTIES = { withholdMinor: 0, refundMinor: 0, settleBy: '2027-01-31', payBy: '2027-02-25', declare: null, setOff: [], waitingMinor: 0 };
 const overview = (over: Partial<YearOverview> = {}): YearOverview => ({ bookId: 'b-1', taxYear: 2026, rulesKnown: true, formPublished: true, days: yearDays(2026), people: [row()], duties: NO_DUTIES, statements: [], can: { prepare: true, prepareStatement: true }, ...over });

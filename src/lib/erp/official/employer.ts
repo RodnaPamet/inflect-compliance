@@ -42,8 +42,8 @@ export type EmployerField = keyof typeof TEXT_MAX | keyof typeof PERSON_MAX | 'n
 export const EMPLOYER_FIELD_MAX: Readonly<Record<keyof typeof TEXT_MAX | keyof typeof PERSON_MAX, number>> = { ...TEXT_MAX, ...PERSON_MAX };
 
 /** НОИ takes no Latin letter in an address or a name. */
-const CYRILLIC_TEXT = /^[\p{Script=Cyrillic}\d\s"'’„“”.,:;№()/&+-]*$/u;
-const CYRILLIC_NAME = /^[\p{Script=Cyrillic}][\p{Script=Cyrillic} .'’-]*$/u;
+export const CYRILLIC_TEXT = /^[\p{Script=Cyrillic}\d\s"'’„“”.,:;№()/&+-]*$/u;
+export const CYRILLIC_NAME = /^[\p{Script=Cyrillic}][\p{Script=Cyrillic} .'’-]*$/u;
 
 /** The fields that cannot stand as they are written. An empty one is only missing: each file says what it needs. */
 export function wrongEmployerFields(d: EmployerFilingDetails): EmployerField[] {

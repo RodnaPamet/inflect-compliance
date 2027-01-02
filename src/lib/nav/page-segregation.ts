@@ -584,6 +584,7 @@ export const SUBPAGES: readonly string[] = [
     '/erp/hr/declarations/[declarationId]',
     '/erp/hr/declarations/month',
     '/erp/hr/benefits/[documentId]',
+    '/erp/hr/benefits/log',
     '/erp/hr/benefits/mandates',
     // P06.3d: the finance queue opens from the CRM home, for finance reviewers.
     '/crm/finance',

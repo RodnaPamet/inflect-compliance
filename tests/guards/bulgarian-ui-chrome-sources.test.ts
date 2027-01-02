@@ -552,6 +552,11 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         ],
         why: 'the one step writer of a certificate, and its two whole reads (P24.2)',
     },
+    'src/app-layer/usecases/erp/hr/benefits/changes.ts': {
+        sites: 1,
+        codes: ['ERP_BENEFIT_CHANGE_RECORDED', 'ERP_BENEFIT_CHANGE_WITHDRAWN'],
+        why: 'the two steps of a change told to НОИ name their audit action to one writer (P32.1)',
+    },
     'src/app-layer/usecases/erp/hr/benefits/documents.ts': {
         sites: 1,
         codes: [

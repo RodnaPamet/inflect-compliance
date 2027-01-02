@@ -71,6 +71,7 @@ model ErpEmployment {
   declared         ErpDeclarationRecord[]
   sickDocuments    ErpSickDocument[]
   noiCertificates  ErpNoiCertificate[]
+  benefitChanges   ErpBenefitChange[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, employmentNumber])

@@ -155,13 +155,16 @@ export interface RunContent {
     readonly totals: PayAmounts;
 }
 
+/** A run's totals as they were kept when it was prepared. */
+export const payTotalsOf = (stored: unknown): PayAmounts => stored as PayAmounts;
+
 /** The rules, the profile and the totals a run was prepared with, out of the run itself. */
 export async function readRunContentInTx(db: PrismaTx, tenantId: string, runId: string): Promise<RunContent> {
     const row = await db.erpPayRun.findFirst({ where: { id: runId, tenantId }, select: { rulesJson: true, profileJson: true, totalsJson: true } });
     if (!row) throw runNotFound();
     return {
         rules: { ruleset: row.rulesJson as unknown as PayrollRuleset, profile: row.profileJson as unknown as PayrollEmployerProfile },
-        totals: row.totalsJson as unknown as PayAmounts,
+        totals: payTotalsOf(row.totalsJson),
     };
 }
 

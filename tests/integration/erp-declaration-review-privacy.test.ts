@@ -119,7 +119,7 @@ async function readAll({ w, boss }: Opened): Promise<string> {
     const out: string[] = [];
     for (const r of FILING_ROUTES.filter((x) => x.method === 'GET')) {
         const a = await askFiling(boss, w.slug, r, w.ids);
-        expect([filingRouteName(r), r.path.endsWith('/file') ? 409 : 200]).toEqual([filingRouteName(r), a.status]);
+        expect([filingRouteName(r), 200]).toEqual([filingRouteName(r), a.status]);
         out.push(`${filingRouteName(r)} ${a.text.replace(/"requestId":"[^"]*"/, '')}`);
     }
     return out.join('\n');

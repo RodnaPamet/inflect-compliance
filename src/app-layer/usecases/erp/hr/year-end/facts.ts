@@ -5,7 +5,7 @@
  */
 import { badRequest } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
-import { DONATION_CODES, MONTHLY_RELIEFS, type AmountRelief, type CountedRelief, type YearFacts } from '@/lib/erp/year-end/contract';
+import { DONATION_CODES, eachRelief, type AmountRelief, type CountedRelief, type YearFacts } from '@/lib/erp/year-end/contract';
 import { isEmployerId } from '@/lib/erp/year-end/settle';
 import { invalidField, requireReference } from '../payroll/setup';
 import { requireDay } from '../records';
@@ -53,7 +53,7 @@ export function cleanFacts(f: YearFacts): YearFacts {
             };
         }),
         untaxed: f.untaxed.filter((u) => u.amountMinor !== 0).map((u) => ({ code: u.code, amountMinor: amount(u.amountMinor, 'untaxed') })),
-        typedReliefs: f.typedReliefs === null ? null : Object.fromEntries(MONTHLY_RELIEFS.map((r) => [r, amount(f.typedReliefs![r], 'typedReliefs')])) as unknown as NonNullable<YearFacts['typedReliefs']>,
+        typedReliefs: f.typedReliefs === null ? null : eachRelief((r) => amount(f.typedReliefs![r], 'typedReliefs')),
         sickPay: f.sickPay, rounding: f.rounding,
     };
 }

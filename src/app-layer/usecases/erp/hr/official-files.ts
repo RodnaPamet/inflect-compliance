@@ -21,6 +21,7 @@ import { encodeCp1251, unencodable } from '@/lib/erp/vat/cp1251';
 import { keyedChangeDigest } from '@/lib/security/encryption';
 import { isErpRehearsalInTx } from '../cutover/authority';
 import { isErpRecordId } from '../policy';
+import { assertReadsCertificate } from './benefits/signer';
 import { assertPayrollRead } from './payroll/gate';
 import { assertErpHr, assertPayrollView } from './policy';
 import { actorId, memberNamesInTx } from './records';
@@ -153,7 +154,8 @@ async function assertMayRead(ctx: RequestContext, subject: OfficialFileSubject, 
         case 'DECLARATION': return assertPayrollRead(ctx, 'ErpDeclaration', subjectId);
         case 'EMPLOYMENT_RECORD': return assertPayrollView(ctx, 'ErpEmploymentSubmission', subjectId);
         case 'YEAR_STATEMENT': return assertPayrollRead(ctx, 'ErpYearStatement', subjectId);
-        default: throw notFound('File not found.', { reason: 'ERP_HR_NOT_FOUND' });
+        // It says what somebody is ill with: the signer's alone, as the certificate is.
+        case 'NOI_CERTIFICATE': return assertReadsCertificate(ctx, subjectId);
     }
 }
 

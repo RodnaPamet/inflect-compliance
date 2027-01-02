@@ -80,7 +80,7 @@ export async function openFilingWorld(prisma: PrismaClient, label: string, seria
     const asked = await requestNoiMandate(clerk, { bookId, signerUserId, evidenceReference: 'SYN-ANNEX-13', evidenceSha256: '1'.repeat(64), validFrom: '2026-01-01', commandId: cmd() }, DAY);
     await activateNoiMandate(approver, asked.id, { expectedVersion: 1 }, DAY);
     const account = { iban: 'BG80BNBG96611020345678', bic: 'BNBGBGSD', bank: 'Wexford Synthetic Bank', declaredOn: '2026-07-31', filedBeforeOn: null };
-    await saveBenefitDetails(clerk, bruno.id, { address: '77 Marzipan Street', postcode: '1000', municipality: 'Sofia', district: 'Sofia city', phone: null, contactEmail: null, insuredCode: '01', account, expectedVersion: null });
+    await saveBenefitDetails(clerk, bruno.id, { address: '77 Marzipan Street', postcode: '1000', city: 'Sofia', municipality: 'Sofia', district: 'Sofia city', phone: null, contactEmail: null, insuredCode: '01', account, expectedVersion: null });
     const absence = await recordAbsence(clerk, { employmentId: bruno.id, absenceKind: 'SICKNESS', startsOn: '2026-08-03', endsOn: '2026-08-07', commandId: cmd() }, DAY);
     const details = sickNote({ number: `E2026${String(9_000_000 + serial)}`, issuedOn: '2026-08-03', leaveFrom: '2026-08-03', leaveTo: '2026-08-07', logNumber: 'IN-PERIWINKLE-4' });
     let note = await recordBenefitDocument(clerk, { employmentId: bruno.id, presentedOn: '2026-08-04', service: { ...MET, evidenceReference: 'BOOK-TANGERINE' }, commandId: cmd(), details, absenceId: absence.id }, DAY);
@@ -99,7 +99,9 @@ export async function openFilingWorld(prisma: PrismaClient, label: string, seria
         ids: {
             bookId, periodLabel: JULY, employmentId: bruno.id, declarationId: d.id, fileId: file.id, attemptId, noiAttemptId: handed.id, protocolId: kept.id, noiProtocolId: noiKept.id, disputeId: dispute.id,
             recordId: (await prisma.erpDeclarationRecord.findFirstOrThrow({ where: { tenantId, declarationId: d.id, employmentId: bruno.id } })).id,
-            documentId: note.id, certificateId: made.id, mandateId: asked.id, runId, authorityId: s.authorityId,
+            documentId: note.id, certificateId: made.id, mandateId: asked.id, runId,
+            // НОИ has not answered the certificate, so there is nothing yet for a change to follow.
+            changeId: 'change-none', authorityId: s.authorityId,
         },
         planted: [
             ...PEOPLE.flatMap((n) => [n, n.split(' ')[0], n.split(' ')[2], n.split(' ')[2].toUpperCase()]), 'Okonjovski', 'OKONJOVSKI', egn, details.number, account.iban, 'Marzipan', 'Wexford', 'PERIWINKLE', 'TANGERINE', 'MARMALADE', 'OBSIDIAN',

@@ -8,7 +8,6 @@ import type { RequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
-import type { PayAmounts } from '@/lib/erp/payroll/delta';
 import { renderIncomeCertificate } from '@/lib/erp/year-end/certificate';
 import type { PayrollYear, YearDiscardCode, YearFacts, YearFigures, YearRecordStatus } from '@/lib/erp/year-end/contract';
 import { yearDuties, type YearDuties } from '@/lib/erp/year-end/duties';
@@ -20,7 +19,7 @@ import { sofiaDay } from '../../tax-support';
 import { officialFilesInTx, type OfficialFileView } from '../official-files';
 import { ownEmployeeIdsInTx } from '../own';
 import { assertPayrollRead } from '../payroll/gate';
-import { recordPayRead } from '../payroll/run-records';
+import { payTotalsOf, recordPayRead } from '../payroll/run-records';
 import { mayApprovePayroll, mayPreparePayroll, readPayrollBookInTx } from '../payroll/setup';
 import { actorId, employeeNamesInTx, memberNamesInTx } from '../records';
 import { assertFormPublished, requireYear } from './guards';
@@ -120,7 +119,7 @@ async function laterTaxInTx(db: Parameters<typeof yearSourceInTx>[0], tenantId: 
     const months = new Map<string, number>();
     for (const r of runs) {
         const month = dateAsDay(r.withholdingOn).slice(0, 7);
-        months.set(month, (months.get(month) ?? 0) + (r.totalsJson as unknown as PayAmounts).totals.incomeTaxMinor);
+        months.set(month, (months.get(month) ?? 0) + payTotalsOf(r.totalsJson).totals.incomeTaxMinor);
     }
     return [...months].map(([month, taxMinor]) => ({ month, taxMinor }));
 }

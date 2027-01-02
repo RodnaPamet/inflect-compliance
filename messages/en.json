@@ -24038,6 +24038,11 @@
       "ERP_NOI_CERTIFICATE_ANSWERED": "Answer to a benefit certificate recorded",
       "ERP_NOI_CERTIFICATE_READ": "Benefit certificate read",
       "ERP_NOI_CERTIFICATE_SHEET_EXPORTED": "Control sheet of a benefit certificate exported",
+      "ERP_BENEFIT_CHANGE_RECORDED": "Change after a benefit certificate recorded",
+      "ERP_BENEFIT_CHANGE_WITHDRAWN": "Change after a benefit certificate withdrawn",
+      "ERP_BENEFIT_LOG_READ": "Log of benefit papers read",
+      "ERP_OFFICIAL_FILE_WRITTEN": "Official file written",
+      "ERP_OFFICIAL_FILE_DOWNLOADED": "Official file downloaded",
       "ERP_FILING_ATTEMPT_PREPARED": "Filing attempt prepared",
       "ERP_FILING_ATTEMPT_HANDED_OFF": "Filing attempt handed off",
       "ERP_FILING_ATTEMPT_SIGNING_REFUSED": "Signing refused on a filing attempt",
@@ -25009,6 +25014,7 @@
       "erp_sick_document": "Benefit document",
       "erp_noi_mandate": "Mandate for benefit certificates",
       "erp_noi_certificate": "Benefit certificate",
+      "erp_benefit_change": "Change after a benefit certificate",
       "erp_filing_scope": "Filing scope decision",
       "erp_filing_approver_setting": "Second approver setting for tax filings",
       "erp_cit_year": "Corporate tax facts of a year",
@@ -41491,7 +41497,8 @@
           "state": "State",
           "presentedOn": "Handed over",
           "fileBy": "File by",
-          "next": "Next step"
+          "next": "Next step",
+          "changeBy": "File the change by"
         },
         "kind": {
           "SICK_NOTE": "Sick note",
@@ -41523,7 +41530,8 @@
           "RECORD_ANSWER": "Record what NSSI answered",
           "FILE_AGAIN": "Correct and file again",
           "DELETE_RECORD": "Prepare the deletion",
-          "NOTHING": "Nothing"
+          "NOTHING": "Nothing",
+          "FILE_CHANGE": "Certify the change"
         },
         "empty": {
           "title": "No documents yet",
@@ -41598,9 +41606,7 @@
           "continuesNumber": "Number of the note it continues",
           "logNumber": "Number in the employer’s log",
           "form": "Application",
-          "legalBasis": "Legal basis",
           "capacity": "Applies as",
-          "startsOn": "Benefit from",
           "order": "Order for the leave",
           "orderNumber": "Order number",
           "orderSignedOn": "Order date",
@@ -41608,22 +41614,26 @@
           "childBornOn": "Child born on",
           "childIdentifier": "Child’s personal number",
           "birthCertificate": "Birth certificate",
-          "childOrder": "Which child of the mother",
-          "bornTogether": "Children born together",
-          "absence": "Absence"
+          "absence": "Absence",
+          "leaveReason": "Leave granted under",
+          "dischargedOn": "Child left the hospital on",
+          "handedOverOn": "Child handed over for adoption on",
+          "courtOn": "Court decision in force from",
+          "birthCertificateOn": "Birth certificate issued on",
+          "motherName": "Mother’s full name",
+          "motherIdentifier": "Mother’s personal number",
+          "fatherName": "Father’s full name",
+          "fatherIdentifier": "Father’s personal number"
         },
         "hint": {
           "number": "As printed on the note: E20 and nine digits.",
           "continuesNumber": "Printed on the note. Leave it empty when the note does not show it.",
           "logNumber": "The number under which the employer entered the paper.",
-          "legalBasis": "As the application cites it, for example the article of the Social Insurance Code.",
-          "capacity": "As the application says: mother, father, adopter or guardian.",
-          "startsOn": "The first day the benefit is asked for.",
-          "order": "This application needs the order that grants the leave.",
-          "orderOptional": "Fill it in when an order was issued.",
           "childIdentifier": "Leave it empty while the child has none.",
-          "birthCertificate": "Number and date of the certificate.",
-          "presentedOn": "The day the employee gave it to the employer. The deadline at NSSI runs from this day."
+          "presentedOn": "The day the employee gave it to the employer. The deadline at NSSI runs from this day.",
+          "leaveReason": "The article of the Labour Code named in the order.",
+          "benefitFrom": "The benefit is paid from this day.",
+          "adoption": "Only for an adopted child."
         },
         "absence": {
           "none": "No absence linked",
@@ -41643,7 +41653,8 @@
             "PRESENT": "New",
             "CORRECT": "Correction",
             "DELETE": "Deletion"
-          }
+          },
+          "ofChange": "Change"
         },
         "change": {
           "open": "Change",
@@ -41773,7 +41784,9 @@
           "BEGINS_AFTER_EMPLOYMENT_ENDED": "The leave begins after the employment ended, so the employer files no certificate for it.",
           "INSURED_THAT_DAY_NOT_STATED": "The person was on unpaid leave on the first day. Say while preparing whether they were insured.",
           "CONTRACT_TERM_NOT_STATED": "The contract has a trial period. Say while preparing whether its term is indefinite.",
-          "LEAVE_ORDER_MISSING": "The order for the leave is not recorded."
+          "LEAVE_ORDER_MISSING": "The order for the leave is not recorded.",
+          "TOWN_NOT_STATED": "The town or village of the person is not recorded.",
+          "APPLICATION_NOT_CODED": "The application does not say who applies and under which article the leave was granted."
         },
         "fix": {
           "DOCUMENT": "Change the document",
@@ -41799,7 +41812,8 @@
           "PAST_DUE": "The deadline has passed.",
           "OTHER_EMPLOYMENTS_HERE": "The person has another employment here. It may need a certificate of its own.",
           "PROBATION_CONTRACT": "The contract has a trial period. Check what the certificate says about its term.",
-          "CORRECTION_ON_INSTRUCTION": "The time for corrections has passed. It is filed on an order from NSSI."
+          "CORRECTION_ON_INSTRUCTION": "The time for corrections has passed. It is filed on an order from NSSI.",
+          "NAME_PARTS_GUESSED": "The full name was split into first, middle and family name. Check the three parts."
         },
         "facts": {
           "title": "What the document says",
@@ -41833,7 +41847,8 @@
           "bank": "Bank",
           "declaredOn": "Declared on",
           "filedBeforeOn": "The account was already declared to NSSI on",
-          "filedBeforeHint": "Fill it in when an earlier certificate already carried this account."
+          "filedBeforeHint": "Fill it in when an earlier certificate already carried this account.",
+          "city": "Town or village"
         },
         "certificates": {
           "title": "Certificates",
@@ -42134,10 +42149,7 @@
           "logNumber": "Enter the number in the employer’s log.",
           "form": "Choose the application.",
           "formNotOffered": "Inflect does not prepare a certificate for this application.",
-          "legalBasis": "Enter the legal basis.",
           "capacity": "Enter who the person applies as.",
-          "startsOn": "Enter the first day of the benefit.",
-          "orderWhole": "Enter both the number and the date of the order.",
           "order": "Enter the order for the leave.",
           "childName": "Enter the full name of the child.",
           "childBornOn": "Enter the day the child was born.",
@@ -42174,7 +42186,117 @@
           "signer": "Choose the signer.",
           "reference": "Say where the mandate is kept.",
           "validFrom": "Enter the first day.",
-          "validTo": "The last day is before the first."
+          "validTo": "The last day is before the first.",
+          "leaveReason": "Choose the article the leave was granted under.",
+          "dischargedOn": "Enter the day the child left the hospital.",
+          "adoption": "Enter both days of the adoption.",
+          "parent": "Enter the name of a parent.",
+          "city": "Enter the town or village.",
+          "changeReceivedOn": "Enter the day the employer learned of it.",
+          "change": {
+            "KINDS": "Choose what changed.",
+            "NOT_FOR_THIS_PAPER": "This change does not go with this document.",
+            "ONE_DEATH": "Record each death on its own.",
+            "DIED_ON": "Enter the day of death.",
+            "SINCE": "Enter the day the change counts from.",
+            "OUTSIDE_THE_LEAVE": "These days are outside the leave of this document.",
+            "PAID_LEAVE": "Enter the days of the paid leave and its order.",
+            "OTHER_TEXT": "Describe the change.",
+            "NOT_YET": "A change is recorded once it has happened.",
+            "NEEDS_DECLARATION": "Enter the log number of the employee’s declaration."
+          }
+        },
+        "changeDue": "A change after the certificate",
+        "child": {
+          "title": "The child",
+          "numbered": "Child {number}",
+          "add": "Another child born with this one",
+          "remove": "Remove",
+          "removeAria": "Remove child {number}",
+          "paperNeeded": "Without a personal number, NSSI needs the birth certificate and one parent.",
+          "paperLater": "Fill these in if the child has no personal number yet and the birth certificate is issued."
+        },
+        "file": {
+          "needsTitle": "The file for NSSI still needs",
+          "preparedBefore": "This certificate was prepared before Inflect wrote files for NSSI. Put it aside and prepare it again to get a file.",
+          "write": {
+            "ANNEX_9": "Save the file of Annex No. 9",
+            "ANNEX_10": "Save the file of Annex No. 10"
+          },
+          "field": {
+            "employerTitle": "Name of the employer",
+            "personNames": "Names of the person",
+            "personAddress": "Address of the person",
+            "account": "Account for the benefit",
+            "interruptedFrom": "Day the insurance was interrupted",
+            "dailyHours": "Daily working hours",
+            "childNames": "Names of the child",
+            "parentNames": "Names of the parents"
+          }
+        },
+        "changes": {
+          "title": "Changes after the certificate",
+          "hint": "NSSI hears of a change within three working days after the employer learns of it.",
+          "record": "Record a change",
+          "recordHint": "Tick everything that changed on the same day. Another day is another change.",
+          "recordSubmit": "Record change",
+          "what": "What changed",
+          "toReportTitle": "NSSI does not know of this yet",
+          "toReport": "{changes}. Record it as a change.",
+          "withdrawn": "Withdrawn",
+          "late": "Late",
+          "receivedOn": "Employer learned on",
+          "receivedHint": "The day the declaration was handed over, or the day it was known here.",
+          "dueOn": "Legal deadline",
+          "since": "Counts from",
+          "sinceHint": "For an ended contract, the day after the last one worked.",
+          "diedOn": "Date of death",
+          "paidLeave": "Paid leave",
+          "paidFrom": "Paid leave from",
+          "paidTo": "Paid leave to",
+          "other": "What else changed",
+          "logNumber": "Log number of the declaration",
+          "logHint": "Leave it empty when nobody handed over a declaration.",
+          "noDeclaration": "No declaration",
+          "notEnded": "The contract has not ended here yet. Record its end first.",
+          "accountFirst": "First save the new account under Benefit details.",
+          "prepare": {
+            "open": "Prepare its certificate",
+            "title": "Prepare the certificate of this change",
+            "description": "It names the certificate NSSI holds and adds only this change."
+          },
+          "withdraw": {
+            "open": "Withdraw",
+            "title": "Withdraw this change",
+            "description": "For a change recorded in error. It stays in the history and cannot be brought back.",
+            "submit": "Withdraw change"
+          }
+        },
+        "log": {
+          "title": "Log of papers",
+          "description": "Every sick note, application and declaration handed to the employer, in the order they came. Opening it is recorded.",
+          "loadingAria": "Loading the log of papers",
+          "year": "Year",
+          "download": "Download log",
+          "truncated": "Only the first {count} papers are shown.",
+          "resourceSingular": "paper",
+          "resourcePlural": "papers",
+          "col": {
+            "number": "Log number",
+            "received": "Received",
+            "due": "Due at NSSI",
+            "noiNumber": "NSSI number",
+            "keepUntil": "Keep until"
+          },
+          "kind": {
+            "SICK_NOTE": "Sick note",
+            "BENEFIT_APPLICATION": "Benefit application",
+            "CHANGE_DECLARATION": "Declaration of a change"
+          },
+          "empty": {
+            "title": "No papers this year",
+            "desc": "A paper is listed here once it is recorded."
+          }
         }
       },
       "salaryPayments": {
@@ -51300,7 +51422,7 @@
         "title": "Files to upload",
         "how": {
           "NAP": "Load the file into the NRA's own program, correct what it finds, then sign and upload it in the NRA portal. Inflect sends nothing.",
-          "NOI": "Load the file in the NSSI portal, correct what it finds, then sign and submit it there. Inflect sends nothing."
+          "NOI": "Check the file in the NSSI portal first: its check asks for no signature. Correct what it finds, then sign and submit it there. Inflect sends nothing."
         },
         "unprovenTitle": "Not yet tried with the authority",
         "unproven": {
@@ -52070,7 +52192,7 @@
         "replaces": "Something the register finds the record by has changed. The file first deletes the record it holds and then files the new one.",
         "afterApproval": "The file is written once somebody else has approved the record.",
         "write": "Save the file for the register",
-        "noProof": "A file, or a number from the portal, is not proof that the record was entered. Only the protocol of the NRA is.",
+        "proofHint": "A file, or a number from the portal, is not proof that the record was entered. Only the protocol of the NRA is.",
         "element": {
           "eik": "company number",
           "egn": "personal number",

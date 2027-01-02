@@ -187,6 +187,7 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     // the retained book, employment and absence, and each other; people,
     // authorities and payments are plain ids.
     'ErpDeclaration',
+    'ErpBenefitChange',
     'ErpDeclarationAttempt',
     'ErpDeclarationAttemptEvent',
     'ErpDeclarationColumn',

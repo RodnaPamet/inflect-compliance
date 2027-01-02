@@ -78,6 +78,7 @@ const SEALED: readonly string[] = [
     'declarations (payroll): ErpDeclarationDispute.disputeNote',
     'declarations (payroll): ErpDeclarationProtocol.protocolBase64',
     'sick-pay (payroll, medical, bank): ErpDeclarationProtocol.protocolBase64',
+    'sick-pay (payroll, medical, bank): ErpBenefitChange.benefitChangeDetails',
     'sick-pay (payroll, medical, bank): ErpNoiCertificate.certificatePayload',
     'salary-accounts (payroll, bank): ErpEmployeeStatutoryRecord.statutoryName, personalIdentifier, bankIban',
     'salary-accounts (payroll, bank): ErpSalaryInstruction.instructionAmount, instructionIban, instructionPayee',

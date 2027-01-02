@@ -239,7 +239,10 @@ describe('over HTTP', () => {
         const sheet = await mine('GET certificates/[certificateId]/control-sheet', { ids: cert }, signer);
         expect([sheet.status, sheet.headers.get('cache-control'), sheet.headers.get('content-type')]).toEqual([200, expect.stringContaining('no-store'), expect.stringContaining('text/csv')]);
         expect(sheet.text).toContain(details.number);
-        expect((await mine('GET certificates/[certificateId]/file', { ids: cert }, signer)).said).toBe('409 ERP_BENEFIT_LAYOUT_NOT_PINNED');
+        // The employer's own details were never recorded, so the file says what it waits for.
+        expect((await mine('GET certificates/[certificateId]/file', { ids: cert }, signer)).json).toMatchObject({ files: [], missing: expect.arrayContaining(['noiOffice']), preparedBefore: false });
+        expect((await mine('POST certificates/[certificateId]/file', { ids: cert }, signer)).said).toBe('409 ERP_OFFICIAL_DETAILS_MISSING');
+        expect((await mine('POST certificates/[certificateId]/file', { ids: cert })).said).toBe('403 ERP_BENEFIT_NOT_THE_SIGNER');
         expect((await mine('GET certificates', { query: `?documentId=${ids.documentId}` })).json).toMatchObject({ rows: [{ id: cert.certificateId }] });
         // Another workspace finds none of it.
         const them = (name: string, over: Asked) => ask(other.preparer.userId as string, other.ws.tenantId, name, over);
@@ -262,7 +265,7 @@ describe('over HTTP', () => {
         };
 
         it('is not there in a workspace without ERP, for an owner holding every key', async () => {
-            expect(handlers.size).toBe(24);
+            expect(handlers.size).toBe(30);
             expect(await everywhere(await off.addMember('boss', Role.OWNER, ['erp.payroll_view', 'erp.bank_view', 'erp.medical_view']), off.tenantId)).toEqual(['404 MODULE_NOT_GRANTED']);
         });
 
@@ -273,7 +276,7 @@ describe('over HTTP', () => {
             const reads = [...handlers.keys()].filter((n) => n.startsWith('GET'));
             const q = `?bookId=${shop.ws.bookId}`;
             for (const name of reads) {
-                const query = name === 'GET mandates' ? q : '';
+                const query = name === 'GET mandates' ? q : name.startsWith('GET log') ? `${q}&year=2026` : '';
                 expect([name, (await mine(name, { query, headers: { authorization: `Bearer ${key.plaintext}` } }, '')).said]).toEqual([name, '403 ERP_PERSON_REQUIRED']);
                 expect([name, (await mine(name, { query }, shop.hr.userId as string)).said]).toEqual([name, '403 ERP_MEDICAL_VIEW_REQUIRED']);
             }

@@ -1507,6 +1507,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpInsuredPersonDetail:
         'usecases/erp/hr/declarations/details.ts reads named employments\' details (equality on kind, a bounded set of employments), served by ' +
         'the unique [employmentId, detailKind] and [tenantId, employmentId].',
+    ErpBenefitChange:
+        'Read with the one document it is about ([tenantId, documentId]); listed whole only by the owner export, a page of ids after the last one.',
     ErpNoiMandate:
         'usecases/erp/hr/benefits/mandates.ts lists one book\'s mandates and one signer\'s (equality on tenantId and bookId, bounded; a book has a ' +
         'handful), served by [tenantId, bookId, signerUserId].',

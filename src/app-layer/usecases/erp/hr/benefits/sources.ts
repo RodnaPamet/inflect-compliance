@@ -5,13 +5,14 @@
  */
 import type { PrismaTx } from '@/lib/db-context';
 import type { RequestContext } from '@/app-layer/types';
-import { notFound } from '@/lib/errors/types';
+import { ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay, dayAsDate } from '@/lib/erp/books';
 import {
-    buildAnnex10, buildAnnex9, keyFieldsOf, nextRecord, standingOf,
+    buildAnnex10, buildAnnex9, isPreparedAnew, keyFieldsOf, nextRecord, standingOf,
     type Built, type CertificatePayload, type CertificateSources, type CertificateStatements, type NextRecord,
 } from '@/lib/erp/benefits/certificates';
 import { isSickNote, leaveStartOf, type BenefitDetails } from '@/lib/erp/benefits/contract';
+import type { ChangeKind } from '@/lib/erp/benefits/noi-codes';
 import type { NoteStanding } from '@/lib/erp/benefits/periods';
 import { readEmploymentInTx, readVersionsInTx } from '../employment-views';
 import { statutoryRecordInTx } from '../statutory';
@@ -36,6 +37,8 @@ export interface WorkedOut {
     readonly contentHash: string | null;
     readonly accountHash: string | null;
     readonly employeeId: string;
+    /** What the records say now and НОИ's certificate does not: reported as a change, never as a correction. */
+    readonly toReport: readonly ChangeKind[];
 }
 
 export const accountDigest = (iban: string): string => benefitDigest('account', iban);
@@ -85,18 +88,27 @@ export async function workOutInTx(db: PrismaTx, ctx: RequestContext, d: Document
         },
         select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: TAKE,
     });
-    const accountHash = benefit?.details.account ? accountDigest(benefit.details.account.iban) : null;
-    // This document's own certificate goes on carrying the account it was first accepted with.
+    // Once НОИ took the certificate it goes on carrying the account, and the employment, it was accepted with.
     const standing = standingOf(d.certificates);
-    const own = standing === null ? null : await db.erpNoiCertificate.findFirst({ where: { id: standing.id, tenantId }, select: { accountHash: true } });
-    const elsewhere = accountHash === null || (own !== null && own.accountHash === accountHash) ? 0 : await db.erpNoiCertificate.count({
-        where: { tenantId, accountHash, certificateResult: 'ACCEPTED', recordCode: { not: 'DELETE' }, documentId: { not: d.id }, employment: { employeeId: e.employeeId } },
+    const own = standing === null ? null : await db.erpNoiCertificate.findFirst({ where: { id: standing.id, tenantId }, select: { accountHash: true, certificatePayload: true } });
+    const held = own && (JSON.parse(own.certificatePayload) as StoredCertificate).content;
+    const declared = benefit?.details.account ?? null;
+    const declaredHash = declared && accountDigest(declared.iban);
+    const filed = declaredHash === null || (own !== null && own.accountHash === declaredHash) ? 0 : await db.erpNoiCertificate.count({
+        where: {
+            tenantId, accountHash: declaredHash, certificateResult: 'ACCEPTED', recordCode: { not: 'DELETE' }, employment: { employeeId: e.employeeId },
+            OR: [{ documentId: { not: d.id } }, { changeId: { not: null } }],
+        },
     });
+    const files = declared !== null && declared.filedBeforeOn === null && filed === 0;
+    const endedOn = e.endedOn && dateAsDay(e.endedOn);
+    const endIsChange = held !== null && held.endedFrom === null && endedOn !== null && endedOn < d.details.leaveTo;
     const sources: CertificateSources = {
         employer: { title: book.entityLabel, taxpayerId: book.taxpayerId },
         person: statutory && { fullName: statutory.statutoryName, identifierKind: statutory.identifierKind, identifier: statutory.personalIdentifier },
-        details: benefit?.details ?? null, accountFiled: elsewhere > 0, versions,
-        startedOn: e.actualStartOn && dateAsDay(e.actualStartOn), endedOn: e.endedOn && dateAsDay(e.endedOn),
+        details: benefit?.details ?? null, versions, endIsChange,
+        account: held ? held.account : files ? { iban: declared.iban, bic: declared.bic, bank: declared.bank } : null,
+        startedOn: e.actualStartOn && dateAsDay(e.actualStartOn), endedOn,
         relationships: here.length, serial: here.findIndex((r) => r.id === e.id) + 1, service: d.service,
         absence: absence && { from: dateAsDay(absence.startsOn), to: dateAsDay(absence.endsOn), approved: absence.absenceKind === 'SICKNESS' && absence.absenceStatus === 'APPROVED' },
         unpaidThatDay: unpaid > 0, otherNotes: others.flatMap((o) => noteOf(documentOf(o))), presentedOn: d.presentedOn, statements,
@@ -106,8 +118,19 @@ export async function workOutInTx(db: PrismaTx, ctx: RequestContext, d: Document
         built, employeeId: e.employeeId,
         sourceHash: benefitDigest('sources', { document: d.details, documentStatus: d.documentStatus, sources }),
         keyHash: built.payload && keyDigest(built.payload), contentHash: built.payload && contentDigest(built.payload),
-        accountHash: built.payload?.account ? accountHash : null,
+        accountHash: built.payload?.account ? accountDigest(built.payload.account.iban) : null,
+        toReport: [
+            ...(endIsChange ? (['EMPLOYMENT_ENDED'] as const) : []),
+            ...(held !== null && files && own?.accountHash !== declaredHash ? (['ACCOUNT_CHANGED'] as const) : []),
+        ],
     };
+}
+
+/** A certificate prepared before P32 says it in words НОИ's file has no place for. */
+export function assertPreparedAnew(content: CertificatePayload): void {
+    if (!isPreparedAnew(content)) {
+        throw new ConflictError('This certificate was prepared before ERP wrote НОИ\'s file. Discard it and prepare it again.', { reason: 'ERP_BENEFIT_PREPARED_BEFORE' });
+    }
 }
 
 export async function readStoredCertificateInTx(db: PrismaTx, tenantId: string, certificateId: string): Promise<StoredCertificate> {

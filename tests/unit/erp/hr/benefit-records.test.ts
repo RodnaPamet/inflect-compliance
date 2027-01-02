@@ -9,7 +9,7 @@ import { documentOf, documentRow, lacksService, readDocumentInTx } from '@/app-l
 import { asBenefitRefusal, benefitDigest, mayBenefits, optionalText, requireText } from '@/app-layer/usecases/erp/hr/benefits/gate';
 import { accountDigest, readBenefitDetailsInTx } from '@/app-layer/usecases/erp/hr/benefits/sources';
 import type { RequestContext } from '@/app-layer/types';
-import type { ApplicationDetails, ServiceStatement, SickNoteDetails } from '@/lib/erp/benefits/contract';
+import type { ApplicationDetails, ChildDetails, ServiceStatement, SickNoteDetails } from '@/lib/erp/benefits/contract';
 import type { PrismaTx } from '@/lib/db-context';
 import { AppError, NotFoundError } from '@/lib/errors/types';
 import { makeRequestContext } from '../../../helpers/make-context';
@@ -23,9 +23,12 @@ const note = (over: Partial<SickNoteDetails> = {}): SickNoteDetails => ({
     form: 'SICK_NOTE', number: 'E20260000001', reason: 'GENERAL_SICKNESS', issuedOn: '2026-07-31', leaveFrom: '2026-07-27', leaveTo: '2026-08-07',
     continuation: 'FIRST', continuesNumber: null, logNumber: 'IN-SYN-1', ...over,
 });
+const KNOWN_CHILD: ChildDetails = {
+    fullName: 'Synthetic Child', bornOn: '2026-07-19', identifier: null, birthCertificate: { number: 'SYN-BC-1', issuedOn: '2026-07-20' }, mother: { fullName: 'Synthetic Mother', identifier: null }, father: null,
+};
 const application = (over: Partial<ApplicationDetails> = {}): ApplicationDetails => ({
-    form: 'ANNEX_2', legalBasis: 'Synthetic basis', capacity: 'mother', startsOn: '2026-07-20', leaveFrom: '2026-07-20', leaveTo: '2026-12-01', leaveOrder: null,
-    child: { fullName: 'Synthetic Child', bornOn: '2026-07-19', identifier: null, order: 1, bornTogether: 1, birthCertificate: 'SYN-BC-1' }, logNumber: 'IN-SYN-2', ...over,
+    form: 'ANNEX_2', capacity: 1, leaveReason: 1, leaveFrom: '2026-07-20', leaveTo: '2026-12-01', leaveOrder: null, dischargedOn: null, adoption: null,
+    children: [KNOWN_CHILD], logNumber: 'IN-SYN-2', ...over,
 });
 
 /** The field or the reason a refusal names. */
@@ -70,13 +73,29 @@ describe('a sick note as somebody typed it', () => {
 
 describe('a benefit application as somebody typed it', () => {
     it('keeps no markup and no empty identifier', () => {
-        const child = { ...application().child, fullName: 'Synthetic <b>Child</b>', identifier: ' ' };
-        expect(cleanDetails(application({ child }))).toEqual(application());
+        const typed = { ...KNOWN_CHILD, fullName: 'Synthetic <b>Child</b>', identifier: ' ' };
+        expect(cleanDetails(application({ children: [typed] }))).toEqual(application());
     });
 
-    it('is refused with a benefit that begins after the leave, or an identifier that does not check out', () => {
-        expect(refusal(() => cleanDetails(application({ startsOn: '2026-12-02' })))).toBe('startsOn');
-        expect(refusal(() => cleanDetails(application({ child: { ...application().child, identifier: '1234567890' } })))).toBe('child.identifier');
+    const child = (over: Partial<ChildDetails>) => application({ children: [{ ...KNOWN_CHILD, ...over }] });
+    it.each<[string, ApplicationDetails, string]>([
+        ['an identifier that does not check out', child({ identifier: '1234567890' }), 'children.0.identifier'],
+        ['a child born after the leave began', child({ bornOn: '2026-07-21' }), 'children.0.bornOn'],
+        ['a birth certificate older than the child', child({ birthCertificate: { number: '1', issuedOn: '2026-07-18' } }), 'children.0.birthCertificate.issuedOn'],
+        ['no ЕГН and no birth certificate', child({ birthCertificate: null }), 'children.0.birthCertificate.number'],
+        ['no ЕГН and no parent', child({ mother: null }), 'children.0.mother.fullName'],
+        ['nobody to care for', application({ children: [] }), 'children'],
+        ['a father asking for a mother’s benefit before birth', application({ form: 'ANNEX_3', capacity: 1 }), 'capacity'],
+        ['a leave another provision grants', application({ leaveReason: 5 }), 'leaveReason'],
+        ['an adoption without its days', application({ form: 'ANNEX_5', capacity: 10, leaveReason: 8 }), 'adoption.handedOverOn'],
+        ['a father’s leave before the child left the hospital', application({ form: 'ANNEX_3', capacity: 2, leaveReason: 3, dischargedOn: '2026-07-21' }), 'dischargedOn'],
+    ])('is refused with %s', (_what, details, field) => {
+        expect(refusal(() => cleanDetails(details))).toBe(field);
+    });
+
+    it('takes no birth certificate of a child with an ЕГН, and no provision for a leave not used', () => {
+        expect(cleanDetails(child({ identifier: '7501010010' }))).toMatchObject({ children: [{ birthCertificate: null, mother: null }] });
+        expect(cleanDetails(application({ form: 'ANNEX_8', leaveOrder: { number: '1', signedOn: '2026-07-01' } }))).toMatchObject({ leaveReason: null, leaveOrder: null });
     });
 });
 
@@ -121,12 +140,12 @@ type StoredDocument = Parameters<typeof documentOf>[0];
 const stored = (over: Partial<StoredDocument> = {}, details: SickNoteDetails | ApplicationDetails = note()): StoredDocument => ({
     id: 'doc', bookId: 'book', employmentId: 'emp', absenceId: null, documentKind: 'SICK_NOTE', documentStatus: 'RECORDED', presentedOn: day('2026-07-31'), dueOn: day('2026-08-10'),
     sickDocumentDetails: JSON.stringify(details), sickDocumentHash: 'h', insuredServiceStatement: null, serviceStatedByUserId: null, serviceStatedAt: null, sickHoldReference: null,
-    heldByUserId: null, heldAt: null, releasedByUserId: null, releasedAt: null, withdrawalCode: null, withdrawnByUserId: null, recordedByUserId: 'u', commandId: 'c', commandHash: 'ch',
+    heldByUserId: null, heldAt: null, releasedByUserId: null, releasedAt: null, withdrawalCode: null, withdrawnByUserId: null, changes: [], recordedByUserId: 'u', commandId: 'c', commandHash: 'ch',
     version: 1, createdAt: NOW, employment: { id: 'emp', employeeId: 'person', employmentNumber: 'E-1', timeZone: SOFIA }, certificates: [], ...over,
 });
 const certificate = (over: Partial<StoredDocument['certificates'][number]> = {}): StoredDocument['certificates'][number] => ({
     id: 'cert', annex: 'ANNEX_9', recordCode: 'PRESENT', sequence: 1, certificateStatus: 'APPROVED', certificateResult: 'PENDING', dueOn: day('2026-08-10'), refileDueDay: null,
-    keyHash: 'k', contentHash: 'c', attempts: [], ...over,
+    keyHash: 'k', contentHash: 'c', changeId: null, acceptedReference: null, attempts: [], ...over,
 });
 const rowOf = (d: StoredDocument, now = NOW) => documentRow(documentOf(d), 'Synthetic Person', now);
 

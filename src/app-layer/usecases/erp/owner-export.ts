@@ -368,6 +368,7 @@ export const SORTS: Readonly<Record<ErpExportKind, readonly Sort[]>> = {
     // What goes to НОИ for a sick note or a maternity leave, with the account the benefit is paid to.
     'sick-pay': [
         { record: 'insured-person', read: (db, q) => db.erpInsuredPersonDetail.findMany({ where: { ...q.where, detailKind: 'BENEFIT' }, select: shapes.INSURED_PERSON, orderBy: BY_ID, take: q.take }) },
+        { record: 'sick-pay-change', read: (db, q) => db.erpBenefitChange.findMany({ where: q.where, select: shapes.SICK_PAY_CHANGE, orderBy: BY_ID, take: q.take }) },
         { record: 'sick-pay-certificate', read: (db, q) => db.erpNoiCertificate.findMany({ where: q.where, select: shapes.SICK_PAY_CERTIFICATE, orderBy: BY_ID, take: q.take }) },
         { record: 'declaration-attempt', read: (db, q) => db.erpDeclarationAttempt.findMany({ where: { ...q.where, certificateId: { not: null } }, select: shapes.DECLARATION_ATTEMPT, orderBy: BY_ID, take: q.take }) },
         sized(

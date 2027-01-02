@@ -22,7 +22,11 @@ export type YearRelief = (typeof YEAR_RELIEFS)[number];
 export const MONTHLY_RELIEFS = ['capacity', 'insurance', 'lifeHealth', 'children', 'disabledChildren'] as const;
 export type MonthlyRelief = (typeof MONTHLY_RELIEFS)[number];
 export type MonthlyReliefAmounts = Readonly<Record<MonthlyRelief, number>>;
-export const NO_MONTHLY_RELIEF: MonthlyReliefAmounts = { capacity: 0, insurance: 0, lifeHealth: 0, children: 0, disabledChildren: 0 };
+/** One amount for every relief: a relief added to the list has to be added here too, or this does not compile. */
+export const eachRelief = (amount: (relief: MonthlyRelief) => number): MonthlyReliefAmounts => ({
+    capacity: amount('capacity'), insurance: amount('insurance'), lifeHealth: amount('lifeHealth'), children: amount('children'), disabledChildren: amount('disabledChildren'),
+});
+export const NO_MONTHLY_RELIEF: MonthlyReliefAmounts = eachRelief(() => 0);
 
 /** A relief whose amount the law gives: how many, and the day its papers came. */
 export interface CountedRelief { readonly count: number; readonly paperOn: string | null }

@@ -106,6 +106,10 @@ const EXEMPTIONS: Record<string, string> = {
         '(a) sub-component — the posted lines of one ERP account (Inflect Business P15.3b), fixed columns in ledger order with the running balance; EntityDetailLayout owns chrome.',
     'erp/hr/attendance/MonthLinesTable.tsx':
         "(a) sub-component — the lines of one month's payroll preview (Inflect Business P22.3), read whole before approval, fixed columns; EntityListPage owns the page's chrome.",
+    'erp/hr/attendance/OvertimePeopleTable.tsx':
+        "(a) sub-component — everybody with overtime in one month (Inflect Business P32.4), fixed columns beside the month's approval.",
+    'erp/hr/attendance/OvertimeYear.tsx':
+        "(a) sub-component — the people of one year's overtime book (Inflect Business P32.4), fixed columns under the year's totals.",
     'erp/hr/declarations/[declarationId]/RecordsPanel.tsx':
         '(a) sub-component — the records of one declaration (Inflect Business P24), fixed columns; EntityDetailLayout owns chrome.',
     'erp/hr/payroll/year/YearView.tsx':

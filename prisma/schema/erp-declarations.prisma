@@ -392,6 +392,7 @@ model ErpSickDocument {
   employment   ErpEmployment       @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Cascade)
   tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   certificates ErpNoiCertificate[]
+  changes      ErpBenefitChange[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, commandId])
@@ -451,6 +452,8 @@ model ErpNoiCertificate {
   sequence           Int
   /// The accepted certificate a correction or a deletion is about.
   aboutCertificateId String?
+  /// The change a certificate of section II is about; null on every other.
+  changeId           String?
   /// Encrypted JSON of every field.
   certificatePayload String
   contentHash        String
@@ -489,6 +492,7 @@ model ErpNoiCertificate {
   changes    ErpNoiCertificate[]     @relation("ErpNoiCertificateAbout")
   book       ErpBook                 @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
   document   ErpSickDocument         @relation(fields: [tenantId, documentId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
+  change     ErpBenefitChange?       @relation(fields: [tenantId, changeId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
   employment ErpEmployment           @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Cascade)
   tenant     Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   attempts   ErpDeclarationAttempt[]
@@ -500,6 +504,46 @@ model ErpNoiCertificate {
   @@index([tenantId, employmentId])
   @@index([tenantId, documentId])
   @@index([tenantId, aboutCertificateId])
+  @@index([tenantId, changeId])
+  @@schema("public")
+}
+
+/// What changed after НОИ accepted a certificate (P32): a death, the end of the
+/// contract, another account. НОИ is told within three working days of the day
+/// the employer learned of it.
+model ErpBenefitChange {
+  id                   String    @id @default(cuid())
+  tenantId             String
+  bookId               String
+  employmentId         String
+  documentId           String
+  receivedOn           DateTime  @db.Date
+  dueOn                DateTime  @db.Date
+  /// Encrypted JSON: which changes, from which day, and the log number of the paper.
+  benefitChangeDetails String
+  /// Keyed hash of what it says.
+  changeHash           String
+  /// `RECORDED` or `WITHDRAWN`.
+  changeStatus         String    @default("RECORDED")
+  recordedByUserId     String
+  withdrawnByUserId    String?
+  withdrawnAt          DateTime?
+  commandId            String
+  commandHash          String
+  version              Int       @default(1)
+  createdAt            DateTime  @default(now())
+
+  book         ErpBook             @relation(fields: [tenantId, bookId], references: [tenantId, id], onDelete: Cascade)
+  document     ErpSickDocument     @relation(fields: [tenantId, documentId], references: [tenantId, id], onDelete: NoAction, onUpdate: NoAction)
+  employment   ErpEmployment       @relation(fields: [tenantId, employmentId], references: [tenantId, id], onDelete: Cascade)
+  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  certificates ErpNoiCertificate[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, commandId])
+  @@index([tenantId, bookId, receivedOn])
+  @@index([tenantId, employmentId])
+  @@index([tenantId, documentId])
   @@schema("public")
 }
 

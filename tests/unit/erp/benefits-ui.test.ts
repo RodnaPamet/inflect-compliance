@@ -6,12 +6,13 @@
 import en from '../../../messages/en.json';
 import bg from '../../../messages/bg.json';
 import {
-    applicationOf, attemptActs, answersFor, asksService, benefitPath, codesOf, deadlineOf, detailsBodyOf, detailsDraftOf, EMPTY_APPLICATION, EMPTY_NOTE,
-    EMPTY_SERVICE, EMPTY_STATEMENTS, NEXT_STEPS, nextStepOf, noteDraftOf, noteOf, ownMandateOf, PROBLEM_FIX, protocolTypeOf, serviceOf, SERVICE_STATES,
-    signersOf, statementsOf, type NoteDraft,
+    applicationAsks, applicationDraftOf, applicationOf, attemptActs, answersFor, changeAsks, changeDraftOf, changeOf, asksService, benefitPath, codesOf, deadlineOf, detailsBodyOf, detailsDraftOf, EMPTY_APPLICATION, EMPTY_CHILD, EMPTY_NOTE,
+    EMPTY_SERVICE, EMPTY_STATEMENTS, fitApplication, NEXT_STEPS, nextDeadlineOf, nextStepOf, noteDraftOf, noteOf, ownMandateOf, PROBLEM_FIX, protocolTypeOf, serviceOf, SERVICE_STATES,
+    signersOf, statementsOf, type ChildDraft, type NoteDraft,
 } from '@/lib/erp/benefits/benefits-ui';
 import {
     APPLICATION_FORMS, CERTIFICATE_DISCARD_CODES, CERTIFICATE_STATUSES, DOCUMENT_KINDS, MANDATE_REVOCATION_CODES, RECORD_CODES, REFUSED_SICK_REASONS, SICK_REASONS, WITHDRAWAL_CODES,
+    type DocumentDetails,
 } from '@/lib/erp/benefits/contract';
 import type { NoiMandateView } from '@/lib/erp/benefits/wire';
 import { ATTEMPT_STATUSES } from '@/lib/erp/declarations/contract';
@@ -22,7 +23,7 @@ const NOTE: NoteDraft = {
 };
 
 describe('the next step of a document', () => {
-    const row = (state: Parameters<typeof nextStepOf>[0]['state'], over = {}) => nextStepOf({ state, needsAbsence: false, needsService: false, certificate: null, ...over });
+    const row = (state: Parameters<typeof nextStepOf>[0]['state'], over = {}) => nextStepOf({ state, needsAbsence: false, needsService: false, certificate: null, changeDueOn: null, ...over });
     it('asks for the absence, then the insured service, then the certificate', () => {
         expect(row('TO_PREPARE', { needsAbsence: true, needsService: true })).toBe('LINK_ABSENCE');
         expect(row('TO_PREPARE', { needsService: true })).toBe('STATE_SERVICE');
@@ -31,6 +32,32 @@ describe('the next step of a document', () => {
     it('follows a certificate in preparation', () => {
         expect(row('IN_PREPARATION', { certificate: { status: 'DRAFT' } })).toBe('SUBMIT');
         expect(row('IN_PREPARATION', { certificate: { status: 'PENDING_APPROVAL' } })).toBe('APPROVE');
+    });
+});
+
+describe('a change after the certificate', () => {
+    const settled = { state: 'ACCEPTED' as const, received: true, overdue: false, fileBy: '2026-08-10', changeDueOn: '2026-08-06', changeOverdue: false };
+    const note = noteOf(NOTE);
+    const d = (note as { value: DocumentDetails }).value;
+    it('is the next thing due once the certificate itself is done', () => {
+        expect(nextDeadlineOf(settled, '2026-08-04')).toEqual({ on: '2026-08-06', state: 'DUE_SOON', ofChange: true });
+        expect(nextDeadlineOf({ ...settled, changeOverdue: true }, '2026-08-07')).toMatchObject({ state: 'LATE', ofChange: true });
+        expect(nextDeadlineOf({ ...settled, changeDueOn: null }, '2026-08-04')).toBeNull();
+        expect(nextDeadlineOf({ ...settled, state: 'TO_PREPARE', received: false }, '2026-08-04')).toMatchObject({ on: '2026-08-10', ofChange: false });
+        expect(nextStepOf({ state: 'ACCEPTED', needsAbsence: false, needsService: false, certificate: null, changeDueOn: '2026-08-06' })).toBe('FILE_CHANGE');
+    });
+    it('asks for the day, the declaration and the words its kinds need', () => {
+        const draft = changeDraftOf([], null, '2026-07-08');
+        expect(changeAsks(d, []).offered).toEqual(['INSURED_DIED', 'EMPLOYMENT_ENDED', 'PAID_LEAVE', 'OTHER', 'ACCOUNT_CHANGED']);
+        expect(changeOf(draft, d)).toEqual({ need: 'change.KINDS' });
+        expect(changeOf({ ...draft, kinds: ['ACCOUNT_CHANGED'] }, d)).toEqual({ need: 'change.NEEDS_DECLARATION' });
+        expect(changeOf({ ...draft, kinds: ['OTHER'], since: '2026-07-08' }, d)).toEqual({ need: 'change.OTHER_TEXT' });
+        expect(changeOf({ ...draft, kinds: ['INSURED_DIED'], diedOn: '2026-07-09' }, d)).toEqual({ need: 'change.NOT_YET' });
+        // What does not go with the kinds chosen is never sent.
+        expect(changeOf({ ...draft, kinds: ['INSURED_DIED'], diedOn: '2026-07-07', since: '2026-07-07', other: 'x' }, d)).toMatchObject({ value: { details: { since: null, otherText: null, diedOn: '2026-07-07' } } });
+    });
+    it('begins with the end of the contract the records already hold', () => {
+        expect(changeDraftOf(['EMPLOYMENT_ENDED'], '2026-07-09', '2026-07-08')).toMatchObject({ kinds: ['EMPLOYMENT_ENDED'], since: '2026-07-09' });
     });
 });
 
@@ -72,12 +99,28 @@ describe('a sick note as typed', () => {
 
 describe('an application as typed', () => {
     const typed = {
-        ...EMPTY_APPLICATION, form: 'ANNEX_2' as const, legalBasis: 'Art. 50', capacity: 'mother', startsOn: '2026-07-01', leaveFrom: '2026-07-01', leaveTo: '2026-08-14',
-        childName: 'Ana Petrova', childBornOn: '2026-08-10', birthCertificate: '112/2026', logNumber: '3', orderNumber: '7', orderSignedOn: '2026-06-30',
+        ...EMPTY_APPLICATION, form: 'ANNEX_2' as const, capacity: '1', leaveReason: '1', leaveFrom: '2026-07-01', leaveTo: '2026-08-14', logNumber: '3', orderNumber: '7', orderSignedOn: '2026-06-30',
+        children: [{ ...EMPTY_CHILD, name: 'Ana Petrova', bornOn: '2026-06-10', certificate: '112/2026', certificateOn: '2026-06-12', motherName: 'Mila Petrova' }],
     };
     it('needs the order whole', () => {
-        expect(applicationOf({ ...typed, orderSignedOn: '' })).toEqual({ need: 'orderWhole' });
-        expect(applicationOf(typed)).toMatchObject({ value: { form: 'ANNEX_2', leaveOrder: { number: '7', signedOn: '2026-06-30' }, child: { identifier: null, order: 1 } } });
+        expect(applicationOf({ ...typed, orderSignedOn: '' })).toEqual({ need: 'order' });
+        expect(applicationOf(typed)).toMatchObject({ value: { form: 'ANNEX_2', capacity: 1, leaveReason: 1, leaveOrder: { number: '7', signedOn: '2026-06-30' }, children: [{ identifier: null, mother: { fullName: 'Mila Petrova' } }] } });
+    });
+    it('comes back from the record as it was typed', () => {
+        const sent = applicationOf(typed);
+        expect('value' in sent && applicationOf(applicationDraftOf(sent.value))).toEqual(sent);
+    });
+    it('asks for a child with no ЕГН what НОИ knows it by, and no more of one with an ЕГН', () => {
+        const child = (over: Partial<ChildDraft>) => applicationOf({ ...typed, children: [{ ...typed.children[0], ...over }] });
+        expect(child({ certificateOn: '' })).toEqual({ need: 'birthCertificate' });
+        expect(child({ motherName: '' })).toEqual({ need: 'parent' });
+        expect(child({ identifier: '7501010010', certificateOn: '', motherName: '' })).toMatchObject({ value: { children: [{ birthCertificate: null, mother: null }] } });
+    });
+    it('offers only the capacities and leaves that go with the benefit, and drops what no longer fits', () => {
+        expect(applicationAsks({ form: 'ANNEX_3', capacity: '2' })).toMatchObject({ capacities: [2, 9], leaveReasons: [3], discharge: true, adoption: false, birthPaper: false });
+        expect(applicationAsks({ form: 'ANNEX_8', capacity: '1' })).toMatchObject({ leaveReasons: [], order: false });
+        expect(fitApplication({ ...typed, form: 'ANNEX_3' })).toMatchObject({ capacity: '', leaveReason: '' });
+        expect(fitApplication({ ...typed, form: 'ANNEX_3', capacity: '2', leaveReason: '' })).toMatchObject({ capacity: '2', leaveReason: '3' });
     });
     it('is refused in words when it is another one', () => {
         expect(applicationOf({ ...typed, form: 'OTHER' })).toEqual({ need: 'formNotOffered' });
@@ -109,15 +152,15 @@ describe('what is said on the certificate only', () => {
 });
 
 describe('the declared account', () => {
-    const typed = { ...detailsDraftOf(null), address: 'ul. Shipka 1', municipality: 'Sofia', district: 'Sofia', postcode: '1000', insuredCode: '01' };
+    const typed = { ...detailsDraftOf(null), address: 'ul. Shipka 1', city: 'Sofia', municipality: 'Sofia', district: 'Sofia', postcode: '1000', insuredCode: '01' };
     it('is left out unless the person declared one', () => {
         expect(detailsBodyOf(typed)).toEqual({ value: expect.not.objectContaining({ account: expect.anything() }) });
         expect(detailsBodyOf({ ...typed, declaring: true })).toEqual({ need: 'account' });
     });
     it('never starts from the one on record', () => {
         const account = { iban: 'BG80BNBG96611020345678', bic: 'BNBGBGSD', bank: 'BNB', declaredOn: '2026-01-05', filedBeforeOn: null };
-        const { address, municipality, district, postcode, insuredCode } = typed;
-        const view = { employmentId: 'e-1', details: { address, municipality, district, postcode, insuredCode, phone: null, contactEmail: null, account }, accountMasked: false, version: 2, canChange: true };
+        const { address, city, municipality, district, postcode, insuredCode } = typed;
+        const view = { employmentId: 'e-1', details: { address, city, municipality, district, postcode, insuredCode, phone: null, contactEmail: null, account }, accountMasked: false, version: 2, canChange: true };
         expect(detailsDraftOf(view)).toMatchObject({ address, iban: '', bic: '', bank: '', declaring: false });
     });
 });

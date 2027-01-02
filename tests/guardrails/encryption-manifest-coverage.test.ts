@@ -271,6 +271,9 @@ const NOT_SENSITIVE: Readonly<Record<string, string>> = {
     'ErpDeclarationAttempt.contentHash':
         'The approved declaration\'s or certificate\'s own keyed digest, copied (Inflect Business P24): which approved ' +
         'content this attempt files, compared by equality.',
+    'ErpOfficialFile.contentHash':
+        'A KEYED digest (HMAC) of everything an official file is written from (Inflect Business P32), never that content: ' +
+        'the same content finds the file already written by equality, so it must be plaintext.',
     'ErpNoiCertificate.contentHash':
         'A KEYED digest (HMAC) of a certificate\'s fields (Inflect Business P24), never the fields: an approver names it, ' +
         'and every later step compares it by equality, so it must be plaintext.',

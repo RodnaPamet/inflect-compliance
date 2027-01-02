@@ -903,9 +903,14 @@ export const SICK_PAY_MANDATE = {
     createdAt: true,
 } satisfies Prisma.ErpNoiMandateSelect;
 
+export const SICK_PAY_CHANGE = {
+    id: true, bookId: true, employmentId: true, documentId: true, receivedOn: true, dueOn: true, benefitChangeDetails: true, changeHash: true,
+    changeStatus: true, recordedByUserId: true, withdrawnByUserId: true, withdrawnAt: true, createdAt: true,
+} satisfies Prisma.ErpBenefitChangeSelect;
+
 export const SICK_PAY_CERTIFICATE = {
     id: true, bookId: true, employmentId: true, documentId: true, annex: true, recordCode: true, sequence: true, aboutCertificateId: true,
-    certificatePayload: true, contentHash: true, sourceHash: true, warningCodes: true, acceptedWarnings: true, dueOn: true, certificateStatus: true,
+    changeId: true, certificatePayload: true, contentHash: true, sourceHash: true, warningCodes: true, acceptedWarnings: true, dueOn: true, certificateStatus: true,
     preparedByUserId: true, submittedByUserId: true, submittedAt: true, decidedByUserId: true, decidedAt: true, discardCode: true,
     certificateResult: true, resultCodes: true, acceptedReference: true, resultAt: true, refileDueDay: true, createdAt: true,
 } satisfies Prisma.ErpNoiCertificateSelect;
