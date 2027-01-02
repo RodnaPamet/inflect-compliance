@@ -224,6 +224,8 @@ describe('what the baseline says about the legacy profiles', () => {
                     // Infleqt Audit 8d: a margin beside an earlier year's.
                     'api:audits/inventory/runs/[runId]/compare GET',
                     'api:audits/inventory/runs/[runId]/comparable GET',
+                    // Infleqt Audit 8e: a margin's profitability report.
+                    'api:audits/inventory/runs/[runId]/report GET',
                     'api:audits/inventory/runs/[runId]/conclusion POST',
                     'api:audits/inventory/runs/[runId]/decisions POST',
                     'api:audits/inventory/runs/[runId]/export GET',
