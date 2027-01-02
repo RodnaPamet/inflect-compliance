@@ -152,7 +152,7 @@ describe('which sales to another country are invoiced', () => {
     it('prints why no VAT was charged', async () => {
         const text = async (who: string, ground: ErpVatGround) => (await renderErpSalesDocument(await t.as('reader'), (await write(who, [sale('10', ground)])).id)).text;
         expect(await text('german', 'SERVICE_TO_EU')).toContain('обратно начисляване');
-        expect(await text('american', 'SERVICE_OUTSIDE_EU')).toContain('чл. 21, ал. 2');
+        expect(await text('american', 'SERVICE_OUTSIDE_EU')).toContain('обратно начисляване, чл. 21, ал. 2');
     });
 });
 

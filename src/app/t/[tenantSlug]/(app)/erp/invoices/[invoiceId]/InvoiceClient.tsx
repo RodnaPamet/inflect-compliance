@@ -19,7 +19,7 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { MetaStrip, type MetaItem } from '@/components/ui/meta-strip';
 import { ShadedRow } from '@/components/ui/shaded-row';
 import { formatDate } from '@inflect/ui/lib/format-date';
-import { ERP_GROUND_TEXT } from '@/lib/erp/ground-text';
+import { groundTextOn } from '@/lib/erp/ground-text';
 import {
     cancellationPdfPath, decimalShown, holdCodeOf, INVOICE_STATUS_VARIANT, invoiceMoney, invoicePdfPath, percentShown, type InvoiceDetail, type PolicyWire,
 } from '@/lib/erp/invoices-ui';
@@ -222,7 +222,7 @@ export function InvoiceClient({ detail, policies, can, today }: {
                                         </p>
                                     )}
                                     <p className="break-words text-content-muted">
-                                        {l.ground ? ERP_GROUND_TEXT[l.ground][language] : t('erp.invoices.lineRate', { rate: percentShown(l.vatRateBp, locale) })}
+                                        {l.ground ? groundTextOn(l.ground, doc.issueDay)[language] : t('erp.invoices.lineRate', { rate: percentShown(l.vatRateBp, locale) })}
                                     </p>
                                 </div>
                                 <p className="tabular-nums text-content-default">{money(l.netMinor)}</p>

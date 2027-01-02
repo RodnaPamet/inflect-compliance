@@ -14,7 +14,7 @@ import { createHash } from 'crypto';
 import { canonicalJson } from '@/lib/canonical-json';
 import { markedText } from './cutover/test-mark';
 import { groundBuyerProblem, ibanRequired, isDetailed, issueDaysAllowed, priceSale, saleInEuro, type SaleLine, type SaleRate } from './pricing';
-import { ERP_GROUND_TEXT } from './ground-text';
+import { groundTextOn } from './ground-text';
 
 export type ErpSalesKind = 'INVOICE' | 'DEBIT_NOTE' | 'CREDIT_NOTE';
 export type ErpPaymentChannelCode =
@@ -214,9 +214,9 @@ function euroLines(c: SalesContent): string[] {
 }
 
 /** A line of layout 2: what was sold, how much of it, at what price, and why no VAT is charged. */
-function fullLine(l: SaleLine, currency: string): string {
+function fullLine(l: SaleLine, currency: string, issueDay: string): string {
     const discount = l.discountBp ? ` | отстъпка / discount ${l.discountBp / 100}%` : '';
-    const ground = l.ground ? ` | ${ERP_GROUND_TEXT[l.ground].bg}` : '';
+    const ground = l.ground ? ` | ${groundTextOn(l.ground, issueDay).bg}` : '';
     return `${l.label} | ${l.quantity} ${l.unit} x ${l.unitPrice} ${currency}${discount} | ${money(l.netMinor)} ${currency} | ДДС ${l.vatRateBp / 100}%${ground}`;
 }
 
@@ -242,7 +242,7 @@ export function renderSalesDocument(c: SalesContent, layout: SalesLayout = SALES
     if (full) out.push(`Адрес на доставчика / Supplier address: ${c.seller.address ?? '-'}`, `Адрес на получателя / Buyer address: ${c.buyer.address ?? '-'}`);
     out.push('');
     for (const [i, l] of c.lines.entries()) {
-        out.push(full ? `${i + 1}. ${fullLine(l, c.currency)}` : `${i + 1}. ${l.label} | ${money(l.netMinor)} ${c.currency} | ДДС ${l.vatRateBp / 100}%`);
+        out.push(full ? `${i + 1}. ${fullLine(l, c.currency, c.issueDay)}` : `${i + 1}. ${l.label} | ${money(l.netMinor)} ${c.currency} | ДДС ${l.vatRateBp / 100}%`);
     }
     out.push('');
     for (const r of priced.byRate) out.push(`Основа ${r.vatRateBp / 100}% / Net: ${money(r.netMinor)} | ДДС / VAT: ${money(r.vatMinor)}`);
