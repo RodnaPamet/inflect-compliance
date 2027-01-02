@@ -19,10 +19,10 @@
  */
 import { NodeViewWrapper, type Editor, type NodeViewProps } from '@tiptap/react';
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { formatDate } from '@inflect/ui/lib/format-date';
+import Link from '@/components/pm/links';
 import { ReviewBadge, StateBadge } from '@/components/pm/work-items/badges';
 import { memberLabel, useMembers } from '@/components/pm/work-items/data/use-work-config';
 import type { PageRefData } from '@/lib/pm/pages/types';

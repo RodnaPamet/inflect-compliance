@@ -1,6 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 
-import { SkeletonDataTable } from '@/components/ui/skeleton';
+import { SkeletonDataTable } from '@/components/pm/skeletons';
 
 /** The PM Goals page's loading skeleton (Islestone module A16d). */
 export default async function PmGoalsLoading() {

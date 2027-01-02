@@ -1,6 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 
-import { SkeletonDetailPage } from '@/components/ui/skeleton';
+import { SkeletonDetailPage } from '@/components/pm/skeletons';
 
 /** A PM initiative's loading skeleton. Without it the route falls back to the Initiatives page's (Islestone module A16d). */
 export default async function PmInitiativeLoading() {

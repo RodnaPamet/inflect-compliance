@@ -7,6 +7,7 @@
  * Design decisions:
  *   - Permissions are computed from the tenant membership role
  */
+import { oncePerRequest } from '@/lib/server/request-once';
 import prisma from './prisma';
 import { notFound, forbidden } from '@/lib/errors/types';
 import type { Role, Tenant, TenantMembership, TenantCustomRole } from '@prisma/client';
@@ -18,7 +19,8 @@ import {
     type PermissionSet,
 } from '@/lib/permissions';
 import type { ModuleRoleRow, ModuleRoles } from '@/lib/modules/role-layers';
-import { readModuleAccess, readableModulesOf } from '@/lib/server/module-grants.server';
+import { gateFactsOnce, type GateFacts } from '@/lib/server/gate-facts.server';
+import { readModuleAccess, readableModulesOf, type WorkspaceModuleAccess } from '@/lib/server/module-grants.server';
 import type { GrantedModuleId } from '@/lib/modules/gate';
 
 // ─── Permission shape ───
@@ -53,10 +55,21 @@ export interface TenantContext {
      */
     readOnlyModules?: GrantedModuleId[];
     /**
+     * The answer `heldModules` was made from, for this person. A context builder hands
+     * it to the API gate and keeps it for the data gates, so one request asks once.
+     * `resolveTenantContext` always sets it; absent is read.
+     */
+    moduleAccess?: WorkspaceModuleAccess;
+    /**
      * The person's role in each held, role-layered module (owner decision
      * 802), read with the membership; `appPermissions` holds what it gives.
      */
     moduleRoles: ModuleRoles;
+    /**
+     * What the request's other gates ask (single sign-on, edition), read with the
+     * rest. `resolveTenantContext` always sets it; a gate without it reads for itself.
+     */
+    gate?: GateFacts;
 }
 
 // ─── Permission calculator ───
@@ -111,15 +124,30 @@ export async function resolveTenantContext(
     params: { tenantSlug?: string; tenantId?: string },
     userId: string
 ): Promise<TenantContext> {
+    return tenantContextOnce(params.tenantSlug, params.tenantId, userId);
+}
+
+/**
+ * The resolver by plain values, so that a page and the layouts around it, which each ask
+ * for the same person in the same workspace, read it once. So do the reads that travel in
+ * one request; in any other API route, and in a job, every call reads.
+ */
+const tenantContextOnce = oncePerRequest(readTenantContext);
+
+async function readTenantContext(
+    tenantSlug: string | undefined,
+    tenantId: string | undefined,
+    userId: string
+): Promise<TenantContext> {
     let tenant: Tenant | null = null;
 
-    if (params.tenantSlug) {
+    if (tenantSlug) {
         tenant = await prisma.tenant.findUnique({
-            where: { slug: params.tenantSlug },
+            where: { slug: tenantSlug },
         });
-    } else if (params.tenantId) {
+    } else if (tenantId) {
         tenant = await prisma.tenant.findUnique({
-            where: { id: params.tenantId },
+            where: { id: tenantId },
         });
     } else {
         throw notFound('Tenant identifier required');
@@ -139,27 +167,21 @@ export async function resolveTenantContext(
         throw notFound('Tenant not found');
     }
 
-    const membership = await prisma.tenantMembership.findUnique({
+    const member = await prisma.tenantMembership.findUnique({
         where: {
             tenantId_userId: {
                 tenantId: tenant.id,
                 userId,
             },
         },
-        include: {
-            customRole: true,
-            // The member's role in each role-layered module (owner decision
-            // 802): at most one row per module, read in the same statement.
-            moduleRoles: { select: { module: true, role: true } },
-        },
     });
 
-    if (!membership) {
+    if (!member) {
         throw forbidden('Not a member of this tenant');
     }
 
     // Block deactivated or removed members from accessing tenant resources
-    const memberStatus = membership.status;
+    const memberStatus = member.status;
     if (memberStatus === 'DEACTIVATED') {
         throw forbidden('Your account has been deactivated by a tenant administrator. Contact your admin for access.');
     }
@@ -180,8 +202,15 @@ export async function resolveTenantContext(
     // every key but the read keys of a module it holds read-only (P12.1b),
     // and every key of a module bought by the seat this person holds no seat
     // for (P12.1c).
+    const customRole = member.customRoleId
+        ? await prisma.tenantCustomRole.findFirst({ where: { id: member.customRoleId, tenantId: tenant.id } })
+        : null;
+    // The member's role in each role-layered module (owner decision 802), and
+    // what the gates of the request ask after this, in one statement.
+    const gate = await gateFactsOnce(tenant.id, tenant.organizationId, userId);
+    const membership = { ...member, customRole, moduleRoles: gate.moduleRoles };
     const effectiveRole = membershipInflectRole(membership);
-    const moduleAccess = await readModuleAccess(tenant, { userId });
+    const moduleAccess = await readModuleAccess(tenant, { userId }, gate);
     const heldModules = readableModulesOf(moduleAccess);
     const appPermissions = withHeldModules(permissionsForMembership(membership), heldModules, moduleAccess.readOnly);
     const moduleRoles = resolveModuleRoles(membership.moduleRoles, effectiveRole, heldModules);
@@ -195,7 +224,9 @@ export async function resolveTenantContext(
         appPermissions,
         heldModules,
         readOnlyModules: moduleAccess.readOnly,
+        moduleAccess,
         moduleRoles,
+        gate,
     };
 }
 

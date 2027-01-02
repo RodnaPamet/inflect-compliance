@@ -21,6 +21,17 @@ Three whole builds on a machine with 4 cores, two of them with a CPU profile:
 
 The first two had other work beside them, so their times are longer than they need be.
 
+And on CI, two runs of the same hour, without and with this change:
+
+| | Before | After |
+| --- | ---: | ---: |
+| The `Build` job's build | 14.0 min | 6.5 min |
+| The `E2E bundle` job's build | 16.4 min | 7.2 min |
+| Largest size of the process in `Build` | 9.3 GB | 8.0 GB |
+
+The process is larger than its live heap, because V8 lets garbage lie while it is
+far from its limit.
+
 ## Causes
 
 Each of these holds every page and route against all the others, and there are 2,500.
@@ -51,11 +62,14 @@ Each of these holds every page and route against all the others, and there are 2
 - **`next.config.js`**: the chunks of route handlers are left out of what the second
   step compares. Pages, layouts and what they load later are compared as before.
 
-What is built is the same. All three builds wrote the same files. Each of the 2,488
-client manifests names the same modules and style sheets, and each of the 2,491
-traces the same files. The one difference is the lists of chunk numbers that are
-gone: 24 MB in the chunks of route handlers, and about 12 KB in each of the six
-layouts and the page.
+What is built does the same. The builds wrote the same files, style sheets among
+them. Each of the 2,488 client manifests names the same modules, and each of the
+2,491 traces the same files. Two things differ. The lists of chunk numbers are gone:
+24 MB in the chunks of route handlers, about 12 KB in each of the six layouts and the
+page, and a few hundred bytes in 29 others. And webpack makes the number of a server
+module out of its request, so some of those numbers are new, as they are whenever a
+route is added. (The third build here ended before its last file: the script that
+measured its memory had used up its file handles. CI builds it whole.)
 
 ## Decisions
 
@@ -65,13 +79,14 @@ layouts and the page.
   would then load a small chunk again that a larger one has brought.
 - **Another step is left alone**: `TraceEntryPointsPlugin` notes for every file the
   files it leads to and reads it for the entries only. It takes 5 seconds.
-- **The heap's limit stays where it is**, 9,216 MB, until CI has shown for some days
-  what a build needs now. What is left grows with the product, not with its square.
+- **The heap's limit stays where it is**, 9,216 MB, 4 GB above the most that was in
+  use here. What is left grows with the product, not with its square.
 
 ## Tests
 
 `tests/guardrails/next-build-memory.test.ts` runs the patched plugin over 40 pages
-above the same 50 files, and Next's own entries and loader over 62 pages, one of
-them dynamic with a static page beside it. `tests/unit/next-config-shared-chunks.test.ts`
+above the same 50 files, with a button, a style sheet and a server action three files
+down, and Next's own entries and loader over 62 pages, one of them dynamic with a
+static page beside it. `tests/unit/next-config-shared-chunks.test.ts`
 compiles four small entries with the real configuration. Each fails without its
 part of the change.

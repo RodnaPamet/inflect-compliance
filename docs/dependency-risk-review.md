@@ -1172,7 +1172,9 @@ and renew the patch or drop it if Prisma has solved it: with the patch gone,
 ## `next` is patched — 2026-12-28
 
 `patches/next+16.5.3.patch` changes seven files of Next's build, none of which runs
-in production: `build/compiler.js`, `build/entries.js`, the app loader and four
+in production, and one of its server, which does.
+
+**The build**: `build/compiler.js`, `build/entries.js`, the app loader and four
 webpack plugins. As published, a production build of this product held 8.0 GB of an
 8 GB heap. The patch lets a finished compilation go, shares what was copied for every
 page, and minifies sixteen chunks at a time instead of reading out all of them. What
@@ -1181,16 +1183,26 @@ is built is the same (`docs/implementation-notes/2026-12-28-build-memory.md`).
 Three of the files were added on 2027-01-02, for two things that took the square of
 the product's size (`docs/implementation-notes/2027-01-02-build-time.md`):
 `entries.js` put the path of every route into the request of each of 2,500 entries,
-3 GB of copies, and `flight-client-entry-plugin.js` walked everything below each of
-them, four minutes of every build. An entry now names the few paths the app loader
-asks it for, and the walk passes by what leads to no client component, style sheet
-or server action.
+more than 2 GB of copies, and `flight-client-entry-plugin.js` walked everything below
+each of them, four minutes of every build. An entry now names the few paths the app
+loader asks it for, and the walk passes by what leads to no client component, style
+sheet or server action.
 
 `tests/guardrails/next-build-memory.test.ts` runs the patched code and fails
 without the patch. An update of Next stops at `npm ci` when the patch no longer
 fits. Then run that test on the new version without it: drop the parts that pass,
 and renew the others. It was made on 16.5.0 and renewed on 2026-12-29 for 16.5.3,
 where every part is still needed.
+
+**The server** (2026-12-31): `server/lib/router-utils/resolve-routes.js`, which finds
+the page or route of an address. As published it tries the pattern of every dynamic
+route in turn. This product has 2,271, and a request of the project module tried about
+1,500: a quarter of the time of a small one, on the one thread that serves everybody.
+The patch asks a tree of the routes, by the parts of their addresses, which of them
+can fit, and tries those alone, three at most, in the order they had. In development
+every route is tried, as before. `tests/guardrails/next-route-lookup.test.ts` runs the
+patched code over every route of the product and compares it with trying them all. It
+fails without the patch: if a new version of Next passes it unpatched, drop the part.
 
 ## `@visx/text` is patched — 2026-12-28
 

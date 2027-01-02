@@ -117,12 +117,17 @@ const MANY_ENTRIES = `
     let walked = 0;
     const file = (name, rsc, imports) => ({ resource: name, resourceResolveData: { path: name }, loaders: [], buildInfo: { rsc }, buildMeta: {}, imports });
     const link = (to) => ({ dependency: { request: to.resource }, module: to, resolvedModule: to });
-    const button = file('/p/button.tsx', { type: 'client', isClientRef: true, clientEntryType: 'auto' }, []);
+    const client = { type: 'client', isClientRef: true, clientEntryType: 'auto' };
+    const button = file('/p/button.tsx', client, []), style = file('/p/button.css', undefined, []), save = file('/p/save.ts', { type: 'server', actionIds: { a1: 'save' } }, []);
+    const frame = file('/p/frame.tsx', { type: 'server' }, [link(file('/p/panel.tsx', { type: 'server' }, [link(button), link(style), link(save)]))]);
+    // one path, two modules: the walk goes by the first it meets, so the badge below a second one is not found
+    const badge = file('/p/badge.tsx', client, []), twice = [file('/p/twice.ts', { type: 'server' }, []), file('/p/twice.ts', { type: 'server' }, [link(badge)])];
+    const sameFrame = file('/p/frame.tsx', { type: 'server' }, []);
     const server = [];
     for (let i = 0; i < 50; i++) server.push(file('/p/server' + i + '.ts', { type: 'server' }, i > 0 ? [link(server[i - 1])] : []));
-    const entries = new Map(), files = [button, ...server];
+    const entries = new Map(), files = [button, style, save, frame, frame.imports[0].module, sameFrame, badge, ...twice, ...server];
     for (let i = 0; i < 40; i++) {
-        const page = file('/p/app/page' + i + '.tsx', { type: 'server' }, [link(server[49]), link(button)]);
+        const page = file('/p/app/page' + i + '.tsx', { type: 'server' }, [link(server[49]), link(twice[0]), link(twice[1]), link(frame), link(sameFrame)]);
         const root = { ...file('', undefined, [link(page)]), buildInfo: {} };
         entries.set('app/page' + i + '/page', { dependencies: [{ request: 'next-app-loader?', root }] });
         files.push(page, root);
@@ -132,10 +137,11 @@ const MANY_ENTRIES = `
         moduleGraph: { getOutgoingConnections: (mod) => { walked++; return mod.imports; }, getParentBlockIndex: () => 0, getResolvedModule: (dependency) => dependency.root },
     };
     const plugin = new FlightClientEntryPlugin({ dev: false, appDir: '/p/app', isEdgeServer: false, encryptionKey: '' });
-    const found = [];
+    const found = [], actions = [];
+    plugin.injectActionEntry = (entry) => { actions.push([...entry.actions.keys()].join()); };
     plugin.injectClientEntryAndSSRModules = (entry) => { found.push(Object.keys(entry.clientImports).join()); return [false, undefined, undefined, { root: file('', undefined, []) }]; };
     plugin.createClientEntries({ outputPath: '/none' }, compilation).then(() => {
-        process.stdout.write(JSON.stringify({ pagesWithTheButton: found.filter((names) => names === '/p/button.tsx').length, walkedForEachPage: walked > 50 * 40 }));
+        process.stdout.write(JSON.stringify({ pages: [found.length, [...new Set(found.filter(Boolean))]], actions: [actions.length, [...new Set(actions)]], walkedForEachPage: walked > 50 * 40 }));
     });
 `;
 
@@ -194,7 +200,9 @@ describe('what next build holds in memory', () => {
     }, 90_000);
 
     it('what no client component is below is passed by, not walked for each page', () => {
-        expect(outcomeOf(MANY_ENTRIES)).toEqual({ pagesWithTheButton: 40, walkedForEachPage: false });
+        expect(outcomeOf(MANY_ENTRIES)).toEqual({
+            pages: [80, ['/p/button.tsx,/p/button.css']], actions: [40, ['/p/save.ts']], walkedForEachPage: false,
+        });
     }, 90_000);
 
     it("an entry's request names the paths beside its own dynamic segments, not every route of the product", () => {
