@@ -54,7 +54,7 @@ describe('the publication package', () => {
 
     it('does not claim a deadline it does not know', () => {
         expect(publicationFactsOf(2025)).toEqual({ fiscalYear: 2025, channel: 'REGISTRY_AGENCY_G2', deadline: '2026-09-30', status: 'TO_BE_CONFIRMED' });
-        expect(publicationFactsOf(2026)?.deadline).toBeNull();
+        expect(publicationFactsOf(2026)).toEqual({ fiscalYear: 2026, channel: 'SINGLE_ENTRY_POINT', deadline: '2027-09-30', status: 'TO_BE_CONFIRMED' });
         expect(publicationFactsOf(2031)).toBeNull();
     });
 });

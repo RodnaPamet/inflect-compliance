@@ -5,8 +5,8 @@
  */
 import { badRequest } from '@/lib/errors/types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
-import { DONATION_CODES, eachRelief, type AmountRelief, type CountedRelief, type YearFacts } from '@/lib/erp/year-end/contract';
-import { isEmployerId } from '@/lib/erp/year-end/settle';
+import { DONATION_CODES, eachRelief, type AmountRelief, type CountedRelief, type YearFacts } from '@/lib/erp/hr/year-end/contract';
+import { isEmployerId } from '@/lib/erp/hr/year-end/settle';
 import { invalidField, requireReference } from '../payroll/setup';
 import { requireDay } from '../records';
 

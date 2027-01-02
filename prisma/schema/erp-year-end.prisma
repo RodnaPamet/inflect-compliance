@@ -1,0 +1,156 @@
+// A Bulgarian company's year end in ERP (Inflect Business P35): the national
+// statistics' activity report, the yearly inventory count, the owner's
+// decision on the accounts and the result, and what the corporate tax return
+// asks about the company and its people.
+//
+// All four are evidence of a book's accounts: the tenant purge retains them
+// with the book, so they name a book, a statement set and a person by plain
+// id. None of them sends anything: a person files in the agency's own system
+// and records its number here.
+
+/// The activity report of one year: a worksheet made from the approved
+/// statements (`WORKSHEET`), or only the number of a report filed without one
+/// (`OUTSIDE`). A filed report keeps its number for good.
+model ErpActivityReport {
+  id                   String    @id @default(cuid())
+  tenantId             String
+  bookId               String
+  fiscalYear           Int
+  revision             Int
+  /// WORKSHEET or OUTSIDE.
+  reportKind           String
+  /// Inflect's reading of the survey's form, and the statements it was made from. Null on an OUTSIDE one.
+  formVersion          String?
+  setId                String?
+  setHash              String?
+  /// What a person stated by code, in thousands: figures only, never a person.
+  statedFiguresJson    Json?
+  worksheetJson        Json?
+  worksheetHash        String?
+  reportFindingsJson   Json?
+  blockerCount         Int       @default(0)
+  /// DRAFT, PENDING_APPROVAL, APPROVED, FILED, INVALIDATED, RETURNED, WITHDRAWN or SUPERSEDED.
+  reportStatus         String
+  preparedByUserId     String
+  submittedByUserId    String?
+  submittedAt          DateTime?
+  approvedByUserId     String?
+  approvedAlone        Boolean   @default(false)
+  approvedAt           DateTime?
+  /// The agency's own incoming number and its day.
+  incomingNumber       String?
+  filedOn              DateTime? @db.Date
+  filedByUserId        String?
+  proofRef             String?
+  proofSha256          String?
+  /// The filed report this one corrects.
+  correctsReportId     String?
+  /// The statements moved after it was filed, and when a person kept it as filed and why.
+  correctionRequiredAt DateTime?
+  keptCode             String?
+  keptByUserId         String?
+  keptAt               DateTime?
+  closedCode           String?
+  closedByUserId       String?
+  closedAt             DateTime?
+  commandId            String
+  commandHash          String
+  version              Int       @default(1)
+  createdAt            DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, fiscalYear, revision])
+  @@index([tenantId, bookId, reportStatus])
+  @@schema("public")
+}
+
+/// What a person states about the yearly inventory count (Accountancy Act):
+/// counted, area by area, or not owed by a small company.
+model ErpYearInventory {
+  id              String    @id @default(cuid())
+  tenantId        String
+  bookId          String
+  fiscalYear      Int
+  revision        Int
+  /// COUNTED or EXEMPT_SMALL.
+  inventoryKind   String
+  countedOn       DateTime? @db.Date
+  /// Each area: agrees, adjusted (by how much) or nothing held.
+  countAreasJson  Json?
+  /// The year's net sales the exemption was read against, minor units.
+  netSalesMinor   String?
+  proofRef        String
+  proofSha256     String
+  /// PROPOSED, APPROVED, DECLINED or REPLACED.
+  inventoryStatus String    @default("PROPOSED")
+  statedByUserId  String
+  decidedByUserId String?
+  decidedAt       DateTime?
+  approvedAlone   Boolean   @default(false)
+  commandId       String
+  commandHash     String
+  version         Int       @default(1)
+  createdAt       DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, fiscalYear, revision])
+  @@schema("public")
+}
+
+/// The decision that adopted the year's statements and said where the profit
+/// goes or how the loss is covered. It posts nothing: the entry is a journal
+/// of the day it was decided.
+model ErpOwnerDecision {
+  id              String    @id @default(cuid())
+  tenantId        String
+  bookId          String
+  fiscalYear      Int
+  decisionNo      Int
+  setId           String
+  setHash         String
+  /// The year's result in the approved statements, minor units; a loss is below zero.
+  resultMinor     String
+  /// What the result went to: a code and an amount each, adding up to it.
+  allocationsJson Json
+  decidedOn       DateTime  @db.Date
+  proofRef        String
+  proofSha256     String
+  /// ACTIVE or REMOVED.
+  decisionStatus  String    @default("ACTIVE")
+  statedByUserId  String
+  removedByUserId String?
+  removedAt       DateTime?
+  commandId       String
+  commandHash     String
+  version         Int       @default(1)
+  createdAt       DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, commandId])
+  @@unique([tenantId, bookId, fiscalYear, decisionNo])
+  @@schema("public")
+}
+
+/// What the corporate tax return asks about the company and no record holds:
+/// its representatives and accountant with their personal numbers, its main
+/// activity and the account for a refund. Each save is a new revision.
+model ErpCitProfile {
+  id              String   @id @default(cuid())
+  tenantId        String
+  bookId          String
+  revision        Int
+  /// Encrypted.
+  citProfileJson  String
+  changedByUserId String
+  createdAt       DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, bookId, revision])
+  @@schema("public")
+}

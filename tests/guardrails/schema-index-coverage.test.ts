@@ -1281,6 +1281,14 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/assets/depreciation.ts lists one book\'s batches (equality on tenantId and bookId, optional period and status, ORDER BY periodCode, runNo, take + 1), served by the unique [tenantId, bookId, periodCode, runNo].',
     ErpDepreciationLine:
         'usecases/erp/assets reads one batch\'s lines (equality on runId, take + 1) by the unique [runId, componentId, schedulePurpose], and one asset\'s charges (equality on assetId, take + 1) by [assetId].',
+    ErpActivityReport:
+        'usecases/erp/year-end reads one book\'s reports of one year or a few (equality on tenantId and bookId, fiscalYear equal or IN, optional reportStatus, ORDER BY revision, take n), served by the unique [tenantId, bookId, fiscalYear, revision] and [tenantId, bookId, reportStatus].',
+    ErpYearInventory:
+        'usecases/erp/year-end/inventories.ts reads one book\'s records of one year (equality on tenantId, bookId and fiscalYear, ORDER BY revision, take n), served by the unique [tenantId, bookId, fiscalYear, revision].',
+    ErpOwnerDecision:
+        'usecases/erp/year-end/owner-decisions.ts reads one book\'s decisions of one year (equality on tenantId, bookId and fiscalYear, ORDER BY decisionNo, take n), served by the unique [tenantId, bookId, fiscalYear, decisionNo].',
+    ErpCitProfile:
+        'usecases/erp/cit/profile.ts reads one book\'s newest revision (equality on tenantId and bookId, ORDER BY revision DESC, first), and owner-export.ts pages by id, both served by the unique [tenantId, bookId, revision].',
     ErpFilingScope:
         'usecases/erp/filing/scope.ts and support.ts read one book\'s decisions for one filing (equality on tenantId, bookId and filingService, optional scopeStatus, ORDER BY revision, take n), served by the unique [tenantId, bookId, filingService, revision].',
     ErpFilingApproverSetting:

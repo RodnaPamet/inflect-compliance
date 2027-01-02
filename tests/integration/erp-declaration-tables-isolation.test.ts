@@ -70,7 +70,7 @@ describe('the tables of a payroll declaration, between two workspaces (P24)', ()
     it('covers every table the schema file declares', async () => {
         const declared = await prisma.$queryRaw<Array<{ t: string }>>`
             SELECT table_name AS t FROM information_schema.tables WHERE table_schema = 'public'
-              AND (table_name LIKE 'ErpDeclaration%' OR table_name LIKE 'ErpNoi%' OR table_name LIKE 'ErpYear%' OR table_name IN ('ErpBenefitChange', 'ErpInsuredPersonDetail', 'ErpOfficialFile', 'ErpSickDocument'))`;
+              AND (table_name LIKE 'ErpDeclaration%' OR table_name LIKE 'ErpNoi%' OR table_name IN ('ErpBenefitChange', 'ErpInsuredPersonDetail', 'ErpOfficialFile', 'ErpSickDocument', 'ErpYearSettlement', 'ErpYearStatement'))`;
         expect(declared.map((d) => d.t).sort()).toEqual([...TABLES].sort());
     });
 

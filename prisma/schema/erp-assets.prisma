@@ -143,6 +143,11 @@ model FixedAssetSchedule {
   /// The tax rate a year in basis points.
   annualRateBp          Int?
   taxCategory           String?
+  /// Why the tax rate is above its category's: AI_DOUBLE, ELECTRIC_CAR, or ORDINARY. Null before the year-end rules.
+  taxRegime             String?
+  /// The last month that rate runs, `YYYY-MM`, and the rate after it. Null when it never changes.
+  rateThroughPeriod     String?
+  laterRateBp           Int?
   rulesetVersion        String?
   /// Depreciated before this revision began, carried in with an opening asset
   /// or by earlier revisions.

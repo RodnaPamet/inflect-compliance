@@ -313,6 +313,11 @@ export const TENANT_PURGE_RETAINED: ReadonlySet<string> = new Set([
     'ErpStatementSet',
     'ErpStatementSignature',
     'ErpPublicationPackage',
+    // P35: the year's activity report and its number, the yearly count, the owner's decision, and who the tax return named.
+    'ErpActivityReport',
+    'ErpYearInventory',
+    'ErpOwnerDecision',
+    'ErpCitProfile',
     // Inflect Business P19: what was filed for corporate tax and SAF-T, on what
     // decision, and what НАП answered. Kept with its book.
     'ErpFilingScope',

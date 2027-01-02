@@ -79,6 +79,7 @@ const SEED: Record<string, Record<string, string | object>> = {
         entryStatus: 'REMOVED', statedByUserId: 'erp-rewrap-user', removedByUserId: 'erp-rewrap-user', removedAt: NOW,
         commandId: 'erp-rewrap-cit', commandHash: HEX, version: '2',
     },
+    ErpCitProfile: { bookId: 'erp-rewrap-book', revision: '1', changedByUserId: 'erp-rewrap-user' },
     ErpSaftProfile: { bookId: 'erp-rewrap-book', revision: '1', changedByUserId: 'erp-rewrap-user' },
     ErpSaftParty: { bookId: 'erp-rewrap-book', partyKind: 'CUSTOMER', partyId: 'erp-rewrap-party', revision: '1', changedByUserId: 'erp-rewrap-user' },
     ErpFilingPacketPart: { packetId: 'erp-rewrap-packet', partKind: 'SAFT_XML', partNo: '1', partSha256: HEX, byteLength: '10', recordCount: '1' },

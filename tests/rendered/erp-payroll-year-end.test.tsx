@@ -7,8 +7,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { api, resetApi, settle } from '../helpers/erp-hr-time-doubles';
 import { language } from '../helpers/erp-payroll-screens';
-import { DONATION_CODES, NO_MONTHLY_RELIEF, STATEMENT_BLOCKERS, STATEMENT_WARNINGS, UNTAXED_SORTS, YEAR_BLOCKERS, YEAR_DISCARD_CODES, YEAR_RELIEFS, YEAR_WARNINGS } from '@/lib/erp/year-end/contract';
-import { yearDays } from '@/lib/erp/year-end/rules';
+import { DONATION_CODES, NO_MONTHLY_RELIEF, STATEMENT_BLOCKERS, STATEMENT_WARNINGS, UNTAXED_SORTS, YEAR_BLOCKERS, YEAR_DISCARD_CODES, YEAR_RELIEFS, YEAR_WARNINGS } from '@/lib/erp/hr/year-end/contract';
+import { yearDays } from '@/lib/erp/hr/year-end/rules';
 import type { YearOverview, YearPersonRow, YearPersonView, YearSettlementView, YearStatementView } from '@/app-layer/usecases/erp/hr/year-end/views';
 import en from '../../messages/en.json';
 import bg from '../../messages/bg.json';
@@ -81,7 +81,7 @@ beforeEach(() => {
 
 it('has words in both languages for every code the server can send', () => {
     for (const all of [en, bg]) {
-        const y = all.modules.erp.yearEnd;
+        const y = all.modules.erp.payrollYear;
         expect(Object.keys(y.finding).sort()).toEqual([...YEAR_BLOCKERS, ...YEAR_WARNINGS].sort());
         expect(Object.keys(y.relief).sort()).toEqual([...YEAR_RELIEFS].sort());
         expect(Object.keys(y.donation).sort()).toEqual([...DONATION_CODES].sort());
@@ -173,7 +173,7 @@ describe('settling one person', () => {
         await press('erp-year-prepare-submit');
         expect(api.sent[0].body.facts).toMatchObject({ mainEmployer: false, children: null, debts: null, debtsPaperOn: null, rounding: null });
         const items = [...byId('erp-year-prepare-blockers')!.querySelectorAll('li')].map((li) => li.textContent);
-        expect(items).toEqual([en.modules.erp.yearEnd.finding.RUN_WAITING, `Donations: ${en.modules.erp.yearEnd.finding.RELIEF_PAPER_MISSING}`]);
+        expect(items).toEqual([en.modules.erp.payrollYear.finding.RUN_WAITING, `Donations: ${en.modules.erp.payrollYear.finding.RELIEF_PAPER_MISSING}`]);
     });
     it('approves only with every warning ticked, on the figures shown', async () => {
         api.stored.set(SETTLEMENT, settlement());

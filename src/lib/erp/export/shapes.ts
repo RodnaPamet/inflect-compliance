@@ -454,7 +454,7 @@ export const FIXED_ASSET = {
     schedules: {
         select: {
             id: true, assetId: true, componentId: true, schedulePurpose: true, revision: true, depreciationMethod: true, depreciableMinor: true,
-            residualMinor: true, lifeMonths: true, annualRateBp: true, taxCategory: true, rulesetVersion: true, priorDepreciatedMinor: true,
+            residualMinor: true, lifeMonths: true, annualRateBp: true, taxCategory: true, taxRegime: true, rateThroughPeriod: true, laterRateBp: true, rulesetVersion: true, priorDepreciatedMinor: true,
             firstPeriod: true, eventId: true, createdAt: true,
         },
         orderBy: { id: 'asc' },
@@ -604,6 +604,18 @@ export const PROFIT_TAX_ENTRY = {
     proofSha256: true, citExplanation: true, entryStatus: true, statedByUserId: true, removedByUserId: true, removedAt: true, createdAt: true,
 } satisfies Prisma.ErpCitEntrySelect;
 
+export const PROFIT_TAX_COMPANY = {
+    id: true, bookId: true, revision: true, citProfileJson: true, changedByUserId: true, createdAt: true,
+} satisfies Prisma.ErpCitProfileSelect;
+
+export const ACTIVITY_REPORT = {
+    id: true, bookId: true, fiscalYear: true, revision: true, reportKind: true, formVersion: true, setId: true, setHash: true, statedFiguresJson: true,
+    worksheetJson: true, worksheetHash: true, reportFindingsJson: true, blockerCount: true, reportStatus: true, preparedByUserId: true, submittedByUserId: true,
+    submittedAt: true, approvedByUserId: true, approvedAlone: true, approvedAt: true, incomingNumber: true, filedOn: true, filedByUserId: true, proofRef: true,
+    proofSha256: true, correctsReportId: true, correctionRequiredAt: true, keptCode: true, keptByUserId: true, keptAt: true, closedCode: true,
+    closedByUserId: true, closedAt: true, createdAt: true,
+} satisfies Prisma.ErpActivityReportSelect;
+
 export const SAFT_PROFILE = {
     id: true, bookId: true, revision: true, saftProfileJson: true, changedByUserId: true, createdAt: true,
 } satisfies Prisma.ErpSaftProfileSelect;
@@ -696,6 +708,16 @@ export const STATEMENT_SET = {
         orderBy: { packageNo: 'asc' },
     },
 } satisfies Prisma.ErpStatementSetSelect;
+
+export const YEAR_INVENTORY = {
+    id: true, bookId: true, fiscalYear: true, revision: true, inventoryKind: true, countedOn: true, countAreasJson: true, netSalesMinor: true,
+    proofRef: true, proofSha256: true, inventoryStatus: true, statedByUserId: true, decidedByUserId: true, decidedAt: true, approvedAlone: true, createdAt: true,
+} satisfies Prisma.ErpYearInventorySelect;
+
+export const OWNER_DECISION = {
+    id: true, bookId: true, fiscalYear: true, decisionNo: true, setId: true, setHash: true, resultMinor: true, allocationsJson: true, decidedOn: true,
+    proofRef: true, proofSha256: true, decisionStatus: true, statedByUserId: true, removedByUserId: true, removedAt: true, createdAt: true,
+} satisfies Prisma.ErpOwnerDecisionSelect;
 
 // ─── bank ───
 
@@ -1153,7 +1175,7 @@ export const LOST_EFFECT = {
 /** The columns that hold a date without a time. The guard holds the list against the schema's `@db.Date`. */
 export const DATE_ONLY: ReadonlySet<string> = new Set([
     'accrualOn', 'acquiredDay', 'acquiredOn', 'actualStartOn', 'adjustmentDay', 'allocationDay', 'alternativeRegimeFrom', 'alternativeRegimeTo', 'answeredOn', 'asOfDay', 'bookingDay',
-    'cancelProtocolDay', 'columnDay', 'correctBy', 'correctionDueDay', 'countDay', 'cutoverDay', 'deadline', 'differenceOn', 'disposedOn', 'documentDate', 'documentDay', 'doneOn', 'dueDay', 'dueOn',
+    'cancelProtocolDay', 'columnDay', 'correctBy', 'correctionDueDay', 'countDay', 'countedOn', 'cutoverDay', 'deadline', 'decidedOn', 'differenceOn', 'disposedOn', 'documentDate', 'documentDay', 'doneOn', 'dueDay', 'dueOn',
     'effectiveFrom', 'effectiveOn', 'effectiveTo', 'employeeCopyOn', 'endedOn', 'endsOn', 'entryDate', 'entryDay', 'entryOn', 'eurRateDay',
     'executionDay', 'expectedDay', 'expiryDay', 'filedOn', 'fromDay', 'happenedOn', 'inServiceOn', 'issueDay', 'lastEntryDay', 'nativeFrom', 'occurredDay', 'occurredOn', 'openingDay', 'orderedDay', 'outcomeDay', 'payOn',
     'paymentOn', 'periodFrom', 'periodTo', 'prescriptionOn', 'presentedOn', 'protocolDay', 'protocolOn', 'receivedOn', 'refileDueDay', 'registeredStartOn', 'remediateBy', 'resultOn',

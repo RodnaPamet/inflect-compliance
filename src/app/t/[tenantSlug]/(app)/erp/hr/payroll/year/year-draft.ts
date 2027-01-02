@@ -3,7 +3,7 @@
  * Business P32.3). A field left empty is an amount of nothing; a relief that is
  * ticked says what it needs. Pure.
  */
-import { DONATION_CODES, MONTHLY_RELIEFS, UNTAXED_SORTS, type DonationCode, type MonthlyRelief, type UntaxedSort, type YearFacts } from '@/lib/erp/year-end/contract';
+import { DONATION_CODES, MONTHLY_RELIEFS, UNTAXED_SORTS, type DonationCode, type MonthlyRelief, type UntaxedSort, type YearFacts } from '@/lib/erp/hr/year-end/contract';
 import type { YearPersonView } from '@/app-layer/usecases/erp/hr/year-end/views';
 import { decimalUnits, unitsAsText } from '../payroll-ui';
 

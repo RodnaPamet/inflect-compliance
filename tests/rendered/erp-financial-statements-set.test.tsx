@@ -424,6 +424,8 @@ describe('signing and publishing', () => {
         expect(offered()).toEqual(['publish']);
         await press('erp-statement-publish-open');
         fireEvent.change(screen.getByTestId('erp-statement-adopted-on'), { target: { value: '2027-02-20' } });
+        // From 2026 the route of the one place they go in at is somebody's choice.
+        choose('erp-statement-route', 'ATTACHED');
         for (const id of ['erp-statement-adoption', 'erp-statement-representative', 'erp-statement-part-NOTES']) {
             expect((byId('erp-statement-publication-form-confirm') as HTMLButtonElement).disabled).toBe(true);
             type(`${id}-ref`, 'Safe 4');
@@ -435,7 +437,7 @@ describe('signing and publishing', () => {
         const paper = { evidenceReference: 'Safe 4', sha256: SHA };
         expect(sent(0)).toEqual({
             url: `${ROOT}/publications`,
-            body: { commandId: expect.any(String), setId: 's1', adoption: { ...paper, adoptedOn: '2027-02-20' }, representative: paper, attachments: [{ component: 'NOTES', ...paper }] },
+            body: { commandId: expect.any(String), setId: 's1', route: 'ATTACHED', adoption: { ...paper, adoptedOn: '2027-02-20' }, representative: paper, attachments: [{ component: 'NOTES', ...paper }] },
         });
         expect(sent(1).body.commandId).toBe(sent(0).body.commandId);
     });

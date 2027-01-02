@@ -1,7 +1,7 @@
 /** What a person types for somebody's year, and the answers the year's usecases share (Inflect Business P32.3). */
 import { cleanFacts } from '@/app-layer/usecases/erp/hr/year-end/facts';
 import { asYearRefusal, assertFormPublished, requireAccepted, requireYear, rulesOrRefuse, storedJson, yearDigest } from '@/app-layer/usecases/erp/hr/year-end/guards';
-import type { YearFacts } from '@/lib/erp/year-end/contract';
+import type { YearFacts } from '@/lib/erp/hr/year-end/contract';
 
 const facts = (more: Partial<YearFacts> = {}): YearFacts => ({
     firstName: ' Синтетична ', middleName: '', familyName: "О'Тест", mainEmployer: true, statementReference: 'SYN-1', debts: null, debtsPaperOn: null, capacity: null, insurance: null, lifeHealth: null, retirement: null, donations: null,

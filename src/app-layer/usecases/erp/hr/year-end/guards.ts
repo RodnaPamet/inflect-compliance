@@ -6,7 +6,7 @@
 import { canonicalJson } from '@/lib/canonical-json';
 import { badRequest, ConflictError, isAppError } from '@/lib/errors/types';
 import { keyedChangeDigest } from '@/lib/security/encryption';
-import { yearRulesOf, type YearRules } from '@/lib/erp/year-end/rules';
+import { yearRulesOf, type YearRules } from '@/lib/erp/hr/year-end/rules';
 import { isUnique } from '../../bank-accounts';
 import { invalidField } from '../payroll/setup';
 

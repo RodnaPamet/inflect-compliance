@@ -15,7 +15,7 @@ const EUR = rulesOf(2026);
 describe('the rule sets', () => {
     it('hold one set per tax year, none reviewed, and none for a year without rules', () => {
         expect(CIT_RULESETS.map((r) => [r.taxYear, r.version, r.status, r.form.published])).toEqual([
-            [2025, 'BG_CIT_2025/1', 'NOT_REVIEWED', true], [2026, 'BG_CIT_2026/1', 'NOT_REVIEWED', false], [2027, 'BG_CIT_2027/1', 'NOT_REVIEWED', false],
+            [2025, 'BG_CIT_2025/2', 'NOT_REVIEWED', true], [2026, 'BG_CIT_2026/2', 'NOT_REVIEWED', false], [2027, 'BG_CIT_2027/2', 'NOT_REVIEWED', false],
         ]);
         expect(citRulesetFor(2028)).toBeNull();
     });
@@ -255,7 +255,8 @@ describe('what is left to a person', () => {
 describe('the year against its close', () => {
     const agrees: CitYearChecks = {
         basis: 'LOCKED', resultMinor: cents(10), frozenResultMinor: cents(10), taxDueMinor: cents(1), bookedTaxMinor: cents(1), deferredTaxMinor: ZERO, otherTaxMinor: ZERO, openedMinor: ZERO,
-        ledgerDepreciationMinor: ZERO, registerDepreciationMinor: ZERO, taxDue: [], chargedInDisposalMonth: [], categoryV: [], statements: { toCorrect: false }, losses: [], priorLosses: null,
+        ledgerDepreciationMinor: ZERO, registerDepreciationMinor: ZERO, taxDue: [], chargedInDisposalMonth: [], categoryV: [], statements: { toCorrect: false },
+        activityReport: { incomingNumber: 'NSI-1', toCorrect: false }, losses: [], priorLosses: null,
     };
     const found = (over: Partial<CitYearChecks>) => citYearFindings(EUR, { ...agrees, ...over }).map((f) => `${f.severity} ${f.code}${f.subject ? ` ${f.subject}` : ''}`);
 
@@ -294,12 +295,21 @@ describe('the year against its close', () => {
         expect(out[20]).toEqual({ code: 'CIT_TAX_DEPRECIATION_DUE', severity: 'BLOCKER', values: { more: '3' } });
     });
 
-    it('warns of a car above 25%, and says 50% for one in use from 2026', () => {
-        const car = (annualRateBp: number, inServiceOn: string, year = 2026) => carRateFinding(rulesOf(year), { assetNumber: 1, annualRateBp, inServiceOn });
+    it('warns of a car above 25%, and of an electric one only above 50%', () => {
+        const car = (annualRateBp: number, inServiceOn: string, electric = false, year = 2026) => carRateFinding(rulesOf(year), { assetNumber: 1, annualRateBp, inServiceOn, electric });
         expect(car(2_500, '2026-02-01')).toBeNull();
-        expect(car(5_000, '2026-02-01')?.values).toEqual({ ratePercent: '50', maxPercent: '25', electricMaxPercent: '50' });
-        expect(car(5_000, '2025-12-31')?.values).toEqual({ ratePercent: '50', maxPercent: '25' });
-        expect(car(2_501, '2025-03-01', 2025)?.values).toEqual({ ratePercent: '25.01', maxPercent: '25' });
+        expect(car(5_000, '2026-02-01')?.values).toMatchObject({ ratePercent: '50', maxPercent: '25' });
+        expect(car(5_000, '2026-02-01', true)).toBeNull();
+        expect(car(5_001, '2026-02-01', true)?.values).toMatchObject({ ratePercent: '50.01' });
+        expect(car(2_501, '2025-03-01', false, 2025)?.values).toEqual({ ratePercent: '25.01', maxPercent: '25' });
+    });
+
+    it('blocks the return until the activity report has its number, and while that report waits for a correction', () => {
+        expect(found({ activityReport: null })).toEqual(['BLOCKER CIT_ACTIVITY_REPORT_NOT_FILED']);
+        expect(found({ activityReport: { incomingNumber: 'NSI-1', toCorrect: true } })).toEqual(['BLOCKER CIT_ACTIVITY_REPORT_TO_CORRECT NSI-1']);
+        expect(found({ activityReport: 'NOT_OWED' })).toEqual([]);
+        // An estimate asks for nothing that only a closed year has.
+        expect(found({ basis: 'PROVISIONAL', activityReport: null })).toEqual([]);
     });
 
     it("compares the losses stated with last year's approved return, give or take a cent", () => {

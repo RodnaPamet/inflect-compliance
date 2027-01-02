@@ -5,13 +5,13 @@
  * name and identifier here is made up.
  */
 import { checkOfficialXml } from '@/lib/erp/official/open.server';
-import { certificateModel, renderIncomeCertificate } from '@/lib/erp/year-end/certificate';
-import { NO_MONTHLY_RELIEF, type PayrollYear, type YearFacts, type YearFigures } from '@/lib/erp/year-end/contract';
-import { yearDuties } from '@/lib/erp/year-end/duties';
-import { EMPTY_PAYROLL_YEAR, payrollYearOf } from '@/lib/erp/year-end/payroll-year';
-import { yearRulesOf } from '@/lib/erp/year-end/rules';
-import { settleYear, type SettleInput } from '@/lib/erp/year-end/settle';
-import { acceptedPeople, movedFits, planStatement, statedOf, statementTotals, writeYearStatement, type StatementPerson } from '@/lib/erp/year-end/statement';
+import { certificateModel, renderIncomeCertificate } from '@/lib/erp/hr/year-end/certificate';
+import { NO_MONTHLY_RELIEF, type PayrollYear, type YearFacts, type YearFigures } from '@/lib/erp/hr/year-end/contract';
+import { yearDuties } from '@/lib/erp/hr/year-end/duties';
+import { EMPTY_PAYROLL_YEAR, payrollYearOf } from '@/lib/erp/hr/year-end/payroll-year';
+import { yearRulesOf } from '@/lib/erp/hr/year-end/rules';
+import { settleYear, type SettleInput } from '@/lib/erp/hr/year-end/settle';
+import { acceptedPeople, movedFits, planStatement, statedOf, statementTotals, writeYearStatement, type StatementPerson } from '@/lib/erp/hr/year-end/statement';
 import type { PayslipFigures } from '@/lib/erp/payroll/types';
 
 const PAPER = '2026-12-10';

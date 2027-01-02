@@ -883,6 +883,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // P19 — why a corporate tax adjustment was made, in the preparer's words; the
     // people, addresses and accounts a SAF-T file names; and the exact file bytes.
     ErpCitEntry: ['citExplanation'],
+    // P35 — who represents the company and who keeps its books, with their
+    // personal numbers, and the account a refund goes to.
+    ErpCitProfile: ['citProfileJson'],
     ErpSaftProfile: ['saftProfileJson'],
     ErpSaftParty: ['saftPartyJson'],
     ErpFilingPacketPart: ['filingPartBase64'],

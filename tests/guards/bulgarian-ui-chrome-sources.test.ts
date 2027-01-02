@@ -667,6 +667,16 @@ const CODES_THROUGH_A_VALUE: Readonly<Record<string, { sites: number; codes: rea
         codes: ['ERP_STATEMENTS_RETURNED', 'ERP_STATEMENTS_WITHDRAWN'],
         why: 'the one closing step’s parameter: a set returned or withdrawn (P18.3)',
     },
+    'src/app-layer/usecases/erp/year-end/activity-reports.ts': {
+        sites: 1,
+        codes: ['ERP_ACTIVITY_REPORT_RETURNED', 'ERP_ACTIVITY_REPORT_WITHDRAWN', 'ERP_ACTIVITY_REPORT_SUPERSEDED'],
+        why: 'the one closing step’s parameter: a worksheet returned, withdrawn or replaced by its correction (P35)',
+    },
+    'src/app-layer/usecases/erp/year-end/inventories.ts': {
+        sites: 1,
+        codes: ['ERP_YEAR_INVENTORY_APPROVED', 'ERP_YEAR_INVENTORY_DECLINED'],
+        why: 'the decision on a yearly count: approved or declined (P35)',
+    },
     'src/app-layer/usecases/erp/tax-packages.ts': {
         sites: 1,
         codes: ['ERP_TAX_PACKAGE_SUBMITTED', 'ERP_TAX_PACKAGE_APPROVED'],

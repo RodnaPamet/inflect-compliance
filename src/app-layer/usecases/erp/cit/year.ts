@@ -10,7 +10,9 @@ import { citRulesetFor, type CitRuleset } from '@/lib/erp/cit/ruleset';
 import { assertErp, holdsErpKey, isErpPerson } from '../policy';
 import { readTaxBook } from '../tax-support';
 import { citEntryView } from './entries';
+import { maskedCitProfile } from '@/lib/erp/cit/profile';
 import { citFactsViewInTx } from './facts';
+import { newestCitProfileInTx } from './profile';
 import { CIT_ENTRIES_MAX, citEntrySelect, readCitStandingInTx, readCitYearSourceInTx } from './source';
 import { cleanTaxYear } from './support';
 
@@ -24,8 +26,11 @@ export async function getErpCitYear(ctx: RequestContext, input: { readonly bookI
             where: { tenantId: ctx.tenantId, bookId: book.id, taxYear }, orderBy: [{ entryStatus: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
             take: CIT_ENTRIES_MAX * 2 + 1, select: citEntrySelect,
         });
+        const details = await newestCitProfileInTx(db, ctx.tenantId, book.id);
         return {
             bookId: book.id, taxYear,
+            /** The company's details for НАП's file; every personal number by its last four digits. */
+            profile: { revision: details?.revision ?? 0, savedAt: details?.createdAt ?? null, value: details?.profile ? maskedCitProfile(details.profile) : null, taxpayerId: book.taxpayerId, entityLabel: book.entityLabel },
             /** Whether the reader may state facts and amounts here and prepare the year, as the server decides it. */
             can: { manage: isErpPerson(ctx) && holdsErpKey(ctx, 'accounting_manage') },
             facts: await citFactsViewInTx(db, ctx.tenantId, book.id, taxYear),

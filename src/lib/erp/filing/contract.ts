@@ -20,7 +20,7 @@ export type ErpPacketStatus = (typeof ERP_PACKET_STATUSES)[number];
 /** While a packet is one of these and not settled, no other is prepared for its period. */
 export const OPEN_PACKET_STATUSES = ['BUILDING', 'DRAFT', 'PENDING_APPROVAL', 'APPROVED'] as const;
 
-export const ERP_PACKET_PART_KINDS = ['SAFT_XML', 'CIT_SCHEDULE', 'CIT_SCHEDULE_CSV'] as const;
+export const ERP_PACKET_PART_KINDS = ['SAFT_XML', 'CIT_SCHEDULE', 'CIT_SCHEDULE_CSV', 'CIT_RETURN_XML'] as const;
 export type ErpPacketPartKind = (typeof ERP_PACKET_PART_KINDS)[number];
 
 /** Why a person closes a packet. `NOT_SUBMITTED`: it was handed off and nothing was sent. */

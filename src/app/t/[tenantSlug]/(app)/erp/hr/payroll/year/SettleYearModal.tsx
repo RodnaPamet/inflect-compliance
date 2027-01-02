@@ -14,7 +14,7 @@ import { InlineNotice } from '@/components/ui/inline-notice';
 import { Input } from '@/components/ui/input';
 import { Heading } from '@/components/ui/typography';
 import type { YearOverview, YearPersonView } from '@/app-layer/usecases/erp/hr/year-end/views';
-import { DONATION_CODES, MONTHLY_RELIEFS, UNTAXED_SORTS } from '@/lib/erp/year-end/contract';
+import { DONATION_CODES, MONTHLY_RELIEFS, UNTAXED_SORTS } from '@/lib/erp/hr/year-end/contract';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { ChoiceField } from '../../../tax/fields';
 import { DayField } from '../../DayField';
@@ -40,14 +40,14 @@ export function SettleYearModal({ person, year, onClose, onReread, onDone }: { p
     return (
         <HrDialog
             id="erp-year-prepare"
-            title={t('erp.yearEnd.prepare.title', { name: person.name ?? t('erp.hr.common.nameUnknown'), year: person.taxYear })}
-            description={t('erp.yearEnd.prepare.desc')}
-            submitLabel={t('erp.yearEnd.prepare.submit')}
+            title={t('erp.payrollYear.prepare.title', { name: person.name ?? t('erp.hr.common.nameUnknown'), year: person.taxYear })}
+            description={t('erp.payrollYear.prepare.desc')}
+            submitLabel={t('erp.payrollYear.prepare.submit')}
             size="lg"
             version={null}
             send={() => {
                 const made = factsOf(draft, payroll);
-                if ('problem' in made) return t(`erp.yearEnd.form.problem.${made.problem}`);
+                if ('problem' in made) return t(`erp.payrollYear.form.problem.${made.problem}`);
                 const body = { bookId: year.bookId, taxYear: year.taxYear, employeeId: person.employeeId, facts: made.facts };
                 return send(`${YEAR_PATH}/settlements`, { ...body, commandId: commandIdFor(body) });
             }}
@@ -60,7 +60,7 @@ export function SettleYearModal({ person, year, onClose, onReread, onDone }: { p
                     <ul className="list-disc pl-5" id="erp-year-prepare-blockers">
                         {found.map((f) => (
                             <li key={`${f.code}-${f.about ?? ''}`}>
-                                {f.about ? t('erp.yearEnd.findingAbout', { about: t(f.about === 'debts' ? 'erp.yearEnd.form.debts' : `erp.yearEnd.relief.${f.about}`), finding: t(`erp.yearEnd.finding.${f.code}`) }) : t(`erp.yearEnd.finding.${f.code}`)}
+                                {f.about ? t('erp.payrollYear.findingAbout', { about: t(f.about === 'debts' ? 'erp.payrollYear.form.debts' : `erp.payrollYear.relief.${f.about}`), finding: t(`erp.payrollYear.finding.${f.code}`) }) : t(`erp.payrollYear.finding.${f.code}`)}
                             </li>
                         ))}
                     </ul>
@@ -71,24 +71,24 @@ export function SettleYearModal({ person, year, onClose, onReread, onDone }: { p
             <div className="space-y-default">
                 <div className="grid grid-cols-1 gap-default sm:grid-cols-3">
                     {(['firstName', 'middleName', 'familyName'] as const).map((part) => (
-                        <TextField key={part} id={`erp-year-${part}`} label={t(`erp.yearEnd.form.${part}`)} value={draft[part]} max={50} required={part !== 'middleName'} onChange={(value) => set({ [part]: value })} />
+                        <TextField key={part} id={`erp-year-${part}`} label={t(`erp.payrollYear.form.${part}`)} value={draft[part]} max={50} required={part !== 'middleName'} onChange={(value) => set({ [part]: value })} />
                     ))}
                 </div>
-                <p className="text-xs text-content-muted">{t('erp.yearEnd.form.nameHint', { name: person.statutoryName ?? t('erp.hr.common.notSet') })}</p>
+                <p className="text-xs text-content-muted">{t('erp.payrollYear.form.nameHint', { name: person.statutoryName ?? t('erp.hr.common.notSet') })}</p>
                 <ChoiceField
                     id="erp-year-main"
-                    label={t('erp.yearEnd.form.mainEmployer')}
-                    description={t('erp.yearEnd.form.mainEmployerHint', { day: formatDate(year.days.yearEnd) })}
-                    options={(['YES', 'NO'] as const).map((value) => ({ value, label: t(`erp.yearEnd.main.${value}`) }))}
+                    label={t('erp.payrollYear.form.mainEmployer')}
+                    description={t('erp.payrollYear.form.mainEmployerHint', { day: formatDate(year.days.yearEnd) })}
+                    options={(['YES', 'NO'] as const).map((value) => ({ value, label: t(`erp.payrollYear.main.${value}`) }))}
                     value={draft.mainEmployer}
                     onChange={(value) => set({ mainEmployer: value as YearDraft['mainEmployer'] })}
                 />
                 {main && !person.employedAtYearEnd && (
                     <InlineNotice variant="warning" id="erp-year-left">
-                        {t('erp.yearEnd.finding.NOT_EMPLOYED_AT_YEAR_END')}
+                        {t('erp.payrollYear.finding.NOT_EMPLOYED_AT_YEAR_END')}
                     </InlineNotice>
                 )}
-                <TextField id="erp-year-reference" label={t('erp.yearEnd.form.reference')} hint={t('erp.yearEnd.form.referenceHint')} value={draft.statementReference} max={200} required onChange={(statementReference) => set({ statementReference })} />
+                <TextField id="erp-year-reference" label={t('erp.payrollYear.form.reference')} hint={t('erp.payrollYear.form.referenceHint')} value={draft.statementReference} max={200} required onChange={(statementReference) => set({ statementReference })} />
             </div>
             {draft.mainEmployer !== '' && <Reliefs draft={draft} set={set} main={main} year={year} />}
             {main && <Others draft={draft} set={set} />}
@@ -96,9 +96,9 @@ export function SettleYearModal({ person, year, onClose, onReread, onDone }: { p
             {main && (
                 <ChoiceField
                     id="erp-year-rounding"
-                    label={t('erp.yearEnd.form.rounding')}
-                    description={t('erp.yearEnd.form.roundingHint')}
-                    options={(['WHOLE_EURO', 'EXACT'] as const).map((value) => ({ value, label: t(`erp.yearEnd.rounding.${value}`) }))}
+                    label={t('erp.payrollYear.form.rounding')}
+                    description={t('erp.payrollYear.form.roundingHint')}
+                    options={(['WHOLE_EURO', 'EXACT'] as const).map((value) => ({ value, label: t(`erp.payrollYear.rounding.${value}`) }))}
                     value={draft.rounding}
                     onChange={(value) => set({ rounding: value as YearDraft['rounding'] })}
                 />
@@ -127,24 +127,24 @@ function Reliefs({ draft, set, main, year }: { draft: YearDraft; set: Setter; ma
         <section className="space-y-default" aria-labelledby="erp-year-reliefs-heading">
             <div className="space-y-tight">
                 <Heading level={3} id="erp-year-reliefs-heading">
-                    {t('erp.yearEnd.reliefs.title')}
+                    {t('erp.payrollYear.reliefs.title')}
                 </Heading>
-                <p className="text-sm text-content-muted">{main ? t('erp.yearEnd.reliefs.how', { from: formatDate(year.days.papersFrom), to: formatDate(year.days.yearEnd) }) : t('erp.yearEnd.reliefs.otherOnly')}</p>
+                <p className="text-sm text-content-muted">{main ? t('erp.payrollYear.reliefs.how', { from: formatDate(year.days.papersFrom), to: formatDate(year.days.yearEnd) }) : t('erp.payrollYear.reliefs.otherOnly')}</p>
             </div>
             {offered.map((relief) => {
                 const r = draft.reliefs[relief];
                 return (
                     <div key={relief} className="space-y-compact">
-                        <Acknowledge id={`erp-year-relief-${relief}`} checked={r.on} onChange={(on) => change(relief, { on })} label={t(`erp.yearEnd.relief.${relief}`)} />
+                        <Acknowledge id={`erp-year-relief-${relief}`} checked={r.on} onChange={(on) => change(relief, { on })} label={t(`erp.payrollYear.relief.${relief}`)} />
                         {r.on && (
                             <div className="grid grid-cols-1 gap-default border-l border-border-subtle pl-4 sm:grid-cols-2">
-                                {isOneOf(PAID_RELIEFS, relief) && <TextField id={`erp-year-${relief}-amount`} label={t('erp.yearEnd.form.paid')} value={r.amount} money required onChange={(amount) => change(relief, { amount })} />}
-                                {isOneOf(COUNTED_RELIEFS, relief) && <TextField id={`erp-year-${relief}-count`} label={t('erp.yearEnd.form.children')} value={r.count} max={2} money required onChange={(count) => change(relief, { count })} />}
+                                {isOneOf(PAID_RELIEFS, relief) && <TextField id={`erp-year-${relief}-amount`} label={t('erp.payrollYear.form.paid')} value={r.amount} money required onChange={(amount) => change(relief, { amount })} />}
+                                {isOneOf(COUNTED_RELIEFS, relief) && <TextField id={`erp-year-${relief}-count`} label={t('erp.payrollYear.form.children')} value={r.count} max={2} money required onChange={(count) => change(relief, { count })} />}
                                 {relief === 'donations' &&
                                     DONATION_CODES.map((c) => (
-                                        <TextField key={c} id={`erp-year-donation-${c}`} label={t(`erp.yearEnd.donation.${c}`)} value={r.donations[c]} money onChange={(value) => change(relief, { donations: { ...r.donations, [c]: value } })} />
+                                        <TextField key={c} id={`erp-year-donation-${c}`} label={t(`erp.payrollYear.donation.${c}`)} value={r.donations[c]} money onChange={(value) => change(relief, { donations: { ...r.donations, [c]: value } })} />
                                     ))}
-                                <DayField id={`erp-year-${relief}-paper`} label={t('erp.yearEnd.form.paperOn')} value={r.paperOn} onChange={(paperOn) => change(relief, { paperOn })} required={main} />
+                                <DayField id={`erp-year-${relief}-paper`} label={t('erp.payrollYear.form.paperOn')} value={r.paperOn} onChange={(paperOn) => change(relief, { paperOn })} required={main} />
                             </div>
                         )}
                     </div>
@@ -154,13 +154,13 @@ function Reliefs({ draft, set, main, year }: { draft: YearDraft; set: Setter; ma
                 <div className="grid grid-cols-1 gap-default sm:grid-cols-2">
                     <ChoiceField
                         id="erp-year-debts"
-                        label={t('erp.yearEnd.form.debts')}
-                        description={t('erp.yearEnd.form.debtsHint')}
-                        options={(['NONE', 'WILL_FILE_RETURN'] as const).map((value) => ({ value, label: t(`erp.yearEnd.debts.${value}`) }))}
+                        label={t('erp.payrollYear.form.debts')}
+                        description={t('erp.payrollYear.form.debtsHint')}
+                        options={(['NONE', 'WILL_FILE_RETURN'] as const).map((value) => ({ value, label: t(`erp.payrollYear.debts.${value}`) }))}
                         value={draft.debts}
                         onChange={(value) => set({ debts: value as YearDraft['debts'] })}
                     />
-                    <DayField id="erp-year-debts-paper" label={t('erp.yearEnd.form.debtsPaperOn')} value={draft.debtsPaperOn} onChange={(debtsPaperOn) => set({ debtsPaperOn })} required />
+                    <DayField id="erp-year-debts-paper" label={t('erp.payrollYear.form.debtsPaperOn')} value={draft.debtsPaperOn} onChange={(debtsPaperOn) => set({ debtsPaperOn })} required />
                 </div>
             )}
         </section>
@@ -174,28 +174,28 @@ function Others({ draft, set }: { draft: YearDraft; set: Setter }) {
         <section className="space-y-default" aria-labelledby="erp-year-others-heading">
             <div className="space-y-tight">
                 <Heading level={3} id="erp-year-others-heading">
-                    {t('erp.yearEnd.others.title')}
+                    {t('erp.payrollYear.others.title')}
                 </Heading>
-                <p className="text-sm text-content-muted">{t('erp.yearEnd.others.how')}</p>
+                <p className="text-sm text-content-muted">{t('erp.payrollYear.others.how')}</p>
             </div>
             {draft.others.map((o, at) => (
-                <div key={o.key} role="group" aria-label={t('erp.yearEnd.others.one', { number: at + 1 })} className="space-y-compact border-l border-border-subtle pl-4">
+                <div key={o.key} role="group" aria-label={t('erp.payrollYear.others.one', { number: at + 1 })} className="space-y-compact border-l border-border-subtle pl-4">
                     <div className="grid grid-cols-1 gap-default sm:grid-cols-2">
-                        <TextField id={`erp-year-other-${at}-id`} label={t('erp.yearEnd.others.id')} value={o.employerId} max={10} required onChange={(employerId) => change(o.key, { employerId })} />
-                        <TextField id={`erp-year-other-${at}-name`} label={t('erp.yearEnd.others.name')} value={o.name} max={150} required onChange={(name) => change(o.key, { name })} />
-                        <TextField id={`erp-year-other-${at}-reference`} label={t('erp.yearEnd.others.reference')} value={o.reference} max={200} required onChange={(reference) => change(o.key, { reference })} />
+                        <TextField id={`erp-year-other-${at}-id`} label={t('erp.payrollYear.others.id')} value={o.employerId} max={10} required onChange={(employerId) => change(o.key, { employerId })} />
+                        <TextField id={`erp-year-other-${at}-name`} label={t('erp.payrollYear.others.name')} value={o.name} max={150} required onChange={(name) => change(o.key, { name })} />
+                        <TextField id={`erp-year-other-${at}-reference`} label={t('erp.payrollYear.others.reference')} value={o.reference} max={200} required onChange={(reference) => change(o.key, { reference })} />
                         {OTHER_AMOUNTS.map((a) => (
-                            <TextField key={a} id={`erp-year-other-${at}-${a}`} label={t(`erp.yearEnd.others.${a}`)} value={o.amounts[a]} money onChange={(value) => change(o.key, { amounts: { ...o.amounts, [a]: value } })} />
+                            <TextField key={a} id={`erp-year-other-${at}-${a}`} label={t(`erp.payrollYear.others.${a}`)} value={o.amounts[a]} money onChange={(value) => change(o.key, { amounts: { ...o.amounts, [a]: value } })} />
                         ))}
                     </div>
                     <Button variant="ghost" size="sm" onClick={() => set({ others: draft.others.filter((x) => x.key !== o.key) })} id={`erp-year-other-${at}-remove`}>
-                        {t('erp.yearEnd.others.remove', { number: at + 1 })}
+                        {t('erp.payrollYear.others.remove', { number: at + 1 })}
                     </Button>
                 </div>
             ))}
             {draft.others.length < OTHERS_MAX && (
                 <Button variant="secondary" size="sm" icon={<Plus />} onClick={() => set({ others: [...draft.others, emptyOther(Math.max(-1, ...draft.others.map((o) => o.key)) + 1)] })} id="erp-year-other-add">
-                    {t('erp.yearEnd.others.add')}
+                    {t('erp.payrollYear.others.add')}
                 </Button>
             )}
         </section>
@@ -208,34 +208,34 @@ function Unsorted({ draft, set, payroll }: { draft: YearDraft; set: Setter; payr
     return (
         <section className="space-y-default" aria-labelledby="erp-year-unsorted-heading">
             <Heading level={3} id="erp-year-unsorted-heading">
-                {t('erp.yearEnd.unsorted.title')}
+                {t('erp.payrollYear.unsorted.title')}
             </Heading>
             {payroll.sickPayMinor > 0 && (
                 <ChoiceField
                     id="erp-year-sick-pay"
-                    label={t('erp.yearEnd.form.sickPay')}
-                    description={t('erp.yearEnd.form.sickPayHint', { amount: amount(payroll.sickPayMinor) })}
-                    options={(['TAXED', 'EXEMPT'] as const).map((value) => ({ value, label: t(`erp.yearEnd.sickPay.${value}`) }))}
+                    label={t('erp.payrollYear.form.sickPay')}
+                    description={t('erp.payrollYear.form.sickPayHint', { amount: amount(payroll.sickPayMinor) })}
+                    options={(['TAXED', 'EXEMPT'] as const).map((value) => ({ value, label: t(`erp.payrollYear.sickPay.${value}`) }))}
                     value={draft.sickPay}
                     onChange={(value) => set({ sickPay: value as YearDraft['sickPay'] })}
                 />
             )}
             {payroll.exemptMinor > 0 && (
                 <div className="space-y-compact" id="erp-year-untaxed">
-                    <p className="text-sm text-content-muted">{t('erp.yearEnd.unsorted.untaxed', { amount: amount(payroll.exemptMinor) })}</p>
+                    <p className="text-sm text-content-muted">{t('erp.payrollYear.unsorted.untaxed', { amount: amount(payroll.exemptMinor) })}</p>
                     <div className="grid grid-cols-1 gap-default sm:grid-cols-2">
                         {UNTAXED_SORTS.map((c) => (
-                            <TextField key={c} id={`erp-year-untaxed-${c}`} label={t(`erp.yearEnd.untaxed.${c}`)} value={draft.untaxed[c]} money onChange={(value) => set({ untaxed: { ...draft.untaxed, [c]: value } })} />
+                            <TextField key={c} id={`erp-year-untaxed-${c}`} label={t(`erp.payrollYear.untaxed.${c}`)} value={draft.untaxed[c]} money onChange={(value) => set({ untaxed: { ...draft.untaxed, [c]: value } })} />
                         ))}
                     </div>
                 </div>
             )}
             {payroll.typedReliefMinor > 0 && (
                 <div className="space-y-compact" id="erp-year-typed">
-                    <p className="text-sm text-content-muted">{t('erp.yearEnd.unsorted.typed', { amount: amount(payroll.typedReliefMinor) })}</p>
+                    <p className="text-sm text-content-muted">{t('erp.payrollYear.unsorted.typed', { amount: amount(payroll.typedReliefMinor) })}</p>
                     <div className="grid grid-cols-1 gap-default sm:grid-cols-2">
                         {MONTHLY_RELIEFS.map((r) => (
-                            <TextField key={r} id={`erp-year-typed-${r}`} label={t(`erp.yearEnd.relief.${r}`)} value={draft.typed[r]} money onChange={(value) => set({ typed: { ...draft.typed, [r]: value } })} />
+                            <TextField key={r} id={`erp-year-typed-${r}`} label={t(`erp.payrollYear.relief.${r}`)} value={draft.typed[r]} money onChange={(value) => set({ typed: { ...draft.typed, [r]: value } })} />
                         ))}
                     </div>
                 </div>

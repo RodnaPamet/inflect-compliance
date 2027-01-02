@@ -7,13 +7,14 @@ import { csvForLocale, toCsv } from '@/lib/csv/format-csv';
 import { minorAsText } from '../ledger';
 import { CIT_CONTENT_CONTRACT, type CitCloseFacts, type CitComputation, type CitContent, type CitRow } from './contract';
 import type { CitRuleset } from './ruleset';
+import { CIT_XML_BY_HAND } from './xml/return';
 
 const NOTICE = 'A working schedule prepared in Inflect. It is not the form of the National Revenue Agency and it has not been filed.';
 const NOTICE_BG = 'Работна справка, изготвена в Inflect. Не е образецът на НАП и не е подадена.';
 
 /** Parts of form 1010 and its annexes that no figure here fills. */
 export const CIT_NOT_INCLUDED = [
-    'ROW_1300', 'ROWS_2200_TO_2500', 'ROWS_2610_TO_2650', 'TAXES_ON_EXPENSES', 'ANNEX_1011', 'ANNEX_1012', 'ANNEX_1013', 'STATISTICS',
+    'ROWS_2200_TO_2500', 'ROWS_2610_TO_2650', 'ANNEX_1011', 'ANNEX_1012', 'ANNEX_1013', ...CIT_XML_BY_HAND,
 ] as const;
 
 export function citContent(input: {
@@ -36,6 +37,7 @@ export function citScheduleCsv(content: CitContent): string {
         [content.noticeBg], [content.notice],
         ['entity', content.entity], ['book', content.bookCode], ['tax_year', String(content.taxYear)], ['currency', content.currency], ['ruleset', content.ruleset],
         ['form', content.form.number, `row numbers of ${content.form.rowNumbersOf}`, content.form.published ? 'published' : 'not published'],
+        ['activity_report', content.close.activityReport?.incomingNumber ?? '', content.close.activityReport?.filedOn ?? ''],
         [], ['code', 'number', 'label', 'article', 'amount', 'source'],
     ];
     const rows = c.rows.map((r) => [r.code, r.number, r.label, r.article, minorAsText(BigInt(r.amountMinor)), cameFrom(r)]);
@@ -43,5 +45,9 @@ export function citScheduleCsv(content: CitContent): string {
         [], ['loss_year', 'state', 'last_year', 'opening', 'used', 'left'],
         ...c.losses.years.map((y) => [String(y.year), y.state, y.lastYear === null ? '' : String(y.lastYear), ...[y.openingMinor, y.usedMinor, y.leftMinor].map((m) => minorAsText(BigInt(m)))]),
     ];
-    return csvForLocale(toCsv([...head, ...rows, ...losses]) + '\n', 'bg');
+    const taxes = !c.expenseTaxes?.lines.length ? [] : [
+        [], ['expense_tax', 'article', 'spent', 'less', 'base', 'rate_percent', 'tax'],
+        ...c.expenseTaxes.lines.map((l) => [l.kind, l.article, ...[l.spentMinor, l.lessMinor, l.baseMinor].map((m) => minorAsText(BigInt(m))), String(l.rateBp / 100), minorAsText(BigInt(l.taxMinor))]),
+    ];
+    return csvForLocale(toCsv([...head, ...rows, ...losses, ...taxes]) + '\n', 'bg');
 }

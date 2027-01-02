@@ -25,6 +25,7 @@ import { closeCommand, closeLine, closeWorld, type CloseCompany } from '../helpe
 import { assetWorld, COMPUTERS, type AssetBook } from '../helpers/erp-assets-fixture';
 import { statementsFixture } from '../helpers/erp-statements-fixture';
 import { filingWorld } from '../helpers/erp-filing-fixture';
+import { activityNumberFor, proofOf } from '../helpers/erp-year-end';
 import { runInTenantContext } from '@/lib/db-context';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import { createErpAssetClass } from '@/app-layer/usecases/erp/assets/classes';
@@ -37,7 +38,9 @@ import { addErpCitEntry, removeErpCitEntry, type CitEntryInput } from '@/app-lay
 import { estimateErpCorporateTax } from '@/app-layer/usecases/erp/cit/estimate';
 import { setErpCitFacts, type CitFactsInput } from '@/app-layer/usecases/erp/cit/facts';
 import { readCitStandingInTx } from '@/app-layer/usecases/erp/cit/source';
+import { getErpCitProfile, saveErpCitProfile } from '@/app-layer/usecases/erp/cit/profile';
 import { getErpCitYear } from '@/app-layer/usecases/erp/cit/year';
+import { keepErpActivityReport, recordErpActivityNumber } from '@/app-layer/usecases/erp/year-end/activity-reports';
 import {
     approveErpFilingPacket, continueErpFilingPacket, getErpFilingPacket, prepareErpFilingPacket, readErpFilingFile, settleFilingPacketInTx, submitErpFilingPacket,
 } from '@/app-layer/usecases/erp/filing/packets';
@@ -132,7 +135,7 @@ beforeAll(async () => {
     await a.changed(book, scrapped.id, '2026-12-15', { kind: 'DISPOSAL', proceedsMinor: 0 });
 });
 afterAll(async () => {
-    await cw.tearDown([...f.tables().slice(0, 11), ...a.tables()]);
+    await cw.tearDown([...f.ownTables(), ...a.tables()]);
     await prisma.$disconnect();
 });
 
@@ -232,10 +235,50 @@ describe('before the year is locked', () => {
     });
 });
 
+/** What form 1010 asks about a company that does not exist. */
+const COMPANY = {
+    companyName: 'Synthetic EOOD', entityKind: 'NON_FINANCIAL', address: { region: null, municipality: null, city: 'София', street: 'ул. Примерна 1', postalCode: '1000' },
+    representatives: [{ name: 'Лице Първо', personalNumber: '12345678' }], accountant: { kind: 'PERSON', name: 'Лице Второ', personalNumber: '87654321', tie: 'CONTRACT' },
+    activityCode: '62100', activityName: 'Компютърно програмиране', hasPlaceAbroad: false, hasIncomeAbroad: false, refund: null,
+};
+
 describe('the packet of the year', () => {
-    it('states every row with where it came from, as a working schedule', async () => {
+    it('waits for the number of the activity report', async () => {
         await f.approveRules(c.bookId, SERVICE, '2026');
+        const early = await draft(c.clerk);
+        expect(early).toMatchObject({ packetStatus: 'DRAFT', blockerCount: 1 });
+        expect(early.findings).toContainEqual(expect.objectContaining({ code: 'CIT_ACTIVITY_REPORT_NOT_FILED', severity: 'BLOCKER' }));
+        expect(await reasonOf(submitErpFilingPacket(c.clerk, early.id, { expectedVersion: early.version }, MARCH))).toBe('ERP_FILING_PACKET_BLOCKED');
+        await activityNumberFor(c.owner, c.bookId, 2026, MARCH);
+        expect(await reasonOf(submitErpFilingPacket(c.clerk, early.id, { expectedVersion: early.version }, MARCH))).toBe('ERP_FILING_SOURCE_CHANGED');
+    });
+
+    it('keeps the company\'s details sealed, and writes them into the agency\'s file alone', async () => {
+        const auditor = await w.ctxOf(w.T1, 'auditor');
+        expect(await reasonOf(saveErpCitProfile(auditor, { bookId: c.bookId, expectedRevision: 0, profile: COMPANY }))).toBe('ERP_ACCOUNTING_MANAGE_REQUIRED');
+        expect(await reasonOf(saveErpCitProfile(c.clerk, { bookId: c.bookId, expectedRevision: 0, profile: { ...COMPANY, activityCode: 'x' } }))).toBe('ERP_FIELD_INVALID');
+        await saveErpCitProfile(c.clerk, { bookId: c.bookId, expectedRevision: 0, profile: COMPANY });
+        expect(await reasonOf(saveErpCitProfile(c.clerk, { bookId: c.bookId, expectedRevision: 0, profile: { ...COMPANY, companyName: 'Other' } }))).toBe('ERP_STALE_VERSION');
+        const shown = await getErpCitProfile(c.reader, { bookId: c.bookId });
+        expect(shown).toMatchObject({ details: { revision: 1, profile: { representatives: [{ name: 'Лице Първо', personalNumber: '******5678' }] } }, can: { edit: false } });
+        const [{ x }] = await prisma.$queryRaw<{ x: string }[]>`SELECT "citProfileJson" AS x FROM "ErpCitProfile" WHERE "bookId" = ${c.bookId}`;
+        expect(x).toMatch(/^v2:/);
+        const logged = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM "AuditLog" WHERE "tenantId" = ${w.T1} AND "detailsJson"::text ~ '12345678|87654321|Лице'`;
+        expect(logged[0].n).toBe(0);
+
         const d = await draft(c.clerk);
+        const file = await readErpFilingFile(c.clerk, d.id, 'CIT_RETURN_XML');
+        const xml = file.bytes.toString('utf8');
+        expect(file.contentType).toBe('application/xml; charset=utf-8');
+        expect(file.fileName).toContain('-rehearsal-2025-layout.xml');
+        expect(xml).toContain('<egn>12345678</egn>');
+        expect(xml).toContain('<finnum>SYN-2026-1/10.02.2027</finnum>');
+        expect(JSON.stringify(d.content)).not.toMatch(/12345678|87654321/);
+        first = d;
+    });
+
+    it('states every row with where it came from, as a working schedule', async () => {
+        const d = first;
         const content = d.content as unknown as CitContent;
         expect(d).toMatchObject({ packetStatus: 'DRAFT', blockerCount: 0, contributorUserIds: [c.clerk.userId] });
         expect(codes(d.findings)).toEqual(expect.arrayContaining(['CIT_STATEMENTS_NOT_APPROVED', 'CIT_DISPOSAL_MONTH_CHARGED', 'CIT_FORM_NOT_PUBLISHED']));
@@ -261,7 +304,7 @@ describe('the packet of the year', () => {
         expect(await reasonOf(submitErpFilingPacket(c.clerk, first.id, { expectedVersion: first.version }, MARCH))).toBe('ERP_FILING_SOURCE_CHANGED');
         // Without the fines the tax is 30.00 lower than what is booked, and that stops the packet.
         const lower = await draft(c.clerk);
-        expect(lower).toMatchObject({ revision: 2, content: { computation: { taxDueMinor: '113000' } } });
+        expect(lower).toMatchObject({ content: { computation: { taxDueMinor: '113000' } } });
         expect(lower.findings).toContainEqual(expect.objectContaining({ code: 'CIT_BOOKED_TAX_DIFFERS', severity: 'BLOCKER' }));
         expect(await reasonOf(submitErpFilingPacket(c.clerk, lower.id, { expectedVersion: lower.version }, MARCH))).toBe('ERP_FILING_PACKET_BLOCKED');
         fines = (await addErpCitEntry(c.controller, entry({}))).id;
@@ -274,7 +317,7 @@ describe('the packet of the year', () => {
         const yes = { expectedVersion: s.version, contentHash: s.contentHash as string, acceptedWarnings: s.warningCodes };
         expect(await reasonOf(approveErpFilingPacket(c.controller, s.id, yes, MARCH))).toBe('ERP_FILING_SELF_APPROVAL');
         const ok = await approveErpFilingPacket(c.owner, s.id, yes, MARCH);
-        expect(ok).toMatchObject({ packetStatus: 'APPROVED', approvedAlone: false, revision: 3 });
+        expect(ok).toMatchObject({ packetStatus: 'APPROVED', approvedAlone: false });
         // The form of 2026 is not published, so nothing is handed off.
         expect(await getErpFilingPacket(c.clerk, ok.id)).toMatchObject({ current: true, handoffStopped: 'ERP_CIT_FORM_NOT_PUBLISHED' });
         first = ok;
@@ -292,13 +335,24 @@ describe('the packet of the year', () => {
         await runInTenantContext(c.owner, (db) => settleFilingPacketInTx(db, c.owner, first.id, 'ACCEPTED', MARCH));
         expect(await reasonOf(draft(c.clerk))).toBe('ERP_FILING_ALREADY_ACCEPTED');
         const july = new Date('2027-07-05T09:00:00Z');
+        // A first approved set corrects nothing. The same year's second one does, and the filed report has to answer for it.
+        await prisma.erpActivityReport.updateMany({ where: { bookId: c.bookId, reportStatus: 'FILED' }, data: { correctionRequiredAt: july, version: { increment: 1 } } });
+        const waiting = await draft(c.clerk, first.id, july);
+        expect(waiting.findings).toContainEqual(expect.objectContaining({ code: 'CIT_ACTIVITY_REPORT_TO_CORRECT', severity: 'BLOCKER' }));
+        const report = await prisma.erpActivityReport.findFirstOrThrow({ where: { bookId: c.bookId, reportStatus: 'FILED' } });
+        const keep = (code: 'NO_FIGURE_CHANGED' | 'CORRECTION_WINDOW_CLOSED', now: Date) => keepErpActivityReport(c.controller, c.bookId, report.id, { expectedVersion: report.version, code }, now);
+        // It was filed without a worksheet, so there are no figures to compare, and it can still be corrected.
+        expect(await reasonOf(keep('NO_FIGURE_CHANGED', july))).toBe('ERP_ACTIVITY_FIGURES_DIFFER');
+        expect(await reasonOf(keep('CORRECTION_WINDOW_CLOSED', july))).toBe('ERP_ACTIVITY_STILL_CORRECTABLE');
+        await recordErpActivityNumber(c.owner, c.bookId, { commandId: a.cmd(), fiscalYear: 2026, incomingNumber: 'SYN-2026-2', filedOn: '2027-07-04', proof: proofOf('DMS-NSI-2'), corrects: report.id }, july);
+        expect(await reasonOf(submitErpFilingPacket(c.clerk, waiting.id, { expectedVersion: waiting.version }, july))).toBe('ERP_FILING_SOURCE_CHANGED');
         const next = await approved(await draft(c.clerk, first.id, july), july);
-        expect(next).toMatchObject({ revision: 4, amendsPacketId: first.id, amendmentBasis: 'STATUTORY_CORRECTION', packetStatus: 'APPROVED' });
+        expect(next).toMatchObject({ amendsPacketId: first.id, amendmentBasis: 'STATUTORY_CORRECTION', packetStatus: 'APPROVED' });
         expect(next.content).toMatchObject({ close: { approvedStatements: { setId: statements.id, contentHash: statements.contentHash } } });
         expect(codes(next.findings)).not.toContain('CIT_STATEMENTS_NOT_APPROVED');
         const kept = await getErpFilingPacket(c.clerk, first.id);
         expect(kept.packet).toMatchObject({ packetStatus: 'APPROVED', settledOutcome: 'ACCEPTED', contentHash: before });
-        expect(kept.revisions.map((r) => r.revision)).toEqual([4, 3, 2, 1]);
+        expect(kept.revisions.map((r) => r.revision)).toEqual(Array.from({ length: next.revision }, (_, i) => next.revision - i));
         expect(next.contentHash).not.toBe(before);
         expect((next.content as unknown as CitContent).computation.losses.years).toEqual([expect.objectContaining({ year: 2024, leftMinor: '0', state: 'USED_UP' })]);
     });
@@ -344,6 +398,7 @@ describe('a year with nothing in it', () => {
         await addErpCitEntry(next.clerk, loss(2025, '1955.83'));
         await f.approveScope(next.bookId, SERVICE);
         await f.approveRules(next.bookId, SERVICE, '2025');
+        await activityNumberFor(next.owner, next.bookId, 2025);
         const p = await f.approved(next.bookId, SERVICE, '2025');
         expect((p.content as unknown as CitContent)).toMatchObject({ currency: 'BGN', computation: { losses: { years: [{ year: 2023, leftMinor: '195583' }] } } });
         // 2025's form is published, so this one may leave.

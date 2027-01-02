@@ -29,12 +29,12 @@ export function YearView({ bookId, today }: { bookId: string; today: string }) {
     return (
         <div className="space-y-section" id="erp-year-end">
             <div className="space-y-default">
-                <p className="max-w-2xl text-sm text-content-muted">{t('erp.yearEnd.intro')}</p>
+                <p className="max-w-2xl text-sm text-content-muted">{t('erp.payrollYear.intro')}</p>
                 <div className="max-w-xs">
                     <ChoiceField
                         id="erp-year-end-year"
-                        label={t('erp.yearEnd.year')}
-                        description={t('erp.yearEnd.yearHint')}
+                        label={t('erp.payrollYear.year')}
+                        description={t('erp.payrollYear.yearHint')}
                         options={yearsOffered(today).map((y) => ({ value: String(y), label: String(y) }))}
                         value={String(taxYear)}
                         onChange={(next) => setTaxYear(Number(next))}
@@ -63,21 +63,21 @@ function Year({ year, today, onReread }: { year: YearOverview; today: string; on
     return (
         <>
             {!year.rulesKnown && (
-                <InlineNotice variant="warning" id="erp-year-end-no-rules" title={t('erp.yearEnd.rulesMissingTitle')}>
-                    {t('erp.yearEnd.rulesMissing', { year: year.taxYear })}
+                <InlineNotice variant="warning" id="erp-year-end-no-rules" title={t('erp.payrollYear.rulesMissingTitle')}>
+                    {t('erp.payrollYear.rulesMissing', { year: year.taxYear })}
                 </InlineNotice>
             )}
             {year.rulesKnown && (
-                <InlineNotice variant="warning" id="erp-year-end-form" title={t(year.formPublished ? 'erp.yearEnd.formUnprovenTitle' : 'erp.yearEnd.formMissingTitle')}>
-                    {t(year.formPublished ? 'erp.yearEnd.formUnproven' : 'erp.yearEnd.formMissing', { year: year.taxYear })}
+                <InlineNotice variant="warning" id="erp-year-end-form" title={t(year.formPublished ? 'erp.payrollYear.formUnprovenTitle' : 'erp.payrollYear.formMissingTitle')}>
+                    {t(year.formPublished ? 'erp.payrollYear.formUnproven' : 'erp.payrollYear.formMissing', { year: year.taxYear })}
                 </InlineNotice>
             )}
             <section className="space-y-default" aria-labelledby="erp-year-end-people-heading">
                 <Heading level={2} id="erp-year-end-people-heading">
-                    {t('erp.yearEnd.people.title')}
+                    {t('erp.payrollYear.people.title')}
                 </Heading>
                 <p className="text-sm text-content-muted">
-                    {t('erp.yearEnd.people.terms', { from: formatDate(year.days.papersFrom), to: formatDate(year.days.yearEnd), by: formatDate(year.days.settleBy) })}
+                    {t('erp.payrollYear.people.terms', { from: formatDate(year.days.papersFrom), to: formatDate(year.days.yearEnd), by: formatDate(year.days.settleBy) })}
                 </p>
                 <PeopleTable people={year.people} onOpen={setOpenId} />
             </section>
@@ -95,22 +95,22 @@ function PeopleTable({ people, onOpen }: { people: readonly YearPersonRow[]; onO
             createColumns<YearPersonRow>([
                 {
                     id: 'name',
-                    header: t('erp.yearEnd.col.name'),
+                    header: t('erp.payrollYear.col.name'),
                     accessorFn: (r) => r.name ?? '',
                     cell: ({ row }) => <span className="font-medium text-content-default">{row.original.name ?? t('erp.hr.common.nameUnknown')}</span>,
                 },
                 {
                     id: 'state',
-                    header: t('erp.yearEnd.col.state'),
+                    header: t('erp.payrollYear.col.state'),
                     accessorFn: (r) => r.state,
                     cell: ({ row }) => (
                         <span className="inline-flex flex-wrap items-center gap-tight">
                             <StatusBadge variant={PERSON_STATE_VARIANT[row.original.state]} size="sm">
-                                {t(`erp.yearEnd.state.${row.original.state}`)}
+                                {t(`erp.payrollYear.state.${row.original.state}`)}
                             </StatusBadge>
                             {waitsForMoney(row.original) && (
                                 <StatusBadge variant="warning" size="sm">
-                                    {t('erp.yearEnd.moneyWaits')}
+                                    {t('erp.payrollYear.moneyWaits')}
                                 </StatusBadge>
                             )}
                         </span>
@@ -118,17 +118,17 @@ function PeopleTable({ people, onOpen }: { people: readonly YearPersonRow[]; onO
                 },
                 {
                     id: 'main',
-                    header: t('erp.yearEnd.col.mainEmployer'),
+                    header: t('erp.payrollYear.col.mainEmployer'),
                     accessorFn: (r) => String(r.mainEmployer),
-                    cell: ({ row }) => <span className="text-content-muted">{row.original.mainEmployer === null ? t('erp.hr.common.notSet') : t(`erp.yearEnd.main.${row.original.mainEmployer ? 'YES' : 'NO'}`)}</span>,
+                    cell: ({ row }) => <span className="text-content-muted">{row.original.mainEmployer === null ? t('erp.hr.common.notSet') : t(`erp.payrollYear.main.${row.original.mainEmployer ? 'YES' : 'NO'}`)}</span>,
                 },
                 {
                     id: 'difference',
-                    header: t('erp.yearEnd.col.difference'),
+                    header: t('erp.payrollYear.col.difference'),
                     accessorFn: (r) => r.differenceMinor ?? 0,
                     cell: ({ row }) => {
                         const minor = row.original.differenceMinor;
-                        return <span className="tabular-nums text-content-muted">{minor === null ? t('erp.hr.common.notSet') : t(`erp.yearEnd.difference.${differenceKey(minor)}`, { amount: amount(Math.abs(minor)) })}</span>;
+                        return <span className="tabular-nums text-content-muted">{minor === null ? t('erp.hr.common.notSet') : t(`erp.payrollYear.difference.${differenceKey(minor)}`, { amount: amount(Math.abs(minor)) })}</span>;
                     },
                 },
             ]),
@@ -142,8 +142,8 @@ function PeopleTable({ people, onOpen }: { people: readonly YearPersonRow[]; onO
             onRowClick={(row) => onOpen(row.original.employeeId)}
             selectionEnabled={false}
             data-testid="erp-year-end-people-table"
-            resourceName={(plural) => t(plural ? 'erp.yearEnd.people.plural' : 'erp.yearEnd.people.singular')}
-            emptyState={<EmptyState title={t('erp.yearEnd.people.emptyTitle')} description={t('erp.yearEnd.people.emptyDesc')} />}
+            resourceName={(plural) => t(plural ? 'erp.payrollYear.people.plural' : 'erp.payrollYear.people.singular')}
+            emptyState={<EmptyState title={t('erp.payrollYear.people.emptyTitle')} description={t('erp.payrollYear.people.emptyDesc')} />}
         />
     );
 }
@@ -156,32 +156,32 @@ function Duties({ year }: { year: YearOverview }) {
     return (
         <section className="space-y-default" aria-labelledby="erp-year-end-duties-heading" id="erp-year-end-duties">
             <Heading level={2} id="erp-year-end-duties-heading">
-                {t('erp.yearEnd.duties.title')}
+                {t('erp.payrollYear.duties.title')}
             </Heading>
             <InlineNotice variant="info" id="erp-year-end-duties-own">
-                {t('erp.yearEnd.duties.own')}
+                {t('erp.payrollYear.duties.own')}
             </InlineNotice>
             <Facts
                 items={[
-                    { label: t('erp.yearEnd.duties.withhold', { day: formatDate(d.settleBy) }), value: amount(d.withholdMinor), id: 'erp-year-end-withhold' },
-                    { label: t('erp.yearEnd.duties.giveBack', { day: formatDate(d.settleBy) }), value: amount(d.refundMinor), id: 'erp-year-end-give-back' },
+                    { label: t('erp.payrollYear.duties.withhold', { day: formatDate(d.settleBy) }), value: amount(d.withholdMinor), id: 'erp-year-end-withhold' },
+                    { label: t('erp.payrollYear.duties.giveBack', { day: formatDate(d.settleBy) }), value: amount(d.refundMinor), id: 'erp-year-end-give-back' },
                     ...(d.declare
-                        ? [{ label: t('erp.yearEnd.duties.declare', { day: formatDate(d.declare.dueOn) }), value: t('erp.yearEnd.duties.declareHow', { amount: amount(d.declare.taxMinor), code: d.declare.paymentCode, month: monthInText(d.declare.month) }), id: 'erp-year-end-declare' }]
+                        ? [{ label: t('erp.payrollYear.duties.declare', { day: formatDate(d.declare.dueOn) }), value: t('erp.payrollYear.duties.declareHow', { amount: amount(d.declare.taxMinor), code: d.declare.paymentCode, month: monthInText(d.declare.month) }), id: 'erp-year-end-declare' }]
                         : []),
                 ]}
             />
             {d.refundMinor > 0 && (
                 <div className="space-y-tight text-sm" id="erp-year-end-set-off">
-                    <p className="text-content-default">{t('erp.yearEnd.duties.setOff')}</p>
+                    <p className="text-content-default">{t('erp.payrollYear.duties.setOff')}</p>
                     <ul className="divide-y divide-border-subtle">
                         {d.setOff.map((m) => (
                             <li key={m.month} className="flex flex-wrap justify-between gap-compact py-2">
                                 <span className="text-content-default">{monthInText(m.month)}</span>
-                                <span className="tabular-nums text-content-muted">{t('erp.yearEnd.duties.setOffMonth', { setOff: amount(m.setOffMinor), pay: amount(m.payMinor) })}</span>
+                                <span className="tabular-nums text-content-muted">{t('erp.payrollYear.duties.setOffMonth', { setOff: amount(m.setOffMinor), pay: amount(m.payMinor) })}</span>
                             </li>
                         ))}
                     </ul>
-                    {d.waitingMinor > 0 && <p className="text-content-muted">{t('erp.yearEnd.duties.waiting', { amount: amount(d.waitingMinor) })}</p>}
+                    {d.waitingMinor > 0 && <p className="text-content-muted">{t('erp.payrollYear.duties.waiting', { amount: amount(d.waitingMinor) })}</p>}
                 </div>
             )}
         </section>

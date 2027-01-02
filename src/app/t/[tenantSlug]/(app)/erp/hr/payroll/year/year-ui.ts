@@ -1,7 +1,7 @@
 /** What the year-end screens share (Inflect Business P32.3): paths, badges, the years on offer, and what a refusal names. Pure. */
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import type { YearPersonRow, YearPersonState, YearStatementRow } from '@/app-layer/usecases/erp/hr/year-end/views';
-import { STATEMENT_BLOCKERS, YEAR_BLOCKERS, YEAR_RELIEFS, type StatementBlocker, type YearBlocker, type YearRecordStatus } from '@/lib/erp/year-end/contract';
+import { STATEMENT_BLOCKERS, YEAR_BLOCKERS, YEAR_RELIEFS, type StatementBlocker, type YearBlocker, type YearRecordStatus } from '@/lib/erp/hr/year-end/contract';
 
 export const YEAR_PATH = '/erp/hr/year-end';
 export const settlementPath = (id: string): string => `${YEAR_PATH}/settlements/${id}`;

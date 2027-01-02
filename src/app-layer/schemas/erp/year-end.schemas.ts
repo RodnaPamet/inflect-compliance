@@ -1,42 +1,55 @@
 /**
- * Request schemas for the year end of payroll (Inflect Business P32.3).
- * Strict: a state, a worked-out amount or an approver in a body is a 400.
- * A command id may come in the `Idempotency-Key` header instead of the body.
+ * Request schemas for a company's year end (Inflect Business P35). Strict: a
+ * status, a hash or an approver in a body is a 400, never ignored. Figures of
+ * the activity report are whole thousands as text, every other amount is
+ * whole cents as text.
  */
 import { z } from 'zod';
-import { UNTAXED_SORTS, YEAR_DISCARD_CODES } from '@/lib/erp/year-end/contract';
+import { INVENTORY_AREAS, INVENTORY_OUTCOMES, LOSS_ALLOCATIONS, PROFIT_ALLOCATIONS } from '@/lib/erp/year-end/rules';
 
-const id = z.string().min(1).max(40);
-const version = z.number().int().min(1);
-const hash = z.string().regex(/^[0-9a-f]{64}$/);
-const commandId = z.string().min(1).max(200).optional();
-const year = z.number().int().min(2026).max(2100);
-const day = z.string().max(10);
-const paperOn = day.nullable();
-const minor = z.number().int().min(0);
-const text = z.string().max(600);
-const paid = z.object({ amountMinor: minor, paperOn }).strict().nullable();
-const counted = z.object({ count: z.number().int(), paperOn }).strict().nullable();
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const id = z.string().min(1).max(64);
+const commandId = z.string().min(8).max(200);
+const expectedVersion = z.number().int().min(1);
+const fiscalYear = z.number().int().min(2000).max(2100);
+const proof = z.object({ evidenceReference: z.string().min(1).max(120), sha256: z.string().regex(/^[0-9a-f]{64}$/) }).strict();
+const minor = z.string().regex(/^-?\d{1,15}$/);
+const thousands = z.string().max(13);
 
-const FactsBody = z
+export const ErpYearEndQuery = z.object({ fiscalYear: z.coerce.number().int().min(2000).max(2100) }).strict();
+export const ErpYearEndFileQuery = z.object({ lang: z.enum(['bg', 'en']).default('bg') }).strict();
+export const ErpYearEndVersionBody = z.object({ expectedVersion }).strict();
+
+export const ErpActivityReportBody = z
     .object({
-        firstName: text, middleName: text, familyName: text, mainEmployer: z.boolean(), statementReference: text, debts: z.enum(['NONE', 'WILL_FILE_RETURN']).nullable(), debtsPaperOn: paperOn,
-        capacity: z.object({ paperOn }).strict().nullable(), insurance: paid, lifeHealth: paid, retirement: paid,
-        donations: z.object({ amounts: z.object({ '01': minor, '02': minor, '03': minor }).strict(), paperOn }).strict().nullable(), children: counted, disabledChildren: counted,
-        otherEmployers: z.array(z.object({
-            employerId: z.string().max(10), name: text, taxableMinor: minor, contributionsMinor: minor, abroadMinor: minor, taxMinor: minor, capacityMinor: minor, insuranceMinor: minor, lifeHealthMinor: minor, reference: text,
-        }).strict()).max(20),
-        untaxed: z.array(z.object({ code: z.enum(UNTAXED_SORTS), amountMinor: minor }).strict()).max(UNTAXED_SORTS.length),
-        typedReliefs: z.object({ capacity: minor, insurance: minor, lifeHealth: minor, children: minor, disabledChildren: minor }).strict().nullable(),
-        sickPay: z.enum(['TAXED', 'EXEMPT']).nullable(), rounding: z.enum(['WHOLE_EURO', 'EXACT']).nullable(),
+        commandId, fiscalYear, corrects: id.optional(),
+        details: z.record(z.string().regex(/^\d{4,6}$/), z.object({ now: thousands.optional(), before: thousands.optional() }).strict()),
     })
     .strict();
+const filing = { incomingNumber: z.string().min(1).max(60), filedOn: day, proof };
+export const ErpActivityNumberBody = z.object({ commandId, fiscalYear, corrects: id.optional(), ...filing }).strict();
+export const ErpActivityFiledBody = z.object({ expectedVersion, ...filing }).strict();
+export const ErpActivityDecisionBody = z.discriminatedUnion('decision', [
+    z.object({ expectedVersion, decision: z.literal('APPROVE') }).strict(),
+    z.object({ expectedVersion, decision: z.literal('RETURN'), code: z.enum(['FIGURES_WRONG', 'DETAIL_WRONG', 'OTHER']) }).strict(),
+]);
+export const ErpActivityWithdrawBody = z.object({ expectedVersion, code: z.enum(['PREPARED_IN_ERROR', 'RECORDED_IN_ERROR']) }).strict();
+export const ErpActivityKeepBody = z.object({ expectedVersion, code: z.enum(['NO_FIGURE_CHANGED', 'CORRECTION_WINDOW_CLOSED']) }).strict();
 
-export const YearQuery = z.object({ bookId: id, taxYear: z.coerce.number().int().min(2026).max(2100) }).strict();
-export const YearSettlementBody = z.object({ bookId: id, taxYear: year, employeeId: id, facts: FactsBody, commandId }).strict();
-export const YearStatementBody = z.object({ bookId: id, taxYear: year, commandId }).strict();
-export const YearApproveBody = z.object({ expectedVersion: version, contentHash: hash, acceptedWarnings: z.array(z.string().max(60)).max(20) }).strict();
-export const YearDiscardBody = z.object({ expectedVersion: version, discardCode: z.enum(YEAR_DISCARD_CODES) }).strict();
-/** Above zero was withheld, below was given back. */
-export const YearDifferenceBody = z.object({ expectedVersion: version, movedMinor: z.number().int(), movedOn: day.nullable(), reference: text }).strict();
-export const YearStatementResultBody = z.object({ expectedVersion: version, result: z.enum(['ACCEPTED', 'REFUSED']), reference: text, resultOn: day }).strict();
+export const ErpYearInventoryBody = z.discriminatedUnion('kind', [
+    z
+        .object({
+            kind: z.literal('COUNTED'), commandId, fiscalYear, proof, countedOn: day,
+            areas: z.array(z.object({ area: z.enum(INVENTORY_AREAS), outcome: z.enum(INVENTORY_OUTCOMES), adjustedMinor: minor.nullish() }).strict()).length(INVENTORY_AREAS.length),
+        })
+        .strict(),
+    z.object({ kind: z.literal('EXEMPT_SMALL'), commandId, fiscalYear, proof }).strict(),
+]);
+export const ErpInventoryDecisionBody = z.object({ expectedVersion, decision: z.enum(['APPROVE', 'DECLINE']) }).strict();
+
+export const ErpOwnerDecisionBody = z
+    .object({
+        commandId, fiscalYear, decidedOn: day, proof,
+        allocations: z.array(z.object({ code: z.enum([...PROFIT_ALLOCATIONS, ...LOSS_ALLOCATIONS]), minor: z.string().regex(/^\d{1,15}$/) }).strict()).max(PROFIT_ALLOCATIONS.length),
+    })
+    .strict();

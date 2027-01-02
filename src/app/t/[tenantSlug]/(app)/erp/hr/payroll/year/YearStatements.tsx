@@ -34,26 +34,26 @@ export function YearStatements({ year, today, onReread }: { year: YearOverview; 
         <section className="space-y-default" aria-labelledby="erp-year-statements-heading" id="erp-year-statements">
             <div className="flex flex-wrap items-center justify-between gap-compact">
                 <Heading level={2} id="erp-year-statements-heading">
-                    {t('erp.yearEnd.statement.title')}
+                    {t('erp.payrollYear.statement.title')}
                 </Heading>
                 {year.can.prepareStatement && (
                     <Button variant="secondary" size="sm" onClick={() => setPreparing(true)} id="erp-year-statement-prepare-open">
-                        {t(year.statements.some((s) => s.result === 'ACCEPTED') ? 'erp.yearEnd.statement.correct' : 'erp.yearEnd.statement.open')}
+                        {t(year.statements.some((s) => s.result === 'ACCEPTED') ? 'erp.payrollYear.statement.correct' : 'erp.payrollYear.statement.open')}
                     </Button>
                 )}
             </div>
-            <p className="text-sm text-content-muted">{t('erp.yearEnd.statement.terms', { by: formatDate(year.days.statementBy), correct: formatDate(year.days.correctBy) })}</p>
-            {year.statements.length === 0 && <p className="text-sm text-content-muted">{t('erp.yearEnd.statement.none')}</p>}
+            <p className="text-sm text-content-muted">{t('erp.payrollYear.statement.terms', { by: formatDate(year.days.statementBy), correct: formatDate(year.days.correctBy) })}</p>
+            {year.statements.length === 0 && <p className="text-sm text-content-muted">{t('erp.payrollYear.statement.none')}</p>}
             {year.statements.length > 0 && (
                 <ul className="divide-y divide-border-subtle">
                     {year.statements.map((s) => (
                         <li key={s.id} className="flex flex-wrap items-center justify-between gap-compact py-3">
                             <span className="flex min-w-0 flex-wrap items-center gap-tight text-sm text-content-default">
-                                {t('erp.yearEnd.statement.row', { number: s.sequence, people: s.peopleCount, day: formatDate(s.preparedAt) })}
+                                {t('erp.payrollYear.statement.row', { number: s.sequence, people: s.peopleCount, day: formatDate(s.preparedAt) })}
                                 <StatementBadges s={s} />
                             </span>
-                            <Button variant="ghost" size="sm" onClick={() => setOpenId(s.id)} id={`erp-year-statement-${s.sequence}`} aria-label={t('erp.yearEnd.statement.seeNamed', { number: s.sequence })}>
-                                {t('erp.yearEnd.statement.see')}
+                            <Button variant="ghost" size="sm" onClick={() => setOpenId(s.id)} id={`erp-year-statement-${s.sequence}`} aria-label={t('erp.payrollYear.statement.seeNamed', { number: s.sequence })}>
+                                {t('erp.payrollYear.statement.see')}
                             </Button>
                         </li>
                     ))}
@@ -81,11 +81,11 @@ function StatementBadges({ s }: { s: YearStatementRow }) {
     return (
         <>
             <StatusBadge variant={YEAR_STATUS_VARIANT[s.status]} size="sm">
-                {t(`erp.yearEnd.status.${s.status}`)}
+                {t(`erp.payrollYear.status.${s.status}`)}
             </StatusBadge>
             {s.result && (
                 <StatusBadge variant={RESULT_VARIANT[s.result]} size="sm">
-                    {t(`erp.yearEnd.statement.result.${s.result}`)}
+                    {t(`erp.payrollYear.statement.result.${s.result}`)}
                 </StatusBadge>
             )}
         </>
@@ -99,9 +99,9 @@ function PrepareStatementModal({ year, onClose, onReread, onPrepared }: { year: 
     return (
         <HrDialog
             id="erp-year-statement-prepare"
-            title={t('erp.yearEnd.statement.prepareTitle', { year: year.taxYear })}
-            description={t('erp.yearEnd.statement.prepareDesc')}
-            submitLabel={t('erp.yearEnd.statement.prepareSubmit')}
+            title={t('erp.payrollYear.statement.prepareTitle', { year: year.taxYear })}
+            description={t('erp.payrollYear.statement.prepareDesc')}
+            submitLabel={t('erp.payrollYear.statement.prepareSubmit')}
             version={null}
             send={() => {
                 const body = { bookId: year.bookId, taxYear: year.taxYear };
@@ -115,13 +115,13 @@ function PrepareStatementModal({ year, onClose, onReread, onPrepared }: { year: 
                 return gaps.length === 0 ? null : (
                     <ul className="list-disc pl-5" id="erp-year-statement-gaps">
                         {gaps.map((g) => (
-                            <li key={`${g.employeeId}-${g.code}`}>{t('erp.yearEnd.statement.gapOf', { name: g.name ?? t('erp.hr.common.nameUnknown'), gap: t(`erp.yearEnd.statement.gap.${g.code}`) })}</li>
+                            <li key={`${g.employeeId}-${g.code}`}>{t('erp.payrollYear.statement.gapOf', { name: g.name ?? t('erp.hr.common.nameUnknown'), gap: t(`erp.payrollYear.statement.gap.${g.code}`) })}</li>
                         ))}
                     </ul>
                 );
             }}
         >
-            <p className="text-sm text-content-default">{t('erp.yearEnd.statement.prepareHow')}</p>
+            <p className="text-sm text-content-default">{t('erp.payrollYear.statement.prepareHow')}</p>
         </HrDialog>
     );
 }
@@ -140,10 +140,10 @@ function Statement({ id, today, onClose, onReread }: { id: string; today: string
     if (s && act === 'approve') return <ApproveStatementModal s={s} {...dialog} />;
     if (s && act === 'discard') return <DiscardYearModal what="statement" path={statementPath(s.id)} version={s.version} blocked={!s.can.discard} {...dialog} />;
     if (s && act === 'result') return <ResultModal s={s} today={today} {...dialog} />;
-    const title = t('erp.yearEnd.statement.title');
+    const title = t('erp.payrollYear.statement.title');
     return (
         <Sheet open onOpenChange={(next) => !next && onClose()} size="lg" title={title}>
-            <Sheet.Header title={title} description={s && t('erp.yearEnd.statement.row', { number: s.sequence, people: s.peopleCount, day: formatDate(s.preparedAt) })} />
+            <Sheet.Header title={title} description={s && t('erp.payrollYear.statement.row', { number: s.sequence, people: s.peopleCount, day: formatDate(s.preparedAt) })} />
             <Sheet.Body>
                 {!s && (
                     <p className="text-sm text-content-muted" role="status">
@@ -157,8 +157,8 @@ function Statement({ id, today, onClose, onReread }: { id: string; today: string
                                 <StatementBadges s={s} />
                             </span>
                             <p className="text-sm text-content-muted">
-                                {t('erp.yearEnd.preparedBy', { name: s.preparedByName ?? t('erp.hr.common.nameUnknown'), day: formatDate(s.preparedAt) })}
-                                {s.resultOn && ` ${t('erp.yearEnd.statement.answered', { day: formatDate(s.resultOn), reference: s.resultReference ?? '' })}`}
+                                {t('erp.payrollYear.preparedBy', { name: s.preparedByName ?? t('erp.hr.common.nameUnknown'), day: formatDate(s.preparedAt) })}
+                                {s.resultOn && ` ${t('erp.payrollYear.statement.answered', { day: formatDate(s.resultOn), reference: s.resultReference ?? '' })}`}
                             </p>
                         </div>
                         <StatementBody s={s} />
@@ -166,17 +166,17 @@ function Statement({ id, today, onClose, onReread }: { id: string; today: string
                             <div className="flex flex-wrap gap-compact">
                                 {s.can.approve && (
                                     <Button variant="secondary" size="sm" onClick={() => setAct('approve')} id="erp-year-statement-approve-open">
-                                        {t('erp.yearEnd.approve.open')}
+                                        {t('erp.payrollYear.approve.open')}
                                     </Button>
                                 )}
                                 {s.can.recordResult && (
                                     <Button variant="secondary" size="sm" onClick={() => setAct('result')} id="erp-year-statement-result-open">
-                                        {t('erp.yearEnd.statement.resultOpen')}
+                                        {t('erp.payrollYear.statement.resultOpen')}
                                     </Button>
                                 )}
                                 {s.can.discard && (
                                     <Button variant="secondary" size="sm" onClick={() => setAct('discard')} id="erp-year-statement-discard-open">
-                                        {t('erp.yearEnd.discard.open')}
+                                        {t('erp.payrollYear.discard.open')}
                                     </Button>
                                 )}
                             </div>
@@ -184,23 +184,23 @@ function Statement({ id, today, onClose, onReread }: { id: string; today: string
                         <OfficialFiles
                             files={s.files}
                             // One approved statement gives one file: saving it again is the kept one's own button.
-                            choices={s.can.writeFile && s.files.length === 0 ? [{ key: 'SPR73_6', label: t('erp.yearEnd.statement.writeFile'), path: `${statementPath(s.id)}/file`, body: {} }] : []}
+                            choices={s.can.writeFile && s.files.length === 0 ? [{ key: 'SPR73_6', label: t('erp.payrollYear.statement.writeFile'), path: `${statementPath(s.id)}/file`, body: {} }] : []}
                             program="NAP"
                             onWritten={reread}
                         />
                         <section className="space-y-compact" aria-labelledby="erp-year-statement-people-heading">
                             <Heading level={3} id="erp-year-statement-people-heading">
-                                {t('erp.yearEnd.statement.people')}
+                                {t('erp.payrollYear.statement.people')}
                             </Heading>
                             <ul className="divide-y divide-border-subtle text-sm" id="erp-year-statement-people">
                                 {s.people.map((p) => (
                                     <li key={`${p.employeeId}-${p.code}`} className="space-y-tight py-2">
                                         <span className="block break-words font-medium text-content-default">{p.name}</span>
-                                        <span className="block text-content-muted">{t(`erp.yearEnd.statement.code.${p.code}`)}</span>
+                                        <span className="block text-content-muted">{t(`erp.payrollYear.statement.code.${p.code}`)}</span>
                                         {p.code !== 8 && (
                                             <span className="block text-content-muted">
-                                                {t('erp.yearEnd.incomes.amounts', { income: amount(p.incomeMinor), contributions: amount(p.contributionsMinor), tax: amount(p.taxMinor) })}
-                                                {p.differenceMinor !== null && ` ${t('erp.yearEnd.statement.difference', { difference: t(`erp.yearEnd.difference.${differenceKey(p.differenceMinor)}`, { amount: amount(Math.abs(p.differenceMinor)) }) })}`}
+                                                {t('erp.payrollYear.incomes.amounts', { income: amount(p.incomeMinor), contributions: amount(p.contributionsMinor), tax: amount(p.taxMinor) })}
+                                                {p.differenceMinor !== null && ` ${t('erp.payrollYear.statement.difference', { difference: t(`erp.payrollYear.difference.${differenceKey(p.differenceMinor)}`, { amount: amount(Math.abs(p.differenceMinor)) }) })}`}
                                             </span>
                                         )}
                                     </li>
@@ -218,7 +218,7 @@ function StatementBody({ s }: { s: YearStatementView }) {
     const { t, amount } = usePayrollWords();
     return (
         <Facts
-            items={Object.entries(s.totals).map(([key, minor]) => ({ label: t(`erp.yearEnd.statement.total.${key}`), value: amount(minor), id: `erp-year-statement-${key}` }))}
+            items={Object.entries(s.totals).map(([key, minor]) => ({ label: t(`erp.payrollYear.statement.total.${key}`), value: amount(minor), id: `erp-year-statement-${key}` }))}
         />
     );
 }
@@ -231,14 +231,14 @@ function ApproveStatementModal({ s, ...dialog }: YearStepProps & { s: YearStatem
         <HrDialog
             {...dialog}
             id="erp-year-statement-approve"
-            title={t('erp.yearEnd.statement.approveTitle', { year: s.taxYear })}
-            description={t('erp.yearEnd.statement.approveDesc', { people: s.peopleCount })}
-            submitLabel={t('erp.yearEnd.statement.approveSubmit')}
+            title={t('erp.payrollYear.statement.approveTitle', { year: s.taxYear })}
+            description={t('erp.payrollYear.statement.approveDesc', { people: s.peopleCount })}
+            submitLabel={t('erp.payrollYear.statement.approveSubmit')}
             size="lg"
             blocked={!s.can.approve}
             version={s.version}
             send={(expectedVersion) => {
-                if (s.warningCodes.some((c) => !accepted.includes(c))) return t('erp.yearEnd.approve.warningsMissing');
+                if (s.warningCodes.some((c) => !accepted.includes(c))) return t('erp.payrollYear.approve.warningsMissing');
                 return send(`${statementPath(s.id)}/approve`, { expectedVersion, contentHash: s.contentHash, acceptedWarnings: s.warningCodes });
             }}
         >
@@ -259,21 +259,21 @@ function ResultModal({ s, today, ...dialog }: YearStepProps & { s: YearStatement
         <HrDialog
             {...dialog}
             id="erp-year-statement-result"
-            title={t('erp.yearEnd.statement.resultTitle')}
-            description={t('erp.yearEnd.statement.resultDesc')}
-            submitLabel={t('erp.yearEnd.statement.resultSubmit')}
+            title={t('erp.payrollYear.statement.resultTitle')}
+            description={t('erp.payrollYear.statement.resultDesc')}
+            submitLabel={t('erp.payrollYear.statement.resultSubmit')}
             blocked={!s.can.recordResult}
             version={s.version}
             send={(expectedVersion) => {
-                if (!result) return t('erp.yearEnd.statement.resultMissing');
-                if (!resultOn) return t('erp.yearEnd.money.dayMissing');
-                if (!reference.trim()) return t('erp.yearEnd.statement.referenceMissing');
+                if (!result) return t('erp.payrollYear.statement.resultMissing');
+                if (!resultOn) return t('erp.payrollYear.money.dayMissing');
+                if (!reference.trim()) return t('erp.payrollYear.statement.referenceMissing');
                 return send(`${statementPath(s.id)}/result`, { expectedVersion, result, reference: reference.trim(), resultOn });
             }}
         >
-            <ChoiceField id="erp-year-statement-result-what" label={t('erp.yearEnd.statement.resultWhat')} options={(['ACCEPTED', 'REFUSED'] as const).map((value) => ({ value, label: t(`erp.yearEnd.statement.result.${value}`) }))} value={result} onChange={setResult} />
-            <DayField id="erp-year-statement-result-day" label={t('erp.yearEnd.statement.resultDay')} value={resultOn} onChange={setResultOn} required />
-            <FormField label={t('erp.yearEnd.statement.reference')} description={t('erp.yearEnd.statement.referenceHint')} required>
+            <ChoiceField id="erp-year-statement-result-what" label={t('erp.payrollYear.statement.resultWhat')} options={(['ACCEPTED', 'REFUSED'] as const).map((value) => ({ value, label: t(`erp.payrollYear.statement.result.${value}`) }))} value={result} onChange={setResult} />
+            <DayField id="erp-year-statement-result-day" label={t('erp.payrollYear.statement.resultDay')} value={resultOn} onChange={setResultOn} required />
+            <FormField label={t('erp.payrollYear.statement.reference')} description={t('erp.payrollYear.statement.referenceHint')} required>
                 <Input id="erp-year-statement-result-reference" value={reference} maxLength={200} autoComplete="off" onChange={(e) => setReference(e.target.value)} />
             </FormField>
         </HrDialog>

@@ -158,7 +158,7 @@ const compute = (over: Partial<CitInput> = {}) => {
     const { findings, ...figures } = computeCit({
         ruleset, taxYear: 2026, incomeMinor: BigInt(50_000_000), netSalesMinor: BigInt(50_000_000), expenseMinor: BigInt(40_000_000), resultMoved: true,
         financialExpenseMinor: BigInt(0), assets: [], adjustments: [{ id: 'e1', code: '7150', amountMinor: BigInt(100_000) }],
-        losses: [{ year: 2024, amountMinor: BigInt(300_000), usedMinor: BigInt(100_000) }], advances: [{ id: 'e2', code: '03', amountMinor: BigInt(50_000) }], facts: FACTS, ...over,
+        losses: [{ year: 2024, amountMinor: BigInt(300_000), usedMinor: BigInt(100_000) }], advances: [{ id: 'e2', code: '03', amountMinor: BigInt(50_000) }], expenseBases: [], facts: FACTS, ...over,
     });
     return { findings: [...findings], figures };
 };
@@ -178,12 +178,13 @@ interface Year {
     bookedTaxMinor?: string;
     input?: Partial<CitInput>;
     canManage?: boolean;
+    profile?: unknown;
 }
 const stated = (facts: Record<string, unknown> = {}) => ({ version: 7, updatedAt: '2027-01-11T08:00:00.000Z', updatedByUserId: 'u-ana', facts: { ...FACTS, ...facts } });
 
-function yearOf({ basis = 'PROVISIONAL', unavailable, findings = [], entries = [entry()], facts = stated(), bookedTaxMinor = '0', input, canManage = true }: Year = {}): CitYearWire {
+function yearOf({ basis = 'PROVISIONAL', unavailable, findings = [], entries = [entry()], facts = stated(), bookedTaxMinor = '0', input, canManage = true, profile = null }: Year = {}): CitYearWire {
     return {
-        bookId: 'b1', taxYear: 2026, facts, entries, moreRemovedEntries: false, can: { manage: canManage },
+        bookId: 'b1', taxYear: 2026, facts, entries, profile: { revision: profile ? 3 : 0, savedAt: profile ? '2027-01-12T08:00:00.000Z' : null, value: profile, taxpayerId: '131071587', entityLabel: 'Acme Ltd' }, moreRemovedEntries: false, can: { manage: canManage },
         rules: unavailable === 'ERP_FILING_NO_RULES' ? null : { version: ruleset!.version, status: ruleset!.status, basis: ruleset!.basis, currency: 'EUR', form: ruleset!.form },
         reading: unavailable
             ? { basis: null, unavailable, months: unavailable === 'ERP_CIT_MONTHS_NOT_CLOSED' ? ['2026-11', '2026-12'] : [] }
@@ -557,6 +558,43 @@ describe("the year's facts", () => {
     });
 });
 
+describe("the company's details for the file", () => {
+    const COMPANY = {
+        companyName: 'Acme Ltd', entityKind: 'NON_FINANCIAL', address: { region: null, municipality: null, city: 'Sofia', street: '1 Vitosha', postalCode: '1000' },
+        representatives: [{ name: 'Ana Ivanova', personalNumber: '******1234' }], accountant: { kind: 'FIRM', name: 'Books Ltd', companyNumber: '131071587' },
+        activityCode: '62100', activityName: 'Programming', hasPlaceAbroad: false, hasIncomeAbroad: false, refund: null,
+    };
+
+    it('shows a personal number by its last four digits and sends it back as it was read', async () => {
+        fetchMock.mockImplementation(() => respond(200, { revision: 4 }));
+        renderYear({ profile: COMPANY }, { view: 'facts' });
+        expect(byId('erp-cit-company')).toHaveTextContent('******1234');
+        await press('erp-cit-company-change');
+        type('erp-cit-company-address.city', 'Plovdiv');
+        await press('erp-cit-company-form-confirm');
+        expect(sent()).toMatchObject({
+            url: `${ROOT}/profile`, method: 'PUT',
+            body: { bookId: 'b1', expectedRevision: 3, profile: { address: { city: 'Plovdiv' }, representatives: [{ personalNumber: '******1234' }], refund: null } },
+        });
+    });
+
+    it('marks a field the rules refuse before anything is sent', async () => {
+        renderYear({ profile: COMPANY }, { view: 'facts' });
+        await press('erp-cit-company-change');
+        type('erp-cit-company-accountant.companyNumber', '131071588');
+        await press('erp-cit-company-form-confirm');
+        expect(byId('erp-cit-company-form-error')).not.toBeEmptyDOMElement();
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+});
+
+it('shows each tax on expenses with what it is worked out from', () => {
+    renderYear({ input: { expenseBases: [{ id: 'x1', kind: 'REPRESENTATION', amountMinor: BigInt(200_000), lessMinor: BigInt(0) }] } });
+    const line = screen.getByTestId('erp-cit-expense-tax-REPRESENTATION');
+    expect(line).toHaveTextContent(money('200000'));
+    expect(line).toHaveTextContent(money('20000'));
+});
+
 describe('the frozen schedule of an approved packet', () => {
     const content = (over: Record<string, unknown> = {}) => ({
         contract: CIT_CONTENT_CONTRACT, document: 'WORKING_SCHEDULE', notice: 'n', noticeBg: 'n', bookCode: 'MAIN', entity: 'Acme Ltd', taxYear: 2026, currency: 'EUR',
@@ -571,9 +609,16 @@ describe('the frozen schedule of an approved packet', () => {
         expect(screen.getByTestId('erp-cit-packet-left-out')).toHaveTextContent('SOMETHING_NEW');
     });
 
+    it('still reads a schedule frozen before the taxes on expenses were part of it', () => {
+        const { expenseTaxes: _later, ...earlier } = compute().figures;
+        render(<CitPacketContent content={content({ contract: 'inflect-cit-schedule/1', computation: earlier })} currency="EUR" />);
+        expect(screen.getByTestId('erp-cit-row-7150')).toBeInTheDocument();
+        expect(byId('erp-cit-expense-taxes')).toBeNull();
+    });
+
     it.each<[string, unknown]>([
         ['nothing', null],
-        ['another version', content({ contract: 'inflect-cit-schedule/2' })],
+        ['another version', content({ contract: 'inflect-cit-schedule/3' })],
         ['lines of another shape', content({ computation: { ...compute().figures, rows: [{ code: '0100' }] } })],
         ['an amount that is no number', content({ computation: { ...compute().figures, taxDueMinor: '12.50' } })],
         ['a list', []],

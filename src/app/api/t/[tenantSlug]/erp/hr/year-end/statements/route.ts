@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { requirePermission } from '@/lib/security/permission-middleware';
 import { payResponse } from '@/lib/erp/pay-response';
-import { YearStatementBody } from '@/app-layer/schemas/erp/year-end.schemas';
+import { YearStatementBody } from '@/app-layer/schemas/erp/payroll-year-end.schemas';
 import { prepareYearStatement } from '@/app-layer/usecases/erp/hr/year-end/statements';
 
 type Params = { tenantSlug: string };

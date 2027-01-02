@@ -335,9 +335,10 @@ const RICH_TEXT_COVERAGE: Readonly<
     ErpTaxBridgeSignoff: { usecases: ['src/app-layer/usecases/erp/tax-packages.ts'], sanitizer: 'sanitizePlainText' },
     // P19 — a tax adjustment's explanation, and the names, addresses and accounts a
     // SAF-T file carries, each value sanitised before it is checked and stored.
+    ErpCitProfile: { usecases: ['src/app-layer/usecases/erp/details-support.ts'], sanitizer: 'sanitizePlainText' },
     ErpCitEntry: { usecases: ['src/app-layer/usecases/erp/cit/entries.ts'], sanitizer: 'sanitizePlainText' },
-    ErpSaftProfile: { usecases: ['src/app-layer/usecases/erp/saft/profile.ts'], sanitizer: 'sanitizePlainText' },
-    ErpSaftParty: { usecases: ['src/app-layer/usecases/erp/saft/profile.ts'], sanitizer: 'sanitizePlainText' },
+    ErpSaftProfile: { usecases: ['src/app-layer/usecases/erp/details-support.ts'], sanitizer: 'sanitizePlainText' },
+    ErpSaftParty: { usecases: ['src/app-layer/usecases/erp/details-support.ts'], sanitizer: 'sanitizePlainText' },
     // P06.3a — a presentation's recipient and note go through `quoteText` too.
     CrmQuotePresentation: { usecases: ['src/app-layer/usecases/crm/quote-values.ts'], sanitizer: 'sanitizePlainText' },
     // P06.3b — a finance queue step's note goes through `quoteText` too.

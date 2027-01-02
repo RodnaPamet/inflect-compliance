@@ -12,7 +12,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
 import type { YearOverview, YearPersonRow, YearPersonView, YearSettlementView } from '@/app-layer/usecases/erp/hr/year-end/views';
-import { DONATION_CODES, type YearFacts } from '@/lib/erp/year-end/contract';
+import { DONATION_CODES, type YearFacts } from '@/lib/erp/hr/year-end/contract';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { saveBlob } from '@/lib/save-blob';
 import { useTenantApiUrl } from '@/lib/tenant-context-provider';
@@ -49,7 +49,7 @@ export function YearPerson({ row, year, today, onClose, onReread }: { row: YearP
     const mayPrepare = year.can.prepare && !row.own && (row.settlementId ? s !== undefined && s.status !== 'PREPARED' : person.data?.can.prepare === true);
     return (
         <Sheet open onOpenChange={(next) => !next && onClose()} size="lg" title={title}>
-            <Sheet.Header title={title} description={t('erp.yearEnd.person.subtitle', { year: year.taxYear })} />
+            <Sheet.Header title={title} description={t('erp.payrollYear.person.subtitle', { year: year.taxYear })} />
             <Sheet.Body>
                 {failed && <InlineNotice variant="error">{t('erp.hr.common.loadFailed')}</InlineNotice>}
                 {!failed && !s && !person.data && (
@@ -60,7 +60,7 @@ export function YearPerson({ row, year, today, onClose, onReread }: { row: YearP
                 <div className="space-y-section" id="erp-year-person">
                     {row.own && (
                         <InlineNotice variant="info" id="erp-year-person-own">
-                            {t('erp.yearEnd.person.own')}
+                            {t('erp.payrollYear.person.own')}
                         </InlineNotice>
                     )}
                     {!row.settlementId && person.data && <PayrollFigures payroll={person.data.payroll} />}
@@ -69,22 +69,22 @@ export function YearPerson({ row, year, today, onClose, onReread }: { row: YearP
                         <div className="flex flex-wrap gap-compact" id="erp-year-person-acts">
                             {s?.can.approve && (
                                 <Button variant="secondary" size="sm" onClick={() => setAct('approve')} id="erp-year-approve-open">
-                                    {t('erp.yearEnd.approve.open')}
+                                    {t('erp.payrollYear.approve.open')}
                                 </Button>
                             )}
                             {s?.can.recordDifference && (
                                 <Button variant="secondary" size="sm" onClick={() => setAct('difference')} id="erp-year-difference-open">
-                                    {t('erp.yearEnd.money.open')}
+                                    {t('erp.payrollYear.money.open')}
                                 </Button>
                             )}
                             {mayPrepare && (
                                 <Button variant="secondary" size="sm" onClick={() => setAct('prepare')} loading={act === 'prepare' && !person.error} id="erp-year-prepare-open">
-                                    {t(row.settlementId ? 'erp.yearEnd.prepare.again' : 'erp.yearEnd.prepare.open')}
+                                    {t(row.settlementId ? 'erp.payrollYear.prepare.again' : 'erp.payrollYear.prepare.open')}
                                 </Button>
                             )}
                             {s?.can.discard && (
                                 <Button variant="secondary" size="sm" onClick={() => setAct('discard')} id="erp-year-discard-open">
-                                    {t('erp.yearEnd.discard.open')}
+                                    {t('erp.payrollYear.discard.open')}
                                 </Button>
                             )}
                         </div>
@@ -102,9 +102,9 @@ export function PayrollFigures({ payroll: p }: { payroll: YearPersonView['payrol
     return (
         <section className="space-y-compact" aria-labelledby="erp-year-payroll-heading" id="erp-year-payroll">
             <Heading level={3} id="erp-year-payroll-heading">
-                {t('erp.yearEnd.payroll.title')}
+                {t('erp.payrollYear.payroll.title')}
             </Heading>
-            <Facts items={(['taxableMinor', 'contributionsMinor', 'taxMinor', ...more] as const).map((k) => ({ label: t(`erp.yearEnd.payroll.${k}`), value: amount(p[k]) }))} />
+            <Facts items={(['taxableMinor', 'contributionsMinor', 'taxMinor', ...more] as const).map((k) => ({ label: t(`erp.payrollYear.payroll.${k}`), value: amount(p[k]) }))} />
         </section>
     );
 }
@@ -120,25 +120,25 @@ export function SettlementBody({ s }: { s: YearSettlementView }) {
             <div className="space-y-compact">
                 <span className="flex flex-wrap items-center gap-tight">
                     <StatusBadge variant={YEAR_STATUS_VARIANT[s.status]} size="sm">
-                        {t(`erp.yearEnd.status.${s.status}`)}
+                        {t(`erp.payrollYear.status.${s.status}`)}
                     </StatusBadge>
-                    <span className="text-xs text-content-muted">{t('erp.yearEnd.revision', { number: s.revision })}</span>
+                    <span className="text-xs text-content-muted">{t('erp.payrollYear.revision', { number: s.revision })}</span>
                 </span>
                 <p className="text-sm text-content-muted">
-                    {t('erp.yearEnd.preparedBy', { name: s.preparedByName ?? t('erp.hr.common.nameUnknown'), day: formatDate(s.preparedAt) })}
-                    {s.decidedAt && ` ${t(`erp.yearEnd.decidedBy.${s.status}`, { name: s.decidedByName ?? t('erp.hr.common.nameUnknown'), day: formatDate(s.decidedAt) })}`}
-                    {s.discardCode && ` ${t(`erp.yearEnd.discard.code.${s.discardCode}`)}`}
+                    {t('erp.payrollYear.preparedBy', { name: s.preparedByName ?? t('erp.hr.common.nameUnknown'), day: formatDate(s.preparedAt) })}
+                    {s.decidedAt && ` ${t(`erp.payrollYear.decidedBy.${s.status}`, { name: s.decidedByName ?? t('erp.hr.common.nameUnknown'), day: formatDate(s.decidedAt) })}`}
+                    {s.discardCode && ` ${t(`erp.payrollYear.discard.code.${s.discardCode}`)}`}
                 </p>
                 {s.outdated && s.status !== 'DISCARDED' && (
                     <InlineNotice variant="warning" id="erp-year-outdated">
-                        {t(`erp.yearEnd.outdated.${s.status}`)}
+                        {t(`erp.payrollYear.outdated.${s.status}`)}
                     </InlineNotice>
                 )}
                 {s.warningCodes.length > 0 && (
-                    <InlineNotice variant="warning" id="erp-year-warnings" title={t('erp.yearEnd.warningsTitle')}>
+                    <InlineNotice variant="warning" id="erp-year-warnings" title={t('erp.payrollYear.warningsTitle')}>
                         <ul className="space-y-tight">
                             {s.warningCodes.map((code) => (
-                                <li key={code}>{t(`erp.yearEnd.finding.${code}`)}</li>
+                                <li key={code}>{t(`erp.payrollYear.finding.${code}`)}</li>
                             ))}
                         </ul>
                     </InlineNotice>
@@ -146,22 +146,22 @@ export function SettlementBody({ s }: { s: YearSettlementView }) {
             </div>
             <section className="space-y-compact" aria-labelledby="erp-year-result-heading" id="erp-year-result">
                 <Heading level={3} id="erp-year-result-heading">
-                    {t('erp.yearEnd.result.title')}
+                    {t('erp.payrollYear.result.title')}
                 </Heading>
-                {settled === null && <p className="text-sm text-content-muted">{t('erp.yearEnd.result.notSettled')}</p>}
+                {settled === null && <p className="text-sm text-content-muted">{t('erp.payrollYear.result.notSettled')}</p>}
                 <Facts
                     items={[
                         ...(settled
                             ? [
-                                  { label: t('erp.yearEnd.result.base'), value: amount(settled.baseMinor) },
-                                  ...Object.entries(settled.reliefs).filter(([, minor]) => minor > 0).map(([relief, minor]) => ({ label: t(`erp.yearEnd.relief.${relief}`), value: amount(minor) })),
+                                  { label: t('erp.payrollYear.result.base'), value: amount(settled.baseMinor) },
+                                  ...Object.entries(settled.reliefs).filter(([, minor]) => minor > 0).map(([relief, minor]) => ({ label: t(`erp.payrollYear.relief.${relief}`), value: amount(minor) })),
                               ]
                             : []),
-                        ...DONATION_CODES.filter((c) => donated[c] > 0).map((c) => ({ label: t(`erp.yearEnd.donation.${c}`), value: amount(donated[c]) })),
-                        ...(settled ? [{ label: t('erp.yearEnd.result.reducedBase'), value: amount(settled.reducedBaseMinor) }, { label: t('erp.yearEnd.result.tax'), value: amount(settled.taxMinor) }] : []),
-                        { label: t('erp.yearEnd.result.withheld'), value: amount(s.figures.withheldMinor) },
-                        ...(settled ? [{ label: t('erp.yearEnd.col.difference'), value: t(`erp.yearEnd.difference.${differenceKey(difference)}`, { amount: amount(Math.abs(difference)) }), id: 'erp-year-difference' }] : []),
-                        ...(s.difference ? [{ label: t('erp.yearEnd.money.became'), value: movedText(s.difference, t, amount), id: 'erp-year-moved' }] : []),
+                        ...DONATION_CODES.filter((c) => donated[c] > 0).map((c) => ({ label: t(`erp.payrollYear.donation.${c}`), value: amount(donated[c]) })),
+                        ...(settled ? [{ label: t('erp.payrollYear.result.reducedBase'), value: amount(settled.reducedBaseMinor) }, { label: t('erp.payrollYear.result.tax'), value: amount(settled.taxMinor) }] : []),
+                        { label: t('erp.payrollYear.result.withheld'), value: amount(s.figures.withheldMinor) },
+                        ...(settled ? [{ label: t('erp.payrollYear.col.difference'), value: t(`erp.payrollYear.difference.${differenceKey(difference)}`, { amount: amount(Math.abs(difference)) }), id: 'erp-year-difference' }] : []),
+                        ...(s.difference ? [{ label: t('erp.payrollYear.money.became'), value: movedText(s.difference, t, amount), id: 'erp-year-moved' }] : []),
                     ]}
                 />
             </section>
@@ -169,18 +169,18 @@ export function SettlementBody({ s }: { s: YearSettlementView }) {
             {(s.figures.incomes.length > 1 || s.figures.untaxed.length > 0) && (
                 <section className="space-y-compact" aria-labelledby="erp-year-incomes-heading">
                     <Heading level={3} id="erp-year-incomes-heading">
-                        {t('erp.yearEnd.incomes.title')}
+                        {t('erp.payrollYear.incomes.title')}
                     </Heading>
                     <ul className="divide-y divide-border-subtle text-sm">
                         {s.figures.incomes.slice(1).map((i) => (
                             <li key={i.employerId} className="space-y-tight py-2">
-                                <span className="block break-words text-content-default">{t('erp.yearEnd.incomes.employer', { name: i.name, id: i.employerId })}</span>
-                                <span className="block text-content-muted">{t('erp.yearEnd.incomes.amounts', { income: amount(i.taxableMinor), contributions: amount(i.contributionsMinor), tax: amount(i.taxMinor) })}</span>
+                                <span className="block break-words text-content-default">{t('erp.payrollYear.incomes.employer', { name: i.name, id: i.employerId })}</span>
+                                <span className="block text-content-muted">{t('erp.payrollYear.incomes.amounts', { income: amount(i.taxableMinor), contributions: amount(i.contributionsMinor), tax: amount(i.taxMinor) })}</span>
                             </li>
                         ))}
                         {s.figures.untaxed.map((u) => (
                             <li key={u.code} className="flex items-baseline justify-between gap-default py-2">
-                                <span className="min-w-0 break-words text-content-default">{t(`erp.yearEnd.untaxed.${u.code}`)}</span>
+                                <span className="min-w-0 break-words text-content-default">{t(`erp.payrollYear.untaxed.${u.code}`)}</span>
                                 <span className="shrink-0 tabular-nums text-content-muted">{amount(u.amountMinor)}</span>
                             </li>
                         ))}
@@ -189,7 +189,7 @@ export function SettlementBody({ s }: { s: YearSettlementView }) {
             )}
             <section className="space-y-compact" aria-labelledby="erp-year-stated-heading" id="erp-year-stated">
                 <Heading level={3} id="erp-year-stated-heading">
-                    {t('erp.yearEnd.stated.title')}
+                    {t('erp.payrollYear.stated.title')}
                 </Heading>
                 <Facts items={statedFacts(s.facts, t)} />
             </section>
@@ -198,26 +198,26 @@ export function SettlementBody({ s }: { s: YearSettlementView }) {
 }
 
 function movedText(d: NonNullable<YearSettlementView['difference']>, t: ReturnType<typeof usePayrollWords>['t'], amount: (minor: number) => string): string {
-    if (d.movedOn === null) return t('erp.yearEnd.money.noneMoved', { reference: d.reference });
-    return t(d.movedMinor > 0 ? 'erp.yearEnd.money.withheldOn' : 'erp.yearEnd.money.givenBackOn', { amount: amount(Math.abs(d.movedMinor)), day: formatDate(d.movedOn), reference: d.reference });
+    if (d.movedOn === null) return t('erp.payrollYear.money.noneMoved', { reference: d.reference });
+    return t(d.movedMinor > 0 ? 'erp.payrollYear.money.withheldOn' : 'erp.payrollYear.money.givenBackOn', { amount: amount(Math.abs(d.movedMinor)), day: formatDate(d.movedOn), reference: d.reference });
 }
 
 /** The person's statements and papers, so that a second pair of eyes can ask for each. */
 function statedFacts(f: YearFacts, t: ReturnType<typeof usePayrollWords>['t']): Fact[] {
-    const paper = (on: string | null) => (on === null ? t('erp.yearEnd.stated.paperMissing') : t('erp.yearEnd.stated.paper', { day: formatDate(on) }));
+    const paper = (on: string | null) => (on === null ? t('erp.payrollYear.stated.paperMissing') : t('erp.payrollYear.stated.paper', { day: formatDate(on) }));
     const reliefs = (['capacity', 'insurance', 'lifeHealth', 'retirement', 'donations', 'children', 'disabledChildren'] as const).flatMap((r) => {
         const held = f[r];
-        return held === null ? [] : [{ label: t(`erp.yearEnd.relief.${r}`), value: 'count' in held ? t('erp.yearEnd.stated.counted', { count: held.count, paper: paper(held.paperOn) }) : paper(held.paperOn) }];
+        return held === null ? [] : [{ label: t(`erp.payrollYear.relief.${r}`), value: 'count' in held ? t('erp.payrollYear.stated.counted', { count: held.count, paper: paper(held.paperOn) }) : paper(held.paperOn) }];
     });
     return [
-        { label: t('erp.yearEnd.form.name'), value: [f.firstName, f.middleName, f.familyName].filter(Boolean).join(' ') },
-        { label: t('erp.yearEnd.form.mainEmployer'), value: t(`erp.yearEnd.main.${f.mainEmployer ? 'YES' : 'NO'}`) },
-        { label: t('erp.yearEnd.form.reference'), value: f.statementReference },
-        ...(f.debts ? [{ label: t('erp.yearEnd.form.debts'), value: `${t(`erp.yearEnd.debts.${f.debts}`)} ${paper(f.debtsPaperOn)}` }] : []),
+        { label: t('erp.payrollYear.form.name'), value: [f.firstName, f.middleName, f.familyName].filter(Boolean).join(' ') },
+        { label: t('erp.payrollYear.form.mainEmployer'), value: t(`erp.payrollYear.main.${f.mainEmployer ? 'YES' : 'NO'}`) },
+        { label: t('erp.payrollYear.form.reference'), value: f.statementReference },
+        ...(f.debts ? [{ label: t('erp.payrollYear.form.debts'), value: `${t(`erp.payrollYear.debts.${f.debts}`)} ${paper(f.debtsPaperOn)}` }] : []),
         ...reliefs,
-        ...f.otherEmployers.map((o, i) => ({ label: t('erp.yearEnd.stated.certificateOf', { number: i + 1, name: o.name }), value: o.reference })),
-        ...(f.sickPay ? [{ label: t('erp.yearEnd.form.sickPay'), value: t(`erp.yearEnd.sickPay.${f.sickPay}`) }] : []),
-        ...(f.rounding ? [{ label: t('erp.yearEnd.form.rounding'), value: t(`erp.yearEnd.rounding.${f.rounding}`) }] : []),
+        ...f.otherEmployers.map((o, i) => ({ label: t('erp.payrollYear.stated.certificateOf', { number: i + 1, name: o.name }), value: o.reference })),
+        ...(f.sickPay ? [{ label: t('erp.payrollYear.form.sickPay'), value: t(`erp.payrollYear.sickPay.${f.sickPay}`) }] : []),
+        ...(f.rounding ? [{ label: t('erp.payrollYear.form.rounding'), value: t(`erp.payrollYear.rounding.${f.rounding}`) }] : []),
     ];
 }
 
@@ -238,11 +238,11 @@ function Certificate({ settlementId, taxYear }: { settlementId: string; taxYear:
     return (
         <section className="space-y-compact" aria-labelledby="erp-year-certificate-heading">
             <Heading level={3} id="erp-year-certificate-heading">
-                {t('erp.yearEnd.certificate.title')}
+                {t('erp.payrollYear.certificate.title')}
             </Heading>
-            <p className="text-sm text-content-muted">{t('erp.yearEnd.certificate.how')}</p>
+            <p className="text-sm text-content-muted">{t('erp.payrollYear.certificate.how')}</p>
             <Button variant="secondary" size="sm" onClick={() => void save()} loading={state === 'busy'} disabled={state === 'busy'} id="erp-year-certificate">
-                {t('erp.yearEnd.certificate.save')}
+                {t('erp.payrollYear.certificate.save')}
             </Button>
             {state === 'failed' && (
                 <p className="text-sm text-content-error" role="alert">

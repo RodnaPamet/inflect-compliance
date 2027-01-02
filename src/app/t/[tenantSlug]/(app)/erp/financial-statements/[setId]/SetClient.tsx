@@ -216,7 +216,7 @@ export function SetClient({
             {line && <LineSheet key={line} set={set} line={line} onLine={setLine} onClose={() => setLine(null)} />}
             {dialog && (dialog.kind === 'submit' || dialog.kind === 'approve' || dialog.kind === 'return' || dialog.kind === 'withdraw') && <StepModal step={setStep(dialog.kind)} {...modal} />}
             {dialog?.kind === 'sign' && <SignatureModal set={set} signers={signers} today={today} {...modal} />}
-            {dialog?.kind === 'publish' && <PublicationModal set={set} attached={attached} today={today} {...modal} />}
+            {dialog?.kind === 'publish' && <PublicationModal set={set} attached={attached} publications={publications} today={today} {...modal} />}
             {dialog?.kind === 'filed' && <FiledModal bookId={set.bookId} made={dialog.made} today={today} {...modal} />}
             {dialog?.kind === 'withdrawPackage' && <StepModal step={packageStep(dialog.made)} {...modal} />}
         </EntityDetailLayout>
