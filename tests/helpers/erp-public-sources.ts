@@ -47,6 +47,8 @@ const NAMED_ADDRESSES: Readonly<Record<string, readonly string[]>> = {
     'src/lib/erp/checks/checks-ui.ts': ['https://ec.europa.eu/taxation_customs/vies/'],
     // Where the rates of late interest were read: a link for a person, never asked (P31).
     'src/lib/erp/late-interest.ts': ['https://www.ecb.europa.eu/stats/policy_and_exchange_rates/'],
+    // Where each authority published the file layout that is pinned: kept as its source, never asked (P32).
+    'src/lib/erp/official/pins.ts': ['https://www.noi.bg/wp-content/uploads/', 'https://nra.web.egov.bg/upload/'],
     'src/lib/erp/nap-links-ui.ts': ['https://nra.bg', 'https://portal.nra.bg'],
     'src/lib/erp/duties/catalogue.ts': ['https://dv.parliament.bg/', 'https://www.noi.bg/', 'https://www.mlsp.government.bg/', 'https://www.registryagency.bg/'],
 };
