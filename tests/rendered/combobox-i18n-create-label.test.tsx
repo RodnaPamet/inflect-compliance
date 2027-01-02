@@ -114,7 +114,7 @@ async function openCreatable() {
 }
 
 function searchInput(): HTMLInputElement {
-    const el = document.querySelector('[cmdk-input]');
+    const el = document.querySelector('input[role="combobox"]');
     if (!el) throw new Error('combobox search input never rendered');
     return el as HTMLInputElement;
 }
@@ -166,6 +166,12 @@ describe('Combobox create-row defaults are localised', () => {
         // The `{search}` placeholder must be substituted, not rendered.
         expect(text).not.toContain('{search}');
         expect(text).not.toContain('createLabel');
+    });
+
+    it('bg: a list without a name of its own gets a Cyrillic one', async () => {
+        mockLocale.current = 'bg';
+        await openCreatable();
+        expect(screen.getByRole('listbox')).toHaveAccessibleName('Опции');
     });
 
     it('a caller-supplied createLabel still wins over the catalogue', async () => {

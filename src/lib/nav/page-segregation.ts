@@ -161,7 +161,9 @@ export const MAIN_PAGES: readonly string[] = [
     '/erp/close',
     '/erp/financial-statements',
     // P19: the tax filing calendar, its decisions and its submissions.
+    '/erp/deadlines',
     '/erp/filings',
+    '/erp/mandates',
     // P20.3c: the bank of a book, a rail destination.
     '/erp/bank',
     // P25.2c: stock and the clerk's warehouse page, rail destinations.
@@ -178,6 +180,8 @@ export const MAIN_PAGES: readonly string[] = [
     '/erp/bills',
     '/erp/customers',
     '/erp/suppliers',
+    // P31: who owes the company what, and the reminders a person reads first.
+    '/erp/receivables',
     '/erp/books',
     // P25.3d2: the direct sales orders, a rail destination.
     '/erp/sales-orders',
@@ -303,6 +307,8 @@ export const SUBPAGES: readonly string[] = [
     '/admin/crm/stock',
     // P10.3b: its delivery-note templates.
     '/admin/crm/delivery-notes',
+    // Audit round 2: a former member's private records, handed over.
+    '/admin/crm/record-handover',
     // Islestone module A4a: the PM module's section (decision 822).
     '/admin/pm',
     '/admin/pm/teams',

@@ -12,16 +12,18 @@ import { CopyText } from '@/components/ui/copy-text';
 import { FormField } from '@/components/ui/form-field';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { Input } from '@/components/ui/input';
+import { NAP_CREDENTIAL_KINDS, type NapCredentialKind } from '@/lib/erp/nap-credential';
 import { addDays, authorityBody, NAP_AUTHORITIES_PATH, NAP_MAX_DAYS, NAP_SERVICES, type AuthorityField, type AuthorityForm } from '@/lib/erp/setup-ui';
 import { ActModal } from '../_shared/ActModal';
 import { useDocAct } from '../_shared/use-doc-act';
 import { useErpT } from '../_shared/use-erp-ui';
-import { DateField } from './fields';
+import { DateField, PickField } from './fields';
 import { useFieldRefusal } from './use-field-refusal';
 
-const FIELDS: readonly AuthorityField[] = ['representativeRef', 'services', 'secretRef', 'delegationEvidenceRef', 'validFrom', 'validTo'];
+const FIELDS: readonly AuthorityField[] = ['representativeRef', 'services', 'credentialKind', 'secretRef', 'delegationEvidenceRef', 'validFrom', 'validTo'];
 const REFUSALS = {
     ERP_SECRET_REFUSED: 'erp.setup.refusal.ERP_SECRET_REFUSED',
+    ERP_NAP_CREDENTIAL_NOT_ACCEPTED: 'erp.setup.refusal.ERP_NAP_CREDENTIAL_NOT_ACCEPTED',
     ERP_NAP_AUTHORITY_TOO_LONG: 'erp.setup.refusal.ERP_NAP_AUTHORITY_TOO_LONG',
 } as const;
 
@@ -34,7 +36,7 @@ export function NapRequestModal({ taxpayerId, today, onClose, onSaved }: {
 }) {
     const t = useErpT();
     const [form, setForm] = useState<AuthorityForm>({
-        representativeRef: '', services: ['VAT_RETURN', 'VIES_RETURN'], keptAt: '', delegationEvidenceRef: '', validFrom: today, validTo: addDays(today, NAP_MAX_DAYS),
+        representativeRef: '', services: ['VAT_RETURN', 'VIES_RETURN'], credentialKind: '', keptAt: '', delegationEvidenceRef: '', validFrom: today, validTo: addDays(today, NAP_MAX_DAYS),
     });
     const [code, setCode] = useState<string | null>(null);
     const field = useFieldRefusal('authority', FIELDS);
@@ -102,6 +104,15 @@ export function NapRequestModal({ taxpayerId, today, onClose, onSaved }: {
                         ))}
                         {field.errorOf('services') && <p className="text-sm text-content-error">{field.errorOf('services')}</p>}
                     </div>
+                    <PickField
+                        id="erp-setup-nap-credential"
+                        label={t('erp.setup.authority.credentialKind')}
+                        description={t('erp.setup.authority.credentialKindHint')}
+                        error={field.errorOf('credentialKind')}
+                        options={NAP_CREDENTIAL_KINDS.map((kind) => ({ value: kind, label: t(`erp.setup.napCredential.${kind}`) }))}
+                        value={form.credentialKind}
+                        onChange={(kind) => change({ credentialKind: kind as NapCredentialKind })}
+                    />
                     {text('delegationEvidenceRef', 'erp-setup-nap-proof', 120)}
                     {text('keptAt', 'erp-setup-nap-kept', 200)}
                     <DateField id="erp-setup-nap-from" label={t('erp.setup.authority.validFrom')} error={field.errorOf('validFrom')} value={form.validFrom} onChange={(validFrom) => change({ validFrom })} />

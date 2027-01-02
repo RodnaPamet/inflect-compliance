@@ -58,6 +58,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpAllocation: 'tests/integration/erp-open-items.test.ts',
     ErpOpenItemDispute: 'tests/integration/erp-open-items.test.ts',
     ErpDueReminder: 'tests/integration/erp-open-items.test.ts',
+    ErpLateInterestRate: 'tests/integration/erp-collection.test.ts',
     // Inflect Business P25.1a: ERP's stock master data and purchasing set-up.
     // Through B's own context with RLS live, B reads none of A's rows in any of
     // the eight tables, cannot write one naming A and cannot change one of A's;
@@ -115,6 +116,8 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpTaxBridgeSignoff: 'tests/integration/erp-tax-packages.test.ts',
     // The self-charge protocol and the invoice the VAT Act asks for.
     ErpSelfChargeProtocol: 'tests/integration/erp-vat-month.test.ts',
+    ErpVatNumberCheck: 'tests/integration/erp-public-checks.test.ts',
+    ErpDutyRecord: 'tests/integration/erp-deadlines.test.ts',
     // Inflect Business P22 — employment records and attendance.
     ErpEmployment: 'tests/integration/erp-hr-records.test.ts',
     ErpEmployeeStatutoryRecord: 'tests/integration/erp-hr-records.test.ts',
@@ -168,6 +171,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpPayrollPostingMap: 'tests/integration/erp-payroll-schema.test.ts',
     ErpPayTerms: 'tests/integration/erp-payroll-schema.test.ts',
     ErpPayComponent: 'tests/integration/erp-payroll-schema.test.ts',
+    ErpReliefStatement: 'tests/integration/erp-payroll-schema.test.ts',
     ErpPayRun: 'tests/integration/erp-payroll-schema.test.ts',
     ErpPayslip: 'tests/integration/erp-payroll-schema.test.ts',
     ErpPayrollObligation: 'tests/integration/erp-payroll-schema.test.ts',

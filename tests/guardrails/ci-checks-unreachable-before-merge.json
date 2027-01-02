@@ -24,9 +24,14 @@
         "reason": "Runs only when the `collector_image` path filter fires: deploy/collector/**, the publish workflow, .trivyignore or ci.yml. The image's build context is deploy/collector/ alone, so no other change can alter it; ci.yml's `Postgres image` and `TEI image` jobs are gated the same way and for the same reason.",
         "coveredBy": "Every pull request that can change the image runs it: the Dockerfile, the wrapper, the smoke test and the publish workflow all sit inside the filter, and so does the Trivy exemptions file. tests/guards/collector-image.test.ts runs in Ratchets on every pull request and holds the base's digest pin, a checksum per fetched artefact, the per-provider FDW and mod pins, the cleared ENTRYPOINT, the removed gosu, the base `apt-get upgrade`, the wrapper's stderr-only logging and its `exec`, and the image's agreement with collector-policy.ts on the writable path and the UID. RESIDUAL: the job builds the `aws` provider only, so a GCP- or Azure-specific FDW release that fails to install is caught by the weekly publish rather than on the pull request; the three builds differ only in which release and mod are fetched, and both are pinned and checksum-asserted by that guard."
     },
+    "ci.yml:queue-tested": {
+        "kind": "never",
+        "reason": "Runs only on a push to main: it asks whether the merge queue already ran Lint, Typecheck, Test, Ratchets, Flue and the Coverage gate successfully on the pushed commit, so the push can skip repeating them. A pull request and a queue candidate have no earlier run to find, so it is skipped there by design.",
+        "coveredBy": "Nothing to cover at PR time: it gates nothing and no merge waits on it. It can only skip jobs on a push whose commit passed all of them in the queue, and answers `false` (run everything) on any doubt; the daily schedule still runs the whole suite on main."
+    },
     "ci.yml:coverage-gate": {
         "kind": "conditional",
-        "reason": "Carries `if: !cancelled()` so it still reports when a producing job fails; the evaluator cannot resolve cancelled() and classifies it conditional. It has NO github.event_name condition \u2014 since the Coverage matrix was folded into the Test shards (2026-08-25) this gate runs on pull requests like any other check.",
+        "reason": "Carries `if: !cancelled() && needs.test.result != 'skipped'` so it still reports when a producing job fails, and skips only with the Test shards on a push to main whose commit the merge queue already tested; the evaluator cannot resolve cancelled() and classifies it conditional. It has NO github.event_name condition \u2014 since the Coverage matrix was folded into the Test shards (2026-08-25) this gate runs on pull requests like any other check.",
         "coveredBy": "FULLY COVERED AT PR TIME. It consumes five coverage artifacts (Test shards 1-4 + Ratchets), all of which are unconditionally PR-reachable, so a coverage regression now fails the PR rather than the first main push after it. tests/guardrails/coverage-gate-population.test.ts holds the population and artifact-count invariants."
     },
     "ci.yml:docker": {
@@ -51,7 +56,7 @@
     },
     "ci.yml:test-summary": {
         "kind": "conditional",
-        "reason": "Carries `if: !cancelled()` so it can run in states other than success. It is an aggregator over the Test shards, not an independent check.",
+        "reason": "Carries `if: !cancelled() && needs.test.result != 'skipped'` so it can run in states other than success, and skips only on a push to main whose commit the merge queue already tested (the shards skip then). It is an aggregator over the Test shards, not an independent check.",
         "coveredBy": "The Test shards it summarises are unconditionally PR-reachable; this job adds no coverage of its own."
     },
     "code-runner-image.yml:build-scan-push": {
@@ -148,6 +153,11 @@
         "kind": "never",
         "reason": "Opens, updates or closes the parse-fidelity regression issue from what the nightly docling job reported, so it runs only after that job, on a schedule or a dispatch. It holds `issues: write` and runs no package.",
         "coveredBy": "tests/guards/workflow-package-code-holds-no-write-token.test.ts runs on every PR and fails if package code is put beside the issue token; tests/unit/parse-fidelity.test.ts holds both permission blocks. RESIDUAL: the issue calls themselves run only when the nightly runs."
+    },
+    "pm-launch-load.yml:launch": {
+        "kind": "never",
+        "reason": "Weekly launch day in small of the PM module (Islestone module, 9.2c; owner decision 871). It seeds fifty workspaces, builds the app and lets two hundred people work for five minutes; the seed and the build are most of its half hour, and a wait is only worth judging when nothing else runs on the machine.",
+        "coveredBy": "PARTIAL: tests/unit/pm/launch-load.test.ts runs on every pull request and holds what the people do, that each turn has a runner and a limit, and that a run which asked for nothing, or got wrong answers, fails. The waits themselves are known only weekly."
     },
     "pm-perf.yml:latency": {
         "kind": "never",

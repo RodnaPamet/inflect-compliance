@@ -5,7 +5,7 @@
  * the records it names, and where to go to clear it.
  */
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import { ERP_CLOSE_PENDING_CODES } from '@/lib/erp/close/codes';
@@ -14,6 +14,7 @@ import {
     closeBlockerKey,
     closeBlockerPlace,
     closeCodeKey,
+    closeMoney,
     groupBlockers,
     type CloseBlockerPlace,
     type CloseBlockerWire,
@@ -37,14 +38,18 @@ export function BlockerList({
     blockers,
     bookId,
     periodCode,
+    currency,
     onTab,
 }: {
     blockers: readonly CloseBlockerWire[];
     bookId: string;
     periodCode: string;
+    /** The month's own, for a cause that says an amount. */
+    currency: string;
     onTab: (tab: 'balances' | 'entries') => void;
 }) {
     const t = useTranslations('modules');
+    const locale = useLocale();
     const refText = useBlockerRef();
     const { tenantSlug } = useTenantContext();
     const base = `/t/${tenantSlug}/erp`;
@@ -59,12 +64,15 @@ export function BlockerList({
     };
     return (
         <ul className="space-y-compact text-sm">
-            {groupBlockers(blockers).map(({ code, refs, count }) => {
+            {groupBlockers(blockers).map(({ code, refs, count, amountMinor }) => {
                 const place = closeBlockerPlace(code);
+                const text = code === 'VAT_NOT_CLAIMED' && amountMinor === undefined
+                    ? t('erp.close.vatClaimNotKnown')
+                    : t(`erp.close.blocker.${closeBlockerKey(code)}`, amountMinor === undefined ? undefined : { amount: closeMoney(amountMinor, currency, locale) });
                 const named = refs.map((ref) => refText(code, ref));
                 return (
                     <li key={code} data-testid={`erp-close-blocker-${closeBlockerKey(code)}`} className="space-y-tight">
-                        <p className="text-content-default">{t(`erp.close.blocker.${closeBlockerKey(code)}`)}</p>
+                        <p className="text-content-default">{text}</p>
                         {named.length > 0 && (
                             <p className="break-words text-content-muted">
                                 {count > named.length

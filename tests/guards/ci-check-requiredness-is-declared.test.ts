@@ -221,6 +221,12 @@ const CHECK_REQUIREDNESS: Readonly<Record<string, { required: boolean; why: stri
             + 'Requiring a context that is usually absent would make it score as zero failures. Its '
             + 'verdict is about an image the VM runs only once a later pull request pins its digest.',
     },
+    'queue-tested': {
+        required: false,
+        why: 'Runs only on a push to main, where nothing is required: it lets that push skip the jobs '
+            + 'the merge queue already passed on the same commit. A required check that never runs on '
+            + 'a pull request would block every merge.',
+    },
     'postgres-image': {
         required: false,
         why: 'Builds the postgres-pgvector image from `deploy/postgres/`, behind its own path filter, '

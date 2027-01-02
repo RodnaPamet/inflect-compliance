@@ -1,179 +1,271 @@
 /**
- * ERP's owner export (Inflect Business P27), contract `inflect-erp-export/1`,
- * through the Platform export and against the real database: every kind reads,
- * amounts are text, pages follow each other by id, and nothing says what a
- * person is paid or where anybody banks.
+ * ERP's owner export (#6956) against the real database, contract `inflect-erp-export/2`.
+ *
+ *   - An Owner takes every record away, page by page, and no page loses or repeats a row
+ *     where one sort of record ends and the next begins.
+ *   - Payroll, medical, bank and treasury records are in kinds of their own: an Owner whose
+ *     membership lacks the key is told which they are and refused each, on the audit trail,
+ *     and nothing of them stands in a kind that Owner does get.
+ *   - Once the plan has ended ERP is closed, and the export stays open through the exit
+ *     window: the Owner can still give themselves the access there and take it back.
+ *   - A supplier's bill comes with its file, byte for byte.
  */
-import type { PrismaClient } from '@prisma/client';
+import { randomUUID } from 'crypto';
+import { NextRequest } from 'next/server';
+import { Role, type PrismaClient } from '@prisma/client';
+
 import { prismaTestClient } from '../helpers/db';
-import { CODES, cmd, grantRestricted, importLines, postedInvoice } from '../helpers/erp-bank-fixture';
-import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
-import { PAY_BIC, TREASURY_KEYS, payDay, payeeIban, paymentBook, paymentTables, type PaymentBook } from '../helpers/erp-payment-fixture';
-import { rawRows } from '../helpers/erp-raw-rows';
-import { approveErpBankMatch, decideErpBankUnmatch, requestErpBankUnmatch } from '@/app-layer/usecases/erp/bank-match-posting';
-import { proposeErpBankMatch } from '@/app-layer/usecases/erp/bank-matches';
-import { postErpSourceEvent } from '@/app-layer/usecases/erp/journals';
-import { createErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
-import { decideErpPaymentBatch, submitErpPaymentBatch } from '@/app-layer/usecases/erp/payment-approvals';
-import { createErpPaymentBatch } from '@/app-layer/usecases/erp/payment-batches';
-import { releaseErpPaymentBatch } from '@/app-layer/usecases/erp/payment-dispatch';
-import { createErpPaymentObligation, decideErpPaymentObligation } from '@/app-layer/usecases/erp/payment-obligations';
-import { createErpPayee, decideErpPayee } from '@/app-layer/usecases/erp/payment-payees';
-import { MODULE_EXPORT_PAGE_SIZE, exportModuleRecordsPage, readModuleExportStatus } from '@/app-layer/usecases/module-owner-export';
-import { ERP_EXPORT_KINDS, type ErpExportKind } from '@/lib/modules/erp/exports';
+import { deleteOrgAuditRowsForOrganizations } from '../helpers/audit-cleanup';
+import { openFilingWorld, type FilingWorld } from '../helpers/erp-declaration-world';
+import type { RequestContext } from '@/app-layer/types';
+import { createErpSupplier } from '@/app-layer/usecases/erp/master-records';
+import { SORTS, readErpExportPage } from '@/app-layer/usecases/erp/owner-export';
+import { parentsThatFit } from '@/app-layer/usecases/erp/owner-export-rows';
+import { captureErpSupplierBill } from '@/app-layer/usecases/erp/supplier-bills';
+import { setMembershipRestrictedAccess } from '@/app-layer/usecases/membership-restricted-access';
+import { exportModuleRecordsPage, readModuleExportStatus } from '@/app-layer/usecases/module-owner-export';
+import { setOrganizationModuleGrantAsPlatform } from '@/app-layer/usecases/org-module-grants';
+import { recordModuleBillingEvent, type ModuleBillingEventInput } from '@/app-layer/usecases/module-subscriptions';
+import * as exportRoute from '@/app/api/t/[tenantSlug]/admin/module-exports/[moduleId]/route';
+import { runInTenantReadContext } from '@/lib/db-context';
+import { ERP_EXPORT_KINDS, ERP_EXPORT_NEEDS, type ErpExportKind } from '@/lib/modules/erp/exports';
+import type { ModuleExportPage } from '@/lib/modules/export-types';
+import { RESTRICTED_PERMISSION_KEYS } from '@/lib/permissions';
+
+const getTenantCtxMock = jest.fn();
+jest.mock('@/app-layer/context', () => ({ getTenantCtx: (params: unknown, req: unknown) => getTenantCtxMock(params, req) }));
+// The world is built where no plan is needed; from then on ERP is sold.
+let mockBillingMode: 'SAAS' | 'SELFHOSTED' = 'SELFHOSTED';
+jest.mock('@/lib/billing/billing-mode', () => ({ getBillingMode: () => mockBillingMode }));
+jest.mock('@/lib/erp/declarations/brakes', () => require('../helpers/erp-declaration-brakes').mockedBrakes());
+jest.mock('@/lib/storage/av-scan', () => ({
+    ...jest.requireActual('@/lib/storage/av-scan'),
+    scanBuffer: async () => ({ status: 'CLEAN', engine: 'test', durationMs: 1 }),
+}));
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(300_000);
-const w = ledgerWorld(prisma, 'erpownexp');
-let b: PaymentBook;
 
-type Row = Record<string, unknown>;
-async function all(kind: ErpExportKind): Promise<Row[]> {
+type Row = Record<string, unknown> & { record: string; id: string };
+const WITHHELD = Object.entries(ERP_EXPORT_NEEDS).map(([kind, needs]) => ({ kind, needs }));
+const OPEN = ERP_EXPORT_KINDS.filter((kind) => !(kind in ERP_EXPORT_NEEDS));
+const FILE = Buffer.from('NUMBER: EXP-1 @9900\nTOTAL: 120.00 @9600\n', 'utf8');
+
+let world: FilingWorld;
+let orgId: string;
+let billId: string;
+/** Holds every restricted key. */
+let boss: string;
+/** An Owner like the other, and holds none. */
+let bare: string;
+
+const ctxOf = (userId: string) => world.s.w.shop.ws.ctxOf(userId);
+const DAY = 86_400_000;
+const T0 = Date.now() - 20 * DAY;
+let tick = 0;
+const plan = (kind: ModuleBillingEventInput['kind'], more: Partial<ModuleBillingEventInput> = {}, occurredAt = new Date(T0 + ++tick * 60_000)) =>
+    recordModuleBillingEvent({ organizationSlug: world.slug, provider: 'SANDBOX', providerEventId: `evt-${randomUUID()}`, occurredAt, offer: 'ERP', kind, ...more });
+const refusal = (p: Promise<unknown>) => p.then(() => 'no refusal', (err: { status?: number; details?: { reason?: string } }) => `${err.status} ${err.details?.reason}`);
+
+/** Every row of a kind, as the door hands it out. */
+async function taken(userId: string, kind: ErpExportKind): Promise<Row[]> {
     const rows: Row[] = [];
     let cursor: string | null = null;
     do {
-        const page: Awaited<ReturnType<typeof exportModuleRecordsPage>> = await exportModuleRecordsPage(await b.owner(), 'erp', kind, cursor);
-        expect([page.contract, page.module, page.kind]).toEqual(['inflect-erp-export/1', 'ERP', kind]);
-        rows.push(...page.rows);
+        const page = await exportModuleRecordsPage(await ctxOf(userId), 'ERP', kind, cursor);
+        rows.push(...(page.rows as Row[]));
         cursor = page.nextCursor;
     } while (cursor !== null);
     return rows;
 }
 
-const SALARY = { minor: 123456, amount: '1234.56' };
-const TAX = { minor: 9000, amount: '90.00' };
-
-/** One amount owed, paid through the synthetic provider and matched; the match. */
-async function paidAndMatched(kind: 'PAYROLL' | 'TAX', accountCode: string, amount: string): Promise<string> {
-    const iban = payeeIban();
-    const { id: ledgerAccountId } = await createErpAccount(await b.clerk(), b.bookId, { code: accountCode, label: 'Owed', nature: 'CREDIT', kind: 'POSTING', effectiveFrom: '2026-01-01' });
-    const { payee } = await createErpPayee(await b.clerk(), b.bookId, { payeeKind: kind === 'TAX' ? 'TAX_AUTHORITY' : 'EMPLOYEE', legalName: `Payee ${accountCode}`, iban, bic: PAY_BIC, commandId: cmd() });
-    await decideErpPayee(await b.owner(), payee.id, { expectedVersion: 1, decision: 'VERIFY', verifyMethod: 'OFFICIAL_REGISTER', verifyEvidenceRef: 'REG-1' });
-    const { obligation } = await createErpPaymentObligation(await b.clerk(), b.bookId, {
-        obligationKind: kind, sourceKey: `${kind}/1`, sourceRevision: 1, label: 'Owed', payeeId: payee.id, ledgerAccountId, amount, currency: 'EUR', dueDay: payDay(), commandId: cmd(),
-    });
-    await decideErpPaymentObligation(await b.owner(), obligation.id, { expectedVersion: 1, decision: 'APPROVE' });
-    const draft = (await createErpPaymentBatch(await b.clerk(), b.bookId, {
-        batchKind: kind, bankAccountId: b.bankAccountId, executionDay: payDay(), commandId: cmd(), lines: [{ obligationId: obligation.id, payeeId: payee.id, amount, remittance: 'Owed' }],
-    })).batch;
-    const sent = (await submitErpPaymentBatch(await b.clerk(), draft.id, { expectedVersion: draft.version })).batch;
-    const yes = (await decideErpPaymentBatch(await b.owner(), draft.id, { expectedVersion: sent.version, decision: 'APPROVE', contentHash: sent.contentHash as string })).batch;
-    await releaseErpPaymentBatch(await b.owner(), draft.id, { expectedVersion: yes.version, channel: 'PROVIDER', provider: 'SYNTHETIC' });
-    const { endToEndRef } = await prisma.erpPaymentInstruction.findFirstOrThrow({ where: { batchId: draft.id } });
-    const { match } = await proposeErpBankMatch(await b.clerk(), b.bookId, {
-        commandId: cmd(), movements: [{ movementId: await b.movedOut(amount, `PAY ${endToEndRef}`) }], targets: [{ kind: 'OTHER', accountCode, amount: `-${amount}` }],
-    });
-    await approveErpBankMatch(await b.owner(), match.id, { expectedVersion: 1 });
-    return match.id;
+async function get(userId: string, query: string): Promise<Response> {
+    getTenantCtxMock.mockResolvedValue(await ctxOf(userId));
+    const req = new NextRequest(`http://localhost/api/t/${world.slug}/admin/module-exports/ERP${query}`, { method: 'GET' });
+    const handler = exportRoute.GET as unknown as (r: NextRequest, c: { params: Promise<Record<string, string>> }) => Promise<Response>;
+    return handler(req, { params: Promise.resolve({ tenantSlug: world.slug, moduleId: 'ERP' }) });
 }
-const journalsOf = async (matchId: string) => (await prisma.erpSourceEvent.findMany({ where: { tenantId: w.T1, documentType: 'BANK_MATCH', sourceId: matchId } })).map((e) => e.journalId as string);
 
 beforeAll(async () => {
-    await w.setUp();
-    b = await paymentBook(prisma, w, { opening: '5000.00' });
-    for (const who of ['owner', 'clerk'] as const) await grantRestricted(prisma, w.T1, w.user[who], [...TREASURY_KEYS, 'erp.payroll_view']);
-});
-const EXTRA = ['ErpStockMovementLine', 'ErpStockMovement', 'ErpSupplierBill', 'ErpItem', 'ErpUnit'];
-afterAll(async () => {
-    await prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
-        for (const table of EXTRA) await tx.$executeRawUnsafe(`DELETE FROM "${table}" WHERE "tenantId" = ANY($1::text[])`, w.tenants);
+    world = await openFilingWorld(prisma, 'erp-export', 64, async (s) => {
+        boss = await s.w.shop.ws.addMember('boss', Role.OWNER, [...RESTRICTED_PERMISSION_KEYS]);
+        return boss;
     });
-    await w.tearDown(paymentTables(prisma));
+    orgId = (await prisma.organization.findUniqueOrThrow({ where: { slug: world.slug }, select: { id: true } })).id;
+    bare = await world.s.w.shop.ws.addMember('bare', Role.OWNER);
+    expect(await plan('ACTIVATED')).toMatchObject({ outcome: 'APPLIED' });
+    mockBillingMode = 'SAAS';
+    const clerk = await ctxOf(boss);
+    const supplier = await createErpSupplier(clerk, { legalName: 'Seller EOOD', countryCode: 'BG' });
+    await prisma.erpLateInterestRate.create({ data: { tenantId: world.slug, fromDay: new Date('2026-07-01'), mainRate: '2.15', rateSource: 'https://www.ecb.europa.eu/rates', recordedByUserId: clerk.userId } });
+    // One duty anybody with ERP may read of, and one that says somebody was hurt.
+    for (const [dutyCode, authorityReference] of [['REGISTER_CHANGE', 'REG-77120'], ['WORK_ACCIDENT', 'ACC-77121']]) {
+        await prisma.erpDutyRecord.create({ data: { tenantId: world.slug, bookId: world.s.w.bookId, dutyCode, periodLabel: '2026-03-10', recordNo: 1, dutyState: 'DONE', authorityReference, doneOn: new Date('2026-03-12'), recordedByUserId: clerk.userId, commandId: randomUUID() } });
+    }
+    billId = (await captureErpSupplierBill(clerk, { bookId: world.s.w.bookId, supplierId: supplier.id, commandId: randomUUID(), mimeType: 'text/plain', bytes: FILE })).bill.id;
+});
+
+afterAll(async () => {
+    if (world) {
+        await prisma.erpDutyRecord.deleteMany({ where: { tenantId: world.slug } });
+        await prisma.erpSupplierBill.deleteMany({ where: { tenantId: world.slug } });
+        await prisma.fileRecord.deleteMany({ where: { tenantId: world.slug } });
+        await prisma.erpSupplier.deleteMany({ where: { tenantId: world.slug } });
+        await deleteOrgAuditRowsForOrganizations(prisma, [orgId]);
+        await world.close();
+    }
     await prisma.$disconnect();
 });
 
-test('the export says what it holds, and refuses what it does not', async () => {
-    expect(await readModuleExportStatus(await b.owner(), 'erp')).toMatchObject({ module: 'ERP', open: true, contract: 'inflect-erp-export/1', kinds: [...ERP_EXPORT_KINDS] });
-    for (const kind of ['payslips', 'bank-accounts', 'payees']) {
-        expect(await reasonOf(exportModuleRecordsPage(await b.owner(), 'erp', kind, null))).toBe('MODULE_EXPORT_UNKNOWN_KIND');
-    }
-    expect(await reasonOf(exportModuleRecordsPage(await b.clerk(), 'erp', 'customers', null))).toBe('MODULE_EXPORT_NEEDS_OWNER');
+describe('while the plan runs', () => {
+    it('says what the Owner cannot take away yet, and what access each kind needs', async () => {
+        const forBare = await readModuleExportStatus(await ctxOf(bare), 'erp');
+        expect(forBare).toMatchObject({ open: true, contract: 'inflect-erp-export/2', kinds: ERP_EXPORT_KINDS, filesKind: 'documents', withheld: WITHHELD, ownAccess: { held: [] } });
+        const forBoss = await readModuleExportStatus(await ctxOf(boss), 'erp');
+        expect(forBoss).toMatchObject({ open: true, withheld: [], ownAccess: { held: RESTRICTED_PERMISSION_KEYS } });
+        // Another Owner holds the bank's and the treasury's, and payroll stays closed to them.
+        const forBlind = await readModuleExportStatus(world.s.w.blind, 'erp');
+        expect(forBlind.open && forBlind.withheld.map((w) => w.kind)).toEqual(['payroll-payments', 'employment', 'absence', 'payroll', 'payslips', 'declarations', 'sick-pay', 'salary-accounts']);
+        expect(forBlind.open && forBlind.withheld[0]).toEqual({ kind: 'payroll-payments', needs: ['erp.payroll_view'] });
+    });
+
+    it('hands out every record of every kind, each once', async () => {
+        const found: Record<string, number> = {};
+        for (const kind of ERP_EXPORT_KINDS) {
+            for (const { record, id } of await taken(boss, kind)) {
+                expect(id).toEqual(expect.any(String));
+                found[`${kind}/${record}`] = (found[`${kind}/${record}`] ?? 0) + 1;
+            }
+        }
+        const mine = { where: { tenantId: world.slug } };
+        const employees = { where: { tenantId: world.slug, payeeKind: 'EMPLOYEE' as const } };
+        expect(found).toMatchObject({
+            'members/member': await prisma.tenantMembership.count(mine),
+            'books/book': 1,
+            'books/account': await prisma.erpAccount.count(mine),
+            'documents/supplier-bill': 1,
+            'bank/bank-account': 1,
+            'payments/payee': (await prisma.erpPayee.count(mine)) - (await prisma.erpPayee.count(employees)),
+            'payroll-payments/payee': await prisma.erpPayee.count(employees),
+            'employment/employment': 4,
+            'payroll/pay-run': await prisma.erpPayRun.count(mine),
+            // The only entry of these books is a pay run's (`erp-owner-export-pay.test.ts`).
+            'payroll/journal': await prisma.erpJournal.count(mine),
+            'declarations/declaration': 1,
+            'books/late-interest-rate': 1,
+            'filings/duty-record': 1,
+            'absence/duty-record': 1,
+        });
+        // The amounts to pay are in the two kinds, none in both and none in neither.
+        expect((found['payments/payment-obligation'] ?? 0) + (found['payroll-payments/payment-obligation'] ?? 0)).toBe(await prisma.erpPaymentObligation.count(mine));
+        expect(found['payroll-payments/payment-obligation']).toBe(4);
+    });
+
+    it('loses and repeats nothing between small pages, whichever sort of record a page ends in', async () => {
+        const ctx = await ctxOf(boss);
+        const scope = { tenantId: world.slug, userId: boss };
+        for (const kind of ERP_EXPORT_KINDS) {
+            const whole = (await taken(boss, kind)).map((r) => `${r.record}:${r.id}`);
+            const small: string[] = [];
+            let cursor: string | null = null;
+            do {
+                const after: string | null = cursor;
+                const page: ModuleExportPage = await runInTenantReadContext(ctx, (db) => readErpExportPage(db, scope, kind, after, 3));
+                expect(page.rows.length).toBeLessThanOrEqual(3);
+                small.push(...(page.rows as Row[]).map((r) => `${r.record}:${r.id}`));
+                cursor = page.nextCursor;
+                expect((cursor ?? '').length).toBeLessThanOrEqual(64);
+            } while (cursor !== null);
+            expect([kind, small]).toEqual([kind, whole]);
+            expect(whole).toEqual([...new Set(whole)]);
+            const order = SORTS[kind].map((s) => s.record);
+            expect(whole.map((w) => order.indexOf(w.slice(0, w.indexOf(':'))))).toEqual(whole.map((w) => order.indexOf(w.slice(0, w.indexOf(':')))).sort((a, b) => a - b));
+        }
+    });
+
+    it('ends a page where the rows under its records reach the limit, one record at least', async () => {
+        const journal = await prisma.erpJournal.findFirstOrThrow({ where: { tenantId: world.slug }, select: { id: true, _count: { select: { lines: true } } } });
+        const lines = journal._count.lines;
+        expect(lines).toBeGreaterThan(1);
+        const fit = async (most: number) => runInTenantReadContext(await ctxOf(boss), (db) => parentsThatFit(db, world.slug, 'journal', [journal, journal, journal], most));
+        expect([await fit(1), await fit(2 * lines - 1), await fit(2 * lines), await fit(3 * lines)]).toEqual([1, 1, 2, 3]);
+    });
+
+    it('refuses a cursor it did not give', async () => {
+        for (const cursor of ['nonsense', ':x', 'journal:x']) expect([cursor, await refusal(exportModuleRecordsPage(await ctxOf(boss), 'ERP', 'bank', cursor))]).toEqual([cursor, '400 MODULE_EXPORT_BAD_CURSOR']);
+    });
+
+    it('keeps every pay, illness and account out of the kinds that ask for no key', async () => {
+        let text = '';
+        for (const kind of OPEN) text += JSON.stringify(await taken(bare, kind));
+        expect(text.length).toBeGreaterThan(1000);
+        expect([text.includes('REG-77120'), text.includes('ACC-77121')]).toEqual([true, false]);
+        expect(world.planted.filter((word) => text.includes(word) || text.includes(JSON.stringify(word).slice(1, -1)))).toEqual([]);
+        // They are in the export of an Owner who holds the keys, so their absence says something.
+        let sealed = '';
+        for (const { kind } of WITHHELD) sealed += JSON.stringify(await taken(boss, kind as ErpExportKind));
+        for (const word of [world.egn, 'ACC-77121', 'Marzipan', 'OKONJOVSKI', 'BG80BNBG96611020345678']) expect([word, sealed.includes(word)]).toEqual([word, true]);
+    });
+
+    it('refuses each of those kinds to an Owner without the key, and records it', async () => {
+        for (const { kind, needs } of WITHHELD) {
+            const err = await exportModuleRecordsPage(await ctxOf(bare), 'ERP', kind, null).catch((e: unknown) => e);
+            expect(err).toMatchObject({ status: 403, details: { reason: 'MODULE_EXPORT_NEEDS_RESTRICTED_ACCESS', needs } });
+        }
+        const rows = await prisma.auditLog.findMany({ where: { tenantId: world.slug, userId: bare, action: 'AUTHZ_DENIED' }, select: { detailsJson: true } });
+        expect(rows.map((r) => (r.detailsJson as { kind?: string }).kind).sort()).toEqual(WITHHELD.map((w) => w.kind).sort());
+        expect(rows[0]!.detailsJson).toMatchObject({ reason: 'MODULE_EXPORT_NEEDS_RESTRICTED_ACCESS', module: 'ERP' });
+    });
+
+    it('hands out a bill’s file as it came', async () => {
+        const [bill] = await taken(bare, 'documents');
+        expect(bill).toMatchObject({ id: billId, storedFile: { fileName: `supplier-bill-${billId}.txt`, byteCount: FILE.length, check: 'CLEAN' } });
+        const res = await get(bare, `?file=${billId}`);
+        expect(res.status).toBe(200);
+        expect(Buffer.from(await res.arrayBuffer()).equals(FILE)).toBe(true);
+        expect(res.headers.get('content-disposition')).toContain(`supplier-bill-${billId}.txt`);
+        expect((await get(bare, '?file=another')).status).toBe(404);
+    });
 });
 
-test('every kind reads, with amounts, quantities and days as text, and no other workspace\'s record', async () => {
-    await postedInvoice(prisma, await b.clerk(), b, 40000);
-    await b.payable('BILL-9', '55.10');
-    const [unitId] = await rawRows(prisma, [['ErpUnit', { tenantId: w.T1, unitCode: 'PCE' }]]);
-    const [itemId] = await rawRows(prisma, [['ErpItem', { tenantId: w.T1, sku: 'SKU-1', itemKind: 'GOODS', listPrice: '12.5000', unitId, source: 'DIRECT', status: 'ACTIVE' }]]);
-    const [, movementId] = await rawRows(prisma, [
-        ['ErpSupplierBill', {
-            tenantId: w.T1, bookId: b.bookId, supplierId: b.supplierId, status: 'APPROVED', billNumber: 'B-77', billNumberKey: 'B77', documentDay: '2026-03-01', dueDay: '2026-03-31',
-            currency: 'EUR', linesJson: JSON.stringify([{ vatRateBp: 2000, netMinor: 10050 }]), netMinor: 10050, vatMinor: 2010, grossMinor: 12060, expenseAccountCode: '602',
-            fileStorageKey: `statutory/${w.T1}/bill.pdf`, fileSha256: 'a'.repeat(64), commandHash: 'b'.repeat(64), sizeBytes: 100, mimeType: 'application/pdf', ocrProvider: 'SYNTHETIC', uploadedByUserId: w.user.clerk,
-            captureFlags: [], reviewFlags: [], correctedFields: [], decidedByUserId: w.user.owner, decidedAt: new Date('2026-03-02T00:00:00.000Z'),
-            payeeIbanHash: 'hash-of-an-account', payeeIbanTail: '4711', readingJson: JSON.stringify({ iban: 'BG80BNBG96611020344711' }),
-        }],
-        ['ErpStockMovement', { tenantId: w.T1, kind: 'RECEIPT', sourceKind: 'DIRECT', warehouseCode: 'MAIN', movementNumber: 7, lineCount: 1, commandHash: 'c'.repeat(64) }],
-    ]);
-    await rawRows(prisma, [['ErpStockMovementLine', { tenantId: w.T1, movementId, itemId, lineNo: 1, itemSku: 'SKU-1', kind: 'RECEIPT', onHandDelta: '2.500000', reservedDelta: '0', quantityText: '2.5', unitCode: 'PCE' }]]);
+describe('once the plan has ended', () => {
+    const own = async () => (await prisma.tenantMembership.findFirstOrThrow({ where: { tenantId: world.slug, userId: bare }, select: { id: true } })).id;
+    const set = async (keys: readonly string[]) => setMembershipRestrictedAccess(await ctxOf(bare), await own(), { keys });
 
-    const by = Object.fromEntries(await Promise.all(ERP_EXPORT_KINDS.map(async (k) => [k, await all(k)] as const))) as Record<ErpExportKind, Row[]>;
-    for (const kind of ERP_EXPORT_KINDS) {
-        expect([kind, by[kind].length > 0]).toEqual([kind, true]);
-        expect([kind, by[kind].flatMap((r) => Object.keys(r)).filter((k) => /minor|tenantId|iban|hash$|commandId|UserId/i.test(k) && k !== 'contentHash')]).toEqual([kind, []]);
-    }
-    expect(by['catalog-items'][0]).toMatchObject({ sku: 'SKU-1', unitCode: 'PCE', listPrice: '12.5000' });
-    expect(by['sales-documents'][0]).toMatchObject({ kind: 'INVOICE', issueDay: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), net: '400.00', lines: [{ net: '400.00' }] });
-    expect(by['supplier-bills'][0]).toMatchObject({ billNumber: 'B-77', net: '100.50', vat: '20.10', gross: '120.60', lines: [{ vatRateBp: 2000, net: '100.50' }] });
-    expect(by['open-items'].map((r) => r.amount)).toContain('-55.10');
-    expect(by['stock-movements'][0]).toMatchObject({ movementNumber: 7, lines: [{ itemSku: 'SKU-1', quantity: '2.5', onHandDelta: '2.5', reservedDelta: '0' }] });
-    // The files hold together: each journal has its lines, and they balance.
-    for (const j of by.journals) {
-        const lines = by['journal-lines'].filter((l) => l.journalId === j.id);
-        expect(lines).toHaveLength(j.lineCount as number);
-        expect(lines.reduce((s, l) => s + Math.round(Number(l.debit) * 100), 0)).toBe(lines.reduce((s, l) => s + Math.round(Number(l.credit) * 100), 0));
-    }
-    expect(JSON.stringify(by)).not.toMatch(/4711|hash-of-an-account/);
-    const theirs = await exportModuleRecordsPage(await w.ctxOf(w.T2, 'owner2'), 'erp', 'journals', null);
-    expect(theirs).toMatchObject({ rows: [], nextCursor: null });
-});
+    it('ERP is closed, and the Owner still gives themselves the access, takes payroll away and gives it back', async () => {
+        expect(await plan('ENDED', { exitWindowDays: 30 })).toMatchObject({ outcome: 'APPLIED' });
+        const ctx: RequestContext = await ctxOf(bare);
+        expect(ctx.heldModules ?? []).not.toContain('ERP');
+        expect(await readModuleExportStatus(ctx, 'erp')).toMatchObject({ open: true, phase: 'ENDED_EXIT_WINDOW', withheld: WITHHELD });
+        expect((await taken(bare, 'books')).length).toBeGreaterThan(1);
+        expect(await refusal(taken(bare, 'payroll'))).toBe('403 MODULE_EXPORT_NEEDS_RESTRICTED_ACCESS');
 
-test('a pay run\'s journal and a paid salary stay out with their lines, a paid tax stays in', async () => {
-    const cost = await createErpAccount(await b.clerk(), b.bookId, { code: '604', label: 'Pay', nature: 'DEBIT', kind: 'POSTING', effectiveFrom: '2026-01-01' });
-    await createErpAccount(await b.clerk(), b.bookId, { code: '422', label: 'Net pay', nature: 'CREDIT', kind: 'POSTING', controlKind: 'PAYROLL', effectiveFrom: '2026-01-01' });
-    expect(cost.id).toBeTruthy();
-    const run = await postErpSourceEvent(await b.owner(), b.bookId, {
-        eventId: cmd(), sourceSystem: 'ERP', documentType: 'PAY_RUN', sourceId: cmd(), revision: 1, effectType: 'POST', subledger: 'PAYROLL', entryDate: payDay(),
-        lines: [{ accountCode: '604', side: 'DEBIT', amount: '3333.33' }, { accountCode: '422', side: 'CREDIT', amount: '3333.33' }],
+        expect(await set(['erp.payroll_view'])).toMatchObject({ changed: true, added: ['erp.payroll_view'] });
+        expect((await taken(bare, 'payroll')).some((r) => r.record === 'pay-run')).toBe(true);
+        expect(await refusal(taken(bare, 'absence'))).toBe('403 MODULE_EXPORT_NEEDS_RESTRICTED_ACCESS');
+
+        expect(await set([])).toMatchObject({ changed: true, removed: ['erp.payroll_view'] });
+        expect(await refusal(taken(bare, 'payroll'))).toBe('403 MODULE_EXPORT_NEEDS_RESTRICTED_ACCESS');
     });
-    const salary = await paidAndMatched('PAYROLL', '421', SALARY.amount);
-    const tax = await paidAndMatched('TAX', '454', TAX.amount);
 
-    // The salary comes back, and the return is then undone: four journals that each name the amount.
-    const day = payDay();
-    const held = 5000_00 - SALARY.minor - TAX.minor;
-    const text = (minor: number) => (minor / 100).toFixed(2);
-    const s = await importLines(await b.clerk(), b, {
-        from: day, to: day, opening: text(held), closing: text(held + SALARY.minor), lines: [{ day, amount: SALARY.amount.replace('.', ','), id: cmd(), reference: 'RETURN' }],
+    it('gives nobody the access once the exit window has closed, and takes back what was given', async () => {
+        // Bought again, and ended with a window of one day that is long over.
+        const bought = Date.now() - 5 * DAY;
+        expect(await plan('ACTIVATED', {}, new Date(bought))).toMatchObject({ outcome: 'APPLIED' });
+        await set(['erp.payroll_view', 'erp.bank_view']);
+        expect(await plan('ENDED', { exitWindowDays: 1 }, new Date(bought + 60_000))).toMatchObject({ outcome: 'APPLIED' });
+        const closed = { module: 'ERP', open: false, reason: 'MODULE_EXPORT_WINDOW_CLOSED' };
+        expect(await readModuleExportStatus(await ctxOf(bare), 'erp')).toMatchObject({ ...closed, ownAccess: { membershipId: await own(), held: expect.arrayContaining(['erp.payroll_view', 'erp.bank_view']) } });
+        expect(await set(['erp.bank_view'])).toMatchObject({ changed: true, removed: ['erp.payroll_view'] });
+        // Also where the operator has taken the module from the organization.
+        const erp = { organizationSlug: world.slug, module: 'ERP' } as const;
+        await setOrganizationModuleGrantAsPlatform({ ...erp, granted: false });
+        expect(await readModuleExportStatus(await ctxOf(bare), 'erp')).toMatchObject({ open: false, reason: 'MODULE_EXPORT_NOT_GRANTED', ownAccess: { held: ['erp.bank_view'] } });
+        expect(await set([])).toMatchObject({ changed: true, removed: ['erp.bank_view'] });
+        expect(await readModuleExportStatus(await ctxOf(bare), 'erp')).toEqual({ module: 'ERP', open: false, reason: 'MODULE_EXPORT_NOT_GRANTED' });
+        await setOrganizationModuleGrantAsPlatform({ ...erp, granted: true });
+        // Nothing left to take back: the closed line says no more than before.
+        expect(await readModuleExportStatus(await ctxOf(bare), 'erp')).toEqual(closed);
+        expect(await refusal(set(['erp.payroll_view']))).toBe('409 RESTRICTED_ACCESS_MODULE_NOT_HELD');
     });
-    const movementId = (await prisma.erpBankStatementLine.findFirstOrThrow({ where: { statementId: s.statement.id } })).movementId as string;
-    const back = (await proposeErpBankMatch(await b.clerk(), b.bookId, { commandId: cmd(), movements: [{ movementId }], targets: [{ kind: 'RETURN', returnsMatchId: salary }] })).match.id;
-    await approveErpBankMatch(await b.owner(), back, { expectedVersion: 1 });
-    const { version } = await prisma.erpBankMatch.findUniqueOrThrow({ where: { id: back } });
-    await requestErpBankUnmatch(await b.clerk(), back, { expectedVersion: version, unmatchCode: 'WRONG_ITEM', unmatchDay: day });
-    await decideErpBankUnmatch(await b.owner(), back, { expectedVersion: version + 1, decision: 'APPROVE' });
-
-    const named = [...await journalsOf(salary), ...await journalsOf(back)];
-    const undone = (await prisma.erpJournal.findMany({ where: { tenantId: w.T1, reversesJournalId: { in: named } } })).map((j) => j.id);
-    expect([named.length, undone.length]).toEqual([2, 1]);
-    const [journals, lines] = [await all('journals'), await all('journal-lines')];
-    const out = [run.id, ...named, ...undone];
-    expect(journals.filter((j) => out.includes(j.id as string))).toEqual([]);
-    expect(lines.filter((l) => out.includes(l.journalId as string))).toEqual([]);
-    for (const kind of ERP_EXPORT_KINDS) expect([kind, JSON.stringify(await all(kind)).match(/1234\.56|3333\.33/g)]).toEqual([kind, null]);
-    const [taxJournal] = await journalsOf(tax);
-    expect(journals.find((j) => j.id === taxJournal)).toMatchObject({ total: TAX.amount, source: { documentType: 'BANK_MATCH' } });
-    expect(lines.filter((l) => l.journalId === taxJournal).map((l) => l.accountCode).sort()).toEqual(['454', CODES.bank]);
-});
-
-test('a long list reads page by page, each record once', async () => {
-    await prisma.erpCustomer.createMany({
-        data: Array.from({ length: MODULE_EXPORT_PAGE_SIZE + 3 }, (_, i) => ({ tenantId: w.T1, customerNumber: 9000 + i, legalName: `Many ${i}`, legalNameKey: `many ${i}`, partyKind: 'COMPANY' as const, countryCode: 'BG' })),
-    });
-    const first = await exportModuleRecordsPage(await b.owner(), 'erp', 'customers', null);
-    expect([first.rows.length, first.nextCursor]).toEqual([MODULE_EXPORT_PAGE_SIZE, first.rows[MODULE_EXPORT_PAGE_SIZE - 1].id]);
-    const rows = await all('customers');
-    expect(rows).toHaveLength(await prisma.erpCustomer.count({ where: { tenantId: w.T1 } }));
-    expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length);
 });

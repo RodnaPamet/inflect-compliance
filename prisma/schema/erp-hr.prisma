@@ -63,6 +63,7 @@ model ErpEmployment {
   timeLines        ErpTimeMonthLine[]
   payTerms         ErpPayTerms[]
   payComponents    ErpPayComponent[]
+  reliefStatements ErpReliefStatement[]
   payslips         ErpPayslip[]
   payInstructions  ErpSalaryInstruction[]
   insuredDetails   ErpInsuredPersonDetail[]

@@ -21,8 +21,13 @@
  * credit note mirrors an invoice on its own tax point. A supplier bill debits
  * the expense with the net and recoverable tax with the VAT, and credits the
  * payable with the gross; tax that is not recoverable joins the expense.
+ *
+ * An invoice in another currency keeps its receivable in that currency at the
+ * document's rate. Its VAT is booked in euro, the very figure the document and
+ * the return state, and its revenue is the rest of the receivable in euro, so
+ * the journal balances and a cent of rounding never reaches the VAT account.
  */
-import { minorAsText } from './ledger';
+import { convertMinor, minorAsText } from './ledger';
 
 export type ErpPostingEffect = 'BILLING' | 'RECOGNITION';
 
@@ -63,6 +68,8 @@ export interface SalesPostingDocument {
     netMinor: number;
     vatMinor: number;
     grossMinor: number;
+    /** Another currency: its VAT in euro as the document states it, and what one unit is in euro. */
+    inEuro?: { readonly vatMinor: number; readonly rate: string };
 }
 
 export type SalesPlanRefusal =
@@ -83,29 +90,38 @@ export function salesPostingPlan(
     if (doc.netMinor + doc.vatMinor !== doc.grossMinor || doc.netMinor < 0 || doc.vatMinor < 0 || doc.grossMinor <= 0) {
         return { refused: 'ERP_POSTING_TOTALS' };
     }
-    if (doc.vatMinor > 0 && !accounts.vat) return { refused: 'ERP_POSTING_VAT_ACCOUNT_MISSING' };
+    const euro = doc.inEuro;
+    const vatMinor = euro ? euro.vatMinor : doc.vatMinor;
+    if (vatMinor > 0 && !accounts.vat) return { refused: 'ERP_POSTING_VAT_ACCOUNT_MISSING' };
     const separated = recognitionDay !== doc.taxPointDay;
     if (separated && (doc.kind !== 'INVOICE' || doc.advance)) return { refused: 'ERP_POSTING_RECOGNITION_NOT_AN_INVOICE' };
     if ((separated || doc.advance) && !accounts.accrual) return { refused: 'ERP_POSTING_ACCRUAL_ACCOUNT_MISSING' };
+    if (euro) rate = euro.rate;
     const sign = doc.kind === 'CREDIT_NOTE' ? flip : (s: 'DEBIT' | 'CREDIT') => s;
     const money = (minor: number) => ({ amount: minorAsText(minor), currency: doc.currency, ...(rate ? { rate } : {}) });
+    const inEuro = (minor: number) => ({ amount: minorAsText(Math.abs(minor)), currency: 'EUR' });
+    // Below zero only when a cent of rounding is all there is: then it stands on the other side.
+    const netInEuro = euro ? convertMinor(doc.grossMinor, euro.rate) - euro.vatMinor : 0;
+    const netSide: 'DEBIT' | 'CREDIT' = netInEuro < 0 ? 'DEBIT' : 'CREDIT';
+    const net = euro ? inEuro(netInEuro) : money(doc.netMinor);
+    const hasNet = euro ? netInEuro !== 0 : doc.netMinor > 0;
     // On billing, the net is credited to revenue when it is recognised then,
     // and to the accrual (clearing it, deferring it, or as an advance) otherwise.
     const billedNetTo = separated || doc.advance ? (accounts.accrual as string) : accounts.revenue;
     const billing: PlannedPostingLine[] = [
         { accountCode: accounts.receivable, side: sign('DEBIT'), ...money(doc.grossMinor), customerId: doc.customerId, documentRef: doc.documentNumber },
     ];
-    if (doc.netMinor > 0) billing.push({ accountCode: billedNetTo, side: sign('CREDIT'), ...money(doc.netMinor), documentRef: doc.documentNumber });
-    if (doc.vatMinor > 0) billing.push({ accountCode: accounts.vat as string, side: sign('CREDIT'), ...money(doc.vatMinor), documentRef: doc.documentNumber });
+    if (hasNet) billing.push({ accountCode: billedNetTo, side: sign(netSide), ...net, documentRef: doc.documentNumber });
+    if (vatMinor > 0) billing.push({ accountCode: accounts.vat as string, side: sign('CREDIT'), ...(euro ? inEuro(vatMinor) : money(vatMinor)), documentRef: doc.documentNumber });
     const plan: PlannedPosting[] = [
-        { effectType: 'BILLING', entryDate: doc.taxPointDay, subledger: 'RECEIVABLE', alsoKeeps: doc.vatMinor > 0 ? ['VAT'] : [], lines: billing },
+        { effectType: 'BILLING', entryDate: doc.taxPointDay, subledger: 'RECEIVABLE', alsoKeeps: vatMinor > 0 ? ['VAT'] : [], lines: billing },
     ];
-    if (separated && doc.netMinor > 0) {
+    if (separated && hasNet && netSide === 'CREDIT') {
         plan.push({
             effectType: 'RECOGNITION', entryDate: recognitionDay, subledger: 'NONE', alsoKeeps: [],
             lines: [
-                { accountCode: accounts.accrual as string, side: 'DEBIT', ...money(doc.netMinor), documentRef: doc.documentNumber },
-                { accountCode: accounts.revenue, side: 'CREDIT', ...money(doc.netMinor), documentRef: doc.documentNumber },
+                { accountCode: accounts.accrual as string, side: 'DEBIT', ...net, documentRef: doc.documentNumber },
+                { accountCode: accounts.revenue, side: 'CREDIT', ...net, documentRef: doc.documentNumber },
             ],
         });
     }

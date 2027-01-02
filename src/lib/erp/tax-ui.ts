@@ -188,6 +188,14 @@ export const TAX_PACKAGE_UNDER_WAY: ReadonlySet<string> = new Set(['DRAFT', 'PEN
 
 // ─── Choosing a code for a line ───────────────────────────────────────────
 
+/** The codes that hold only while the customer is a business with that VAT number, as the server asks it. */
+export const TAX_CODES_ON_NUMBER: readonly string[] = ['OUT_EU_SERVICE'];
+
+/** A document nobody decided yet, whose suggested treatment rests on a number VIES has not confirmed. */
+export function numberStandsOpen(row: Pick<TaxSourceRow, 'unresolved' | 'suggestions' | 'numberStanding'>): boolean {
+    return row.unresolved !== null && row.numberStanding !== 'VALID' && row.suggestions.some((c) => c !== null && TAX_CODES_ON_NUMBER.includes(c));
+}
+
 /** Whether the server would take this code for a line of the document. */
 function codeFitsLine(rule: TaxCodeRuleWire, doc: Pick<TaxSourceRow, 'register' | 'documentCode' | 'taxPointDay'>, vatRateBp: number): boolean {
     if (rule.register !== doc.register || rule.family === 'ADJUSTMENT') return false;
@@ -243,7 +251,7 @@ export const TAX_REFUSALS = [
     'ERP_FILING_NEEDS_APPROVED_PACKAGE', 'ERP_EFFECT_LOST_IN_RESTORE', 'ERP_HAND_OFF_SETTLED_OUTSIDE', 'ERP_VIES_NOT_REQUIRED', 'ERP_TAX_ALREADY_REPORTED', 'ERP_TAX_APPROVER_OWNER_ONLY', 'ERP_TAX_BOOK_VAT_NUMBER',
     'ERP_TAX_CLASSIFICATION', 'ERP_TAX_CORRECTION_CURRENCY', 'ERP_TAX_DEADLINE_PASSED', 'ERP_TAX_DIFFERENCE_CHANGED',
     'ERP_TAX_DIFFERENCE_SIGNED', 'ERP_TAX_DIFFERENCE_UNSIGNED', 'ERP_TAX_DISCOVERY_PERIOD', 'ERP_TAX_ENTRY_BLOCKED',
-    'ERP_TAX_ENTRY_DECIDED', 'ERP_TAX_ENTRY_HELD', 'ERP_TAX_EVENT_TIME', 'ERP_TAX_FILER_MISSING', 'ERP_TAX_FILER_OUTDATED',
+    'ERP_TAX_ENTRY_DECIDED', 'ERP_TAX_ENTRY_HELD', 'ERP_TAX_EU_NUMBER_NOT_CONFIRMED', 'ERP_TAX_EVENT_TIME', 'ERP_TAX_FILER_MISSING', 'ERP_TAX_FILER_OUTDATED',
     'ERP_TAX_FILES_RESTRICTED', 'ERP_TAX_FILE_ALTERED', 'ERP_TAX_FILING_NOT_HANDED_OFF', 'ERP_TAX_INCOMING_NUMBER_USED',
     'ERP_TAX_MAYBE_SUBMITTED', 'ERP_TAX_NOT_REGISTERED', 'ERP_TAX_NO_RULES', 'ERP_TAX_PACKAGES_PAUSED', 'ERP_TAX_PACKAGE_BLOCKED',
     'ERP_TAX_PACKAGE_OPEN', 'ERP_TAX_PACKAGE_SOURCE_CHANGED', 'ERP_TAX_PACKAGE_STATE', 'ERP_TAX_PACKAGE_UNDECIDED',

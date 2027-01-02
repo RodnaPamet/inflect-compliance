@@ -9,7 +9,7 @@ import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { cn } from '@inflect/ui/lib/cn';
 import { AmountRows } from '../AmountRows';
 import { monthInText, payRunPath } from '../payroll-ui';
-import { LineChanges, TOTAL_ROWS } from '../PayslipBody';
+import { LineChanges, TOTAL_ROWS, totalOf } from '../PayslipBody';
 import { usePayrollWords } from '../use-payroll';
 
 export function ChangesPanel({ run }: { run: PayRunView }) {
@@ -36,11 +36,11 @@ export function ChangesPanel({ run }: { run: PayRunView }) {
                 </Heading>
                 <AmountRows
                     id="erp-payroll-changes-totals"
-                    rows={TOTAL_ROWS.filter((key) => data.now[key] !== 0 || data.previous[key] !== 0).map((key) => ({
+                    rows={TOTAL_ROWS.filter((key) => totalOf(data.now, key) !== 0 || totalOf(data.previous, key) !== 0).map((key) => ({
                         id: key,
                         label: t(`erp.payroll.total.${key}`),
-                        hint: t('erp.payroll.change.fromTo', { before: amount(data.previous[key]), now: amount(data.now[key]) }),
-                        value: difference(data.now[key] - data.previous[key]),
+                        hint: t('erp.payroll.change.fromTo', { before: amount(totalOf(data.previous, key)), now: amount(totalOf(data.now, key)) }),
+                        value: difference(totalOf(data.now, key) - totalOf(data.previous, key)),
                     }))}
                 />
             </section>

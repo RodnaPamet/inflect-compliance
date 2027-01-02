@@ -1434,6 +1434,20 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
             'admin.manage.',
     },
 
+    // ── JML joiner entitlement map (department → security group) ──
+    {
+        path: new RegExp(`^${T}\\/admin\\/identity-entitlement-map(\\/default)?$`),
+        permission: 'admin.tenant_lifecycle',
+        note:
+            'Reads and writes the map the joiner pass plans with: which ' +
+            'security group a new employee in each department is added to, ' +
+            'and the fallback group for a department with no rule. Same ' +
+            'OWNER-only key as the write policy and the joiner report: it ' +
+            'decides what access a future employee receives. A SIBLING of ' +
+            'admin/identity-joiner-passes, so a later change to that ' +
+            'report\'s key cannot reach these writes.',
+    },
+
     // ── JML joiner pass — the off-schedule RE-RUN trigger ─────────
     //
     // MUST PRECEDE the report rule below. First-match-wins, and the report's

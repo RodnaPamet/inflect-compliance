@@ -31,6 +31,14 @@ interface SiteContract {
 
 const SITE_CONTRACTS: ReadonlyArray<SiteContract> = [
     {
+        // A department's rule in the joiner's department map (joiner pass
+        // report). The DELETE is sent when the window closes; Undo shows the
+        // rule again.
+        file: 'src/app/t/[tenantSlug]/(app)/admin/identity-joiner-passes/DepartmentMapSection.tsx',
+        name: 'Joiner department map rule removal (joiner pass report)',
+        handlers: ['removeRule'],
+    },
+    {
         // A person deleting one of their saved chats with the assistant. The
         // DELETE is sent when the window closes; Undo shows the chat again.
         file: 'src/app/t/[tenantSlug]/(app)/my-assistant/ChatsSection.tsx',

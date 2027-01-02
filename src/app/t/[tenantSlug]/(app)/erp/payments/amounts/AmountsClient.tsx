@@ -9,6 +9,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Plus, Receipt2 } from '@inflect/ui/components/ui/icons/glyphs';
+import { OverflowAction, PrimaryAction } from '@/components/layout/PageActions';
 import { EntityListPage } from '@/components/layout/EntityListPage';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -23,6 +24,7 @@ import {
     obligationsPath,
     stillOwed,
     writeOpenPaymentRecord,
+    type AmountForm,
     type ObligationsPage,
     type PaymentBookChoice,
 } from '@/lib/erp/payment-master-ui';
@@ -30,6 +32,7 @@ import { useBankList, useBankMemberName } from '../../bank/use-bank-work';
 import { PaymentsNav } from '../PaymentsNav';
 import { AddAmountModal } from './AddAmountModal';
 import { AmountSheet } from './AmountSheet';
+import { PrepareFromReturnModal } from './PrepareFromReturnModal';
 import { buildAmountFilters, AMOUNT_FILTER_KEYS } from './filter-defs';
 
 type Row = ObligationsPage['items'][number];
@@ -73,6 +76,14 @@ function AmountsInner({ books, payroll, initialBookId, initial, initialPath, ini
     const nameOf = useBankMemberName(t('erp.paymentMaster.member'));
 
     const [adding, setAdding] = useState(false);
+    const [preparing, setPreparing] = useState(false);
+    /** The form an approved return filled in; null when the person starts from nothing. */
+    const [start, setStart] = useState<AmountForm | null>(null);
+    const add = (from: AmountForm | null) => {
+        setStart(from);
+        setPreparing(false);
+        setAdding(true);
+    };
     const [openId, setOpenId] = useState<string | null>(initialAmountId);
     const open = useCallback((id: string | null) => {
         setOpenId(id);
@@ -153,9 +164,18 @@ function AmountsInner({ books, payroll, initialBookId, initial, initialPath, ini
                 description: t('erp.paymentMaster.amounts.description'),
                 back: { smart: true },
                 actions: book?.prepare ? (
-                    <Button variant="primary" icon={<Plus />} onClick={() => setAdding(true)} id="erp-payment-amounts-add">
-                        {t('erp.paymentMaster.amounts.add')}
-                    </Button>
+                    <>
+                        <OverflowAction label={t('erp.paymentMaster.amounts.prepare.action')} onSelect={() => setPreparing(true)}>
+                            <Button variant="secondary" onClick={() => setPreparing(true)} id="erp-payment-amounts-prepare">
+                                {t('erp.paymentMaster.amounts.prepare.action')}
+                            </Button>
+                        </OverflowAction>
+                        <PrimaryAction>
+                            <Button variant="primary" icon={<Plus />} onClick={() => add(null)} id="erp-payment-amounts-add">
+                                {t('erp.paymentMaster.amounts.add')}
+                            </Button>
+                        </PrimaryAction>
+                    </>
                 ) : undefined,
             }}
             kpis={<PaymentsNav current="amounts" bookId={bookId} />}
@@ -190,10 +210,23 @@ function AmountsInner({ books, payroll, initialBookId, initial, initialPath, ini
         >
             {openId && <AmountSheet key={openId} amountId={openId} nameOf={nameOf} onClose={() => open(null)} onChanged={list.reload} />}
             {bookId && (
+                <PrepareFromReturnModal
+                    bookId={bookId}
+                    open={preparing}
+                    onClose={() => setPreparing(false)}
+                    onPick={add}
+                    onOpenAmount={(id) => {
+                        setPreparing(false);
+                        open(id);
+                    }}
+                />
+            )}
+            {bookId && (
                 <AddAmountModal
                     key={bookId}
                     bookId={bookId}
                     payroll={payroll}
+                    start={start}
                     open={adding}
                     onClose={() => setAdding(false)}
                     onDone={(id) => {

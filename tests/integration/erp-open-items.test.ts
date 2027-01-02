@@ -29,9 +29,10 @@ import { approveErpSupplierBill, captureErpSupplierBill } from '@/app-layer/usec
 import { postErpSalesDocument, postErpSupplierBill } from '@/app-layer/usecases/erp/document-posting';
 import {
     allocateErpOpenItems, getErpAging, getErpStatement, listErpOpenItems, raiseErpOpenItemDispute, resolveErpOpenItemDispute,
-    reverseErpAllocation, runErpDueReminders,
+    reverseErpAllocation,
 } from '@/app-layer/usecases/erp/open-items';
 import { clearTestSink, testSinkMessages } from '@/lib/erp/reminder-sink';
+import { readAndSendReminders } from '../helpers/erp-reminders';
 import { openErpAreas } from '../helpers/erp-cutover-fixture';
 
 let mockSinkDown = false;
@@ -302,27 +303,27 @@ describe('disputes and due reminders', () => {
 
         const dispute = await raiseErpOpenItemDispute(clerk, inv.id, { amount: '480.00', disputeCode: 'NOT_DELIVERED', commandId: cmd() });
         expect(await reasonOf(raiseErpOpenItemDispute(clerk, inv.id, { amount: '10.00', disputeCode: 'PRICE', commandId: cmd() }))).toBe('ERP_DISPUTE_OPEN');
-        await runErpDueReminders(clerk, bookId, { asOfDay: '2026-04-28' });
+        await readAndSendReminders(clerk, bookId, { asOfDay: '2026-04-28' });
         expect(mineIn()).toHaveLength(0);
         expect(await reasonOf(resolveErpOpenItemDispute(clerk, dispute.dispute.id, { expectedVersion: 1, resolutionCode: 'REFUSED' }))).toBe('ERP_FIELD_INVALID');
         const resolved = await resolveErpOpenItemDispute(clerk, dispute.dispute.id, { expectedVersion: 1, resolutionCode: 'WITHDRAWN' });
         expect(resolved.dispute).toMatchObject({ status: 'RESOLVED', resolutionCode: 'WITHDRAWN', version: 2 });
         expect(await reasonOf(resolveErpOpenItemDispute(clerk, dispute.dispute.id, { expectedVersion: 2, resolutionCode: 'UPHELD' }))).toBe('ERP_DISPUTE_RESOLVED');
 
-        const soon = await runErpDueReminders(clerk, bookId, { asOfDay: '2026-04-28' });
+        const soon = await readAndSendReminders(clerk, bookId, { asOfDay: '2026-04-28' });
         expect(soon.channel).toBe('TEST_SINK');
         expect(mineIn().map((m) => [m.stage, m.outstandingMinor, m.dueDay])).toEqual([['DUE_SOON', 48000, DUE]]);
-        await runErpDueReminders(clerk, bookId, { asOfDay: '2026-04-29' });
+        await readAndSendReminders(clerk, bookId, { asOfDay: '2026-04-29' });
         expect(mineIn()).toHaveLength(1);
 
         // A delivery interrupted after the row was written is completed by the next run.
         mockSinkDown = true;
-        await expect(runErpDueReminders(clerk, bookId, { asOfDay: '2026-05-02' })).rejects.toThrow(/sink is down/);
+        await expect(readAndSendReminders(clerk, bookId, { asOfDay: '2026-05-02' })).rejects.toThrow(/sink is down/);
         expect(await prisma.erpDueReminder.count({ where: { openItemId: inv.id, deliveryStatus: 'QUEUED' } })).toBe(1);
-        await runErpDueReminders(clerk, bookId, { asOfDay: '2026-05-03' });
+        await readAndSendReminders(clerk, bookId, { asOfDay: '2026-05-03' });
         expect(mineIn().map((m) => m.stage)).toEqual(['DUE_SOON', 'OVERDUE']);
         expect(await prisma.erpDueReminder.count({ where: { openItemId: inv.id, deliveryStatus: 'SENT' } })).toBe(2);
-        await runErpDueReminders(clerk, bookId, { asOfDay: '2026-06-15' });
+        await readAndSendReminders(clerk, bookId, { asOfDay: '2026-06-15' });
         expect(mineIn().map((m) => m.stage)).toEqual(['DUE_SOON', 'OVERDUE', 'OVERDUE_30']);
 
         // No payable is reminded.
@@ -366,7 +367,7 @@ describe('backstops and reach', () => {
         const body = { debitItemId: inv.id, creditItemId: cn.id, amount: '1.00', allocationDay: '2026-03-05' };
         expect(await reasonOf(allocateErpOpenItems(reader, bookId, { ...body, commandId: cmd() }))).toBe('ERP_ACCOUNTING_MANAGE_REQUIRED');
         expect(await reasonOf(allocateErpOpenItems({ ...clerk, apiKeyId: 'key-1' } as RequestContext, bookId, { ...body, commandId: cmd() }))).toBe('ERP_PERSON_REQUIRED');
-        expect(await reasonOf(runErpDueReminders({ ...clerk, actorType: 'JOB' } as RequestContext, bookId, { asOfDay: DUE }))).toBe('ERP_PERSON_REQUIRED');
+        expect(await reasonOf(readAndSendReminders({ ...clerk, actorType: 'JOB' } as RequestContext, bookId, { asOfDay: DUE }))).toBe('ERP_PERSON_REQUIRED');
         expect((await getErpAging(reader, bookId, { counterparty: 'CUSTOMER', asOfDay: DUE })).rows.length).toBeGreaterThan(0);
         const other = await w.ctxOf(w.T2, 'owner2');
         expect(await reasonOf(allocateErpOpenItems(other, bookId, { ...body, commandId: cmd() }))).toBe('status-404');
@@ -374,7 +375,7 @@ describe('backstops and reach', () => {
         expect(await reasonOf(raiseErpOpenItemDispute(other, inv.id, { amount: '1.00', disputeCode: 'OTHER', commandId: cmd() }))).toBe('status-404');
         const off = await w.ctxOf(w.T3, 'owner3');
         expect(await reasonOf(getErpAging(off, bookId, { counterparty: 'CUSTOMER' }))).toMatch(/MODULE_NOT_GRANTED|MODULE_NOT_HELD/);
-        expect(await reasonOf(runErpDueReminders(off, bookId, { asOfDay: DUE }))).toMatch(/MODULE_NOT_GRANTED|MODULE_NOT_HELD/);
+        expect(await reasonOf(readAndSendReminders(off, bookId, { asOfDay: DUE }))).toMatch(/MODULE_NOT_GRANTED|MODULE_NOT_HELD/);
         expect(await prisma.erpAllocation.count({ where: { debitItemId: inv.id } })).toBe(0);
     });
 });

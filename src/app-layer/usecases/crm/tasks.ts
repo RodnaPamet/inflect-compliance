@@ -744,6 +744,43 @@ export async function syncCrmAccountTaskReaders(
     });
 }
 
+/**
+ * Give an account's open tasks to its new owner when a sales manager hands
+ * over the records of an owner who left (owner decision, 2027-01-01), in the
+ * handover's own transaction: one `TASK_REASSIGNED` fact each, caused by
+ * `OWNER_LEFT`. The caller has already released the tasks from the departed
+ * owner (`crm_release_departed_owner_tasks`) and gives them their one reader
+ * afterwards (`crm_keep_handed_over_tasks_private`), because the task row
+ * policy lets nobody but the reader point a task at somebody else. Answers
+ * how many moved.
+ */
+export async function handOverCrmAccountTasksInTx(
+    db: PrismaTx,
+    ctx: RequestContext,
+    accountId: string,
+    toUserId: string,
+): Promise<number> {
+    const about = { entityType: 'ACCOUNT' as const, entityId: accountId };
+    const moved = await reassignOpenModuleTasksInTx(db, ctx, 'CRM', about, toUserId, OPEN_STATUSES);
+    if (moved.length === 0) return 0;
+    await db.crmTimelineEvent.createMany({
+        data: moved.map((t) => ({
+            tenantId: ctx.tenantId,
+            kind: 'TASK_REASSIGNED' as const,
+            accountId,
+            actorUserId: ctx.userId ?? null,
+            dataJson: {
+                taskId: t.id,
+                taskVersion: t.version,
+                fromAssigneeUserId: t.fromAssigneeUserId,
+                assigneeUserId: toUserId,
+                cause: 'OWNER_LEFT',
+            },
+        })),
+    });
+    return moved.length;
+}
+
 // ─── Reads ──────────────────────────────────────────────────────────
 
 /** A task as a list shows it to the caller: with its account's name and whether they may work it. */

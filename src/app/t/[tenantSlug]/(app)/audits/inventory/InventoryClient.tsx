@@ -41,6 +41,7 @@ import { extractMutationError } from '@/lib/mutations';
 
 import { AuditPicker, useAuditChoice } from '../datasets/_components/AuditPicker';
 import { chooseHref, datasetHref, datasetsHref, refusedBecause, wholeChoice } from '../datasets/_components/dataset-ui';
+import { RequestReopenedNotice } from '../datasets/_components/RequestReopenedNotice';
 import { AgreementPanel } from './_components/AgreementPanel';
 import { ItemRaisedMark, SourceFollowUpDialog, useFollowUpDialog, useFollowUps, useItemFollowUpActions, type ItemRaise } from './_components/follow-ups';
 import { BalanceModal } from './_components/BalanceModal';
@@ -320,7 +321,8 @@ function Register({ tenantSlug, initialItem, initialOrder, choice, view, list, f
                                     {uncounted && ` ${t('notCounted')}`}
                                 </p>
                                 <RowsRemovedNotice tenantSlug={tenantSlug} auditId={view.audit.id} list={list} can={view.can} onChoose={chooseList} />
-                                <AgreementPanel list={list} balances={ledger.data?.balances} failed={Boolean(ledger.error)} mayRecord={view.can.record} onRecord={() => setRecording(true)} onShowMissing={readable && (() => set('look', 'COST_MISSING'))} raise={ledgerRaise} />
+                                {list.requestReopened && <RequestReopenedNotice tenantSlug={tenantSlug} reopened={list.requestReopened} mayImport={view.can.import} />}
+                                <AgreementPanel tenantSlug={tenantSlug} mayImport={view.can.import} list={list} balances={ledger.data?.balances} failed={Boolean(ledger.error)} mayRecord={view.can.record} onRecord={() => setRecording(true)} onShowMissing={readable && (() => set('look', 'COST_MISSING'))} raise={ledgerRaise} />
                             </>
                         )}
                         {list?.valuation && <ListValuation tenantSlug={tenantSlug} valuation={list.valuation} currency={list.currency} />}

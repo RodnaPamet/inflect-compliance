@@ -9,6 +9,7 @@ import { prismaTestClient } from '../helpers/db';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
 import { taxWorld } from '../helpers/erp-tax-fixture';
 import { filingWorld } from '../helpers/erp-filing-fixture';
+import { withSeatsFor } from '../helpers/module-seats';
 import { activateNapAuthority, createErpFiling, handOffErpFiling, recordErpFilingOutcome, requestNapAuthority, revokeNapAuthority } from '@/app-layer/usecases/erp/filings';
 import { changeErpFilingAttemptOwner, handOffErpFilingAttempt, prepareErpFilingAttempt } from '@/app-layer/usecases/erp/filing/attempts';
 import {
@@ -60,7 +61,7 @@ const incoming = () => `1600-${++numbers}`;
 
 async function authorityFor(taxpayerId: string, services: ErpPacketService[]) {
     const { authority, activationCode } = await requestNapAuthority(await t.as('owner'), {
-        taxpayerId, representativeRef: 'REP-1', services, secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: day(-1), validTo: day(30),
+        taxpayerId, representativeRef: 'REP-1', services, credentialKind: 'KEP', secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: day(-1), validTo: day(30),
     } as Parameters<typeof requestNapAuthority>[1]);
     return activateNapAuthority(await t.as('controller'), authority.id, { activationCode, expectedVersion: 1 });
 }
@@ -139,6 +140,10 @@ describe('before anything leaves', () => {
         expect(await reasonOf(prepareErpFilingAttempt(clerk, { ...r.input, commandId: t.cmd() }))).toBe('ERP_FILINGS_MANAGE_REQUIRED');
         expect(await reasonOf(prepareErpFilingAttempt({ ...r.owner, apiKeyId: 'key' }, { ...r.input, commandId: t.cmd() }))).toBeTruthy();
         expect(await reasonOf(prepareErpFilingAttempt(r.owner, { ...r.input, ownerUserId: clerk.userId as string, commandId: t.cmd() }))).toBe('ERP_FILING_OWNER_NOT_ELIGIBLE');
+        // Nor somebody without a seat, where ERP is bought by the seat (#6939).
+        const controller = await t.as('controller');
+        expect(await withSeatsFor(prisma, r.owner.tenantId, 'ERP', [r.owner.userId as string], () =>
+            reasonOf(prepareErpFilingAttempt(r.owner, { ...r.input, ownerUserId: controller.userId as string, commandId: t.cmd() })))).toBe('ERP_PERSON_WITHOUT_SEAT');
         const other = await authorityFor(r.taxpayerId, ['CIT_ANNUAL_RETURN']);
         expect(await reasonOf(prepareErpFilingAttempt(r.owner, { ...r.input, authorityId: other.id, commandId: t.cmd() }))).toBe('ERP_NAP_AUTHORITY_SERVICE');
         const stranger = await authorityFor('200000999', ['SAF_T']);
@@ -159,6 +164,18 @@ describe('before anything leaves', () => {
         const command = { expectedVersion: 1, code: 'CANCELLED_BEFORE_HANDOFF' as const, commandId: t.cmd() };
         expect(await recordErpFilingNotSent(r.owner, a.id, command)).toMatchObject({ status: 'NOT_SENT', nextStep: 'PREPARE_ATTEMPT' });
         expect(await r.filing()).toMatchObject({ status: 'OPEN' });
+    });
+
+    it('hands off what somebody answers for whose seat went (#6939), and gives it to nobody without one', async () => {
+        const r = await ready();
+        const a = await r.prepare();
+        const controller = await t.as('controller');
+        await withSeatsFor(prisma, r.owner.tenantId, 'ERP', [], async () => {
+            const give = changeErpFilingAttemptOwner(r.owner, a.id, { expectedVersion: a.version, ownerUserId: controller.userId as string, commandId: t.cmd() });
+            expect(await reasonOf(give)).toBe('ERP_PERSON_WITHOUT_SEAT');
+            await handOff(r, a);
+        });
+        expect(await kinds(a.id)).toEqual(expect.arrayContaining(['PREPARED', 'HANDED_OFF']));
     });
 
     it('hands nothing off that the service holds back, or whose records, scope or authority changed', async () => {
@@ -531,7 +548,7 @@ describe('the register', () => {
     it('takes an authority from the first hour of its first day in Sofia', async () => {
         const r = await ready();
         const { authority, activationCode } = await requestNapAuthority(await t.as('owner'), {
-            taxpayerId: r.taxpayerId, representativeRef: 'REP-1', services: ['SAF_T'], secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: '2027-06-15', validTo: '2027-07-15',
+            taxpayerId: r.taxpayerId, representativeRef: 'REP-1', services: ['SAF_T'], credentialKind: 'KEP', secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: '2027-06-15', validTo: '2027-07-15',
         } as Parameters<typeof requestNapAuthority>[1]);
         const live = await activateNapAuthority(await t.as('controller'), authority.id, { activationCode, expectedVersion: 1 });
         const at = (iso: string) => prepareErpFilingAttempt(r.owner, { ...r.input, authorityId: live.id, commandId: t.cmd() }, new Date(iso));

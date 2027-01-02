@@ -877,6 +877,9 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     ErpTaxFilerProfile: ['taxFilerJson'],
     ErpTaxPackageFile: ['taxFileBase64'],
     ErpTaxBridgeSignoff: ['signoffNote'],
+    // P30 — VIES's answer word for word: the name and address of a trader,
+    // who may be one person.
+    ErpVatNumberCheck: ['viesAnswerText'],
     // P19 — why a corporate tax adjustment was made, in the preparer's words; the
     // people, addresses and accounts a SAF-T file names; and the exact file bytes.
     ErpCitEntry: ['citExplanation'],
@@ -955,6 +958,7 @@ export const ENCRYPTED_FIELDS: Readonly<Record<string, readonly string[]>> = {
     // court or a creditor; the frozen input, the figures and the change are the
     // whole payslip, and each hash beside them is keyed.
     ErpPayComponent: ['componentLabel', 'componentAmount'],
+    ErpReliefStatement: ['reliefFacts'],
     ErpPayRun: ['runNote', 'specialistNote'],
     ErpPayslip: ['frozenInput', 'payslipFigures', 'payslipDelta'],
     ErpSalaryInstruction: ['instructionAmount', 'instructionIban', 'instructionPayee'],

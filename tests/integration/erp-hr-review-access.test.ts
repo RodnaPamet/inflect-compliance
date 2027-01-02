@@ -599,7 +599,7 @@ describe('the ten tables, on a connection that is only app_user', () => {
             `SELECT DISTINCT conrelid::regclass::text AS source FROM pg_constraint WHERE contype = 'f' AND confrelid = ANY(SELECT oid FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname = ANY($1))`, [...TABLES],
         );
         // Payroll's own records about an employment (P23), and what the authorities are told of it (P24), kept as long as it is.
-        const about = ['ErpPayComponent', 'ErpPayTerms', 'ErpPayslip', 'ErpSalaryInstruction', 'ErpDeclarationRecord', 'ErpInsuredPersonDetail', 'ErpNoiCertificate', 'ErpSickDocument'];
+        const about = ['ErpPayComponent', 'ErpPayTerms', 'ErpReliefStatement', 'ErpPayslip', 'ErpSalaryInstruction', 'ErpDeclarationRecord', 'ErpInsuredPersonDetail', 'ErpNoiCertificate', 'ErpSickDocument'];
         expect(keysIn.map((k) => k.source).filter((t) => ![...TABLES, ...about].map((x) => `"${x}"`).includes(t))).toEqual([]);
     });
 });

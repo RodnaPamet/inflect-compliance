@@ -100,7 +100,8 @@ describe('repo file population — what a source scan is allowed to see', () => 
         // paths would appear here.
         //
         // `.claude/` is NOT wholly ignored: `.gitignore` ignores its CONTENTS and
-        // re-includes `.claude/skills/`, which is reviewed source. So the check is
+        // re-includes `.claude/skills/` and `.claude/guides/`, which are reviewed
+        // source. So the check is
         // by subtree rather than by the `.claude/` prefix — narrowing it to the
         // tree that actually holds repo copies, and still failing if some OTHER
         // part of `.claude/` is un-ignored later.
@@ -108,7 +109,9 @@ describe('repo file population — what a source scan is allowed to see', () => 
             (rel) =>
                 rel.startsWith('node_modules/') ||
                 rel.startsWith('.claude/worktrees/') ||
-                (rel.startsWith('.claude/') && !rel.startsWith('.claude/skills/')),
+                (rel.startsWith('.claude/') &&
+                    !rel.startsWith('.claude/skills/') &&
+                    !rel.startsWith('.claude/guides/')),
         );
         expect(leaked).toEqual([]);
         // …and the list is not empty, so the assertion above is not vacuous.
@@ -117,6 +120,10 @@ describe('repo file population — what a source scan is allowed to see', () => 
         // `!.claude/skills/` negation would make the assertion above pass by
         // emptiness, silently un-shipping every committed skill.
         expect(repoRelativeFiles().filter((r) => r.startsWith('.claude/skills/')).length)
+            .toBeGreaterThan(0);
+        // Same for the guides CLAUDE.md points to: without the negation they
+        // would exist only in the checkout that wrote them.
+        expect(repoRelativeFiles().filter((r) => r.startsWith('.claude/guides/')).length)
             .toBeGreaterThan(0);
     });
 

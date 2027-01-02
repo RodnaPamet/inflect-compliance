@@ -165,7 +165,7 @@ export async function registerSalaryPayments(ctx: RequestContext, runId: string,
             else if (decision.state === 'READY') {
                 const made = await proposeSourcedObligationInTx(db, ctx, {
                     bookId, obligationKind: 'PAYROLL', source: SALARY_PAYMENT_SOURCE, sourceKey: key, sourceRevision: decision.revision, label: `Salary for ${periodCode}`,
-                    payeeId: decision.payeeId, ledgerAccountId: decision.accountId, amountMinor: decision.amountMinor, dueDay: dayAsDate(instruction.payOn), commandId: command, commandHash,
+                    payeeId: decision.payeeId, ledgerAccountId: decision.accountId, amountMinor: decision.amountMinor, dueDay: dayAsDate(instruction.payOn), napPaymentCode: null, commandId: command, commandHash,
                 });
                 items.push({ ...base, outcome: 'CREATED', code: null, obligationId: made.id, obligationStatus: made.obligationStatus, duplicates: [] });
             }

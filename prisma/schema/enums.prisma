@@ -705,6 +705,9 @@ enum TaskLinkEntityType {
   /// A line of a cutover's checklist (Inflect Business P27). Written only by
   /// ERP's cutover usecases.
   CUTOVER_ITEM
+  /// A duty of an ERP book with a date (P30): the book, the duty's code and
+  /// its period as one text. Written by ERP's own task writer only.
+  FILING_DUTY
 
   @@schema("public")
 }
@@ -4798,6 +4801,7 @@ enum ErpPayComponentKind {
   NET_DEDUCTION
   TAX_RELIEF
   INSURABLE_ELSEWHERE
+  FOOD_VOUCHER
 
   @@schema("public")
 }
@@ -4857,6 +4861,7 @@ enum ErpPayrollLiability {
   PROFESSIONAL_PENSION
   HEALTH_INSURANCE
   NET_DEDUCTIONS
+  VOUCHER_TAX
 
   @@schema("public")
 }

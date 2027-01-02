@@ -70,6 +70,10 @@ const SEED: Record<string, Record<string, string | object>> = {
     ErpTaxBridgeSignoff: {
         packageId: 'erp-rewrap-package', groupCode: 'UNEXPLAINED', differenceMinor: '1', signoffCode: 'OTHER', signedByUserId: 'erp-rewrap-user',
     },
+    ErpVatNumberCheck: {
+        bookId: 'erp-rewrap-book', partyKind: 'CUSTOMER', partyId: 'erp-rewrap-party', registrationId: 'erp-rewrap-registration', viesCountryCode: 'DE', checkedNumber: '123456789',
+        checkSource: 'VIES', outcome: 'VALID', answeredOn: '2026-12-01', answerHash: HEX, requestedByUserId: 'erp-rewrap-user', settledAt: NOW, commandId: 'erp-rewrap-vat-check',
+    },
     ErpCitEntry: {
         bookId: 'erp-rewrap-book', taxYear: '2026', entryKind: 'ADJUSTMENT', entryCode: '1500', amountMinor: '100', proofRef: 'erp-rewrap-proof',
         entryStatus: 'REMOVED', statedByUserId: 'erp-rewrap-user', removedByUserId: 'erp-rewrap-user', removedAt: NOW,
@@ -104,6 +108,9 @@ const SEED: Record<string, Record<string, string | object>> = {
     ErpPayComponent: {
         employmentId: 'erp-rewrap-employment', componentKind: 'BONUS', fromPeriod: '2026-12', toPeriod: '2026-12', sourceReference: 'erp-rewrap',
         componentStatus: 'ENDED', recordedByUserId: 'erp-rewrap-user', endedByUserId: 'erp-rewrap-user', endedAt: NOW,
+    },
+    ErpReliefStatement: {
+        employmentId: 'erp-rewrap-employment', effectiveFrom: '2027-01', statementNumber: '1', sourceReference: 'erp-rewrap', recordedByUserId: 'erp-rewrap-user',
     },
     ErpPayRun: {
         bookId: 'erp-rewrap-book', periodCode: '2026-12', runKind: 'REGULAR', runNumber: '1', sequence: '0', runStatus: 'APPROVED',

@@ -140,6 +140,7 @@ const reads = {
     listCrmDeliveryNoteTemplates: jest.fn(async (_ctx: unknown) => ({ templates: [] })),
     listCrmAutomationRules: jest.fn(async (_ctx: unknown, _opts?: { includeArchived?: boolean }) => ({ rules: [] })),
     listCrmRuleTemplatesForWorkspace: jest.fn(async (_ctx: unknown) => ({ templates: [] })),
+    listCrmDepartedOwners: jest.fn(async (_ctx: unknown) => ({ owners: [], truncated: false })),
     agentProfilesOn: jest.fn(async (_slug: string | undefined) => true),
     getAgentBuilder: jest.fn(async (_ctx: unknown) => ({ tools: [], templates: [], agents: [], truncated: false })),
     getWorkloadToday: jest.fn(async (_ctx: unknown) => '2026-12-22'),
@@ -233,6 +234,17 @@ jest.mock('@/app-layer/usecases/crm/rule-template-apply', () => ({
 jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/rule-templates/RuleTemplatesClient', () => ({
     __esModule: true,
     RuleTemplatesClient: function RuleTemplatesClient() {
+        return null;
+    },
+}));
+// Handing over a departed owner's private records (owner decision, 2027-01-01).
+jest.mock('@/app-layer/usecases/crm/record-handover', () => ({
+    __esModule: true,
+    listCrmDepartedOwners: (ctx: unknown) => reads.listCrmDepartedOwners(ctx),
+}));
+jest.mock('@/app/t/[tenantSlug]/(app)/admin/crm/record-handover/RecordHandoverClient', () => ({
+    __esModule: true,
+    RecordHandoverClient: function RecordHandoverClient() {
         return null;
     },
 }));
@@ -392,6 +404,8 @@ import { BankMatchApprovalCard } from '@/app/t/[tenantSlug]/(app)/admin/erp/Bank
 import { CorrectionApprovalClient } from '@/app/t/[tenantSlug]/(app)/admin/erp/CorrectionApprovalClient';
 import CrmRuleTemplatesPage from '@/app/t/[tenantSlug]/(app)/admin/crm/rule-templates/page';
 import { RuleTemplatesClient } from '@/app/t/[tenantSlug]/(app)/admin/crm/rule-templates/RuleTemplatesClient';
+import CrmRecordHandoverPage from '@/app/t/[tenantSlug]/(app)/admin/crm/record-handover/page';
+import { RecordHandoverClient } from '@/app/t/[tenantSlug]/(app)/admin/crm/record-handover/RecordHandoverClient';
 import AgentBuilderPage from '@/app/t/[tenantSlug]/(app)/admin/agent-builder/page';
 import { AgentBuilderClient } from '@/app/t/[tenantSlug]/(app)/admin/agent-builder/AgentBuilderClient';
 import PmSettingsPage from '@/app/t/[tenantSlug]/(app)/admin/pm/page';
@@ -472,6 +486,7 @@ const PAGES: Record<string, unknown> = {
     '/admin/crm/automation-rules': CrmAutomationRulesPage,
     '/admin/agent-builder': AgentBuilderPage,
     '/admin/crm/rule-templates': CrmRuleTemplatesPage,
+    '/admin/crm/record-handover': CrmRecordHandoverPage,
     '/admin/erp': ErpApprovalsPage,
     '/admin/devices': DevicesPage,
     '/admin/integrations/[connectionId]/reconciliation': ReconciliationPage,
@@ -1199,6 +1214,35 @@ describe('CRM rule templates — the sales manager key (P11.3b2)', () => {
         expect(el.type).not.toBe(ForbiddenPage);
         expect(reads.listCrmRuleTemplatesForWorkspace).toHaveBeenCalledTimes(1);
         expect(find(el, RuleTemplatesClient)?.props.initial).toEqual({ templates: [] });
+    });
+});
+
+describe('CRM record handover — the sales manager key (owner decision, 2027-01-01)', () => {
+    test.each(['EDITOR', 'AUDITOR', 'AI_ADMIN'])('a %s gets the forbidden page and nothing is read', async (role) => {
+        expectAdminForbidden(await render('/admin/crm/record-handover', role));
+        expect(readsStarted()).toEqual([]);
+    });
+
+    test('an ADMIN whose custom role withholds crm.team_manage gets the forbidden page', async () => {
+        const base = getPermissionsForRole('ADMIN');
+        currentCtx = makeRequestContext('ADMIN', {
+            tenantSlug: 'acme',
+            membershipRole: 'ADMIN',
+            appPermissions: { ...base, crm: { ...base.crm, team_manage: false } },
+        });
+        const el = await (CrmRecordHandoverPage as unknown as PageFn)({
+            params: Promise.resolve({ tenantSlug: 'acme' }),
+            searchParams: Promise.resolve({}),
+        });
+        expectAdminForbidden(el);
+        expect(reads.listCrmDepartedOwners).not.toHaveBeenCalled();
+    });
+
+    test.each(['ADMIN', 'OWNER'])('an %s reads the former owners once and gets the page', async (role) => {
+        const el = await render('/admin/crm/record-handover', role);
+        expect(el.type).not.toBe(ForbiddenPage);
+        expect(reads.listCrmDepartedOwners).toHaveBeenCalledTimes(1);
+        expect(find(el, RecordHandoverClient)?.props.initial).toEqual({ owners: [], truncated: false });
     });
 });
 

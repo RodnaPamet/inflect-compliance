@@ -37,6 +37,9 @@ export function AuthorityRows({ authorities, canFile, mainId, onAct }: {
                         </div>
                         <p className="text-sm text-content-default">{a.services.map((s) => t(`erp.setup.napService.${s}`)).join(', ')}</p>
                         <p className="text-sm text-content-muted">{t('erp.setup.authority.span', { from: formatDate(a.validFrom), to: formatDate(a.validTo) })}</p>
+                        <p className="text-sm text-content-muted">
+                            {t('erp.setup.authority.signsWith', { kind: a.credentialKind ? t(`erp.setup.napCredential.${a.credentialKind}`) : t('erp.setup.napCredential.unknown') })}
+                        </p>
                         {requested && (
                             <p className="text-sm text-content-muted">
                                 {a.canActivate ? t('erp.setup.authority.askedBy', { name: nameOf(a.requestedByUserId) ?? '—' }) : t('erp.setup.authority.askedByYou')}

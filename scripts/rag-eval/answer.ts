@@ -87,7 +87,8 @@ import { z } from 'zod';
 
 import prisma from '@/lib/prisma';
 import type { RequestContext } from '@/app-layer/types';
-import { askAssistant, GUARD_REFUSAL_SENTENCE, isGuardRefusal } from '@/app-layer/usecases/assistant';
+import { askAssistant } from '@/app-layer/usecases/assistant';
+import { GUARD_REFUSAL_SENTENCE, isGuardRefusal } from '@/app-layer/ai/assistant/refusal-sentences';
 import { AnthropicAssistantProvider, splitSpecifier } from '@/app-layer/ai/assistant/turn-provider';
 import type { AssistantTurnProvider, ProviderRequest, ProviderTurn } from '@/app-layer/ai/assistant/tool-loop';
 import type { EmbeddingRouteFacts } from '@/app-layer/services/knowledge-search-revision';

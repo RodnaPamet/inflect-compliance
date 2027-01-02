@@ -12,7 +12,7 @@ import { activityCodeOf, buildRecord, contributionsOf, divideName, type RecordPe
 import { columnSheet, recordFields } from '@/lib/erp/declarations/sheet';
 import { runLiabilities } from '@/lib/erp/payroll/posting';
 import type { PayrollInput } from '@/lib/erp/payroll/types';
-import { days, figuresOf, july, PROFILE, segment } from '../payroll/fixtures';
+import { component, days, figuresOf, january, JANUARY, july, PROFILE, PROFILE_2027, segment } from '../payroll/fixtures';
 
 const OCTOBER = '2026-10';
 const profile = { ...PROFILE, workAccidentBp: 40 };
@@ -41,7 +41,7 @@ const payrollOf = (...inputs: PayrollInput[]): D6Amounts => sumD6(inputs.map((i)
 
 const month = (over: Partial<ComposeInput> = {}): ComposeInput => ({
     kind: 'CONTRIBUTIONS', periodLabel: OCTOBER, today: '2026-11-05', runs: [{ runKind: 'REGULAR', accrualOn: '2026-10-30' }],
-    people: [a, b].map((i) => ({ employmentId: i.employmentId, outcome: outcome(i) })), leftOut: [], payroll: payrollOf(a, b), runWaiting: false, filedRecords: [], filedColumns: [],
+    people: [a, b].map((i) => ({ employmentId: i.employmentId, outcome: outcome(i) })), leftOut: [], payroll: payrollOf(a, b), voucherTax: false, runWaiting: false, filedRecords: [], filedColumns: [],
     increaseBasis: null, permitted: false, ...over,
 });
 const codes = (c: ReturnType<typeof composeDeclaration>) => c.findings.map((f) => f.code);
@@ -79,6 +79,50 @@ describe('declaration 1', () => {
         expect([divideName('Анна-Мария Иванова Петрова-Колева'), divideName('Ж. П. Петров'), activityCodeOf('62.01'), activityCodeOf('A62')]).toEqual([
             { familyName: 'ПЕТРОВА-КОЛЕВА', initials: 'АИ' }, null, '6201', null,
         ]);
+    });
+});
+
+describe('January 2027, by itself', () => {
+    // 20 working days. By hand, from the law's figures: 1,500.00 with 200.00 of vouchers; 1,800.00 with two children; 3,500.00 over the ceiling of 2,400.00.
+    const at = (id: string, salaryMinor: number, over: Partial<PayrollInput> = {}) =>
+        january({ employmentId: id, segments: [segment({ from: '2027-01-01', to: '2027-01-31', scheduledDays: 20, salaryMinor })], worker: { ...january().worker, occupationGroup: '2' }, ...over });
+    const people = [
+        at('v', 150_000, { components: [component('FOOD_VOUCHER', 20_000)] }),
+        at('k', 180_000, { reliefs: { statementId: 's', children: 2, disabledChildren: 0, reducedCapacity: false } }),
+        at('m', 350_000),
+    ];
+    const figures = people.map((i) => figuresOf(i, PROFILE_2027));
+    const records = people.map((input, n) => buildRecord({
+        periodLabel: JANUARY, employerId: '123456786', activityRow: '64', profile: PROFILE_2027, input, figures: figures[n], person: person(['Алфов', 'Бетов', 'Гамов'][n]),
+    }));
+    const owedBy = (f: (l: string) => boolean) => figures.flatMap((x) => runLiabilities(x)).filter((l) => f(l.liability)).reduce((n, l) => n + l.amountMinor, 0);
+    const input = (kind: ComposeInput['kind']) => month({
+        kind, periodLabel: JANUARY, today: '2027-02-10', runs: [{ runKind: 'REGULAR', accrualOn: '2027-01-31' }], voucherTax: true,
+        people: kind === 'TAX' ? [] : people.map((i, n) => ({ employmentId: i.employmentId, outcome: records[n] })),
+        payroll: {
+            stateInsuranceMinor: owedBy((l) => l === 'STATE_INSURANCE'), universalPensionMinor: owedBy((l) => l === 'SUPPLEMENTARY_PENSION'), professionalPensionMinor: 0,
+            healthInsuranceMinor: owedBy((l) => l === 'HEALTH_INSURANCE'), incomeTaxMinor: owedBy((l) => l === 'INCOME_TAX'),
+        },
+    });
+
+    it('states each person on the new ceiling, with the relief already in the tax', () => {
+        expect(records.map((x) => x.problems)).toEqual([[], [], []]);
+        expect(records.map(({ record }) => [record?.insuredDays, record?.hours, record?.insurableIncomeMinor, record?.taxableIncomeMinor, record?.incomeTaxMinor])).toEqual([
+            [20, 160, 150_000, 150_000, 12_933], [20, 160, 180_000, 180_000, 7_186], [20, 160, 240_000, 350_000, 31_693],
+        ]);
+    });
+
+    it('adds up to what January owes, and keeps the voucher tax out of both', () => {
+        // State insurance 19.7%, the universal pension fund 5% and health 8% of 5,700.00, each side rounded for each person.
+        const contributions = composeDeclaration(input('CONTRIBUTIONS'));
+        expect(codes(contributions)).toEqual([]);
+        expect(contributions.columns.map((c) => c.amounts)).toEqual([{ ...ZERO_D6, stateInsuranceMinor: 112_290, universalPensionMinor: 28_500, healthInsuranceMinor: 45_600 }]);
+        expect([contributions.dueOn, contributions.payBy]).toEqual(['2027-02-25', '2027-02-25']);
+        const tax = composeDeclaration(input('TAX'));
+        expect(codes(tax)).toEqual(['VOUCHER_TAX_APART']);
+        expect(tax.columns.map((c) => c.amounts)).toEqual([{ ...ZERO_D6, incomeTaxMinor: 12_933 + 7_186 + 31_693 }]);
+        // 684 cents are owed for the vouchers, and no column holds them.
+        expect(owedBy((l) => l === 'VOUCHER_TAX')).toBe(684);
     });
 });
 

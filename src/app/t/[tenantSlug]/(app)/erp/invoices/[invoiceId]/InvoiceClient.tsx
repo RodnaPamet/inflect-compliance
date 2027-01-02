@@ -26,7 +26,9 @@ import {
 import { priceSale } from '@/lib/erp/pricing';
 import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { Facts, SheetSection } from '../../_shared/RecordSheet';
+import { documentVatRows } from '../../_shared/VatCheckLine';
 import { useErpT } from '../../_shared/use-erp-ui';
+import { EuroTotals } from '../EuroTotals';
 import { InvoiceTotals } from '../InvoiceTotals';
 import { NoteFormModal } from './NoteFormModal';
 import { PostInvoiceModal } from './PostInvoiceModal';
@@ -51,7 +53,7 @@ export function InvoiceClient({ detail, policies, can, today }: {
     const href = useTenantHref();
     const apiUrl = useTenantApiUrl();
     const [step, setStep] = useState<Step | null>(null);
-    const { document: doc, related, journals, voidBlock } = detail;
+    const { document: doc, related, journals, voidBlock, vatCheck } = detail;
     const language = locale.startsWith('bg') ? 'bg' : 'en';
     const money = (minor: number) => invoiceMoney(minor, doc.currency, locale);
     const kind = t(`erp.invoices.kind.${doc.kind}`);
@@ -144,6 +146,12 @@ export function InvoiceClient({ detail, policies, can, today }: {
                             [t('erp.invoices.field.issueDay'), formatDate(doc.issueDay)],
                             ...(doc.dueDay ? [[t('erp.invoices.field.dueDay'), formatDate(doc.dueDay)] as const] : []),
                             [t('erp.invoices.field.paymentChannel'), t(`erp.invoices.channel.${doc.paymentChannel}`)],
+                            ...(doc.eurRate && doc.eurRateDay && doc.eurRateSource
+                                ? [
+                                    [t('erp.bills.detail.rate'), t('erp.bills.detail.rateValue', { rate: doc.eurRate, currency: doc.currency, day: formatDate(doc.eurRateDay) })] as const,
+                                    [t('erp.rates.source'), t(`erp.rates.from.${doc.eurRateSource}`)] as const,
+                                ]
+                                : []),
                             ...(doc.seller.iban ? [[t('erp.invoices.field.iban'), doc.seller.iban] as const] : []),
                             ...(doc.advance ? [[t('erp.invoices.field.advance'), t('erp.invoices.yes')] as const] : []),
                             ...(doc.noteReason ? [[t('erp.invoices.field.noteReason'), t(`erp.invoices.noteReason.${doc.noteReason}`)] as const] : []),
@@ -152,7 +160,7 @@ export function InvoiceClient({ detail, policies, can, today }: {
                 </SheetSection>
                 <div className="grid grid-cols-1 gap-default md:grid-cols-2">
                     <SheetSection id="erp-invoice-buyer" title={t('erp.invoices.field.customer')}>
-                        <Facts rows={party(doc.buyer, doc.buyer.legalName, doc.buyer.companyNumber)} />
+                        <Facts rows={[...party(doc.buyer, doc.buyer.legalName, doc.buyer.companyNumber), ...documentVatRows(t, vatCheck, 'issue')]} />
                     </SheetSection>
                     <SheetSection id="erp-invoice-seller" title={t('erp.invoices.party.seller')}>
                         <Facts rows={party(doc.seller, doc.seller.entityLabel, doc.seller.taxpayerId)} />
@@ -181,6 +189,7 @@ export function InvoiceClient({ detail, policies, can, today }: {
                         ))}
                     </ol>
                     <InvoiceTotals id="erp-invoice-totals" sale={priceSale(doc.lines)} currency={doc.currency} />
+                    <EuroTotals id="erp-invoice-euro" lines={doc.lines} currency={doc.currency} eurRate={doc.eurRate} />
                 </SheetSection>
                 {doc.status !== 'HELD' && (
                     <SheetSection id="erp-invoice-ledger" title={t('erp.invoices.detail.ledger')}>

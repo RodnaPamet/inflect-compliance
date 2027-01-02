@@ -95,6 +95,7 @@ jest.mock('@/components/ui/tooltip', () => ({
 
 import { InvoicesClient } from '@/app/t/[tenantSlug]/(app)/erp/invoices/InvoicesClient';
 import { InvoiceClient } from '@/app/t/[tenantSlug]/(app)/erp/invoices/[invoiceId]/InvoiceClient';
+import { rateProposalPath } from '@/lib/erp/checks/checks-ui';
 import { customerSearchPath, invoiceListPath, type InvoiceDetail } from '@/lib/erp/invoices-ui';
 
 const TODAY = '2027-01-13';
@@ -107,6 +108,7 @@ const customer = (over: Record<string, unknown> = {}) => ({
     id: 'c1', legalName: 'Borovets Ltd', partyKind: 'COMPANY', countryCode: 'BG', facts: { vatNumber: null, companyNumber: '123456786', hasAddress: true }, ...over,
 });
 const GERMAN = customer({ id: 'c2', legalName: 'Kunde GmbH', countryCode: 'DE', facts: { vatNumber: 'DE129273398', companyNumber: null, hasAddress: true } });
+const SWISS = customer({ id: 'c3', legalName: 'Kunde AG', countryCode: 'CH', facts: { vatNumber: null, companyNumber: null, hasAddress: true } });
 const POLICIES = BOOK.policies;
 
 const DOC = {
@@ -116,7 +118,7 @@ const DOC = {
     seller: { entityLabel: 'Our Ltd', taxpayerId: '175074752', vatNumber: 'BG175074752', address: '2 High Street, Sofia', iban: IBAN },
     lines: [{ label: 'Consulting', netMinor: 10000, vatRateBp: 2000, quantity: '2', unit: 'hours', unitPrice: '50' }],
     netMinor: 10000, vatMinor: 2000, grossMinor: 12000, vatRegistered: true, paymentChannel: 'BANK_TRANSFER', holdCode: null, voidCode: null, voidedAt: null,
-    journalId: null, version: 1,
+    journalId: null, version: 1, eurRate: null, eurRateDay: null, eurRateSource: null,
 };
 const detail = (over: { document?: Record<string, unknown> } & Record<string, unknown> = {}): InvoiceDetail =>
     ({ related: [], relatedTruncated: false, journals: [], voidBlock: null, ...over, document: { ...DOC, ...over.document } }) as unknown as InvoiceDetail;
@@ -245,6 +247,88 @@ describe('a new invoice', () => {
         expect(el('erp-invoice-misfit')).toBeNull();
     });
 
+    it('is issued in another currency once a person gives its rate, with its euro figures on screen', async () => {
+        mockSwrStore.set(rateProposalPath('USD', '2027-01-12'), {
+            proposal: { currency: 'USD', day: '2027-01-12', unitsPerEuro: '1.25', rateDay: '2027-01-11', standing: 'LAST_BEFORE' }, readAt: null, can: { read: false },
+        });
+        await open();
+        await fill();
+        await choose('erp-invoice-taxPointDay', '2027-01-12');
+        expect(el('erp-invoice-eurRate')).toBeNull();
+        await choose('erp-invoice-currency', 'USD');
+        expect(el('erp-invoice-totals-gross')).toHaveTextContent(/144\.00/);
+        expect(el('erp-invoice-totals-gross')).not.toHaveTextContent('€');
+        expect(el('erp-invoice-euro')).toBeNull();
+        await press(el('erp-invoice-confirm'));
+        expect(screen.getByText(/Give how many units of the currency one euro was/)).toBeInTheDocument();
+        expect(el('erp-invoice-review')).toBeNull();
+        // The published rate is only offered: nothing is filled in until somebody takes it.
+        expect((el('erp-invoice-eurRate') as HTMLInputElement).value).toBe('');
+        expect(el('erp-invoice-rate-proposal')).toHaveTextContent(/1 EUR = 1\.25 USD/);
+        await press(el('erp-invoice-rate-take'));
+        expect((el('erp-invoice-eurRate') as HTMLInputElement).value).toBe('1.25');
+        // 120.00 and 24.00 dollars at 1.25 a euro.
+        expect(el('erp-invoice-euro')).toHaveTextContent('€96.00');
+        expect(el('erp-invoice-euro-gross')).toHaveTextContent('€115.20');
+        await press(el('erp-invoice-confirm'));
+        for (const text of ['€96.00', '€115.20', /1 EUR = 1\.25 USD/, 'European Central Bank']) expect(el('erp-invoice-review')).toHaveTextContent(text);
+        fetchMock.mockReturnValueOnce(respond(201, { id: 'd9', documentNumber: '0000000043' }));
+        await press(el('erp-invoice-review-confirm'));
+        expect(sent().body).toMatchObject({ currency: 'USD', eurRate: '1.25', eurRateDay: '2027-01-11', eurRateSource: 'ECB' });
+    });
+
+    it('keeps no published rate for another tax event day, and says when the rate is a person’s own', async () => {
+        mockSwrStore.set(rateProposalPath('USD', '2027-01-12'), {
+            proposal: { currency: 'USD', day: '2027-01-12', unitsPerEuro: '1.25', rateDay: '2027-01-12', standing: 'SAME_DAY' }, readAt: null, can: { read: false },
+        });
+        await open();
+        await fill();
+        await choose('erp-invoice-taxPointDay', '2027-01-12');
+        await choose('erp-invoice-currency', 'USD');
+        await press(el('erp-invoice-rate-take'));
+        await choose('erp-invoice-taxPointDay', '2027-01-11');
+        expect((el('erp-invoice-eurRate') as HTMLInputElement).value).toBe('');
+        type('erp-invoice-eurRate', '1,2');
+        await choose('erp-invoice-eurRateDay', '2027-01-11');
+        await press(el('erp-invoice-confirm'));
+        fetchMock.mockReturnValueOnce(refusal('ERP_INVOICE_RATE_NOT_PUBLISHED'));
+        await press(el('erp-invoice-review-confirm'));
+        expect(sent().body).toMatchObject({ eurRate: '1.2', eurRateDay: '2027-01-11', eurRateSource: 'TYPED' });
+        expect(el('erp-invoice-error')).toHaveTextContent('not the rate the European Central Bank published');
+    });
+
+    it('asks for the proof that a customer outside the EU is a business where its record holds no number', async () => {
+        await open([customer(), SWISS, GERMAN]);
+        await fill();
+        expect(el('erp-invoice-business-proof')).toBeNull();
+        await choose('erp-invoice-customer', 'c3');
+        expect((screen.getByTestId('erp-invoice-line-1-ground') as HTMLSelectElement).value).toBe('SERVICE_OUTSIDE_EU');
+        expect(el('erp-invoice-business-proof')).toHaveTextContent('Inflect does not check it');
+        expect(el('erp-invoice-misfit')).toBeNull();
+        await choose('erp-invoice-customer', 'c2');
+        expect(el('erp-invoice-business-proof')).toBeNull();
+    });
+
+    it('says before the day comes that every invoice will have to show a bank account', async () => {
+        await open();
+        expect(el('erp-invoice-iban-rule')).toHaveTextContent('From 1 July 2028');
+    });
+
+    it.each([
+        ['ERP_SALES_PRIVATE_BUYER_ABROAD', 'private people abroad'],
+        ['ERP_SALES_GOODS_ABROAD', 'proof of transport'],
+        ['ERP_SALES_CASH_OR_CARD', 'fiscal receipt'],
+        ['ERP_INVOICE_IBAN_MISSING', 'from 1 July 2028'],
+    ])('says in plain words why %s', async (reason, words) => {
+        await open();
+        await fill();
+        await press(el('erp-invoice-confirm'));
+        fetchMock.mockReturnValueOnce(refusal(reason));
+        await press(el('erp-invoice-review-confirm'));
+        expect(el('erp-invoice-error')).toHaveTextContent(words);
+        expect(el('erp-invoice-error').textContent).not.toMatch(/ERP_/);
+    });
+
     it('warns before sending about a customer without an address or an EU VAT number', async () => {
         await open([customer({ ...GERMAN, facts: { vatNumber: null, companyNumber: null, hasAddress: false } })]);
         await choose('erp-invoice-customer', 'c2');
@@ -271,6 +355,30 @@ describe('one invoice', () => {
         for (const text of ['1 Main Street, Sofia', 'BG175074752', IBAN, 'Consulting', '€120.00', 'Bank transfer']) expect(document.body).toHaveTextContent(text);
         expect(el('erp-invoice-ledger')).toHaveTextContent('Not in the ledger yet');
         expect(['post', 'note', 'void'].filter((s) => el(`erp-invoice-${s}-open`))).toEqual(['post', 'note', 'void']);
+    });
+
+    it('shows one in another currency with its rate and what it comes to in euro', () => {
+        showOne(detail({ document: { currency: 'USD', eurRate: '1.25', eurRateDay: '2027-01-11', eurRateSource: 'TYPED' } }));
+        expect(el('erp-invoice-euro')).toHaveTextContent('€80.00');
+        expect(el('erp-invoice-euro-gross')).toHaveTextContent('€96.00');
+        expect(document.body).toHaveTextContent(/1 EUR = 1\.25 USD/);
+        cleanup();
+        showOne(detail());
+        expect(el('erp-invoice-euro')).toBeNull();
+    });
+
+    it('is lowered by a note in its own currency and at its own rate, asking for neither', async () => {
+        showOne(detail({ document: { currency: 'USD', eurRate: '1.25', eurRateDay: '2027-01-11', eurRateSource: 'ECB' } }), { note: true });
+        await press(el('erp-invoice-note-open'));
+        expect(screen.queryByTestId('erp-invoice-note-currency')).toBeNull();
+        expect(el('erp-invoice-note-eurRate')).toBeNull();
+        expect(el('erp-invoice-note-euro-gross')).toHaveTextContent('€96.00');
+        await choose('erp-invoice-note-noteReason', 'DISCOUNT');
+        await press(el('erp-invoice-note-confirm'));
+        expect(el('erp-invoice-note-review')).toHaveTextContent('€96.00');
+        fetchMock.mockReturnValueOnce(respond(201, { id: 'd6', documentNumber: '0000000044' }));
+        await press(el('erp-invoice-note-review-confirm'));
+        for (const key of ['currency', 'eurRate', 'eurRateDay']) expect(sent().body).not.toHaveProperty(key);
     });
 
     it('opens the PDF in either language', async () => {

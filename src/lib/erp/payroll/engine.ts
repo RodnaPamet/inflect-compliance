@@ -20,9 +20,8 @@
 import { ERP_PAY_CODES, type ErpPayCodeName } from '@/lib/erp/hr/months';
 import { monthOfDay } from './deadlines';
 import { ZERO_TOTALS } from './delta';
-import { employerProfileProblems, rulesetCovers, scheduleKey } from './rulesets';
+import { employerProfileProblems, payrollEngineOf, rulesetCovers, scheduleKey } from './rulesets';
 import {
-    PAYROLL_ENGINE_VERSION,
     type ContractSegment,
     type FundAmount,
     type FundRate,
@@ -35,6 +34,7 @@ import {
     type PayslipFigures,
     type PayslipLine,
     type PayslipSection,
+    type PayslipTotals,
 } from './types';
 
 /** Every step a payslip can show. */
@@ -50,6 +50,7 @@ export const PAYSLIP_LINE_CODES = [
     'TAXABLE_BENEFIT',
     'TAX_ONLY_BENEFIT',
     'EXEMPT_ALLOWANCE',
+    'FOOD_VOUCHER',
     'UNUSED_LEAVE',
     'INSURABLE_EARNINGS',
     'INSURANCE_FLOOR',
@@ -60,8 +61,11 @@ export const PAYSLIP_LINE_CODES = [
     'CONTRIBUTION',
     'SICKNESS_HEALTH',
     'UNPAID_LEAVE_HEALTH',
+    'REDUCED_CAPACITY_RELIEF',
+    'CHILD_RELIEF',
     'TAX_BASE',
     'INCOME_TAX',
+    'VOUCHER_TAX',
     'NET_DEDUCTION',
     'NET_PAY',
     'EMPLOYER_COST',
@@ -86,6 +90,8 @@ export const PAYROLL_NOTICES = [
     'HOLIDAY_WITH_OVERTIME',
     /** The employer's sick days were paid, and nothing recorded says whether the person has the right to them. */
     'SICK_PAY_RIGHT_NOT_CHECKED',
+    /** A relief was typed as an amount beside the ones the person stated: the same one may be counted twice. */
+    'RELIEF_TYPED_AND_STATED',
 ] as const;
 export type PayrollNotice = (typeof PAYROLL_NOTICES)[number];
 
@@ -99,6 +105,7 @@ const FULL_BP = 10_000;
 const COMPONENT_KINDS: Readonly<Record<PayComponentKind, true>> = {
     PERMANENT_ALLOWANCE: true, BONUS: true, TAXABLE_BENEFIT: true, TAX_ONLY_BENEFIT: true,
     EXEMPT_ALLOWANCE: true, NET_DEDUCTION: true, TAX_RELIEF: true, INSURABLE_ELSEWHERE: true,
+    FOOD_VOUCHER: true,
 };
 
 /** An exact amount of cents, not yet rounded. */
@@ -145,9 +152,18 @@ function mergeSegments(segments: readonly ContractSegment[]): ContractSegment[] 
     return out;
 }
 
+/** Reliefs are stated under rules that give them, or not at all; a disabled child is one of the children. */
+function reliefsAreSound({ reliefs }: PayrollInput, ruleset: PayrollRuleset): boolean {
+    if (ruleset.childRelief === undefined) return reliefs === undefined;
+    if (reliefs === null) return true;
+    return reliefs !== undefined && reliefs.statementId !== '' && isUnits(reliefs.children) && isUnits(reliefs.disabledChildren)
+        && reliefs.disabledChildren <= reliefs.children && typeof reliefs.reducedCapacity === 'boolean';
+}
+
 /** Whether every figure and date of an input can be calculated with at all. */
 function inputIsSound(input: PayrollInput, ruleset: PayrollRuleset): boolean {
-    if (input.engine !== PAYROLL_ENGINE_VERSION || !rulesetCovers(ruleset, input.periodCode)) return false;
+    if (input.engine !== payrollEngineOf(ruleset) || !rulesetCovers(ruleset, input.periodCode)) return false;
+    if (!reliefsAreSound(input, ruleset)) return false;
     if (!isUnits(input.monthScheduledDays) || input.monthScheduledDays < 1 || input.monthScheduledDays > 31) return false;
     if (!isUnits(input.unusedLeaveDays) || (input.leaveDailyMinor !== null && !isUnits(input.leaveDailyMinor))) return false;
     if (input.leaveBaseMonthDays != null && (!isUnits(input.leaveBaseMonthDays) || input.leaveBaseMonthDays < 1)) return false;
@@ -177,6 +193,23 @@ export function hasNoEmployment(input: PayrollInput): boolean {
     return input.segments.length === 0 && Object.keys(input.time).length === 0 && input.sickness.length === 0;
 }
 
+/** The first calculation never held the pay to the minimum wage, and a month it paid is worked out again as it was. */
+const checksMinimumWage = (ruleset: PayrollRuleset) => payrollEngineOf(ruleset) !== 'payroll-engine/1';
+
+/** Totals say what food vouchers were taxed only under rules that tax them. */
+const withVoucherTax = (totals: PayslipTotals, ruleset: PayrollRuleset, voucherTaxMinor: number): PayslipTotals =>
+    ruleset.foodVouchers === undefined ? totals : { ...totals, voucherTaxMinor };
+
+/**
+ * Whether the agreed pay is below the minimum wage for the hours agreed. The
+ * minimum is of the BASIC pay, so no allowance counts towards it. Shorter days
+ * are compared in proportion; work whose FULL day is shorter by law owes the
+ * whole minimum, which only a person can see.
+ */
+function belowMinimumWage(s: ContractSegment, ruleset: PayrollRuleset): boolean {
+    return s.salaryMinor * FULL_DAY_MINUTES < ruleset.minimumWageMinor * Math.min(s.dailyMinutes, FULL_DAY_MINUTES);
+}
+
 /**
  * The payslip of a month that pays nothing, for a correction of somebody who
  * turned out not to be employed in it. Nothing is worked out, so no rate and
@@ -186,13 +219,13 @@ export function zeroPayslip(input: PayrollInput, ruleset: PayrollRuleset): Paysl
     const line = (key: string, section: PayslipSection, code: PayslipLineCode, operands: PayslipLine['operands']): PayslipLine =>
         ({ key, section, code, amountMinor: 0, operands, rule: null, sourceId: null });
     return {
-        engine: PAYROLL_ENGINE_VERSION,
+        engine: payrollEngineOf(ruleset),
         rulesetCode: ruleset.code,
         lines: [
             line('net', 'NET', 'NET_PAY', { cashGrossMinor: 0, employeeContributionsMinor: 0, incomeTaxMinor: 0, netDeductionsMinor: 0 }),
             line('employer-cost', 'EMPLOYER_COST', 'EMPLOYER_COST', { cashGrossMinor: 0, employerContributionsMinor: 0 }),
         ],
-        totals: ZERO_TOTALS,
+        totals: withVoucherTax(ZERO_TOTALS, ruleset, 0),
         funds: [],
         carry: { dailyGrossMinor: null, leaveDailyMinor: input.leaveDailyMinor, leaveBaseMonthDays: input.leaveBaseMonthDays ?? null },
         notices: [],
@@ -227,6 +260,15 @@ export function calculatePayslip(
     if (employerProfileProblems(profile, ruleset).length > 0 || !inputIsSound(input, ruleset)) return isolated('INPUT_INVALID');
 
     if (input.secondEmployment === true && !input.components.some((c) => c.kind === 'INSURABLE_ELSEWHERE')) return isolated('SECOND_EMPLOYMENT');
+    // What each rule set does not have. Vouchers and reliefs are the person's once a month, whatever the number of contracts.
+    const vouchersMinor = sum(input.components.filter((c) => c.kind === 'FOOD_VOUCHER').map((c) => c.amountMinor));
+    const stated = input.reliefs ?? null;
+    if (vouchersMinor > 0 && ruleset.foodVouchers === undefined) return isolated('COMPONENT_NOT_IN_RULES');
+    if (vouchersMinor > (ruleset.foodVouchers?.maximumMinor ?? 0)) return isolated('FOOD_VOUCHERS_ABOVE_LIMIT');
+    if (input.secondEmployment === true && (vouchersMinor > 0 || (stated !== null && (stated.children > 0 || stated.reducedCapacity)))) {
+        return isolated('SECOND_EMPLOYMENT_RELIEFS');
+    }
+    if (checksMinimumWage(ruleset) && input.segments.some((s) => s.scheduledDays > 0 && belowMinimumWage(s, ruleset))) return isolated('PAY_BELOW_MINIMUM');
 
     // ─── The month's time ─────────────────────────────────────────────────
     const known: readonly string[] = ERP_PAY_CODES;
@@ -404,12 +446,13 @@ export function calculatePayslip(
             }),
     );
 
-    const plain = (kind: 'BONUS' | 'TAXABLE_BENEFIT' | 'TAX_ONLY_BENEFIT' | 'EXEMPT_ALLOWANCE') =>
+    const plain = (kind: 'BONUS' | 'TAXABLE_BENEFIT' | 'TAX_ONLY_BENEFIT' | 'EXEMPT_ALLOWANCE' | 'FOOD_VOUCHER') =>
         sum(of(kind).map((c) => line(`component:${c.id}`, 'EARNINGS', kind, c.amountMinor, { label: c.label }, null, c.id)));
     const bonus = plain('BONUS');
     const taxableBenefit = plain('TAXABLE_BENEFIT');
     const taxOnlyBenefit = plain('TAX_ONLY_BENEFIT');
     const exemptAllowance = plain('EXEMPT_ALLOWANCE');
+    plain('FOOD_VOUCHER');
     const unusedLeave =
         input.unusedLeaveDays > 0
             ? line(
@@ -522,7 +565,29 @@ export function calculatePayslip(
     // ─── Tax, net and cost ────────────────────────────────────────────────
     const taxableCashMinor = insurableCash + unusedLeave;
     const taxableBenefitsMinor = taxableBenefit + taxOnlyBenefit;
-    const reliefMinor = total('TAX_RELIEF');
+    const typedRelief = total('TAX_RELIEF');
+    // The law takes the reduced capacity first and the children from what is left, and neither below nothing.
+    let leftMinor = Math.max(0, taxableCashMinor + taxableBenefitsMinor - employeeContributionsMinor - typedRelief);
+    const takeRelief = (key: string, code: 'REDUCED_CAPACITY_RELIEF' | 'CHILD_RELIEF', fullMinor: number, operands: PayslipLine['operands'], rule: string) => {
+        const amountMinor = Math.min(fullMinor, leftMinor);
+        line(key, 'TAX', code, amountMinor, { ...operands, fullMinor, baseMinor: leftMinor }, rule, stated?.statementId ?? null);
+        leftMinor -= amountMinor;
+        return amountMinor;
+    };
+    let statedRelief = 0;
+    if (stated?.reducedCapacity && ruleset.reducedCapacityReliefMinor !== undefined) {
+        statedRelief += takeRelief('relief:capacity', 'REDUCED_CAPACITY_RELIEF', ruleset.reducedCapacityReliefMinor, {}, 'reducedCapacityReliefMinor');
+    }
+    if (stated && stated.children > 0 && ruleset.childRelief) {
+        const childrenMinor = ruleset.childRelief.byChildrenMinor[Math.min(stated.children, 3) - 1];
+        const disabledMinor = stated.disabledChildren * ruleset.childRelief.disabledChildMinor;
+        statedRelief += takeRelief(
+            'relief:children', 'CHILD_RELIEF', childrenMinor + disabledMinor,
+            { children: stated.children, childrenMinor, disabledChildren: stated.disabledChildren, disabledMinor }, 'childRelief',
+        );
+    }
+    if (typedRelief > 0 && statedRelief > 0) notices.add('RELIEF_TYPED_AND_STATED');
+    const reliefMinor = typedRelief + statedRelief;
     const taxBaseMinor = line(
         'tax-base', 'TAX', 'TAX_BASE',
         Math.max(0, taxableCashMinor + taxableBenefitsMinor - employeeContributionsMinor - reliefMinor),
@@ -532,13 +597,24 @@ export function calculatePayslip(
         'income-tax', 'TAX', 'INCOME_TAX', share(taxBaseMinor, ruleset.incomeTaxBp),
         { taxBaseMinor, rateBp: ruleset.incomeTaxBp }, 'incomeTaxBp',
     );
+    const untaxedMinor = ruleset.foodVouchers?.untaxedMinor ?? 0;
+    const taxedMinor = Math.max(0, vouchersMinor - untaxedMinor);
+    const voucherTaxMinor =
+        ruleset.foodVouchers && vouchersMinor > 0
+            ? line(
+                  'voucher-tax', 'TAX', 'VOUCHER_TAX', share(taxedMinor, ruleset.foodVouchers.taxBp),
+                  { vouchersMinor, untaxedMinor, taxedMinor, rateBp: ruleset.foodVouchers.taxBp }, 'foodVouchers',
+              )
+            : 0;
     const netDeductionsMinor = sum(
         of('NET_DEDUCTION').map((c) => line(`component:${c.id}`, 'DEDUCTION', 'NET_DEDUCTION', c.amountMinor, { label: c.label }, null, c.id)),
     );
     const cashGrossMinor = taxableCashMinor + exemptAllowance;
-    const netPayMinor = cashGrossMinor - employeeContributionsMinor - incomeTaxMinor - netDeductionsMinor;
+    const netPayMinor = cashGrossMinor - employeeContributionsMinor - incomeTaxMinor - voucherTaxMinor - netDeductionsMinor;
     if (netPayMinor < 0 && options.netMayBeNegative !== true) return isolated('NET_NEGATIVE');
-    line('net', 'NET', 'NET_PAY', netPayMinor, { cashGrossMinor, employeeContributionsMinor, incomeTaxMinor, netDeductionsMinor });
+    line('net', 'NET', 'NET_PAY', netPayMinor, {
+        cashGrossMinor, employeeContributionsMinor, incomeTaxMinor, ...(voucherTaxMinor > 0 ? { voucherTaxMinor } : {}), netDeductionsMinor,
+    });
     const employerCostMinor = line('employer-cost', 'EMPLOYER_COST', 'EMPLOYER_COST', cashGrossMinor + employerContributionsMinor, {
         cashGrossMinor,
         employerContributionsMinor,
@@ -548,12 +624,12 @@ export function calculatePayslip(
     return {
         kind: 'CALCULATED',
         figures: {
-            engine: PAYROLL_ENGINE_VERSION,
+            engine: payrollEngineOf(ruleset),
             rulesetCode: ruleset.code,
             lines,
-            totals: {
+            totals: withVoucherTax({
                 cashGrossMinor,
-                benefitsInKindMinor: taxableBenefitsMinor,
+                benefitsInKindMinor: taxableBenefitsMinor + vouchersMinor,
                 insurableBaseMinor: base,
                 employeeContributionsMinor,
                 employerContributionsMinor,
@@ -562,7 +638,7 @@ export function calculatePayslip(
                 netDeductionsMinor,
                 netPayMinor,
                 employerCostMinor,
-            },
+            }, ruleset, voucherTaxMinor),
             funds,
             carry: {
                 // A month with nothing earned hands on the agreed day.

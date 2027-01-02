@@ -189,7 +189,7 @@ describe('decisions about documents', () => {
 
 describe('VIES', () => {
     it('carries a qualifying supply to an EU VAT number, and the sale itself has no Bulgarian VAT', async () => {
-        // ERP does not issue a cross-border invoice itself, so the supply arrives as a typed line.
+        // A sale from outside ERP arrives as a typed line; ERP's own are in erp-sell-abroad.
         const line = {
             register: 'SALES' as const, documentCode: '01', documentNumber: '0000009001', documentDay: '2026-09-09', taxPointDay: '2026-09-09',
             counterparty: { legalName: 'Buyer GmbH', countryCode: 'DE', vatNumber: 'DE123456788' }, lines: [{ taxCode: 'OUT_EU_SERVICE', baseMinor: 100000, vatMinor: 0, deduction: null }],
@@ -197,7 +197,7 @@ describe('VIES', () => {
         const typed = { sourceId: undefined, lines: undefined, subject: 'Консултация', manual: line, supportRef: 'Contract 9' };
         const unproved = await t.classify(book, 'MANUAL', '', 'OUT_EU_SERVICE', typed);
         expect(unproved).toMatchObject({ entryStatus: 'BLOCKED', blockCode: 'EVIDENCE_MISSING' });
-        const e = await t.classify(book, 'MANUAL', '', 'OUT_EU_SERVICE', { ...typed, sourceId: unproved.sourceId, evidenceCodes: ['CONTRACT'] });
+        const e = await t.classify(book, 'MANUAL', '', 'OUT_EU_SERVICE', { ...typed, sourceId: unproved.sourceId, evidenceCodes: ['CONTRACT'], numberProofRef: 'VIES 1' });
         expect(e.entryStatus).toBe('INCLUDED');
         const vies = await t.generate(book, 'VIES_RETURN', '2026-09');
         expect(vies.blockerCount).toBe(0);

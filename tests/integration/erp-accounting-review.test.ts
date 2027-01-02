@@ -28,6 +28,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { NextRequest } from 'next/server';
 import { PrismaClient, Role } from '@prisma/client';
+import { withoutNamedAddresses } from '../helpers/erp-public-sources';
 import { prismaTestClient } from '../helpers/db';
 import { lockPeriodForTest } from '../helpers/erp-close';
 import { repoRelativeFiles, REPO_ROOT } from '../helpers/repo-files';
@@ -482,7 +483,7 @@ describe('the purge keeps every statutory record', () => {
         await bindErpSource(clerk, source(bookId, { sourceRef: 'SO-P', documentDay: '2026-02-03' }));
         await createErpFiling(owner, { bookId, service: 'VAT_RETURN', periodLabel: '2026-02', deadline: '2026-03-14' });
         const req = await requestNapAuthority(owner, {
-            taxpayerId: '123456789', representativeRef: 'MANDATE-2026/9', services: ['VAT_RETURN'], secretRef: 'vault://hsm-1/nap/signer',
+            taxpayerId: '123456789', representativeRef: 'MANDATE-2026/9', services: ['VAT_RETURN'], credentialKind: 'KEP', secretRef: 'vault://hsm-1/nap/signer',
             delegationEvidenceRef: 'DOC-2026-0009', validFrom: dayOffset(-1), validTo: dayOffset(200),
         });
         await activateNapAuthority(admin, req.authority.id, { activationCode: req.activationCode, expectedVersion: 1 });
@@ -538,7 +539,7 @@ describe('the boundaries', () => {
             if (/(organizationModuleGrant|tenantModuleOptOut)\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\b/.test(src)) findings.push(`grant ${f}`);
             if (!browserSide && /\bfetch\(/.test(src)) findings.push(`fetch ${f}`);
             // An XML namespace is a name at www.w3.org, never an address the code reads.
-            if ([...src.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)].some(([, host]) => host !== 'www.w3.org')) findings.push(`url ${f}`);
+            if ([...withoutNamedAddresses(f, src).matchAll(/https?:\/\/([a-z0-9.-]+)/gi)].some(([, host]) => host !== 'www.w3.org')) findings.push(`url ${f}`);
             if (/\b(video|youtube|vimeo|ffmpeg|webrtc)\b/i.test(src)) findings.push(`video ${f}`);
         }
         expect(findings).toEqual([]);

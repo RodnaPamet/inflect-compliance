@@ -148,7 +148,7 @@ describe('a month registered for VAT', () => {
             counterparty: { legalName: 'Buyer GmbH', countryCode: 'DE', vatNumber: 'DE123456788' }, lines: [{ taxCode: 'OUT_EU_SERVICE', baseMinor: 100000, vatMinor: 0, deduction: null }],
         };
         await tax.classify(book, 'MANUAL', '', 'OUT_EU_SERVICE', {
-            sourceId: undefined, lines: undefined, subject: 'Консултация', manual: abroad, supportRef: 'Contract 9', evidenceCodes: ['CONTRACT'],
+            sourceId: undefined, lines: undefined, subject: 'Консултация', manual: abroad, supportRef: 'Contract 9', evidenceCodes: ['CONTRACT'], numberProofRef: 'VIES 1',
         });
         const draft = await tax.generate(book, 'VAT_RETURN', '2026-06');
         expect(await codes()).toEqual(['VAT_RETURN_NOT_APPROVED']);

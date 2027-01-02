@@ -41,6 +41,11 @@ model ErpSalesDocument {
   /// When payment is due; a credit note has none.
   dueDay              DateTime?              @db.Date
   currency            String
+  /// For a document in another currency than the books': units of it for one
+  /// euro, in text, the day that rate is of, and `ECB` or `TYPED` (P31.2).
+  eurRate             String?
+  eurRateDay          DateTime?              @db.Date
+  eurRateSource       String?
   /// Plain id of the ERP customer it is issued to.
   customerId          String
   /// The seller as the book named itself when it was written.
@@ -145,6 +150,10 @@ model ErpSupplierBill {
   /// approval, and the day of that rate. Null on a bill in lev or euro.
   eurRate            String?
   eurRateDay         DateTime?             @db.Date
+  /// Where that rate came from: `ECB` when the person took the rate the European
+  /// Central Bank published, `TYPED` when they wrote it. Null on a lev or euro
+  /// bill, and on one approved before Inflect kept it.
+  eurRateSource      String?
   /// The supplier's bank account as a keyed hash and its last four characters.
   payeeIbanHash      String?
   payeeIbanTail      String?
@@ -248,30 +257,38 @@ model ErpOpenItemDispute {
 /// A due reminder for a receivable open item, one per item and stage,
 /// delivered through the test sink (real delivery is off) (P16.3b).
 model ErpDueReminder {
-  id               String    @id @default(cuid())
-  tenantId         String
-  bookId           String
-  openItemId       String
+  id                  String    @id @default(cuid())
+  tenantId            String
+  bookId              String
+  openItemId          String
   /// DUE_SOON, OVERDUE, OVERDUE_30.
-  reminderStage    String
-  dueDay           DateTime  @db.Date
-  outstandingMinor Int
-  currency         String
+  reminderStage       String
+  dueDay              DateTime  @db.Date
+  outstandingMinor    Int
+  currency            String
   /// Plain id of the ERP customer it is about.
-  customerId       String
+  customerId          String
   /// The only channel: `TEST_SINK`.
-  channel          String
+  channel             String
   /// QUEUED until the sink accepted it, then SENT; WITHDRAWN when the
   /// item was settled, disputed or changed before delivery (P16.H).
-  deliveryStatus   String    @default("QUEUED")
-  deliveryRef      String?
-  deliveredAt      DateTime?
+  deliveryStatus      String    @default("QUEUED")
+  deliveryRef         String?
+  deliveredAt         DateTime?
   /// SETTLED, DISPUTED or AMOUNT_CHANGED, only when WITHDRAWN.
-  withdrawnReason  String?
-  withdrawnAt      DateTime?
-  asOfDay          DateTime  @db.Date
-  createdByUserId  String?
-  createdAt        DateTime  @default(now())
+  withdrawnReason     String?
+  withdrawnAt         DateTime?
+  asOfDay             DateTime  @db.Date
+  /// The person who read the reminder before it was queued, and the hash of
+  /// what was on the screen (P31.3). NULL on reminders queued before that.
+  reviewedByUserId    String?
+  reviewHash          String?
+  /// What the reminder also asks for, when the person chose so: late interest
+  /// and the fixed charge, in the reminder's currency and in cents of a euro.
+  lateInterestMinor   Int?
+  collectionCostMinor Int?
+  createdByUserId     String?
+  createdAt           DateTime  @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -279,5 +296,28 @@ model ErpDueReminder {
   // partial unique index "ErpDueReminder_one_per_item_and_stage" (migration).
   @@index([tenantId, openItemId, reminderStage])
   @@index([tenantId, bookId, createdAt])
+  @@schema("public")
+}
+
+/// The European Central Bank's main refinancing rate on 1 January or 1 July,
+/// as a person read it on the bank's own page (P31.3): the base of interest on
+/// a late payment. Written once; a correction is the next revision, and the
+/// latest revision of a half-year counts.
+model ErpLateInterestRate {
+  id               String   @id @default(cuid())
+  tenantId         String
+  /// 1 January or 1 July.
+  fromDay          DateTime @db.Date
+  revision         Int      @default(1)
+  /// Percent a year as decimal text, such as `2.15`.
+  mainRate         String
+  /// The page of the bank it was read on.
+  rateSource       String
+  recordedByUserId String
+  createdAt        DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, fromDay, revision])
   @@schema("public")
 }

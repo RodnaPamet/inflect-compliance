@@ -13,15 +13,17 @@ import { FormField } from '@/components/ui/form-field';
 import { InlineNotice } from '@/components/ui/inline-notice';
 import { formatDate } from '@inflect/ui/lib/format-date';
 import {
-    currencyOn, customerOfRow, customerSearchPath, dayIsOpen, draftProblem, emptyLine, INVOICE_CHANNELS, INVOICES_PATH, invoiceBody, vatRegisteredOn,
-    type CustomerRowWire, type DocumentDays, type InvoiceBody, type InvoiceChannel, type InvoiceCustomer, type PeriodWire, type PolicyWire,
+    businessProofKeptApart, currencyOn, customerOfRow, customerSearchPath, dayIsOpen, draftProblem, emptyLine, INVOICE_CHANNELS, INVOICES_PATH, invoiceBody, NO_RATE, vatRegisteredOn,
+    type CustomerRowWire, type DocumentDays, type InvoiceBody, type InvoiceChannel, type InvoiceCustomer, type PeriodWire, type PolicyWire, type RateDraft,
 } from '@/lib/erp/invoices-ui';
+import { needsEurRate } from '@/lib/erp/pricing';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { useTenantHref } from '@/lib/tenant-context-provider';
 import { PartyFormModal } from '../_parties/PartyFormModal';
 import { ActModal } from '../_shared/ActModal';
 import { useErpT } from '../_shared/use-erp-ui';
 import { ChoiceField } from '../tax/fields';
+import { CurrencyFields } from './CurrencyFields';
 import { CustomerPicker } from './CustomerPicker';
 import { DocumentReview } from './DocumentReview';
 import { DaysFields, useFormProblem, useLineDrafts, WithProblem } from './form-parts';
@@ -57,6 +59,8 @@ export function InvoiceFormModal({ bookId, today, canAddCustomers, onClose, onDo
     const [paymentChannel, setPaymentChannel] = useState<InvoiceChannel>('BANK_TRANSFER');
     const [iban, setIban] = useState<string | null>(null);
     const [advance, setAdvance] = useState(false);
+    const [chosenCurrency, setChosenCurrency] = useState('EUR');
+    const [rate, setRate] = useState<RateDraft>(NO_RATE);
     const drafts = useLineDrafts(() => [emptyLine('first')]);
     const problem = useFormProblem(ID);
     const { act, ready, reason, review, back } = useIssueAct<InvoiceBody>('invoice');
@@ -65,13 +69,16 @@ export function InvoiceFormModal({ bookId, today, canAddCustomers, onClose, onDo
     const payToIban = iban ?? ibans[0] ?? null;
     const registered = vatRegisteredOn(book.data?.policies, days.taxPointDay) ?? true;
     const vat = { customer, registered };
-    const currency = currencyOn(days.taxPointDay || today);
+    // Until the euro an invoice was in lev and nothing else.
+    const tender = currencyOn(days.taxPointDay || today);
+    const currency = tender === 'EUR' ? chosenCurrency : tender;
+    const foreign = needsEurRate(currency);
     // Until the customer's numbers are read there is nothing to judge.
     const misfit = customer?.hasAddress === null ? null : draftProblem(drafts.lines, vat);
     const channels = useMemo(() => INVOICE_CHANNELS.map((c) => ({ value: c, label: t(`erp.invoices.channel.${c}`) })), [t]);
 
     const check = () => {
-        const built = invoiceBody({ customer, ...days, paymentChannel, advance, lines: drafts.lines }, { bookId, today, registered, payToIban });
+        const built = invoiceBody({ customer, ...days, paymentChannel, advance, lines: drafts.lines, currency, rate }, { bookId, today, registered, payToIban });
         if (!built.ok) return problem.show(built);
         problem.clear();
         review(built.body);
@@ -109,11 +116,18 @@ export function InvoiceFormModal({ bookId, today, canAddCustomers, onClose, onDo
                         [t('erp.invoices.field.issueDay'), formatDate(ready.issueDay)],
                         [t('erp.invoices.field.dueDay'), formatDate(ready.dueDay)],
                         [t('erp.invoices.field.paymentChannel'), t(`erp.invoices.channel.${ready.paymentChannel}`)],
+                        ...(ready.eurRate && ready.eurRateDay && ready.eurRateSource
+                            ? [
+                                [t('erp.bills.detail.rate'), t('erp.bills.detail.rateValue', { rate: ready.eurRate, currency, day: formatDate(ready.eurRateDay) })] as const,
+                                [t('erp.rates.source'), t(`erp.rates.from.${ready.eurRateSource}`)] as const,
+                            ]
+                            : []),
                         ...(ready.payToIban ? [[t('erp.invoices.field.iban'), ready.payToIban] as const] : []),
                         ...(ready.advance ? [[t('erp.invoices.field.advance'), t('erp.invoices.yes')] as const] : []),
                     ]}
                     lines={ready.lines}
                     currency={currency}
+                    eurRate={ready.eurRate}
                 />
             </ActModal>
         );
@@ -168,6 +182,9 @@ export function InvoiceFormModal({ bookId, today, canAddCustomers, onClose, onDo
                         {t(`erp.invoices.groundProblem.${misfit}`)}
                     </InlineNotice>
                 )}
+                {!misfit && businessProofKeptApart(customer) && (
+                    <InlineNotice variant="info" id={`${ID}-business-proof`}>{t('erp.invoices.form.businessProof')}</InlineNotice>
+                )}
                 <DaysFields
                     id={ID}
                     days={days}
@@ -177,6 +194,8 @@ export function InvoiceFormModal({ bookId, today, canAddCustomers, onClose, onDo
                     onChange={(patch) => {
                         problem.clear();
                         setDays((now) => ({ ...now, ...patch }));
+                        // The published rate taken was that of the day before the change.
+                        if (patch.taxPointDay !== undefined && patch.taxPointDay !== days.taxPointDay && rate.eurRateSource === 'ECB') setRate(NO_RATE);
                     }}
                 />
                 {days.taxPointDay && dayIsOpen(book.data?.periods, days.taxPointDay) === false && (
@@ -185,7 +204,24 @@ export function InvoiceFormModal({ bookId, today, canAddCustomers, onClose, onDo
                         <a href={href('/erp/books')} target="_blank" rel="noopener" className="underline">{t('erp.invoices.fix.setup')}</a>
                     </InlineNotice>
                 )}
-                <LinesEditor id={ID} drafts={drafts} vat={vat} currency={currency} problem={problem} />
+                {tender === 'EUR' && (
+                    <CurrencyFields
+                        id={ID}
+                        currency={currency}
+                        onCurrency={(next) => {
+                            problem.clear();
+                            setChosenCurrency(next);
+                        }}
+                        rate={rate}
+                        onRate={(next) => {
+                            problem.clear();
+                            setRate(next);
+                        }}
+                        taxPointDay={days.taxPointDay}
+                        problemAt={problem.at}
+                    />
+                )}
+                <LinesEditor id={ID} drafts={drafts} vat={vat} currency={currency} eurRate={foreign ? rate.eurRate : null} problem={problem} />
                 <div className="grid grid-cols-1 gap-default md:grid-cols-2">
                     <ChoiceField
                         id={`${ID}-paymentChannel`}
@@ -209,6 +245,7 @@ export function InvoiceFormModal({ bookId, today, canAddCustomers, onClose, onDo
                         <p className="self-center text-sm text-content-muted" id={`${ID}-iban-shown`}>{t('erp.invoices.form.ibanShown', { iban: ibans[0] })}</p>
                     )}
                 </div>
+                <p className="text-sm text-content-muted" id={`${ID}-iban-rule`}>{t('erp.invoices.form.ibanRule')}</p>
                 <FormField label={t('erp.invoices.field.advance')} description={t('erp.invoices.form.advanceDesc')} orientation="horizontal">
                     <Checkbox id={`${ID}-advance`} checked={advance} onCheckedChange={(next) => setAdvance(next === true)} />
                 </FormField>

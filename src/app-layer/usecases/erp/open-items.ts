@@ -1,12 +1,11 @@
 /**
- * Open items kept: allocations, aging, statements, due reminders and
- * disputes (Inflect Business P16.3b).
+ * Open items kept: allocations, aging, statements and disputes (Inflect
+ * Business P16.3b). Reminders are `due-reminders.ts`'s.
  *
  * The open items are P15's, written once from posted receivable and payable
  * lines. This module never changes them or the ledger: it records what
- * matches what (`ErpAllocation`), what a counterparty disputes
- * (`ErpOpenItemDispute`) and which reminders went out (`ErpDueReminder`),
- * and reads them back as aging and statements.
+ * matches what (`ErpAllocation`) and what a counterparty disputes
+ * (`ErpOpenItemDispute`), and reads them back as aging and statements.
  *
  * - An allocation matches a debit and a credit item of one counterparty on
  *   one control account, partially if need be. The database holds that an
@@ -16,8 +15,6 @@
  * - A dispute takes an amount of an item apart: aging shows it in its own
  *   column and no reminder goes out for the item while it is open. It moves
  *   no ledger amount; a credit note corrects the ledger.
- * - A reminder is written once per item and stage and delivered only to the
- *   in-process test sink: real delivery is off (`lib/erp/reminder-sink.ts`).
  *
  * The due day of an item is its document's: the sales document or supplier
  * bill whose billing journal wrote it (P16.3a). An item with no document
@@ -43,12 +40,8 @@ import {
     ERP_DISPUTE_RESOLUTIONS,
     openSignedMinor,
     owedMinor,
-    reminderStageFor,
-    reminderWithdrawalReason,
     type ErpCounterparty,
 } from '@/lib/erp/open-items';
-import { deliverToTestSink } from '@/lib/erp/reminder-sink';
-import { assertErpEffectsOpenInTx } from './cutover/authority';
 import { journalTriggerReason } from './journals';
 import { ERP_SALES_SOURCE_SYSTEM } from './sales-documents';
 import { ERP_BILLS_SOURCE_SYSTEM } from './document-posting';
@@ -61,9 +54,6 @@ export const ERP_OPEN_ITEMS_MAX = 2000;
 /** The source of an allocation a bank match made (P20.3). */
 export const ERP_BANK_ALLOCATION_SOURCE = 'BANK';
 
-/** The most reminders one run writes. */
-export const ERP_REMINDERS_PER_RUN = 200;
-
 function invalid(field: string, message: string): never {
     throw badRequest(message, { reason: 'ERP_FIELD_INVALID', field });
 }
@@ -72,7 +62,8 @@ function audit(event: string, details: Record<string, unknown>): AuditEventDetai
     return { category: 'custom', event, ...details };
 }
 
-async function readBook(db: PrismaTx, ctx: RequestContext, bookId: string) {
+/** The book of this workspace, or not found. */
+export async function readOpenItemsBook(db: PrismaTx, ctx: RequestContext, bookId: string) {
     if (!isErpRecordId(bookId)) throw notFound('Book not found.');
     const book = await db.erpBook.findFirst({ where: { id: bookId, tenantId: ctx.tenantId }, select: { id: true } });
     if (!book) throw notFound('Book not found.');
@@ -182,7 +173,7 @@ export async function dueDaysOf(db: PrismaTx, ctx: RequestContext, journalIds: r
  * Items of a book with what is allocated and disputed as of a day. Only
  * allocations dated on or before the day count; an open dispute counts.
  */
-async function keptItems(
+export async function keptItems(
     db: PrismaTx,
     ctx: RequestContext,
     bookId: string,
@@ -270,7 +261,7 @@ export async function listErpOpenItems(ctx: RequestContext, bookId: string, quer
     const asOfDay = query.asOfDay === undefined ? todayDay() : cleanDay('asOfDay', query.asOfDay);
     if (query.counterpartyId !== undefined && !isErpRecordId(query.counterpartyId)) invalid('counterpartyId', 'Unknown counterparty.');
     return runInTenantContext(ctx, async (db) => {
-        await readBook(db, ctx, bookId);
+        await readOpenItemsBook(db, ctx, bookId);
         const items = await keptItems(db, ctx, bookId, counterparty, asOfDay, { counterpartyId: query.counterpartyId });
         const shown = query.includeSettled ? items : items.filter((i) => i.openSignedMinor !== 0);
         return { bookId, counterparty, asOfDay, items: shown.map(itemView) };
@@ -286,7 +277,7 @@ export async function getErpAging(ctx: RequestContext, bookId: string, query: { 
     const counterparty = cleanCounterparty(query.counterparty);
     const asOfDay = query.asOfDay === undefined ? todayDay() : cleanDay('asOfDay', query.asOfDay);
     return runInTenantContext(ctx, async (db) => {
-        await readBook(db, ctx, bookId);
+        await readOpenItemsBook(db, ctx, bookId);
         const items = await keptItems(db, ctx, bookId, counterparty, asOfDay);
         const rows = agingRows(items.map((i) => ({
             counterpartyId: i.counterpartyId, currency: i.currency, owedMinor: i.owedMinor,
@@ -332,7 +323,7 @@ export async function getErpStatement(
     const toDay = cleanDay('toDay', query.toDay);
     if (fromDay > toDay) invalid('fromDay', 'The first day comes after the last.');
     return runInTenantContext(ctx, async (db) => {
-        await readBook(db, ctx, bookId);
+        await readOpenItemsBook(db, ctx, bookId);
         const items = await keptItems(db, ctx, bookId, counterparty, toDay, { counterpartyId: query.counterpartyId });
         const sign = counterparty === 'CUSTOMER' ? 1 : -1;
         const currencies = new Map<string, { opening: number; movement: number; closing: number; disputed: number }>();
@@ -426,7 +417,7 @@ export async function allocateErpOpenItems(ctx: RequestContext, bookId: string, 
     const commandHash = erpFingerprint({ bookId, debitItemId: input.debitItemId, creditItemId: input.creditItemId, amountMinor, allocationDay });
 
     const result = await runInTenantContext(ctx, async (db) => {
-        await readBook(db, ctx, bookId);
+        await readOpenItemsBook(db, ctx, bookId);
         await lockErpBook(db, bookId);
         const prior = await db.erpAllocation.findFirst({ where: { tenantId: ctx.tenantId, commandId }, select: ALLOCATION_SELECT });
         if (prior) {
@@ -616,133 +607,4 @@ export async function resolveErpOpenItemDispute(
         return (await db.erpOpenItemDispute.findFirst({ where: { id: d.id, tenantId: ctx.tenantId }, select: DISPUTE_SELECT })) as DisputeRow;
     });
     return { dispute: disputeView(row) };
-}
-
-// ─── Due reminders ────────────────────────────────────────────────────────
-
-/** Delivery passes in one run: the queued reminders, then the ones that replaced a changed amount. */
-const REMINDER_DELIVERY_PASSES = 3;
-
-/**
- * Deliver a book's queued reminders under the book lock, re-reading each
- * item first: an allocation or a dispute recorded since one was queued
- * withdraws it, so a customer is never told an amount they no longer owe.
- * Where only the amount changed, a new reminder stating what is owed now is
- * queued in its place, at the same stage (owner decision, 2026-12-22). A run
- * that dies before its commit leaves every row QUEUED; the next run hands
- * each on under the same id, the channel's idempotency key.
- */
-async function deliverQueuedReminders(ctx: RequestContext, bookId: string, asOfDay: string) {
-    return runInTenantContext(ctx, async (db) => {
-        await lockErpBook(db, bookId);
-        const queued = await db.erpDueReminder.findMany({
-            where: { tenantId: ctx.tenantId, bookId, deliveryStatus: 'QUEUED' },
-            select: {
-                id: true, openItemId: true, reminderStage: true, dueDay: true, outstandingMinor: true, currency: true, customerId: true,
-                channel: true, asOfDay: true,
-            },
-            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-            take: ERP_REMINDERS_PER_RUN,
-        });
-        if (queued.length === 0) return { sent: 0, withdrawn: 0, replaced: 0 };
-        await assertErpEffectsOpenInTx(db, ctx, { bookId, domain: 'SALES', act: 'SEND' });
-        // Read as of the latest day any of them was queued for, so a run dated
-        // earlier never mistakes an item it cannot see for a settled one.
-        const checkDay = queued.map((q) => dateAsDay(q.asOfDay)).reduce((a, b) => (b > a ? b : a), asOfDay);
-        const current = await keptItems(db, ctx, bookId, 'CUSTOMER', checkDay, { ids: [...new Set(queued.map((q) => q.openItemId))] });
-        const itemOf = new Map(current.map((i) => [i.id, i]));
-        let sent = 0;
-        let withdrawn = 0;
-        let replaced = 0;
-        for (const q of queued) {
-            const item = itemOf.get(q.openItemId);
-            const reason = reminderWithdrawalReason(q.outstandingMinor, item ? { owedMinor: item.owedMinor, disputed: item.openDisputeId !== null } : null);
-            if (reason) {
-                const moved = await db.erpDueReminder.updateMany({
-                    where: { id: q.id, tenantId: ctx.tenantId, deliveryStatus: 'QUEUED' },
-                    data: { deliveryStatus: 'WITHDRAWN', withdrawnReason: reason, withdrawnAt: new Date() },
-                });
-                withdrawn += moved.count;
-                if (moved.count === 1 && reason === 'AMOUNT_CHANGED' && item) {
-                    await db.erpDueReminder.create({
-                        data: {
-                            tenantId: ctx.tenantId, bookId, openItemId: q.openItemId, reminderStage: q.reminderStage, dueDay: q.dueDay,
-                            outstandingMinor: item.owedMinor, currency: q.currency, customerId: q.customerId, channel: q.channel,
-                            asOfDay: dayAsDate(checkDay), createdByUserId: ctx.userId ?? null,
-                        },
-                    });
-                    replaced += 1;
-                }
-                continue;
-            }
-            const deliveryRef = deliverToTestSink({
-                reminderId: q.id, tenantId: ctx.tenantId, customerId: q.customerId, stage: q.reminderStage, dueDay: dateAsDay(q.dueDay),
-                outstandingMinor: q.outstandingMinor, currency: q.currency, documentRef: item?.documentRef ?? null,
-            });
-            const moved = await db.erpDueReminder.updateMany({
-                where: { id: q.id, tenantId: ctx.tenantId, deliveryStatus: 'QUEUED' },
-                data: { deliveryStatus: 'SENT', deliveryRef, deliveredAt: new Date() },
-            });
-            sent += moved.count;
-        }
-        if (withdrawn > 0) {
-            await logEvent(db, ctx, {
-                action: 'ERP_DUE_REMINDERS_WITHDRAWN', entityType: 'ErpBook', entityId: bookId,
-                detailsJson: audit('erp_due_reminders_withdrawn', { bookId, asOfDay, count: withdrawn, replaced }),
-            });
-        }
-        return { sent, withdrawn, replaced };
-    });
-}
-
-/**
- * Write the reminders due on a day for the book's customer receivables and
- * deliver every queued one to the test sink. An item gets each stage once,
- * sent anew only where the amount changed before it was delivered;
- * an item with an open dispute, nothing owed, or no due day gets none. A run
- * interrupted after writing is completed by the next: queued reminders are
- * delivered again, and the sink takes each reminder once.
- */
-export async function runErpDueReminders(ctx: RequestContext, bookId: string, input: { asOfDay: string }) {
-    await assertErpPerson(ctx, 'accounting_manage', 'ErpBook', bookId);
-    const asOfDay = cleanDay('asOfDay', input.asOfDay);
-    const written = await runInTenantContext(ctx, async (db) => {
-        await readBook(db, ctx, bookId);
-        await lockErpBook(db, bookId);
-        const items = await keptItems(db, ctx, bookId, 'CUSTOMER', asOfDay);
-        const due = items
-            .map((i) => ({ i, stage: i.dueDay && i.owedMinor > 0 && !i.openDisputeId ? reminderStageFor(i.dueDay, asOfDay) : null }))
-            .filter((x): x is { i: KeptItem; stage: NonNullable<ReturnType<typeof reminderStageFor>> } => x.stage !== null)
-            .slice(0, ERP_REMINDERS_PER_RUN);
-        if (due.length === 0) return 0;
-        await assertErpEffectsOpenInTx(db, ctx, { bookId, domain: 'SALES', act: 'SEND' });
-        const made = await db.erpDueReminder.createMany({
-            data: due.map(({ i, stage }) => ({
-                tenantId: ctx.tenantId, bookId, openItemId: i.id, reminderStage: stage, dueDay: dayAsDate(i.dueDay as string),
-                outstandingMinor: i.owedMinor, currency: i.currency, customerId: i.counterpartyId, channel: 'TEST_SINK',
-                asOfDay: dayAsDate(asOfDay), createdByUserId: ctx.userId ?? null,
-            })),
-            skipDuplicates: true,
-        });
-        if (made.count > 0) {
-            await logEvent(db, ctx, {
-                action: 'ERP_DUE_REMINDERS_QUEUED', entityType: 'ErpBook', entityId: bookId,
-                detailsJson: audit('erp_due_reminders_queued', { bookId, asOfDay, count: made.count }),
-            });
-        }
-        return made.count;
-    });
-
-    // A replacement is committed before it is handed on, so its id is the
-    // channel's idempotency key like any other; each pass re-reads what is
-    // owed. An amount still moving after the last pass waits for the next run.
-    const total = { sent: 0, withdrawn: 0, replaced: 0 };
-    for (let pass = 0; pass < REMINDER_DELIVERY_PASSES; pass++) {
-        const done = await deliverQueuedReminders(ctx, bookId, asOfDay);
-        total.sent += done.sent;
-        total.withdrawn += done.withdrawn;
-        total.replaced += done.replaced;
-        if (done.replaced === 0) break;
-    }
-    return { bookId, asOfDay, written, ...total, channel: 'TEST_SINK' as const };
 }

@@ -7,6 +7,7 @@ import { createHash } from 'crypto';
 import type { PrismaTx } from '@/lib/db-context';
 import { isAuditReadOnly } from '@/lib/audit-lifecycle';
 import { fromMillionths, toMillionths } from '@/lib/audit-datasets/kinds';
+import type { ReopenedUnder } from '@/lib/audit-datasets/request-reopened';
 import { warningsToSay } from '@/lib/audit-datasets/warning-words';
 import type { RunDecisionCode, RunProcedure, RunSetAsideCode } from '@/lib/audit-inventory/runs';
 import {
@@ -34,6 +35,7 @@ import { AuditInventoryJudgementRepository, type StoredDecision, type StoredSign
 import { AuditInventoryReadRepository } from '../repositories/AuditInventoryReadRepository';
 import { AuditInventoryRunRepository, type RunSourceRole, type StoredResult, type StoredRun } from '../repositories/AuditInventoryRunRepository';
 import type { RequestContext } from '../types';
+import { requestsReopenedUnder } from './audit-dataset-request-reopened';
 import { judgeStoredLines } from './audit-inventory-count-results';
 import { peopleNamed, type Person } from './audit-inventory-records';
 import { signOffStanding } from './audit-inventory-sign-off';
@@ -140,6 +142,8 @@ export interface RunConclusionView {
 export interface RunView extends RunSummary {
     audit: { id: string; title: string; status: string };
     closed: boolean;
+    /** The data it stands on whose request was reopened after the import. Empty once it is set aside. */
+    requestsReopened: ReopenedUnder[];
     /** The newest one over the same rows and some of the same groups, those set aside left out. Null: this one is. */
     newer: { id: string; number: number } | null;
     /** Its formulas are not those of today. */
@@ -390,6 +394,10 @@ export async function toRunBasics(db: PrismaTx, ctx: RequestContext, runs: reado
     });
 }
 
+/** A comparison names its count's list too: that is what its lines were drawn from. */
+export const reopenedUnderRun = (db: PrismaTx, ctx: RequestContext, run: StoredRun, countDatasetId: string | null = null): Promise<ReopenedUnder[]> =>
+    requestsReopenedUnder(db, ctx, run, [run.stockDatasetId, ...run.sources.map(({ datasetId }) => datasetId), countDatasetId]);
+
 export async function toRunSummaries(db: PrismaTx, ctx: RequestContext, runs: readonly StoredRun[]): Promise<RunSummary[]> {
     const basics = await toRunBasics(db, ctx, runs);
     const decided = await decidedAbout(db, ctx, runs.map(({ id }) => id));
@@ -459,6 +467,7 @@ export async function toRunView(db: PrismaTx, ctx: RequestContext, run: StoredRu
         ...summary!,
         audit,
         closed,
+        requestsReopened: await reopenedUnderRun(db, ctx, run),
         newer: newer ? { id: newer.id, number: newer.number } : null,
         formulasChanged: run.formulaVersion !== VALUATION_FORMULA_VERSION,
         damaged: damaged.map((one) => ({ ...one, listed: (listed.get(one.code) ?? []).map(({ outcome, rank }) => ({ outcome: outcome as ValuationOutcome, rank })) })),

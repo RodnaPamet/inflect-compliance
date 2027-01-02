@@ -225,6 +225,11 @@ const QUEUE_RUNS_BUT_NOT_A_GATE: Readonly<Record<string, string>> = {
     'load-smoke': 'A k6 smoke run, advisory by design: its thresholds measure a throwaway runner as ' +
         'much as the code, so a red is not evidence the diff is slower. Nothing about a merge ' +
         'collision shows up in it.',
+    'queue-tested': 'Never runs in the queue: its `if:` is `github.event_name == \'push\'`, so a ' +
+        'candidate skips it, and the jobs that need it run there because their condition is true for ' +
+        'every event but push. It is classified here rather than in QUEUE_SKIPPED_JOBS because the ' +
+        'detector keys on `!= merge_group`, which it does not carry. On the push after a merge it ' +
+        'reads the queue run\'s own results, so it gates nothing itself.',
     trivy: 'QUEUE-EXEMPT BY DEPENDENCY, not by condition — it carries no `!= merge_group` of its own ' +
         'but `needs: [docker]`, and `docker` skips, so it is skipped with it. Recorded here rather ' +
         'than in QUEUE_SKIPPED_JOBS because that map asserts each entry carries the condition, and ' +

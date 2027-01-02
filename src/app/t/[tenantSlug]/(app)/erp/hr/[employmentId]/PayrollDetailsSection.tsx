@@ -2,9 +2,10 @@
 
 /**
  * What payroll needs to know about one person beside the contract (Inflect
- * Business P23): how they are insured from which month, and what is added to
- * or taken from their pay. Both are written once: a change is a new record
- * with its reference, and an addition is ended, never edited.
+ * Business P23): how they are insured from which month, what they stated for
+ * tax reliefs, and what is added to or taken from their pay. All are written
+ * once: a change is a new record with its reference, and an addition is ended,
+ * never edited.
  */
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
@@ -19,10 +20,12 @@ import type { PayTermsView } from '@/app-layer/usecases/erp/hr/payroll/pay-terms
 import { ledgerAmountText } from '@/lib/erp/ledger-ui';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
 import { cn } from '@inflect/ui/lib/cn';
-import { formatDate, formatMonthYear } from '@inflect/ui/lib/format-date';
+import { formatMonthYear } from '@inflect/ui/lib/format-date';
 import { monthInText, PAYROLL_CURRENCY, PAYROLL_PATH } from '../payroll/payroll-ui';
 import { useHrT } from '../use-hr-ui';
 import { AddComponentModal, EndComponentModal, RecordTermsModal } from './PayrollDetailsModals';
+import { ReadState, Recorded } from './record-bits';
+import { ReliefsSection } from './ReliefsSection';
 
 export type PayComponentRow = PayComponentsView['components'][number];
 
@@ -31,6 +34,7 @@ export function PayrollDetailsSection({ employmentId }: { employmentId: string }
     return (
         <>
             <TermsSection employmentId={employmentId} />
+            <ReliefsSection employmentId={employmentId} />
             <ComponentsSection employmentId={employmentId} />
         </>
     );
@@ -149,20 +153,5 @@ function ComponentsSection({ employmentId }: { employmentId: string }) {
             {adding && <AddComponentModal employmentId={employmentId} onDone={done} onReread={reread} onClose={() => setAdding(false)} />}
             {ending && <EndComponentModal employmentId={employmentId} component={ending} onDone={done} onReread={reread} onClose={() => setEndingId(null)} />}
         </section>
-    );
-}
-
-function ReadState({ data, error }: { data: unknown; error: unknown }) {
-    const t = useHrT();
-    if (data) return null;
-    return error ? <InlineNotice variant="error">{t('erp.hr.common.loadFailed')}</InlineNotice> : <p className="text-sm text-content-muted">{t('erp.hr.common.loading')}</p>;
-}
-
-function Recorded({ name, at, reference }: { name: string | null; at: string; reference: string }) {
-    const t = useHrT();
-    return (
-        <span className="block break-words text-xs text-content-muted">
-            {t('erp.payroll.common.recorded', { name: name ?? t('erp.payroll.common.unknownPerson'), day: formatDate(at), reference })}
-        </span>
     );
 }

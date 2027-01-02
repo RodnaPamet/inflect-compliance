@@ -36,6 +36,7 @@ import { apiErrorMessage } from '@/lib/api-error';
 import { WRITABLE_IDENTITY_PROVIDERS } from '@/app-layer/integrations/identity-writable-providers';
 import { LADDER, type IdentityWriteMode } from '@/lib/identity/write-ladder';
 import { useTenantSWR } from '@/lib/hooks/use-tenant-swr';
+import { DepartmentMapSection } from './DepartmentMapSection';
 import { DataTable, createColumns } from '@/components/ui/table';
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
 import { Card } from '@/components/ui/card';
@@ -378,6 +379,9 @@ export function JoinerPassesClient() {
                     />
                 </Card>
             )}
+
+            {/* What a pass plans with: the department → group map and its fallback. */}
+            <DepartmentMapSection />
         </div>
     );
 }

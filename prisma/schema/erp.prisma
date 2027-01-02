@@ -311,6 +311,7 @@ model ErpBook {
   sickDocuments       ErpSickDocument[]
   noiMandates         ErpNoiMandate[]
   noiCertificates     ErpNoiCertificate[]
+  dutyRecords         ErpDutyRecord[]
   tenant              Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, id])
@@ -441,6 +442,9 @@ model ErpNapAuthority {
   /// The services covered, sorted.
   services                ErpFilingService[]
   channel                 ErpFilingChannel      @default(PORTAL_HANDOFF)
+  /// `KEP` (qualified electronic signature) or `PIK` (the agency's personal
+  /// code). NULL on a mandate recorded before this was asked (P31.3).
+  credentialKind          String?
   /// `vault://<store>/<path>`: where the signing secret lives. Never the secret.
   secretRef               String
   /// The delegation evidence: the authorization's incoming number or document id.

@@ -114,7 +114,7 @@ const bookOf = (over: Record<string, unknown> = {}) => ({
 });
 const ACCOUNTS = { items: [{ code: '101', label: 'Capital', controlKind: 'NONE' }, { code: '411', label: 'Customers', controlKind: 'RECEIVABLE' }, { code: '503', label: 'Bank', controlKind: 'NONE' }], truncated: false };
 const authority = (over: Record<string, unknown> = {}) => ({
-    id: 'n1', taxpayerId: EIK, representativeRef: 'Ledger House', services: ['VAT_RETURN'], validFrom: '2027-01-01', validTo: '2027-12-31', state: 'REQUESTED', canActivate: true,
+    id: 'n1', taxpayerId: EIK, representativeRef: 'Ledger House', services: ['VAT_RETURN'], validFrom: '2027-01-01', validTo: '2027-12-31', state: 'REQUESTED', canActivate: true, credentialKind: null, remindersDue: [],
     requestedByUserId: 'u-ana', lastCheckedAt: null, lastCheckOutcome: null, version: 3, ...over,
 });
 
@@ -337,12 +337,16 @@ describe('who files with НАП', () => {
         type('erp-setup-nap-who', 'Ledger House');
         type('erp-setup-nap-proof', 'No 12 of 03.01.2027');
         type('erp-setup-nap-kept', 'office-safe');
+        // What the representative signs with is asked for, never guessed.
+        await press('erp-setup-nap-confirm');
+        expect(fetchMock).not.toHaveBeenCalled();
+        choose('erp-setup-nap-credential', 'KEP');
         fetchMock.mockReturnValueOnce(refused(400, 'ERP_FIELD_INVALID', { field: 'delegationEvidenceRef' })).mockReturnValueOnce(respond(201, { authority: authority(), activationCode: 'QX7-TEST' }));
         await press('erp-setup-nap-confirm');
         expect(sent()).toEqual({
             url: `/api/t/acme${NAP_AUTHORITIES_PATH}`,
             body: {
-                taxpayerId: EIK, representativeRef: 'Ledger House', services: ['VAT_RETURN', 'VIES_RETURN'], secretRef: 'vault://kep/office-safe',
+                taxpayerId: EIK, representativeRef: 'Ledger House', services: ['VAT_RETURN', 'VIES_RETURN'], credentialKind: 'KEP', secretRef: 'vault://kep/office-safe',
                 delegationEvidenceRef: 'No 12 of 03.01.2027', validFrom: '2026-12-31', validTo: '2027-12-31',
             },
         });

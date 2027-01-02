@@ -1078,6 +1078,13 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'bookId, optional billId/status, ORDER BY number, take 101): a small company issues tens a month, and the leading ' +
         'columns of [tenantId, bookId, protocolDay] narrow it to the book; a bill\'s own is read by [tenantId, billId] and a ' +
         'replay by the unique [tenantId, commandId].',
+    ErpVatNumberCheck:
+        'usecases/erp/vat-checks.ts reads one number\'s checks newest first (equality on tenantId, viesCountryCode and checkedNumber, ORDER BY ' +
+        'requestedAt, take 50), served by [tenantId, viesCountryCode, checkedNumber, requestedAt], and one party\'s (tenantId, partyKind, partyId, ' +
+        'ORDER BY requestedAt, take 51) by [tenantId, partyKind, partyId, requestedAt]; replays read the unique [tenantId, commandId].',
+    ErpDutyRecord:
+        'usecases/erp/duties.ts reads one book\'s newest record per duty and period (tenantId, bookId, DISTINCT ON dutyCode and periodLabel, ' +
+        'ORDER BY them and recordNo, take 1000) and one duty\'s history, both served by the unique [tenantId, bookId, dutyCode, periodLabel, recordNo].',
     ErpAllocation:
         'usecases/erp/open-items.ts reads one book\'s allocations of a set of open items (equality on tenantId and bookId, ' +
         'debitItemId/creditItemId IN, take 2000), served by [tenantId, debitItemId] and [tenantId, creditItemId]; replays read ' +
@@ -1111,9 +1118,12 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'usecases/erp/open-items.ts reads the open disputes of a set of open items (equality on tenantId and bookId, openItemId ' +
         'IN, disputeStatus OPEN, take n), served by [tenantId, openItemId] and the partial unique on (tenantId, openItemId) WHERE OPEN.',
     ErpDueReminder:
-        'usecases/erp/open-items.ts::runErpDueReminders reads one book\'s queued reminders (equality on tenantId and bookId, ' +
-        'deliveryStatus, ORDER BY createdAt, take 200), served by [tenantId, bookId, createdAt] and the unique ' +
-        '[tenantId, openItemId, reminderStage].',
+        'usecases/erp/due-reminders.ts::sendErpDueReminders reads one book\'s queued reminders (equality on tenantId and bookId, ' +
+        'deliveryStatus, ORDER BY createdAt, take 400), served by [tenantId, bookId, createdAt]; the preview and collection.ts ' +
+        'read those of a set of open items (equality on tenantId, openItemId IN), served by the unique [tenantId, openItemId, reminderStage].',
+    ErpLateInterestRate:
+        'usecases/erp/late-interest-rates.ts reads a workspace\'s recorded half-years (equality on tenantId, ORDER BY fromDay, revision, ' +
+        'take 500, two half-years a year) and the last revision of one, served by the unique [tenantId, fromDay, revision].',
     ErpPurchaseOrder:
         'usecases/erp/purchase-orders.ts::listErpPurchaseOrders lists a workspace\'s orders (equality on tenantId, optional ' +
         'status/supplierId/warehouseId, ORDER BY createdAt, id, take 101), served by [tenantId, status, createdAt] and ' +
@@ -1401,6 +1411,9 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpPayTerms:
         'usecases/erp/hr/payroll/pay-terms.ts reads named employments\' pay terms (equality on tenantId, employmentId one or a ' +
         'bounded set, ORDER BY termsNumber or effectiveFrom, bounded), served by [tenantId, employmentId] and the unique [employmentId, termsNumber].',
+    ErpReliefStatement:
+        'usecases/erp/hr/payroll/reliefs.ts reads named employments\' relief statements (equality on tenantId, employmentId one or a ' +
+        'bounded set, ORDER BY statementNumber or effectiveFrom, bounded), served by [tenantId, employmentId] and the unique [employmentId, statementNumber].',
     ErpPayRun:
         'usecases/erp/hr/payroll/run-views.ts and runs.ts list one book\'s runs (equality on tenantId and bookId, optionally the month ' +
         'and the status, ORDER BY runNumber or sequence, bounded), served by [tenantId, bookId, periodCode, runStatus] and the unique [bookId, runNumber].',
@@ -1427,7 +1440,8 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
         'unique [tenantId, bookId, certificateHash]. A book has a handful.',
     ErpStockExportFile:
         'usecases/erp/restore-checks.ts reads a workspace\'s newest stored export files, a sample (equality on tenantId, take-bounded), when a ' +
-        'person checks a restore; served by the unique [tenantId, exportId, fileKind]. An export has six files.',
+        'person checks a restore, and usecases/erp/owner-export.ts pages them by id, ten at a time; served by the unique ' +
+        '[tenantId, exportId, fileKind]. An export has six files.',
     ErpMigrationPack:
         'usecases/erp/cutover/migration-packs.ts lists one book\'s packs, newest first (equality on tenantId and bookId, fifty at most a page), ' +
         'served by the unique [tenantId, bookId, packNo], and migration-accept.ts reads its accepted ones by [tenantId, bookId, packStatus].',
@@ -1489,6 +1503,25 @@ const LIST_MODELS_TENANT_INDEX_SUFFICIENT: Record<string, string> = {
     ErpNoiCertificate:
         'usecases/erp/hr/benefits/certificates.ts lists a book\'s certificates, newest first, a page at a time, served by ' +
         '[tenantId, bookId, certificateStatus], and one document\'s by [tenantId, documentId].',
+    // ── ERP's owner export (#6956) lists these tables whole: a page of ids after the last one, in one workspace ──
+    ErpTaxFilerProfile:
+        'usecases/erp/owner-export.ts pages the revisions of a book\'s filer (equality on tenantId, id after the cursor, ORDER BY id, bounded); a few in ' +
+        'a book\'s life, served by the unique [tenantId, bookId, revision].',
+    ErpTaxPackageFile:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded by number and by size); three files a month and book, ' +
+        'served by [tenantId, packageId].',
+    ErpCitYear:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded); one row a book and year, served by the unique [tenantId, bookId, taxYear].',
+    ErpSaftProfile:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded); a book has a few revisions, served by [tenantId, bookId].',
+    ErpPayrollPostingMap:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded); a book has a few maps, served by [tenantId, bookId].',
+    ErpRehearsalWorkspace:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId); one row a workspace at most, served by the unique [tenantId].',
+    ErpDeclarationEmployerDetail:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded); one row a book, served by [tenantId].',
+    ErpDeclarationProtocol:
+        'usecases/erp/owner-export.ts pages by id (equality on tenantId, bounded by number and by size); one or two an attempt, served by [tenantId, attemptId].',
     // ── The PM module's work configuration (Islestone module A2a) ──
     Team:
         'repositories/pm/TeamRepository.ts lists a workspace\'s teams (equality on tenantId, ORDER BY name, id, take 200), ' +
