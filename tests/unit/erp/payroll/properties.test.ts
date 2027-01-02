@@ -65,7 +65,8 @@ function someMonth(r: Random): PayrollInput {
             ? [{ absenceIds: ['a1'], onsetOn: earlier ? '2026-06-30' : `${day}-02`, employerDays, fundDays: sick - employerDays, onsetMonthDailyGrossMinor: r.int(1_000, 30_000),
                  onsetMonthAgreed: { monthlyMinor: r.int(20_000, 600_000), scheduledDays: r.int(18, 23) } }]
             : [],
-        components: PAY_COMPONENT_KINDS.filter(() => r.chance(0.2)).map((kind) => component(kind, r.int(0, 60_000))),
+        // 2026 has no rules for food vouchers; `rules-2027.test.ts` holds them.
+        components: PAY_COMPONENT_KINDS.filter((kind) => r.chance(0.2) && kind !== 'FOOD_VOUCHER').map((kind) => component(kind, r.int(0, 60_000))),
         leaveDailyMinor: r.chance(0.5) ? r.int(1_000, 30_000) : null,
         leaveBaseMonthDays: r.chance(0.5) ? r.int(18, 23) : null,
         unusedLeaveDays: r.chance(0.1) ? r.int(1, 20) : 0,

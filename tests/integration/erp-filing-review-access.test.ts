@@ -444,7 +444,7 @@ describe('another workspace', () => {
         await prisma.erpFilingScope.update({ where: { id: scope.id }, data: { scopeStatus: 'APPROVED', decidedByUserId: w.user.owner, decidedAt: new Date(), version: 2 } });
         const { requestNapAuthority } = await import('@/app-layer/usecases/erp/filings');
         const { authority } = await requestNapAuthority(owner2, {
-            taxpayerId: '200099901', representativeRef: 'REP-2', services: ['SAF_T'], secretRef: 'vault://synthetic/nap2', delegationEvidenceRef: 'DEL-2', validFrom: new Date().toISOString().slice(0, 10), validTo: new Date(Date.now() + 86_400_000 * 9).toISOString().slice(0, 10),
+            taxpayerId: '200099901', representativeRef: 'REP-2', services: ['SAF_T'], credentialKind: 'KEP', secretRef: 'vault://synthetic/nap2', delegationEvidenceRef: 'DEL-2', validFrom: new Date().toISOString().slice(0, 10), validTo: new Date(Date.now() + 86_400_000 * 9).toISOString().slice(0, 10),
         } as Parameters<typeof requestNapAuthority>[1]);
         theirs = { bookId: book.id, positionId: scope.id, authorityId: authority.id, partyId: (await createErpCustomer(owner2, { legalName: 'Чужд ООД', countryCode: 'BG' })).id };
     });

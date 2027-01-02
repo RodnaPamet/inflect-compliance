@@ -64,6 +64,8 @@ const EXEMPTIONS: Record<string, string> = {
         '(c) admin register still without a toolbar — small rights-request queue (GDPR Art.15/17); the gear lands when a toolbar does.',
     'admin/identity-joiner-passes/JoinerPassesClient.tsx':
         '(b) multi-table — a passes list plus the selected pass’s per-starter decisions, both with fixed derived columns. Hiding the intended address would hide the one field the seven-day observation window exists to show.',
+    'admin/identity-joiner-passes/DepartmentMapSection.tsx':
+        '(a) sub-component — a section of the joiner passes page holding the department-to-group rules: three fixed columns (department, group, its actions), each needed to read a rule.',
     'admin/identity-write-journal/JournalClient.tsx':
         '(b) multi-table — the unsettled backlog and the history share one fixed column set, and every column is evidence: which directory, what was attempted, how it settled, and whether a human or a scheduled run did it. Hiding any of them hides the answer somebody came to the page for.',
     'admin/identity-leaver-passes/LeaverPassesClient.tsx':
@@ -219,6 +221,10 @@ const EXEMPTIONS: Record<string, string> = {
         '(b) one margin (Infleqt Audit 8a) — its periods, groups and products; revenue, cost, margin and its rate are read together.',
     'audits/profitability/[runId]/MarginExceptions.tsx':
         '(b) one margin\'s exceptions (Infleqt Audit 8b) — the product, its revenue, what was found, the shortfall and the decision are read together.',
+    'audits/profitability/[runId]/MarginParts.tsx':
+        '(b) one margin\'s listed products (Infleqt Audit 8a, 8c) — the product, its revenue, cost, margin and periods are read together.',
+    'audits/profitability/[runId]/MarginTrends.tsx':
+        '(b) one product group\'s periods (Infleqt Audit 8c) — the period, its revenue, cost, margin and rate are read together.',
     'audits/inventory/ageing/[runId]/AgeingRows.tsx':
         '(b) one ageing (Infleqt Audit 7d) — its columns are the two dates, the age and the years of stock, read together.',
     'audits/inventory/cut-off/[testId]/CutoffClient.tsx':

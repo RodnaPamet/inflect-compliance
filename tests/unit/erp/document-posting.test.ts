@@ -2,6 +2,8 @@
  * P16.3a — what an issued sales document and an approved supplier bill put
  * in the ledger (the pure plan; the integration suite posts them).
  */
+import { convertMinor } from '@/lib/erp/ledger';
+import { euroPerUnit, saleInEuro, vatOf } from '@/lib/erp/pricing';
 import { billPostingPlan, salesPostingPlan, type PlannedPosting } from '@/lib/erp/document-posting';
 
 const accounts = { receivable: '411', revenue: '703', vat: '4532', accrual: '499' };
@@ -74,6 +76,54 @@ describe('sales posting plan', () => {
         if (!('plan' in r)) throw new Error(r.refused);
         expect(r.plan[0].alsoKeeps).toEqual([]);
         expect(sums(r.plan[0])).toEqual({ '411': 40000, '703': -40000 });
+    });
+});
+
+describe('a sale in another currency', () => {
+    // 400.00 + 80.00 dollars at 1.17 a euro. The print says 341.88 and 68.38 euro; the receivable of 480.00 dollars is worth 410.26.
+    const eurRate = '1.17';
+    const rate = euroPerUnit(eurRate);
+    const vatMinor = saleInEuro([{ netMinor: 40000, vatRateBp: 2000 }], eurRate).vatMinor;
+    const sale = { ...invoice, currency: 'USD', inEuro: { vatMinor, rate } };
+    const inEuroSums = (p: PlannedPosting) => {
+        const out: Record<string, number> = {};
+        for (const l of p.lines) {
+            const minor = Math.round(Number(l.amount) * 100);
+            const euro = l.currency === 'EUR' ? minor : convertMinor(minor, l.rate as string);
+            out[l.accountCode] = (out[l.accountCode] ?? 0) + (l.side === 'DEBIT' ? euro : -euro);
+        }
+        return out;
+    };
+
+    test('the customer owes dollars, and the VAT account gets the euro the document states', () => {
+        const r = salesPostingPlan(sale, accounts, sale.taxPointDay);
+        if (!('plan' in r)) throw new Error(r.refused);
+        expect(r.plan[0].lines.find((l) => l.accountCode === '411')).toMatchObject({ amount: '480.00', currency: 'USD', rate });
+        expect(inEuroSums(r.plan[0])).toEqual({ '411': 41026, '703': -(41026 - 6838), '4532': -6838 });
+    });
+
+    test('a credit note turns every side', () => {
+        const r = salesPostingPlan({ ...sale, kind: 'CREDIT_NOTE' }, accounts, sale.taxPointDay);
+        if (!('plan' in r)) throw new Error(r.refused);
+        expect(inEuroSums(r.plan[0])).toEqual({ '411': -41026, '703': 34188, '4532': 6838 });
+    });
+
+    test('a cent of rounding falls on the revenue, never on the VAT or between the two sides', () => {
+        for (let netMinor = 1; netMinor < 400; netMinor += 7) {
+            const vat = vatOf(netMinor, 2000);
+            const doc = { ...sale, netMinor, vatMinor: vat, grossMinor: netMinor + vat, inEuro: { rate, vatMinor: saleInEuro([{ netMinor, vatRateBp: 2000 }], eurRate).vatMinor } };
+            const r = salesPostingPlan(doc, accounts, doc.taxPointDay);
+            if (!('plan' in r)) throw new Error(r.refused);
+            const booked = inEuroSums(r.plan[0]);
+            expect(Object.values(booked).reduce((a, b) => a + b, 0)).toBe(0);
+            expect(booked['4532'] ?? 0).toBe(0 - doc.inEuro.vatMinor);
+        }
+    });
+
+    test('revenue earned on another day is deferred in euro', () => {
+        const r = salesPostingPlan(sale, accounts, '2026-03-15');
+        if (!('plan' in r)) throw new Error(r.refused);
+        expect(inEuroSums(r.plan[1])).toEqual({ '499': 34188, '703': -34188 });
     });
 });
 

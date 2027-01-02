@@ -101,6 +101,7 @@ export function DatasetsClient({ tenantSlug, mayImport, initialAuditId }: { tena
                     cell: ({ row: { original: d } }) => (
                         <>
                             <StatusBadge variant={statusVariant(d.status)}>{words.status(d.status)}</StatusBadge>
+                            {d.requestReopened && <span className="block text-xs text-content-muted">{t('reopened.short')}</span>}
                             {d.waiting?.quietHours && d.waiting.until && <span className="block text-xs text-content-muted">{t('list.goesOnAt', { time: words.clock(d.waiting.until) })}</span>}
                         </>
                     ),

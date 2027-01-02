@@ -18,7 +18,8 @@ describe('the aging report', () => {
 
 describe('the reminder sink', () => {
     const reminder = (reminderId: string, over: Partial<ErpReminderMessage> = {}): ErpReminderMessage => ({
-        reminderId, tenantId: 't1', customerId: 'c1', stage: 'FIRST', dueDay: '2026-05-01', outstandingMinor: 48000, currency: 'EUR', documentRef: null, ...over,
+        reminderId, tenantId: 't1', customerId: 'c1', stage: 'FIRST', dueDay: '2026-05-01', outstandingMinor: 48000, currency: 'EUR', documentRef: null,
+        lateInterestMinor: null, collectionCostMinor: null, reviewHash: null, ...over,
     });
 
     it('is the only destination: real delivery is off', () => {

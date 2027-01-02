@@ -13,7 +13,7 @@ import { citContent, citScheduleCsv } from '@/lib/erp/cit/schedule';
 import { filingDeadline } from '@/lib/erp/filing/calendar';
 import type { ErpPacketPartKind } from '@/lib/erp/filing/contract';
 import { contentHashOf } from '@/lib/erp/vat/hash';
-import { addCalendarDays, isWorkingDay } from '@/lib/working-days';
+import { onWorkingDay } from '@/lib/erp/tax-days';
 import type { FilingBook, FilingPacketService, FilingRefusal } from '../filing/packet-service';
 import { requireCitYearSourceInTx, type CitYearSource } from './source';
 import { requireCitRules } from './support';
@@ -26,12 +26,6 @@ async function lockedYearInTx(db: PrismaTx, ctx: RequestContext, book: FilingBoo
     const source = await requireCitYearSourceInTx(db, ctx, book.id, Number(periodLabel), requireCitRules(Number(periodLabel)));
     if (source.basis !== 'LOCKED') throw new ConflictError('Lock every month of the year first.', { reason: 'ERP_CIT_YEAR_NOT_LOCKED', periodCodes: source.months });
     return source;
-}
-
-function onWorkingDay(day: string): string {
-    let due = day;
-    while (!isWorkingDay(due)) due = addCalendarDays(due, 1);
-    return due;
 }
 
 const FILES: Readonly<Partial<Record<ErpPacketPartKind, { readonly extension: string; readonly contentType: string }>>> = {

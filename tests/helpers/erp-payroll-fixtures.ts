@@ -24,7 +24,7 @@ import { asDate, openHrWorkspace, type HrWorkspace } from './erp-hr-fixtures';
 /** The account code each part of payroll posts to. */
 export const PAYROLL_CODES: Readonly<Record<PayrollPostingRole, string>> = {
     WAGES_EXPENSE: '604', EMPLOYER_CONTRIBUTIONS_EXPENSE: '605', NET_PAY: '421', INCOME_TAX: '454', STATE_INSURANCE: '455',
-    SUPPLEMENTARY_PENSION: '456', PROFESSIONAL_PENSION: '457', HEALTH_INSURANCE: '458', NET_DEDUCTIONS: '499',
+    SUPPLEMENTARY_PENSION: '456', PROFESSIONAL_PENSION: '457', HEALTH_INSURANCE: '458', NET_DEDUCTIONS: '499', VOUCHER_TAX: '459',
 };
 export const BANK_CODE = '503';
 /** A valid synthetic account number: Bulgaria's published example. */
@@ -69,7 +69,7 @@ export const monthDays = (periodCode: string): string[] => {
 };
 export const weekDays = (periodCode: string): string[] => monthDays(periodCode).filter((d) => isoWeekDay(d) <= 5);
 
-export async function openPayrollShop(prisma: PrismaClient, label: string): Promise<PayrollShop> {
+export async function openPayrollShop(prisma: PrismaClient, label: string, periods: readonly string[] = ['2026-07', '2026-08', '2026-09', '2026-10']): Promise<PayrollShop> {
     const ws = await openHrWorkspace(prisma, label);
     const { tenantId, bookId } = ws;
     const pay: Array<'erp.payroll_view' | 'erp.medical_view'> = ['erp.payroll_view', 'erp.medical_view'];
@@ -93,7 +93,7 @@ export async function openPayrollShop(prisma: PrismaClient, label: string): Prom
     await prisma.erpAccount.create({
         data: { tenantId, bookId, code: BANK_CODE, label: 'Synthetic bank', nature: 'DEBIT', kind: 'POSTING', effectiveFrom: asDate('2026-01-01') },
     });
-    for (const periodCode of ['2026-07', '2026-08', '2026-09', '2026-10']) {
+    for (const periodCode of periods) {
         const days = monthDays(periodCode);
         await prisma.erpFiscalPeriod.create({
             data: { tenantId, bookId, periodCode, startsOn: asDate(days[0]), endsOn: asDate(days[days.length - 1]), currency: 'EUR' },

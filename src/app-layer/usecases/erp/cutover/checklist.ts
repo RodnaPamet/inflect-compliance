@@ -18,6 +18,7 @@ import {
     notNeededAllowed, type CutoverLine, type ErpCutoverItemCode,
 } from '@/lib/erp/cutover/plan';
 import { ATTEMPT_ANSWER_GRACE_MS } from '@/lib/erp/filing/attempt-rules';
+import { assertSeatsInTx } from '@/lib/server/module-seat-people';
 import { oneClosePersonAllowedInTx } from '../close/approver';
 import { registeredInMonth } from '../close/sources/vat';
 import { assertErpPerson, erpStaleVersion } from '../policy';
@@ -226,7 +227,7 @@ export interface AnswerCutoverItemInput {
     expectedVersion: number;
 }
 
-/** The two people of a deadline, both working here now. */
+/** The two people of a deadline, both working here now and able to open what is due. */
 async function assertDeadlinePeopleInTx(db: PrismaTx, ctx: RequestContext, ownerUserId: string | undefined, backupUserId: string | undefined): Promise<void> {
     if (!ownerUserId || !backupUserId || ownerUserId === backupUserId) {
         throw badRequest('A deadline has an owner and a different backup.', { reason: 'ERP_CUTOVER_BACKUP_REQUIRED' });
@@ -234,7 +235,9 @@ async function assertDeadlinePeopleInTx(db: PrismaTx, ctx: RequestContext, owner
     const members = await db.tenantMembership.findMany({
         where: { tenantId: ctx.tenantId, userId: { in: [ownerUserId, backupUserId] }, status: 'ACTIVE', role: { notIn: ['EXTERNAL_AUDITOR', 'CLIENT'] } }, select: { userId: true }, take: 2,
     });
-    if (members.length < 2) throw badRequest('Both people must be active members of the workspace.', { reason: 'ERP_CUTOVER_NOT_A_MEMBER' });
+    const notHere = badRequest('Both people must be active members of the workspace.', { reason: 'ERP_CUTOVER_NOT_A_MEMBER' });
+    if (members.length < 2) throw notHere;
+    await assertSeatsInTx(db, ctx, 'ERP', [ownerUserId, backupUserId], notHere);
 }
 
 async function cleanAnswerInTx(db: PrismaTx, ctx: RequestContext, book: CutoverBook, cutover: CutoverRow, item: CutoverItemRow, input: AnswerCutoverItemInput, now: Date) {

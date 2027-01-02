@@ -27,6 +27,7 @@ import { isQuietEnd } from '@/lib/audit-datasets/quiet-hours';
 import { isRunningDataset } from '@/lib/audit-datasets/statuses';
 import { DATASET_SEAL_TIMEOUT_MS, DATASET_LINES_PAGE, DATASET_LIST_PAGE } from '@/lib/audit-datasets/limits';
 import { splitPlace } from '@/lib/audit-datasets/refusals';
+import type { RequestReopened } from '@/lib/audit-datasets/request-reopened';
 import type { RunProcedure } from '@/lib/audit-inventory/runs';
 import { isTriedAgain } from '@/lib/audit-datasets/summaries';
 import { assertCanCancelDatasets, assertCanReadDatasets, assertCanRemoveDatasets, assertCanRemoveLines, assertCanRemoveThisDataset, mayCancelDataset, mayImportDatasets, mayRemoveDataset, mayRemoveLines, maySummariseAgain } from '../policies/audit-dataset.policies';
@@ -37,6 +38,7 @@ import { AuditInventoryCutoffRepository } from '../repositories/AuditInventoryCu
 import { AuditRepository } from '../repositories/AuditRepository';
 import { clearDatasetLines } from '../services/audit-dataset-cleanup';
 import { measureEnd, tellImporter } from '../services/audit-dataset-end';
+import { readRequestsReopened, withoutDataset } from '../services/audit-dataset-request-reopened';
 import { logEvent } from '../events/audit';
 import { readPeriod as readClientFilePeriod } from './client-file-retention';
 import type { RequestContext } from '../types';
@@ -101,6 +103,8 @@ export interface DatasetView {
     linesRemovedBy: { id: string; name: string | null } | null;
     /** By item and by month, for the later work. Null until the import is complete. `waitsUntil`: the end of the quiet hours, while it waits for that. */
     summary: { status: string; failureCode: string | null; at: string | null; triedAgain: boolean; waitsUntil: string | null } | null;
+    /** The client's request was reopened after this import, and it is not settled that this is still the file. Of complete data only. */
+    requestReopened: RequestReopened | null;
 }
 
 async function assertInEdition(ctx: RequestContext): Promise<void> {
@@ -112,11 +116,12 @@ async function assertInEdition(ctx: RequestContext): Promise<void> {
 const iso = (at: Date | null) => at && at.toISOString();
 const isoDay = (day: Date | null) => day && day.toISOString().slice(0, 10);
 
-async function toViews(db: PrismaTx, rows: readonly ViewedDataset[]): Promise<DatasetView[]> {
+async function toViews(db: PrismaTx, ctx: RequestContext, rows: readonly ViewedDataset[]): Promise<DatasetView[]> {
     const ids = [...new Set(rows.flatMap((r) => [r.createdByUserId, r.cancelledByUserId, r.deletedByUserId, r.linesRemovedByUserId]).filter((id) => id !== null))];
     const users = ids.length ? await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true }, take: ids.length }) : [];
     const names = new Map(users.map((u) => [u.id, u.name]));
     const person = (id: string) => ({ id, name: names.get(id) ?? null });
+    const reopened = await readRequestsReopened(db, ctx, rows.map(({ id }) => id));
     return rows.map((row) => {
         const {
             sourceFileName, sourceFileBytes, sourceFileSha256, sourceFileKind, sheetName,
@@ -158,6 +163,7 @@ async function toViews(db: PrismaTx, rows: readonly ViewedDataset[]): Promise<Da
                 triedAgain: isTriedAgain(row),
                 waitsUntil: (summaryStatus === 'PENDING' || isTriedAgain(row)) && nobodyAtWork && quietHours ? iso(nextTryAt) : null,
             },
+            requestReopened: withoutDataset(reopened.get(row.id)),
         };
     });
 }
@@ -172,7 +178,7 @@ export async function listAuditDatasets(
     return runInTenantContext(ctx, async (db) => {
         const rows = await AuditDatasetRepository.list(db, ctx, query.auditId, { cursor: query.cursor, take: DATASET_LIST_PAGE + 1 });
         const page = rows.slice(0, DATASET_LIST_PAGE);
-        return { datasets: await toViews(db, page), nextCursor: rows.length > page.length ? page[page.length - 1]!.id : null };
+        return { datasets: await toViews(db, ctx, page), nextCursor: rows.length > page.length ? page[page.length - 1]!.id : null };
     });
 }
 
@@ -217,7 +223,7 @@ export async function getAuditDataset(ctx: RequestContext, datasetId: string): P
         const place = await AuditDatasetRepository.getPlace(db, ctx, datasetId);
         if (!place) throw notFound('Client data not found');
         const { sourceItem, ...belongsTo } = place;
-        const view = (await toViews(db, [dataset]))[0]!;
+        const view = (await toViews(db, ctx, [dataset]))[0]!;
         const same = view.sameAsId && (await AuditDatasetRepository.getRemains(db, ctx, view.sameAsId));
         return {
             ...view,

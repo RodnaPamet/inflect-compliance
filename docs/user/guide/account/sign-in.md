@@ -113,6 +113,8 @@ If nothing here gets you in, write to support. Where your service names an addre
 
 Once you are signed in, click your picture or initials at the top right of any page and choose **{{ui:nav.contactSupport}}**. On a page that says something went wrong, the address under the message puts the error's number into the subject for you.
 
+Where your service has a status page, **{{ui:common.support.status}}** stands beside the address, and in the same menu once you are signed in. It says whether the service itself is up, so look there first when nothing opens.
+
 A question about your own workspace, such as who may open it, is quicker to ask one of its administrators: support cannot give you access to it.
 
 ## Related

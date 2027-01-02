@@ -38,10 +38,11 @@ import {
 import { postErpSalesDocument, postErpSupplierBill, type ErpBillPostingInput, type ErpSalesPostingInput } from '@/app-layer/usecases/erp/document-posting';
 import {
     allocateErpOpenItems, getErpAging, getErpStatement, listErpOpenItems, raiseErpOpenItemDispute, resolveErpOpenItemDispute,
-    reverseErpAllocation, runErpDueReminders, type ErpAllocationInput,
+    reverseErpAllocation, type ErpAllocationInput,
 } from '@/app-layer/usecases/erp/open-items';
 import { ERP_BILL_MAX_BYTES } from '@/lib/erp/bills';
 import { clearTestSink, testSinkMessages } from '@/lib/erp/reminder-sink';
+import { readAndSendReminders } from '../helpers/erp-reminders';
 import { getStorageProvider } from '@/lib/storage';
 
 // The brakes are leaf modules, so a pause is rehearsed without editing them.
@@ -886,7 +887,7 @@ describe('due reminders', () => {
     async function queuedWhileDown(id: string, buyer: string) {
         const r = await receivable(id, buyer);
         mockSink.failNext = true;
-        await expect(runErpDueReminders(clerk, id, { asOfDay: '2026-05-05' })).rejects.toThrow('the sink is down');
+        await expect(readAndSendReminders(clerk, id, { asOfDay: '2026-05-05' })).rejects.toThrow('the sink is down');
         expect(testSinkMessages()).toEqual([]);
         return r;
     }
@@ -898,20 +899,22 @@ describe('due reminders', () => {
     test('nothing due writes and sends nothing', async () => {
         const id = await newBook();
         await receivable(id, customerId);
-        expect(await refusalOf(runErpDueReminders(clerk, id, { asOfDay: 'today' }))).toBe('ERP_FIELD_INVALID:asOfDay');
-        expect(await refusalOf(runErpDueReminders(clerk, UNKNOWN, { asOfDay: '2026-05-05' }))).toBe('status-404');
-        expect(await runErpDueReminders(clerk, id, { asOfDay: '2026-04-01' })).toMatchObject({ written: 0, sent: 0, withdrawn: 0, replaced: 0 });
+        expect(await refusalOf(readAndSendReminders(clerk, id, { asOfDay: 'today' }))).toBe('ERP_FIELD_INVALID:asOfDay');
+        expect(await refusalOf(readAndSendReminders(clerk, UNKNOWN, { asOfDay: '2026-05-05' }))).toBe('status-404');
+        expect(await readAndSendReminders(clerk, id, { asOfDay: '2026-04-01' })).toMatchObject({ written: 0, sent: 0, withdrawn: 0, changed: 0 });
         expect(testSinkMessages()).toEqual([]);
         expect(await audited(id)).not.toContain('ERP_DUE_REMINDERS_QUEUED');
     });
 
-    test('a reminder queued before a part payment is replaced by one stating what is owed now, even by an earlier-dated run', async () => {
+    test('a reminder queued before a part payment is withdrawn, even by an earlier-dated send, and the same stage is read again stating what is owed now', async () => {
         const id = await newBook();
         const { doc, itemId } = await queuedWhileDown(id, customerId);
         const credit = await creditItem(doc.id, 2500);
         await allocateErpOpenItems(clerk, id, match(itemId, credit, '30.00'));
         // Dated before the match: read as of its own day it would still say 120.00.
-        expect(await runErpDueReminders(clerk, id, { asOfDay: '2026-03-01' })).toMatchObject({ written: 0, sent: 1, withdrawn: 1, replaced: 1 });
+        expect(await readAndSendReminders(clerk, id, { asOfDay: '2026-03-01' })).toMatchObject({ written: 0, sent: 0, withdrawn: 1, changed: 1 });
+        expect(testSinkMessages()).toEqual([]);
+        expect(await readAndSendReminders(clerk, id, { asOfDay: '2026-05-05' })).toMatchObject({ written: 1, sent: 1, withdrawn: 0 });
         expect(testSinkMessages()).toMatchObject([{ stage: 'OVERDUE', outstandingMinor: 9000, currency: 'EUR', documentRef: doc.documentNumber }]);
         expect(await kept(itemId)).toEqual([
             { reminderStage: 'OVERDUE', outstandingMinor: 12000, deliveryStatus: 'WITHDRAWN', withdrawnReason: 'AMOUNT_CHANGED' },
@@ -919,7 +922,7 @@ describe('due reminders', () => {
         ]);
         expect(await audited(id)).toContain('ERP_DUE_REMINDERS_WITHDRAWN');
         // The stage was sent; the same day again sends nothing.
-        expect(await runErpDueReminders(clerk, id, { asOfDay: '2026-05-05' })).toMatchObject({ written: 0, sent: 0 });
+        expect(await readAndSendReminders(clerk, id, { asOfDay: '2026-05-05' })).toMatchObject({ written: 0, sent: 0 });
     });
 
     test('a reminder queued for what was since settled or disputed is withdrawn and never replaced', async () => {
@@ -931,7 +934,7 @@ describe('due reminders', () => {
         const other = await queuedWhileDown(id, await newCustomer());
         expect(await kept(settled.itemId)).toMatchObject([{ deliveryStatus: 'QUEUED' }]);
         await raiseErpOpenItemDispute(clerk, other.itemId, { amount: '1.00', disputeCode: 'PRICE', commandId: cmd() });
-        expect(await runErpDueReminders(clerk, id, { asOfDay: '2026-05-05' })).toMatchObject({ written: 0, sent: 0, withdrawn: 2, replaced: 0 });
+        expect(await readAndSendReminders(clerk, id, { asOfDay: '2026-05-05' })).toMatchObject({ written: 0, sent: 0, withdrawn: 2, changed: 0 });
         expect(await kept(settled.itemId)).toMatchObject([{ deliveryStatus: 'WITHDRAWN', withdrawnReason: 'SETTLED' }]);
         expect(await kept(other.itemId)).toMatchObject([{ deliveryStatus: 'WITHDRAWN', withdrawnReason: 'DISPUTED' }]);
         expect(testSinkMessages()).toEqual([]);

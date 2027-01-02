@@ -26,6 +26,8 @@ The page exists only in an audit firm's client workspaces. The client's own peop
 
 **{{ui:auditInventory.ledger.title}}.** Three figures: the total of the list, the balance in the accounts, and the difference between them. Until somebody records the balance it reads **{{ui:auditInventory.ledger.notAgreed}}**. The difference is always the list less the accounts, and a sentence says which of the two is lower. It stops nothing. A list has more decimals than an account, so the two agree when they are equal to two decimals; the exact difference is still shown. If some rows of the list have no value, the page says how many and shows them with **{{ui:auditInventory.ledger.showMissing}}**. Until those rows have a value, equal figures are called equal so far, not agreed. Open **{{ui:auditInventory.ledger.details}}** for the accounts, the trial balance, the explanation, who recorded it, and any earlier records.
 
+**{{ui:auditDatasets.reopened.title}}.** Shown when the request the list came from was reopened after the import. See [One import](client-data-detail.md).
+
 **Test counts without a conclusion.** If the audit has test counts, a sentence says how many have no conclusion, how many conclusions were given before the last change, and how many are not reviewed. It stops nothing, and it stays after the audit is completed.
 
 **What the newest valuation found.** If the list was valued, the page says how many items are carried above what they can be sold for and by how much, and how many were not tested. The same sentence as for test counts says how many valuations have no conclusion or review.

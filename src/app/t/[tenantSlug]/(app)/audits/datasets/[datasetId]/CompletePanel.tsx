@@ -17,6 +17,7 @@ import { DATASET_KIND_SPECS, isDatasetKind, type DatasetColumn } from '@/lib/aud
 import { warningSaid, warningsToSay } from '@/lib/audit-datasets/warning-words';
 
 import { MoreRows } from '../_components/MoreRows';
+import { RequestReopenedNotice } from '../_components/RequestReopenedNotice';
 import { useDatasetCell } from '../_components/dataset-cell';
 import { datasetPath, useDatasetWords } from '../_components/dataset-ui';
 import { usePages } from '../_components/use-pages';
@@ -75,6 +76,7 @@ export function CompletePanel({ tenantSlug, dataset: d, onChanged }: { tenantSlu
 
     return (
         <>
+            {d.requestReopened && <RequestReopenedNotice tenantSlug={tenantSlug} reopened={d.requestReopened} mayImport={d.can.import} />}
             {d.linesRemovedAt && <RowsRemoved dataset={d} />}
             {warnings.length > 0 && (
                 <InlineNotice variant="warning" title={t('detail.warnings')} id="client-data-warnings">

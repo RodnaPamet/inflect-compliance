@@ -103,6 +103,11 @@ model ErpTaxEntry {
   /// What supports the treatment, and where it is kept.
   evidenceCode      String?
   supportRef        String?
+  /// For a sale to a business in the EU: what the last check of its VAT number
+  /// said when this was decided (`VALID`, `INVALID`, `UNKNOWN`, `NONE`), and,
+  /// unless it was valid, where the other proof that it is a business is kept.
+  numberStanding    String?
+  numberProofRef    String?
   /// The entry a note or a correction is about.
   originalEntryId   String?
   /// The decision this one replaces.

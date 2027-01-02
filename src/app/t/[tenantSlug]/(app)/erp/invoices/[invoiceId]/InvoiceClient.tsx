@@ -28,6 +28,7 @@ import { useTenantApiUrl, useTenantHref } from '@/lib/tenant-context-provider';
 import { Facts, SheetSection } from '../../_shared/RecordSheet';
 import { documentVatRows } from '../../_shared/VatCheckLine';
 import { useErpT } from '../../_shared/use-erp-ui';
+import { EuroTotals } from '../EuroTotals';
 import { InvoiceTotals } from '../InvoiceTotals';
 import { NoteFormModal } from './NoteFormModal';
 import { PostInvoiceModal } from './PostInvoiceModal';
@@ -145,6 +146,12 @@ export function InvoiceClient({ detail, policies, can, today }: {
                             [t('erp.invoices.field.issueDay'), formatDate(doc.issueDay)],
                             ...(doc.dueDay ? [[t('erp.invoices.field.dueDay'), formatDate(doc.dueDay)] as const] : []),
                             [t('erp.invoices.field.paymentChannel'), t(`erp.invoices.channel.${doc.paymentChannel}`)],
+                            ...(doc.eurRate && doc.eurRateDay && doc.eurRateSource
+                                ? [
+                                    [t('erp.bills.detail.rate'), t('erp.bills.detail.rateValue', { rate: doc.eurRate, currency: doc.currency, day: formatDate(doc.eurRateDay) })] as const,
+                                    [t('erp.rates.source'), t(`erp.rates.from.${doc.eurRateSource}`)] as const,
+                                ]
+                                : []),
                             ...(doc.seller.iban ? [[t('erp.invoices.field.iban'), doc.seller.iban] as const] : []),
                             ...(doc.advance ? [[t('erp.invoices.field.advance'), t('erp.invoices.yes')] as const] : []),
                             ...(doc.noteReason ? [[t('erp.invoices.field.noteReason'), t(`erp.invoices.noteReason.${doc.noteReason}`)] as const] : []),
@@ -182,6 +189,7 @@ export function InvoiceClient({ detail, policies, can, today }: {
                         ))}
                     </ol>
                     <InvoiceTotals id="erp-invoice-totals" sale={priceSale(doc.lines)} currency={doc.currency} />
+                    <EuroTotals id="erp-invoice-euro" lines={doc.lines} currency={doc.currency} eurRate={doc.eurRate} />
                 </SheetSection>
                 {doc.status !== 'HELD' && (
                     <SheetSection id="erp-invoice-ledger" title={t('erp.invoices.detail.ledger')}>

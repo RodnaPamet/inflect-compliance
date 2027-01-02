@@ -20,11 +20,11 @@ What still stands between today and the launch:
 2. Selling. Paying by card is built and switched off until the terms of sale are
    approved and a payment has been walked through in a Stripe sandbox (part 3).
 3. Checks that need a person: a screen reader, what is left of the walk in a browser,
-   an outside penetration test, and one real run of each connection (part 5).
+   Scanent's run against the doors for agents, and one real run of each connection (part 5).
 4. Two trials: bringing files back from their second copy, and opening a database with the
    second copy of its key. Both copies exist since the end of December 2026.
-5. A support address, a status page and a price page. How the first two are set up is
-   decided; there is none of the three yet.
+5. A support address, a status page and a price page. Where the first two are kept is
+   decided, and the app leads to each once it is named; there is none of the three yet.
 
 ## Roadmap: what has to happen, in this order
 
@@ -42,8 +42,8 @@ What still stands between today and the launch:
 
 ### 2. What the owner decides
 
-Fifteen answers, of 26, 29 and 31 December 2026, stand in the
-[module map](../inflect-business/islestone-module.md) as decisions 851 to 855, 858 to 867 and 869,
+Twenty answers, of 26, 29 and 31 December 2026, stand in the
+[module map](../inflect-business/islestone-module.md) as decisions 851 to 855, 858 to 867 and 869 to 874,
 each as recommended but for 862. What each of them leaves open:
 
 | Decided | Still open | What waits for it |
@@ -56,8 +56,10 @@ each as recommended but for 862. What each of them leaves open:
 | A company may use it together with CRM or ERP (862, 29 December 2026) | Nothing | Nothing |
 | An agent may write without somebody's approval, off until an Owner allows it for one agent and one tool, and never on an item from outside (858, 29 December 2026) | Nothing | Nothing |
 | A roadmap or a page may be shown to anyone with a link, off until a workspace's Owner allows it, always with an end date (863, 29 December 2026) | When it is opened on the server | The switch of that part (part 6) |
-| One outside penetration test, after guests and before the launch (854) | The company, the budget | Part 5, and the launch itself |
-| One support address for the whole product, a status page hosted outside our own server (855); the address is `support@infleqt.io` (867, 31 December 2026) | The mailbox itself, the provider of the status page | Part 7 |
+| One outside penetration test, with a budget (854, 872), in the first weeks after the launch; Scanent's run comes before it (874, 31 December 2026) | The company | Part 5 for Scanent, part 8 for the outside test |
+| On the launch day the server carries 50 workspaces with 200 people at once (871, 31 December 2026) | Nothing | Part 4, H8: load |
+| The guides appear on the public help site on the launch day, not before (873, 31 December 2026) | Nothing | Part 7, step 4 |
+| One support address for the whole product, a status page hosted outside our own server (855); the address is `support@infleqt.io` (867), the page is Better Stack's, on its free plan (870, both 31 December 2026) | The mailbox and the page themselves; whether a company may stay on that free plan | Part 7 |
 | The limits on agents' runs, on what rules hand to them, and the pause of a poor skill stay as they were built (864, 31 December 2026) | Nothing | Nothing |
 | The runs that test what an agent writes are paid for, once and then every week (851) | Nothing | The scores of H7 |
 | A module may ask a model one question, through one shared door of the Platform (852) | What is kept of a meeting's transcript | Drafted status reports, a hint for similar requests |
@@ -99,7 +101,7 @@ and "(H8, …)".
 | H5 | Calls to other servers, imports, automation, the public API | Proved by tests. 50,000 rows were imported once by hand |
 | H6 | Agents: hostile text, the stop switch, budgets, nothing private in logs | Proved by tests. While the Inspect switch is on, a real model is handed an item whose comment gives it orders, every Sunday (`agent-evals.yml`). |
 | H7 | A quality score for each thing an agent writes; limits on cost; what an agent wrote is marked | Gone through on 29 December 2026, line by line; what it found is built (module map, "As built (H7, …)"). **Scores:** a model passed the questions of every skill, both questions of the module and its six other texts between 27 and 29 December; the weekly run that was agreed to (851) is the one of H6. People's refusals are counted for each skill, and a poor one is paused in that workspace. **Limits:** the workspace's budget holds with runs that are still open, two runs work at once where nobody set a number, rules hand over at most 20 items an hour; these numbers stay until the launch (864). **Marks:** every change stands in the agent's session and names the agent, on the page, in the API, the export, the Audit log and webhooks. **What it says and did not read:** the assistant's answer names each key, date and figure that stands in nothing it read, whoever approves a drafted answer is shown the same of it, and a comment that names an item nobody has is refused. Left: four proposing tools have no questions of their own, a tool's description is in no score, and an agent's report of a run is compared with no more than the keys that exist |
-| H8: load | Scripts and levels, [slos.md](../slos.md), SLO 8 | Ten people at once, every night. How many customers the server must carry at once: nobody has said, so not measured |
+| H8: load | Scripts and levels, [slos.md](../slos.md), SLO 8 | Ten people at once, every night. 200 people in 50 workspaces (871), every Sunday: the first run, on 31 December 2026, was too slow, see the module map, "As built (9.2c, …)" |
 | H8: deletion for good | `tests/integration/pm-workspace-purge.test.ts`; in production `VM check`: `workspace-purge` | Proved by the test, and on 10,000 items by hand. The check: not run in production yet |
 | H8: the rest | The restore (part 1), billing (part 3), the outside test (part 5), a first SOC 2 pass over our own controls | The first three are not done. The SOC 2 pass was made on 29 December 2026 against the 30 controls of our own starter pack; what it found is with the owner, not in this public repository |
 
@@ -109,7 +111,7 @@ and "(H8, …)".
 |---|---|---|---|
 | The module with a screen reader, in English and once in Bulgarian | Somebody who uses one, about two hours for each reader | The fifteen steps in the [module map](../inflect-business/islestone-module.md), "The screen-reader pass" | Nobody has done it |
 | A walk in a browser through rules, electrical design, pictures in pages, the import pages, Slack and comments by email | Anybody, half a day | Each page's guide, step by step | Walked on 28 December 2026 on a production build, and what it found is mended: rules, electrical design with its printed pack and exported pictures, pictures in pages, an import from a file and its undo, and the text of the emails. Left: Slack and a reply by email, which need the real services (below). The rest was walked on 23 December 2026 |
-| An outside penetration test, its findings mended or accepted in writing | A company the owner picks | Its report | Not done |
+| Scanent's fixed probes against the module's doors for agents (MCP and A2A), on a test copy (874) | The owner signs its scope file | Its signed report; each door resists, or a mend stands beside it | Not done |
 | The formulas and limits of electrical design against the standards | A qualified person | A dated note | Recorded as done in Islestone in December 2026. Not repeated here |
 | One real import from Jira and one from Linear | Somebody with an account there | Settings, Import; a small project | No run on a real account is recorded |
 | One real Slack workspace, one Google and one Microsoft calendar, one request and one reply by email | Operator | The last step of each section of [deployment.md](../deployment.md) | No run is recorded |
@@ -150,7 +152,7 @@ runs the one before it.
 |---|---|---|---|
 | 1. A way back is rehearsed: one release back and forward again, all four containers | Operator | [deployment.md](../deployment.md), "Rolling back"; the time it took, written here | Not done |
 | 2. The register of processors and the privacy text name what the opened switches send | Owner | [sub-processors.md](../sub-processors.md) | Written for each switch. To be read again |
-| 3. The price page, the support address and the status page are up, and the app leads to them | Owner | Open each, signed out | The app leads to the support address once `SUPPORT_EMAIL` is set ([deployment.md](../deployment.md)), which waits for the mailbox. The other two do not exist |
+| 3. The price page, the support address and the status page are up, and the app leads to them | Owner | Open each, signed out | The app leads to the support address once `SUPPORT_EMAIL` is set, and to the status page once `STATUS_PAGE_URL` is ([deployment.md](../deployment.md), the steps for both). Neither the mailbox nor the page exists yet, and there is no price page |
 | 4. The guides are published, and the module is on the help site's first page | A pull request | [docs-site.md](../docs-site.md), "Held pages" | Written, and held back |
 | 5. The release flag stops naming workspaces and lets in every one that was granted the module | A pull request, `src/lib/modules/tenant-modules.ts` | A workspace that was never named opens the module; one without the grant does not | The flag names workspaces, `MODULE_PREVIEW_PM_TENANTS` |
 
@@ -162,6 +164,7 @@ runs the one before it.
 | `PM perf` and the security scans are read every morning | Operator | The Actions tab | Not begun |
 | A day of practice: one container stopped on purpose, the runbook followed | Operator | A dated note, [incident-response.md](../incident-response.md) | Not done |
 | Every alert that came, and every one that should have, is gone through once | Operator | A dated note | Not begun |
+| An outside penetration test of the web application, guests, files and public links, its findings mended or accepted in writing (854, 874) | A company the owner picks | Its report | Not ordered |
 | Two weeks in, agents' suggestions refused and forecasts missed are looked at | Owner | The weekly numbers | Not begun |
 
 ### 9. Islestone's own server is switched off

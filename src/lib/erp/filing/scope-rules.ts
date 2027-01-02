@@ -4,12 +4,13 @@
  * (Inflect Business P19). Pure and client-safe.
  *
  * It PROPOSES and never decides: a person states the position with a document
- * behind it, and another approves it (`usecases/erp/filing/scope.ts`). Only
- * the first SAF-T group is confirmed by НАП; the later ones follow secondary
- * readings of §17 ПЗР ЗДБРБ 2025, so each proposal says how sure it is. A
+ * behind it, and another approves it (`usecases/erp/filing/scope.ts`). The
+ * first SAF-T group is confirmed by НАП, and groups two to five were read in
+ * §17 ал. 1 ПЗР ЗДБРБ 2025 (State Gazette 26 of 2025) on 30 December 2026. A
  * missing fact is asked for, never assumed.
  */
-import { addCalendarDays, isWorkingDay } from '@/lib/working-days';
+import { onWorkingDay } from '@/lib/erp/tax-days';
+import { addCalendarDays } from '@/lib/working-days';
 import { datasetKindOf, type ErpPacketService, type ErpScopeDecision } from './contract';
 
 export const ERP_COMPANY_SIZES = ['MICRO', 'SMALL', 'MEDIUM', 'LARGE'] as const;
@@ -37,18 +38,18 @@ const ABOVE_MICRO = ['SMALL', 'MEDIUM', 'LARGE'] as const;
 
 /** The dated rules. Their hash is stored with every decision that relied on them. */
 export const FILING_SCOPE_RULES = {
-    version: 'bg-filing-scope/1',
+    version: 'bg-filing-scope/2',
     saft: {
-        basis: 'ДОПК чл. 71з–71к; §17 ал. 1 и 2 ПЗР ЗДБРБ 2025',
+        basis: 'ДОПК чл. 71з–71к; §17 ал. 1 и 2 ПЗР ЗДБРБ 2025 (ДВ бр. 26/2025, изм. с §17 и §18, ДВ бр. 65/2025)',
         firstDay: '2026-01-01',
         cohorts: [
             { cohort: 1, firstPeriod: '2026-01', measuredYear: 2023, sizes: ['LARGE'], over: { netSalesMinor: 15_338_756_436, napReceiptsMinor: 178_952_158 }, confirmed: true },
-            { cohort: 2, firstPeriod: '2027-01', measuredYear: 2024, sizes: ABOVE_MICRO, over: { netSalesMinor: 15_338_756_436, napReceiptsMinor: 178_952_158 }, confirmed: false },
-            { cohort: 3, firstPeriod: '2028-01', measuredYear: 2025, sizes: ABOVE_MICRO, over: { netSalesMinor: 766_937_822, napReceiptsMinor: 76_693_782 }, confirmed: false },
-            { cohort: 4, firstPeriod: '2029-01', measuredYear: 2026, sizes: ABOVE_MICRO, over: null, confirmed: false },
+            { cohort: 2, firstPeriod: '2027-01', measuredYear: 2024, sizes: ABOVE_MICRO, over: { netSalesMinor: 15_338_756_436, napReceiptsMinor: 178_952_158 }, confirmed: true },
+            { cohort: 3, firstPeriod: '2028-01', measuredYear: 2025, sizes: ABOVE_MICRO, over: { netSalesMinor: 766_937_822, napReceiptsMinor: 76_693_782 }, confirmed: true },
+            { cohort: 4, firstPeriod: '2029-01', measuredYear: 2026, sizes: ABOVE_MICRO, over: null, confirmed: true },
         ] as readonly CohortRule[],
         /** Everybody else under чл. 71з(1), a micro company registered for VAT included. */
-        rest: { cohort: 5, firstPeriod: '2030-01', confirmed: false },
+        rest: { cohort: 5, firstPeriod: '2030-01', confirmed: true },
         correctionDays: 7,
     },
     cit: { basis: 'ЗКПО чл. 92; ДОПК чл. 102 ал. 4', correctionDays: 7 },
@@ -153,7 +154,7 @@ function proposeSaft(facts: SaftScopeFacts): ScopeProposal {
     if (missing.length > 0) {
         // A later group cannot be proposed while an earlier one is open.
         const positions = clearUntil && clearUntil >= firstDay ? [out('SAFT_NOT_YET_DUE', clearUntil)] : [];
-        return { ...base, positions, confidence: 'UNCONFIRMED', missing, questions: ['LATER_GROUP_NOT_CONFIRMED'] };
+        return { ...base, positions, confidence: 'UNCONFIRMED', missing };
     }
     if (!found) {
         if (latest?.size === 'MICRO' && !facts.vatRegistered) return { ...base, positions: [out('SAFT_MICRO_NOT_VAT', null)], confidence: 'CONFIRMED' };
@@ -216,12 +217,6 @@ export function positionFollowsRules(stated: ScopePosition, proposal: ScopePropo
         && (p.effectiveTo === null || (stated.effectiveTo !== null && stated.effectiveTo <= p.effectiveTo)));
 }
 
-function toWorkingDay(day: string): string {
-    let at = day;
-    while (!isWorkingDay(at)) at = addCalendarDays(at, 1);
-    return at;
-}
-
 /** The first year of a SAF-T duty by the basis it was decided on, or null when that does not say. */
 export function saftDutyYear(basisCode: string | null): number | null {
     const cohort = /^SAFT_COHORT_([1-5])$/.exec(basisCode ?? '')?.[1];
@@ -232,16 +227,17 @@ export function saftDutyYear(basisCode: string | null): number | null {
 
 /**
  * The last day to replace a rejected filing. Seven days, except a monthly
- * SAF-T file of the duty's first year, which stays replaceable until the end
- * of the following February (§17 ал. 2). Whether the annual file has such a
+ * SAF-T file of the duty's first year: §17 ал. 2 gives that year twelve months,
+ * so its files stay replaceable until the one of its December is due, at the
+ * end of the following February. Whether the annual file has such a
  * window is not stated anywhere, so it is held to seven days, the earlier day.
  */
 export function rejectionCorrectionDay(service: ErpPacketService, periodLabel: string, rejectedOn: string, basisCode: string | null): string {
     const days = service === 'SAF_T' ? FILING_SCOPE_RULES.saft.correctionDays : FILING_SCOPE_RULES.cit.correctionDays;
-    const inDays = toWorkingDay(addCalendarDays(rejectedOn, days));
+    const inDays = onWorkingDay(addCalendarDays(rejectedOn, days));
     const dutyYear = saftDutyYear(basisCode);
     if (service === 'SAF_T' && dutyYear !== null && datasetKindOf(service, periodLabel) === 'MONTHLY' && Number(periodLabel.slice(0, 4)) === dutyYear) {
-        const windowEnds = toWorkingDay(addCalendarDays(`${dutyYear + 1}-03-01`, -1));
+        const windowEnds = onWorkingDay(addCalendarDays(`${dutyYear + 1}-03-01`, -1));
         if (rejectedOn <= windowEnds) return windowEnds;
     }
     return inDays;

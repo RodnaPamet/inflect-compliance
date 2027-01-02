@@ -23,6 +23,10 @@ export interface ErpReminderMessage {
     outstandingMinor: number;
     currency: string;
     documentRef: string | null;
+    /** What the letter also asks for, in cents of a euro, and the hash of the text a person read. Null where there is none. */
+    lateInterestMinor: number | null;
+    collectionCostMinor: number | null;
+    reviewHash: string | null;
 }
 
 const delivered = new Map<string, ErpReminderMessage>();

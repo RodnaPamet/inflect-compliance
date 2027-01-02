@@ -115,6 +115,7 @@ jest.mock('@/components/ui/tooltip', () => ({
 
 import { TaxClient } from '@/app/t/[tenantSlug]/(app)/erp/tax/TaxClient';
 import { PackageClient } from '@/app/t/[tenantSlug]/(app)/erp/tax/packages/[packageId]/PackageClient';
+import { vatChecksPath } from '@/lib/erp/checks/checks-ui';
 import {
     TAX_CORRECTION_BASES,
     TAX_EXCLUSION_REASONS,
@@ -285,6 +286,42 @@ describe("the month's documents", () => {
         });
         expect(byId('erp-tax-classify')).toBeNull();
         expect(mockMutate).toHaveBeenCalled();
+    });
+
+    describe('a service to an EU business, which rests on its VAT number', () => {
+        const GERMAN = {
+            counterparty: { vatNumber: 'DE123456788', companyNumber: null, legalName: 'Kunde GmbH', countryCode: 'DE' }, customerId: 'cust1',
+            lines: [{ lineNo: 1, netMinor: 100000, vatMinor: 0, vatRateBp: 0, ground: 'EU_SERVICE_21_2' }], vatMinor: 0, suggestions: ['OUT_EU_SERVICE'],
+        } as unknown as Partial<TaxSourceRow>;
+        const checks = (state: 'VALID' | 'INVALID' | 'UNCHECKED') => ({
+            standings: [{ registrationId: 'r1', standing: { number: 'DE123456788', state, answeredOn: null, unanswered: state === 'UNCHECKED' } }], rows: [], can: { ask: false, record: true },
+        });
+
+        it('stays undecided until VIES confirms the number or a person names other proof', async () => {
+            fetchMock.mockReturnValue(respond(201, { entryStatus: 'INCLUDED' }));
+            mockSwrStore.set(vatChecksPath('CUSTOMER', 'cust1'), checks('INVALID'));
+            renderMonth('documents', sourcesWire([sourceRow('s1', { ...GERMAN, numberStanding: 'INVALID' })]));
+            expect(screen.getByText('VIES has not confirmed the VAT number.')).toBeTruthy();
+            await press('erp-tax-classify-s1');
+            expect(byId('erp-tax-classify-number-open')).not.toBeNull();
+            expect(byId('erp-tax-classify-number-record')?.getAttribute('href')).toBe('/t/acme/erp/customers?customer=cust1');
+            await press('erp-tax-classify-confirm');
+            expect(fetchMock).not.toHaveBeenCalled();
+            type('erp-tax-classify-proof', 'Certificate 7');
+            await press('erp-tax-classify-confirm');
+            expect(sent().body).toMatchObject({ lines: [{ lineNo: 1, taxCode: 'OUT_EU_SERVICE' }], numberProofRef: 'Certificate 7' });
+        });
+
+        it('asks for no proof of a number VIES confirms', async () => {
+            fetchMock.mockReturnValue(respond(201, { entryStatus: 'INCLUDED' }));
+            mockSwrStore.set(vatChecksPath('CUSTOMER', 'cust1'), checks('VALID'));
+            renderMonth('documents', sourcesWire([sourceRow('s1', { ...GERMAN, numberStanding: 'VALID' })]));
+            expect(screen.queryByText('VIES has not confirmed the VAT number.')).toBeNull();
+            await press('erp-tax-classify-s1');
+            expect(byId('erp-tax-classify-number-open')).toBeNull();
+            await press('erp-tax-classify-confirm');
+            expect(sent().body).not.toHaveProperty('numberProofRef');
+        });
     });
 
     it('never chooses a deduction for the person', async () => {

@@ -14,10 +14,13 @@ import type { PayrollPostingRole } from '@/lib/erp/payroll/posting';
 import type { CloseFigure } from './contract';
 import { closeFigure } from './readings';
 
+/** An account code for each part. A map set before January 2027 has none for the tax on food vouchers, and its runs withhold none. */
+export type PayrollAccountCodes = Readonly<Record<Exclude<PayrollPostingRole, 'VOUCHER_TAX'>, string>> & { readonly VOUCHER_TAX?: string };
+
 /** An approved run accrued in the month, as the figures use it. */
 export interface PayrollRunOwed {
     /** The account code of each part, from the map the run was approved with; null when it has none. */
-    readonly accounts: Readonly<Record<PayrollPostingRole, string>> | null;
+    readonly accounts: PayrollAccountCodes | null;
     readonly obligations: ReadonlyArray<{ readonly liability: PayrollLiability; readonly employerMinor: number; readonly employeeMinor: number }>;
 }
 

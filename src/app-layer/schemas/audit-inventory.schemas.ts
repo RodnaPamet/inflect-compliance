@@ -359,7 +359,7 @@ export const MakeAnyInventoryRunSchema = z.discriminatedUnion('procedure', [Make
 export const SetInventoryRunAsideSchema = z.object({ setAside: z.object({ code: z.enum(RUN_SET_ASIDE_CODES), note: plainText(REASON_MAX).nullable().default(null) }).strict() }).strict();
 export type SetInventoryRunAsideInput = z.infer<typeof SetInventoryRunAsideSchema>;
 
-export const InventoryResultsQuerySchema = z.object({ outcome: z.enum([...VALUATION_OUTCOMES, ...AGEING_OUTCOMES.filter((outcome) => outcome !== 'NOT_TESTED'), ...COMPARISON_OUTCOMES, ...MARGIN_OUTCOMES]), /** Only the items with a decision, or only those without. */ decided: z.enum(['yes', 'no']).optional(), /** The rank of the last row shown. */ after: z.string().regex(/^\d{1,5}$/).optional() }).strict();
+export const InventoryResultsQuerySchema = z.object({ outcome: z.enum([...VALUATION_OUTCOMES, ...AGEING_OUTCOMES.filter((outcome) => outcome !== 'NOT_TESTED'), ...COMPARISON_OUTCOMES, ...MARGIN_OUTCOMES]), /** Only the items with a decision, or only those without. */ decided: z.enum(['yes', 'no']).optional(), /** The rank of the last row shown. */ after: z.string().regex(/^\d{1,5}$/).optional(), /** Of a margin (8c): `=` and a product group's name, or `-` for the products that name none. */ group: z.string().regex(/^(?:-|=[\s\S]{1,100})$/).optional() }).strict();
 export type InventoryResultsQuery = z.infer<typeof InventoryResultsQuerySchema>;
 
 export const DecideInventoryResultSchema = z

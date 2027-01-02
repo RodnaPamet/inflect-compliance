@@ -154,7 +154,7 @@ function authorityInput(over: Partial<Parameters<typeof requestNapAuthority>[1]>
         taxpayerId: TAXPAYER,
         representativeRef: 'MANDATE-2026/17',
         services: ['VAT_RETURN' as const, 'SAF_T' as const, 'SOCIAL_INSURANCE_DECLARATION' as const],
-        secretRef: 'vault://hsm-1/nap/signer',
+        credentialKind: 'KEP' as const, secretRef: 'vault://hsm-1/nap/signer',
         delegationEvidenceRef: 'DOC-2026-0042',
         validFrom: dayOffset(-1),
         validTo: dayOffset(300),
@@ -232,13 +232,13 @@ describe('НАП authorities', () => {
         // The database holds the same limits for any writer.
         await expect(prisma.erpNapAuthority.create({
             data: {
-                tenantId: T1, taxpayerId: TAXPAYER, representativeRef: 'X', services: ['VAT_RETURN'], secretRef: 'vault://a/b',
+                tenantId: T1, taxpayerId: TAXPAYER, representativeRef: 'X', services: ['VAT_RETURN'], credentialKind: 'KEP', secretRef: 'vault://a/b',
                 delegationEvidenceRef: 'D', validFrom: new Date('2026-01-01'), validTo: new Date('2027-02-01'), requestedByUserId: user.owner,
             },
         })).rejects.toThrow(/ErpNapAuthority_shape/);
         await expect(prisma.erpNapAuthority.create({
             data: {
-                tenantId: T1, taxpayerId: TAXPAYER, representativeRef: 'X', services: ['VAT_RETURN'], secretRef: 'plain-secret',
+                tenantId: T1, taxpayerId: TAXPAYER, representativeRef: 'X', services: ['VAT_RETURN'], credentialKind: 'KEP', secretRef: 'plain-secret',
                 delegationEvidenceRef: 'D', validFrom: new Date('2026-01-01'), validTo: new Date('2026-06-01'), requestedByUserId: user.owner,
             },
         })).rejects.toThrow(/ErpNapAuthority_shape/);
@@ -366,7 +366,7 @@ describe('the filing register', () => {
         // A service to a German company belongs in the statement, so it is due.
         await openErpFiscalPeriod(clerk, registered, { periodCode: '2026-12' });
         await decideErpTaxSource(clerk, {
-            bookId: registered, commandId: `f-${SUITE}`, sourceKind: 'MANUAL', decision: 'INCLUDE', evidenceCodes: ['CONTRACT'], supportRef: 'C-1',
+            bookId: registered, commandId: `f-${SUITE}`, sourceKind: 'MANUAL', decision: 'INCLUDE', evidenceCodes: ['CONTRACT'], supportRef: 'C-1', numberProofRef: 'VIES 1',
             manual: {
                 register: 'SALES', documentCode: '01', documentNumber: '0000000001', documentDay: '2026-12-01', taxPointDay: '2026-12-01',
                 counterparty: { vatNumber: 'DE123456789', legalName: 'Kunde GmbH', countryCode: 'DE' }, lines: [{ taxCode: 'OUT_EU_SERVICE', baseMinor: 10000, vatMinor: 0 }],

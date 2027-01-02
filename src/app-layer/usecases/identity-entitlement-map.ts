@@ -54,6 +54,16 @@ import { logEvent } from '@/app-layer/events/audit';
 import { runInTenantContext } from '@/lib/db-context';
 import type { RequestContext } from '../types';
 
+/**
+ * Longest values the admin surface accepts. An AD group DN is the long one;
+ * nothing the HRIS sends as a department comes near its limit.
+ */
+export const ENTITLEMENT_MAP_LIMITS = {
+    department: 200,
+    groupId: 512,
+    groupName: 256,
+} as const;
+
 /** One configured department→group rule, as an operator sees it. */
 export interface DepartmentGroupRule {
     readonly department: string;
@@ -108,6 +118,31 @@ export async function listDepartmentGroupRules(
         groupName: r.groupName,
         updatedAt: r.updatedAt,
     }));
+}
+
+/** The singular fallback group, as the admin surface shows it. */
+export interface DefaultJoinerGroup {
+    readonly groupId: string;
+    /**
+     * `null` only for a row written outside this file: `setDefaultJoinerGroup`
+     * stores both or neither. The joiner still uses the id, so the surface
+     * shows the group and says its name is missing rather than hiding it.
+     */
+    readonly groupName: string | null;
+}
+
+/** The fallback group the joiner will use, or `null` when none is set. */
+export async function readDefaultJoinerGroup(
+    ctx: RequestContext,
+): Promise<DefaultJoinerGroup | null> {
+    const row = await runInTenantContext(ctx, (db) =>
+        db.tenantSecuritySettings.findUnique({
+            where: { tenantId: ctx.tenantId },
+            select: { identityDefaultGroupId: true, identityDefaultGroupName: true },
+        }),
+    );
+    if (!row?.identityDefaultGroupId) return null;
+    return { groupId: row.identityDefaultGroupId, groupName: row.identityDefaultGroupName ?? null };
 }
 
 /**

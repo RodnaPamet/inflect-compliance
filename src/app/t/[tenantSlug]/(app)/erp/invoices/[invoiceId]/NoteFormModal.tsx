@@ -14,6 +14,7 @@ import {
     currencyOn, customerOfDocument, INVOICE_CHANNELS, INVOICES_PATH, linesOfDocument, NOTE_REASONS, noteBody, noteChannel, vatRegisteredOn,
     type DocumentDays, type InvoiceDocument, type NoteBody, type NoteKind, type PolicyWire,
 } from '@/lib/erp/invoices-ui';
+import { needsEurRate } from '@/lib/erp/pricing';
 import { ActModal } from '../../_shared/ActModal';
 import { useErpT } from '../../_shared/use-erp-ui';
 import { ChoiceField } from '../../tax/fields';
@@ -46,6 +47,8 @@ export function NoteFormModal({ invoice, policies, today, onClose, onDone }: {
     const registered = vatRegisteredOn(policies, days.taxPointDay) ?? invoice.vatRegistered;
     const vat = { customer: customerOfDocument(invoice), registered };
     const number = invoice.documentNumber ?? '';
+    // A note corrects an invoice in another currency in that currency, at the invoice's own rate.
+    const currencyOf = (day: string) => (needsEurRate(invoice.currency) ? invoice.currency : currencyOn(day));
     const options = useMemo(() => ({
         kinds: KINDS.map((k) => ({ value: k, label: t(`erp.invoices.note.kind.${k}`) })),
         reasons: NOTE_REASONS.map((r) => ({ value: r, label: t(`erp.invoices.noteReason.${r}`) })),
@@ -87,7 +90,8 @@ export function NoteFormModal({ invoice, policies, today, onClose, onDone }: {
                         ...(ready.dueDay ? [[t('erp.invoices.field.dueDay'), formatDate(ready.dueDay)] as const] : []),
                     ]}
                     lines={ready.lines}
-                    currency={currencyOn(ready.taxPointDay)}
+                    currency={currencyOf(ready.taxPointDay)}
+                    eurRate={invoice.eurRate}
                 />
             </ActModal>
         );
@@ -138,7 +142,7 @@ export function NoteFormModal({ invoice, policies, today, onClose, onDone }: {
                     setDays((now) => ({ ...now, ...patch }));
                 }}
             />
-            <LinesEditor id={ID} drafts={drafts} vat={vat} currency={currencyOn(days.taxPointDay || today)} problem={problem} />
+            <LinesEditor id={ID} drafts={drafts} vat={vat} currency={currencyOf(days.taxPointDay || today)} eurRate={invoice.eurRate} problem={problem} />
             <ChoiceField
                 id={`${ID}-paymentChannel`}
                 label={t(`erp.invoices.note.channelLabel.${kind}`)}

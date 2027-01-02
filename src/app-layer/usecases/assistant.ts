@@ -28,8 +28,6 @@
 import { z } from 'zod';
 import type { RequestContext } from '../types';
 import { sanitizePlainText } from '@/lib/security/sanitize';
-import { proposalKindNoun } from '@/lib/agentic/proposal-labels';
-import { moduleProposalActionOfTool } from '@/lib/modules/agent-proposals';
 import { MODULE_ASSISTANTS } from '@/lib/modules/assistant';
 import { notReadIn, type WhatWasRead } from '@/lib/modules/not-read';
 import { enforceFeatureGate } from '@/app-layer/ai/risk-assessment/feature-gate';
@@ -40,7 +38,7 @@ import { defangTurnMarkers } from '@/app-layer/ai/assistant/message-authority';
 import { guardUntrustedInput, guardEgress, assertGuardAllowed, assertNoReviewRequired } from '@/app-layer/ai/guard';
 import { findInMyChats, saveAssistantTurn } from './assistant-chats';
 import { rememberFromQuestion } from './assistant-memory';
-import { ASSISTANT_INSTRUCTIONS_REFUSED, ASSISTANT_MEMORY_REFUSED, readAssistantStanding, type AssistantStanding } from './assistant-profile';
+import { readAssistantStanding, type AssistantStanding } from './assistant-profile';
 import { ASSISTANT_SETTINGS_DEFAULTS } from './assistant-settings';
 import { withStandingText } from '@/app-layer/ai/assistant/standing-text';
 import { getDashboardData } from './dashboard';
@@ -68,7 +66,7 @@ import type { AnswerAttachment } from '@/app-layer/ai/assistant/attachment-types
 import { chatsTool } from '@/app-layer/ai/assistant/chats-tool';
 import { memoryTool } from '@/app-layer/ai/assistant/memory-tool';
 import { joinedCover, type ChatCover } from '@/app-layer/ai/assistant/saved-turn';
-import { assistantTools, offeredProposeKinds, type ProposalOutcome } from '@/app-layer/ai/assistant/tools';
+import { assistantTools, offeredProposeKinds } from '@/app-layer/ai/assistant/tools';
 import { assistantProviderFor } from '@/app-layer/ai/assistant/turn-provider';
 import { assistantStopped } from '@/app-layer/ai/assistant/agents-stopped';
 import {
@@ -80,7 +78,7 @@ import {
     type LoopOutcome,
 } from '@/app-layer/ai/assistant/tool-loop';
 import type { AssistantStreamEvent } from '@/app-layer/ai/assistant/stream-events';
-import type { AssistantSentence, SaidSentence } from '@/app-layer/ai/assistant/sentences';
+import type { AssistantSentence } from '@/app-layer/ai/assistant/sentences';
 import type { AssistantAccess } from '@/lib/modules/assistant-access';
 import { requireAssistantAccess } from '@/lib/server/assistant-access.server';
 import {
@@ -91,150 +89,11 @@ import {
 } from '@/app-layer/ai/assistant/history';
 import { ASSISTANT_QUESTION_MAX_CHARS, type AssistantHistoryTurn } from '@/app-layer/ai/assistant/limits';
 import { isSealedByServer, sealAssistantAnswer } from '@/app-layer/ai/assistant/answer-seal';
-import { ForbiddenError, RateLimitedError } from '@/lib/errors/types';
+import { ForbiddenError } from '@/lib/errors/types';
+import { answerProposals, proposalOutcomeMessage } from '@/app-layer/ai/assistant/proposal-sentences';
+import { ASSISTANT_EXTERNAL_AI_TRANSFER_REFUSED, refusalOf } from '@/app-layer/ai/assistant/refusal-sentences';
 import { env } from '@/env';
 
-/**
- * The user-facing sentence for one proposed item.
- *
- * A proposal the agentic output guard QUARANTINES never enters the review
- * queue, so telling the asker it is "queued for review" would be false — and
- * false in the direction that matters: they would wait for an approval that
- * cannot arrive, and nobody would look at the quarantine. See
- * `ai/guard/proposal-guard.ts`.
- */
-function proposalMessage(withheld: boolean, { noun, named }: ProposedWhat, title: string): SaidSentence {
-    const values = { ...named, title };
-    const name = title || 'Untitled';
-    if (withheld) {
-        return {
-            text:
-                `I could not queue the ${noun} "${name}": its text was withheld by the ` +
-                `content guard, which refuses material that reads as an instruction rather ` +
-                `than as a record. Nothing was created. Rephrase it, or ask an administrator ` +
-                `to review the quarantined item.`,
-            sentence: { code: 'PROPOSAL_WITHHELD', values },
-        };
-    }
-    const article = /^[aeiou]/i.test(noun) ? 'an' : 'a';
-    return {
-        text: `I've queued ${article} ${noun} "${name}" as a proposal for review — nothing is created until a reviewer approves it.`,
-        sentence: { code: 'PROPOSAL_QUEUED', values },
-    };
-}
-
-/**
- * The user-facing sentence for a turn that proposed something (#3882).
- *
- * ═══ COMPOSED, NEVER RELAYED ═══
- *
- * The model's own sentence is not used. The funnel's result tells the truth
- * and the system prompt instructs the model to repeat it, but an instruction
- * is not an enforcement: the model could paraphrase, and the paraphrase that
- * matters is "queued for review" about something that was quarantined. Then
- * the asker waits for an approval that cannot arrive and nobody looks at the
- * quarantine — false in the direction that costs most.
- *
- * So the verdict here comes only from WHICH ID ARRAY the funnel put an id in.
- * The title is quoted from the item, exactly as the deterministic keyword path
- * always did, and sanitised the same way.
- *
- * Every branch returns its code beside its English text (Islestone module
- * 6.4a), chosen in the same place, so the sheet's wording in the person's
- * language cannot state another verdict than the text does.
- */
-function proposalOutcomeMessage(outcomes: readonly ProposalOutcome[]): SaidSentence {
-    const queued = outcomes.flatMap((o) => o.queued);
-    const quarantined = outcomes.flatMap((o) => o.quarantined);
-    const unreadable = outcomes.some((o) => o.unreadable === true);
-    const proposed = proposedWhat(outcomes);
-    const { noun } = proposed;
-
-    // An unreadable result is reported as unknown, never as "nothing was
-    // created". A row may exist, and claiming otherwise is the one sentence
-    // that cannot be walked back.
-    if (unreadable) {
-        return {
-            text:
-                `I submitted the ${noun} but could not read back what happened to it. ` +
-                `Check the agent-proposals review queue before trying again — it may ` +
-                `already be there, and asking twice would queue it twice.`,
-            sentence: { code: 'PROPOSAL_UNREADABLE' },
-        };
-    }
-
-    // ONE item, which is the overwhelmingly common case.
-    if (queued.length + quarantined.length === 1) {
-        const title = sanitizePlainText(outcomes.flatMap((o) => o.titles)[0] ?? '').slice(0, 200);
-        return proposalMessage(quarantined.length === 1, proposed, title);
-    }
-
-    if (queued.length === 0) {
-        return {
-            text:
-                `I could not queue ${quarantined.length} ${noun}(s): the content guard ` +
-                `withheld them, which it does for material that reads as an instruction ` +
-                `rather than as a record. Nothing was created and nothing is awaiting ` +
-                `review. Rephrase, or ask an administrator to look at the quarantined items.`,
-            sentence: { code: 'PROPOSALS_WITHHELD', values: { count: quarantined.length } },
-        };
-    }
-    if (quarantined.length === 0) {
-        return {
-            text:
-                `I've queued ${queued.length} ${noun}(s) as proposals for review — ` +
-                `nothing is created until a reviewer approves them.`,
-            sentence: { code: 'PROPOSALS_QUEUED', values: { count: queued.length } },
-        };
-    }
-    // MIXED, and said as two facts rather than one summary. A single number
-    // here is what let "3 proposed" stand for a batch that queued one.
-    return {
-        text:
-            `I've queued ${queued.length} ${noun}(s) for review. ${quarantined.length} ` +
-            `were withheld by the content guard and did NOT enter the queue — nothing ` +
-            `was created for those, and no reviewer will see them.`,
-        sentence: { code: 'PROPOSALS_MIXED', values: { queued: queued.length, withheld: quarantined.length } },
-    };
-}
-
-/** What was proposed: the noun of the English text, and what the sheet finds the review queue's own label by. */
-interface ProposedWhat {
-    readonly noun: string;
-    readonly named: { readonly kind: string; readonly module?: string; readonly action?: string };
-}
-
-/**
- * Read from the funnel's own `kind`; for a module's proposal, whose kind says
- * only that it is one, from the action its propose tool queues.
- */
-function proposedWhat(outcomes: readonly ProposalOutcome[]): ProposedWhat {
-    const known = new Map<string, ProposedWhat>();
-    for (const o of outcomes) {
-        if (o.kind === 'unknown') continue;
-        const action = o.kind === 'MODULE' ? moduleProposalActionOfTool(o.tool) : null;
-        known.set(
-            action ? o.tool : o.kind,
-            action
-                ? { noun: action.itemNoun, named: { kind: o.kind, module: action.module, action: action.action } }
-                : // `proposalKindNoun` (#5053): `PROCESS_MAP` reads "process map", never "process_map".
-                  { noun: proposalKindNoun(o.kind), named: { kind: o.kind } },
-        );
-    }
-    // Several kinds in one turn, or none reported: a neutral noun rather than
-    // a guessed one. Naming the wrong entity in a compliance record is worse
-    // than naming none.
-    return known.size === 1 ? [...known.values()][0]! : { noun: 'item', named: { kind: 'unknown' } };
-}
-
-/** Every proposal of the turn, each with its own verdict: the array the funnel put its id in, as for the sentence above. */
-function answerProposals(outcomes: readonly ProposalOutcome[]): AnswerProposal[] {
-    return outcomes.flatMap((o) => {
-        const owner = o.kind === 'MODULE' ? moduleProposalActionOfTool(o.tool)?.module : undefined;
-        const as = (status: string) => (id: string) => ({ id, kind: o.kind, status, ...(owner === undefined ? {} : { module: owner }) });
-        return [...o.queued.map(as('PENDING')), ...o.quarantined.map(as('QUARANTINED'))];
-    });
-}
 
 import { describePageContext, PageContextSchema, type PageContext } from '@/app-layer/ai/assistant/page-context';
 import { checkGuidanceRoutes, GUIDANCE_ROUTE_REFUSAL, pathTokensIn } from '@/app-layer/ai/assistant/guidance';
@@ -941,14 +800,6 @@ interface ToolLoopObservers {
     readonly onRecalled?: (cover: ChatCover) => void;
 }
 
-/**
- * The named reason on the refusal a turn gets when it would send a
- * business-system connection's rows to an external model with no
- * acknowledgement on record (#3872; owner decision 2026-11-16). The stream
- * reads it to say what happened; the `/ask` route returns it in the 403.
- */
-export const ASSISTANT_EXTERNAL_AI_TRANSFER_REFUSED = 'EXTERNAL_AI_BUSINESS_DATA_UNACKNOWLEDGED';
-
 /** The two per-tenant postures a turn needs, read together. */
 interface AssistantPostures {
     readonly residency: FlueModelSelection;
@@ -1432,130 +1283,4 @@ export async function streamAssistant(
         emit({ type: 'refusal', reason: refusal.text, sentence: refusal.sentence });
         emit({ type: 'done', truncatedAny: false });
     }
-}
-
-/** What the person is told about a turn that threw: see the catch above for which sentence may claim what. */
-function refusalOf(err: unknown): SaidSentence {
-    if (isInstructionsRefusal(err)) return { text: INSTRUCTIONS_REFUSAL_SENTENCE, sentence: { code: 'INSTRUCTIONS' } };
-    if (isMemoryRefusal(err)) return { text: MEMORY_REFUSAL_SENTENCE, sentence: { code: 'MEMORY' } };
-    if (isHistoryRefusal(err)) return { text: HISTORY_REFUSAL_SENTENCE, sentence: { code: 'HISTORY' } };
-    if (isTransferRefusal(err)) {
-        return {
-            text: transferRefusalSentence(err),
-            sentence: { code: 'EXTERNAL_TRANSFER', values: { connections: transferConnections(err).join(', ') } },
-        };
-    }
-    if (isGuardRefusal(err)) return { text: GUARD_REFUSAL_SENTENCE, sentence: { code: 'GUARD' } };
-    // The limiter runs before `produce`, so it too may say that nothing
-    // happened, and when to come back. It read as "could not complete this"
-    // here, and sent the person to the review queue for nothing.
-    if (err instanceof RateLimitedError) {
-        const d = err.details as { reason?: unknown; limit?: unknown; resetInMinutes?: unknown } | undefined;
-        if (d?.reason === 'AI_DAILY_LIMIT_REACHED' && typeof d.limit === 'number' && typeof d.resetInMinutes === 'number') {
-            return {
-                text:
-                    `This workspace has used its ${d.limit} assistant and AI requests for the day. ` +
-                    `The limit resets in about ${d.resetInMinutes} minutes. This question was not sent.`,
-                sentence: { code: 'DAILY_LIMIT', values: { limit: d.limit, minutes: d.resetInMinutes } },
-            };
-        }
-        return {
-            text: 'You have asked several questions within a minute. This one was not sent; wait a moment and ask it again.',
-            sentence: { code: 'MINUTE_LIMIT' },
-        };
-    }
-    return {
-        text: 'The assistant could not complete this. If you asked me to raise something, check the agent-proposals review queue before asking again — it may already be there.',
-        sentence: { code: 'NOT_COMPLETED' },
-    };
-}
-
-/**
- * Is this the guard saying no, as opposed to anything else failing?
- *
- * Matched on the message prefix `ai/guard` writes, which is the only signal it
- * gives: both `assertGuardAllowed` and `assertNoReviewRequired` throw the same
- * `forbidden(...)` shape, so the HTTP status cannot tell them apart from a
- * permission refusal.
- *
- * Deliberately narrow, and the consequence of a miss is the safe direction: an
- * unrecognised throw becomes the generic refusal, which still says nothing was
- * created. A rename upstream therefore degrades the WORDING, not the honesty —
- * and `tests/unit/ai/assistant-stream-transport.test.ts` pins the prefix so the
- * rename is visible rather than silent.
- */
-export const GUARD_REFUSAL_PREFIXES = ['ai_guard_blocked:', 'ai_guard_review_required:'] as const;
-
-/**
- * The stream's sentence for a turn the content guard withheld. Exported so the
- * Ragas answer stage records what the person would have been shown, not the
- * guard's internal message (which carries rule ids).
- */
-export const GUARD_REFUSAL_SENTENCE =
-    'That request was withheld by the content guard, which refuses material that reads as an instruction rather than as a record. If you asked me to raise something, check the agent-proposals review queue before asking again.';
-
-/** The stream's sentence for a request whose earlier turns the guard withheld (#5054). */
-export const HISTORY_REFUSAL_SENTENCE =
-    'Something earlier in this conversation was withheld by the content guard, which refuses material ' +
-    'that reads as an instruction rather than as a record. This question was not sent to the assistant, ' +
-    'and nothing was read or created. Start a new conversation to continue.';
-
-function isHistoryRefusal(err: unknown): boolean {
-    return (
-        err instanceof ForbiddenError &&
-        (err.details as { reason?: unknown } | undefined)?.reason === ASSISTANT_HISTORY_REFUSED
-    );
-}
-
-/** The stream's sentence for a question refused over what the person wrote for every question. */
-export const INSTRUCTIONS_REFUSAL_SENTENCE =
-    'Your own instructions for the assistant were withheld by the content guard, which refuses material ' +
-    'that reads as a command to the system rather than as a preference. This question was not sent, and ' +
-    'nothing was read or created. Change or remove them on the My assistant page, then ask again.';
-
-function isInstructionsRefusal(err: unknown): boolean {
-    return (
-        err instanceof ForbiddenError &&
-        (err.details as { reason?: unknown } | undefined)?.reason === ASSISTANT_INSTRUCTIONS_REFUSED
-    );
-}
-
-/** The stream's sentence for a question refused over what is remembered about the person. */
-export const MEMORY_REFUSAL_SENTENCE =
-    'Something the assistant remembers about you was withheld by the content guard, which refuses material ' +
-    'that reads as a command to the system rather than as a fact. This question was not sent, and nothing was ' +
-    'read or created. Delete what it may be on the My assistant page, under Memory, then ask again.';
-
-function isMemoryRefusal(err: unknown): boolean {
-    return err instanceof ForbiddenError && (err.details as { reason?: unknown } | undefined)?.reason === ASSISTANT_MEMORY_REFUSED;
-}
-
-function isTransferRefusal(err: unknown): err is ForbiddenError {
-    return (
-        err instanceof ForbiddenError &&
-        (err.details as { reason?: unknown } | undefined)?.reason === ASSISTANT_EXTERNAL_AI_TRANSFER_REFUSED
-    );
-}
-
-/** The connections a transfer refusal names. */
-function transferConnections(err: ForbiddenError): string[] {
-    const names = (err.details as { connectionNames?: unknown } | undefined)?.connectionNames;
-    return Array.isArray(names) ? names.filter((n): n is string => typeof n === 'string') : [];
-}
-
-/** The stream's sentence for a turn the external-AI transfer gate refused. */
-export function transferRefusalSentence(err: ForbiddenError): string {
-    const list = transferConnections(err);
-    return (
-        'This question was not sent to the assistant: answering it would send data from ' +
-        (list.length === 0 ? 'a connection' : list.join(', ')) +
-        ', marked as carrying third-party business or personal data, to an external model provider, ' +
-        'and nobody has acknowledged that transfer for this workspace. No model was called, no tool ran ' +
-        'and nothing was created. An administrator can record the acknowledgement on Admin → Security settings.'
-    );
-}
-
-export function isGuardRefusal(err: unknown): boolean {
-    const message = err instanceof Error ? err.message : String(err);
-    return GUARD_REFUSAL_PREFIXES.some((p) => message.includes(p));
 }

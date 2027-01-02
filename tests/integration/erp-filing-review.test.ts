@@ -75,7 +75,7 @@ async function company(code: string, taxpayerId: string, count: number) {
 
 async function authorityFor(taxpayerId: string, services: string[]) {
     const { authority, activationCode } = await requestNapAuthority(await t.as('owner'), {
-        taxpayerId, representativeRef: 'REP-1', services, secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: day(-1), validTo: day(30),
+        taxpayerId, representativeRef: 'REP-1', services, credentialKind: 'KEP', secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: day(-1), validTo: day(30),
     } as Parameters<typeof requestNapAuthority>[1]);
     return activateNapAuthority(await t.as('controller'), authority.id, { activationCode, expectedVersion: 1 });
 }
@@ -142,7 +142,7 @@ describe('as the product ships', () => {
         const count = () => prisma.erpNapAuthority.count({ where: { tenantId: s.w.T1 } });
         const [owner, before] = [await t.as('owner'), await count()];
         const ask = (over: Record<string, string>) => reasonOf(requestNapAuthority(owner, {
-            taxpayerId: '999999995', representativeRef: 'REP-1', services: ['SAF_T'], secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: day(-1), validTo: day(30), ...over,
+            taxpayerId: '999999995', representativeRef: 'REP-1', services: ['SAF_T'], credentialKind: 'KEP', secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: day(-1), validTo: day(30), ...over,
         } as Parameters<typeof requestNapAuthority>[1]));
         const marker = (kind: string) => `-----BEGIN ${kind}-----\nMIIB\n-----END ${kind}-----`;
         for (const pasted of [marker('CERTIFICATE'), marker('ENCRYPTED PRIVATE KEY')]) {

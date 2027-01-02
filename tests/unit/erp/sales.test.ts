@@ -122,6 +122,26 @@ describe('rendering', () => {
         expect(REHEARSAL_MARK).toContain('ТЕСТ');
         expect(REHEARSAL_MARK).toContain('TEST');
     });
+    test('a document issued before July 2028 in euro keeps the hash and the bytes it was issued with', () => {
+        // Taken from the build before currencies and the account rule: every stored document is rendered again and compared with these.
+        expect(salesContentHash(content)).toBe('c7e664ae6af32199933f2fe8dbd5b833b72847b0a635dc13eb59e18f5db09504');
+        expect(renderedSha256(renderSalesDocument(content))).toBe('312f22f923e7c4e07a8c625972b0da34513f603c09b835b413cf558efbfee829');
+        const withAccount = { ...content, seller: { ...content.seller, iban: 'BG80BNBG96611020345678' } };
+        expect(renderedSha256(renderSalesDocument(withAccount))).toBe('312f22f923e7c4e07a8c625972b0da34513f603c09b835b413cf558efbfee829');
+    });
+    test('another currency prints its rate, its tax base and its VAT in euro', () => {
+        const foreign: SalesContent = { ...content, currency: 'USD', eurRate: '1.17', eurRateDay: '2026-02-09', eurRateSource: 'ECB' };
+        const text = renderSalesDocument(foreign);
+        expect(text).toContain('Общо / Total: 120.00 USD');
+        expect(text).toContain('1 EUR = 1.17 USD (2026-02-09');
+        expect(text).toContain('основа / net 85.47 EUR | ДДС / VAT 17.09 EUR');
+        expect(salesContentHash(foreign)).not.toBe(salesContentHash({ ...foreign, eurRate: '1.18' }));
+    });
+    test('the account is printed by every document issued from 1 July 2028', () => {
+        const seller = { ...content.seller, iban: 'BG80BNBG96611020345678' };
+        expect(renderSalesDocument({ ...content, seller, issueDay: '2028-06-30' })).not.toContain('IBAN');
+        expect(renderSalesDocument({ ...content, seller, issueDay: '2028-07-01', kind: 'CREDIT_NOTE' })).toContain('IBAN: BG80BNBG96611020345678');
+    });
     test('a changed buyer or line changes the content hash', () => {
         const h = salesContentHash(content);
         expect(salesContentHash({ ...content })).toBe(h);

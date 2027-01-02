@@ -188,6 +188,7 @@ export function TaskFormModal({
                         <FormField label={t('crm.tasks.field.assignee')} description={t('crm.tasks.form.assigneeHint')}>
                             <UserCombobox
                                 tenantSlug={tenantSlug}
+                                seatsOf="CRM"
                                 id="crm-task-new-assignee"
                                 selectedId={draft.assigneeUserId}
                                 placeholder={t('crm.tasks.form.assigneePlaceholder')}

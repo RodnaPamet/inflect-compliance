@@ -37,6 +37,12 @@
         "read"
       ],
       "reason": "Whether a person named as an owner, assignee, host or mailbox member is an ACTIVE member of the workspace who reads CRM. As a service, CRM would call the identity service's member lookup."
+    },
+    "User": {
+      "kinds": [
+        "read"
+      ],
+      "reason": "The names of the former members whose private records a sales manager hands over, shown on the handover page. As a service, CRM would call the identity service's people lookup."
     }
   },
   "ERP": {

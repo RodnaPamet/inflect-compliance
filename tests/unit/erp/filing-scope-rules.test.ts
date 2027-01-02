@@ -39,10 +39,10 @@ describe('the SAF-T groups', () => {
         expect(p.cohort).toBe(2);
     });
 
-    it('puts a medium company with large receipts alone in the second group, and says nobody confirmed it', () => {
+    it('puts a medium company with large receipts alone in the second group, as confirmed as the first', () => {
         // BGN 200m of sales in 2024, below the line, and BGN 4m of receipts, above it.
         const p = proposeFilingScope(saft({ years: [year(2023, 'MEDIUM', SALES_LINE * 2), year(2024, 'MEDIUM', 10_225_837_624, 204_516_752)] }));
-        expect(p).toMatchObject({ cohort: 2, firstPeriod: '2027-01', confidence: 'UNCONFIRMED', questions: ['LATER_GROUP_NOT_CONFIRMED'] });
+        expect(p).toMatchObject({ cohort: 2, firstPeriod: '2027-01', confidence: 'CONFIRMED', questions: [] });
         expect(p.positions.map((s) => [s.scopeDecision, s.effectiveFrom, s.effectiveTo])).toEqual([['OUT_OF_SCOPE', '2026-01-01', '2026-12-31'], ['IN_SCOPE', '2027-01-01', null]]);
     });
 
@@ -129,6 +129,6 @@ describe('replacing a refused filing', () => {
 
     it('reads the duty year off every group, and off nothing else', () => {
         expect(['SAFT_COHORT_1', 'SAFT_COHORT_4', 'SAFT_COHORT_5', 'ADVISER_OPINION', null].map(saftDutyYear)).toEqual([2026, 2029, 2030, null, null]);
-        expect(FILING_SCOPE_RULES.saft.cohorts.filter((c) => c.confirmed).map((c) => c.cohort)).toEqual([1]);
+        expect(FILING_SCOPE_RULES.saft.cohorts.filter((c) => c.confirmed).map((c) => c.cohort)).toEqual([1, 2, 3, 4]);
     });
 });

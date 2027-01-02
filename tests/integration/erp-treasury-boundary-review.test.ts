@@ -38,6 +38,7 @@ import { releaseErpPaymentBatch } from '@/app-layer/usecases/erp/payment-dispatc
 import { readErpCashForecast } from '@/app-layer/usecases/erp/cash-forecast';
 import { createErpCashBox, listErpCashBoxes } from '@/app-layer/usecases/erp/cash-boxes';
 import { decideErpCashVoucher, proposeErpCashVoucher } from '@/app-layer/usecases/erp/cash-vouchers';
+import { SORTS } from '@/app-layer/usecases/erp/owner-export';
 import { recordErpCashCount } from '@/app-layer/usecases/erp/cash-counts';
 import { proposeErpBankMatch } from '@/app-layer/usecases/erp/bank-matches';
 import { approveErpBankMatch } from '@/app-layer/usecases/erp/bank-match-posting';
@@ -144,6 +145,7 @@ function asks(ids: Ids): Ask[] {
     const lines = [{ openItemId: ids.openItemId, payeeId: ids.payeeId, amount: '1.00', remittance: 'Invoice' }];
     const table: Array<[string, string, unknown?, string?]> = [
         ['books/[bookId]/payable-items', 'GET', undefined, 'kind=SUPPLIER&currency=EUR'],
+        ['books/[bookId]/payable-returns', 'GET'],
         ['books/[bookId]/payment-accounts', 'GET'],
         ['books/[bookId]/payment-batches', 'GET'],
         ['books/[bookId]/payment-batches', 'POST', { batchKind: 'SUPPLIER', bankAccountId: ids.bankAccountId, executionDay: payDay(), lines, commandId: cmd() }],
@@ -386,7 +388,7 @@ describe('who reaches a payment or a cash box at all', () => {
         expect(await written()).toEqual(before);
     });
 
-    test('with ERP alone nothing of CRM or GRC answers, a legacy workspace works as before, and no search, job, export or agent tool has a payment', async () => {
+    test('with ERP alone nothing of CRM or GRC answers, a legacy workspace works as before, no search, job or agent tool has a payment, and an export asks for the treasury key', async () => {
         await filled();
         const [key, legacy] = [await keyFor(w.T1, w.user.owner), await keyFor(w.T3, w.user.owner3)];
         const get = (handler: unknown, tenant: string, at: string, k: string) => handle(handler, 'GET', `/api/t/${tenant}${at}`, tenant, {}, undefined, k);
@@ -403,9 +405,10 @@ describe('who reaches a payment or a cash box at all', () => {
         expect(erp.flatMap(([d, keys]) => Object.keys(keys).filter((k) => keys[k]).map((k) => `${d}.${k}`))).toEqual([]);
         // The palette's search reads items, orders, accounts and assets alone (tests/unit/erp/search-reads.test.ts).
         expect(ERP_MANIFEST.search).toEqual(['erp.search.quick']);
-        const named = [...ERP_MANIFEST.jobs, ...(MODULE_EXPORTERS.ERP?.kinds ?? [])];
-        expect(named).not.toEqual([]);
-        expect(named.filter((n) => /pay|cash|treasury|forecast|salary|voucher/.test(n))).toEqual([]);
+        // An Owner's export of ERP (#6956) has the payments and the cash, only with the treasury key (tests/integration/erp-owner-export.test.ts).
+        const paying = Object.entries(SORTS).filter(([, sorts]) => sorts.some((s) => /^(payee|payment|cash)/.test(s.record))).map(([kind]) => kind);
+        expect(paying).toEqual(['payments', 'payroll-payments']);
+        for (const kind of paying) expect([kind, MODULE_EXPORTERS.ERP?.needs?.[kind]]).toEqual([kind, expect.arrayContaining(['erp.treasury_view'])]);
         const tools = [...MCP_MODULE_READ_TOOL_NAMES.ERP, ...MCP_MODULE_PROPOSE_TOOL_NAMES.ERP];
         expect(tools.filter((t) => /pay|cash|treasury|forecast|salary|voucher/.test(t))).toEqual([]);
         const jobs = repoRelativeFiles().filter((f) => /^src\/(app-layer\/jobs|lib\/modules\/erp)\//.test(f) && /payment|cash|treasury/.test(path.basename(f)));
@@ -452,7 +455,7 @@ describe('НАП: an accepted declaration releases no money', () => {
             const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
             const owner = await b.owner();
             const asked = await requestNapAuthority(owner, {
-                taxpayerId: '123456781', representativeRef: 'MANDATE-1', services: ['SOCIAL_INSURANCE_DECLARATION'], secretRef: 'vault://synthetic/none', delegationEvidenceRef: 'DOC-1', validFrom: day(-1), validTo: day(300),
+                taxpayerId: '123456781', representativeRef: 'MANDATE-1', services: ['SOCIAL_INSURANCE_DECLARATION'], credentialKind: 'KEP', secretRef: 'vault://synthetic/none', delegationEvidenceRef: 'DOC-1', validFrom: day(-1), validTo: day(300),
             });
             const authority = await activateNapAuthority(await b.controller(), asked.authority.id, { activationCode: asked.activationCode, expectedVersion: 1 });
             const filing = await createErpFiling(owner, { bookId: b.bookId, service: 'SOCIAL_INSURANCE_DECLARATION', periodLabel: '2026-11', deadline: '2026-12-28' });

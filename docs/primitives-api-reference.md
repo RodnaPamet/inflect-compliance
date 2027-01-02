@@ -118,17 +118,19 @@ Searchable single/multi-select picker. Replaces native `<select>` across CRUD fo
 | `placeholder` | `ReactNode` | Trigger text when empty. |
 | `searchPlaceholder` | `string` | Default from `COMBOBOX_DEFAULT_MESSAGES.searchPlaceholder` (localisable via `getComboboxMessages(t)`). |
 | `emptyState` | `ReactNode` | Shown when filtering returns 0 rows. |
-| `onCreate` | `(search: string) => Promise<boolean>` | Enables async "Create …" row. Return true on success. |
+| `onCreate` | `(search: string) => Promise<boolean>` | Enables async "Create …" row. Return true on success; false, or a rejection, keeps the list open with the text. |
 | `invalid` | `boolean` | Paints error-border trigger + sets `aria-invalid`. |
 | `id` / `name` | `string` | Preserves E2E selectors + enables native form serialisation. |
-| `matchTriggerWidth` | `boolean` | Popover width matches the trigger. |
+| `aria-label` / `data-testid` | `string` | Land on the trigger. The same keys of `buttonProps` win. |
+| `maxSelected` | `number` | With `multiple`: how many can be chosen. 0 is none. |
+| `matchTriggerWidth` | `boolean` | Popover is at least as wide as the trigger. |
 | `forceDropdown` | `boolean` | Desktop popover even on mobile (use inside Modal/Sheet). |
-| `hideSearch` | `boolean` | Drop cmdk's search input — compact 4–7 option menus. |
+| `hideSearch` | `boolean` | No search box, for compact menus of 4–7 options. The list has the focus, and the arrows, Home, End, Enter and Space work in it. |
 | `trigger` | `ReactNode` | Custom trigger. Pass-through `id`/`aria-*`/`invalid` via cloneElement. |
 
 Accessible name comes from `aria-label` (caller-provided > collapsed selection labels > placeholder). Trigger gets `role="combobox"` + `aria-haspopup="listbox"`.
 
-Messages module: `import { COMBOBOX_DEFAULT_MESSAGES, getComboboxMessages } from "@/components/ui/combobox"` — pass through next-intl translator.
+Messages module: `import { getComboboxMessages } from "@/components/ui/combobox/messages"` — give it the next-intl translator of `ui.combobox`. The index re-exports only `COMBOBOX_DEFAULT_MESSAGES`.
 
 ---
 

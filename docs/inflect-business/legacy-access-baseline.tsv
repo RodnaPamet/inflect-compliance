@@ -27,6 +27,7 @@ page	admin/crm/delivery-notes	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/order-settings	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/products	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/quote-settings	-	REFUSE	REFUSE	REFUSE
+page	admin/crm/record-handover	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/rule-templates	-	REFUSE	REFUSE	REFUSE
 page	admin/crm/stock	-	REFUSE	REFUSE	REFUSE
 page	admin/devices	-	ADMIT	ADMIT	REFUSE
@@ -252,6 +253,7 @@ page	erp/journals	-	REFUSE	REFUSE	REFUSE
 page	erp/journals/[journalId]	-	REFUSE	REFUSE	REFUSE
 page	erp/ledger	-	REFUSE	REFUSE	REFUSE
 page	erp/ledger/accounts/[accountId]	-	REFUSE	REFUSE	REFUSE
+page	erp/mandates	-	REFUSE	REFUSE	REFUSE
 page	erp/migration	-	REFUSE	REFUSE	REFUSE
 page	erp/migration/[packId]	-	REFUSE	REFUSE	REFUSE
 page	erp/parallel	-	REFUSE	REFUSE	REFUSE
@@ -266,6 +268,7 @@ page	erp/purchasing/bill-matches	-	REFUSE	REFUSE	REFUSE
 page	erp/purchasing/reorder	-	REFUSE	REFUSE	REFUSE
 page	erp/purchasing/reorder/rules	-	REFUSE	REFUSE	REFUSE
 page	erp/purchasing/supplier-terms	-	REFUSE	REFUSE	REFUSE
+page	erp/receivables	-	REFUSE	REFUSE	REFUSE
 page	erp/sales-orders	-	REFUSE	REFUSE	REFUSE
 page	erp/sales-orders/deliveries	-	REFUSE	REFUSE	REFUSE
 page	erp/sales-orders/outlets	-	REFUSE	REFUSE	REFUSE
@@ -628,6 +631,8 @@ api	admin/crm/pipelines/[pipelineId]/stages	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/products	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/products/[productId]	PATCH	REFUSE	REFUSE	REFUSE
 api	admin/crm/quote-settings	PUT	REFUSE	REFUSE	REFUSE
+api	admin/crm/record-handover	GET	REFUSE	REFUSE	REFUSE
+api	admin/crm/record-handover	POST	REFUSE	REFUSE	REFUSE
 api	admin/crm/rule-templates	GET	REFUSE	REFUSE	REFUSE
 api	admin/crm/rule-templates/[templateId]/applications	GET	REFUSE	REFUSE	REFUSE
 api	admin/crm/rule-templates/[templateId]/apply	GET	REFUSE	REFUSE	REFUSE
@@ -673,6 +678,10 @@ api	admin/flue-wiring	GET	ADMIT	ADMIT	REFUSE
 api	admin/hosted-managed-agents	GET	ADMIT	ADMIT	REFUSE
 api	admin/hosted-managed-agents	PUT	ADMIT	ADMIT	REFUSE
 api	admin/identity-account-protection/[accountId]	PATCH	ADMIT	ADMIT	REFUSE
+api	admin/identity-entitlement-map	GET	ADMIT	ADMIT	REFUSE
+api	admin/identity-entitlement-map	PUT	ADMIT	ADMIT	REFUSE
+api	admin/identity-entitlement-map	DELETE	ADMIT	ADMIT	REFUSE
+api	admin/identity-entitlement-map/default	PUT	ADMIT	ADMIT	REFUSE
 api	admin/identity-joiner-passes	GET	ADMIT	ADMIT	REFUSE
 api	admin/identity-joiner-passes/run	POST	ADMIT	ADMIT	REFUSE
 api	admin/identity-leaver-passes	GET	ADMIT	ADMIT	REFUSE
@@ -1413,6 +1422,7 @@ api	erp/books/[bookId]/close/runs/[runId]/items/[itemCode]/sign	POST	REFUSE	REFU
 api	erp/books/[bookId]/close/runs/[runId]/lock	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/close/runs/[runId]/refresh	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/close/runs/[runId]/snapshots/[snapshotNo]	GET	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/collection	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/cutovers	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/cutovers	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/depreciation	GET	REFUSE	REFUSE	REFUSE
@@ -1424,6 +1434,7 @@ api	erp/books/[bookId]/dimension-values	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/dimension-values	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/drills	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/drills	POST	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/due-reminders	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/due-reminders	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/financial-statements/catalogue	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/financial-statements/comparatives	GET	REFUSE	REFUSE	REFUSE
@@ -1461,6 +1472,7 @@ api	erp/books/[bookId]/parallel-certificates	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/parallel-runs	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/parallel-runs	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/payable-items	GET	REFUSE	REFUSE	REFUSE
+api	erp/books/[bookId]/payable-returns	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/payees	GET	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/payees	POST	REFUSE	REFUSE	REFUSE
 api	erp/books/[bookId]/payment-accounts	GET	REFUSE	REFUSE	REFUSE
@@ -1664,6 +1676,8 @@ api	erp/hr/payroll/components/[componentId]/end	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/corrections	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/employments/[employmentId]/components	GET	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/employments/[employmentId]/components	POST	REFUSE	REFUSE	REFUSE
+api	erp/hr/payroll/employments/[employmentId]/reliefs	GET	REFUSE	REFUSE	REFUSE
+api	erp/hr/payroll/employments/[employmentId]/reliefs	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/employments/[employmentId]/terms	GET	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/employments/[employmentId]/terms	POST	REFUSE	REFUSE	REFUSE
 api	erp/hr/payroll/own-payslips	GET	REFUSE	REFUSE	REFUSE
@@ -1760,6 +1774,8 @@ api	erp/journals/[journalId]	GET	REFUSE	REFUSE	REFUSE
 api	erp/journals/[journalId]/discard	POST	REFUSE	REFUSE	REFUSE
 api	erp/journals/[journalId]/post	POST	REFUSE	REFUSE	REFUSE
 api	erp/journals/[journalId]/reversal	POST	REFUSE	REFUSE	REFUSE
+api	erp/late-interest-rates	GET	REFUSE	REFUSE	REFUSE
+api	erp/late-interest-rates	POST	REFUSE	REFUSE	REFUSE
 api	erp/lost-effects	GET	REFUSE	REFUSE	REFUSE
 api	erp/lost-effects	POST	REFUSE	REFUSE	REFUSE
 api	erp/lost-effects/[effectId]/recover-document	GET	REFUSE	REFUSE	REFUSE
@@ -1784,6 +1800,7 @@ api	erp/nap-authorities	POST	REFUSE	REFUSE	REFUSE
 api	erp/nap-authorities/[authorityId]/activate	POST	REFUSE	REFUSE	REFUSE
 api	erp/nap-authorities/[authorityId]/check	POST	REFUSE	REFUSE	REFUSE
 api	erp/nap-authorities/[authorityId]/revoke	POST	REFUSE	REFUSE	REFUSE
+api	erp/open-items/[openItemId]/collection	GET	REFUSE	REFUSE	REFUSE
 api	erp/open-items/[openItemId]/disputes	POST	REFUSE	REFUSE	REFUSE
 api	erp/outlets	GET	REFUSE	REFUSE	REFUSE
 api	erp/outlets	POST	REFUSE	REFUSE	REFUSE

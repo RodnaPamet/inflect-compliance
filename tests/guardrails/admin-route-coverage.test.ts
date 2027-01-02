@@ -132,6 +132,8 @@ const ADMIN_ONLY_ROUTES = [
     'admin/crm/products/[productId]/route.ts',
     'admin/crm/quote-settings/route.ts',
     'admin/crm/order-settings/route.ts',
+    // A departed owner's private records handed over (owner decision, 2027-01-01), a person only.
+    'admin/crm/record-handover/route.ts',
     // ERP's bank match rule (P20): the approver's key, a person.
     'admin/erp/bank-match-approval/route.ts',
     // CRM's accounting connections (P07.2), the same section on finance's key,
@@ -524,6 +526,11 @@ const ADMIN_ONLY_ROUTES = [
     // over the runner's memory ceiling (#2698). When it lands it carries its own
     // ROUTE_PERMISSIONS rule, ordered ahead of the subtree one for the same
     // reason the leaver's is.
+    // The joiner's department → group map (#2839's writer, reached at last).
+    // Its own exact rule in ROUTE_PERMISSIONS, `admin.tenant_lifecycle`: a
+    // rule decides which group a new employee is added to.
+    'admin/identity-entitlement-map/route.ts',
+    'admin/identity-entitlement-map/default/route.ts',
     'admin/identity-joiner-passes/route.ts',
     'admin/identity-joiner-passes/run/route.ts',
     // The off-schedule RE-RUN trigger. Its sibling above is a read; this is

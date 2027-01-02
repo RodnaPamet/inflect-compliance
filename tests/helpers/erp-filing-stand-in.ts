@@ -42,7 +42,7 @@ export function filingDesk(prisma: PrismaClient, w: LedgerWorld, t: ReturnType<t
     /** A live authority: asked for by the owner, activated by the controller. */
     async function authorityFor(taxpayerId: string, services: ErpFilingServiceCode[]) {
         const { authority, activationCode } = await requestNapAuthority(await t.as('owner'), {
-            taxpayerId, representativeRef: 'REP-1', services, secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: day(-1), validTo: day(30),
+            taxpayerId, representativeRef: 'REP-1', services, credentialKind: 'KEP', secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: day(-1), validTo: day(30),
         } as Parameters<typeof requestNapAuthority>[1]);
         return (await activateNapAuthority(await t.as('controller'), authority.id, { activationCode, expectedVersion: 1 })).id;
     }

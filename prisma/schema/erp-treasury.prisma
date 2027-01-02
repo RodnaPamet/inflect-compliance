@@ -104,6 +104,9 @@ model ErpPaymentObligation {
   currency          String
   dueDay            DateTime  @db.Date
   filingId          String?
+  /// The revenue agency's own payment type code, on a tax only (P31.3). It
+  /// says what is paid, never that anything was filed.
+  napPaymentCode    String?
   /// PROPOSED, APPROVED, REJECTED or WITHDRAWN.
   obligationStatus  String    @default("PROPOSED")
   createdByUserId   String

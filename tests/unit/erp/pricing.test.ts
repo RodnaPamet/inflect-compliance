@@ -1,7 +1,7 @@
 /** What a line comes to, which ground fits which buyer, and a foreign bill in euro: the pure rules behind an invoice and a protocol. */
 import {
-    ERP_VAT_GROUNDS, euroPerUnit, eurRateMicro, groundBuyerProblem, inEuroMinor, isDetailed, issueDaysAllowed, lineDetailProblem, lineNetMinor, priceSale, quantityMicro,
-    storedBillLines, unitPriceMicro, type SaleLine,
+    ERP_VAT_GROUNDS, euroPerUnit, eurRateMicro, groundBuyerProblem, ibanRequired, inEuroMinor, isDetailed, issueDaysAllowed, lineDetailProblem, lineNetMinor, needsEurRate, priceSale, quantityMicro,
+    saleInEuro, storedBillLines, unitPriceMicro, type SaleLine,
 } from '@/lib/erp/pricing';
 import { convertMinor } from '@/lib/erp/ledger';
 import { ERP_GROUND_TEXT } from '@/lib/erp/ground-text';
@@ -59,8 +59,9 @@ describe('the ground for charging no VAT', () => {
         ['the EU ground at home', eu, buyer('BG'), 'GROUND_FOR_ANOTHER_COUNTRY'],
         ['a business outside the EU', outside, buyer('US', { euVatNumber: false }), null],
         ['Northern Ireland, whose services are the United Kingdom\'s', outside, buyer('GB', { euVatNumber: false }), null],
-        ['a line with Bulgarian VAT to a business abroad', [line()], buyer('DE'), 'ABROAD_NOT_SUPPORTED'],
-        ['a mix of the two', [...eu, line()], buyer('DE'), 'ABROAD_NOT_SUPPORTED'],
+        ['a line with Bulgarian VAT to a business abroad', [line()], buyer('DE'), 'GOODS_ABROAD'],
+        ['a line with Bulgarian VAT to a person abroad', [line()], buyer('DE', { isBusiness: false }), 'BUYER_NOT_A_BUSINESS'],
+        ['a mix of the two', [...eu, line()], buyer('DE'), 'GOODS_ABROAD'],
         ['an exempt supply at home', [line({ vatRateBp: 0, ground: 'EXEMPT_45' })], buyer('BG'), null],
         ['a seller without a registration, to anybody', [line({ vatRateBp: 0, ground: 'NOT_REGISTERED' })], buyer('US', { isBusiness: false }), null],
     ] as const)('%s', (_name, lines, who, problem) => {
@@ -109,5 +110,24 @@ describe("a bill's stored lines", () => {
 
     it.each([[{}], [[null]], [[{ vatRateBp: 2000 }]], [[{ vatRateBp: 2000, netMinor: '15000' }]], [[{ vatRateBp: 2000, netMinor: 1.5 }]]])('refuse %j, never read as nothing', (stored) => {
         expect(() => storedBillLines(stored)).toThrow('bill');
+    });
+});
+
+describe('a sale in another currency', () => {
+    it('is converted line by line, its VAT taken from the converted lines', () => {
+        // 100.00 and 0.05 dollars at 1.1 a euro: 90.91 and 0.05 (rounded half up), the VAT of each from its own euro net.
+        const euro = saleInEuro([{ netMinor: 10000, vatRateBp: 2000 }, { netMinor: 5, vatRateBp: 2000 }, { netMinor: 1000, vatRateBp: 0 }], '1.1');
+        expect(euro).toMatchObject({ netMinor: 9091 + 5 + 909, vatMinor: 1818 + 1 });
+        expect(euro.byRate.map((r) => [r.vatRateBp, r.netMinor]).sort()).toEqual([[0, 909], [2000, 9096]]);
+    });
+    it('states a rate, except in euro and in lev', () => {
+        expect(['EUR', 'BGN', 'USD', 'GBP'].map(needsEurRate)).toEqual([false, false, true, true]);
+    });
+});
+
+describe('the account on an invoice', () => {
+    it('must be named from 1 July 2028', () => {
+        expect(ibanRequired('2028-06-30')).toBe(false);
+        expect(ibanRequired('2028-07-01')).toBe(true);
     });
 });

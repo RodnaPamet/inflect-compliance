@@ -48,7 +48,7 @@ async function shopOf(label: string, { paid = 2, unclear = 0 } = {}) {
 }
 const accountIdsOf = async (shop: PayrollShop) => {
     const { accounts } = await readErpPayrollPostingMap(shop.preparer, shop.ws.bookId);
-    return Object.fromEntries(Object.entries(accounts ?? {}).map(([role, a]) => [role, a.accountId])) as Record<PayrollPostingRole, string>;
+    return Object.fromEntries(Object.entries(accounts ?? {}).map(([role, a]) => [role, a?.accountId ?? ''])) as Record<PayrollPostingRole, string>;
 };
 const allowance = (by: RequestContext, person: PaidPerson, toPeriod: string | null) => addErpPayComponent(by, person.id, {
     componentKind: 'PERMANENT_ALLOWANCE', label: 'Synthetic', amount: '100.00', fromPeriod: JULY, toPeriod, sourceReference: 'SYN-COMP', commandId: randomUUID(),

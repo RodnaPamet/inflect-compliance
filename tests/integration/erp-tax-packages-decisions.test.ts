@@ -284,7 +284,7 @@ describe('Whether a VIES statement is due', () => {
         expect(await notRequired('2026-09', '2026-10-14')).toMatchObject({ status: 'NOT_REQUIRED' });
 
         await t.classify(book, 'MANUAL', '', '', {
-            sourceId: undefined, lines: undefined, subject: 'Консултация', supportRef: 'Contract 9', evidenceCodes: ['CONTRACT'],
+            sourceId: undefined, lines: undefined, subject: 'Консултация', supportRef: 'Contract 9', evidenceCodes: ['CONTRACT'], numberProofRef: 'VIES 1',
             manual: {
                 register: 'SALES', documentCode: '01', documentNumber: '0000009001', documentDay: '2026-10-07', taxPointDay: '2026-10-07',
                 counterparty: { legalName: 'Buyer GmbH', countryCode: 'DE', vatNumber: 'DE123456788' },

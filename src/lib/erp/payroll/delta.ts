@@ -34,7 +34,9 @@ const TOTAL_KEYS = Object.keys(ZERO_TOTALS) as (keyof PayslipTotals)[];
 const FUND_KEYS = ['baseMinor', 'employerMinor', 'employeeMinor'] as const;
 
 function combine(a: PayAmounts, b: PayAmounts, of: (x: number, y: number) => number): PayAmounts {
-    const totals = Object.fromEntries(TOTAL_KEYS.map((k) => [k, of(a.totals[k], b.totals[k])])) as Record<keyof PayslipTotals, number>;
+    // The tax on vouchers is said only where either side says it: a month without that rule keeps the totals it had.
+    const keys = a.totals.voucherTaxMinor === undefined && b.totals.voucherTaxMinor === undefined ? TOTAL_KEYS : ([...TOTAL_KEYS, 'voucherTaxMinor'] as const);
+    const totals = Object.fromEntries(keys.map((k) => [k, of(a.totals[k] ?? 0, b.totals[k] ?? 0)])) as Record<keyof PayslipTotals, number>;
     const at = (from: PayAmounts, fund: FundAmount['fund'], key: (typeof FUND_KEYS)[number]) =>
         from.funds.filter((f) => f.fund === fund).reduce((n, f) => n + f[key], 0);
     const funds = PAYROLL_FUNDS.filter((fund) => [...a.funds, ...b.funds].some((f) => f.fund === fund)).map((fund) => ({
@@ -69,5 +71,5 @@ export function payslipDelta(restated: Pick<PayslipFigures, 'totals' | 'funds'> 
 
 /** Whether a correction changes no figure at all. */
 export function isZeroDelta(delta: PayslipDelta): boolean {
-    return TOTAL_KEYS.every((k) => delta.difference[k] === 0) && delta.funds.every((f) => FUND_KEYS.every((k) => f[k] === 0));
+    return TOTAL_KEYS.every((k) => delta.difference[k] === 0) && (delta.difference.voucherTaxMinor ?? 0) === 0 && delta.funds.every((f) => FUND_KEYS.every((k) => f[k] === 0));
 }

@@ -421,7 +421,7 @@ describe('two people at once', () => {
         expect(vies).toBeNull();
         const service: TaxService = 'VIES_RETURN';
         await decideErpTaxSource(await t.as('clerk'), {
-            bookId: race.bookId, commandId: t.cmd(), sourceKind: 'MANUAL', decision: 'INCLUDE', subject: 'Услуга', supportRef: 'Memo V', evidenceCodes: ['CONTRACT'],
+            bookId: race.bookId, commandId: t.cmd(), sourceKind: 'MANUAL', decision: 'INCLUDE', subject: 'Услуга', supportRef: 'Memo V', evidenceCodes: ['CONTRACT'], numberProofRef: 'VIES 1',
             manual: {
                 register: 'SALES', documentCode: '01', documentNumber: '9200000900', documentDay: '2026-10-10', taxPointDay: '2026-10-10',
                 counterparty: { legalName: 'Buyer GmbH', countryCode: 'DE', vatNumber: 'DE123456788' }, lines: [{ taxCode: 'OUT_EU_SERVICE', baseMinor: 1000, vatMinor: 0 }],

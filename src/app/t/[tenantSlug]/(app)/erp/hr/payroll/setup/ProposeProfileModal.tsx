@@ -9,12 +9,14 @@ import { useState } from 'react';
 import { Combobox } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { accidentRateOf, rulesetForPeriod } from '@/lib/erp/payroll/rulesets';
 import type { EmployerProfileView } from '@/app-layer/usecases/erp/hr/payroll/profiles';
 import { formatMonthYear } from '@inflect/ui/lib/format-date';
 import { stepMonth } from '../../_time/time-ui';
 import { HrDialog } from '../../HrDialog';
+import { useLocale } from 'next-intl';
 import { useCommandId, useHrSend, useHrT } from '../../use-hr-ui';
-import { decimalUnits, PAYROLL_PATH, recentMonths, unitsAsText } from '../payroll-ui';
+import { decimalUnits, nightRateText, PAYROLL_PATH, rateText, recentMonths, unitsAsText } from '../payroll-ui';
 
 const GROUPS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
@@ -41,14 +43,23 @@ const draftOf = (p: EmployerProfileView | null): Draft => ({
 
 export function ProposeProfileModal({ bookId, today, latest, onClose, onReread }: { bookId: string; today: string; latest: EmployerProfileView | null; onClose: () => void; onReread: () => void }) {
     const t = useHrT();
+    const locale = useLocale();
     const send = useHrSend();
     const commandIdFor = useCommandId();
     const [draft, setDraft] = useState(() => draftOf(latest));
     const [from, setFrom] = useState(today.slice(0, 7));
     const months = recentMonths(stepMonth(today.slice(0, 7), 1), 13).map((m) => ({ value: m, label: formatMonthYear(`${m}-01`) }));
+    // What the law gives for the month and the activity, where the rules list it.
+    const rules = rulesetForPeriod(from);
+    const ofActivity = rules && draft.activityCode.trim() !== '' ? accidentRateOf(draft.activityCode, rules) : null;
+    const lawful: Partial<Record<keyof Draft, string>> = {
+        ...(rules?.accidentBpByDivision ? { activityCode: t(ofActivity === 'NO_SUCH_ACTIVITY' ? 'erp.payroll.profile.problem.ACTIVITY_CODE_NOT_KID_2025' : 'erp.payroll.profile.hint.activityCode2025') } : {}),
+        ...(typeof ofActivity === 'number' ? { workAccident: t('erp.payroll.profile.hint.workAccidentIs', { rate: rateText(ofActivity, locale) }) } : {}),
+        ...(rules ? { night: t('erp.payroll.profile.hint.nightAtLeast', { rate: nightRateText(rules.minimumNightPerHourMilli, locale) }) } : {}),
+    };
     const set = (key: Exclude<keyof Draft, 'floors'>) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft({ ...draft, [key]: e.target.value });
     const text = (key: Exclude<keyof Draft, 'floors'>, over: { hint?: boolean; numeric?: boolean; max?: number } = {}) => (
-        <FormField label={t(`erp.payroll.profile.field.${key}`)} required description={over.hint ? t(`erp.payroll.profile.hint.${key}`) : undefined}>
+        <FormField label={t(`erp.payroll.profile.field.${key}`)} required description={over.hint ? (lawful[key] ?? t(`erp.payroll.profile.hint.${key}`)) : undefined}>
             <Input id={`erp-payroll-profile-${key}`} value={draft[key]} inputMode={over.numeric ? 'decimal' : undefined} maxLength={over.max ?? 20} onChange={set(key)} />
         </FormField>
     );

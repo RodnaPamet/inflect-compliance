@@ -65,9 +65,13 @@ const routes = repoRelativeFiles()
 const surface = new Map(routes.map((r) => [r.slice(JOURNAL_PREFIX.length + 1), methodsOf(r)]));
 const mutatingRoutes = [...surface.entries()].filter(([, ms]) => ms.some((m) => MUTATING.includes(m as never)));
 
-/** The blank-line-separated paragraphs of CLAUDE.md that mention this surface. */
+/**
+ * The blank-line-separated paragraphs of the JML guide that mention this
+ * surface. The guide holds what CLAUDE.md said about identity lifecycle before
+ * that section moved out of it (CLAUDE.md points to it).
+ */
 function journalParagraphs(): string[] {
-    const md = fs.readFileSync(path.join(REPO_ROOT, 'CLAUDE.md'), 'utf8');
+    const md = fs.readFileSync(path.join(REPO_ROOT, '.claude/guides/identity-jml.md'), 'utf8');
     // `identity-write-journal` rather than the `admin/`-prefixed path: the
     // paragraphs spell it both ways, and matching only the longer form made the
     // correction invisible to this guard the first time round.
@@ -94,7 +98,7 @@ describe('the journal surface census', () => {
     });
 });
 
-describe('CLAUDE.md describes that surface truthfully', () => {
+describe('the JML guide describes that surface truthfully', () => {
     it('finds the paragraphs at all', () => {
         expect(journalParagraphs().length).toBeGreaterThan(0);
     });

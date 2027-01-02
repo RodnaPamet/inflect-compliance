@@ -115,6 +115,11 @@ describe('blockers', () => {
             { code: 'DRAFT_JOURNAL', ref: 'J-1', count: 7 }, { code: 'ASSETS_AWAITING_APPROVAL', ref: 'A-1, A-2', count: 2 }, { code: 'DRAFT_JOURNAL', ref: 'J-2', count: 7 },
         ])).toEqual([{ code: 'DRAFT_JOURNAL', refs: ['J-1', 'J-2'], count: 7 }, { code: 'ASSETS_AWAITING_APPROVAL', refs: ['A-1', 'A-2'], count: 2 }]);
     });
+    it('keeps the amount the records come to, and makes up none that is not known', () => {
+        const named = (ref: string, amountMinor?: string) => ({ code: 'VAT_NOT_CLAIMED', ref, count: 2, ...(amountMinor ? { amountMinor } : {}) });
+        expect(groupBlockers([named('1', '1160'), named('2', '1160')])).toEqual([{ code: 'VAT_NOT_CLAIMED', refs: ['1', '2'], count: 2, amountMinor: '1160' }]);
+        expect(groupBlockers([named('1'), named('2')])[0]).not.toHaveProperty('amountMinor');
+    });
     it('counts the lines where no count came, and prints no code as a record', () => {
         expect(groupBlockers([{ code: 'SALE_HELD', ref: 'NO_RATE' }, { code: 'SALE_HELD', ref: 'NO_ACCOUNT' }, { code: 'VAT_RULES_MISSING' }])).toEqual([
             { code: 'SALE_HELD', refs: [], count: 2 }, { code: 'VAT_RULES_MISSING', refs: [], count: 1 },
@@ -122,7 +127,7 @@ describe('blockers', () => {
     });
     it.each([
         ['IMPORT_MISSING', 'balances'], ['ITEM_PENDING', 'balances'], ['REVERSAL_DUE', 'entries'], ['RESULT_NOT_TRANSFERRED', 'entries'], ['DRAFT_JOURNAL', 'journals'],
-        ['VAT_RETURN_MISSING', 'vat'], ['VAT_NOT_REGISTERED', null], ['ASSET_CHANGES_UNDECIDED', 'assets'], ['DEPRECIATION_NOT_POSTED', 'assets'], ['BILL_NOT_POSTED', null],
+        ['VAT_RETURN_MISSING', 'vat'], ['VAT_NOT_REGISTERED', null], ['VAT_NOT_CLAIMED', 'vat'], ['ASSET_CHANGES_UNDECIDED', 'assets'], ['DEPRECIATION_NOT_POSTED', 'assets'], ['BILL_NOT_POSTED', null],
         ['BANK_MATCH_NOT_APPROVED', 'bankMatches'], ['BANK_UNMATCH_NOT_APPROVED', 'bankMatches'], ['BANK_STATEMENT_GAP', 'bank'], ['BANK_OTHER_CURRENCY', null],
     ])('sends a person who clears %s to %p', (code, place) => {
         expect(closeBlockerPlace(code)).toBe(place);

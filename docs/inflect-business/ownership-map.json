@@ -28,6 +28,7 @@
     "api:admin/flue-wiring": {"owner": "PLATFORM", "note": "AI settings are Platform settings of the one admin console (U24). See page:agent-runs."},
     "api:admin/hosted-managed-agents": {"owner": "PLATFORM", "note": "AI settings are Platform settings of the one admin console (U24). See page:agent-runs."},
     "api:admin/identity-account-protection": {"owner": "GRC"},
+    "api:admin/identity-entitlement-map": {"owner": "GRC"},
     "api:admin/identity-joiner-passes": {"owner": "GRC"},
     "api:admin/identity-leaver-passes": {"owner": "GRC"},
     "api:admin/identity-write-journal": {"owner": "GRC"},

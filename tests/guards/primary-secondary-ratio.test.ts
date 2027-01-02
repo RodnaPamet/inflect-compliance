@@ -930,11 +930,17 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // 2027-01-01 — Infleqt Audit 8b, the exceptions of a margin: 396 -> 399. Three are
 // earned, as an ageing's are: the save of the one decision form beside the list, and
 // the conclusion's two acts, review and conclude, shown one at a time.
-//
-// 2027-01-01 — the company papers list (Inflect Business P38): 399 -> 401. The
+// 2027-01-01 — Inflect Business P31, receivables: 399 -> 400. One is earned:
+// "Review reminders", the page's one header act. Its dialogs commit through the
+// shared `ActModal`, and every other button of the page is secondary.
+// 2027-01-01 — Inflect Business P31, mandates: 400 -> 401. One is earned: "Mandate"
+// with its plus, the header act of the page that records who may file.
+// 2027-01-02 — the joiner's department map (F2): 401 -> 402. One is earned: the save
+// of the rule dialog. The section's Add button is secondary.
+// 2027-01-01 — the company papers list (Inflect Business P38): 402 -> 404. The
 // commit of each of its two dialogs: setting up the list, and recording that a
 // paper does not apply. Every opener on the page is secondary or a link.
-const MAX_PRIMARY_COUNT = 401;
+const MAX_PRIMARY_COUNT = 404;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

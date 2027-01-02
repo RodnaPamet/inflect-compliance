@@ -4,7 +4,7 @@
  * one; a closed window says so; a module not held is not shown.
  */
 import * as React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
 
 let mockLocale: 'en' | 'bg' = 'en';
@@ -16,6 +16,8 @@ const read = (path: string) => {
     return reads[path];
 };
 jest.mock('@/lib/hooks/use-tenant-swr', () => ({ useTenantSWR: (path: string) => read(path) }));
+// The dialog of a member's access closes by the router where it is a page's own.
+jest.mock('next/navigation', () => ({ ...jest.requireActual('next/navigation'), useRouter: () => ({ back: jest.fn(), push: jest.fn(), refresh: jest.fn() }) }));
 jest.mock('@/lib/tenant-context-provider', () => ({
     useTenantHref: () => (p: string) => `/t/acme${p}`,
     useTenantContext: () => ({ tenantSlug: 'acme' }),
@@ -23,6 +25,7 @@ jest.mock('@/lib/tenant-context-provider', () => ({
 
 import { ModuleRecordsSection } from '@/app/t/[tenantSlug]/(app)/admin/modules/ModuleRecordsSection';
 import { EXPORT_KIND_LABEL_KEY, collectModuleExport, collectWholeModuleExport } from '@/app/t/[tenantSlug]/(app)/admin/modules/module-export-file';
+import { ERP_EXPORT_KINDS, ERP_EXPORT_NEEDS } from '@/lib/modules/erp/exports';
 import { PM_EXPORT_KINDS } from '@/lib/modules/pm/exports';
 import bg from '../../messages/bg.json';
 import en from '../../messages/en.json';
@@ -30,10 +33,13 @@ import en from '../../messages/en.json';
 const records = en.admin.modules.records;
 const NOT_GRANTED = (module: string) => ({ module, open: false, reason: 'MODULE_EXPORT_NOT_GRANTED' });
 
-function setStatuses(crm: unknown, erp: unknown = NOT_GRANTED('ERP'), pm: unknown = { module: 'PM', open: false, reason: 'MODULE_EXPORT_NOT_RELEASED' }) {
-    read('/admin/module-exports/CRM').data = crm;
-    read('/admin/module-exports/ERP').data = erp;
-    read('/admin/module-exports/PM').data = pm;
+/** An open export withholds nothing unless a test says so. */
+const whole = (status: object) => ('open' in status && status.open ? { withheld: [], ownAccess: null, ...status } : status);
+
+function setStatuses(crm: object, erp: object = NOT_GRANTED('ERP'), pm: object = { module: 'PM', open: false, reason: 'MODULE_EXPORT_NOT_RELEASED' }) {
+    read('/admin/module-exports/CRM').data = whole(crm);
+    read('/admin/module-exports/ERP').data = whole(erp);
+    read('/admin/module-exports/PM').data = whole(pm);
 }
 
 const createObjectURL = jest.fn(() => 'blob:export');
@@ -132,6 +138,51 @@ it('a download reads every page, then saves one file', async () => {
     click.mockRestore();
 });
 
+describe('a download that meets trouble', () => {
+    const body = { contract: 'inflect-crm-export/1', module: 'CRM', kind: 'accounts', phase: 'ACTIVE', exportedAt: '2026-12-19T10:00:00.000Z', rows: [{ id: 'a1' }], nextCursor: null };
+    const start = () => {
+        setStatuses({ module: 'CRM', open: true, phase: 'ACTIVE', contract: 'inflect-crm-export/1', kinds: ['accounts'] });
+        render(<ModuleRecordsSection />);
+        fireEvent.click(screen.getByTestId('module-export-CRM-accounts'));
+    };
+
+    it('says that the server does not answer, and goes on by itself', async () => {
+        jest.useFakeTimers();
+        try {
+            let asked = 0;
+            (globalThis as { fetch?: unknown }).fetch = jest.fn(async () => {
+                asked += 1;
+                if (asked === 1) throw new TypeError('Failed to fetch');
+                return { ok: true, status: 200, json: async () => body };
+            });
+            const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+            start();
+            await act(async () => void (await jest.advanceTimersByTimeAsync(100)));
+            expect(screen.getByTestId('module-export-running-CRM')).toHaveTextContent(records.unanswered);
+            await act(async () => void (await jest.advanceTimersByTimeAsync(6_000)));
+            expect(screen.getByTestId('module-export-done-CRM')).toHaveTextContent('1 record in one file.');
+            // The file keeps its address for a while: a browser may still be writing it.
+            expect(revokeObjectURL).not.toHaveBeenCalled();
+            await act(async () => void (await jest.advanceTimersByTimeAsync(60_000)));
+            expect(revokeObjectURL).toHaveBeenCalledWith('blob:export');
+            click.mockRestore();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('says so when the browser could not keep the records, and saves nothing', async () => {
+        (globalThis as { fetch?: unknown }).fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => body }));
+        const lost = jest.spyOn(FileReader.prototype, 'readAsArrayBuffer').mockImplementation(function (this: FileReader) {
+            setTimeout(() => this.onerror?.(new ProgressEvent('error') as ProgressEvent<FileReader>), 0);
+        });
+        start();
+        expect(await screen.findByTestId('module-export-failed-CRM')).toHaveTextContent(records.diskFull);
+        expect(createObjectURL).not.toHaveBeenCalled();
+        lost.mockRestore();
+    });
+});
+
 it('a refusal part way saves nothing and shows the server’s reason', async () => {
     setStatuses({ module: 'CRM', open: true, phase: 'ENDED_EXIT_WINDOW', contract: 'inflect-crm-export/1', kinds: ['accounts'] });
     (globalThis as { fetch?: unknown }).fetch = jest.fn(async () => ({
@@ -182,10 +233,10 @@ describe('a module with many kinds (Islestone module 8.3a)', () => {
         expect(screen.getAllByRole('button')).toHaveLength(1);
         expect(screen.getByRole('combobox', { name: records.chooseLabel })).toHaveTextContent(records.everything);
         fireEvent.click(screen.getByTestId('module-export-PM-download'));
-        expect(await screen.findByTestId('module-export-done-PM')).toHaveTextContent('Everything is saved in one file: 10 records.');
+        expect(await screen.findByTestId('module-export-done-PM')).toHaveTextContent('Everything is in one file: 10 records.');
         expect(asked).toEqual(kinds);
         const lines = (await textOf((createObjectURL.mock.calls[0] as unknown as [Blob])[0])).trimEnd().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
-        expect(lines[0]).toEqual({ contract: open.contract, module: 'PM', exportedAt: '2027-03-01T10:00:00.000Z', rowCount: 10, kinds });
+        expect(lines[0]).toEqual({ contract: open.contract, module: 'PM', exportedAt: '2027-03-01T10:00:00.000Z', readUntil: '2027-03-01T10:00:00.000Z', rowCount: 10, kinds });
         expect(lines.slice(1).filter((line) => line.kind === 'items')).toEqual([{ kind: 'items', record: { id: 'i1' } }, { kind: 'items', record: { id: 'i2' } }]);
         expect(lines).toHaveLength(11);
         click.mockRestore();
@@ -193,7 +244,7 @@ describe('a module with many kinds (Islestone module 8.3a)', () => {
 
     it('a refusal at any kind saves nothing', async () => {
         const answers = (kind: string) => (kind === 'items' ? ({ ok: false, status: 409, json: async () => ({ error: { message: 'Closed.' } }) } as Response) : ({ ok: true, status: 200, json: async () => page(kind, [{ id: kind }]) } as Response));
-        const read = await collectWholeModuleExport('PM', kinds, async (kind) => answers(kind));
+        const read = await collectWholeModuleExport({ module: 'PM', kinds, withheld: [] }, async (kind) => answers(kind));
         expect(read).toEqual({ ok: false, kind: 'REFUSED', body: { error: { message: 'Closed.' } } });
     });
 
@@ -206,17 +257,17 @@ describe('a module with many kinds (Islestone module 8.3a)', () => {
         const read = await collectModuleExport('PM', 'items', async (cursor) => {
             cursors.push(cursor);
             return answers.shift()!;
-        }, undefined, wait);
+        }, undefined, { wait });
         expect(read).toMatchObject({ ok: true, file: { rowCount: 1 } });
         expect(waited).toEqual([7, 10, 90]);
         expect(cursors).toEqual([null, null, null, null]);
-        expect(await collectModuleExport('PM', 'items', async () => limited('1'), undefined, wait)).toMatchObject({ ok: false, kind: 'REFUSED' });
+        expect(await collectModuleExport('PM', 'items', async () => limited('1'), undefined, { wait })).toMatchObject({ ok: false, kind: 'REFUSED' });
         expect(waited).toHaveLength(8);
     });
 
-    it('names every kind the module exports, in both languages', () => {
+    it('names every kind Islestone and ERP export, in both languages', () => {
         const bg = jest.requireActual<typeof en>('../../messages/bg.json').admin.modules.records.kind as Record<string, string>;
-        for (const kind of PM_EXPORT_KINDS) {
+        for (const kind of [...PM_EXPORT_KINDS, ...ERP_EXPORT_KINDS]) {
             const key = EXPORT_KIND_LABEL_KEY[kind];
             expect({ kind, en: typeof (records.kind as Record<string, string>)[key!], bg: typeof bg[key!] }).toEqual({ kind, en: 'string', bg: 'string' });
         }
@@ -288,5 +339,109 @@ describe('the files among the records', () => {
         open(null);
         render(<ModuleRecordsSection />);
         expect(screen.queryByRole('button', { name: records.filesShow })).toBeNull();
+    });
+});
+
+/** The records no role shows, an owner's included (#6956). */
+describe('the records that need more access', () => {
+    const withheld = Object.entries(ERP_EXPORT_NEEDS).map(([kind, needs]) => ({ kind, needs }));
+    const OWN = { membershipId: 'm-1', email: 'owner@example.test', held: [] as string[] };
+    const open = (more: object) => setStatuses(NOT_GRANTED('CRM'), { module: 'ERP', open: true, phase: 'ENDED_EXIT_WINDOW', contract: 'inflect-erp-export/2', kinds: ERP_EXPORT_KINDS, filesKind: null, ...more });
+
+    it.each([['en', en], ['bg', bg]] as const)('are named with what each needs, and cannot be chosen (%s)', async (lang, words) => {
+        mockLocale = lang;
+        const t = words.admin.modules.records;
+        const actions = words.admin.roles.actions;
+        open({ withheld, ownAccess: OWN });
+        const { container } = render(<ModuleRecordsSection />);
+        const notice = screen.getByTestId('module-export-withheld');
+        expect(within(notice).getAllByRole('listitem')).toHaveLength(withheld.length);
+        expect(notice).toHaveTextContent(t.withheldOwn);
+        expect(notice).toHaveTextContent(t.withheldKind.replace('{kind}', t.kind.absence).replace('{access}', `${actions.payroll_view}, ${actions.medical_view}`));
+        expect(notice).not.toHaveTextContent(t.kind.books);
+        expect(await axe(container)).toHaveNoViolations();
+
+        fireEvent.click(screen.getByRole('combobox', { name: t.chooseLabel }));
+        const option = (name: string) => screen.getByRole('option', { name: new RegExp(`^${name}`) });
+        await waitFor(() => expect(option(t.kind.bank)).toHaveAttribute('aria-disabled', 'true'));
+        expect(option(t.kind.books)).not.toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it('are left out of the one file, which says so in its first line', async () => {
+        open({ withheld, ownAccess: null });
+        const asked: string[] = [];
+        (globalThis as { fetch?: unknown }).fetch = jest.fn(async (url: string) => {
+            const kind = new URL(url, 'http://x').searchParams.get('kind')!;
+            asked.push(kind);
+            return { ok: true, status: 200, json: async () => ({ contract: 'inflect-erp-export/2', module: 'ERP', kind, phase: 'ENDED_EXIT_WINDOW', exportedAt: '2027-03-01T10:00:00.000Z', rows: [{ id: kind }], nextCursor: null }) };
+        });
+        const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        render(<ModuleRecordsSection />);
+        // Somebody who may not give the access is told whom to ask, and offered no button for it.
+        expect(screen.getByTestId('module-export-withheld')).toHaveTextContent(records.withheldAsk);
+        expect(screen.queryByTestId('module-export-own-access')).toBeNull();
+        const kinds = ERP_EXPORT_KINDS.filter((kind) => !(kind in ERP_EXPORT_NEEDS));
+        fireEvent.click(screen.getByTestId('module-export-ERP-download'));
+        expect(await screen.findByTestId('module-export-done-ERP')).toHaveTextContent(`In one file, without the records that need more access: ${kinds.length} records.`);
+        expect(asked).toEqual(kinds);
+        const blob = (createObjectURL.mock.calls[0] as unknown as [Blob])[0];
+        const text = await new Promise<string>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.readAsText(blob);
+        });
+        expect(JSON.parse(text.slice(0, text.indexOf('\n')))).toMatchObject({ rowCount: kinds.length, kinds, withheld: withheld.map((w) => w.kind) });
+        click.mockRestore();
+    });
+
+    it('an owner gives themselves the access here, and the export is read again', async () => {
+        open({ withheld, ownAccess: OWN });
+        const sent: [string, string][] = [];
+        (globalThis as { fetch?: unknown }).fetch = jest.fn(async (url: string, init: { body: string }) => {
+            sent.push([url, init.body]);
+            return { ok: true, status: 200, json: async () => ({ restrictedAccess: ['erp.payroll_view'] }) };
+        });
+        render(<ModuleRecordsSection />);
+        fireEvent.click(screen.getByTestId('module-export-own-access'));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('checkbox', { name: en.admin.roles.actions.payroll_view }));
+        fireEvent.click(within(dialog).getByRole('button', { name: en.admin.members.save }));
+        await waitFor(() => expect(read('/admin/module-exports/ERP').mutate).toHaveBeenCalledTimes(1));
+        expect(sent).toEqual([['/api/t/acme/admin/members/m-1/restricted-access', JSON.stringify({ keys: ['erp.payroll_view'] })]]);
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('once the window has closed, the access that was given for it can still be taken back', () => {
+        setStatuses(NOT_GRANTED('CRM'), { module: 'ERP', open: false, reason: 'MODULE_EXPORT_WINDOW_CLOSED', ownAccess: { ...OWN, held: ['erp.payroll_view'] } });
+        render(<ModuleRecordsSection />);
+        expect(screen.getByText(records.accessKept)).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('module-export-own-access'));
+        expect(within(screen.getByRole('dialog')).getByRole('checkbox', { name: en.admin.roles.actions.payroll_view })).toBeChecked();
+    });
+
+    it('offers it as well where the module itself was taken from the organization, and says so once nothing is left', async () => {
+        const closed = NOT_GRANTED('ERP');
+        setStatuses(NOT_GRANTED('CRM'), { ...closed, ownAccess: { ...OWN, held: ['erp.payroll_view'] } });
+        (globalThis as { fetch?: unknown }).fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ restrictedAccess: [] }) }));
+        const { rerender } = render(<ModuleRecordsSection />);
+        fireEvent.click(screen.getByTestId('module-export-own-access'));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('checkbox', { name: en.admin.roles.actions.payroll_view }));
+        fireEvent.click(within(dialog).getByRole('button', { name: en.admin.members.save }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        // The server's next answer: nothing is held any more, and the button is gone.
+        setStatuses(NOT_GRANTED('CRM'), closed);
+        act(() => (document.activeElement as HTMLElement | null)?.blur());
+        rerender(<ModuleRecordsSection />);
+        expect(screen.queryByTestId('module-export-own-access')).toBeNull();
+        expect(screen.getByTestId('module-export-access-gone-ERP')).toHaveTextContent(records.accessTakenBack);
+        expect(screen.getByTestId('module-export-access-gone-ERP')).toHaveFocus();
+    });
+
+    it('with every access held, nothing is withheld, and what was given can be taken back', () => {
+        open({ withheld: [], ownAccess: { ...OWN, held: ['erp.payroll_view'] } });
+        render(<ModuleRecordsSection />);
+        expect(screen.queryByTestId('module-export-withheld')).toBeNull();
+        expect(screen.getByTestId('module-export-own-access')).toHaveTextContent(records.withheldChange);
     });
 });

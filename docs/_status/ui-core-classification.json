@@ -162,7 +162,7 @@
  "src/components/layout/support-email.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "A React context for one email address the host hands down, and a line with a mailto link to it. Both strings go through next-intl (`common.support`), it names no product and no domain, holds no storage key and no brand token, and imports `@/components/ui/text-link` only."
+  "reason": "A React context for the two addresses the host hands down, support's email and the status page, and a line with a link to each. Its strings go through next-intl (`common.support`), it names no product and no domain, holds no storage key and no brand token, and imports `@/components/ui/text-link` only."
  },
  "src/components/layout/tenant-switcher.tsx": {
   "classification": "MIXED",
@@ -574,20 +574,30 @@
   "derivation": "audited",
   "reason": "Pure order/visibility transforms (toggle, reconcile, reorder, slot-merge) — no React, no storage access, no rendered copy. The brand prefix spelled literally in `reconcileOrder`'s defensive comment was its only coupling and #3046 removed it: the comment now names the caller's column-visibility storage key without the prefix, which stays accurate precisely because the key is the caller's, not this module's."
  },
- "src/components/ui/combobox/index.tsx": {
-  "classification": "MIXED",
+ "src/components/ui/combobox/combobox-panel.tsx": {
+  "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "860-line generic option picker. Clean on four of five axes: every string resolves via `useTranslations(\"ui.combobox\")` → `getComboboxMessages` (including the trigger's aria-label fallback `t(\"triggerLabel\")` at :442), imports are only `@inflect/ui/lib/cn` plus sibling ui modules, no storage, and no brand token used as text. The one coupling is a GRC entity named as the motivating example in a layout comment: the wrap-rather-than-truncate rationale at :757-760 says a narrow dropdown was \"clipping full entity names like asset titles\", and Asset is a product register (`prisma/schema/assets.prisma`). Prose only — nothing reaches the screen, so vendoring this file costs one comment edit. The rest of what prose names is repo-internal roadmap rather than GRC vocabulary: Epic 55 and Epic-54 in the header prose (:9, :12, :14), Epic 68 in two inline comments (:268, :637), and `useTenantSWR` in the TODO block at :2-5. One precision on the copy axis — `t(\"triggerLabel\")` is called on the namespace translator directly, not through `getComboboxMessages`, so it is the one string with no English `safeT` fallback behind it."
+  "reason": "What a picker shows when it is open: search box, options, \"Create\" row, and the keys for all three. Imports are only `cmdk` (its text comparison), `next-intl`, `@inflect/ui` and sibling ui modules. The one string of its own is `loading` from `common.ui`; the others come in as props. No domain terms, no storage, no brand token."
+ },
+ "src/components/ui/combobox/index.tsx": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "Generic picker of one or several options: the props, the trigger, the choice, open and closed, and the names a screen reader hears. Every string resolves through `ui.combobox` or is a prop; imports are `lucide-react`, `next-intl`, `@inflect/ui/lib/cn` and sibling ui modules. No domain terms in code or comments, no storage, no brand token."
  },
  "src/components/ui/combobox/messages.ts": {
   "classification": "MIXED",
   "derivation": "audited",
   "reason": "A copy-resolution module: `getComboboxMessages(t)` routes all four combobox strings through next-intl, and `COMBOBOX_DEFAULT_MESSAGES` is the last-resort fallback for a translator that throws or returns empty. The English literals match rule 1 literally (copy-parameter defaults), so I report them — but flagging the other direction too: this is a DELIBERATE, documented design, not an oversight (the header at :15-16 states the values are reached only when a translator throws or returns empty, and `safeT` at :45-51 is that catch), so deleting them would leave the combobox blank rather than untranslated."
  },
+ "src/components/ui/combobox/option-row.tsx": {
+  "classification": "GENERIC",
+  "derivation": "audited",
+  "reason": "One option of the picker, drawn alike in a short and a long list: checkbox or tick, icon, label, description and the tooltip that says why it cannot be picked. No string of its own, no domain terms, no storage, no brand token."
+ },
  "src/components/ui/combobox/virtualized-options.tsx": {
   "classification": "GENERIC",
   "derivation": "audited",
-  "reason": "488-line windowed option list with a bespoke keyboard layer and offscreen-canvas line-count measurement for wrapped-row heights. Clean on all five: zero strings beyond key names (\"ArrowDown\", \"Enter\", \"Home\") and a font stack, zero vocabulary hits, no storage, no brand-as-text, and imports confined to `@inflect/ui/lib/cn`, `@/components/ui/virtualized-list` and siblings."
+  "reason": "The rows of a long option list, of which only those in view are drawn, with an offscreen-canvas count of wrapped lines for their heights. No string but a font stack, no domain terms, no storage, no brand token; imports are the shared `virtualized-list` and siblings."
  },
  "src/components/ui/confirm-dialog.tsx": {
   "classification": "GENERIC",

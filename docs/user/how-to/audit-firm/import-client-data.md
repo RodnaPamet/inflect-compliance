@@ -40,6 +40,7 @@ To stop an import, open it and click **{{ui:auditDatasets.detail.stop}}**. Anybo
 
 - An import that is {{ui:auditDatasets.status.COMPLETE}} shows its totals, its rows with their row numbers in the file, and what the file did not have. A field the file does not have reads **{{ui:auditDatasets.detail.notInFile}}**, never zero.
 - Everybody who can see the audit can see the data. The client never does.
+- If the request is reopened after the import, the data and everything made from it say so. See [One import](../../guide/comply/client-data-detail.md).
 - The next file with the same column names is filled in as you left this one.
 - The data is added up by item and by month once, by itself. The page says when that is ready; you can read the rows meanwhile.
 

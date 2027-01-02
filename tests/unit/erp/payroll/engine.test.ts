@@ -527,6 +527,7 @@ describe('people left to a specialist', () => {
         ['INPUT_INVALID', 'half a cent', july({ components: [component('BONUS', 0.5)] })],
         ['INPUT_INVALID', 'a contract outside the month', july({ segments: [segment({ to: '2026-08-02' })] })],
         ['INPUT_INVALID', 'three employer days', july({ time: { REGULAR: days(20), SICKNESS: days(3) }, sickness: [{ ...spell, employerDays: 3 }] })],
+        ['COMPONENT_NOT_IN_RULES', 'food vouchers before the rules that tax them', july({ components: [component('FOOD_VOUCHER', 10_000)] })],
         ['INPUT_INVALID', 'a component twice', july({ components: [component('BONUS', 1), component('BONUS', 1)] })],
     ];
 
@@ -535,7 +536,9 @@ describe('people left to a specialist', () => {
     });
 
     it('covers every reason there is', () => {
-        expect([...new Set(cases.map(([code]) => code))].sort()).toEqual([...PAYROLL_ISOLATIONS].sort());
+        // These three exist only under the rules of 2027, and rules-2027.test.ts holds them.
+        const of2027 = ['FOOD_VOUCHERS_ABOVE_LIMIT', 'PAY_BELOW_MINIMUM', 'SECOND_EMPLOYMENT_RELIEFS'];
+        expect([...new Set(cases.map(([code]) => code)), ...of2027].sort()).toEqual([...PAYROLL_ISOLATIONS].sort());
     });
 
     it('takes a deduction that leaves exactly nothing', () => {
