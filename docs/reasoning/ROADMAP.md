@@ -317,6 +317,7 @@ context, no route, no UI, no schema change. The generic `reach` lives beside it.
 | Which workspaces get the pilot? | None yet. After the counts the owner chose to wait for customers | Nothing to build |
 | An Editor and a Reader can open ERP's books, and see there what customers owe. Should that change? | No. The user guide says how to give a seller a custom role without ERP | Nothing to build |
 | Six repairs were found by F4's first slice. Are they built? | Yes, all six | Yes, in the change that carries this line (1 January 2027) |
+| A bill is moved to a later month by a second person, and part of its tax is claimed nowhere. Should its own month wait? | No. Warn, and do not hold the month. Repair the false objection found beside it | Yes, both (1 January 2027; F4's row 7) |
 | Are counted tests and seeded random tests accepted where they replaced human or live ones? | Yes, as final. Reviews by people stay open | Nothing to build |
 
 **NIS2's mappings, in production** (`VM check`, run 53061321609, 1 January 2027, six live workspaces, counts only).
@@ -341,21 +342,22 @@ evidence.
 
 ### What was replaced, and who agreed
 
-The plan of 13 December is not the plan as first written, and it changed again while it was built. **"Not asked" means
-the owner has not agreed, and may still say no.**
+The plan of 13 December is not the plan as first written, and it changed again while it was built. **The owner has been
+asked about every replacement. The last four were accepted on 1 January 2027.** One row was no replacement but a mistake,
+and nobody agreed to it: the PASS the builder gave. It was decided again.
 
 | What the plan asked for | What replaced it | Why | Did the owner agree? |
 |---|---|---|---|
 | A time and memory gate: 20 per cent faster, five warmups, 30 runs | Counted work: reads and statements. Times are recorded, never a gate | Timing a graph of tens of rows measures noise | Yes, 31 December 2026 |
 | 180 review questions written by hand, 60 for development and 120 held out | Seeded random workspaces checked against the real sweeps, with a held-out range | The sweeps are the rule; a hand answer tests one reading of it | Yes, 31 December 2026 |
-| Comparing any two dates, over frozen mapping revisions | Today against a later date | Links are deleted and strengths overwritten, so a past state cannot be rebuilt | Not asked about the replacement. Asked about history on 31 December 2026, and built: any two days from the day the record began |
-| A frozen dataset with one held-out run to pick a method | Fixed rules | Nothing is tuned, so there is nothing to pick | Not asked |
+| Comparing any two dates, over frozen mapping revisions | Today against a later date | Links are deleted and strengths overwritten, so a past state cannot be rebuilt | Yes, 1 January 2027. Asked about history on 31 December 2026, and built: any two days from the day the record began |
+| A frozen dataset with one held-out run to pick a method | Fixed rules | Nothing is tuned, so there is nothing to pick | Yes, 1 January 2027 |
 | PASS only with an independent review | PASS given by the builder | None: it was wrong. Decided again on 25 December | Nobody agreed to it |
-| A source revision on every result, checked before use | The time each answer was worked out | Nothing is stored; each request reads and authorizes again | Not asked |
+| A source revision on every result, checked before use | The time each answer was worked out | Nothing is stored; each request reads and authorizes again | Yes, 1 January 2027 |
 | Sellers see a permitted status in the evidence chain | Finance reviewers only | Stricter than the plan | Yes, 18 December 2026 |
 | A switch to hide the evidence chain | CRM's own flag, grant and opt-out | It belongs to the CRM module | Yes, 18 December 2026 |
 | New reports start switched off | The two mapping reports went live for everyone who can read frameworks | The owner chose to expose both | Yes, 18 December 2026. The wrong comparison could therefore not be turned off without a release |
-| A user test before release | The panel is off by default, with its study parked; the evidence chain is on wherever CRM is | None recorded | Not asked |
+| A user test before release | The panel is off by default, with its study parked; the evidence chain is on wherever CRM is | None recorded | Yes, 1 January 2027. The F2 study still waits for three reviewers |
 
 **A rule from this, for the next report:** it starts switched off, unless the owner says otherwise and the row says so.
 
@@ -445,26 +447,40 @@ behind Business P03–P26 and the audit snapshot receiver. Then that was true of
   | 4 | An accepted monthly SAF-T file, and then the month's books changed | "Changed since it was filed": the calendar and the file's page. Reopening the month names the file |
   | 5 | An approved pay run that left somebody out, and a close that agreed without a word | The run's number, as a warning in the close. Not who, and not how many |
   | 6 | A hire whose start has passed and whose register record is not registered | A warning in the time month and when it is approved. A restricted hire is named to payroll only |
+  | 7 | A bill a second person moved to a later month, part of whose tax no month claims. Added on 1 January 2027 by the owner's decision | How much of such bills' tax is claimed nowhere, and their numbers: a warning in the close of the month they stand in. Before the year's share of partial credit is recorded it says that the amount is not known |
 
-- **Repairs 2 to 6 only warn.** They hold no month, and there is no new page, no migration and no new setting. None says
+- **Repairs 2 to 7 only warn.** They hold no month, and there is no new page, no migration and no new setting. None says
   that a correction is owed. A SAF-T file is compared by the journals posted since, never by its source hash: one new name in the master records
   would mark every file made before.
 - **Ordinary months raise nothing.** A year in one book, with 12 VAT returns, 3 VIES statements and 12 monthly SAF-T files,
   and three months of payroll, are prepared, filed and closed with no objection and no warning. Not in them: stock, foreign
   currency, a partial tax credit, imports, assets, the yearly SAF-T file and the annual statements.
-- **One bug was repaired on the way.** A month's VAT return and VIES statement were read in the order their rows happened to
+- **Two bugs were repaired on the way.** A bill taken back out of a filed month, entered again and then moved by a second
+  person was objected to for its whole tax although the books were right; a moved bill now meets the one taken back, as far
+  as its own tax goes. And a month's VAT return and VIES statement were read in the order their rows happened to
   have, and a SAF-T file keeps a hash of their ids in that order. The service and the id decide the order now
   (`frozenPackagesInTx`).
 - **Known limits.**
   - A late bill of which only a part may be deducted still gets an objection for the rest, until a second person moves it to
-    the later month. That was so before.
-  - **Follow-up:** a bill a second person moved to another month is accepted whole, even if part of its tax is not claimed
-    there. That was so before too.
+    the later month. That was so before. Once its own month's return is accepted, the other way out that leaves it
+    as it is, is to take the bill back and enter it again under another number.
+  - **A bill a second person moved is accepted whole, and the tax that no month claims is said as a warning (row 7).** The
+    owner decided on 1 January 2027: warn, do not hold the month. A month that waited could be put right only by taking the
+    bill back and entering it again under a number the supplier did not give it, because no journal and no closing entry may
+    touch a VAT account. So the tax stays on the account until somebody does that, or until ERP has a way to take posted tax
+    that is not deducted to the cost. If the year's share of partial credit is recorded again, the amount moves with it. The
+    yearly correction of partial credit is not in it. The amount is counted bill by bill, so it may differ from the return
+    by up to half a cent for each bill with a partial credit.
+  - **A late bill taken back while the later month still claims its tax is not told apart.** February's close says nothing,
+    and it is right: nothing stands in February. March's return lists the 16.00 as a correction of an earlier month, for a
+    person to sign, as it lists every late claim. It does not say that the bill is gone. March's close agrees with what was
+    signed. Tried on 1 January 2027 and recorded by a test. Not to be built now.
   - A VIES statement approved and not filed yet, and then made short, is not marked. A return recorded as filed with no file
     in the product cannot be compared. The yearly asset file and the files made on request are not covered.
 - **What waits for people.** The fixtures were built and run by an agent. No person has read them, so none counts as approved.
   - *An accountant or a tax lead:* (1) is a bill claimed straight in a later month rightly taken as explained in its own, and
-    what should happen when only part of its tax may be deducted; (2) does "changed since it was filed" ever mean that a
+    what should happen when only part of its tax may be deducted: where does the rest go, on which day, and may the month
+    wait for it; (2) does "changed since it was filed" ever mean that a
     correction is owed, for VAT, VIES or SAF-T, and by when; (3) should a missing VIES statement hold the month?
   - *A payroll reviewer*, on the payroll fixtures as a separate set: (4) may the close say that a run left somebody out, in a
     small group too; (5) should a hire not registered yet hold the time month?
@@ -644,7 +660,7 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 | F2, the reviewer study: the material is prepared; what is left is three people's time, and then a measurement on real workspaces | No code |
 | F3, what is left of its plan: orders 2 and 3 | S to M, and S |
 | F4, what is left: three people read the fixtures and answer five questions | No code |
-| F4, the follow-up: a bill a second person moved is accepted only as far as its tax is claimed | S |
+| F4, a way to take posted tax that is not deducted to the cost. The warning on a moved bill then has something to send a person to. After the accountant's answer (1) | M |
 | F5, what is left: the person test | No code |
 | F6, turning both slices on for a pilot and counting what they flag | S to prepare, then some weeks of use |
 
@@ -652,7 +668,7 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 
 | Done | Can be done now, by anybody on the code | Blocked, and by whom |
 |---|---|---|
-| The framework comparison, repaired (F1, #6769) | F4's follow-up: a bill a second person moved is accepted only as far as its tax is claimed | **The owner:** accept or refuse the replacements still marked "Not asked" above |
+| The framework comparison, repaired (F1, #6769) | — | — |
 | The evidence-gap panel, repaired (F2, #6776), off by default | — | — |
 | The invoice evidence chain, repaired (F3, #6781) | — | **Customers:** the owner waits for them before choosing CRM pilot workspaces and where the panel is switched on |
 | Every scenario F0, F1, F2 and C4 named (FC1, #6794) | — | **Customers:** run `evidence-gap-prevalence` and `evidence-chain-prevalence` again once a real workspace uses CRM or holds more evidence |
@@ -661,7 +677,7 @@ An engineer's guess, to compare pieces with each other. S is one pull request, M
 | An invoice ERP also issued is named, and blocks a second one until it is settled (F5) | — | — |
 | The offline half of F3 (FC2), compared with the product's own count; what the product does itself is removed. F3's order 1: a request reopened after its file was imported is said on the data and on the work that stands on it | — | **People:** a GRC lead reads the F0 fixtures; three reviewers for the F2 study, and after it real workspaces to measure review time on; a finance reviewer for F5; an owner with an operator for F6; a controller, a tax lead and a payroll reviewer for F4's fixtures |
 | The stop-and-reopen rehearsal, the switch drill and the shadow runs (FC2) | — | **Other work:** F3 on an audit firm that uses the product; real refusals in F5 on a real accounting provider |
-| F4's first slice, run, and the six gaps it found, repaired | — | — |
+| F4's first slice, run, and the six gaps it found, repaired. Its follow-up, a moved bill whose tax is not all claimed, is said as a warning and holds nothing | — | **People:** an accountant says where tax that is not deducted goes; then ERP can be given a way to post it there |
 | History of links and mapping strength, and coverage on two dates, off by default | — | — |
 | Both of NIS2's representations count in inherited coverage, coverage on two dates and the evidence-gap panel | — | — |
 | A help guide for the evidence chain | — | — |

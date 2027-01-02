@@ -123,7 +123,7 @@ describe('typed records', () => {
             [importOf(['CUSTOMS_DECLARATION', 'NONE']), null],
             [typed('IN_DOM_20', '2026-06-11', 5_000, 1_000, noVat), 'SUPPLIER_VAT_NUMBER_MISSING'],
             [typed('OUT_EU_SERVICE', '2026-06-11', 7_000, 0, {}, { evidenceCodes: ['CONTRACT'] }), 'EU_VAT_NUMBER_MISSING'],
-            [typed('OUT_EU_SERVICE', '2026-06-11', 7_000, 0, german, { evidenceCodes: ['CONTRACT'] }), null],
+            [typed('OUT_EU_SERVICE', '2026-06-11', 7_000, 0, german, { evidenceCodes: ['CONTRACT'], numberProofRef: 'VIES 1' }), null],
             // The first thing missing is the one named.
             [typed('OUT_EU_SERVICE', '2026-06-11', 7_000, 0), 'EVIDENCE_MISSING'],
         ];

@@ -264,7 +264,8 @@
     "members": {
       "searchMembers": "Search members…",
       "noMembersMatch": "No members match",
-      "unassigned": "Unassigned"
+      "unassigned": "Unassigned",
+      "withoutSeat": "Has no seat in {module}. Only people with a seat can be chosen."
     },
     "chart": {
       "couldntLoadChart": "Couldn’t load chart",
@@ -24021,6 +24022,7 @@
       "ERP_ALLOCATION_REVERSED": "Open item match reversed",
       "ERP_DISPUTE_RAISED": "Open item disputed",
       "ERP_DISPUTE_RESOLVED": "Open item dispute resolved",
+      "ERP_LATE_INTEREST_RATE_RECORDED": "Half-year interest rate recorded",
       "ERP_DUE_REMINDERS_QUEUED": "Due reminders queued",
       "ERP_DUE_REMINDERS_WITHDRAWN": "Due reminders withdrawn",
       "ERP_EMPLOYMENT_OPENED": "Employment opened",
@@ -24897,6 +24899,7 @@
       "erp_crm_mapping": "ERP mapping to a CRM record",
       "erp_customer": "ERP customer",
       "erp_import_batch": "ERP import",
+      "erp_late_interest_rate": "Late interest rate",
       "erp_item": "ERP item",
       "erp_record": "ERP record",
       "erp_supplier": "ERP supplier",
@@ -35554,6 +35557,7 @@
         "financialStatements": "Financial statements",
         "cutover": "Move to ERP",
         "filings": "Tax filings",
+        "mandates": "Who may file",
         "stockValue": "Stock value",
         "stockCheck": "Stock check",
         "bank": "Bank",
@@ -35568,6 +35572,7 @@
         "customers": "Customers",
         "suppliers": "Suppliers",
         "books": "Company books",
+        "receivables": "Receivables",
         "deadlines": "Deadlines"
       },
       "overview": {
@@ -41288,6 +41293,7 @@
           "ERP_NAP_AUTHORITY_TAXPAYER": "This authorisation is for another company.",
           "ERP_NAP_AUTHORITY_UNKNOWN": "This authorisation cannot be used now. Choose another.",
           "ERP_PERSON_REQUIRED": "Only a signed-in person can do this.",
+          "ERP_PERSON_WITHOUT_SEAT": "This person has no seat in ERP. Choose somebody who has one.",
           "ERP_SAFT_CODE_UNKNOWN": "This code is not in the NRA’s list.",
           "ERP_SAFT_CURRENCY": "A SAF-T file is prepared only for books kept in euro.",
           "ERP_SAFT_PERIOD_NOT_LOCKED": "Close the period first, under Month close.",
@@ -43822,6 +43828,7 @@
           "ERP_CUTOVER_SIGN_OFF_SHORT": "The proof has to hold on the day of the move.",
           "ERP_CUTOVER_BACKUP_REQUIRED": "Choose two different people: one who keeps the deadlines, and a backup.",
           "ERP_CUTOVER_NOT_A_MEMBER": "Both people have to be active members of this workspace.",
+          "ERP_PERSON_WITHOUT_SEAT": "This person has no seat in ERP. Choose somebody who has one.",
           "ERP_CUTOVER_LAST_NUMBER": "Write the last number the former system used, up to ten digits.",
           "ERP_CUTOVER_TASK_KEY_REUSED": "The task of one line could not be made. Read the checklist again.",
           "ERP_CUTOVER_CHECKLIST_OPEN": "The checklist is not finished, so the figures were not frozen.",
@@ -44101,7 +44108,8 @@
           "moment": "Choose the day and the time.",
           "noticeHash": "The checksum has 64 characters, digits and the letters a to f.",
           "incomingNumber": "Write the incoming number as the NRA gave it.",
-          "rejectionCodes": "Write at least one error code."
+          "rejectionCodes": "Write at least one error code.",
+          "numberProof": "Name where the proof that the customer is a business is kept, or check its VAT number first."
         },
         "leaveOut": {
           "title": "Leave {number} out?",
@@ -44396,7 +44404,8 @@
           "ERP_NAP_AUTHORITY_REVOKED": "This authorisation was withdrawn. Choose another.",
           "ERP_FILING_NOT_OPEN": "This filing was already handed off or closed. Close this window and read the return again.",
           "ERP_TAX_APPROVER_OWNER_ONLY": "Only the workspace owner decides whether a second person is needed.",
-          "ERP_TAX_PROTOCOL_DIFFERS": "This bill has a protocol with another number. Close this window and open the document again to use it."
+          "ERP_TAX_PROTOCOL_DIFFERS": "This bill has a protocol with another number. Close this window and open the document again to use it.",
+          "ERP_TAX_EU_NUMBER_NOT_CONFIRMED": "VIES has not confirmed the customer’s VAT number. Check it, or name where other proof of the business is kept."
         },
         "approver": {
           "two": "Second person needed",
@@ -44418,6 +44427,22 @@
             "description": "From now on, whoever prepares or signs a return cannot approve it. Records already approved by one person stay approved and marked.",
             "confirm": "Ask for a second person"
           }
+        },
+        "number": {
+          "title": "The customer's VAT number",
+          "heading": "The customer's VAT number {number}",
+          "standing": {
+            "VALID": "Valid in VIES",
+            "INVALID": "Not valid in VIES",
+            "UNKNOWN": "VIES gave no answer",
+            "NONE": "Not checked in VIES"
+          },
+          "notConfirmed": "VIES has not confirmed this number. A service to a customer in the EU is reported without VAT only when the customer is a business. Check the number, or name where other proof is kept. Until then the document stays undecided.",
+          "openRecord": "Open the customer and its checks",
+          "proof": "Where other proof is kept",
+          "proofHint": "For example the number of a certificate from the tax authority of the customer’s country. Needed only when VIES does not confirm the number.",
+          "openInList": "VIES has not confirmed the VAT number.",
+          "atDecision": "VAT number when decided"
         }
       },
       "taxPackage": {
@@ -46702,6 +46727,7 @@
           "STOCK_LAYERS_DIFFER": "For some items the deliveries still in stock do not add up to the value of the item. Ask support for help.",
           "PAY_RUN_NOT_POSTED": "Some approved pay runs are not in the ledger yet, or their entry waits for a second person. Finish entering them.",
           "PAY_RUN_NOT_APPROVED": "Some pay runs that belong to this month are not approved yet. Approve them or discard them.",
+          "VAT_NOT_CLAIMED": "{amount} of the VAT on bills moved to a later month is claimed in no month. It stays on the VAT account.",
           "VIES_NOT_PREPARED": "The month has sales to businesses in other EU countries, and no VIES statement is prepared for it. Prepare it.",
           "VIES_CHANGED": "The filed VIES statement holds other sales than the month does now. Check whether it needs to be corrected.",
           "PAY_RUN_PEOPLE_LEFT_OUT": "An approved pay run of this month left somebody out, so these figures do not hold their pay. Check that it is handled separately.",
@@ -46714,6 +46740,7 @@
           "BANK_TRANSACTIONS_OPEN": "Some bank transactions are not in the books of this month yet. Match them, with a day in the month.",
           "BANK_OTHER_CURRENCY": "This bank account holds entries in a currency it is not kept in. Reverse them and post them again."
         },
+        "vatClaimNotKnown": "Part of the VAT on bills moved to a later month may be claimed in no month. How much is not known until the year's share of partial credit is recorded.",
         "blockerNamed": "Concerns: {names}",
         "blockerNamedMore": "Concerns: {names} and {more} more",
         "blockerCount": "Records: {count}",
@@ -46970,6 +46997,7 @@
           "ERP_FIELD_INVALID": "One of the fields cannot be saved as written.",
           "ERP_AMOUNT_INVALID": "Write each amount as a number with up to two decimals.",
           "ERP_PERSON_REQUIRED": "Only a signed-in person can do this.",
+          "ERP_PERSON_WITHOUT_SEAT": "This person has no seat in ERP. Choose somebody who has one.",
           "ERP_SECRET_REFUSED": "The text looks like a password or a key. Remove it.",
           "ERP_BOOK_ARCHIVED": "This book is archived, so nothing in it can change.",
           "ERP_POSTING_PAUSED": "Posting is paused while the books are being recovered. Try again later.",
@@ -48430,6 +48458,58 @@
             "SOCIAL_INSURANCE_DECLARATION": "Social insurance declaration",
             "SAF_T": "Standard audit file"
           },
+          "period": {
+            "month": "{month}.{year}",
+            "quarter": "quarter {quarter} of {year}",
+            "year": "{year}"
+          },
+          "nap": {
+            "title": "Paying the National Revenue Agency",
+            "waiting": "Somebody else still has to approve this amount. Pay it only after that.",
+            "code": "Payment type",
+            "codeMissing": "No code recorded. Look it up on the agency's own page.",
+            "codeDesc": "Which of the agency's accounts the tax goes to. Leave it empty if you are not sure.",
+            "codePlaceholder": "Choose a payment type",
+            "taxpayer": "Company number",
+            "document": "For which document",
+            "amount": "Amount",
+            "due": "Pay by",
+            "copy": {
+              "code": "Copy the payment type",
+              "taxpayer": "Copy the company number",
+              "document": "Copy the document",
+              "amount": "Copy the amount",
+              "due": "Copy the day"
+            },
+            "copied": "Copied",
+            "copyFailed": "It could not be copied. Select the text and copy it yourself.",
+            "account": "Copy the account from the agency's own page on the day you pay. Inflect keeps no account of the agency.",
+            "openSite": "Open the agency's page",
+            "card": "You can pay by card in the agency's portal, at no fee.",
+            "openPortal": "Open the portal",
+            "notFiled": "Paying does not show that the return was filed, and filing it does not show that it was paid."
+          },
+          "prepare": {
+            "action": "Prepare from a return",
+            "title": "Prepare from a tax return",
+            "description": "What approved returns leave to pay that no amount carries yet.",
+            "scope": "Read from approved VAT returns of the last 24 months and corporate tax returns of the last three years. Nothing here is marked filed or paid.",
+            "failed": "The returns could not be read. Close this and try again.",
+            "truncated": "There are more returns than one reading takes, so some are not listed. Add what is missing by hand.",
+            "none": "No approved return leaves tax that is not asked for already.",
+            "name": {
+              "VAT_RETURN": "VAT, {period}",
+              "CIT_ANNUAL_RETURN": "Corporate tax for {period}",
+              "CIT_ADVANCE": "Corporate tax instalment, {period}"
+            },
+            "left": "{amount} to pay by {day}",
+            "carried": "The return says {whole}. Amounts of {carried} stand or are paid already.",
+            "standsLower": "An amount for less stands already. Withdraw it first, then prepare the right one.",
+            "pick": "Prepare payment",
+            "openAmount": "Open the amount",
+            "close": "Close",
+            "check": "Filled in from the approved return. Check it against the return, then choose the payee and the account."
+          },
           "need": {
             "label": "Say what the amount is for.",
             "payee": "Choose the payee.",
@@ -49555,8 +49635,11 @@
           "services": "What they file",
           "delegationEvidenceRef": "Power of attorney",
           "delegationEvidenceRefHint": "Its number and date. If you file yourself, write “manager”.",
-          "keptAt": "Where the electronic signature is kept",
+          "keptAt": "Where the signature or the PIK is kept",
           "keptAtHint": "Only the name of the place, in Latin letters, for example office-safe.",
+          "credentialKind": "What they sign with",
+          "credentialKindHint": "VAT, VIES, the annual tax return and SAF-T take an electronic signature (KEP) only.",
+          "signsWith": "Signs with: {kind}",
           "validFrom": "From",
           "validTo": "Until",
           "validToHint": "At most a year. Record it again when it ends.",
@@ -49565,6 +49648,7 @@
             "services": "Choose at least one.",
             "delegationEvidenceRef": "Enter the document’s number and date. A comma or a bracket cannot be used here.",
             "secretRef": "Enter a short name of the place in Latin letters, for example office-safe.",
+            "credentialKind": "Choose one. VAT, VIES, the annual tax return and SAF-T take an electronic signature only, so a PIK is not enough for them.",
             "validFrom": "Choose the first day.",
             "validTo": "Choose a day after the first one, not in the past and at most a year later."
           },
@@ -49617,6 +49701,11 @@
           "REVOKED": "Ended",
           "NOT_YET_VALID": "Not in force yet"
         },
+        "napCredential": {
+          "KEP": "Electronic signature (KEP)",
+          "PIK": "Personal code from the NRA (PIK)",
+          "unknown": "not recorded"
+        },
         "napOutcome": {
           "OK": "The right is there",
           "MISMATCH": "The right is missing or different",
@@ -49662,6 +49751,7 @@
           "ERP_PARTY_MISMATCH": "The lines of a customers’ or suppliers’ account do not add up to its whole balance. Correct the lines or the balance.",
           "ERP_SECRET_REFUSED": "One of the fields looks like a password, a PIN or a key. Enter only names and document numbers.",
           "ERP_NAP_AUTHORITY_TOO_LONG": "The right can last at most a year. Choose an earlier last day.",
+          "ERP_NAP_CREDENTIAL_NOT_ACCEPTED": "The NRA does not take these services with a PIK. Choose an electronic signature, or leave out VAT, VIES, the annual tax return and SAF-T.",
           "ERP_NAP_AUTHORITY_SAME_PERSON": "You recorded it, so somebody else has to confirm it.",
           "ERP_NAP_AUTHORITY_NOT_REQUESTED": "It is no longer waiting for confirmation. Close this window and look again.",
           "ERP_NAP_ACTIVATION_CODE_INVALID": "The code is wrong or older than 24 hours. Check it, or have a new record made.",
@@ -49994,7 +50084,7 @@
           "addressMissing": "This customer has no address yet, and an invoice must show it.",
           "monthNotOpen": "The month of the issue day is not open in the books.",
           "taxPointDesc": "The day the service was finished, or an advance was received. It decides the VAT month.",
-          "issueDayDesc": "The same day, or up to five days after it.",
+          "issueDayDesc": "The same day, or up to five days after it. From 1 July 2028 an invoice may take ten.",
           "dueDayDesc": "The last day for the customer to pay.",
           "paymentDesc": "Cash and card are not offered: they need a fiscal receipt, which Inflect does not print.",
           "ibanDesc": "The account printed on the invoice.",
@@ -50009,7 +50099,10 @@
           "lineAmountWaiting": "The amount appears once the quantity and the price are filled in.",
           "rate": "{rate} %",
           "noVat": "0 % (no VAT)",
-          "groundDesc": "Printed on the invoice. The one that fits this customer is listed first."
+          "groundDesc": "Printed on the invoice. The one that fits this customer is listed first.",
+          "rateHint": "The base and the VAT are also printed in euro by this rate. Use the last one published when the VAT became due, usually on the tax event day.",
+          "ibanRule": "Your company’s bank account is printed on the invoice. From 1 July 2028 every invoice and note must show it.",
+          "businessProof": "No tax number of this customer is written down. VAT is left out here only for a business, so keep the proof that it is one with the contract. Inflect does not check it."
         },
         "totals": {
           "net": "Net at {rate} %",
@@ -50040,7 +50133,7 @@
           "customer": "Choose the customer.",
           "taxPointDay": "Give the day of the tax event.",
           "issueDay": "Give the issue day.",
-          "issueDayRange": "The issue day must be the tax event day or up to five days after it.",
+          "issueDayRange": "The issue day must be the tax event day or up to five days after it. From 1 July 2028 an invoice may take ten; a note always has five.",
           "dueDay": "Give the last day for payment.",
           "dueDayEarly": "The due day cannot be before the issue day.",
           "label": "Describe what was sold.",
@@ -50053,7 +50146,9 @@
           "total": "The total must be more than zero.",
           "noteReason": "Choose the reason. It is printed on the note.",
           "noteLine": "The amount must be more than zero. Remove the lines that do not change.",
-          "noteBefore": "A note cannot be dated before the invoice it corrects."
+          "noteBefore": "A note cannot be dated before the invoice it corrects.",
+          "eurRate": "Give how many units of the currency one euro was, for example 1.0825.",
+          "eurRateDay": "Give the day of the rate: the tax event day, or up to 31 days before it."
         },
         "note": {
           "title": "Correct invoice {number}",
@@ -50181,7 +50276,10 @@
           "revenueAccount": "Choose another income account.",
           "vatAccount": "Choose another VAT account.",
           "accrualAccount": "Choose another account to keep the amount on until the income day.",
-          "recognitionDay": "The income day was not accepted. Check it."
+          "recognitionDay": "The income day was not accepted. Check it.",
+          "currency": "An invoice cannot be issued in this currency. Choose another one.",
+          "eurRate": "The exchange rate was not accepted. Check it.",
+          "eurRateDay": "The day of the rate must be the tax event day, or up to 31 days before it."
         },
         "lineRefused": {
           "QUANTITY": "A quantity was not accepted. Use a number above zero with up to six decimals.",
@@ -50195,9 +50293,9 @@
         "groundProblem": {
           "REGISTRATION": "The reason for no VAT does not match your company’s VAT registration. Choose another reason.",
           "GROUND_FOR_ANOTHER_COUNTRY": "The reason for no VAT does not fit the country of this customer. Choose the one that names it.",
-          "BUYER_NOT_A_BUSINESS": "This reason is only for customers that are businesses, and this customer is a private person.",
+          "BUYER_NOT_A_BUSINESS": "Sales to private people abroad are not covered yet, because their country’s VAT may be due. Issue this one elsewhere, with your accountant’s advice.",
           "EU_VAT_NUMBER_MISSING": "For a business in the EU the invoice must show its EU VAT number. Add it to the customer first.",
-          "ABROAD_NOT_SUPPORTED": "Inflect issues only services to businesses abroad, without VAT. This sale needs your accountant’s advice."
+          "GOODS_ABROAD": "Goods sold abroad are not covered yet: they need proof of transport or an export declaration. Issue this one elsewhere, with your accountant’s advice."
         },
         "refusal": {
           "ERP_SALES_SELLER_DETAILS": "Add your company’s address and bank account first: the invoice prints them.",
@@ -50209,7 +50307,7 @@
           "ERP_SERIES_MISSING": "No invoice numbering is set up. Finish the accounting set-up first.",
           "ERP_SERIES_EXHAUSTED": "The invoice numbers have run out. Ask your accountant to start a new series.",
           "ERP_SALES_VAT_NOT_REGISTERED": "Your company is not registered for VAT on this day, so every line must be at 0 %.",
-          "ERP_SALES_ISSUE_DAY": "The issue day must be the tax event day or up to five days after it.",
+          "ERP_SALES_ISSUE_DAY": "The issue day must be the tax event day or up to five days after it. From 1 July 2028 an invoice may take ten; a note always has five.",
           "ERP_BOOK_ARCHIVED": "These books are archived and take no new documents.",
           "ERP_NO_ROUTE": "It is not set who issues the company’s invoices. Finish the accounting set-up first.",
           "ERP_SOURCE_NOT_NATIVE": "The accounting set-up says invoices are issued in another program. Issue this one there, or change the set-up.",
@@ -50231,7 +50329,14 @@
           "ERP_CASH_BOX_ACCOUNT": "One of the accounts belongs to a cash box and cannot be used here. Choose another one.",
           "ERP_CONTROL_ACCOUNT_PROTECTED": "One of the accounts is kept by the program itself and cannot be used here. Choose another one.",
           "ERP_POSTING_PAUSED": "Ledger entries are paused for now. Nothing was entered. Try again later.",
-          "ERP_SOURCE_PAYLOAD_CHANGED": "This document was already entered with other accounts. Close the window to see the entry."
+          "ERP_SOURCE_PAYLOAD_CHANGED": "This document was already entered with other accounts. Close the window to see the entry.",
+          "ERP_INVOICE_IBAN_MISSING": "Add your company’s bank account first: from 1 July 2028 every invoice and note must show it.",
+          "ERP_INVOICE_RATE_NEEDED": "Give the euro rate: how many units of the invoice’s currency one euro was.",
+          "ERP_INVOICE_RATE_NOT_PUBLISHED": "This is not the rate the European Central Bank published on that day. Take the offered one, or type yours.",
+          "ERP_SOURCE_CURRENCY": "This sale is in a currency that cannot be invoiced on that day.",
+          "ERP_SALES_PRIVATE_BUYER_ABROAD": "Sales to private people abroad are not covered yet, because their country’s VAT may be due. Issue this one elsewhere, with your accountant’s advice.",
+          "ERP_SALES_GOODS_ABROAD": "Goods sold abroad are not covered yet: they need proof of transport or an export declaration. Issue this one elsewhere, with your accountant’s advice.",
+          "ERP_SALES_CASH_OR_CARD": "Cash and card payments need a fiscal receipt, which Inflect does not print. Choose another way of paying."
         }
       },
       "bills": {
@@ -50595,6 +50700,209 @@
           "justRead": "The rates were asked for a moment ago. Wait two minutes."
         }
       },
+      "receivables": {
+        "title": "Receivables",
+        "description": "What customers owe, how late it is, and the reminders about it. As of {day}.",
+        "notice": "The interest and the EUR 40 are what Bulgarian law lets a business claim from another for a late payment. Inflect only works them out: it puts them in no journal and on no invoice. No accountant has checked these rules yet.",
+        "rateMissing": "The rate of the European Central Bank is missing for: {halfYears}. Invoices late in that time show no interest until somebody records it.",
+        "withoutDueDay": "{count, plural, one {# document has} other {# documents have}} no due date, so nothing here counts it as late.",
+        "truncated": "Only the {shown} oldest of {count} overdue documents are listed. Choose a customer or an age to see the rest.",
+        "tooLarge": "This book holds more customer documents than can be read at once, so nothing is shown instead of a part of it.",
+        "loadFailed": "What customers owe could not be read. Try again.",
+        "searchPlaceholder": "Search receivables…",
+        "resourceSingular": "receivable",
+        "resourcePlural": "receivables",
+        "emptyTitle": "Nobody is late",
+        "emptyDesc": "No customer document in this book is past its due date.",
+        "emptyMatchingTitle": "Nothing matches",
+        "emptyMatchingDesc": "No overdue document matches the filters. Remove one to see more.",
+        "withoutReference": "Document without a number",
+        "daysLate": "{count, plural, one {# day late} other {# days late}}",
+        "ofWhichDisputed": "{amount} of it disputed",
+        "ofWhichInterest": "{amount} of it interest",
+        "neverReminded": "Not reminded",
+        "filters": {
+          "bookDesc": "The company book",
+          "customer": "Customer",
+          "customerDesc": "Who owes it",
+          "band": "How late",
+          "bandDesc": "Days after the due date"
+        },
+        "band": {
+          "NOT_DUE": "Not due yet",
+          "DAYS_1_30": "1 to 30 days late",
+          "DAYS_31_60": "31 to 60 days late",
+          "DAYS_61_90": "61 to 90 days late",
+          "OVER_90": "Over 90 days late"
+        },
+        "totals": {
+          "label": "Owed in {currency}",
+          "total": "Total in {currency}",
+          "disputed": "Disputed",
+          "credit": "Paid and not yet matched"
+        },
+        "half": {
+          "1": "First half of {year}",
+          "2": "Second half of {year}"
+        },
+        "col": {
+          "document": "Document",
+          "due": "Due date",
+          "owed": "Owed",
+          "charge": "Interest and cost",
+          "reminder": "Last reminder"
+        },
+        "stage": {
+          "DUE_SOON": "Due soon",
+          "OVERDUE": "Overdue",
+          "OVERDUE_30": "Overdue by 30 days or more"
+        },
+        "reminderStatus": {
+          "SENT": "Sent to the test box",
+          "QUEUED": "Waiting",
+          "WITHDRAWN": "Withdrawn"
+        },
+        "withdrawn": {
+          "SETTLED": "It was withdrawn because the document was paid.",
+          "DISPUTED": "It was withdrawn because the customer disputes the document.",
+          "AMOUNT_CHANGED": "It was withdrawn because the amount owed had changed."
+        },
+        "outcome": {
+          "NOT_IN_EURO": "Not in euro",
+          "RATE_MISSING": "Rate missing",
+          "NOT_A_BUSINESS": "Not a business",
+          "NO_DUE_DAY": "No due date"
+        },
+        "why": {
+          "NOT_LATE": "The document is not late, so there is no interest.",
+          "NOT_IN_EURO": "The document is not in euro. Inflect works out the interest only on amounts in euro.",
+          "RATE_MISSING": "There is no figure, because the rate is missing for: {halfYears}.",
+          "NOT_A_BUSINESS": "The customer is recorded as a person. This rule is only for debts between businesses.",
+          "NO_DUE_DAY": "The document has no due date, so the days of delay cannot be counted."
+        },
+        "fact": {
+          "entryDay": "Issued",
+          "dueDay": "Due date",
+          "late": "Delay",
+          "amount": "Amount",
+          "original": "On the invoice",
+          "owed": "Still owed"
+        },
+        "interest": {
+          "title": "Interest for the delay",
+          "hint": "Amount owed × rate × days ÷ 360, for each half-year. The day of payment is counted.",
+          "rate": "{main} main rate and 8 points: {yearly} a year.",
+          "source": "Where the rate is from",
+          "part": "{from} to {to}: {owed} × {rate} × {days} ÷ 360",
+          "notCalculated": "{count, plural, one {# day} other {# days}} of delay before 2026 are not counted here.",
+          "total": "Interest",
+          "cost": "Cost of collecting",
+          "together": "Together",
+          "none": "No figure"
+        },
+        "dispute": {
+          "title": "Dispute",
+          "none": "The customer has not disputed this document.",
+          "open": "{amount} disputed since {day}. Reason: {reason}. No reminder is due while it is open.",
+          "raise": "Record a dispute",
+          "raiseHint": "The customer does not agree with the document. No reminder is due for it until the dispute ends.",
+          "amount": "Amount disputed, {currency}",
+          "reason": "Reason",
+          "resolve": "Close the dispute",
+          "resolveHint": "This records how it ended and changes no amount. A credit note is issued from the invoice.",
+          "outcome": "How it ended",
+          "code": {
+            "PRICE": "Price",
+            "QUANTITY": "Quantity",
+            "NOT_DELIVERED": "Not delivered",
+            "QUALITY": "Quality",
+            "DUPLICATE": "Invoiced twice",
+            "OTHER": "Another reason"
+          },
+          "resolution": {
+            "UPHELD": "The customer was right",
+            "WITHDRAWN": "The customer withdrew it",
+            "CREDITED": "A credit note settles it"
+          }
+        },
+        "reminders": {
+          "title": "Reminders",
+          "hint": "Each stage is reminded about once.",
+          "none": "No reminder about this document yet.",
+          "line": "{day}, for {amount}.",
+          "charges": "It names {interest} interest and {cost} cost.",
+          "readBy": "Read before sending by {person}.",
+          "notRead": "Made before reminders were read one by one."
+        },
+        "statement": {
+          "title": "Customer statement",
+          "from": "From",
+          "to": "To",
+          "order": "Choose a first day that is not after the last one.",
+          "empty": "Nothing happened with this customer in that time.",
+          "opening": "Owed at the start",
+          "movement": "Change",
+          "closing": "Owed at the end",
+          "disputed": "Disputed now",
+          "stillOwed": "{amount} still owed"
+        },
+        "rates": {
+          "title": "Interest rates",
+          "description": "The main rate of the European Central Bank for each half-year.",
+          "list": "Rate by half-year",
+          "hint": "The yearly interest is this rate and {points} points more. The rate is the one on 1 January or 1 July.",
+          "main": "Main rate {rate}",
+          "carried": "Comes with Inflect, read on {day}.",
+          "recordedBy": "Recorded by {person} on {day}.",
+          "correct": "Correct",
+          "record": "Record the rate",
+          "recordTitle": "Rate for: {halfYear}",
+          "recordHint": "Read the rate of the main refinancing operations on the bank’s page and type it here. Inflect fetches nothing.",
+          "openPage": "Open the page of the European Central Bank",
+          "value": "Main rate, percent",
+          "valueHint": "Without the {points} points: Inflect adds them.",
+          "valueError": "Type a percent with at most two decimals, such as 2.15.",
+          "source": "Address of the page",
+          "sourceHint": "The page of the European Central Bank where you read it.",
+          "done": "The rate is recorded: {halfYear}."
+        },
+        "review": {
+          "action": "Review reminders",
+          "title": "Review reminders",
+          "description": "Read each one and tick what may go. As of {day}.",
+          "emailOff": "No e-mail is sent to customers yet. A ticked reminder goes only to a test box inside Inflect and is recorded as sent there.",
+          "withCharges": "Name the interest and the EUR 40 in the text",
+          "chargesHint": "The ticks are cleared where the text changes. Whether you claim them is your decision.",
+          "language": "Language of the text",
+          "bg": "Bulgarian",
+          "en": "English",
+          "tick": "I have read it: {customer}, {document}, {stage}",
+          "send": "Send {count, plural, one {# reminder} other {# reminders}}",
+          "finish": "Finish sending",
+          "waiting": "{count, plural, one {# reminder was} other {# reminders were}} read earlier and did not finish sending. The next sending finishes it.",
+          "changed": "{count, plural, one {# reminder} other {# reminders}} changed after you read it and did not go. Read the new text.",
+          "changedSince": "{count, plural, one {# document} other {# documents}} changed since that day and left out.",
+          "truncated": "More reminders are due than one sending takes. Open this again after you send these.",
+          "empty": "No reminder is due today.",
+          "done": "{count, plural, one {# reminder} other {# reminders}} sent to the test box.",
+          "nothingLeft": "There was nothing more to send."
+        },
+        "leftOut": {
+          "NOT_LATE": "It is not late, so there is no interest to name.",
+          "NOT_IN_EURO": "The interest is not named: the document is not in euro.",
+          "RATE_MISSING": "The interest is not named: the rate of a half-year is missing.",
+          "NOT_A_BUSINESS": "The interest is not named: the customer is a person.",
+          "NO_DUE_DAY": "The interest is not named: there is no due date.",
+          "BEFORE_2026": "The interest is not named: part of the delay is before 2026.",
+          "QUEUED_EARLIER": "This one was made earlier and goes as it is, without the interest."
+        },
+        "refusal": {
+          "disputeOpen": "This document already has an open dispute.",
+          "disputeResolved": "This dispute is already closed.",
+          "stale": "Somebody changed the dispute meanwhile. Look at it again and repeat.",
+          "rateKnown": "Inflect already has the rate of this half-year."
+        }
+      },
       "deadlines": {
         "title": "Deadlines",
         "description": "What the company owes the authorities this year, by the day it is due.",
@@ -50809,6 +51117,52 @@
           "secret": "That looks like a password or a key. Give only the number."
         },
         "truncated": "There are more records than this page reads, so a line may be incomplete."
+      },
+      "mandates": {
+        "title": "Who may file",
+        "description": "Who is recorded to file with the NRA for the company, for what, with which signature and until when.",
+        "request": "Mandate",
+        "nobody": "Nobody is recorded",
+        "loadFailed": "The register did not load. Reload the page.",
+        "missingTitle": "Nobody may file these now",
+        "cut": "Only the {count} mandates that end last are shown, so a service may have somebody who is not on this list.",
+        "sheetDescription": "What this mandate covers and what may be done with it.",
+        "emptyTitle": "Nothing matches",
+        "emptyDesc": "Change the filters, or show every mandate.",
+        "resourceSingular": "mandate",
+        "resourcePlural": "mandates",
+        "col": {
+          "service": "Service",
+          "who": "Who files",
+          "credential": "Signs with",
+          "span": "Valid",
+          "standing": "Status"
+        },
+        "filters": {
+          "serviceDesc": "What is filed",
+          "standingDesc": "How the mandate stands today"
+        },
+        "view": {
+          "label": "Which mandates",
+          "now": "Current",
+          "all": "All"
+        },
+        "standing": {
+          "NONE": "Nobody",
+          "EXPIRED": "Expired",
+          "EXPIRING": "Ends within 30 days",
+          "REQUESTED": "Waiting for a second person",
+          "NOT_YET_VALID": "Not in force yet",
+          "ACTIVE": "In force",
+          "REVOKED": "Ended"
+        },
+        "help": {
+          "title": "The right itself is given at the NRA",
+          "portal": "The company authorises the person electronically in the NRA’s portal; no visit is needed. Record here what was given there: a line here gives no right at the NRA.",
+          "link": "Open the NRA’s portal",
+          "credentials": "The VAT return, VIES, the annual tax return, SAF-T and the request for an API key take an electronic signature (KEP). The social insurance declarations and the employment register also take a PIK. An API key of the NRA is valid for 365 days.",
+          "secrets": "Never enter a password, a PIN, a PIK or the signature itself here. Inflect keeps only the name of the place where it is kept."
+        }
       }
     },
     "org": {

@@ -25,7 +25,7 @@ import { createErpCashBox } from '@/app-layer/usecases/erp/cash-boxes';
 import { decideErpCashVoucher, proposeErpCashVoucher } from '@/app-layer/usecases/erp/cash-vouchers';
 import { createErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
 import { addErpTaxRegistration, createErpCustomer } from '@/app-layer/usecases/erp/master-records';
-import { runErpDueReminders } from '@/app-layer/usecases/erp/open-items';
+import { readAndSendReminders } from '../helpers/erp-reminders';
 import { decideErpPaymentBatch } from '@/app-layer/usecases/erp/payment-approvals';
 import { exportErpPaymentFile, releaseErpPaymentBatch } from '@/app-layer/usecases/erp/payment-dispatch';
 import { recordErpPaymentNotice } from '@/app-layer/usecases/erp/payment-notices';
@@ -130,10 +130,10 @@ describe('sales', () => {
 
     test('a reminder is written to nobody the former system still writes to', async () => {
         await postedInvoice(prisma, clerk, b);
-        const run = () => runErpDueReminders(clerk, b.bookId, { asOfDay: '2026-03-01' });
+        const run = () => readAndSendReminders(clerk, b.bookId, { asOfDay: '2026-03-01' });
         expect(await gate.refusesUntilNative('SALES', 'SEND', run)).toMatchObject({ written: 1, sent: 1 });
         // With nobody left to remind there is nothing to refuse.
-        await afterReturn('SALES', async () => expect(await runErpDueReminders(clerk, b.bookId, { asOfDay: '2026-02-03' })).toMatchObject({ written: 0, sent: 0 }));
+        await afterReturn('SALES', async () => expect(await readAndSendReminders(clerk, b.bookId, { asOfDay: '2026-02-03' })).toMatchObject({ written: 0, sent: 0 }));
     });
 });
 

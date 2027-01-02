@@ -13,7 +13,7 @@
 import { createHash } from 'crypto';
 import { canonicalJson } from '@/lib/canonical-json';
 import { markedText } from './cutover/test-mark';
-import { groundBuyerProblem, isDetailed, issueDaysAllowed, priceSale, type SaleLine } from './pricing';
+import { groundBuyerProblem, ibanRequired, isDetailed, issueDaysAllowed, priceSale, saleInEuro, type SaleLine, type SaleRate } from './pricing';
 import { ERP_GROUND_TEXT } from './ground-text';
 
 export type ErpSalesKind = 'INVOICE' | 'DEBIT_NOTE' | 'CREDIT_NOTE';
@@ -156,13 +156,13 @@ export interface FrozenSeller {
     readonly entityLabel: string;
     readonly taxpayerId: string;
     readonly vatNumber: string | null;
-    /** On a document of layout 2: the registered address, and the account the buyer pays into. */
+    /** On a document of layout 2: the registered address, and the account the buyer pays into. From July 2028 every layout names the account. */
     readonly address?: string;
     readonly iban?: string;
 }
 
-/** The content a sales document freezes, as hashed and rendered. */
-export interface SalesContent {
+/** The content a sales document freezes, as hashed and rendered. The rate is there only on a document of another currency. */
+export interface SalesContent extends Partial<SaleRate> {
     readonly kind: ErpSalesKind;
     readonly advance: boolean;
     readonly documentNumber: string | null;
@@ -202,6 +202,17 @@ function money(minor: number): string {
     return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }
 
+/** What a document of another currency says in euro: the rate with its day and source, and the base and VAT at it. */
+function euroLines(c: SalesContent): string[] {
+    if (!c.eurRate) return [];
+    const source = c.eurRateSource === 'ECB' ? 'ЕЦБ / ECB' : 'въведен / typed';
+    const euro = saleInEuro(c.lines, c.eurRate);
+    return [
+        `Курс / Rate: 1 EUR = ${c.eurRate} ${c.currency} (${c.eurRateDay}, ${source})`,
+        ...euro.byRate.map((r) => `В евро / In euro ${r.vatRateBp / 100}%: основа / net ${money(r.netMinor)} EUR | ДДС / VAT ${money(r.vatMinor)} EUR`),
+    ];
+}
+
 /** A line of layout 2: what was sold, how much of it, at what price, and why no VAT is charged. */
 function fullLine(l: SaleLine, currency: string): string {
     const discount = l.discountBp ? ` | отстъпка / discount ${l.discountBp / 100}%` : '';
@@ -235,10 +246,10 @@ export function renderSalesDocument(c: SalesContent, layout: SalesLayout = SALES
     }
     out.push('');
     for (const r of priced.byRate) out.push(`Основа ${r.vatRateBp / 100}% / Net: ${money(r.netMinor)} | ДДС / VAT: ${money(r.vatMinor)}`);
-    out.push(`Общо / Total: ${money(priced.grossMinor)} ${c.currency}`);
+    out.push(`Общо / Total: ${money(priced.grossMinor)} ${c.currency}`, ...euroLines(c));
     if (!c.vatRegistered) out.push('Доставчикът не е регистриран по ЗДДС / Supplier not VAT-registered');
     out.push(`Плащане / Payment: ${c.paymentChannel}`);
-    if (full && c.seller.iban) out.push(`IBAN: ${c.seller.iban}`);
+    if (c.seller.iban && (full || ibanRequired(c.issueDay))) out.push(`IBAN: ${c.seller.iban}`);
     return markedText(`${out.join('\n')}\n`, rehearsal);
 }
 

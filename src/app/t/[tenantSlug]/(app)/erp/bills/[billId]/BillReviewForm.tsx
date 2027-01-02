@@ -19,6 +19,7 @@ import {
     type AccountChoice, type BillDraft, type BillFieldName, type BillWire,
 } from '@/lib/erp/bills-ui';
 import { useTenantHref } from '@/lib/tenant-context-provider';
+import { RateProposal } from '../../_shared/RateProposal';
 import { SheetSection } from '../../_shared/RecordSheet';
 import { SelectField } from '../../_shared/SelectField';
 import { useDocAct, type DocRefusal } from '../../_shared/use-doc-act';
@@ -27,7 +28,6 @@ import { salesMoneyText } from '../../sales-orders/sales-orders-ui';
 import { DayField } from '../../tax/fields';
 import { APPROVE_REFUSALS, fieldOf } from '../refusals';
 import { BillAmounts } from './BillAmounts';
-import { RateProposal } from './RateProposal';
 
 const CURRENCIES = BILL_CURRENCIES.map((c) => ({ value: c, label: c }));
 const NO_RATE = { eurRate: '', eurRateDay: '', eurRateSource: 'TYPED' } as const;
@@ -132,6 +132,7 @@ export function BillReviewForm({ bill, accounts, onDone, onStale }: {
                         </FormField>
                         <DayField id="erp-bill-rate-day" label={t('erp.bills.field.eurRateDay')} value={draft.eurRateDay} onChange={(eurRateDay) => change({ eurRateDay, eurRateSource: 'TYPED' })} />
                         <RateProposal
+                            id="erp-bill-rate"
                             currency={draft.currency}
                             day={draft.eurRateDay || draft.documentDay}
                             taken={draft.eurRateSource === 'ECB'}

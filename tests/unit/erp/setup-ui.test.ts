@@ -193,22 +193,26 @@ describe('the opening balances', () => {
 
 describe('who files with НАП', () => {
     const form = (over: Partial<AuthorityForm> = {}): AuthorityForm => ({
-        representativeRef: 'Счетоводна къща Пример', services: ['VIES_RETURN', 'VAT_RETURN'], keptAt: 'office safe', delegationEvidenceRef: 'Пълномощно 12/03.01.2027',
+        representativeRef: 'Счетоводна къща Пример', services: ['VIES_RETURN', 'VAT_RETURN'], credentialKind: 'KEP', keptAt: 'office safe', delegationEvidenceRef: 'Пълномощно 12/03.01.2027',
         validFrom: '2027-01-01', validTo: '2027-12-31', ...over,
     });
 
     it('names a place, which the server reads as a reference and never as a secret', () => {
         const built = authorityBody(form(), EIK, '2026-12-31');
-        expect(built).toMatchObject({ ok: true, body: { taxpayerId: EIK, services: ['VAT_RETURN', 'VIES_RETURN'], secretRef: 'vault://kep/office-safe' } });
+        expect(built).toMatchObject({ ok: true, body: { taxpayerId: EIK, services: ['VAT_RETURN', 'VIES_RETURN'], credentialKind: 'KEP', secretRef: 'vault://kep/office-safe' } });
         if (!built.ok) return;
         expect(ErpNapAuthorityRequestBody.safeParse(built.body).success).toBe(true);
         expect(isVaultReference(built.body.secretRef)).toBe(true);
         for (const text of [built.body.representativeRef, built.body.delegationEvidenceRef]) expect(looksLikeSecret(text)).toBe(false);
         expect(keptAtRef('сейф')).toBeNull();
+        const byPik = authorityBody(form({ credentialKind: 'PIK', services: ['EMPLOYMENT_REGISTER'] }), EIK, '2026-12-31');
+        expect(byPik).toMatchObject({ ok: true, body: { credentialKind: 'PIK', secretRef: 'vault://pik/office-safe' } });
     });
 
     it('names the field that is wrong', () => {
         expect(authorityBody(form({ services: [] }), EIK, '2026-12-31')).toEqual({ ok: false, field: 'services' });
+        expect(authorityBody(form({ credentialKind: '' }), EIK, '2026-12-31')).toEqual({ ok: false, field: 'credentialKind' });
+        expect(authorityBody(form({ credentialKind: 'PIK' }), EIK, '2026-12-31')).toEqual({ ok: false, field: 'credentialKind' });
         expect(authorityBody(form({ keptAt: '' }), EIK, '2026-12-31')).toEqual({ ok: false, field: 'secretRef' });
         expect(authorityBody(form({ validTo: '2028-01-02' }), EIK, '2026-12-31')).toEqual({ ok: false, field: 'validTo' });
         expect(authorityBody(form({ validFrom: '2026-01-01', validTo: '2026-06-01' }), EIK, '2026-12-31')).toEqual({ ok: false, field: 'validTo' });

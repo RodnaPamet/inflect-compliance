@@ -29,7 +29,7 @@ export type CloseReadingWire = Wire<CloseItemReading>;
 /** A line's reading is kept as JSON; only the server writes it, in the reading's own shape. */
 export type CloseItemWire = Omit<RunRead['items'][number], 'reading'> & { reading: CloseReadingWire | null };
 export type CloseRunWire = Omit<RunRead, 'items'> & { items: CloseItemWire[] };
-export type CloseBlockerWire = { code: string; ref?: string; count?: number };
+export type CloseBlockerWire = { code: string; ref?: string; count?: number; amountMinor?: string };
 export type CloseAdjustmentsWire = Wire<Awaited<ReturnType<typeof listErpCloseAdjustments>>>;
 export type CloseAdjustmentRow = CloseAdjustmentsWire['adjustments'][number];
 export type CloseImportsWire = Wire<Awaited<ReturnType<typeof listErpCloseImports>>>;
@@ -189,7 +189,7 @@ export const mayLock = (run: CloseRunWire, rights: CloseRights) => closeWaitOf(r
 /** Every blocker the pages have a sentence for (`erp.close.blocker.<code>`). */
 export const CLOSE_BLOCKERS = [
     'DRAFT_JOURNAL', 'BILL_NOT_APPROVED', 'BILL_NOT_POSTED', 'SALE_NOT_POSTED', 'SALE_HELD', 'SOURCE_HELD', 'REVERSAL_DUE', 'IMPORT_NOT_REVIEWED', 'IMPORT_MISSING',
-    'ITEM_PENDING', 'VAT_NOT_REGISTERED', 'VAT_RULES_MISSING', 'VAT_UNDECIDED', 'VAT_RETURN_MISSING', 'VAT_RETURN_REJECTED', 'VAT_RETURN_NOT_APPROVED', 'VAT_RETURN_OUTDATED',
+    'ITEM_PENDING', 'VAT_NOT_REGISTERED', 'VAT_RULES_MISSING', 'VAT_UNDECIDED', 'VAT_RETURN_MISSING', 'VAT_RETURN_REJECTED', 'VAT_RETURN_NOT_APPROVED', 'VAT_RETURN_OUTDATED', 'VAT_NOT_CLAIMED',
     'ADJUSTMENT_NOT_DECIDED', 'NOT_REMEASURED', 'RESULT_NOT_TRANSFERRED', 'ACCOUNT_LINE_MISSING', 'REGISTER_TOO_LARGE', 'ASSETS_AWAITING_APPROVAL',
     'DEPRECIATION_AWAITING_APPROVAL', 'DEPRECIATION_NOT_POSTED', 'ASSET_CHANGES_UNDECIDED', 'BANK_MATCH_NOT_APPROVED', 'BANK_UNMATCH_NOT_APPROVED',
     'BANK_STATEMENT_MISSING', 'BANK_STATEMENT_GAP', 'BANK_LINES_UNDECIDED', 'BANK_TRANSACTIONS_OPEN', 'BANK_OTHER_CURRENCY',
@@ -208,13 +208,15 @@ export interface CloseBlockerGroup {
     refs: string[];
     /** How many records in all; a group names only the first ones. */
     count: number;
+    /** What they come to, where the server knows it. */
+    amountMinor?: string;
 }
 
 /** One line per cause: the server names each record and repeats the total on it. */
 export function groupBlockers(blockers: readonly CloseBlockerWire[]): CloseBlockerGroup[] {
     const groups = new Map<string, CloseBlockerGroup>();
-    for (const { code, ref, count } of blockers) {
-        const group = groups.get(code) ?? { code, refs: [], count: 0 };
+    for (const { code, ref, count, amountMinor } of blockers) {
+        const group = groups.get(code) ?? { code, refs: [], count: 0, ...(amountMinor === undefined ? {} : { amountMinor }) };
         // The asset register names its records in one comma-separated reference.
         if (ref && !NO_REFS.has(code)) group.refs.push(...ref.split(', '));
         groups.set(code, group);
@@ -339,7 +341,7 @@ export const CLOSE_REFUSALS = [
     'ERP_STALE_VERSION', 'ERP_COMMAND_REUSED', 'ERP_FIELD_INVALID', 'ERP_AMOUNT_INVALID', 'ERP_PERSON_REQUIRED', 'ERP_SECRET_REFUSED', 'ERP_BOOK_ARCHIVED',
     'ERP_POSTING_PAUSED', 'ERP_ACCOUNT_NOT_POSTABLE', 'ERP_ACCOUNT_CURRENCY', 'ERP_CONTROL_ACCOUNT_PROTECTED', 'ERP_DIMENSION_REQUIRED', 'ERP_DIMENSION_INVALID',
     'ERP_PERIOD_CLOSED', 'ERP_PERIOD_NOT_OPEN', 'ERP_PERIOD_EARLIER_OPEN', 'ERP_PERIOD_NOT_CLOSED', 'ERP_PERIOD_LATER_CLOSED', 'ERP_PERIOD_NEEDS_CLOSE_RUN',
-    'ERP_CLOSE_ASSIGNEE_UNKNOWN', 'ERP_CLOSE_RUN_OPEN', 'ERP_CLOSE_RUN_FINISHED', 'ERP_CLOSE_ITEM_NOT_APPLICABLE', 'ERP_CLOSE_SOURCE_UNRESOLVED', 'ERP_CLOSE_NOT_FROZEN',
+    'ERP_CLOSE_ASSIGNEE_UNKNOWN', 'ERP_PERSON_WITHOUT_SEAT', 'ERP_CLOSE_RUN_OPEN', 'ERP_CLOSE_RUN_FINISHED', 'ERP_CLOSE_ITEM_NOT_APPLICABLE', 'ERP_CLOSE_SOURCE_UNRESOLVED', 'ERP_CLOSE_NOT_FROZEN',
     'ERP_CLOSE_SELF_APPROVAL', 'ERP_CLOSE_APPROVER_OWNER_ONLY', 'ERP_CLOSE_NOT_CURRENT', 'ERP_CLOSE_TOO_LARGE', 'ERP_CLOSE_IMPORT_ACCOUNT', 'ERP_CLOSE_IMPORT_RECONCILED',
     'ERP_CLOSE_IMPORT_STOCK_LIVE', 'ERP_STOCK_NOT_COSTED', 'ERP_CLOSE_IMPORT_DAY', 'ERP_CLOSE_IMPORT_STATE', 'ERP_CLOSE_IMPORT_SELF_APPROVAL', 'ERP_CLOSE_ADJUSTMENT_JOURNAL_WRITTEN', 'ERP_CLOSE_ADJUSTMENT_STATE', 'ERP_CLOSE_NOT_PROPOSER', 'ERP_CLOSE_ADJUSTMENT_OUTDATED',
     'ERP_CLOSE_ADJUSTMENT_SELF_APPROVAL', 'ERP_CLOSE_ADJUSTMENT_DISCARDED', 'ERP_CLOSE_ADJUSTMENT_AWAITS_JOURNAL', 'ERP_CLOSE_ACCOUNT_UNKNOWN', 'ERP_CLOSE_ACCOUNT_CONTROL',

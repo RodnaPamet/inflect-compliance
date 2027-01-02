@@ -85,6 +85,29 @@ export async function vatStandingInTx(db: PrismaTx, tenantId: string, number: Vi
     return { now: view(newest, null), then: before && view(before, at) };
 }
 
+/** How each of several numbers stands now, by the number as it is written: one read for a page of documents. */
+export async function vatStandingsInTx(db: PrismaTx, tenantId: string, numbers: readonly ViesNumber[]): Promise<Map<string, ErpVatStanding['state'] | 'UNKNOWN'>> {
+    const wanted = new Set(numbers.map((n) => `${n.country}${n.number}`));
+    if (wanted.size === 0) return new Map();
+    const countries = [...new Set(numbers.map((n) => n.country))];
+    const written = [...new Set(numbers.map((n) => n.number))];
+    const where = { tenantId, viesCountryCode: { in: countries }, checkedNumber: { in: written } };
+    // One row a number, so the limit is every pair the two lists can make and cuts none.
+    const page = { distinct: ['viesCountryCode' as const, 'checkedNumber' as const], take: countries.length * written.length, select: checkSelect };
+    // The newest plain answer and the newest question of each number are all a standing rests on.
+    const answers = await db.erpVatNumberCheck.findMany({ where: { ...where, outcome: { in: ['VALID', 'INVALID'] } }, orderBy: [{ answeredOn: 'desc' }, { requestedAt: 'desc' }, { id: 'desc' }], ...page });
+    const questions = await db.erpVatNumberCheck.findMany({ where, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], ...page });
+    const rows = new Map<string, CheckRow[]>();
+    for (const row of [...answers, ...questions]) {
+        const key = `${row.viesCountryCode}${row.checkedNumber}`;
+        if (wanted.has(key)) rows.set(key, [...(rows.get(key) ?? []), row]);
+    }
+    return new Map([...rows].map(([key, checks]) => {
+        const s = vatCheckStanding(checks);
+        return [key, s.state === 'UNCHECKED' && s.unanswered ? 'UNKNOWN' : s.state];
+    }));
+}
+
 /** The checks of one customer or supplier, newest first. */
 export async function listErpVatChecks(ctx: RequestContext, query: { partyKind: 'CUSTOMER' | 'SUPPLIER'; partyId: string }) {
     await assertErp(ctx, 'view', 'ErpVatNumberCheck', query.partyId);

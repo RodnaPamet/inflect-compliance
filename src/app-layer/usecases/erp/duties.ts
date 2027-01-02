@@ -27,6 +27,7 @@ import {
     byDay, coveringYear, DUTY_FIRST_YEAR, DUTY_LAST_YEAR, DUTY_RULES_REVIEW, DUTY_SOURCES_READ_ON, dutiesOfYear, dutyOccurrence, dutyOf, isDutyPeriod, isPrivateDuty, NOTED_EVENTS,
     type DutyCode, type DutyOccurrence,
 } from '@/lib/erp/duties/catalogue';
+import { assertSeatsInTx } from '@/lib/server/module-seat-people';
 import { addCalendarDays } from '@/lib/working-days';
 import { createModuleTaskInTx, listModuleTasksInTx, moduleTaskFingerprint, moduleTasksChanged, type ModuleTaskRow } from '../task-module';
 import { getErpFilingCalendar, type FilingCalendarRow } from './filing/register';
@@ -519,7 +520,9 @@ export async function openErpDutyTask(ctx: RequestContext, input: { bookId: stri
         if (there) return { task: there, opened: false };
         const assigneeUserId = input.assigneeUserId ?? (ctx.userId as string);
         const member = await db.tenantMembership.findFirst({ where: { tenantId: ctx.tenantId, userId: assigneeUserId, status: 'ACTIVE', role: { notIn: [...CONFINED_ROLES] } }, select: { userId: true } });
-        if (!member) throw badRequest('The task goes to an active member of the workspace.', { reason: 'ERP_FIELD_INVALID', field: 'assigneeUserId' });
+        const notHere = badRequest('The task goes to an active member of the workspace.', { reason: 'ERP_FIELD_INVALID', field: 'assigneeUserId' });
+        if (!member) throw notHere;
+        await assertSeatsInTx(db, ctx, 'ERP', [assigneeUserId], notHere);
         const made = await createModuleTaskInTx(db, ctx, 'ERP', {
             title: `${TASK_TITLES[code]} (${book.code}, ${period})`, assigneeUserId, deadline: { kind: 'DATE', on: occurrence.dueDay, timeZone: 'Europe/Sofia' },
             links: [{ entityType: 'FILING_DUTY', entityId: `${book.id}:${code}:${period}` }], createKey: key, createFingerprint: moduleTaskFingerprint([book.id, code, period]), auditEvent: 'erp_duty_task_opened', ...(priv ? { visibleToAudience: 'ERP_HR' as const } : {}),

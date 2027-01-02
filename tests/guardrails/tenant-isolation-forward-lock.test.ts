@@ -58,6 +58,7 @@ const ISOLATION_TESTED: Readonly<Record<string, string>> = {
     ErpAllocation: 'tests/integration/erp-open-items.test.ts',
     ErpOpenItemDispute: 'tests/integration/erp-open-items.test.ts',
     ErpDueReminder: 'tests/integration/erp-open-items.test.ts',
+    ErpLateInterestRate: 'tests/integration/erp-collection.test.ts',
     // Inflect Business P25.1a: ERP's stock master data and purchasing set-up.
     // Through B's own context with RLS live, B reads none of A's rows in any of
     // the eight tables, cannot write one naming A and cannot change one of A's;

@@ -45,6 +45,7 @@ import {
     type CrmChannelScope,
 } from '@/lib/crm/channels/contract';
 import { channelAdapterFor } from '@/lib/crm/channels/resolve';
+import { assertSeatsInTx } from '@/lib/server/module-seat-people';
 import { assertCrmChannelManager, isRecordId } from './policy';
 import { staleVersion } from './records';
 
@@ -266,8 +267,9 @@ async function labelTaken(db: PrismaTx, ctx: RequestContext, key: string, except
 /**
  * The members named for a connection: each ACTIVE here and able to read CRM
  * now, at most `CRM_CHANNEL_ASSIGNEES_MAX`, in the order given, once each.
+ * Whoever is not `named` yet needs a seat too.
  */
-async function assigneesField(db: PrismaTx, ctx: RequestContext, value: unknown): Promise<string[]> {
+async function assigneesField(db: PrismaTx, ctx: RequestContext, value: unknown, named: readonly string[]): Promise<string[]> {
     if (!Array.isArray(value) || !value.every((v) => typeof v === 'string' && isRecordId(v))) {
         throw badRequest('Name the members by their ids.', { reason: 'CRM_CHANNEL_ASSIGNEES_INVALID', field: 'assigneeUserIds' });
     }
@@ -291,14 +293,16 @@ async function assigneesField(db: PrismaTx, ctx: RequestContext, value: unknown)
         take: ids.length,
     });
     const able = new Set(rows.filter((m) => permissionsForMembership(m).crm.view).map((m) => m.userId));
-    const refused = ids.filter((id) => !able.has(id));
-    if (refused.length > 0) {
-        throw badRequest('Each member named must be active here and able to read CRM.', {
+    const refuse = (userIds: string[]) =>
+        badRequest('Each member named must be active here and able to read CRM.', {
             reason: 'CRM_CHANNEL_ASSIGNEE_NOT_ELIGIBLE',
             field: 'assigneeUserIds',
-            userIds: refused,
+            userIds,
         });
-    }
+    const refused = ids.filter((id) => !able.has(id));
+    if (refused.length > 0) throw refuse(refused);
+    const added = ids.filter((id) => !named.includes(id));
+    await assertSeatsInTx(db, ctx, 'CRM', added, refuse(added));
     return ids;
 }
 
@@ -565,7 +569,7 @@ export async function updateCrmChannelConnection(
             }
             let unnamed: string[] = [];
             if (input.assigneeUserIds !== undefined) {
-                const assignees = await assigneesField(db, ctx, input.assigneeUserIds);
+                const assignees = await assigneesField(db, ctx, input.assigneeUserIds, before.assigneeUserIds);
                 if (assignees.join('\u0000') !== before.assigneeUserIds.join('\u0000')) {
                     data.assigneeUserIds = assignees;
                     changed.push('assigneeUserIds');

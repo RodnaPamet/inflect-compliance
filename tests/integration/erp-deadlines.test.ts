@@ -7,6 +7,7 @@
  * Every number and name here is made up.
  */
 import { PrismaClient, Role } from '@prisma/client';
+import { withSeatsFor } from '../helpers/module-seats';
 import { prismaTestClient } from '../helpers/db';
 import { asDate, openHrWorkspace, type HrWorkspace } from '../helpers/erp-hr-fixtures';
 import { ledgerWorld, reasonOf } from '../helpers/erp-ledger-fixture';
@@ -193,6 +194,9 @@ describe('the task of a duty', () => {
     it('goes to a member only, and is a person\'s to open', async () => {
         const input = { bookId: book.bookId, dutyCode: 'WAGE_TAX', period: '2027-02' };
         expect(await reasonOf(openErpDutyTask(await t.as('clerk'), { ...input, assigneeUserId: w.user.owner2 }))).toBe('ERP_FIELD_INVALID');
+        await withSeatsFor(prisma, w.T1, 'ERP', [w.user.clerk], async () => {
+            expect(await reasonOf(openErpDutyTask(await t.as('clerk'), { ...input, assigneeUserId: w.user.controller }))).toBe('ERP_PERSON_WITHOUT_SEAT');
+        });
         expect(await reasonOf(openErpDutyTask(await t.as('reader'), input))).toBe('ERP_ACCOUNTING_MANAGE_REQUIRED');
         expect(await reasonOf(openErpDutyTask(await t.as('clerk'), { ...input, dutyCode: 'NONE' }))).toBe('ERP_FIELD_INVALID');
     });

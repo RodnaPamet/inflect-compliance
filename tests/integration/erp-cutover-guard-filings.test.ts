@@ -58,7 +58,7 @@ const dayFromNow = (offset: number) => new Date(Date.now() + offset * 86_400_000
 
 async function authorityFor(services: string[]) {
     const { authority, activationCode } = await requestNapAuthority(await t.as('owner'), {
-        taxpayerId: book.taxpayerId, representativeRef: 'REP-1', services, secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: dayFromNow(-1), validTo: dayFromNow(30),
+        taxpayerId: book.taxpayerId, representativeRef: 'REP-1', services, credentialKind: 'KEP', secretRef: 'vault://synthetic/nap', delegationEvidenceRef: 'DEL-1', validFrom: dayFromNow(-1), validTo: dayFromNow(30),
     } as Parameters<typeof requestNapAuthority>[1]);
     return activateNapAuthority(await t.as('controller'), authority.id, { activationCode, expectedVersion: 1 });
 }

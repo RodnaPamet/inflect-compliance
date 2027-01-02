@@ -11,14 +11,17 @@ import { decimalShown, invoiceMoney } from '@/lib/erp/invoices-ui';
 import { priceSale, type SaleLine } from '@/lib/erp/pricing';
 import { Facts } from '../_shared/RecordSheet';
 import { useErpT } from '../_shared/use-erp-ui';
+import { EuroTotals } from './EuroTotals';
 import { InvoiceTotals } from './InvoiceTotals';
 
-export function DocumentReview({ id, notice, facts, lines, currency }: {
+export function DocumentReview({ id, notice, facts, lines, currency, eurRate = null }: {
     id: string;
     notice: string;
     facts: ReadonlyArray<readonly [label: string, value: ReactNode]>;
     lines: readonly SaleLine[];
     currency: string;
+    /** The units of that currency per euro, where it is neither euro nor lev. */
+    eurRate?: string | null;
 }) {
     const t = useErpT();
     const locale = useLocale();
@@ -47,6 +50,7 @@ export function DocumentReview({ id, notice, facts, lines, currency }: {
                 </ol>
             </section>
             <InvoiceTotals id={`${id}-totals`} sale={priceSale(lines)} currency={currency} />
+            <EuroTotals id={`${id}-euro`} lines={lines} currency={currency} eurRate={eurRate} />
         </div>
     );
 }

@@ -1,6 +1,6 @@
 /**
  * Request schemas for keeping open items: allocations, aging, statements,
- * due reminders and disputes (Inflect Business P16.3b). Strict: anything
+ * reviewed reminders, disputes and the collection page (Inflect Business P16.3b, P31). Strict: anything
  * not named here is a 400, never ignored. Amounts are decimal text.
  */
 import { z } from 'zod';
@@ -47,4 +47,25 @@ export const ErpDisputeResolutionBody = z
     .object({ expectedVersion: version, resolutionCode: z.enum(['UPHELD', 'WITHDRAWN', 'CREDITED']) })
     .strict();
 
-export const ErpDueRemindersBody = z.object({ asOfDay: day }).strict();
+const yes = z.enum(['true', 'false']).transform((v) => v === 'true');
+
+export const ErpDueRemindersQuery = z.object({ asOfDay: day.optional(), withLateCharges: yes.optional() }).strict();
+
+/** Each reminder a person ticked, with the hash of what they read. */
+export const ErpSendRemindersBody = z
+    .object({
+        asOfDay: day,
+        withLateCharges: z.boolean().optional(),
+        reminders: z.array(z.object({ openItemId: id, stage: z.enum(['DUE_SOON', 'OVERDUE', 'OVERDUE_30']), reviewHash: z.string().regex(/^[0-9a-f]{64}$/) }).strict()).max(200),
+    })
+    .strict();
+
+export const ErpCollectionQuery = z
+    .object({ asOfDay: day.optional(), customerId: id.optional(), band: z.enum(['DAYS_1_30', 'DAYS_31_60', 'DAYS_61_90', 'OVER_90']).optional() })
+    .strict();
+
+export const ErpCollectionItemQuery = z.object({ asOfDay: day.optional() }).strict();
+
+export const ErpLateInterestRateBody = z
+    .object({ fromDay: day, mainRate: z.string().min(1).max(8), source: z.string().min(1).max(300) })
+    .strict();

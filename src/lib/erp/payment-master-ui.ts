@@ -7,11 +7,13 @@
  *
  * Client-safe: type imports only from the server.
  */
+import type { ErpPayableReturns } from '@/app-layer/usecases/erp/nap-payment-offers';
 import type { ErpPayeeView, listErpPayees } from '@/app-layer/usecases/erp/payment-payees';
 import type { ErpPaymentLimitView, listErpPaymentAccounts, listErpPaymentLimits } from '@/app-layer/usecases/erp/payment-limits';
 import type { ErpPaymentObligationView, listErpPaymentObligations } from '@/app-layer/usecases/erp/payment-obligations';
 import { parseAmountMinor } from './ledger';
 import { ERP_LEDGER_PAGE_SIZE, newErpCommandId, type Wire } from './ledger-ui';
+import { NAP_PAYMENT_CURRENCY, type NapPaymentCode } from './nap-payments';
 import { checkedBic, checkedIban, toBankText } from './payment-file';
 import {
     ERP_OBLIGATION_KINDS,
@@ -200,9 +202,11 @@ export interface AmountForm {
     currency: string;
     dueDay: string;
     filingId: string;
+    /** НАП's payment code, '' for none recorded. */
+    napPaymentCode: NapPaymentCode | '';
 }
 export const EMPTY_AMOUNT_FORM: AmountForm = {
-    obligationKind: 'TAX', label: '', sourceKey: '', sourceRevision: '1', payeeId: '', ledgerAccountId: '', amount: '', currency: 'EUR', dueDay: '', filingId: '',
+    obligationKind: 'TAX', label: '', sourceKey: '', sourceRevision: '1', payeeId: '', ledgerAccountId: '', amount: '', currency: 'EUR', dueDay: '', filingId: '', napPaymentCode: '',
 };
 export type AmountMissing = 'label' | 'payee' | 'amount' | 'currency' | 'ledgerAccount' | 'dueDay' | 'sourceKey' | 'sourceRevision';
 const SOURCE_KEY = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$/;
@@ -236,8 +240,43 @@ export function amountBody(form: AmountForm): Prepared<Record<string, string | n
         body: {
             obligationKind: form.obligationKind, sourceKey, sourceRevision, label, payeeId: form.payeeId, ledgerAccountId: form.ledgerAccountId,
             amount, currency, dueDay: form.dueDay, ...(form.obligationKind === 'TAX' && form.filingId ? { filingId: form.filingId } : {}),
+            ...(takesNapCode(form) && form.napPaymentCode ? { napPaymentCode: form.napPaymentCode } : {}),
         },
     };
+}
+
+/** Whether an amount may name a payment code of НАП: a tax, in the one currency НАП takes. */
+export function takesNapCode(form: Pick<AmountForm, 'obligationKind' | 'currency'>): boolean {
+    return form.obligationKind === 'TAX' && form.currency.trim().toUpperCase() === NAP_PAYMENT_CURRENCY;
+}
+
+/** What an approved return left to pay, as the list a person prepares from reads it. */
+export type PayableReturnsAnswer = Wire<ErpPayableReturns>;
+export type PayableReturnWire = PayableReturnsAnswer['items'][number];
+export const payableReturnsPath = (bookId: string) => `/erp/books/${bookId}/payable-returns`;
+
+/** The form a person starts from: the return's own figures, and no payee or account, which they choose. */
+export function amountFormFrom(from: PayableReturnWire, label: string): AmountForm {
+    return {
+        ...EMPTY_AMOUNT_FORM, label, sourceKey: from.sourceKey, sourceRevision: String(from.sourceRevision), amount: from.amount, currency: from.currency, dueDay: from.dueDay,
+        filingId: from.filingId ?? '', napPaymentCode: from.napPaymentCode,
+    };
+}
+
+/** A filed period in the reader's own words: which sentence, and its parts. Null for one we do not know how to read. */
+export function periodWords(period: string): { key: 'month' | 'quarter' | 'year'; values: Record<string, string> } | null {
+    const month = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(period);
+    if (month) return { key: 'month', values: { month: month[2], year: month[1] } };
+    const quarter = /^(\d{4})-Q([1-4])$/.exec(period);
+    if (quarter) return { key: 'quarter', values: { quarter: quarter[2], year: quarter[1] } };
+    return /^\d{4}$/.test(period) ? { key: 'year', values: { year: period } } : null;
+}
+
+/** What is to be typed to pay an amount to НАП, or null when there is nothing of it left to pay or the reader may not see it. */
+export function napPaymentToMake(amount: ObligationWire): { amount: string; dueDay: string; facts: NonNullable<ObligationWire['napPayment']> } | null {
+    if (amount.redacted || !amount.napPayment || !stillOwed(amount) || amount.currency !== NAP_PAYMENT_CURRENCY) return null;
+    if (amount.remaining === null || amount.dueDay === null || parseAmountMinor(amount.remaining) === null) return null;
+    return { amount: amount.remaining, dueDay: amount.dueDay, facts: amount.napPayment };
 }
 
 export interface LimitForm {

@@ -472,6 +472,7 @@ model Tenant {
   erpAllocations                  ErpAllocation[]
   erpOpenItemDisputes             ErpOpenItemDispute[]
   erpDueReminders                 ErpDueReminder[]
+  erpLateInterestRates            ErpLateInterestRate[]
   erpCostClasses                  ErpCostClass[]
   erpItemCostClasses              ErpItemCostClass[]
   erpWarehouseBooks               ErpWarehouseBook[]
