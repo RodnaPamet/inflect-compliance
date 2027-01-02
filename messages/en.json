@@ -40601,7 +40601,7 @@
           "title": "The company",
           "desc": "The details the tax agency's file asks for. They are stored encrypted.",
           "name": "Name",
-          "number": "Company number (ЕИК)",
+          "number": "Company number (EIK)",
           "kind": "Kind of company",
           "kindOf": {
             "NON_FINANCIAL": "Non-financial company",
@@ -40624,7 +40624,7 @@
             "CONTRACT": "Under a services contract"
           },
           "activity": "Main activity",
-          "activityHint": "The КИД code, digits only, such as 6201.",
+          "activityHint": "The code of the activity (KID), digits only, such as 6210.",
           "placeAbroad": "The company has a place of business abroad",
           "incomeAbroad": "The company had income from abroad",
           "refund": "Account for a refund",
@@ -40635,7 +40635,7 @@
           "formDesc": "As they stand in the Commercial Register. They go into the return and nowhere else.",
           "confirm": "Save details",
           "done": "The details are saved.",
-          "numberHint": "ЕГН, ЛНЧ or the number the tax agency gave. A saved one shows its last four digits.",
+          "numberHint": "EGN, LNCh or the number the tax agency gave. A saved one shows its last four digits.",
           "addPerson": "Person",
           "removePerson": "Remove {name}",
           "problem": {
@@ -40655,7 +40655,7 @@
             "personName": "Name of the person",
             "personalNumber": "Personal number",
             "accountantName": "Name of the accountant",
-            "companyNumber": "Company number (ЕИК) of the firm",
+            "companyNumber": "Company number (EIK) of the firm",
             "tie": "How the person works for the company",
             "activityCode": "Activity code",
             "activityName": "Name of the activity",
