@@ -16,6 +16,174 @@ index b1550ca..0680662 100644
                      }, stats));
                  return resolve([
                      result,
+diff --git a/node_modules/next/dist/build/entries.js b/node_modules/next/dist/build/entries.js
+index 1a38af9..b642738 100644
+--- a/node_modules/next/dist/build/entries.js
++++ b/node_modules/next/dist/build/entries.js
+@@ -318,6 +318,31 @@ function runDependingOnPageType(params) {
+     params.onServer();
+     return;
+ }
++// Patched: of the list of every route the app loader reads only the static segments beside each
++// dynamic one of its own page. As published each entry's request carries the whole list: for
++// 2,500 entries 220 KB each, and webpack keeps three or four copies of every request.
++function pathsBesideDynamicSegments(allPaths) {
++    const isDynamic = (segment)=>segment.startsWith('[') && segment.endsWith(']');
++    const segmentsOf = (path)=>(0, _apppaths.normalizeAppPath)(path).split('/').filter(Boolean);
++    // parent -> static segment below it -> the first path that has it there
++    const beside = new Map();
++    allPaths.forEach((path, order)=>segmentsOf(path).forEach((segment, level, segments)=>{
++            if (isDynamic(segment)) return;
++            const parent = segments.slice(0, level).join('/');
++            if (!beside.has(parent)) beside.set(parent, new Map());
++            if (!beside.get(parent).has(segment)) beside.get(parent).set(segment, order);
++        }));
++    return (ownPaths)=>{
++        const found = new Set();
++        for (const path of ownPaths || [])segmentsOf(path).forEach((segment, level, segments)=>{
++            if (!isDynamic(segment)) return;
++            for (const order of (beside.get(segments.slice(0, level).join('/')) || new Map()).values())found.add(order);
++        });
++        return [
++            ...found
++        ].sort((a, b)=>a - b).map((order)=>allPaths[order]);
++    };
++}
+ async function createEntrypoints(params) {
+     const { config, pages, pagesDir, isDev, rootDir, rootPaths, appDir, appPaths, appDefaultPaths, pageExtensions, deferredEntriesFilter } = params;
+     const deferredEntries = config.experimental.deferredEntries;
+@@ -402,6 +427,7 @@ async function createEntrypoints(params) {
+                 v.sort(_apppaths.compareAppPaths)
+             ]));
+     }
++    const besideDynamicSegmentsOf = pathsBesideDynamicSegments(Object.keys(appPathsPerRoute));
+     const getEntryHandler = (mappings, pagesType)=>async (page)=>{
+             if (pagesType === _pagetypes.PAGE_TYPES.APP && config.experimental.strictRouteMatching && !((0, _apppaths.normalizeAppPath)(page) in appPathsPerRoute)) {
+                 return;
+@@ -479,7 +505,7 @@ async function createEntrypoints(params) {
+                             pagePath: absolutePagePath,
+                             appDir,
+                             appPaths: matchedAppPaths,
+-                            allNormalizedAppPaths: Object.keys(appPathsPerRoute),
++                            allNormalizedAppPaths: besideDynamicSegmentsOf(matchedAppPaths),
+                             pageExtensions,
+                             basePath: config.basePath,
+                             assetPrefix: config.assetPrefix,
+@@ -554,7 +580,7 @@ async function createEntrypoints(params) {
+                                 pagePath: absolutePagePath,
+                                 appDir: appDir,
+                                 appPaths: matchedAppPaths,
+-                                allNormalizedAppPaths: Object.keys(appPathsPerRoute),
++                                allNormalizedAppPaths: besideDynamicSegmentsOf(matchedAppPaths),
+                                 pageExtensions,
+                                 basePath: config.basePath,
+                                 assetPrefix: config.assetPrefix,
+diff --git a/node_modules/next/dist/build/webpack/loaders/next-app-loader/index.js b/node_modules/next/dist/build/webpack/loaders/next-app-loader/index.js
+index 9099a35..a4fb3df 100644
+--- a/node_modules/next/dist/build/webpack/loaders/next-app-loader/index.js
++++ b/node_modules/next/dist/build/webpack/loaders/next-app-loader/index.js
+@@ -644,7 +644,10 @@ const nextAppLoader = async function nextAppLoader() {
+         appPaths
+     ] : appPaths || [];
+     // All normalized app paths for computing static siblings across route groups
+-    const allNormalizedAppPaths = allNormalizedAppPathsOption ?? [];
++    // Patched: a list of one arrives as a text, as `appPaths` above.
++    const allNormalizedAppPaths = typeof allNormalizedAppPathsOption === 'string' ? [
++        allNormalizedAppPathsOption
++    ] : allNormalizedAppPathsOption ?? [];
+     const resolveParallelSegments = (pathname)=>{
+         const matched = {};
+         let existingChildrenPath;
+diff --git a/node_modules/next/dist/build/webpack/plugins/flight-client-entry-plugin.js b/node_modules/next/dist/build/webpack/plugins/flight-client-entry-plugin.js
+index 2bf2e8d..900e5b7 100644
+--- a/node_modules/next/dist/build/webpack/plugins/flight-client-entry-plugin.js
++++ b/node_modules/next/dist/build/webpack/plugins/flight-client-entry-plugin.js
+@@ -179,6 +179,7 @@ class FlightClientEntryPlugin {
+         const addActionEntryList = [];
+         const actionMapsPerEntry = {};
+         const createdActionIds = new Set();
++        const leadNowhere = modulesThatLeadNowhere(compilation);
+         // For each SC server compilation entry, we need to create its corresponding
+         // client component entry.
+         (0, _utils1.forEachEntryModule)(compilation, ({ name, entryModule })=>{
+@@ -199,7 +200,8 @@ class FlightClientEntryPlugin {
+                 const { clientComponentImports, actionImports, cssImports } = this.collectComponentInfoFromServerEntryDependency({
+                     entryRequest,
+                     compilation,
+-                    resolvedModule: connection.resolvedModule
++                    resolvedModule: connection.resolvedModule,
++                    leadNowhere
+                 });
+                 actionImports.forEach(([dep, actions])=>actionEntryImports.set(dep, actions));
+                 const isAbsoluteRequest = _path.default.isAbsolute(entryRequest);
+@@ -454,7 +456,7 @@ class FlightClientEntryPlugin {
+         }
+         return collectedActions;
+     }
+-    collectComponentInfoFromServerEntryDependency({ entryRequest, compilation, resolvedModule }) {
++    collectComponentInfoFromServerEntryDependency({ entryRequest, compilation, resolvedModule, leadNowhere }) {
+         // Keep track of checked modules to avoid infinite loops with recursive imports.
+         const visitedOfClientComponentsTraverse = new Set();
+         // Info to collect.
+@@ -463,7 +465,7 @@ class FlightClientEntryPlugin {
+         const CSSImports = new Set();
+         const filterClientComponents = (mod, importedIdentifiers)=>{
+             var _getModuleBuildInfo_rsc;
+-            if (!mod) return;
++            if (!mod || leadNowhere.has(mod)) return;
+             const modResource = getModuleResource(mod);
+             if (!modResource) return;
+             if (visitedOfClientComponentsTraverse.has(modResource)) {
+@@ -770,6 +772,49 @@ function addClientImport(mod, modRequest, clientComponentImports, importedIdenti
+         }
+     }
+ }
++// Patched: the modules from which no client component, style sheet or server action can
++// be reached. Next walks everything below each entry, route handlers too, which took the
++// square of the product's size. Passing these by changes nothing it collects: it remembers
++// where it has been by path, so a path counts only when every module that has it leads nowhere.
++function modulesThatLeadNowhere(compilation) {
++    const importers = new Map();
++    const byResource = new Map();
++    const waiting = [];
++    for (const mod of compilation.modules){
++        const modResource = getModuleResource(mod);
++        if (!modResource) continue;
++        const same = byResource.get(modResource);
++        if (same) same.push(mod);
++        else byResource.set(modResource, [
++            mod
++        ]);
++        const buildInfo = (0, _getmodulebuildinfo.getModuleBuildInfo)(mod);
++        if (!buildInfo || (buildInfo.rsc == null ? void 0 : buildInfo.rsc.actionIds) || (0, _utils.isCSSMod)(mod) || (0, _utils.isClientComponentEntryModule)(mod)) waiting.push(modResource);
++        for (const connection of compilation.moduleGraph.getOutgoingConnections(mod)){
++            const imported = connection.resolvedModule && getModuleResource(connection.resolvedModule);
++            if (!imported) continue;
++            const known = importers.get(imported);
++            if (known) known.add(modResource);
++            else importers.set(imported, new Set([
++                modResource
++            ]));
++        }
++    }
++    const leadSomewhere = new Set(waiting);
++    while(waiting.length > 0){
++        for (const importer of importers.get(waiting.pop()) || []){
++            if (!leadSomewhere.has(importer)) {
++                leadSomewhere.add(importer);
++                waiting.push(importer);
++            }
++        }
++    }
++    const leadNowhere = new Set();
++    for (const [modResource, mods] of byResource){
++        if (!leadSomewhere.has(modResource)) mods.forEach((mod)=>leadNowhere.add(mod));
++    }
++    return leadNowhere;
++}
+ function getModuleResource(mod) {
+     var _mod_resourceResolveData, _mod_resourceResolveData1, _mod_matchResource;
+     const modPath = ((_mod_resourceResolveData = mod.resourceResolveData) == null ? void 0 : _mod_resourceResolveData.path) || '';
 diff --git a/node_modules/next/dist/build/webpack/plugins/minify-webpack-plugin/src/index.js b/node_modules/next/dist/build/webpack/plugins/minify-webpack-plugin/src/index.js
 index fec8339..9dcdf2b 100644
 --- a/node_modules/next/dist/build/webpack/plugins/minify-webpack-plugin/src/index.js

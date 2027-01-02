@@ -1171,12 +1171,20 @@ and renew the patch or drop it if Prisma has solved it: with the patch gone,
 
 ## `next` is patched — 2026-12-28
 
-`patches/next+16.5.3.patch` changes four files of Next's build, none of which runs
-in production: `build/compiler.js` and three webpack plugins. As
-published, a production build of this product held 8.0 GB of an 8 GB heap. The
-patch lets a finished compilation go, shares what was copied for every page, and
-minifies sixteen chunks at a time instead of reading out all of them. What is
-built is the same (`docs/implementation-notes/2026-12-28-build-memory.md`).
+`patches/next+16.5.3.patch` changes seven files of Next's build, none of which runs
+in production: `build/compiler.js`, `build/entries.js`, the app loader and four
+webpack plugins. As published, a production build of this product held 8.0 GB of an
+8 GB heap. The patch lets a finished compilation go, shares what was copied for every
+page, and minifies sixteen chunks at a time instead of reading out all of them. What
+is built is the same (`docs/implementation-notes/2026-12-28-build-memory.md`).
+
+Three of the files were added on 2027-01-02, for two things that took the square of
+the product's size (`docs/implementation-notes/2027-01-02-build-time.md`):
+`entries.js` put the path of every route into the request of each of 2,500 entries,
+more than 2 GB of copies, and `flight-client-entry-plugin.js` walked everything below
+each of them, four minutes of every build. An entry now names the few paths the app
+loader asks it for, and the walk passes by what leads to no client component, style
+sheet or server action.
 
 `tests/guardrails/next-build-memory.test.ts` runs the patched code and fails
 without the patch. An update of Next stops at `npm ci` when the patch no longer
