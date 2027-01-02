@@ -182,10 +182,9 @@ const PATTERNS = loadPatterns(PATTERN_FILE);
  */
 function listTrackedFiles(): string[] {
     const out = execFileSync('git', ['ls-files', '-z'], {
-        // The list passed 1 MiB, the default buffer, in January 2027 (ENOBUFS).
-        maxBuffer: 64 * 1024 * 1024,
         cwd: REPO_ROOT,
         encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
     });
     return out.split('\0').filter(Boolean);
 }
@@ -370,10 +369,9 @@ describe('GAP-16 — no tracked .env files (filename guard)', () => {
         // Use git ls-files to enumerate tracked files. Cheaper than
         // walking the tree, and matches what reviewers see on the PR.
         const tracked = execFileSync('git', ['ls-files', '-z'], {
-            // The list passed 1 MiB, the default buffer, in January 2027 (ENOBUFS).
-            maxBuffer: 64 * 1024 * 1024,
             encoding: 'utf8',
             cwd: REPO_ROOT,
+            maxBuffer: 64 * 1024 * 1024,
         })
             .split('\0')
             .filter(Boolean);
