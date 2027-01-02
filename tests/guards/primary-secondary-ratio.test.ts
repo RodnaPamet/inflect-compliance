@@ -937,7 +937,10 @@ const MIN_SECONDARY_TO_PRIMARY_RATIO = 1.55;
 // with its plus, the header act of the page that records who may file.
 // 2027-01-02 — the joiner's department map (F2): 401 -> 402. One is earned: the save
 // of the rule dialog. The section's Add button is secondary.
-const MAX_PRIMARY_COUNT = 402;
+// 2027-01-01 — the company papers list (Inflect Business P38): 402 -> 404. The
+// commit of each of its two dialogs: setting up the list, and recording that a
+// paper does not apply. Every opener on the page is secondary or a link.
+const MAX_PRIMARY_COUNT = 404;
 
 const SCANNED_FILES = walk(path.join(ROOT, SCAN_DIR));
 

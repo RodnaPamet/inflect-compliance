@@ -390,6 +390,15 @@ The two confined roles of the audit work: `EXTERNAL_AUDITOR` (a firm's auditor g
   opened lists its products through the results route's `group` (`=` and a name, or `-`); a
   product is listed under the group it was LAST sold in, while a group's figures and its `items`
   count every line sold in it, and the page says so.
+  **Beside an earlier year** (8d, #6265; owner decisions 2027-01-01) a margin is compared whole
+  with a margin of ANOTHER audit of the workspace, not set aside, whose sales end before its own
+  (`usecases/audit-inventory-margin-compare.ts`, read only; rules `lib/audit-inventory/margin-compare.ts`).
+  Products are joined by code in one statement (`compareListed`) and groups from the stored
+  figures; the earlier year's amounts are turned into the later's currency only at the lev-euro
+  rate (any other pair is `CURRENCIES_DIFFER`), while a rate is judged on the figures as stored. A
+  rate that moved by the later run's `sharpPoints` or more is marked, by `marginMove`'s rule. One
+  year only is never a change from zero: it says why (`NOT_SOLD`, `NOT_LISTED` when that run keeps
+  only its largest, `NOT_CHOSEN` when it was made over chosen groups).
   Every sign-out goes through `useSignOut` or
   `SignOutForm`, which ask while anything waits; the lint rule
   `local/sign-out-single-seam` holds that.

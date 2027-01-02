@@ -1,5 +1,6 @@
 /** What the inventory routes take (Infleqt Audit 7a to 7e). */
 import { z } from 'zod';
+import { COMPARE_WHICH } from '@/lib/audit-inventory/margin-compare';
 import { COUNT_MOMENTS, COUNT_NOTE_MAX, ENTRY_KINDS, MEMO_ANSWERS, MEMO_NOTE_MAX, MEMO_QUESTIONS, PLACE_NAMES_MAX, PLACE_NOTE_MAX, PLACE_TEXT_MAX, REASON_MAX, REMARK_CODES, SET_ASIDE_CODES, SPOT_MAX, TYPED_MAX, hasQuantity } from '@/lib/audit-inventory/count';
 import { CERTAINTIES, COUNT_PLACES_CHOSEN_MAX } from '@/lib/audit-inventory/draw';
 import { LEDGER_LISTS_MAX, LEDGER_NOTE_MAX, LEDGER_TEXT_MAX } from '@/lib/audit-inventory/ledger';
@@ -361,6 +362,9 @@ export type SetInventoryRunAsideInput = z.infer<typeof SetInventoryRunAsideSchem
 
 export const InventoryResultsQuerySchema = z.object({ outcome: z.enum([...VALUATION_OUTCOMES, ...AGEING_OUTCOMES.filter((outcome) => outcome !== 'NOT_TESTED'), ...COMPARISON_OUTCOMES, ...MARGIN_OUTCOMES]), /** Only the items with a decision, or only those without. */ decided: z.enum(['yes', 'no']).optional(), /** The rank of the last row shown. */ after: z.string().regex(/^\d{1,5}$/).optional(), /** Of a margin (8c): `=` and a product group's name, or `-` for the products that name none. */ group: z.string().regex(/^(?:-|=[\s\S]{1,100})$/).optional() }).strict();
 export type InventoryResultsQuery = z.infer<typeof InventoryResultsQuerySchema>;
+/** A margin beside an earlier one (8d): which, what of it is listed, and the position of the last product shown. */
+export const CompareMarginQuerySchema = z.object({ with: z.string().min(1).max(64), which: z.enum(COMPARE_WHICH).optional(), after: z.string().regex(/^\d{1,5}$/).optional() }).strict();
+export type CompareMarginQuery = z.infer<typeof CompareMarginQuerySchema>;
 
 export const DecideInventoryResultSchema = z
     .object({

@@ -276,6 +276,8 @@ const EXEMPTIONS: Record<string, string> = {
         "One margin's listed products (Infleqt Audit 8a, 8c) — of the whole run or of one product group, the largest revenue first, read a page at a time.",
     "src/app/t/[tenantSlug]/(app)/audits/profitability/[runId]/MarginTrends.tsx":
         "One product group of a margin opened (Infleqt Audit 8c) — its periods, oldest first, as the run stored them.",
+    "src/app/t/[tenantSlug]/(app)/audits/profitability/[runId]/MarginCompare.tsx":
+        "One margin beside an earlier year's (Infleqt Audit 8d) — its groups and products of both years, with one choice above the products: which of them.",
     "src/app/t/[tenantSlug]/(app)/audits/inventory/ageing/[runId]/AgeingRows.tsx":
         "One ageing (Infleqt Audit 7d) — the items it lists, the largest first, with one choice above the table: what was found of them.",
     "src/app/t/[tenantSlug]/(app)/audits/inventory/cut-off/[testId]/CutoffClient.tsx":
