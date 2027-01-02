@@ -17,7 +17,7 @@
 import type { StatusBadgeVariant } from '@/components/ui/status-badge';
 import type { CommercialPhase } from '@/lib/billing/module-plans';
 import type { GrantedModuleId } from '@/lib/modules/gate';
-import type { ModuleExportPageResult } from '@/app-layer/usecases/module-owner-export';
+import type { ModuleExportPageResult, ModuleExportStatus } from '@/app-layer/usecases/module-owner-export';
 import { saveBlob } from '@/lib/save-blob';
 
 /** The most pages one kind is collected from: 500 pages of 200 rows. */
@@ -161,14 +161,19 @@ export interface WholeModuleExport {
 
 export type WholeModuleExportCollection = { readonly ok: true; readonly file: WholeModuleExport } | Extract<ModuleExportCollection, { ok: false }>;
 
-/** Read every page of every kind, in order; a refusal at any page makes no file. */
+/**
+ * Read every page of every kind, in order; a refusal at any page makes no file. A kind the
+ * owner lacks the access for is left out, and the file's first line names it (`withheld`).
+ */
 export async function collectWholeModuleExport(
-    moduleId: GrantedModuleId,
-    kinds: readonly string[],
+    status: Pick<Extract<ModuleExportStatus, { open: true }>, 'module' | 'kinds' | 'withheld'>,
     fetchPageOf: (kind: string, cursor: string | null) => Promise<Response>,
     onProgress?: (kind: string, rowsSoFar: number) => void,
     wait: (seconds: number) => Promise<void> = pause,
 ): Promise<WholeModuleExportCollection> {
+    const moduleId = status.module;
+    const withheld = status.withheld.map((w) => w.kind);
+    const kinds = status.kinds.filter((kind) => !withheld.includes(kind));
     const lines: string[] = [];
     let rowCount = 0;
     let first: ModuleExportFile | null = null;
@@ -181,7 +186,7 @@ export async function collectWholeModuleExport(
         rowCount += read.file.rowCount;
     }
     const exportedAt = first?.exportedAt ?? new Date().toISOString();
-    const about = { contract: first?.contract ?? null, module: moduleId, exportedAt, rowCount, kinds };
+    const about = { contract: first?.contract ?? null, module: moduleId, exportedAt, rowCount, kinds, ...(withheld.length > 0 && { withheld }) };
     return { ok: true, file: { module: moduleId, exportedAt, rowCount, lines: [`${JSON.stringify(about)}\n`, ...lines] } };
 }
 
@@ -282,13 +287,27 @@ export const EXPORT_KIND_LABEL_KEY: Readonly<Record<string, string>> = {
     'agent-entries': 'agentEntries',
     imports: 'imports',
     'imported-records': 'importedRecords',
-    customers: 'customers',
-    suppliers: 'suppliers',
-    'catalog-items': 'catalogItems',
-    journals: 'journals',
-    'journal-lines': 'journalLines',
-    'sales-documents': 'salesDocuments',
-    'supplier-bills': 'supplierBills',
-    'open-items': 'openItems',
-    'stock-movements': 'stockMovements',
+    members: 'members',
+    'parties-and-items': 'partiesAndItems',
+    books: 'books',
+    sales: 'sales',
+    purchasing: 'purchasing',
+    documents: 'documents',
+    stock: 'stock',
+    'stock-value': 'stockValue',
+    assets: 'assets',
+    tax: 'tax',
+    filings: 'filings',
+    closing: 'closing',
+    cutover: 'cutover',
+    bank: 'bank',
+    payments: 'payments',
+    'payroll-payments': 'payrollPayments',
+    employment: 'employment',
+    absence: 'absence',
+    payroll: 'payroll',
+    payslips: 'payslips',
+    declarations: 'declarations',
+    'sick-pay': 'sickPay',
+    'salary-accounts': 'salaryAccounts',
 };
