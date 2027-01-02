@@ -168,7 +168,7 @@ export function DepartmentMapSection() {
                     <Heading level={2}>{t('joinerPasses.map.title')}</Heading>
                     <Button
                         type="button"
-                        variant="primary"
+                        variant="secondary"
                         size="sm"
                         icon={<Plus />}
                         // While a removal waits, a rule added for that department
