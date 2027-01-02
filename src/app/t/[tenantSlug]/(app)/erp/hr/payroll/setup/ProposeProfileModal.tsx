@@ -6,9 +6,11 @@
  * server checks every figure against the rules of that month.
  */
 import { useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { publishedFloorsFor } from '@/lib/erp/payroll/insurance-floors';
 import { accidentRateOf, rulesetForPeriod } from '@/lib/erp/payroll/rulesets';
 import type { EmployerProfileView } from '@/app-layer/usecases/erp/hr/payroll/profiles';
 import { formatMonthYear } from '@inflect/ui/lib/format-date';
@@ -16,7 +18,7 @@ import { stepMonth } from '../../_time/time-ui';
 import { HrDialog } from '../../HrDialog';
 import { useLocale } from 'next-intl';
 import { useCommandId, useHrSend, useHrT } from '../../use-hr-ui';
-import { decimalUnits, nightRateText, PAYROLL_PATH, rateText, recentMonths, unitsAsText } from '../payroll-ui';
+import { decimalUnits, nightRateText, payAmountText, PAYROLL_PATH, rateText, recentMonths, unitsAsText } from '../payroll-ui';
 
 const GROUPS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
@@ -52,6 +54,22 @@ export function ProposeProfileModal({ bookId, today, latest, onClose, onReread }
     // What the law gives for the month and the activity, where the rules list it.
     const rules = rulesetForPeriod(from);
     const ofActivity = rules && draft.activityCode.trim() !== '' ? accidentRateOf(draft.activityCode, rules) : null;
+    // No group is insured on less than the minimum wage, which the published amount was under early in 2026.
+    const published = publishedFloorsFor(draft.activityCode, from);
+    const floorsOfLaw = Object.entries(published?.byGroup ?? {}).map(([group, { leastMinor, mostMinor }]) => {
+        const least = Math.max(leastMinor, rules?.minimumWageMinor ?? 0);
+        return [group, { least, most: Math.max(mostMinor, least) }] as const;
+    });
+    const money = (minor: number) => payAmountText(minor, locale);
+    const floorHint = (group: string) => {
+        const law = floorsOfLaw.find(([of]) => of === group)?.[1];
+        if (!law) return undefined;
+        return law.least === law.most
+            ? t('erp.payroll.profile.published.amount', { amount: money(law.least) })
+            : t('erp.payroll.profile.published.between', { least: money(law.least), most: money(law.most) });
+    };
+    const fillFromLaw = () =>
+        setDraft({ ...draft, floors: { ...draft.floors, ...Object.fromEntries(floorsOfLaw.filter(([, law]) => law.least === law.most).map(([group, law]) => [group, unitsAsText(law.least, 2)])) } });
     const lawful: Partial<Record<keyof Draft, string>> = {
         ...(rules?.accidentBpByDivision ? { activityCode: t(ofActivity === 'NO_SUCH_ACTIVITY' ? 'erp.payroll.profile.problem.ACTIVITY_CODE_NOT_KID_2025' : 'erp.payroll.profile.hint.activityCode2025') } : {}),
         ...(typeof ofActivity === 'number' ? { workAccident: t('erp.payroll.profile.hint.workAccidentIs', { rate: rateText(ofActivity, locale) }) } : {}),
@@ -140,9 +158,25 @@ export function ProposeProfileModal({ bookId, today, latest, onClose, onReread }
                     {t('erp.payroll.profile.floors')}
                 </p>
                 <p className="text-xs text-content-muted">{t('erp.payroll.profile.floorsHint')}</p>
+                {published ? (
+                    <div className="flex flex-wrap items-center justify-between gap-compact">
+                        <p className="min-w-0 flex-1 text-xs text-content-muted" id="erp-payroll-profile-published">
+                            {t('erp.payroll.profile.published.rows', { rows: published.rows.join(', ') })}
+                        </p>
+                        <Button variant="secondary" size="sm" onClick={fillFromLaw} id="erp-payroll-profile-use-published">
+                            {t('erp.payroll.profile.published.use')}
+                        </Button>
+                    </div>
+                ) : (
+                    draft.activityCode.trim() !== '' && (
+                        <p className="text-xs text-content-muted" id="erp-payroll-profile-published">
+                            {t('erp.payroll.profile.published.none')}
+                        </p>
+                    )
+                )}
                 <div className="grid grid-cols-2 gap-compact sm:grid-cols-3">
                     {GROUPS.map((group) => (
-                        <FormField key={group} label={t('erp.payroll.profile.group', { group })}>
+                        <FormField key={group} label={t('erp.payroll.profile.group', { group })} description={floorHint(group)}>
                             <Input
                                 id={`erp-payroll-profile-floor-${group}`}
                                 value={draft.floors[group] ?? ''}

@@ -2265,7 +2265,12 @@ beyond the two empty, reviewed grant lists and the task look-alikes:
   writer (`reliefs.ts`), written once, its children and disability sealed and in
   no audit row or refusal. What a day off does to a statutory day is
   `src/lib/erp/tax-days.ts` alone: never move the 10th or the 25th until an
-  accountant says so. A run freezes its inputs and its posting map when prepared; approval
+  accountant says so. The minimum insurable income of each activity and group
+  (`insurance-floors.ts`, P32.2) is offered in the form and never filled by
+  itself; a typed floor under it is refused when proposed, and at calculation
+  from 2027 only, because 2026's approved profiles keep their results. A new
+  budget act adds a table there as it adds a rule set here. A run freezes its
+  inputs and its posting map when prepared; approval
   (never the preparer or submitter) rebuilds every input, compares every hash
   and refuses with codes only. Inputs, payslips, obligations and approved runs
   are written once: a mistake is corrected by a DELTA run, never by an edit,

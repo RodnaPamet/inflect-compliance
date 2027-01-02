@@ -37404,7 +37404,15 @@
             "HOLIDAY_BELOW_MINIMUM": "The public holiday supplement is below the legal minimum.",
             "NIGHT_BELOW_MINIMUM": "The night work supplement is below the legal minimum.",
             "ACTIVITY_CODE_NOT_KID_2025": "This is not a four-digit code of KID-2025. Codes of the older KID-2008 no longer count.",
-            "WORK_ACCIDENT_RATE_NOT_OF_ACTIVITY": "The law sets another work accident contribution for this activity."
+            "WORK_ACCIDENT_RATE_NOT_OF_ACTIVITY": "The law sets another work accident contribution for this activity.",
+            "FLOOR_BELOW_PUBLISHED": "A minimum insurable income is below the amount the law sets for this activity."
+          },
+          "published": {
+            "amount": "By law {amount}.",
+            "between": "By law {least} to {most}, by the kind of work.",
+            "rows": "Row in the law’s table: {rows}. The amounts are for the employer’s main activity, never under the minimum wage, and not checked by an accountant.",
+            "use": "Use the amounts by law",
+            "none": "No published amounts are held for this activity and month. Enter them from the State Social Security Budget Act."
           }
         },
         "accounts": {

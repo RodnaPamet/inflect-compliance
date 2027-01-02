@@ -185,6 +185,30 @@ describe("the employer's figures", () => {
         expect(api.sent[0].body).toMatchObject({ workAccidentBp: 70, overtimeBp: 5000, occupationFloors: { '4': '800' }, effectiveFrom: '2026-07', sourceReference: 'Annex 2' });
         expect(byId('erp-payroll-profile-problems')).toHaveTextContent('below the minimum wage');
     });
+
+    it('shows the amounts by law and fills them in only when asked', async () => {
+        api.stored.set(PATH, { bookId: 'b-1', profiles: [profile({ status: 'APPROVED', economicActivityCode: '86.10', occupationFloors: { '4': '800.00' } })], can: { propose: true } });
+        render(<EmployerPanel bookId="b-1" today="2027-01-31" />);
+        await press('erp-payroll-profile-open');
+        const typed = (group: string) => (byId(`erp-payroll-profile-floor-${group}`) as HTMLInputElement).value;
+        expect(byId('erp-payroll-profile-published')).toHaveTextContent('table: 76, 84, 85');
+        expect(document.body).toHaveTextContent('By law €996.00 to €1,235.00');
+        expect(document.body).toHaveTextContent('By law €762.00.');
+        expect([typed('1'), typed('4')]).toEqual(['', '800.00']);
+        await press('erp-payroll-profile-use-published');
+        // Group 1 depends on the kind of work, so it stays a person's to enter.
+        expect([typed('1'), typed('2'), typed('4'), typed('9')]).toEqual(['', '879', '762', '660']);
+        expect(api.sent).toEqual([]);
+    });
+
+    it('says so when it holds no amounts for the activity', async () => {
+        api.stored.set(PATH, { bookId: 'b-1', profiles: [profile({ status: 'APPROVED' })], can: { propose: true } });
+        show();
+        await press('erp-payroll-profile-open');
+        type('erp-payroll-profile-activityCode', '45.11');
+        expect(byId('erp-payroll-profile-published')).toHaveTextContent('No published amounts');
+        expect(byId('erp-payroll-profile-use-published')).toBeNull();
+    });
 });
 
 describe('the accounts', () => {
