@@ -108,7 +108,7 @@ const SHOWN = 'said to somebody who sees the project, beside its name (8.4d)';
 const READS_WHO_IS_IN: Readonly<Record<string, string>> = {
     'policies/pm/project-visibility.ts#whoWouldSee': 'the rule itself, asked of a project as it would stand (8.4d)',
     'repositories/pm/PmMemberRepository.ts#namedIn': "the people of a guest's projects, among those the projects name (8.4f); the policy is asked whether each sees one",
-    'repositories/pm/ProjectAccessRepository.ts#accessOf': 'the one place that reads it',
+    'repositories/pm/ProjectAccessRepository.ts#readAccess': 'the one place that reads it',
     'repositories/pm/ProjectAccessRepository.ts#countPlaces': 'in how many projects each guest is, for the limit and the lists of people (8.4g)',
     'repositories/pm/ProjectAccessRepository.ts#countPrivateHeld': 'how many private projects there are, for the limit (8.4d)',
     'repositories/pm/ProjectAccessRepository.ts#guestsAmong': 'the guests of the projects a reader sees, for the list of firms (8.4h)',
