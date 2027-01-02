@@ -15,6 +15,10 @@
  *            records are found: it is searched, never exported.
  *   leftOut  neither searched nor exported, with the reason, which the
  *            export's cover file repeats.
+ *   via      the column names a row of another model of the same manifest
+ *            (`{ via: 'ErpEmployment' }`): the rows whose column names one of
+ *            the person's own rows of that model are theirs too, and come with
+ *            their own fields (a payslip of the person's employment).
  *
  * A column named like a stamp of who did something (`…ByUserId`,
  * `…ById`, `actorUserId`) is NAMED unless its model says otherwise, so a
@@ -26,7 +30,12 @@ export const SUBJECT = 'SUBJECT' as const;
 export const NAMED = 'NAMED' as const;
 export const KEY = 'KEY' as const;
 
-export type PersonColumnUse = typeof SUBJECT | typeof NAMED | typeof KEY | { readonly leftOut: string };
+export type PersonColumnUse =
+    | typeof SUBJECT
+    | typeof NAMED
+    | typeof KEY
+    | { readonly leftOut: string }
+    | { readonly via: string };
 
 /** Model name to its person columns and what the export does with each. */
 export type PersonExportManifest = Readonly<Record<string, Readonly<Record<string, PersonColumnUse>>>>;

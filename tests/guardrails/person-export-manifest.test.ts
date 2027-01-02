@@ -57,6 +57,7 @@ function population(): Map<string, Set<string>> {
 }
 
 const found = population();
+const models = new Map(parseSchemaModels().map((m) => [m.name, m]));
 const manifests = [...new Set(Object.values(MANIFEST_OF))];
 
 it('finds the person columns of the schema', () => {
@@ -84,9 +85,16 @@ it('names nothing the schema does not have, and each model in one manifest, its 
     for (const { name, manifest } of manifests) {
         for (const [m, entry] of Object.entries(manifest)) {
             const cols = found.get(m);
-            if (!cols) stale.push(`${name}: ${m}`);
+            const fields = new Set(models.get(m)?.fields.map((f) => f.name) ?? []);
+            const onlyVia = Object.values(entry).every((use) => typeof use === 'object' && 'via' in use);
+            if (!cols && !(onlyVia && models.has(m))) stale.push(`${name}: ${m}`);
             else if (MANIFEST_OF[ownerOf(m)].name !== name) stale.push(`${name}: ${m} belongs in ${MANIFEST_OF[ownerOf(m)].name}`);
-            for (const c of Object.keys(entry)) if (!cols?.has(c)) stale.push(`${name}: ${m}.${c}`);
+            for (const [c, use] of Object.entries(entry)) {
+                // A `via` column names a row of another model of the same manifest.
+                if (typeof use === 'object' && 'via' in use) {
+                    if (!fields.has(c) || !(use.via in manifest)) stale.push(`${name}: ${m}.${c} via ${use.via}`);
+                } else if (!cols?.has(c)) stale.push(`${name}: ${m}.${c}`);
+            }
         }
     }
     expect(stale).toEqual([]);
@@ -97,7 +105,7 @@ it('gives every column left out its reason', () => {
     for (const { name, manifest } of manifests) {
         for (const [m, entry] of Object.entries(manifest)) {
             for (const [c, use] of Object.entries(entry)) {
-                if (typeof use === 'object' && use.leftOut.trim().length < 20) bare.push(`${name}: ${m}.${c}`);
+                if (typeof use === 'object' && 'leftOut' in use && use.leftOut.trim().length < 20) bare.push(`${name}: ${m}.${c}`);
             }
         }
     }

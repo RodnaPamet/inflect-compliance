@@ -45,6 +45,11 @@ export interface CollectedTable {
     rows: Readonly<Record<string, unknown>>[];
     /** More rows exist than were read: this table is not whole. */
     truncated: boolean;
+    /**
+     * The restricted key a reader must hold to see these rows (pay, sickness);
+     * the export shows a reader without it the count alone. Set by the module.
+     */
+    sealedBy?: string;
 }
 
 export interface NotRead {
@@ -124,6 +129,8 @@ export async function collectPersonSection(
     const crossWorkspace = new Set(options.crossWorkspaceModels ?? []);
     const tables: CollectedTable[] = [];
     const notRead: NotRead[] = [];
+    // A `via` column waits for the rows it points through, read in the first pass.
+    const deferred: { model: string; column: string; via: string }[] = [];
     for (const model of Object.keys(manifest).sort()) {
         const fields = MODELS.get(model);
         const delegate = fields ? modelDelegate<ReadDelegate>(db, model) : undefined;
@@ -156,6 +163,10 @@ export async function collectPersonSection(
             else notRead.push({ model, column: 'id', reason: 'HELD_ACROSS_WORKSPACES' });
         }
         for (const [column, use] of columns.sort(([a], [b]) => a.localeCompare(b))) {
+            if (typeof use === 'object' && 'via' in use) {
+                deferred.push({ model, column, via: use.via });
+                continue;
+            }
             if (typeof use === 'object') {
                 notRead.push({ model, column, reason: 'LEFT_OUT', note: use.leftOut });
                 continue;
@@ -178,6 +189,30 @@ export async function collectPersonSection(
                 : ['id', ...DATE_FIELDS, column].filter((n) => scalars.some((f) => f.name === n));
             tables.push({ model, column, use, ...(await read(column, id, shown)) });
         }
+    }
+    for (const { model, column, via } of deferred) {
+        const through = tables.filter((t) => t.model === via && t.use === 'SUBJECT');
+        const ids = [...new Set(through.flatMap((t) => t.rows.map((r) => r.id)).filter((id): id is string => typeof id === 'string'))];
+        if (ids.length === 0) continue;
+        const fields = MODELS.get(model);
+        const delegate = fields ? modelDelegate<ReadDelegate>(db, model) : undefined;
+        if (!fields || !delegate) {
+            notRead.push({ model, column, reason: 'NO_SUCH_MODEL' });
+            continue;
+        }
+        const scalars = fields.filter((f) => f.kind === 'scalar' || f.kind === 'enum');
+        const tenantScoped = scalars.some((f) => f.name === 'tenantId');
+        const hasId = scalars.some((f) => f.name === 'id');
+        const shown = scalars.map((f) => f.name).filter((n) => !isSecretField(n));
+        const rows = await delegate.findMany({
+            where: { [column]: { in: ids }, ...(tenantScoped ? { tenantId: options.tenantId } : {}) },
+            select: Object.fromEntries(shown.map((n) => [n, true])),
+            ...(hasId ? { orderBy: { id: 'asc' } } : {}),
+            take: cap + 1,
+        });
+        // A cut in the rows pointed through is a cut in these too.
+        const truncated = rows.length > cap || through.some((t) => t.truncated);
+        tables.push({ model, column, use: 'SUBJECT', rows: rows.slice(0, cap), truncated });
     }
     return { tables, notRead };
 }

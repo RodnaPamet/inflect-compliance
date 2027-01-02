@@ -96,4 +96,16 @@ describe('kindOfColumn', () => {
         const none = await collectPersonSection(db, { CrmSuppression: { contactHash: 'KEY' } }, { CRM_CONTACT: 'p1' }, { tenantId: 't1' });
         expect(none.notRead).toContainEqual({ model: 'CrmSuppression', column: 'contactHash', reason: 'KEY' });
     });
+
+    it('reads the rows of a via column through the person\'s own rows, and carries a cut forward', async () => {
+        const { db, calls } = fakeDb((model) => (model === 'ErpEmployment' ? [{ id: 'emp1' }, { id: 'emp2' }] : [{ id: 'slip1' }]));
+        const out = await collectPersonSection(
+            db,
+            { ErpEmployment: { employeeId: 'SUBJECT' }, ErpPayslip: { employmentId: { via: 'ErpEmployment' } } },
+            { EMPLOYEE: 'e1' },
+            { tenantId: 't1', rowCap: 1 },
+        );
+        expect(calls.find((c) => c.model === 'ErpPayslip')!.args.where).toEqual({ employmentId: { in: ['emp1'] }, tenantId: 't1' });
+        expect(out.tables.find((t) => t.model === 'ErpPayslip')).toMatchObject({ use: 'SUBJECT', truncated: true });
+    });
 });

@@ -10,12 +10,37 @@ import { personExportHooks } from '@/app-layer/usecases/person-export-hooks';
 import { crmPersonExporter } from '@/app-layer/usecases/crm/person-export';
 import type { ModulePersonExporter } from '@/app-layer/usecases/person-export-types';
 import { CRM_PERSON_EXPORT_MANIFEST } from '@/lib/modules/crm/person-export-manifest';
+import { ERP_MEDICAL_TABLES, ERP_PAY_TABLES, erpPersonExporter } from '@/app-layer/usecases/erp/person-export';
+import { ERP_PERSON_EXPORT_MANIFEST } from '@/lib/modules/erp/person-export-manifest';
 
 beforeEach(() => collect.mockClear());
 
 it('names CRM by its declared exporter', () => {
     const hooks: Partial<Record<string, ModulePersonExporter>> = personExportHooks();
     expect(hooks.CRM).toBe(crmPersonExporter);
+    expect(hooks.ERP).toBe(erpPersonExporter);
+});
+
+it('seals the pay and sickness tables of ERP with the key a reader needs', async () => {
+    collect.mockResolvedValueOnce({
+        tables: [
+            { model: 'ErpEmployment', column: 'employeeId', use: 'SUBJECT', rows: [], truncated: false },
+            { model: 'ErpPayslip', column: 'employmentId', use: 'SUBJECT', rows: [], truncated: false },
+            { model: 'ErpSickDocument', column: 'employmentId', use: 'SUBJECT', rows: [], truncated: false },
+        ],
+        notRead: [],
+    } as any);
+    const out = await erpPersonExporter.read({} as any, 't1', { EMPLOYEE: 'e1' });
+    expect(collect).toHaveBeenCalledWith({}, ERP_PERSON_EXPORT_MANIFEST, { EMPLOYEE: 'e1' }, { tenantId: 't1' });
+    expect(out.tables.map((t) => [t.model, t.sealedBy])).toEqual([
+        ['ErpEmployment', undefined],
+        ['ErpPayslip', 'erp.payroll_view'],
+        ['ErpSickDocument', 'erp.medical_view'],
+    ]);
+});
+
+it('names only tables ERP\'s manifest reads', () => {
+    for (const m of [...ERP_PAY_TABLES, ...ERP_MEDICAL_TABLES]) expect(ERP_PERSON_EXPORT_MANIFEST).toHaveProperty(m);
 });
 
 it("searches CRM with the contact's own address and number hashes", async () => {
