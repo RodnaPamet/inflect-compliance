@@ -46822,7 +46822,8 @@
           "BANK_OTHER_CURRENCY": "This bank account holds entries in a currency it is not kept in. Reverse them and post them again.",
           "VAT_COST_CHANGED": "VAT of these bills was added to their cost, and the bills were then treated another way for VAT. Open each bill, reverse that entry and add the right amount.",
           "VAT_YEAR_NOT_IN_COST": "{amount} of the VAT on this year’s bills is claimed in no month and still stands on the VAT account. It belongs to the cost, and the year cannot be closed without it: open each bill and add it there.",
-          "VAT_YEAR_COST_CHANGED": "VAT of these bills was added to their cost, and the bills were then treated another way for VAT. The year cannot be closed until each is put right: open the bill, reverse that entry and add the right amount."
+          "VAT_YEAR_COST_CHANGED": "VAT of these bills was added to their cost, and the bills were then treated another way for VAT. The year cannot be closed until each is put right: open the bill, reverse that entry and add the right amount.",
+          "VAT_COST_IN_ASSET": "VAT of these bills is part of the cost of a fixed asset, and the bills were then treated another way for VAT. ERP cannot take it out of the asset. Ask your accountant which entry is needed."
         },
         "vatClaimNotKnown": "Part of the VAT on some bills may be claimed in no month. How much is not known until the year’s share of partial credit is recorded.",
         "blockerNamed": "Concerns: {names}",
@@ -50609,7 +50610,8 @@
             "SHARE_MISSING": "Part of the VAT on this bill cannot be claimed and belongs to the cost. How much is not known until the year’s share of partial credit is recorded on the VAT page.",
             "NO_OPEN_MONTH": "Part of the VAT on this bill cannot be claimed and belongs to the cost. Open the next month of your books to add it.",
             "WAITS_FOR_SECOND_PERSON": "An entry that adds {amount} of VAT to the cost is written. A second person has to post it.",
-            "MOVED_OTHERWISE": "{amount} of VAT was added to the cost, and the VAT page now treats this bill another way. Reverse that entry, then add the right amount."
+            "MOVED_OTHERWISE": "{amount} of VAT was added to the cost, and the VAT page now treats this bill another way. Reverse that entry, then add the right amount.",
+            "KEPT_BY_ASSET": "{amount} of VAT is part of the cost of a fixed asset, and the VAT page now treats this bill another way. The entry cannot be reversed while the asset carries it. Ask your accountant which entry is needed."
           }
         },
         "protocol": {

@@ -361,6 +361,7 @@ describe('an approved bill', () => {
             for (const [tax, said] of [
                 [{ state: 'SHARE_MISSING' }, /year’s share of partial credit/], [{ state: 'NO_OPEN_MONTH' }, /Open the next month/],
                 [{ state: 'WAITS_FOR_SECOND_PERSON', ...made }, /second person has to post it/], [{ state: 'MOVED_OTHERWISE', ...made }, /9\.60.*Reverse that entry/],
+                [{ state: 'KEPT_BY_ASSET', ...made }, /9\.60.*cannot be reversed while the asset carries it/],
             ] as Array<[BillTaxToCost, RegExp]>) {
                 const shown = openBill(posted, {}, tax);
                 expect(el('erp-bill-tax-to-cost')).toHaveTextContent(said);

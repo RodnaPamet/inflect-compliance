@@ -13,7 +13,7 @@ export function BillTaxNotice({ tax }: { tax: BillTaxToCost }) {
     if (tax.state === 'NOTHING' || tax.state === 'UNDECIDED' || tax.state === 'MOVED') return null;
     const amount = 'amountMinor' in tax ? salesMoneyText(tax.amountMinor, tax.currency, locale) : '';
     return (
-        <InlineNotice variant={tax.state === 'MOVED_OTHERWISE' ? 'warning' : 'info'} id="erp-bill-tax-to-cost">
+        <InlineNotice variant={tax.state === 'MOVED_OTHERWISE' || tax.state === 'KEPT_BY_ASSET' ? 'warning' : 'info'} id="erp-bill-tax-to-cost">
             {t(`erp.bills.moveTax.state.${tax.state}`, { amount })}
         </InlineNotice>
     );

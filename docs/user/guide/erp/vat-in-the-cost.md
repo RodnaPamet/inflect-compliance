@@ -32,10 +32,13 @@ If the bill is for an asset that is not in the register yet, add the VAT to the 
 ## Closing the month and the year
 
 - From January to November the month close names the bills and the amount, and does not wait.
-- December waits until every bill of the year is put right, because the yearly statements have to show the true cost.
+- December waits until every bill of the year is put right, because the yearly statements have to show the true cost. It waits too when the company left the VAT register earlier in the year.
+- A bill you leave out of every return is not named, because ERP cannot know what may be claimed of it. Treat it as a bill with no credit if its VAT belongs to the cost.
 
 ## If you change your mind
 
-Reverse the entry as you would any other. You can then decide the VAT again and add the right amount. The bill's own entry cannot be reversed while its VAT stands in the cost.
+Reverse the entry as you would any other, in the first month that is open from the entry's own on. That way no month is closed with a cost you know is wrong. You can then decide the VAT again and add the right amount. The bill's own entry cannot be reversed while its VAT stands in the cost.
+
+If a fixed asset already carries the VAT, the entry stays. The month close says so and does not wait. Ask your accountant which entry is needed.
 
 ERP follows the text of the law here, and no accountant has checked it yet. Ask yours before you rely on it. Two things are not covered: the yearly correction of partial credit, and goods that are already sold.

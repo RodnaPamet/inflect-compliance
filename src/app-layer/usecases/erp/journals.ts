@@ -63,6 +63,7 @@ import {
     isErpRecordId,
     recordErpDenial,
 } from './policy';
+import { taxKeptByAssetsInTx } from './bill-tax';
 import { lockErpBook } from './book-lock';
 
 // ─── Shapes ───────────────────────────────────────────────────────────────
@@ -751,13 +752,23 @@ async function assertTaxToCostAllowsReversal(db: PrismaTx, ctx: RequestContext, 
         if (move) throw new ConflictError('VAT of this bill was moved to its cost. Reverse that entry first.', { reason: 'ERP_TAX_TO_COST_STANDS', journalId: move.journalId });
     }
     if (source.sourceSystem === ERP_BILL_TAX_SOURCE_SYSTEM) {
-        const bill = await db.erpSupplierBill.findFirst({ where: { id: source.sourceId, tenantId: ctx.tenantId }, select: { netMinor: true } });
-        const assets = await db.fixedAsset.aggregate({
-            where: { tenantId: ctx.tenantId, bookId, sourceBillId: source.sourceId, assetStatus: { in: ['PENDING_APPROVAL', 'ACTIVE', 'DISPOSED'] } }, _sum: { costMinor: true },
-        });
-        if ((assets._sum.costMinor ?? 0) > (bill?.netMinor ?? 0)) {
+        if ((await taxKeptByAssetsInTx(db, { tenantId: ctx.tenantId, bookId }, [source.sourceId])).size > 0) {
             throw new ConflictError('A fixed asset carries this VAT in its cost, so it stays there.', { reason: 'ERP_TAX_TO_COST_IN_ASSET' });
         }
+    }
+}
+
+/**
+ * Tax is taken out of a cost in the first open month from that entry on. Later,
+ * an open month between them, or its year, would be closed with a cost that is
+ * known to be wrong.
+ */
+async function assertFirstOpenMonth(db: PrismaTx, ctx: RequestContext, original: { bookId: string; entryDate: Date }, periodCode: string): Promise<void> {
+    const first = await db.erpFiscalPeriod.findFirst({
+        where: { tenantId: ctx.tenantId, bookId: original.bookId, status: 'OPEN', periodCode: { gte: periodOfDay(dateAsDay(original.entryDate)) } }, orderBy: { periodCode: 'asc' }, select: { periodCode: true },
+    });
+    if (first && first.periodCode !== periodCode) {
+        throw new ConflictError('Reverse this entry in the first open month from its own on, so that no month in between keeps a wrong cost.', { reason: 'ERP_TAX_TO_COST_REVERSE_MONTH', periodCode: first.periodCode });
     }
 }
 
@@ -811,6 +822,7 @@ export async function reverseErpJournal(
         if (period.currency !== original.currency) {
             throw new ConflictError('The reversal\'s period keeps another currency.', { reason: 'ERP_JOURNAL_PERIOD_MISMATCH' });
         }
+        if (original.source?.sourceSystem === ERP_BILL_TAX_SOURCE_SYSTEM) await assertFirstOpenMonth(db, ctx, original, period.periodCode);
         const id = await insertReversal(db, ctx, original, period.id, { commandKey, commandHash, entryDate: input.entryDate, memo: cleanText(input.memo, 'memo', 500) });
         await logEvent(db, ctx, { action: 'ERP_JOURNAL_REVERSAL_DRAFTED', entityType: 'ErpJournal', entityId: id, detailsJson: auditDetails('erp_journal_reversal_drafted', {
             bookId: original.bookId, reversesJournalId: journalId, ...auditedTotal(original.source?.subledger, minorAsText(original.totalMinor)), currency: original.currency,

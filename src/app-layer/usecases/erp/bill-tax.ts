@@ -13,6 +13,8 @@ import { rulesetForPeriod } from '@/lib/erp/vat/ruleset';
 import { taxToCostStanding, type TaxToCostStanding } from '@/lib/erp/vat/tax-to-cost';
 import { TAX_ENTRY_SELECT, taxEntryFacts } from './tax-entries';
 
+const IDS_AT_ONCE = 10_000;
+
 interface BookScope {
     readonly tenantId: string;
     readonly bookId: string;
@@ -20,11 +22,14 @@ interface BookScope {
 
 /** What the return that reports a bill takes as credit, and the whole tax it takes it from. Null is not known: the credit until the year's coefficient is recorded. */
 export async function taxOfBills(db: PrismaTx, { tenantId, bookId }: BookScope, sourceIds: string[]) {
-    if (sourceIds.length === 0) return [];
-    const entries = await db.erpTaxEntry.findMany({
-        where: { tenantId, bookId, sourceKind: 'SUPPLIER_BILL', entryStatus: 'INCLUDED', sourceId: { in: sourceIds } },
-        orderBy: [{ documentNumber: 'asc' }, { id: 'asc' }], take: sourceIds.length, select: TAX_ENTRY_SELECT,
+    const read = (ids: string[]) => db.erpTaxEntry.findMany({
+        where: { tenantId, bookId, sourceKind: 'SUPPLIER_BILL', entryStatus: 'INCLUDED', sourceId: { in: ids } },
+        orderBy: [{ documentNumber: 'asc' }, { id: 'asc' }], take: ids.length, select: TAX_ENTRY_SELECT,
     });
+    const entries: Awaited<ReturnType<typeof read>> = [];
+    // A statement takes some 32,000 values, and a year may hold more bills.
+    for (let at = 0; at < sourceIds.length; at += IDS_AT_ONCE) entries.push(...await read(sourceIds.slice(at, at + IDS_AT_ONCE)));
+    if (entries.length === 0) return [];
     const yearOf = (e: { periodCode: string }) => Number(e.periodCode.slice(0, 4));
     const years = [...new Set(entries.map(yearOf))];
     const coefficients = new Map((await db.erpTaxCoefficient.findMany({
@@ -103,4 +108,20 @@ export function standingOfBillTax(
         { standsMinor: bill.standsMinor, creditMinor: tax.creditMinor, taxMinor: tax.taxMinor },
         bill.move?.status === 'POSTED' ? { movedMinor: bill.move.movedMinor, decidedSince: (tax.entry.decidedAt ?? tax.entry.createdAt) > bill.move.createdAt } : null,
     );
+}
+
+/**
+ * Which of these bills have moved tax that a fixed asset carries in its cost:
+ * the assets bought with the bill cost more than its net amount. The register
+ * has no change of an asset's cost, so such an entry is not taken back.
+ */
+export async function taxKeptByAssetsInTx(db: PrismaTx, { tenantId, bookId }: BookScope, billIds: string[]): Promise<ReadonlySet<string>> {
+    if (billIds.length === 0) return new Set();
+    const assets = await db.fixedAsset.groupBy({
+        by: ['sourceBillId'], where: { tenantId, bookId, sourceBillId: { in: billIds }, assetStatus: { in: ['PENDING_APPROVAL', 'ACTIVE', 'DISPOSED'] } }, _sum: { costMinor: true },
+    });
+    if (assets.length === 0) return new Set();
+    const bills = await db.erpSupplierBill.findMany({ where: { tenantId, id: { in: assets.flatMap((a) => a.sourceBillId ?? []) } }, take: assets.length, select: { id: true, netMinor: true } });
+    const net = new Map(bills.map((b) => [b.id, b.netMinor ?? 0]));
+    return new Set(assets.flatMap((a) => (a.sourceBillId && (a._sum.costMinor ?? 0) > (net.get(a.sourceBillId) ?? 0) ? [a.sourceBillId] : [])));
 }

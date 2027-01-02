@@ -39,6 +39,8 @@ import { getErpCloseRun, startErpCloseRun } from '@/app-layer/usecases/erp/close
 import { postErpSupplierBill } from '@/app-layer/usecases/erp/document-posting';
 import { postErpJournal, reverseErpJournal } from '@/app-layer/usecases/erp/journals';
 import { updateErpAccount } from '@/app-layer/usecases/erp/ledger-accounts';
+import { decideErpPeriodReopening, requestErpPeriodReopening } from '@/app-layer/usecases/erp/close/reopenings';
+import { decideErpAccountingPolicy, draftErpAccountingPolicy } from '@/app-layer/usecases/erp/books';
 import { decideErpTaxEntry } from '@/app-layer/usecases/erp/tax-entries';
 import { recordErpTaxCoefficient } from '@/app-layer/usecases/erp/tax-rules';
 import { runInTenantContext } from '@/lib/db-context';
@@ -335,6 +337,35 @@ describe('a bill of a month whose return is filed', () => {
     });
 });
 
+describe('a bill a later month claims, moved after its own return saw it', () => {
+    it('with nothing claimed, is in the cost and holds February no more than before', async () => {
+        const b = await company('TJ1', '200003803', ['2026-02', '2026-03']);
+        const bill = await t.bill(b, seller, '0000000801', '2026-02-24', 8_000);
+        await claim(b, bill.id, 'NONE', '2026-03');
+        await t.approved(b, 'VAT_RETURN', '2026-02');
+        expect(await both(b, '2026-02')).toEqual({ waits: [], warns: ['VAT_NOT_CLAIMED 0000000801 1600'] });
+        await move(bill.id, 1_600);
+        expect(await both(b, '2026-02')).toEqual(QUIET);
+        await closeMonth(b, '2026-02');
+    });
+
+    it('stays put right when another share of the year is recorded, whichever came first, the bill or the return', async () => {
+        const b = await company('TJ2', '200003817', ['2026-02', '2026-03']);
+        const seen = await t.bill(b, seller, '0000000811', '2026-02-24', 8_000);
+        await recordShare(b);
+        await claim(b, seen.id, 'PARTIAL', '2026-03');
+        await t.approved(b, 'VAT_RETURN', '2026-02');
+        const late = await t.bill(b, seller, '0000000812', '2026-02-25', 1_000);
+        await claim(b, late.id, 'PARTIAL', '2026-03');
+        await move(seen.id, 960);
+        await move(late.id, 120);
+        expect(await both(b, '2026-02')).toEqual(QUIET);
+        await recordShare(b, 5000);
+        expect(await both(b, '2026-02')).toEqual(QUIET);
+        expect([await stateOf(seen.id), await stateOf(late.id)]).toMatchObject([{ state: 'MOVED' }, { state: 'MOVED' }]);
+    });
+});
+
 // ─── The year's end ───────────────────────────────────────────────────────
 
 describe('December', () => {
@@ -383,6 +414,66 @@ describe('December', () => {
     });
 });
 
+describe('December, where the easy way to put it right is not there', () => {
+    it('closes over a bill January\'s return tells of with nothing claimed, once it is in the cost', async () => {
+        const b = await company('TK1', '200003824', ['2026-12', '2027-01']);
+        const bill = await t.bill(b, seller, '0000000821', '2026-12-20', 8_000);
+        await claim(b, bill.id, 'NONE', '2027-01');
+        await t.approved(b, 'VAT_RETURN', '2026-12');
+        expect((await vatOf(b, '2026-12')).figures.every((f) => f.differenceMinor === '0')).toBe(true);
+        await move(bill.id, 1_600);
+        expect(await both(b, '2026-12')).toEqual(QUIET);
+    });
+
+    it('waits also when the company left the VAT register before it, and takes the entry', async () => {
+        const b = await company('TK2', '200003831', ['2026-11', '2026-12']);
+        const bill = await t.bill(b, seller, '0000000831', '2026-11-20', 8_000);
+        await claim(b, bill.id, 'NONE');
+        await t.approved(b, 'VAT_RETURN', '2026-11');
+        await closeMonth(b, '2026-11');
+        const left = await draftErpAccountingPolicy(await clerk(), b.bookId, { effectiveFrom: '2026-12-01', vatStatus: 'NOT_REGISTERED', documentSeries: [{ documentKind: 'INVOICE', prefix: '', nextNumber: 1 }] });
+        await decideErpAccountingPolicy(await t.as('owner'), left.id, { decision: 'APPROVE', contentHash: left.contentHash });
+        expect(await both(b, '2026-12')).toEqual({ waits: ['VAT_YEAR_NOT_IN_COST 0000000831 1600'], warns: [] });
+        await move(bill.id, 1_600);
+        expect(await both(b, '2026-12')).toEqual(QUIET);
+        expect(await holds(b)).toEqual({ vat: 0, cost: 9_600 });
+        // Anything else on a VAT account is still not explained there.
+        await t.bill(b, seller, '0000000832', '2026-12-05', 1_000);
+        expect((await both(b, '2026-12')).waits).toEqual(['VAT_NOT_REGISTERED']);
+    });
+
+    it('names a bill taken out of every return after its tax was moved', async () => {
+        const b = await company('TK3', '200003849', ['2026-12', '2027-01']);
+        const bill = await t.bill(b, seller, '0000000841', '2026-12-10', 8_000);
+        await recordShare(b);
+        await claim(b, bill.id, 'PARTIAL');
+        await move(bill.id, 960);
+        expect((await both(b, '2026-12')).waits.filter((x) => x.startsWith('VAT_YEAR'))).toEqual([]);
+        const out = await t.classify(b, 'SUPPLIER_BILL', bill.id, 'IN_DOM_20', { decision: 'EXCLUDE', exclusionCode: 'BOOKKEEPING_ONLY', supportRef: 'Note 1', lines: undefined });
+        await decideErpTaxEntry(await t.as('controller'), out.id, { expectedVersion: out.version, outcome: 'ACCEPT' });
+        expect(await stateOf(bill.id)).toMatchObject({ state: 'MOVED_OTHERWISE' });
+        expect((await both(b, '2026-12')).waits).toContain('VAT_YEAR_COST_CHANGED 0000000841');
+    });
+
+    it('does not wait for what a fixed asset already carries, and says so', async () => {
+        const b = await company('TK4', '200003856', ['2026-12', '2027-01'], { filed: true });
+        const bill = await t.bill(b, seller, '0000000851', '2026-12-10', 100_000);
+        await claim(b, bill.id, 'NONE', '2027-01');
+        const moved = await move(bill.id, 20_000);
+        await a.approved(b, {
+            commandId: a.cmd(), label: 'Laptop', classId: b.classId, source: { kind: 'SUPPLIER_BILL', billId: bill.id }, reference: 'INV-1', acquiredOn: '2026-12-10', inServiceOn: '2026-12-10',
+            components: [{ label: 'Laptop', costMinor: 120_000 }],
+        });
+        await claim(b, bill.id, 'FULL', '2027-01');
+        expect(await stateOf(bill.id)).toMatchObject({ state: 'KEPT_BY_ASSET', amountMinor: 20_000 });
+        expect(await reasonOf(move(bill.id, 20_000))).toBe('ERP_TAX_TO_COST_IN_ASSET');
+        expect(await reasonOf(reverseErpJournal(await clerk(), moved.journalId, { commandId: t.cmd(), entryDate: '2026-12-25' }))).toBe('ERP_TAX_TO_COST_IN_ASSET');
+        const december = await both(b, '2026-12');
+        expect(december.waits.filter((x) => x.startsWith('VAT_YEAR'))).toEqual([]);
+        expect(december.warns).toEqual(['VAT_COST_IN_ASSET 0000000851 not known']);
+    });
+});
+
 // ─── Changing one's mind ──────────────────────────────────────────────────
 
 describe('an entry already made', () => {
@@ -417,6 +508,27 @@ describe('an entry already made', () => {
         await postErpJournal(await t.as('controller'), back.id, { expectedVersion: back.version });
         expect(await stateOf(bill.id)).toEqual({ state: 'NOTHING' });
         expect(await holds(b)).toEqual({ vat: 0, cost: 0 });
+    });
+
+    it('is taken back in the first open month only, and made again no earlier, so that no month holds it twice', async () => {
+        const b = await company('TF5', '200004602', ['2026-02', '2026-03']);
+        const bill = await t.bill(b, seller, '0000000541', '2026-02-10', 8_000);
+        await claim(b, bill.id, 'NONE');
+        const first = await move(bill.id, 1_600);
+        const inMarch = () => ({ commandId: t.cmd(), entryDate: '2026-03-02' });
+        expect(await reasonOf(reverseErpJournal(await clerk(), first.journalId, inMarch()))).toBe('ERP_TAX_TO_COST_REVERSE_MONTH');
+        // February closes, so March is the first open month.
+        await t.approved(b, 'VAT_RETURN', '2026-02');
+        await closeMonth(b, '2026-02');
+        await takeBack(first.journalId, '2026-03-02');
+        expect(await stateOf(bill.id)).toMatchObject({ state: 'READY', amountMinor: 1_600, entryDate: '2026-03-01', ownMonth: false });
+        // February opens again. It still holds the first entry, so the next one stays in March.
+        const february = await prisma.erpFiscalPeriod.findFirstOrThrow({ where: { bookId: b.bookId, periodCode: '2026-02' } });
+        const asked = await requestErpPeriodReopening(await t.as('owner'), { bookId: b.bookId, periodCode: '2026-02', periodVersion: february.version, requestCode: 'LATE_DOCUMENT', evidenceReference: 'NOTE-1', commandId: closeCommand() });
+        await decideErpPeriodReopening(await t.as('controller'), b.bookId, asked.id, { expectedVersion: asked.version, decision: 'APPROVE' });
+        expect(await stateOf(bill.id)).toMatchObject({ state: 'READY', entryDate: '2026-03-01', ownMonth: false });
+        await move(bill.id, 1_600);
+        expect(await holds(b)).toEqual({ vat: 0, cost: 9_600 });
     });
 
     it('is not written over what somebody else did between the look and the entry', async () => {

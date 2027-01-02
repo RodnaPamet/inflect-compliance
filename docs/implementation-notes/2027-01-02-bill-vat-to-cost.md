@@ -54,11 +54,18 @@ already signs (`PARTIAL`).
 | | January to November | December |
 |---|---|---|
 | Tax of a bill no month claims and that is not in the cost | `VAT_NOT_CLAIMED` warns, for the bills posted in that month | `VAT_YEAR_NOT_IN_COST` holds the month, for the bills of the whole year |
-| Moved to the cost, and the bill decided otherwise afterwards | `VAT_COST_CHANGED` warns | `VAT_YEAR_COST_CHANGED` holds |
+| Moved to the cost, and the bill decided otherwise or taken out of every return afterwards | `VAT_COST_CHANGED` warns | `VAT_YEAR_COST_CHANGED` holds |
+| The same, and a fixed asset carries the tax in its cost | `VAT_COST_IN_ASSET` warns | `VAT_COST_IN_ASSET` warns |
 
 The warning now covers every bill of the month, not only one a second person moved, because all of them can be put right.
 A move after the month's return was approved is explained in `VAT_MOVEMENT`, never a new difference. In the return of a later
 month the entry is in the group of tax that may not be deducted, not in the one for timing.
+
+`claimedLaterMinor` takes the entry as it stands, and as much of the bill's own posting. So neither who claims the rest, nor a
+share recorded later, nor another rate in the return turns a bill put right into a difference again.
+
+December looks at the whole year also where the company left the VAT register before it: the entry may then stand in a month
+that is not registered, and is not taken for one that should not be there.
 
 ### Taking it back
 
@@ -66,7 +73,10 @@ It is reversed like any journal and can then be made again. Three rules keep the
 
 - the bill's own posting is not reversed while its tax stands in the cost (`ERP_TAX_TO_COST_STANDS`);
 - nothing is moved while the bill's reversal waits as a draft (`ERP_TAX_TO_COST_BILL_REVERSED`);
-- tax a fixed asset carries in its cost stays there (`ERP_TAX_TO_COST_IN_ASSET`).
+- tax a fixed asset carries in its cost stays there (`ERP_TAX_TO_COST_IN_ASSET`), because the register has no change of an
+  asset's cost. December does not wait for what nobody can do here; it says it, and the entry is an accountant's;
+- it is reversed in the first open month from its own on (`ERP_TAX_TO_COST_REVERSE_MONTH`), and made again no earlier than
+  that. A December entry reversed in January and made again in December left December with the tax in its cost twice.
 
 ### Fixed assets, and the one migration
 

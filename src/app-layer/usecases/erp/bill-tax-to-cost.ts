@@ -27,7 +27,7 @@ import { badRequest, ConflictError, notFound } from '@/lib/errors/types';
 import { dateAsDay } from '@/lib/erp/books';
 import { ERP_BILL_TAX_SOURCE_SYSTEM, ERP_BILLS_SOURCE_SYSTEM } from '@/lib/erp/document-posting';
 import { minorAsText, normaliseAccountCode } from '@/lib/erp/ledger';
-import { postedBillTaxInTx, standingOfBillTax, taxOfBills } from './bill-tax';
+import { postedBillTaxInTx, standingOfBillTax, taxKeptByAssetsInTx, taxOfBills } from './bill-tax';
 import { postErpSourceEvent } from './journals';
 import { assertErp, assertErpPerson, isErpRecordId } from './policy';
 
@@ -46,8 +46,8 @@ export type ErpBillTaxToCost =
     | { state: 'READY'; amountMinor: number; currency: string; entryDate: string; ownMonth: boolean; costAccountCode: string; vatAccountCode: string }
     /** Done: the entry, and whether a second person still has to post it. */
     | { state: 'MOVED' | 'WAITS_FOR_SECOND_PERSON'; journalId: string; amountMinor: number; currency: string }
-    /** The bill was decided otherwise since. The entry is taken back first. */
-    | { state: 'MOVED_OTHERWISE'; journalId: string; amountMinor: number; currency: string };
+    /** The bill was decided otherwise since. The entry is taken back first, unless a fixed asset carries it. */
+    | { state: 'MOVED_OTHERWISE' | 'KEPT_BY_ASSET'; journalId: string; amountMinor: number; currency: string };
 
 interface BillRow { id: string; bookId: string; billNumber: string | null; documentDay: Date | null; expenseAccountCode: string | null }
 
@@ -68,14 +68,23 @@ async function readStateInTx(db: PrismaTx, ctx: RequestContext, bill: BillRow): 
     const done = posted.move && { journalId: posted.move.journalId, amountMinor: Number(posted.move.movedMinor), currency: own.currency };
     if (done && posted.move?.status === 'DRAFT') return { state: 'WAITS_FOR_SECOND_PERSON', ...done };
     const [tax] = await taxOfBills(db, scope, [bill.id]);
-    if (!tax) return done ? { state: 'MOVED_OTHERWISE', ...done } : { state: 'UNDECIDED' };
-    const standing = standingOfBillTax(posted, tax);
-    if (done) return { state: standing.state === 'SETTLED' ? 'MOVED' : 'MOVED_OTHERWISE', ...done };
+    if (!tax && !done) return { state: 'UNDECIDED' };
+    const standing = tax ? standingOfBillTax(posted, tax) : { state: 'MOVED_OTHERWISE' as const };
+    if (done) {
+        if (standing.state === 'SETTLED') return { state: 'MOVED', ...done };
+        return { state: (await taxKeptByAssetsInTx(db, scope, [bill.id])).has(bill.id) ? 'KEPT_BY_ASSET' : 'MOVED_OTHERWISE', ...done };
+    }
     if (standing.state !== 'LEFT') return { state: 'NOTHING' };
     if (standing.leftMinor === null) return { state: 'SHARE_MISSING' };
-    // The bill's own month while it is open, else the first open month after it.
-    const open = own.status === 'OPEN' ? own : await db.erpFiscalPeriod.findFirst({
-        where: { ...scope, status: 'OPEN', periodCode: { gt: own.periodCode } }, orderBy: { periodCode: 'asc' }, select: { periodCode: true, status: true, currency: true, startsOn: true },
+    // The bill's own month while it is open, else the first open month after it. Never before an earlier entry was taken
+    // back: until then the books hold that one.
+    const undone = await db.erpFiscalPeriod.findFirst({
+        where: { ...scope, journals: { some: { status: 'POSTED', reverses: { is: { source: { is: { sourceSystem: ERP_BILL_TAX_SOURCE_SYSTEM, sourceId: bill.id } } } } } } },
+        orderBy: { periodCode: 'desc' }, select: { periodCode: true },
+    });
+    const from = undone && undone.periodCode > own.periodCode ? undone.periodCode : own.periodCode;
+    const open = own.status === 'OPEN' && from === own.periodCode ? own : await db.erpFiscalPeriod.findFirst({
+        where: { ...scope, status: 'OPEN', periodCode: { gte: from } }, orderBy: { periodCode: 'asc' }, select: { periodCode: true, status: true, currency: true, startsOn: true },
     });
     if (!open || open.currency !== own.currency) return { state: 'NO_OPEN_MONTH' };
     const ownMonth = open.periodCode === own.periodCode;
@@ -101,6 +110,7 @@ function refusalOf(state: Exclude<ErpBillTaxToCost['state'], 'READY'>): Conflict
         case 'MOVED': return new ConflictError('The VAT of this bill is in the cost already.', { reason: 'ERP_TAX_TO_COST_MADE' });
         case 'WAITS_FOR_SECOND_PERSON': return new ConflictError('The entry for this bill is written and waits for a second person.', { reason: 'ERP_TAX_TO_COST_MADE' });
         case 'MOVED_OTHERWISE': return new ConflictError('The VAT of this bill was moved before it was decided otherwise. Reverse that entry first.', { reason: 'ERP_TAX_TO_COST_TAKE_BACK' });
+        case 'KEPT_BY_ASSET': return new ConflictError('A fixed asset carries this VAT in its cost, so it stays there.', { reason: 'ERP_TAX_TO_COST_IN_ASSET' });
     }
 }
 
