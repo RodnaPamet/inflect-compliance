@@ -117,6 +117,7 @@ const documentSelect = {
     vatRegistered: true, paymentChannel: true, fiscalTreatment: true, outletRef: true, holdCode: true, contentHash: true,
     artifactRevision: true, artifactSha256: true, commandId: true, commandHash: true, voidCode: true, voidedByUserId: true, voidedAt: true,
     journalId: true, createdByUserId: true, issuedAt: true, version: true, createdAt: true, eurRate: true, eurRateDay: true, eurRateSource: true,
+    cancelProtocolDay: true, replacedByDocumentId: true,
 } satisfies Prisma.ErpSalesDocumentSelect;
 
 export type ErpSalesDocumentRow = Prisma.ErpSalesDocumentGetPayload<{ select: typeof documentSelect }>;
@@ -132,6 +133,7 @@ export function salesDocumentView(d: ErpSalesDocumentRow) {
         issueDay: dateAsDay(d.issueDay),
         dueDay: d.dueDay ? dateAsDay(d.dueDay) : null,
         eurRateDay: d.eurRateDay ? dateAsDay(d.eurRateDay) : null,
+        cancelProtocolDay: d.cancelProtocolDay ? dateAsDay(d.cancelProtocolDay) : null,
         lines: d.linesJson as unknown as SaleLine[],
         buyer: d.buyerJson as unknown as FrozenBuyer,
         seller: frozenSeller(d.sellerJson),
@@ -859,6 +861,34 @@ export async function getErpSalesDocument(ctx: RequestContext, documentId: strin
 
 const RELATED_MAX = 100;
 
+/** How many later documents are offered as the one issued in its place. */
+const REPLACEMENTS_SHOWN = 100;
+
+/** What a voided document's page shows of its cancellation protocol. */
+async function cancellationOfInTx(
+    db: PrismaTx,
+    tenantId: string,
+    d: Pick<ErpSalesDocumentRow, 'bookId' | 'kind' | 'number' | 'replacedByDocumentId'>,
+) {
+    const select = { id: true, documentNumber: true, issueDay: true, buyerJson: true } as const;
+    const shown = (r: { id: string; documentNumber: string | null; issueDay: Date; buyerJson: unknown }) => ({
+        id: r.id, documentNumber: r.documentNumber, issueDay: dateAsDay(r.issueDay), buyerName: (r.buyerJson as { legalName?: string }).legalName ?? '',
+    });
+    const replacement = d.replacedByDocumentId
+        ? await db.erpSalesDocument.findFirst({ where: { id: d.replacedByDocumentId, tenantId }, select })
+        : null;
+    // The ones numbered next come first: a wrong document is replaced soon after.
+    const later = await db.erpSalesDocument.findMany({
+        where: { tenantId, bookId: d.bookId, kind: d.kind, status: 'ISSUED', number: { gt: d.number ?? 0 } },
+        select, orderBy: [{ number: 'asc' }, { id: 'asc' }], take: REPLACEMENTS_SHOWN + 1,
+    });
+    return {
+        replacement: replacement && shown(replacement),
+        candidates: later.slice(0, REPLACEMENTS_SHOWN).map(shown),
+        candidatesTruncated: later.length > REPLACEMENTS_SHOWN,
+    };
+}
+
 /**
  * One document with what its page shows beside it: the notes made for it, or
  * the invoice it is a note for, its entries in the ledger, and whether a void
@@ -893,6 +923,8 @@ export async function getErpSalesDocumentPage(ctx: RequestContext, documentId: s
             relatedTruncated: related.length > RELATED_MAX,
             journals: events.map((e) => ({ effectType: e.effectType, id: e.journal.id, number: e.journal.number, status: e.journal.status, entryDate: dateAsDay(e.journal.entryDate) })),
             voidBlock,
+            /** A voided document's protocol, and what may be named in its place. */
+            cancellation: d.status === 'VOIDED' ? await cancellationOfInTx(db, ctx.tenantId, d) : null,
         };
     });
 }
@@ -969,7 +1001,7 @@ async function checkedDocument(ctx: RequestContext, documentId: string) {
 
 // Shared with the recovery of a document a restore lost (P27), which writes it again as it was.
 export {
-    abroadFacts, assertVatFits, bindWrittenSaleInTx, cleanChannel, cleanDueDay, cleanOutlet, completed, contentOf, documentSelect, isWrittenSaleRef, readBuyer, readDocument,
+    abroadFacts, assertVatFits, audit as salesAudit, checkedDocument, issuancePaused, bindWrittenSaleInTx, cleanChannel, cleanDueDay, cleanOutlet, completed, contentOf, documentSelect, isWrittenSaleRef, readBuyer, readDocument,
     readNumbering, readOpenPeriod, readSeller, writeDocument,
     type WriteInput as ErpSalesWriteInput,
 };

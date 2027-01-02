@@ -18,6 +18,7 @@ import { postErpSalesDocument } from '@/app-layer/usecases/erp/document-posting'
 import {
     getErpSalesDocumentPage, issueErpSalesInvoice, issueErpSalesNote, voidErpSalesDocument,
 } from '@/app-layer/usecases/erp/sales-documents';
+import { drawUpErpCancellationProtocol, printErpCancellationProtocol } from '@/app-layer/usecases/erp/sales-cancellation';
 
 const prisma: PrismaClient = prismaTestClient();
 jest.setTimeout(180_000);
@@ -70,6 +71,51 @@ afterAll(async () => {
         (q) => prisma.erpAccount.deleteMany(q),
     ]);
     await prisma.$disconnect();
+});
+
+describe('the cancellation protocol of a voided document', () => {
+    const drawUp = async (id: string, expectedVersion: number, replacedByDocumentId: string | null, now?: Date) =>
+        drawUpErpCancellationProtocol(await w.ctxOf(w.T1, 'clerk'), id, { expectedVersion, replacedByDocumentId }, now);
+
+    test('is drawn up once the document is voided, names the later one in its place, and prints', async () => {
+        const wrong = await invoice('2026-02-16');
+        expect(await reasonOf(drawUp(wrong.id, 1, null))).toBe('ERP_SALES_DOCUMENT_STATE');
+        await voidOf(wrong.id, 1);
+        const right = await invoice('2026-02-17');
+        expect((await pageOf(wrong.id)).cancellation).toMatchObject({ replacement: null, candidates: [{ id: right.id }], candidatesTruncated: false });
+        const done = await drawUp(wrong.id, 2, right.id);
+        expect(done).toMatchObject({ status: 'VOIDED', voidCode: 'ISSUED_IN_ERROR', replacedByDocumentId: right.id, version: 3, replayed: false });
+        expect(await drawUp(wrong.id, 2, right.id)).toMatchObject({ version: 3, replayed: true });
+        expect((await pageOf(wrong.id)).cancellation?.replacement).toMatchObject({ id: right.id, documentNumber: right.documentNumber });
+        const file = await printErpCancellationProtocol(await w.ctxOf(w.T1, 'reader'), wrong.id, 'bg');
+        expect(file.bytes.subarray(0, 4).toString()).toBe('%PDF');
+        expect(await drawUp(wrong.id, 3, null)).toMatchObject({ replacedByDocumentId: null, version: 4 });
+    });
+
+    test('takes no earlier, voided or foreign document, no stale version, no reader, and nothing after June 2028', async () => {
+        const earlier = await invoice('2026-02-18');
+        const wrong = await invoice('2026-02-18');
+        await voidOf(wrong.id, 1);
+        const gone = await invoice('2026-02-18');
+        await voidOf(gone.id, 1);
+        for (const id of [earlier.id, gone.id, wrong.id, 'nosuchdocument00000000000']) expect(await reasonOf(drawUp(wrong.id, 2, id))).toBe('ERP_CANCELLATION_REPLACEMENT');
+        expect(await reasonOf(drawUp(wrong.id, 1, null))).toBe('ERP_STALE_VERSION');
+        expect(await reasonOf(drawUp(wrong.id, 2, null, new Date('2028-06-30T22:00:00Z')))).toBe('ERP_CANCELLATION_PROTOCOL_ENDED');
+        await expect(drawUpErpCancellationProtocol(await w.ctxOf(w.T1, 'reader'), wrong.id, { expectedVersion: 2, replacedByDocumentId: null })).rejects.toMatchObject({ status: 403 });
+        expect(await reasonOf(printErpCancellationProtocol(await w.ctxOf(w.T1, 'reader'), wrong.id, 'en'))).toBe('ERP_SALES_DOCUMENT_STATE');
+    });
+
+    test('the database lets a voided document gain only its protocol', async () => {
+        const wrong = await invoice('2026-02-19');
+        const issued = await invoice('2026-02-19');
+        const set = (id: string, sql: string) => prisma.$executeRawUnsafe(`UPDATE "ErpSalesDocument" SET ${sql}, "version" = "version" + 1 WHERE "id" = $1`, id);
+        await expect(set(issued.id, `"cancelProtocolDay" = '2026-02-20'`)).rejects.toThrow(/only a voided document/);
+        await voidOf(wrong.id, 1);
+        await expect(set(wrong.id, `"cancelProtocolDay" = '2026-02-20', "voidCode" = 'DUPLICATE'`)).rejects.toThrow(/only gains its protocol/);
+        await expect(set(wrong.id, `"status" = 'ISSUED', "cancelProtocolDay" = '2026-02-20'`)).rejects.toThrow(/only gains its protocol/);
+        await expect(set(wrong.id, `"cancelProtocolDay" = '2026-02-20', "grossMinor" = 1`)).rejects.toThrow(/never changes/);
+        await expect(set(wrong.id, `"cancelProtocolDay" = '2026-02-20', "replacedByDocumentId" = "id"`)).rejects.toThrow(/later issued document/);
+    });
 });
 
 describe('the page of one sales document', () => {

@@ -24073,6 +24073,7 @@
       "ERP_CHART_STARTED": "Starter chart of accounts added",
       "ERP_SALES_DOCUMENT_ISSUED": "Sales document issued",
       "ERP_SALES_DOCUMENT_HELD": "Sales document held",
+      "ERP_CANCELLATION_PROTOCOL_DRAWN_UP": "Cancellation protocol drawn up",
       "ERP_SALES_DOCUMENT_VOIDED": "Sales document voided",
       "ERP_SALES_DOCUMENT_POSTED": "Sales document posted to the ledger",
       "ERP_SUPPLIER_BILL_CAPTURED": "Supplier bill captured",
@@ -50317,7 +50318,9 @@
         "step": {
           "post": "Enter in the ledger",
           "note": "Correct with a note",
-          "void": "Void"
+          "void": "Void",
+          "cancellation": "Cancellation protocol",
+          "cancellationChange": "Change the protocol"
         },
         "pdf": {
           "bg": "PDF in Bulgarian",
@@ -50418,6 +50421,25 @@
           "ERP_SALES_PRIVATE_BUYER_ABROAD": "Sales to private people abroad are not covered yet, because their country’s VAT may be due. Issue this one elsewhere, with your accountant’s advice.",
           "ERP_SALES_GOODS_ABROAD": "Goods sold abroad are not covered yet: they need proof of transport or an export declaration. Issue this one elsewhere, with your accountant’s advice.",
           "ERP_SALES_CASH_OR_CARD": "Cash and card payments need a fiscal receipt, which Inflect does not print. Choose another way of paying."
+        },
+        "cancellation": {
+          "section": "Cancellation protocol",
+          "title": "Cancellation protocol for {number}",
+          "desc": "You and the customer each keep a signed copy. It is needed when either of you has already put the document in a VAT register.",
+          "replacement": "Issued in its place",
+          "none": "No new document",
+          "option": "{number} · {day} · {customer}",
+          "more": "Showing the next {count} documents by number.",
+          "sameDay": "Both documents were issued on the same day, so the law lets you go without a protocol.",
+          "confirm": "Draw up the protocol",
+          "done": "The protocol is ready to print and sign",
+          "drawnUp": "Drawn up on",
+          "pdf": {
+            "bg": "Protocol in Bulgarian",
+            "en": "Protocol in English"
+          },
+          "sign": "Print it twice and sign both copies with the customer. Inflect sends nothing.",
+          "when": "If the customer has already put this document in their VAT register, they need a cancellation protocol to deduct the tax on the new one."
         }
       },
       "bills": {
