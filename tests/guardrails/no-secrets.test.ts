@@ -186,6 +186,7 @@ function listTrackedFiles(): string[] {
         maxBuffer: 64 * 1024 * 1024,
         cwd: REPO_ROOT,
         encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
     });
     return out.split('\0').filter(Boolean);
 }
@@ -374,6 +375,7 @@ describe('GAP-16 — no tracked .env files (filename guard)', () => {
             maxBuffer: 64 * 1024 * 1024,
             encoding: 'utf8',
             cwd: REPO_ROOT,
+            maxBuffer: 64 * 1024 * 1024,
         })
             .split('\0')
             .filter(Boolean);

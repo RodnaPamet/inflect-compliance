@@ -138,6 +138,7 @@ function sourceFiles(): string[] {
     const out = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'src'], {
         cwd: REPO_ROOT,
         encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
     });
     return out
         .split('\n')
