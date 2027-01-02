@@ -127,7 +127,7 @@ describe('blockers', () => {
     });
     it.each([
         ['IMPORT_MISSING', 'balances'], ['ITEM_PENDING', 'balances'], ['REVERSAL_DUE', 'entries'], ['RESULT_NOT_TRANSFERRED', 'entries'], ['DRAFT_JOURNAL', 'journals'],
-        ['VAT_RETURN_MISSING', 'vat'], ['VAT_NOT_REGISTERED', null], ['VAT_NOT_CLAIMED', 'vat'], ['ASSET_CHANGES_UNDECIDED', 'assets'], ['DEPRECIATION_NOT_POSTED', 'assets'], ['BILL_NOT_POSTED', null],
+        ['VAT_RETURN_MISSING', 'vat'], ['VAT_NOT_REGISTERED', null], ['VAT_NOT_CLAIMED', 'bills'], ['VAT_COST_CHANGED', 'bills'], ['VAT_YEAR_NOT_IN_COST', 'bills'], ['VAT_YEAR_COST_CHANGED', 'bills'], ['VAT_COST_IN_ASSET', 'bills'], ['ASSET_CHANGES_UNDECIDED', 'assets'], ['DEPRECIATION_NOT_POSTED', 'assets'], ['BILL_NOT_POSTED', null],
         ['BANK_MATCH_NOT_APPROVED', 'bankMatches'], ['BANK_UNMATCH_NOT_APPROVED', 'bankMatches'], ['BANK_STATEMENT_GAP', 'bank'], ['BANK_OTHER_CURRENCY', null],
     ])('sends a person who clears %s to %p', (code, place) => {
         expect(closeBlockerPlace(code)).toBe(place);

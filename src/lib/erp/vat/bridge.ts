@@ -33,6 +33,8 @@ export interface LedgerVatFact {
     /** The ERP document it came from, or null for a journal a person wrote. */
     readonly source: { readonly kind: 'SALES_DOCUMENT' | 'SUPPLIER_BILL'; readonly id: string } | null;
     readonly netMinor: number;
+    /** It moved a bill's tax to the bill's cost. */
+    readonly toCost?: boolean;
 }
 
 /** One reported entry's tax: what was charged and what is claimed. */
@@ -133,7 +135,7 @@ export function buildBridge(input: {
     for (const [key, facts] of bySource) {
         const code: BridgeGroupCode = input.reportedElsewhere.has(key) ? 'TIMING' : 'UNEXPLAINED';
         for (const f of facts) {
-            put(code, { entryId: null, journalId: f.journalId, journalNumber: f.journalNumber, ledgerMinor: f.netMinor, returnMinor: 0 });
+            put(f.toCost ? 'NON_DEDUCTIBLE' : code, { entryId: null, journalId: f.journalId, journalNumber: f.journalNumber, ledgerMinor: f.netMinor, returnMinor: 0 });
         }
     }
 

@@ -575,6 +575,7 @@ export const ERP_MANIFEST: GrantedModuleManifest = {
         'erp/supplier-bills/[billId]/order-statement',
         'erp/supplier-bills/[billId]/order-statement/confirm',
         'erp/supplier-bills/[billId]/post',
+        'erp/supplier-bills/[billId]/tax-to-cost',
         'erp/supplier-bills/[billId]/reject',
         'erp/suppliers',
         'erp/suppliers/[supplierId]',

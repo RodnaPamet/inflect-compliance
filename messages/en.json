@@ -46861,7 +46861,7 @@
           "STOCK_LAYERS_DIFFER": "For some items the deliveries still in stock do not add up to the value of the item. Ask support for help.",
           "PAY_RUN_NOT_POSTED": "Some approved pay runs are not in the ledger yet, or their entry waits for a second person. Finish entering them.",
           "PAY_RUN_NOT_APPROVED": "Some pay runs that belong to this month are not approved yet. Approve them or discard them.",
-          "VAT_NOT_CLAIMED": "{amount} of the VAT on bills moved to a later month is claimed in no month. It stays on the VAT account.",
+          "VAT_NOT_CLAIMED": "{amount} of the VAT on this month’s bills is claimed in no month and still stands on the VAT account. It belongs to the cost: open each bill and add it there.",
           "VIES_NOT_PREPARED": "The month has sales to businesses in other EU countries, and no VIES statement is prepared for it. Prepare it.",
           "VIES_CHANGED": "The filed VIES statement holds other sales than the month does now. Check whether it needs to be corrected.",
           "PAY_RUN_PEOPLE_LEFT_OUT": "An approved pay run of this month left somebody out, so these figures do not hold their pay. Check that it is handled separately.",
@@ -46872,9 +46872,13 @@
           "BANK_STATEMENT_GAP": "A bank statement is missing between two others. Import it.",
           "BANK_LINES_UNDECIDED": "Some statement lines may repeat a transaction. Decide which ones are new.",
           "BANK_TRANSACTIONS_OPEN": "Some bank transactions are not in the books of this month yet. Match them, with a day in the month.",
-          "BANK_OTHER_CURRENCY": "This bank account holds entries in a currency it is not kept in. Reverse them and post them again."
+          "BANK_OTHER_CURRENCY": "This bank account holds entries in a currency it is not kept in. Reverse them and post them again.",
+          "VAT_COST_CHANGED": "VAT of these bills was added to their cost, and the bills were then treated another way for VAT. Open each bill, reverse that entry and add the right amount.",
+          "VAT_YEAR_NOT_IN_COST": "{amount} of the VAT on this year’s bills is claimed in no month and still stands on the VAT account. It belongs to the cost, and the year cannot be closed without it: open each bill and add it there.",
+          "VAT_YEAR_COST_CHANGED": "VAT of these bills was added to their cost, and the bills were then treated another way for VAT. The year cannot be closed until each is put right: open the bill, reverse that entry and add the right amount.",
+          "VAT_COST_IN_ASSET": "VAT of these bills is part of the cost of a fixed asset, and the bills were then treated another way for VAT. ERP cannot take it out of the asset. Ask your accountant which entry is needed."
         },
-        "vatClaimNotKnown": "Part of the VAT on bills moved to a later month may be claimed in no month. How much is not known until the year's share of partial credit is recorded.",
+        "vatClaimNotKnown": "Part of the VAT on some bills may be claimed in no month. How much is not known until the year’s share of partial credit is recorded.",
         "blockerNamed": "Concerns: {names}",
         "blockerNamedMore": "Concerns: {names} and {more} more",
         "blockerCount": "Records: {count}",
@@ -46887,7 +46891,8 @@
           "stock": "Open the stock check",
           "payroll": "Open payroll for the month",
           "bank": "Open the bank accounts",
-          "bankMatches": "Open the bank matches"
+          "bankMatches": "Open the bank matches",
+          "bills": "Open the bills"
         },
         "balanceKind": {
           "RECEIVABLE": "Receivables",
@@ -50664,6 +50669,25 @@
           "fixVat": "Choose an account for VAT on purchases, usually 4531.",
           "fixPayable": "Choose an account for what you owe suppliers, usually 401."
         },
+        "moveTax": {
+          "action": "Add VAT to the cost",
+          "title": "Add the VAT to the cost",
+          "description": "{amount} of the VAT on this bill cannot be claimed in a VAT return, so it is part of what the purchase cost you. It moves from account {account} to the cost, with the day of the bill’s own entry, {day}.",
+          "descriptionLater": "{amount} of the VAT on this bill cannot be claimed in a VAT return, so it is part of what the purchase cost you. The bill’s own month is closed, so it moves from account {account} to the cost on {day}, the first day of the next open month.",
+          "confirm": "Add to the cost",
+          "account": "Cost account",
+          "accountHint": "This is usually the bill’s own account. If the goods are already counted in stock, or the purchase is already in the asset register, this entry does not change their value there: ask your accountant which account to use.",
+          "done": "The VAT is added to the cost.",
+          "fact": "VAT added to the cost",
+          "state": {
+            "READY": "{amount} of the VAT on this bill cannot be claimed in a VAT return. It belongs to the cost of the purchase, and is not there yet.",
+            "SHARE_MISSING": "Part of the VAT on this bill cannot be claimed and belongs to the cost. How much is not known until the year’s share of partial credit is recorded on the VAT page.",
+            "NO_OPEN_MONTH": "Part of the VAT on this bill cannot be claimed and belongs to the cost. Open the next month of your books to add it.",
+            "WAITS_FOR_SECOND_PERSON": "An entry that adds {amount} of VAT to the cost is written. A second person has to post it.",
+            "MOVED_OTHERWISE": "{amount} of VAT was added to the cost, and the VAT page now treats this bill another way. Reverse that entry, then add the right amount.",
+            "KEPT_BY_ASSET": "{amount} of VAT is part of the cost of a fixed asset, and the VAT page now treats this bill another way. The entry cannot be reversed while the asset carries it. Ask your accountant which entry is needed."
+          }
+        },
         "protocol": {
           "title": "Protocol for VAT you charge yourself",
           "why": "This supplier is abroad and charged no Bulgarian VAT, so your company charges it to itself. You do that with a protocol, within 15 days of the tax day.",
@@ -50764,7 +50788,13 @@
           "ERP_PROTOCOL_SERIES_MISSING": "Protocols have no numbering yet. Choose one under Company books, then issue the protocol.",
           "ERP_PROTOCOL_REPORTED": "An approved VAT return already includes this. Withdraw the return on the VAT page first.",
           "ERP_SERIES_EXHAUSTED": "This numbering has no numbers left. Choose another one under Company books.",
-          "ERP_PROTOCOL_STATE": "This protocol was voided already."
+          "ERP_PROTOCOL_STATE": "This protocol was voided already.",
+          "ERP_TAX_TO_COST_NOTHING": "This bill has no VAT left to add to the cost.",
+          "ERP_TAX_TO_COST_UNDECIDED": "Decide on the VAT page first how this bill goes into a VAT return.",
+          "ERP_TAX_TO_COST_SHARE_MISSING": "Record the year’s share of partial credit on the VAT page first.",
+          "ERP_TAX_TO_COST_NO_OPEN_MONTH": "No month from this bill’s own on is open. Open the next one under Company books first.",
+          "ERP_TAX_TO_COST_TAKE_BACK": "Reverse the earlier entry for this bill’s VAT first.",
+          "ERP_TAX_TO_COST_BILL_REVERSED": "The bill’s own entry is being reversed. Post or discard that reversal first."
         }
       },
       "checks": {
